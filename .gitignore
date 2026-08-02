@@ -26,3 +26,5 @@ fabric/src/generated/resources/.cache/
 /.claude-tmp
 /.gradle-user-home
 /docs
+AGENTS.md
+CLAUDE.md
