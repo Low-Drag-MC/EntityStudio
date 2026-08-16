@@ -1,0 +1,438 @@
+package com.lowdragmc.entitystudio.runtime.eventgraph;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import org.joml.Vector3f;
+
+import java.util.Map;
+
+/**
+ * The nodes an Event Graph needs that a general-purpose blueprint library has no reason to have.
+ *
+ * <p>KilaGraph brings the arithmetic, comparison, logic, conversion, control-flow and <b>vector</b>
+ * nodes — vectors moved there because "add two vectors" belongs beside "add two floats" — plus
+ * strings, lists, maps and read-only world access. What is left for here is the part that is
+ * genuinely about animation: <b>damped tracking</b>, <b>previous-frame edges</b>, degrees-based
+ * trigonometry, and any notion of the blueprint's <b>parameter block</b>.
+ *
+ * <p><b>Everything reaches the host through {@link EsEvalEnvironment}, never through
+ * {@code VariableStore}.</b> ABP variables live in one place — {@link AnimGraphInstance}'s
+ * {@code float[]} — because that block is the ABI the pose graph and the transition rules read
+ * (design doc README §4.1). Routing them through KilaGraph's {@code Map<String, Object>} would both
+ * box every value every frame and create a second place to declare a variable.
+ *
+ * <p><b>Every node tolerates a null instance.</b> The editor evaluates pins to draw them long
+ * before an entity exists, so "no host" is a normal state that yields the declared default — not
+ * an exception.
+ */
+public final class EsEventNodes {
+
+    /** Group id shared by every node here, so they sort together in the node library. */
+    private static final String GROUP = "es_anim";
+
+    private EsEventNodes() {
+    }
+
+    /** Class-load trigger; the registry scan finds the nested classes by annotation. */
+    public static void init() {
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static AnimGraphInstance instanceOf(EvalContext ctx) {
+        EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+        return env == null ? null : env.instance();
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static AnimGraphInstance instanceOf(ExecContext ctx) {
+        EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+        return env == null ? null : env.instance();
+    }
+
+    // ---- entry
+
+    /**
+     * Where an update starts — Unreal's {@code Event Blueprint Update Animation}.
+     *
+     * <p>Fixed and undeletable ({@link EsEventGraph#isFixedNode}) because "where does this start" is
+     * not a question an author should be able to answer with "nowhere". KilaGraph's own
+     * {@code EntryNode} would have done for the exec pin alone, but it publishes no data, and the
+     * delta has to come from somewhere an author can wire.
+     */
+    @NodeAttribute(name = "es_event_entry", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class Entry extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Seconds owed to this run — see {@link EsEvalEnvironment#deltaSeconds()}. */
+        @OutputPort
+        public float deltaTime;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+            ctx.setOutput("deltaTime", env == null ? 0f : env.deltaSeconds());
+            ctx.flow("next");
+        }
+    }
+
+    // ---- parameter block access
+
+    /**
+     * Reads an ABP variable.
+     *
+     * <p>The output pin follows the variable's declared type, so a Vector3 variable yields a vector
+     * pin and a width-4 one yields whatever {@link EsTypeHandles} minted for that width. Typing it
+     * from the option rather than fixing it at Float is what stops a wider variable from silently
+     * arriving as its first component.
+     */
+    @NodeAttribute(name = "es_get_variable", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetVariable extends AnnotatedNode {
+
+        @Option
+        public String var = "";
+
+        /** Which variable this reads — public so {@link EsEventGraph} can find a write's readers. */
+        public String variableName() {
+            return optionValue("var", String.class, "");
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addOutputPort("out", pinTypeFor(this, optionValue("var", String.class, "")));
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            String name = ctx.getOption("var", String.class, "");
+            AnimGraphInstance instance = instanceOf(ctx);
+            if (instance == null || name.isEmpty()) {
+                ctx.setOutput("out", 0f);
+                return;
+            }
+            int slot = instance.paramIndex(name);
+            if (slot < 0) {
+                ctx.setOutput("out", 0f);
+                return;
+            }
+            var params = instance.binding().graph().params();
+            int variable = params.indexOf(name);
+            // A boolean lives in the parameter block as 0/1, but its pin is BOOL and every consumer
+            // downstream — KilaGraph's Branch above all — asks for a real Boolean. Publishing the
+            // float would coerce to nothing and silently take the false arm.
+            if (variable >= 0 && params.type(variable).kind() == VarType.Kind.BOOLEAN) {
+                ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
+                return;
+            }
+            int width = params.widthOf(name);
+            switch (width) {
+                case 2 -> ctx.setOutput("out", (Object) new org.joml.Vector2f(
+                        instance.getParam(slot), instance.getParam(slot + 1)));
+                case 3 -> ctx.setOutput("out", (Object) new Vector3f(
+                        instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
+                case 4 -> ctx.setOutput("out", (Object) new org.joml.Vector4f(
+                        instance.getParam(slot), instance.getParam(slot + 1),
+                        instance.getParam(slot + 2), instance.getParam(slot + 3)));
+                default -> ctx.setOutput("out", instance.getParam(slot));
+            }
+        }
+    }
+
+    /**
+     * Writes an ABP variable — the statement the whole graph exists to produce.
+     *
+     * <p><b>Invalidates the readers it just invalidated.</b> A pulled value is memoised per
+     * generation, so a {@code Get} of the same variable earlier in the same run would keep handing
+     * out the pre-write value. Today's compiled Event Graph guarantees a statement sees the
+     * statements before it, and that guarantee has a test with its name on it; dropping it here
+     * would be a silent behavioural regression rather than a visible one.
+     */
+    @NodeAttribute(name = "es_set_variable", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class SetVariable extends AnnotatedNode {
+
+        @Option
+        public String var = "";
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Which variable this writes — the counterpart of {@link GetVariable#variableName()}. */
+        public String variableName() {
+            return optionValue("var", String.class, "");
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("value", pinTypeFor(this, optionValue("var", String.class, "")));
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            String name = ctx.getOption("var", String.class, "");
+            AnimGraphInstance instance = instanceOf(ctx);
+            if (instance != null && !name.isEmpty()) {
+                int slot = instance.paramIndex(name);
+                if (slot >= 0) {
+                    var params = instance.binding().graph().params();
+                    int variable = params.indexOf(name);
+                    if (variable >= 0 && params.type(variable).kind() == VarType.Kind.BOOLEAN) {
+                        // symmetric with GetVariable: the wire carries a Boolean, the block stores 0/1
+                        instance.setParamRaw(slot, ctx.getBool("value", false) ? 1f : 0f);
+                        EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                        ctx.flow("next");
+                        return;
+                    }
+                    int width = params.widthOf(name);
+                    if (width > 1) {
+                        float[] components = componentsOf(ctx.getInputRaw("value"));
+                        for (int c = 0; c < width; c++) {
+                            instance.setParamRaw(slot + c, c < components.length ? components[c] : 0f);
+                        }
+                    } else {
+                        instance.setParamRaw(slot, ctx.getFloat("value", 0f));
+                    }
+                    EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                }
+            }
+            ctx.flow("next");
+        }
+    }
+
+    // ---- cross-frame state
+
+    /**
+     * Eases {@code current} toward {@code target} — Unreal's {@code FInterp To}.
+     *
+     * <p>The alpha is {@code clamp(rate × dt)}, so the accumulated delta of a run skipped by Update
+     * Rate Optimization lands on the same curve as running every frame. Memory lives in
+     * {@code ctx.state()}, which is per-executor and therefore per-entity, and survives across
+     * {@code executeFrom} calls.
+     */
+    @NodeAttribute(name = "es_interp_to", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class InterpTo extends AnnotatedNode {
+
+        @InputPort
+        public float target;
+        /** Named and defaulted to match the node this replaced — a graph's feel is in this number. */
+        @InputPort
+        public float rate = 10f;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            float target = ctx.getFloat("target", 0f);
+            float speed = ctx.getFloat("rate", 10f);
+            EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+            float dt = env == null ? 0f : env.deltaSeconds();
+            Map<String, Object> state = ctx.getExecutor().nodeState(getNodeModel().getUid());
+            Object previous = state.get("v");
+            // Seeded at zero, not at the target. Seeding at the target makes the very first update
+            // land exactly on it and every later one stay there — a node that eases nothing, while
+            // every assertion of the form "it reached the target" passes. That is what the state
+            // slot did before this was a blueprint: it started at zero and eased up.
+            float current = previous instanceof Float f ? f : 0f;
+            float alpha = Math.min(1f, Math.max(0f, speed * dt));
+            float next = current + (target - current) * alpha;
+            // A NaN reaching the memory is permanent: every later frame computes from it and stays
+            // NaN, for this entity, forever — and a NaN target is one Divide-by-zero or one
+            // normalize of a zero vector upstream away. Holding the last good value degrades to
+            // "stopped easing" instead of "this character is broken until it despawns".
+            if (!Float.isFinite(next)) {
+                ctx.setOutput("out", current);
+                return;
+            }
+            state.put("v", next);
+            ctx.setOutput("out", next);
+        }
+    }
+
+    /**
+     * The value this pin had on the previous run — the edge detector every "did it just change"
+     * question is built from.
+     */
+    @NodeAttribute(name = "es_previous_value", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class PreviousValue extends AnnotatedNode {
+
+        @InputPort
+        public float value;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            float value = ctx.getFloat("value", 0f);
+            Map<String, Object> state = ctx.getExecutor().nodeState(getNodeModel().getUid());
+            Object previous = state.get("v");
+            state.put("v", value);
+            float out = previous instanceof Float f ? f : value;
+            ctx.setOutput("out", out);
+        }
+    }
+
+    // ---- vector arithmetic lives in KilaGraph now
+    //
+    //      Make / Break / Add / Subtract / Scale / Dot / Length / Normalize / Distance / Lerp /
+    //      Cross / Flatten / Yaw Between are blueprint nodes in com.lowdragmc.kilagraph.blueprint
+    //      .nodes.vector. "Add two vectors" belongs beside "add two floats", not in an animation
+    //      mod — and a second set here would mean two pin types for the same three floats that
+    //      look identical and refuse to connect.
+
+    // ---- what the character is doing lives on the host, and the host is not here yet.
+    //
+    //      es.velocity / es.position / es.yaw / es.grounded used to be registered NativeFunctions
+    //      reachable through a generic Call node. Both are gone: a blueprint's extension point is a
+    //      node, not a function-name dropdown, and a node per host query is what Unreal does. They
+    //      come back as real nodes when something needs them - AnimContext already publishes
+    //      Grounded and the speeds as ordinary variables, which is what every graph here reads.
+
+    /**
+     * Sine of an angle in degrees.
+     *
+     * <p>Degrees, not radians: every angle an animation author touches — yaw, lean, aim — is in
+     * degrees, and a node that silently wanted radians is a bug report that reads "my character
+     * turns the wrong amount". KilaGraph's {@code Trig} node covers the radian case.
+     */
+    @NodeAttribute(name = "es_sin", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class Sin extends AnnotatedNode {
+
+        @InputPort
+        public float degrees;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ctx.setOutput("out", (float) Math.sin(Math.toRadians(ctx.getFloat("degrees", 0f))));
+        }
+    }
+
+    /** Cosine of an angle in degrees. See {@link Sin}. */
+    @NodeAttribute(name = "es_cos", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class Cos extends AnnotatedNode {
+
+        @InputPort
+        public float degrees;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ctx.setOutput("out", (float) Math.cos(Math.toRadians(ctx.getFloat("degrees", 0f))));
+        }
+    }
+
+    /** Folds an angle into {@code [-180, 180)} — the only way a yaw difference stays meaningful. */
+    @NodeAttribute(name = "es_wrap_degrees", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class WrapDegrees extends AnnotatedNode {
+
+        @InputPort
+        public float degrees;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            float d = ctx.getFloat("degrees", 0f) % 360f;
+            if (d >= 180f) {
+                d -= 360f;
+            } else if (d < -180f) {
+                d += 360f;
+            }
+            ctx.setOutput("out", d);
+        }
+    }
+
+    // ---- shared helpers
+
+    /**
+     * A scratch array of at least {@code size} floats, owned by this node on this executor.
+     *
+     * <p>Per node <i>and</i> per executor, which is what makes it safe: an executor runs one entity
+     * on one thread, and a node's scratch is dead the moment its evaluation returns.
+     */
+    private static float[] scratch(EvalContext ctx, int size) {
+        Map<String, Object> state = ctx.getExecutor().nodeState(ctx.getNode().getUid());
+        Object held = state.get("scratch");
+        if (held instanceof float[] array && array.length >= size) {
+            return array;
+        }
+        float[] fresh = new float[size];
+        state.put("scratch", fresh);
+        return fresh;
+    }
+
+
+    /** An unconnected vector pin has no embedded constant of its own shape; treat it as zero. */
+    private static Vector3f vectorInput(EvalContext ctx, String id) {
+        Object raw = ctx.getInputRaw(id);
+        return raw instanceof Vector3f v ? v : new Vector3f();
+    }
+
+    /**
+     * The components behind a pin, whatever width it carries.
+     *
+     * <p>Vector operations are width-polymorphic — that is the whole reason {@code VarType} is a
+     * registry rather than an enum, and a mod's width-4 type has to work in the same nodes a
+     * Vector3 does. Reading components rather than casting to {@code Vector3f} is what keeps that
+     * true: casting would silently drop the fourth one.
+     */
+    private static float[] componentsOf(Object raw) {
+        if (raw instanceof org.joml.Vector4f v) {
+            return new float[] {v.x, v.y, v.z, v.w};
+        }
+        if (raw instanceof Vector3f v) {
+            return new float[] {v.x, v.y, v.z};
+        }
+        if (raw instanceof org.joml.Vector2f v) {
+            return new float[] {v.x, v.y};
+        }
+        if (raw instanceof Number n) {
+            return new float[] {n.floatValue()};
+        }
+        return new float[] {0f};
+    }
+
+    /**
+     * The pin type for whatever variable an option names, resolved through the graph's declared
+     * variable types.
+     *
+     * <p>Falls back to Float when the graph cannot say — a node dropped into a bare preview, or an
+     * option naming a variable that was since renamed. A wrong-but-connectable pin is better than a
+     * crash here: the author sees a type mismatch, not a missing node.
+     */
+    private static TypeHandle pinTypeFor(AnnotatedNode node, String varName) {
+        VarType type = EsEventGraph.declaredTypeOf(node, varName);
+        return type == null ? TypeHandles.FLOAT : EsTypeHandles.forVarType(type);
+    }
+
+    static {
+        // A class-load ordering note rather than a behaviour: the vector handle must be the one
+        // EntityStudio minted, or KilaGraph's reflection would mint a second Vector3f handle whose
+        // identification string differs and whose pins therefore refuse to connect to ours.
+        EntityStudio.LOGGER.debug("Event Graph node set loaded");
+    }
+}

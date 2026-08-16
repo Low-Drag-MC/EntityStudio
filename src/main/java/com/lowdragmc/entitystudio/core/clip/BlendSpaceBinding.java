@@ -1,0 +1,111 @@
+package com.lowdragmc.entitystudio.core.clip;
+
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+/**
+ * A {@link BlendSpace} resolved against a concrete skeleton: every sample's clip looked up and
+ * bound, plus the triangulation. Built once at bind time — the blend space is a shared asset, so it
+ * is resolved by name like a clip rather than baked into the compiled graph, and editing the asset
+ * reaches every blueprint that references it without re-saving them.
+ *
+ * <p>Samples whose clip is missing keep a null slot: they take part in the layout (so the remaining
+ * samples still blend across the right ranges) but contribute no pose, and the miss is reported as
+ * a diagnostic instead of throwing.
+ */
+public final class BlendSpaceBinding {
+    private final BlendSpace space;
+    private final BlendSpaceTriangulation triangulation;
+    private final Clip[] clips;
+    private final ClipBinding[] bindings;
+    private final List<String> diagnostics;
+
+    private BlendSpaceBinding(BlendSpace space, BlendSpaceTriangulation triangulation,
+                              Clip[] clips, ClipBinding[] bindings, List<String> diagnostics) {
+        this.space = space;
+        this.triangulation = triangulation;
+        this.clips = clips;
+        this.bindings = bindings;
+        this.diagnostics = List.copyOf(diagnostics);
+    }
+
+    /**
+     * @param clipLookup asset name → clip. A plain function rather than {@code ClipResolver},
+     *                   which lives in {@code core.animgraph} — the clip layer must not depend on
+     *                   the graph layer that sits above it.
+     */
+    public static BlendSpaceBinding bind(BlendSpace space, Skeleton skeleton, Function<String, Clip> clipLookup) {
+        int n = space.sampleCount();
+        Clip[] clips = new Clip[n];
+        ClipBinding[] bindings = new ClipBinding[n];
+        List<String> diagnostics = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            String clipName = space.sample(i).clipName();
+            Clip clip = clipName == null || clipName.isEmpty() ? null : clipLookup.apply(clipName);
+            if (clip == null) {
+                diagnostics.add("blend space '" + space.name() + "': clip not found: " + clipName);
+                continue;
+            }
+            clips[i] = clip;
+            bindings[i] = ClipBinding.bind(clip, skeleton);
+            for (String joint : bindings[i].unresolvedJoints()) {
+                diagnostics.add("blend space '" + space.name() + "' clip " + clipName
+                        + ": joint not in skeleton: " + joint);
+            }
+        }
+        return new BlendSpaceBinding(space, BlendSpaceTriangulation.of(space), clips, bindings, diagnostics);
+    }
+
+    public BlendSpace space() {
+        return space;
+    }
+
+    public int sampleCount() {
+        return clips.length;
+    }
+
+    /** @return the sample's clip, or null when it did not resolve. */
+    public Clip clip(int sample) {
+        return clips[sample];
+    }
+
+    public ClipBinding clipBinding(int sample) {
+        return bindings[sample];
+    }
+
+    public List<String> diagnostics() {
+        return diagnostics;
+    }
+
+    /** Weights for an input point, in axis units, written into {@code out}. */
+    public void solve(float x, float y, float[] out) {
+        triangulation.solve(x, y, out);
+    }
+
+    /**
+     * The blended duration at the given weights — {@code Σ(sample duration × weight)}.
+     *
+     * <p>This is what stops a walk↔run blend from sliding: every sample plays at the SAME
+     * normalized phase, and the phase advances at a rate set by the blended duration, so the two
+     * cycles stay foot-locked to each other instead of each running at its own speed
+     * (design doc 06 §5.7).
+     *
+     * @return the duration, or 0 when nothing resolved (caller freezes rather than dividing by it)
+     */
+    public float blendedDuration(float[] weights) {
+        float duration = 0f;
+        float total = 0f;
+        for (int i = 0; i < clips.length; i++) {
+            if (clips[i] != null && weights[i] > 0f) {
+                duration += clips[i].duration() * weights[i];
+                total += weights[i];
+            }
+        }
+        // renormalize over the samples that actually resolved, or a missing clip would drag the
+        // blended duration towards zero and speed everything up
+        return total > 1e-6f ? duration / total : 0f;
+    }
+}

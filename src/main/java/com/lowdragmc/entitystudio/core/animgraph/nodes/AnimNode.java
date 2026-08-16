@@ -1,0 +1,110 @@
+package com.lowdragmc.entitystudio.core.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+
+import java.util.function.Consumer;
+
+/**
+ * One node of a compiled animation graph. The compiled form is an immutable object graph
+ * (children referenced directly — the pose flow is a tree thanks to single-connection pose
+ * pins); all mutable per-instance state lives in {@link AnimGraphInstance} indexed by
+ * {@link #stateSlot}.
+ *
+ * <p>Three phases (design doc 06 §4):
+ * <ul>
+ *   <li>{@code reset}/{@link #initializeSubtree}: instance creation and state re-entry —
+ *       playheads back to start, cursors invalidated.</li>
+ *   <li>{@link #updateNode}: top-down weight and time propagation. Branches below the
+ *       {@link #RELEVANCY_EPS} weight are skipped entirely — their time freezes. Value pins
+ *       are evaluated here.</li>
+ *   <li>{@link #evaluate}: bottom-up pose production; only pulls branches that were active
+ *       in update.</li>
+ * </ul>
+ */
+public abstract class AnimNode {
+
+    /** Branches with less update weight than this are pruned: not updated, time frozen. */
+    public static final float RELEVANCY_EPS = 1e-4f;
+
+    /** Index into the instance's node-state array, or {@code -1} for stateless nodes. */
+    protected final int stateSlot;
+    /**
+     * Slot in the instance's debug-weight array, or {@code -1} when this node carries no
+     * tooling identity. Only ever assigned by the compiler when it was asked for debug info
+     * (editor preview); a production compile leaves every node at {@code -1}.
+     */
+    private int debugSlot = -1;
+
+    protected AnimNode(int stateSlot) {
+        this.stateSlot = stateSlot;
+    }
+
+    /** Compile-time only: binds this node to a debug-weight slot (see {@link #debugSlot}). */
+    public void assignDebugSlot(int debugSlot) {
+        this.debugSlot = debugSlot;
+    }
+
+    public int debugSlot() {
+        return debugSlot;
+    }
+
+    /** Creates this node's mutable per-instance state, or {@code null} for stateless nodes. */
+    protected Object createState(AnimGraphBinding binding) {
+        return null;
+    }
+
+    /** Resets this node's own state to initial values (non-recursive; see {@link #initializeSubtree}). */
+    protected void reset(AnimGraphInstance instance) {
+    }
+
+    /** Visits direct children (for a state machine: every state's pose root). */
+    protected void visitChildren(Consumer<AnimNode> visitor) {
+    }
+
+    /**
+     * The single choke point every parent calls — records this node's update weight for the
+     * editor's data-flow overlay, then runs the node. The recording branch is one boolean read
+     * on an instance that never has debug enabled outside the editor preview, so a production
+     * graph pays nothing measurable for it.
+     */
+    public final void update(AnimGraphInstance instance, float weight, float dt) {
+        if (debugSlot >= 0 && instance.isDebugEnabled()) {
+            instance.recordDebugWeight(debugSlot, weight);
+        }
+        updateNode(instance, weight, dt);
+    }
+
+    protected abstract void updateNode(AnimGraphInstance instance, float weight, float dt);
+
+    public abstract void evaluate(AnimGraphInstance instance, LocalPose out);
+
+    /** Pre-order visit of this node and everything below it (compiler/tooling traversal). */
+    public final void visitSubtree(Consumer<AnimNode> visitor) {
+        visitor.accept(this);
+        visitChildren(child -> child.visitSubtree(visitor));
+    }
+
+    /** Recursively resets this node and everything below it (instance creation, state re-entry). */
+    public final void initializeSubtree(AnimGraphInstance instance) {
+        reset(instance);
+        visitChildren(child -> child.initializeSubtree(instance));
+    }
+
+    /** Recursively allocates per-instance state objects; called once per instance before first reset. */
+    public final void allocateStates(AnimGraphInstance instance, AnimGraphBinding binding) {
+        if (stateSlot >= 0) {
+            instance.setNodeState(stateSlot, createState(binding));
+        }
+        visitChildren(child -> child.allocateStates(instance, binding));
+    }
+
+    protected static boolean relevant(float weight) {
+        return weight >= RELEVANCY_EPS;
+    }
+
+    protected static float clamp01(float v) {
+        return v < 0f ? 0f : Math.min(v, 1f);
+    }
+}

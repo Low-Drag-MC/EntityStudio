@@ -1,0 +1,142 @@
+package com.lowdragmc.entitystudio.gui.editor.prefab;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Keeps an LDLib2 scene graph mirroring a prefab tree (design doc 17 §3'.4).
+ *
+ * <p>The prefab tree is the truth; this is a view of it. Structure flows one way — objects created
+ * or removed in the data get proxies created or removed here — and only transforms flow back, and
+ * only because the gizmo and the inspector write into the proxy
+ * ({@link ESObjectProxy#sync()} decides the direction per object).
+ *
+ * <p>The structure pass runs on the UI tick rather than inside the scene's own frame callback:
+ * attaching a proxy registers it with the scene, and the scene registers objects into the very map
+ * it is iterating while it renders.
+ */
+public class PrefabSceneAdapter {
+
+    private final SceneEditor sceneEditor;
+    /** Identity-keyed: two objects with the same name and transform are still two objects. */
+    private final Map<ESObject, ESObjectProxy> proxies = new IdentityHashMap<>();
+    @Nullable
+    private ESObject root;
+    @Nullable
+    private ESObjectProxy rootProxy;
+
+    public PrefabSceneAdapter(SceneEditor sceneEditor) {
+        this.sceneEditor = sceneEditor;
+    }
+
+    /** Points the scene at a prefab tree, replacing whatever was there. Null clears. */
+    public void show(@Nullable ESObject newRoot) {
+        // clear EVERYTHING (Photon clearScene approach): targeted removal kept missing objects
+        // registered through side paths, leaving the old model rendering into the next project
+        for (var sceneObject : new ArrayList<>(sceneEditor.getAllSceneObjects())) {
+            sceneEditor.removeSceneObjectInternal(sceneObject);
+        }
+        sceneEditor.setTransformGizmoTarget(null);
+        proxies.clear();
+        root = newRoot;
+        rootProxy = null;
+        if (newRoot == null) {
+            return;
+        }
+        rootProxy = new ESObjectProxy(newRoot);
+        rootProxy.setAdapter(this);
+        proxies.put(newRoot, rootProxy);
+        sceneEditor.addSceneObject(rootProxy);
+        syncStructure();
+    }
+
+    /** The proxy for an object, creating it (and its ancestors' links) if the mirror lags behind. */
+    @Nullable
+    public ESObjectProxy proxyFor(ESObject object) {
+        if (root == null || !object.isDescendantOf(root)) {
+            return null;
+        }
+        ESObjectProxy proxy = proxies.get(object);
+        if (proxy == null) {
+            syncStructure();
+            proxy = proxies.get(object);
+        }
+        return proxy;
+    }
+
+    /**
+     * Makes the proxy tree match the data tree: creates proxies for new objects, drops proxies for
+     * removed ones, and restores sibling order so the gizmo and the Hierarchy agree.
+     */
+    public void syncStructure() {
+        if (root == null || rootProxy == null) {
+            return;
+        }
+        Set<ESObject> live = new HashSet<>();
+        mirror(root, null, live);
+        if (live.size() != proxies.size()) {
+            List<ESObject> gone = new ArrayList<>();
+            for (ESObject known : proxies.keySet()) {
+                if (!live.contains(known)) {
+                    gone.add(known);
+                }
+            }
+            for (ESObject object : gone) {
+                ESObjectProxy proxy = proxies.remove(object);
+                if (proxy != null) {
+                    proxy.destroy();   // unregisters this proxy and everything under it
+                }
+            }
+        }
+    }
+
+    private void mirror(ESObject object, @Nullable ESObjectProxy parentProxy, Set<ESObject> live) {
+        ESObjectProxy proxy = proxies.get(object);
+        if (proxy == null) {
+            proxy = new ESObjectProxy(object);
+            proxies.put(object, proxy);
+        }
+        live.add(object);
+        if (parentProxy != null && proxy.transform().parent() != parentProxy.transform()) {
+            // keepWorldTransform=false: the local TRS is the data's, and recomputing it here would
+            // scramble a bind pose the moment the mirror is (re)built
+            proxy.transform().parent(parentProxy.transform(), false);
+        }
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            mirror(children.get(i), proxy, live);
+            ESObjectProxy childProxy = proxies.get(children.get(i));
+            if (childProxy != null && childProxy.transform().getSiblingIndex() != i) {
+                childProxy.transform().setSiblingIndex(i);
+            }
+        }
+    }
+
+    // ---- per-frame, driven by the root proxy ----
+
+    void updateFrame(float partialTicks) {
+        ESObject current = root;
+        if (current == null) {
+            return;
+        }
+        current.updateSubtree(partialTicks);
+        for (ESObjectProxy proxy : proxies.values()) {
+            proxy.sync();
+        }
+    }
+
+    void updateTick() {
+        ESObject current = root;
+        if (current != null) {
+            current.tickSubtree();
+        }
+    }
+}

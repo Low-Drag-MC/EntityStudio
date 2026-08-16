@@ -1,0 +1,155 @@
+package com.lowdragmc.entitystudio.gui.editor.configurator;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
+import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * A configurator for references to library assets (mesh, material, graph, …): shows the
+ * referenced asset's name plus a preview square, click opens the resource type's selector
+ * dialog, and tiles dragged from the matching resource panel drop straight onto it.
+ *
+ * <p>The stored value is a serialized {@link com.lowdragmc.lowdraglib2.editor.resource.IResourcePath}
+ * ({@code "type(path)"}) — provider-backed identity, duplicate-name safe, resolved in O(1)
+ * via {@code AssetLookup.findByRef}. Legacy display-name values still resolve through the
+ * same entry point (name-scan fallback) and display as-is.
+ *
+ * @param <T> the asset value type of the backing {@link Resource}
+ */
+public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
+    private final Resource<T> assetResource;
+    private final Class<T> assetClass;
+
+    public AssetRefConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
+                                Resource<T> assetResource, Class<T> assetClass,
+                                Function<String, IGuiTexture> previewOf) {
+        super(name, supplier, value -> onUpdate.accept(value == null ? "" : value), "", false);
+        this.assetResource = assetResource;
+        this.assetClass = assetClass;
+        if (value == null) {
+            value = "";
+        }
+
+        // IGuiTextureConfigurator styling discipline: defaults live in the DEFAULT pipeline
+        // state (overridable by LSS via the shared class), inline writes are restored after —
+        // nothing is hard-wired against theming
+        var preview = new UIElement();
+        preview.layout(layout -> {
+            layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.height(14);
+            layout.paddingAll(2);
+            layout.flexDirection(FlexDirection.ROW);
+            layout.gapAll(2);
+            layout.setPipelineState(StyleOrigin.INLINE);
+        }).style(style -> {
+            style.setPipelineState(StyleOrigin.DEFAULT);
+            style.backgroundTexture(Sprites.RECT_RD_SOLID);
+            style.setPipelineState(StyleOrigin.IMPORTANT);
+            style.overlayTexture(DynamicTexture.of(() -> preview.isSelfOrChildHover()
+                    ? Sprites.RECT_RD_T_SOLID : IGuiTexture.EMPTY));
+            style.setPipelineState(StyleOrigin.INLINE);
+        }).addClass("configurator_preview_bg");
+
+        Label label = new Label();
+        label.bindDataSource(SupplierDataSource.of(() -> {
+            String display = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(getValue());
+            return Component.literal(display.isEmpty() ? "—" : display);
+        }));
+        // Asset names are arbitrarily long (imported clip names routinely are) while the row is
+        // fixed width, and a Label draws its text at natural width outside its own rect by default
+        // — which is how the name ended up painted over the neighbouring widgets. Clip to the row
+        // and roll the text on hover so a long name is still readable (same combination the Source
+        // Model drawer tiles use).
+        label.setOverflowVisible(false);
+        label.textStyle(textStyle -> {
+            textStyle.setPipelineState(StyleOrigin.DEFAULT);
+            textStyle.textWrap(TextWrap.HOVER_ROLL);
+            textStyle.setPipelineState(StyleOrigin.INLINE);
+        });
+        label.layout(layout -> {
+            layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.heightPercent(100);
+            layout.flex(1);
+            // flex-basis of a text child is its content width; without this the label refuses to
+            // shrink below the name's natural width and pushes the preview square out of the row
+            layout.minWidth(0);
+            layout.setPipelineState(StyleOrigin.INLINE);
+        });
+        preview.addChild(label);
+        preview.addChild(new UIElement().layout(layout -> {
+            layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.heightPercent(100);
+            layout.setAspectRatio(1f);
+            layout.setPipelineState(StyleOrigin.INLINE);
+        }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
+        preview.addEventListener(UIEvents.MOUSE_DOWN, this::showSelectorDialog);
+        inlineContainer.addChildren(preview);
+
+        // besides raw asset values: graph panels drag a DraggingGraph, Source Model drawer
+        // tiles drag a DraggedAsset (fresh copy + its cache path)
+        setCanDropPredicate(object -> assetClass.isInstance(object)
+                || (object instanceof GraphResourceProviderContainer.DraggingGraph dragging
+                        && dragging.graphResource() == assetResource)
+                || (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged
+                        && assetClass.isInstance(dragged.value())));
+    }
+
+    private void showSelectorDialog(UIEvent event) {
+        String previous = getValue();
+        assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
+                selectedValue -> updateValueActively(refOf(selectedValue)),
+                () -> updateValueActively(previous)
+        ).show(getModularUI());
+    }
+
+    @Override
+    protected void onDropObject(@Nullable Object object) {
+        if (object instanceof GraphResourceProviderContainer.DraggingGraph dragging) {
+            if (dragging.graphResource() == assetResource) {
+                updateValueActively(dragging.path().getPathWithType());
+            }
+            return;
+        }
+        if (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged) {
+            if (assetClass.isInstance(dragged.value())) {
+                updateValueActively(dragged.path().getPathWithType());
+            }
+            return;
+        }
+        if (canDropObject(object)) {
+            updateValueActively(refOf(assetClass.cast(object)));
+        }
+    }
+
+    /** Resolves an asset value back to its provider path — the stored reference form. */
+    private String refOf(@Nullable T assetValue) {
+        if (assetValue == null) return "";
+        ResourceInstance<T> instance = assetResource.getResourceInstance();
+        var path = instance.findResourcePath(assetValue);
+        if (path == null) {
+            EntityStudio.LOGGER.warn("Asset value has no library entry in '{}' — reference cleared",
+                    assetResource.getName());
+            return "";
+        }
+        return path.getPathWithType();
+    }
+}

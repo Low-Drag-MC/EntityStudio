@@ -1,0 +1,295 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+
+/**
+ * The Event Graph end to end: authored in the editor's own graph model, saved, reloaded, compiled,
+ * and actually driving a variable in the running preview.
+ *
+ * <p>The Event Graph is a KilaGraph blueprint now, run by KilaGraph's interpreter rather than
+ * compiled to a program of our own. What can only be checked here is the path between: that the
+ * graph survives the asset round trip, that ES's nodes and KilaGraph's resolve in the same graph,
+ * and that the value it produces is the value the preview instance reads on the same update.
+ */
+@LDLRegisterClient(name = "es_event_graph", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class EventGraphScenario implements UIScenario {
+
+    private static final String FIRST = "first_blend";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "abp", "event").guiScale(2).scenarioTimeoutMs(180_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        s.settleMs(1200).step("author a blueprint with an Event Graph",
+                        EsFixtures::createAndOpenEventBlueprint)
+                .waitUntil("the preview compiled a live instance", ctx -> instance(ctx) != null);
+
+        s.group("the graph survived the round trip and compiled", g -> g
+                .check("the live instance has an Event Graph installed", ctx -> {
+                    boolean present = instance(ctx).hasEventGraph();
+                    ctx.log("event graph installed = " + present);
+                    return present;
+                })
+                // the graph is a blueprint now, so "did it survive" is a question about its nodes
+                .check("and the authored nodes came back with it", ctx -> {
+                    EsEventGraph graph = eventGraph(ctx);
+                    int nodes = graph.graphModel.getNodeModels().size();
+                    ctx.log("event graph nodes = " + nodes + ", entry = " + (graph.entryNode() != null));
+                    return nodes >= 8 && graph.entryNode() != null;
+                })
+                // the point of the migration: KilaGraph's library is available beside ES's nodes
+                .check("KilaGraph's library is in this graph, and its Set Var is not", ctx -> {
+                    var supported = eventGraph(ctx).getSupportNodes();
+                    return supported.contains(
+                                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class)
+                            && supported.contains(EsEventNodes.SetVariable.class)
+                            && !supported.contains(
+                                com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class);
+                }));
+
+        EsUiTest.collapseScene(s, EsUiTest::blueprintView);
+        s.group("the outliner opens it as its own tab", g -> g
+                .step("double click the Event Graph row", ctx -> {
+                    var bounds = ctx.el(EsUiTest.row("event_graph")).bounds();
+                    for (int i = 0; i < 2; i++) {
+                        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
+                        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
+                    }
+                })
+                .settleMs(300)
+                .check("the Event Graph tab is in front", ctx -> {
+                    ABPEditorView view = EsUiTest.blueprintView(ctx);
+                    var container = view == null ? null : view.eventGraphEditor().getViewContainer();
+                    return container != null && container.isViewSelected(view.eventGraphEditor());
+                })
+                .check("and it is showing an Event Graph, not the pose graph", ctx -> {
+                    ABPEditorView view = EsUiTest.blueprintView(ctx);
+                    var graph = view.eventGraphEditor().getCurrentView().getGraph();
+                    return graph instanceof EsEventGraph;
+                })
+                // frame it, or the capture is a close-up of one node and says nothing about the
+                // execution wire — which is the thing worth looking at
+                .step("frame the graph", ctx -> EsUiTest.blueprintView(ctx).eventGraphEditor()
+                        .getCurrentView().fitGraphChildren(40f))
+                .settleMs(250)
+                // Building the node UI is what crashed: a vector input pin asks for a constant
+                // editor, and the editor read .x off a default the type never declared. Getting
+                // this far at all is the assertion; the screenshot shows the X/Y/Z fields.
+                .check("vector nodes drew their pins instead of taking the screen down",
+                        ctx -> EsUiTest.blueprintView(ctx).eventGraphEditor()
+                                .getCurrentView().getGraph() != null)
+                .screenshot("60_event_graph"));
+
+        s.group("a vector variable feeds a vector node", g -> g
+                .step("set Velocity to (3, 0, 4)", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    int slot = inst.paramIndex("Velocity");
+                    inst.setFloat(slot, 3f);
+                    inst.setFloat(slot + 1, 0f);
+                    inst.setFloat(slot + 2, 4f);
+                })
+                .settleMs(300)
+                .check("Length wrote 5 into GroundSpeed", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    float speed = inst.getParam(inst.paramIndex("GroundSpeed"));
+                    ctx.log("GroundSpeed = " + speed);
+                    return Math.abs(speed - 5f) < 1e-3f;
+                })
+                .check("a mod-registered width-4 type works the same way", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    int slot = inst.paramIndex("Custom4");
+                    inst.setFloat(slot, 1f);
+                    inst.setFloat(slot + 1, 2f);
+                    inst.setFloat(slot + 2, 2f);
+                    inst.setFloat(slot + 3, 4f);
+                    return slot >= 0;
+                })
+                .settleMs(300)
+                .check("Length over FOUR components reached the variable", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    float length = inst.getParam(inst.paramIndex("Custom4Length"));
+                    ctx.log("Custom4Length = " + length + " (expect 5 = sqrt(1+4+4+16))");
+                    return Math.abs(length - 5f) < 1e-3f;
+                })
+                // Reads the pin off the actual Get node. The previous version asked
+                // forVarType(type) and then varTypeOf(handle) — but forVarType is what writes that
+                // reverse entry, so the equality held unconditionally and never touched the graph:
+                // pinTypeFor could have regressed to Float for every variable and it stayed green.
+                .check("and the editor gave its getter a width-4 pin, not a Float one", ctx -> {
+                    var expected = com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles
+                            .forVarType(com.lowdragmc.entitystudio.core.animgraph.ir.VarType
+                                    .get("estest:vector4"));
+                    var handle = getterPinOf(ctx, "Custom4");
+                    ctx.log("Get(Custom4) pin = " + (handle == null ? "none" : handle.getIdentification())
+                            + ", expected " + expected.getIdentification());
+                    return handle == expected
+                            && handle != com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
+                                    .TypeHandles.FLOAT;
+                })
+                .check("and the three components are three consecutive slots", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    var params = inst.binding().graph().params();
+                    int variable = -1;
+                    for (int v = 0; v < params.variableCount(); v++) {
+                        if (params.name(v).equals("Velocity")) {
+                            variable = v;
+                        }
+                    }
+                    return variable >= 0 && params.width(variable) == 3
+                            && params.slotOf(variable) == inst.paramIndex("Velocity");
+                }));
+
+        // A retype changes BOTH ends of a Get->Set wire in one go. The framework parks a wire whose
+        // ends momentarily disagree on a red placeholder and only revisits it when the node that
+        // OWNS the placeholder is defined again — so a single refresh pass leaves it parked
+        // forever, the front-end exports the port as "value!missing", and the graph compiles
+        // "successfully" while silently no longer writing the variable. That is the worst shape a
+        // bug can have, so it gets its own check rather than trust.
+        s.group("retyping a variable keeps its wires alive", g -> g
+                .step("retype Echo from Float to Vector3", ctx -> {
+                    var blueprint = EsUiTest.blueprintView(ctx).blueprint();
+                    var variable = blueprint.variable("Echo");
+                    variable.setType(com.lowdragmc.entitystudio.core.animgraph.ir.VarType.VECTOR);
+                    blueprint.refreshVariableTypedNodes();
+                })
+                .settleMs(300)
+                .check("the Set still has something wired into its value pin", ctx -> {
+                    long wired = valueWiresInto(ctx, "Echo");
+                    ctx.log("wires into Set(Echo).value = " + wired);
+                    return wired == 1;
+                })
+                .step("put it back to Float", ctx -> {
+                    var blueprint = EsUiTest.blueprintView(ctx).blueprint();
+                    blueprint.variable("Echo").setType(
+                            com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT);
+                    blueprint.refreshVariableTypedNodes();
+                })
+                .settleMs(300)
+                .check("and back again, the wire is still there",
+                        ctx -> valueWiresInto(ctx, "Echo") == 1));
+
+        s.group("renaming a variable follows through to the nodes", g -> g
+                .step("rename Echo to Echoed", ctx -> {
+                    var blueprint = EsUiTest.blueprintView(ctx).blueprint();
+                    blueprint.renameVariable(blueprint.variable("Echo"), "Echoed");
+                })
+                .settleMs(300)
+                .check("the Get/Set nodes point at the new name, with no dangling wire", ctx -> {
+                    long stale = nodesNaming(ctx, "Echo");
+                    long renamed = nodesNaming(ctx, "Echoed");
+                    long wired = valueWiresInto(ctx, "Echoed");
+                    ctx.log("stale=" + stale + " renamed=" + renamed + " wiredValue=" + wired);
+                    return stale == 0 && renamed == 2 && wired == 1;
+                })
+                .check("and the blueprint still compiles", ctx -> instance(ctx) != null));
+
+        s.group("it drives the variable in the running preview", g -> g
+                .step("set Speed and let one update pass", ctx -> {
+                    AnimGraphInstance inst = instance(ctx);
+                    inst.setFloat(inst.paramIndex("Speed"), 10f);
+                    ctx.put(FIRST, blend(ctx));
+                })
+                // eased, not snapped: the first update closes rate × dt of the gap, no more
+                .settleMs(600).check("Blend moved towards Speed without jumping to it", ctx -> {
+                    float now = blend(ctx);
+                    ctx.log("Blend " + ctx.<Float>get(FIRST) + " -> " + now + " (target 10)");
+                    return now > 0.05f && now <= 10.001f;
+                })
+                .settleMs(900).check("and it converges on the target", ctx -> {
+                    float now = blend(ctx);
+                    ctx.log("Blend settled at " + now);
+                    return Math.abs(now - 10f) < 0.5f;
+                })
+                .screenshot("61_event_graph_driving"));
+
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    private static AnimGraphInstance instance(TestContext ctx) {
+        var driver = EsUiTest.previewDriver(ctx);
+        return driver == null ? null : driver.instance();
+    }
+
+    /** The output pin type of the Get node reading this variable, or null if there is no such node. */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle getterPinOf(
+            TestContext ctx, String varName) {
+        for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsEventNodes.GetVariable get
+                    && varName.equals(get.variableName())
+                    && model instanceof NodeModel node) {
+                var port = node.getOutputsById().get("out");
+                return port == null ? null : port.getDataTypeHandle();
+            }
+        }
+        return null;
+    }
+
+    private static EsEventGraph eventGraph(TestContext ctx) {
+        return EsUiTest.blueprintView(ctx).blueprint().eventGraph();
+    }
+
+    /** The variable a Get or Set node names, or {@code null} if it is neither. */
+    @org.jetbrains.annotations.Nullable
+    private static String variableOf(NodeModel model) {
+        if (!(model instanceof ICustomNodeModel custom)) {
+            return null;
+        }
+        if (custom.getNode() instanceof EsEventNodes.GetVariable get) {
+            return get.variableName();
+        }
+        if (custom.getNode() instanceof EsEventNodes.SetVariable set) {
+            return set.variableName();
+        }
+        return null;
+    }
+
+    /** How many Get/Set nodes in the Event Graph name this variable. */
+    private static long nodesNaming(TestContext ctx, String varName) {
+        return eventGraph(ctx).graphModel.getNodeModels().stream()
+                .filter(m -> m instanceof NodeModel node && varName.equals(variableOf(node)))
+                .count();
+    }
+
+    /**
+     * Wires landing on the {@code value} pin of the Set for this variable.
+     *
+     * <p>The thing a retype has to survive: LDLib2 parks a wire whose two ends momentarily disagree
+     * and only revives it when the node owning the placeholder is defined again, so one refresh pass
+     * can strand it forever — and a stranded wire means the graph runs and quietly stops writing the
+     * variable. Counting the wire is the only way to see that; the value alone would look plausible.
+     */
+    private static long valueWiresInto(TestContext ctx, String varName) {
+        return eventGraph(ctx).graphModel.getWireModels().stream()
+                .filter(w -> w.getToPort() != null
+                        && "value".equals(w.getToPort().getPortId())
+                        && w.getToPort().getNodeModel() instanceof NodeModel owner
+                        && varName.equals(variableOf(owner)))
+                .count();
+    }
+
+    private static float blend(TestContext ctx) {
+        AnimGraphInstance inst = instance(ctx);
+        int slot = inst.paramIndex("Blend");
+        return slot < 0 ? Float.NaN : inst.getParam(slot);
+    }
+}

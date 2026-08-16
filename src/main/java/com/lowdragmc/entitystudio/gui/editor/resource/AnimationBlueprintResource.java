@@ -1,0 +1,170 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The Animation Blueprint asset (design doc 14 §2.2) — one asset = one animation blueprint
+ * document, not one graph. Stored form:
+ * <pre>{ variables:[{name,type,default}], previewSource, rootMotionMode,
+ *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
+ *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
+ *   ir:&lt;IR NBT&gt;, irVersion }</pre>
+ * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph) and
+ * {@code event} (a KilaGraph blueprint) and never touches the edit-time models (doc 07 §7).
+ * {@code layers} is edit-time only — a layer's compiled form travels inside {@code ir}.
+ * A translation failure never loses the document: the {@code ir} segment is simply absent and
+ * readers must tolerate that. {@code layers} is omitted entirely when there are none, so a
+ * blueprint without them keeps a byte-identical tag.
+ *
+ * <p>Deliberately a plain {@link Resource} over {@code CompoundTag}, NOT a
+ * {@code GraphResource}: an ABP is a container, and its subgraphs are all LOCAL, so the
+ * cross-library subgraph resolver would be dead weight. Keeping the stored value a raw tag also
+ * keeps the library lazy — decoding every blueprint's node graph on each resource refresh would
+ * be both slow and pointless.
+ */
+public class AnimationBlueprintResource extends Resource<CompoundTag> {
+
+    public static final String IR_TAG = "ir";
+    public static final String IR_VERSION_TAG = "irVersion";
+
+    public static final AnimationBlueprintResource INSTANCE = new AnimationBlueprintResource();
+
+    protected AnimationBlueprintResource() {
+    }
+
+    @Override
+    public IGuiTexture getIcon() {
+        return Icons.NODE;
+    }
+
+    @Override
+    public String getName() {
+        return "es_abp";
+    }
+
+    // ---- stored form is the tag itself (the editor decodes on open, re-encodes on save)
+
+    @Override
+    public Tag serializeResource(CompoundTag value, HolderLookup.Provider provider) {
+        return value;
+    }
+
+    /**
+     * Copies. The container's "duplicate resource" path is
+     * {@code deserializeResource(serializeResource(value))}; with both halves as identity the
+     * original and its copy would be registered under two paths as the SAME tag instance, and
+     * {@code ResourceInstance.findResourcePath} (identity-first) would then resolve the copy to
+     * the original's path — an asset reference pointing at the wrong blueprint.
+     */
+    @Override
+    public CompoundTag deserializeResource(Tag nbt, HolderLookup.Provider provider) {
+        return nbt instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
+    }
+
+    // ---- document ↔ asset tag
+
+    /** The full asset tag for a blueprint, refreshing the {@code ir} segment from the front-end. */
+    public CompoundTag serializeBlueprint(AnimationBlueprint blueprint) {
+        CompoundTag root = new CompoundTag();
+        root.put(AnimationBlueprint.VARIABLES_TAG, blueprint.serializeVariables());
+        root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
+        root.putString(AnimationBlueprint.ROOT_MOTION_MODE_TAG, blueprint.rootMotionMode().name());
+        root.put(AnimationBlueprint.MAIN_TAG,
+                blueprint.mainGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
+        root.put(AnimationBlueprint.EVENT_TAG,
+                blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
+        if (!blueprint.layers().isEmpty()) {
+            // written only when there are any, so a blueprint without layers keeps a byte-identical
+            // asset tag — which is what the dirty poll compares
+            net.minecraft.nbt.ListTag layers = new net.minecraft.nbt.ListTag();
+            for (var layer : blueprint.layers()) {
+                CompoundTag layerTag = new CompoundTag();
+                layerTag.putString("name", layer.name());
+                net.minecraft.nbt.ListTag inputs = new net.minecraft.nbt.ListTag();
+                for (String input : layer.inputs()) {
+                    inputs.add(net.minecraft.nbt.StringTag.valueOf(input));
+                }
+                layerTag.put("inputs", inputs);
+                layerTag.put("graph", layer.graph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
+                layers.add(layerTag);
+            }
+            root.put(AnimationBlueprint.LAYERS_TAG, layers);
+        }
+        try {
+            IRGraph ir = AnimGraphFrontend.translate(blueprint);
+            root.put(IR_TAG, AnimGraphIRCodec.write(ir));
+            root.putInt(IR_VERSION_TAG, IRGraph.CURRENT_VERSION);
+            blueprint.noteTranslationFailure(null);
+        } catch (Exception e) {
+            // a translation failure must never lose the document; the ir segment is simply absent.
+            // this runs on every dirty poll, so the document dedups the logging for us
+            if (blueprint.noteTranslationFailure(String.valueOf(e))) {
+                EntityStudio.LOGGER.warn("ABP front-end translation failed; saving without ir segment", e);
+            }
+        }
+        return root;
+    }
+
+    public AnimationBlueprint deserializeBlueprint(CompoundTag tag) {
+        AnimGraph main = new AnimGraph(false);
+        if (tag.get(AnimationBlueprint.MAIN_TAG) instanceof CompoundTag mainTag) {
+            main.graphModel.deserializeNBT(Platform.getFrozenRegistry(), mainTag);
+        }
+        main.restoreFixedNodesAfterDeserialize();
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        if (tag.get(AnimationBlueprint.EVENT_TAG) instanceof CompoundTag eventTag) {
+            blueprint.eventGraph().graphModel.deserializeNBT(Platform.getFrozenRegistry(), eventTag);
+            // deserializeNBT clears and rebuilds the model, so the fixed entry has to be put back —
+            // the same dance AnimGraph does for Output Pose
+            blueprint.eventGraph().restoreFixedNodesAfterDeserialize();
+        }
+        // layers before the refresh below: a Linked Anim Layer node's pose pins come from its
+        // layer's signature, so the table has to exist by the time the nodes define themselves
+        var layersTag = tag.getList(AnimationBlueprint.LAYERS_TAG, Tag.TAG_COMPOUND);
+        for (int i = 0; i < layersTag.size(); i++) {
+            CompoundTag layerTag = layersTag.getCompound(i);
+            var inputsTag = layerTag.getList("inputs", Tag.TAG_STRING);
+            java.util.List<String> inputs = new java.util.ArrayList<>(inputsTag.size());
+            for (int c = 0; c < inputsTag.size(); c++) {
+                inputs.add(inputsTag.getString(c));
+            }
+            var graph = new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph(false);
+            if (layerTag.get("graph") instanceof CompoundTag graphTag) {
+                graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
+            }
+            graph.restoreFixedNodesAfterDeserialize();
+            blueprint.addLayer(new com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer(
+                    layerTag.getString("name"), graph, inputs, false));
+        }
+        blueprint.loadVariables(tag.getList(AnimationBlueprint.VARIABLES_TAG, Tag.TAG_COMPOUND));
+        // the graphs above were rebuilt before this table existed, so every variable node typed its
+        // pins against nothing; now that the types are known, let them define themselves properly
+        blueprint.refreshVariableTypedNodes();
+        blueprint.setPreviewSource(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
+        blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode
+                .parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
+        return blueprint;
+    }
+
+    @Override
+    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
+            IResourceProvider<CompoundTag> provider) {
+        return new AbpResourceProviderContainer(provider);
+    }
+}

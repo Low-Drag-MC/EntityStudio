@@ -1,0 +1,149 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Name-based asset lookup that REFRESHES the providers before searching (throttled).
+ * Providers normally rescan only when their panel ticks ({@code ResourceProviderContainer
+ * .screenTick}) — components resolving references must not depend on a panel being open
+ * (the "imported but nothing renders until I click the mesh tab" bug). Photon's
+ * MeshResource does the same refresh-before-list dance.
+ */
+public final class AssetLookup {
+    private static final long REFRESH_INTERVAL_NANOS = 500_000_000L;
+    private static final Map<Resource<?>, Long> LAST_REFRESH = new IdentityHashMap<>();
+    /** {@code <type>/<name>} pairs already reported as ambiguous, so the warning stays readable. */
+    private static final java.util.Set<String> AMBIGUOUS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private AssetLookup() {
+    }
+
+    /**
+     * Resolves an asset reference. The canonical form is a serialized {@link IResourcePath}
+     * ({@code "type(path)"}): direct provider lookup, no duplicate-name ambiguity. A reference
+     * that doesn't parse as a path is treated as a legacy display-name reference (pre-path
+     * saves, PrefabBuilder output) and falls back to an entry scan.
+     */
+    @Nullable
+    public static <T> T findByRef(Resource<T> resource, @Nullable String ref) {
+        if (ref == null || ref.isEmpty()) return null;
+        refresh(resource);
+        IResourcePath path = IResourcePath.parse(ref);
+        if (path != null) {
+            T value = resource.getResourceInstance().getResource(path);
+            if (value != null) {
+                return value;
+            }
+        }
+        T first = null;
+        int matches = 0;
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            if (ref.equals(entry.getResourceName())) {
+                matches++;
+                if (first == null) {
+                    first = entry.getResource();
+                }
+            }
+        }
+        if (matches > 1) {
+            warnAmbiguous(resource, ref, matches);
+        }
+        return first;
+    }
+
+    /**
+     * Says out loud that a name reference had more than one candidate.
+     *
+     * <p>This is the failure the path form exists to prevent, and it is invisible from the outside:
+     * the asset resolves, the model renders, and it is the wrong one. Once per (type, name) — it is
+     * reached from resolve paths that run every frame.
+     */
+    private static void warnAmbiguous(Resource<?> resource, String ref, int matches) {
+        if (AMBIGUOUS_WARNED.add(resource.getName() + "/" + ref)) {
+            EntityStudio.LOGGER.warn("Asset reference '{}' ({}) matches {} assets by name and was "
+                    + "resolved to the first. Re-import the source to write path references.",
+                    ref, resource.getName(), matches);
+        }
+    }
+
+    /**
+     * Human-readable name of a reference: path form → its resource name; legacy names as-is.
+     *
+     * <p>The cache writes derived assets as {@code <name>.es_animation.nbt}, and a file path only
+     * strips the LAST extension — so the raw resource name still trails an {@code .es_<type>}
+     * marker that says nothing the surrounding UI does not (the row is already labelled "Clip").
+     * It is dropped here, once, for every place that shows an asset reference.
+     */
+    public static String displayName(@Nullable String ref) {
+        if (ref == null || ref.isEmpty()) return "";
+        IResourcePath path = IResourcePath.parse(ref);
+        return path != null ? stripAssetTypeSuffix(path.getResourceName()) : ref;
+    }
+
+    private static String stripAssetTypeSuffix(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 && name.startsWith("es_", dot + 1) ? name.substring(0, dot) : name;
+    }
+
+    /** All assets as (serialized path, display name) pairs — dropdown candidates. */
+    public static java.util.List<java.util.Map.Entry<String, String>> listRefs(Resource<?> resource) {
+        refresh(resource);
+        java.util.List<java.util.Map.Entry<String, String>> refs = new java.util.ArrayList<>();
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            refs.add(java.util.Map.entry(entry.path().getPathWithType(), entry.getResourceName()));
+        }
+        return refs;
+    }
+
+    /** @deprecated legacy name-only lookup — use {@link #findByRef} (accepts both forms). */
+    @Deprecated
+    @Nullable
+    public static <T> T findByName(Resource<T> resource, @Nullable String name) {
+        return findByRef(resource, name);
+    }
+
+    /** All display names of the resource's assets (refreshed first) — dropdown candidates. */
+    public static java.util.List<String> listNames(Resource<?> resource) {
+        refresh(resource);
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            names.add(entry.getResourceName());
+        }
+        return names;
+    }
+
+    /** Visits every (name, asset) pair of the resource, refreshing the index first. */
+    public static <T> void forEachEntry(Resource<T> resource, java.util.function.BiConsumer<String, T> visitor) {
+        refresh(resource);
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            visitor.accept(entry.getResourceName(), entry.getResource());
+        }
+    }
+
+    private static synchronized <T> void refresh(Resource<T> resource) {
+        long now = System.nanoTime();
+        Long last = LAST_REFRESH.get(resource);
+        if (last != null && now - last < REFRESH_INTERVAL_NANOS) return;
+        LAST_REFRESH.put(resource, now);
+        var instance = resource.getResourceInstance();
+        refreshProviders(instance.getBuiltinProviders());
+        refreshProviders(instance.getCustomProviders());
+    }
+
+    private static <T> void refreshProviders(Map<ResourceProviderType, List<IResourceProvider<T>>> providersByType) {
+        for (List<IResourceProvider<T>> providers : providersByType.values()) {
+            for (IResourceProvider<T> provider : providers) {
+                provider.checkAndUpdateResourceProvider();
+            }
+        }
+    }
+}

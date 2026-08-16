@@ -1,0 +1,42 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+/**
+ * The Event Graph, as {@code core} is allowed to know it: something that derives parameter values
+ * once per update, before the pose graph reads a single one of them.
+ *
+ * <p><b>Why this is an interface and not an implementation.</b> The Event Graph is a KilaGraph
+ * blueprint now, and a blueprint is an LDLib2 graph model executed by KilaGraph's interpreter —
+ * neither of which {@code core} may name (design doc 01 §3, enforced by
+ * {@code ArchitectureGuardTest.coreLayerIsPure}). The pose graph, the parameter block and the
+ * update order are all core's, so the dependency is inverted rather than the layer rule bent: core
+ * declares the hole, {@code runtime/eventgraph} fills it. This is the same move doc 17 D7 made when
+ * {@code ESObject} stopped extending LDLib2's {@code SceneObject}.
+ *
+ * <p><b>The contract is "write into the parameter block".</b> An implementation reads whatever it
+ * likes — strings, item stacks, lists, the world — but what it hands the pose graph is what the
+ * pose graph can read: fixed-width numbers in {@link AnimGraphInstance}'s parameter block. That
+ * boundary is the ABI between the two graphs (design doc README §4.1), and it is the reason the
+ * Event Graph could change execution models without the pose graph noticing.
+ *
+ * <p>Called from inside {@link AnimGraphInstance#update} rather than by the host, so that a value
+ * the Event Graph computes is the value <i>this same update</i> reads. A host that ran it itself
+ * would be one frame late on everything derived, and nothing would report it.
+ */
+@FunctionalInterface
+public interface EventGraphRunner {
+
+    /**
+     * Derives this update's parameter values.
+     *
+     * @param instance the graph being updated — read and write its parameter block through
+     *                 {@link AnimGraphInstance#paramIndex}, {@link AnimGraphInstance#getParam} and
+     *                 {@link AnimGraphInstance#setParamRaw}
+     * @param deltaSeconds time owed since this runner last ran, <b>not</b> the frame delta. Under
+     *                     Update Rate Optimization ({@link AnimGraphInstance#setEventUpdateInterval})
+     *                     skipped frames are accumulated into it rather than dropped, which is what
+     *                     lets a damped node running at 10Hz settle on the same curve as one at
+     *                     60Hz. An implementation that ignores it changes how the character feels
+     *                     the moment a host turns the rate down.
+     */
+    void run(AnimGraphInstance instance, float deltaSeconds);
+}

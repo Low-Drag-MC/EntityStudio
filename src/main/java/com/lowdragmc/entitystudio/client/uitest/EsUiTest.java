@@ -1,0 +1,550 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.client.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESProject;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import dev.vfyjxf.taffy.style.TaffyPosition;
+import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * What every EntityStudio scenario needs: opening the editor, getting fixtures into the library,
+ * and finding the live objects an assertion wants to look at.
+ *
+ * <p>The step vocabulary is LDLib2's ({@code ScenarioBuilder}/{@code TestContext}); this only adds
+ * the EntityStudio-shaped pieces on top. Anything that resolves a live view or component is a
+ * lookup here rather than a field on a scenario, because the editor rebuilds its panes freely and a
+ * reference captured at definition time is stale by the time a step runs.
+ */
+public final class EsUiTest {
+
+    /** Ids assigned to live elements so selectors — and the runner's hit test — can reach them. */
+    public static final String EDITOR = "#es_editor";
+    public static final String GRAPH_CANVAS = "#es_graph_canvas";
+    public static final String BLEND_CANVAS = "#es_blend_canvas";
+    public static final String DRAG_SOURCE = "#es_drag_source";
+    /** Outliner rows carry ids of their own ({@code AbpOutlinerPanel.rowId}) — see {@link #row}. */
+    public static final String ROW = "#es_row_";
+
+    private EsUiTest() {
+    }
+
+    // ---- opening the editor ----
+
+    /**
+     * Opens the editor.
+     *
+     * <p>A loaded world is required, and not because the editor needs one: building it constructs a
+     * {@code TrackedDummyWorld}, which resolves the {@code dimension_type} registry, and that only
+     * exists once a level is loaded. Hence {@code requiresWorld} stays on for every scenario here.
+     */
+    public static void openEditor(ScenarioBuilder s) {
+        s.openModularUI("the EntityStudio editor", ctx -> new ModularUI(UI.of(
+                        EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new).setId("es_editor")))
+                        .shouldCloseOnEsc(false)
+                        .shouldCloseOnKeyInventory(false))
+                .awaitModularUI()
+                .waitUntil("the editor has laid out", ctx -> ESEditor.current() != null
+                        && ESEditor.current().getSizeWidth() > 0);
+    }
+
+    public static void loadProject(ScenarioBuilder s) {
+        s.settleMs(400).step("load an empty project",
+                ctx -> editor(ctx).loadProject(new ESProject(), null));
+    }
+
+    /** Opens the editor on an empty project — how all but the smoke scenario start. */
+    public static void openEditorWithProject(ScenarioBuilder s) {
+        openEditor(s);
+        loadProject(s);
+    }
+
+    /**
+     * Re-parses every source model through {@code SourceCache} — the production import path.
+     *
+     * <p>Not optional for anything that touches clips: root motion is extracted into the CACHE, so
+     * a library populated by an earlier build has clips with none.
+     */
+    public static void reimportSources(ScenarioBuilder s) {
+        s.timeoutMs(60_000).step("re-import every source model", ctx -> {
+            adoptUnregisteredSources();
+            AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, source) ->
+                    ctx.log("re-imported " + name + " (" + SourceCache.ensureParsed(source).size() + " issues)"));
+        });
+    }
+
+    /**
+     * Registers any glb sitting in the managed {@code sources/} folder that the library does not
+     * know about yet — the "someone handed me their project folder" case, and how fixtures get in
+     * without going through the file dialog.
+     */
+    private static void adoptUnregisteredSources() {
+        File[] files = SourceCache.sourcesDir().listFiles((dir, name) ->
+                name.endsWith(".glb") || name.endsWith(".gltf"));
+        if (files == null) {
+            return;
+        }
+        Set<String> known = new HashSet<>();
+        AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, source) -> known.add(source.fileName()));
+        IResourceProvider<SourceModel> provider = fileProvider(SourceModelResource.INSTANCE);
+        if (provider == null) {
+            return;
+        }
+        for (File file : files) {
+            if (known.contains(file.getName())) {
+                continue;
+            }
+            SourceModel source = SourceModel.create(file.getName());
+            SourceCache.ensureParsed(source);
+            provider.addResource(provider.createSubPath(file.getName().replaceAll("\\.(gltf|glb)$", "")), source);
+            EntityStudio.LOGGER.info("[uitest] adopted unregistered source {}", file.getName());
+        }
+    }
+
+    // ---- the library ----
+
+    /** First library reference of a resource type, as a {@code type(path)} string. */
+    @Nullable
+    public static String firstRef(Resource<?> resource, @Nullable String preferredName) {
+        String fallback = null;
+        for (var entry : AssetLookup.listRefs(resource)) {
+            if (preferredName != null && entry.getValue().equalsIgnoreCase(preferredName)) {
+                return entry.getKey();
+            }
+            if (fallback == null) {
+                fallback = entry.getKey();
+            }
+        }
+        return fallback;
+    }
+
+    /** The provider that writes into the managed folder — the one a "create asset" flow uses. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public static <T> IResourceProvider<T> fileProvider(Resource<T> resource) {
+        var instance = resource.getResourceInstance();
+        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
+            for (var providers : byType.values()) {
+                for (var candidate : providers) {
+                    if (candidate instanceof FileResourceProvider<?>) {
+                        return (IResourceProvider<T>) candidate;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Writes an asset into the library and opens it through the container's real edit flow
+     * ({@code editResource} → {@code onEdit} → {@code placeView}), so what a scenario exercises is
+     * the production path rather than a call straight into the view.
+     */
+    public static <T> IResourcePath addAndOpen(TestContext ctx, Resource<T> resource, String name, T value) {
+        IResourceProvider<T> provider = fileProvider(resource);
+        if (provider == null) {
+            throw new IllegalStateException("no writable provider for " + resource.getName());
+        }
+        IResourcePath path = provider.createSubPath(name);
+        provider.addResource(path, value);
+        var container = resource.createResourceProviderContainer(provider);
+        container.setEditor(editor(ctx));
+        container.editResource(path);
+        return path;
+    }
+
+    // ---- live editor objects ----
+
+    public static ESEditor editor(TestContext ctx) {
+        ESEditor editor = ESEditor.current();
+        if (editor == null) {
+            throw new IllegalStateException("no ESEditor is open");
+        }
+        return editor;
+    }
+
+    @Nullable
+    public static ABPEditorView blueprintView(TestContext ctx) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof ABPEditorView abp) {
+                return abp;
+            }
+        }
+        return null;
+    }
+
+    /** The blend space under test is the FRONT tab; several can be open at once. */
+    @Nullable
+    public static BlendSpaceEditorView blendSpaceView(TestContext ctx) {
+        BlendSpaceEditorView fallback = null;
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof BlendSpaceEditorView blendSpace) {
+                var host = blendSpace.getViewContainer();
+                if (host != null && host.isViewSelected(blendSpace)) {
+                    return blendSpace;
+                }
+                fallback = blendSpace;
+            }
+        }
+        return fallback;
+    }
+
+    @Nullable
+    public static AnimationBlueprintComponent previewDriver(TestContext ctx) {
+        ABPEditorView view = blueprintView(ctx);
+        return view == null ? null : view.previewDriver();
+    }
+
+    /**
+     * Selector for a blueprint outliner row, by what it is.
+     *
+     * <p>By kind, never by index: adding one row to the outliner used to shift every scenario
+     * below it, and the failure surfaced as "the drag created no node" — three steps away from
+     * the actual cause.
+     *
+     * @param kind {@code basic_settings}, {@code preview_values}, {@code main_graph},
+     *             {@code event_graph}, {@code variables}, {@code variable_<name>},
+     *             {@code layers}, or {@code layer_<name>}
+     */
+    public static String row(String kind) {
+        return ROW + kind;
+    }
+
+    /** Ids the open graph canvas so a drag can name it, and returns nothing but the id. */
+    public static void idGraphCanvas(ScenarioBuilder s) {
+        s.step("id the graph canvas", ctx -> {
+            ABPEditorView view = blueprintView(ctx);
+            ctx.require("a blueprint editor is open", view != null);
+            view.graphEditor().getCurrentView().graphView.setId(GRAPH_CANVAS.substring(1));
+        });
+    }
+
+    /**
+     * Collapses (does not close) the Scene pane so the editor under test gets most of the window.
+     *
+     * <p>Pushes the splitter that separates the two, exactly as dragging it by hand would. Worth
+     * doing before any screenshot: the Scene takes half the window, and a capture of a checkerboard
+     * is not a capture of the thing under test.
+     */
+    public static void collapseScene(ScenarioBuilder s, Function<TestContext, View> keep) {
+        s.settleMs(400).step("collapse the Scene pane", ctx -> {
+            View keepView = keep.apply(ctx);
+            ctx.require("there is a view to keep", keepView != null);
+            ctx.check("the scene pane collapsed",
+                    separateAndCollapse(editor(ctx).rootWindow, editor(ctx).sceneView, keepView));
+        });
+    }
+
+    /**
+     * Finds the split that puts {@code collapse} and {@code keep} on opposite sides and pushes the
+     * splitter over to {@code collapse}'s side. {@code percentage} sizes the FIRST half, hence the
+     * two cases; while both views are on the same side there is nothing to separate yet, so it
+     * descends.
+     */
+    private static boolean separateAndCollapse(SplittableWindow window, View collapse, View keep) {
+        var first = window.getFirst();
+        var second = window.getSecond();
+        if (first == null || second == null || window.getSplitView() == null) {
+            return false;
+        }
+        boolean collapseInFirst = first.getAllViews().contains(collapse);
+        boolean keepInFirst = first.getAllViews().contains(keep);
+        boolean collapseInSecond = second.getAllViews().contains(collapse);
+        boolean keepInSecond = second.getAllViews().contains(keep);
+        if (collapseInFirst && keepInSecond) {
+            window.splitStyle(style -> style.minPercentage(0).maxPercentage(100).percentage(2f));
+            return true;
+        }
+        if (collapseInSecond && keepInFirst) {
+            window.splitStyle(style -> style.minPercentage(0).maxPercentage(100).percentage(98f));
+            return true;
+        }
+        if (collapseInFirst && keepInFirst) {
+            return separateAndCollapse(first, collapse, keep);
+        }
+        if (collapseInSecond && keepInSecond) {
+            return separateAndCollapse(second, collapse, keep);
+        }
+        return false;
+    }
+
+    // ---- what the renderer actually sees ----
+
+    /**
+     * The pose a renderer in this tree would actually skin with.
+     *
+     * <p>Deliberately resolved the way {@code SkinnedMeshRendererComponent} resolves it — from a
+     * mesh object outwards — instead of asking the driver for its own output. The two are not the
+     * same thing: any nearer pose source shadows the driver, and then the component under test can
+     * be producing a perfect blend that nothing on screen is reading.
+     */
+    @Nullable
+    public static ModelPose renderedPose(@Nullable ESObject root) {
+        IPoseSource source = renderedPoseSource(root);
+        return source == null ? null : source.modelPose();
+    }
+
+    /** The pose source a renderer in this tree resolves to — which need not be the one under test. */
+    @Nullable
+    public static IPoseSource renderedPoseSource(@Nullable ESObject root) {
+        MeshRendererBase renderer = root == null ? null : findRenderer(root);
+        var owner = renderer == null ? null : renderer.owner();
+        return owner == null ? null : owner.findPoseSource();
+    }
+
+    /**
+     * A cheap fingerprint of a posed skeleton: the sum of every joint's model-space translation.
+     *
+     * <p>Node weights and sample phases can all be correct while this never moves, which is exactly
+     * the failure the weight-based checks cannot see.
+     */
+    public static float poseFingerprint(@Nullable ESObject root) {
+        ModelPose pose = renderedPose(root);
+        if (pose == null) {
+            return Float.NaN;
+        }
+        float sum = 0f;
+        for (int i = 0; i < pose.size(); i++) {
+            sum += pose.matrix(i).m30() + pose.matrix(i).m31() + pose.matrix(i).m32();
+        }
+        return sum;
+    }
+
+    @Nullable
+    public static MeshRendererBase findRenderer(ESObject object) {
+        MeshRendererBase own = object.getComponent(MeshRendererBase.class);
+        if (own != null) {
+            return own;
+        }
+        for (ESObject child : object.childObjects()) {
+            MeshRendererBase found = findRenderer(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    public static int countPoseSources(ESObject root) {
+        int[] total = {0};
+        root.forEachInSubtree(object -> {
+            for (var component : object.components()) {
+                if (component instanceof IPoseSource) {
+                    total[0]++;
+                }
+            }
+        });
+        return total[0];
+    }
+
+    /** Objects that are part of the asset; nested prefab content and other derived nodes are not. */
+    public static int countAuthored(ESObject object) {
+        if (object.isDerived()) {
+            return 0;
+        }
+        int total = 1;
+        for (ESObject child : object.childObjects()) {
+            total += countAuthored(child);
+        }
+        return total;
+    }
+
+    public static int countComponents(ESObject object) {
+        int total = object.components().size();
+        for (ESObject child : object.childObjects()) {
+            total += countComponents(child);
+        }
+        return total;
+    }
+
+    // ---- the world ----
+
+    /**
+     * Runs an {@code /es} command as the <b>player</b>, at permission level 4.
+     *
+     * <p>Not as the server console, which {@code ScenarioBuilder#runCommand} uses: {@code es spawn}
+     * and {@code es bench} place their subjects relative to the caller's position and rotation, and
+     * the console stands at world spawn facing north. The subject has to appear in front of the
+     * camera or the screenshots show an empty field.
+     */
+    public static ScenarioBuilder esCommand(ScenarioBuilder s, String command) {
+        return s.server("/es " + command, sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es " + command));
+    }
+
+    @Nullable
+    public static StudioEntity studioEntity(TestContext ctx) {
+        var level = ctx.level();
+        if (level == null) {
+            return null;
+        }
+        for (var entity : level.entitiesForRendering()) {
+            if (entity instanceof StudioEntity studio) {
+                return studio;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    public static StudioPrefabInstances.Handle studioHandle(TestContext ctx) {
+        StudioEntity entity = studioEntity(ctx);
+        return entity == null ? null : StudioPrefabInstances.peek(entity.getId());
+    }
+
+    /** The blueprint component driving the in-world subject's tree, if it has one. */
+    @Nullable
+    public static AnimationBlueprintComponent studioBlueprint(TestContext ctx) {
+        var handle = studioHandle(ctx);
+        return handle == null ? null : handle.root().getComponentInParent(AnimationBlueprintComponent.class);
+    }
+
+    // ---- gestures ----
+
+    /** Resolves a selector to its centre, for {@link #drag}. */
+    public static Function<TestContext, float[]> at(String selector) {
+        return ctx -> {
+            var bounds = ctx.el(selector).bounds();
+            return new float[]{bounds.centerX(), bounds.centerY()};
+        };
+    }
+
+    /**
+     * Hover then click a point resolved at step time — for targets no selector can name, such as a
+     * transition marker or a zone inside a canvas.
+     *
+     * <p>Two steps rather than three: the synthetic driver refreshes the cached hover before it
+     * dispatches, so the press already resolves against the right element. The separate hover step
+     * survives because the element under test often reacts to the hover itself.
+     */
+    public static void clickPoint(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
+        float[] at = new float[2];
+        s.step(label + " :hover", ctx -> {
+            System.arraycopy(point.apply(ctx), 0, at, 0, 2);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :click", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /** Parks the cursor on a computed point without clicking. */
+    public static void hoverPoint(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
+        s.step(label, ctx -> {
+            float[] at = point.apply(ctx);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+    }
+
+    /**
+     * Press-drag-release between two points resolved at step time.
+     *
+     * <p>{@code ScenarioBuilder#drag} covers element-to-element; this covers the cases where at
+     * least one end is a computed point — a position on a blend space plot, a transition marker —
+     * which no selector can name. The step breakdown is the same one the builder uses, and for the
+     * same reason: a drag only begins when the source sees {@code MOUSE_LEAVE} with the button
+     * held, so the press, the nudge inside the source and the move away each need their own frame.
+     */
+    public static void drag(ScenarioBuilder s, String label,
+                            Function<TestContext, float[]> from, Function<TestContext, float[]> to) {
+        float[] start = new float[2];
+        float[] end = new float[2];
+        s.step(label + " :aim", ctx -> {
+            System.arraycopy(from.apply(ctx), 0, start, 0, 2);
+            System.arraycopy(to.apply(ctx), 0, end, 0, 2);
+            ctx.input().moveTo(start[0], start[1]);
+        });
+        s.step(label + " :press", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT));
+        // still inside the source: this is what makes it the remembered hover, so the leave event
+        // fires against it on the next move
+        s.step(label + " :nudge", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT));
+        for (float t : new float[]{0.35f, 0.75f, 1f}) {
+            s.step(label + " :move " + t, ctx -> ctx.input().dragTo(
+                    Mth.lerp(t, start[0], end[0]), Mth.lerp(t, start[1], end[1]), Keys.MOUSE_LEFT));
+        }
+        // a jitter at the destination so the target sees a drag update while hovered, not only the
+        // enter that arrived with it
+        s.step(label + " :settle", ctx -> ctx.input().dragTo(end[0] + 1, end[1], Keys.MOUSE_LEFT));
+        s.step(label + " :drop", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT));
+    }
+
+    /**
+     * Arms a stand-in for a resource tile, carrying a real {@link DraggedAsset} payload.
+     *
+     * <p>Tiles are the genuine source of an asset drag, but locating one inside the resource
+     * panel's virtualised cell grid from a scenario is fragile. This reproduces exactly what a tile
+     * does — press, then {@code startDrag} on {@code MOUSE_LEAVE} while held — so the whole LDLib2
+     * drag path and our own drop handler run against a genuine payload.
+     */
+    public static <T> void armAssetDrag(TestContext ctx, Resource<T> resource, String ref, String label) {
+        ModularUI ui = ctx.requireUI();
+        IResourcePath path = IResourcePath.parse(ref);
+        T value = path == null ? null : resource.getResourceInstance().getResource(path);
+        if (value == null) {
+            throw new IllegalStateException(label + " reference " + ref + " does not resolve");
+        }
+        var window = ctx.mc().getWindow();
+        UIElement source = new UIElement();
+        source.setId(DRAG_SOURCE.substring(1));
+        source.layout(layout -> {
+            layout.positionType(TaffyPosition.ABSOLUTE);
+            layout.left(window.getGuiScaledWidth() * 0.02f);
+            layout.top(window.getGuiScaledHeight() * 0.55f);
+            layout.width(24);
+            layout.height(24);
+        }).style(style -> style.backgroundTexture(new ColorRectTexture(0xFF3AA0FF)));
+
+        boolean[] pressed = {false};
+        source.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            pressed[0] = true;
+            event.stopPropagation();
+        });
+        source.addEventListener(UIEvents.MOUSE_UP, event -> pressed[0] = false);
+        source.addEventListener(UIEvents.MOUSE_LEAVE, event -> {
+            if (pressed[0] && source.isMouseDown(0)) {
+                source.startDrag(new DraggedAsset(value, path), new TextTexture(label));
+            }
+            pressed[0] = false;
+        }, true);
+        ui.ui.rootElement.addChild(source);
+        ctx.log(label + " drag source armed with " + ref);
+    }
+}

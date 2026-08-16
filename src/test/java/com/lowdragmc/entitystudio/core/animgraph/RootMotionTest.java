@@ -1,0 +1,214 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.junit.jupiter.api.Test;
+
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Root motion semantics (design doc 05 §4): the delta math across loop wraps, the weighted blend
+ * across a graph, and what each {@link RootMotionMode} does to the pose and to the owner.
+ */
+public class RootMotionTest {
+
+    private static final int ROOT = 0;
+    private static final float EPS = 1e-3f;
+
+    /**
+     * A 1s clip whose root walks {@code distance} along +Z, already in the shape the importer
+     * produces: the pose track is pinned in place, the travel lives in the root motion track.
+     */
+    private static Clip walker(String name, float distance, boolean loop) {
+        Track inPlace = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, distance});
+        return new Clip(name, 1f, loop, new Track[]{inPlace}, new ClipEvent[0],
+                new RootMotionTrack(travel, 1f));
+    }
+
+    private static AnimGraphInstance instance(IRGraph ir, RootMotionMode mode, Clip... clips) {
+        CompileResult result = AnimGraphCompiler.compile(ir.withRootMotionMode(mode));
+        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
+        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clips)).newInstance();
+    }
+
+    /** One player driving Output Pose. */
+    private static IRGraph singlePlayer(String clip) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode player = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", clip));
+        g.wire(player, "pose", out, "result");
+        return g.build();
+    }
+
+    private static float[] step(AnimGraphInstance instance, float dt) {
+        instance.update(dt);
+        float[] delta = new float[4];
+        instance.consumeRootMotion(delta);
+        return delta;
+    }
+
+    // ---- delta math
+
+    /** A frame that crosses the loop seam must report one lap's worth of travel, not a jump back. */
+    @Test
+    void loopWrapProducesNoSpike() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("walk", 2f, true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+
+        float travelled = 0f;
+        for (int i = 0; i < 30; i++) {          // 3 laps at 0.1s a frame
+            float[] delta = step(instance, 0.1f);
+            assertTrue(delta[2] >= 0f && delta[2] < 0.5f,
+                    "frame " + i + " reported a spike: " + delta[2]);
+            travelled += delta[2];
+        }
+        assertEquals(6f, travelled, EPS, "three laps of a 2-unit cycle");
+    }
+
+    /** Yaw crossing the ±π seam is a small turn, not a full revolution backwards. */
+    @Test
+    void yawDeltaTakesTheShortestArc() {
+        // rotates through 180°+ so the sampled yaw crosses the atan2 seam
+        Track yaw = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR,
+                new float[]{0, 1},
+                new float[]{0, 0, 0, 1, 0, (float) Math.sin(Math.PI * 0.45), 0, (float) Math.cos(Math.PI * 0.45)});
+        Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
+        RootMotionTrack motion = new RootMotionTrack(position, yaw, 1f);
+
+        float total = 0f;
+        for (int i = 0; i < 10; i++) {
+            total += motion.deltaYawBetween(i * 0.1f, (i + 1) * 0.1f, false);
+        }
+        assertEquals(Math.PI * 0.9, total, 1e-2, "a 162° turn, accumulated in ten steps");
+    }
+
+    // ---- graph composition
+
+    /** Two players under a Blend contribute in proportion to the pose they contribute. */
+    @Test
+    void blendedPlayersContributeByWeight() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Alpha", VarType.FLOAT, 0.25f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = g.add(NodeTypeIds.BLEND);
+        IRNode slow = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "slow"));
+        IRNode fast = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "fast"));
+        IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "Alpha"));
+        g.wire(slow, "pose", blend, "a");
+        g.wire(fast, "pose", blend, "b");
+        g.wire(alpha, "out", blend, "alpha");
+        g.wire(blend, "pose", out, "result");
+
+        AnimGraphInstance instance = instance(g.build(), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, true), walker("fast", 5f, true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+
+        float[] delta = step(instance, 0.1f);
+        // 0.75 × (1 × 0.1) + 0.25 × (5 × 0.1)
+        assertEquals(0.75f * 0.1f + 0.25f * 0.5f, delta[2], EPS);
+    }
+
+    /** A branch below the relevancy threshold is never updated, so it cannot smuggle travel in. */
+    @Test
+    void prunedBranchContributesNothing() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Alpha", VarType.FLOAT, 1f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = g.add(NodeTypeIds.BLEND);
+        IRNode still = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "still"));
+        IRNode moving = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "moving"));
+        IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "Alpha"));
+        g.wire(still, "pose", blend, "a");
+        g.wire(moving, "pose", blend, "b");
+        g.wire(alpha, "out", blend, "alpha");
+        g.wire(blend, "pose", out, "result");
+
+        AnimGraphInstance instance = instance(g.build(), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("still", 100f, true), walker("moving", 1f, true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+
+        float[] delta = step(instance, 0.1f);
+        assertEquals(0.1f, delta[2], EPS, "only the fully-weighted player travels");
+    }
+
+    /** Draining is destructive: a host that updates twice before applying must not double-move. */
+    @Test
+    void consumingClearsTheAccumulator() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("walk", 2f, true));
+        instance.update(0.1f);
+        float[] first = new float[4];
+        assertTrue(instance.consumeRootMotion(first));
+        float[] second = new float[4];
+        assertFalse(instance.consumeRootMotion(second), "already drained");
+        assertEquals(0f, second[2], EPS);
+    }
+
+    // ---- the mode matrix
+
+    @Test
+    void everythingDrivesTheOwnerAndPlaysInPlace() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("walk", 2f, true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+
+        float[] delta = step(instance, 0.5f);
+        assertEquals(1f, delta[2], EPS, "half a lap of a 2-unit cycle drives the owner");
+        assertEquals(0f, poseZ(instance), EPS, "and the pose stays on the spot");
+    }
+
+    @Test
+    void ignoreMovesNothingAtAll() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.IGNORE_ROOT_MOTION,
+                walker("walk", 2f, true));
+        float[] delta = step(instance, 0.5f);
+        assertEquals(0f, delta[2], EPS, "owner untouched");
+        assertEquals(0f, poseZ(instance), EPS, "pose on the spot");
+    }
+
+    @Test
+    void noExtractionPutsTheTravelBackInThePose() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.NO_ROOT_MOTION_EXTRACTION,
+                walker("walk", 2f, true));
+        float[] delta = step(instance, 0.5f);
+        assertEquals(0f, delta[2], EPS, "owner untouched");
+        assertEquals(1f, poseZ(instance), EPS, "the root bone animates as authored");
+    }
+
+    /** The default: no montages exist, so nothing qualifies as a source and the pose keeps the travel. */
+    @Test
+    void montagesOnlyBehavesLikeNoExtractionForGraphAnimations() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("walk", 2f, true));
+        float[] delta = step(instance, 0.5f);
+        assertEquals(0f, delta[2], EPS);
+        assertEquals(1f, poseZ(instance), EPS);
+    }
+
+    private static float poseZ(AnimGraphInstance instance) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.tz(ROOT);
+    }
+}

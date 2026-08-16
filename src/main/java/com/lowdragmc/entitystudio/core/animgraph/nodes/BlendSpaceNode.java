@@ -1,0 +1,363 @@
+package com.lowdragmc.entitystudio.core.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.joml.Vector3f;
+
+/**
+ * Plays a {@link BlendSpace}: the X (and Y) inputs pick a point in the space, the samples around it
+ * get barycentric weights, and their poses are blended (design doc 06 §5.7).
+ *
+ * <p>The part that makes it a blend space rather than "a blend of players" is the <b>shared
+ * normalized phase</b>: every sample plays at the same fraction of its own cycle, and that fraction
+ * advances at a rate set by the weighted blend of the samples' durations. A 1.2s walk and a 0.7s
+ * run therefore stay foot-locked to each other through the whole transition — blending them at
+ * independent rates is exactly what produces sliding feet.
+ *
+ * <p>Inputs are smoothed per axis before they are used ({@link BlendSpace.Axis#smoothing}); a
+ * gameplay speed that snaps from 0 to 6 would otherwise pop the blend.
+ */
+public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
+
+    private final String blendSpaceName;
+    private final ValuePin x;
+    private final ValuePin y;
+    private final int syncGroup;
+    private final SyncRole syncRole;
+
+    public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y, int stateSlot) {
+        this(blendSpaceName, x, y, -1, SyncRole.DEFAULT, stateSlot);
+    }
+
+    public BlendSpaceNode(String blendSpaceName, ValuePin x, ValuePin y,
+                          int syncGroup, SyncRole syncRole, int stateSlot) {
+        super(stateSlot);
+        this.blendSpaceName = blendSpaceName;
+        this.x = x;
+        this.y = y;
+        this.syncGroup = syncGroup;
+        this.syncRole = syncRole;
+    }
+
+    public String blendSpaceName() {
+        return blendSpaceName;
+    }
+
+    static final class State {
+        BlendSpaceBinding binding;      // null when the asset did not resolve
+        float[] weights;
+        SampleCursors[] cursors;
+        float phase;                    // normalized [0, 1)
+        float prevPhase;
+        float duration;                 // blended, this frame
+        float smoothedX, smoothedY;
+        float lastWeight;
+        boolean justReset;
+    }
+
+    @Override
+    protected Object createState(AnimGraphBinding binding) {
+        State s = new State();
+        s.binding = binding.blendSpace(blendSpaceName);
+        int samples = s.binding == null ? 0 : s.binding.sampleCount();
+        s.weights = new float[samples];
+        s.cursors = new SampleCursors[samples];
+        for (int i = 0; i < samples; i++) {
+            Clip clip = s.binding.clip(i);
+            if (clip != null) {
+                s.cursors[i] = new SampleCursors(clip);
+            }
+        }
+        resetState(s);
+        return s;
+    }
+
+    private void resetState(State s) {
+        s.phase = 0f;
+        s.prevPhase = 0f;
+        s.lastWeight = 0f;
+        s.justReset = true;
+        java.util.Arrays.fill(s.weights, 0f);
+        for (SampleCursors cursors : s.cursors) {
+            if (cursors != null) {
+                cursors.reset();
+            }
+        }
+    }
+
+    @Override
+    protected void reset(AnimGraphInstance instance) {
+        resetState(state(instance));
+    }
+
+    private State state(AnimGraphInstance instance) {
+        return (State) instance.nodeState(stateSlot);
+    }
+
+    @Override
+    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        State s = state(instance);
+        s.lastWeight = weight;
+        if (s.binding == null || s.weights.length == 0) {
+            return;
+        }
+        BlendSpace space = s.binding.space();
+        float targetX = x.eval(instance);
+        float targetY = y == null ? 0f : y.eval(instance);
+        if (s.justReset) {
+            // snap on the first frame: easing in from a stale zero would walk the blend across the
+            // whole space every time a state is re-entered
+            s.smoothedX = targetX;
+            s.smoothedY = targetY;
+        } else {
+            s.smoothedX = smooth(s.smoothedX, targetX, space.axisX().smoothing(), dt);
+            s.smoothedY = space.axisY() == null ? targetY
+                    : smooth(s.smoothedY, targetY, space.axisY().smoothing(), dt);
+        }
+
+        s.binding.solve(s.smoothedX, s.smoothedY, s.weights);
+        s.duration = s.binding.blendedDuration(s.weights);
+
+        float prev = s.justReset ? s.phase - 1e-6f : s.phase;
+        s.justReset = false;
+        float phase = s.phase;
+        if (syncGroup >= 0 && syncRole == SyncRole.CAN_BE_LEADER) {
+            instance.reportSyncCandidate(syncGroup, weight, s.duration);
+        }
+        float groupDelta = syncGroup < 0 ? -1f : instance.syncPhaseDelta(syncGroup);
+        if (groupDelta >= 0f) {
+            // the group sets the rate; this node is already normalized, so it IS the phase delta
+            phase = wrap(s.phase + groupDelta);
+        } else if (s.duration > 1e-6f) {
+            phase = wrap(s.phase + dt / s.duration);
+        }
+        s.prevPhase = prev;
+        s.phase = phase;
+        collectEvents(instance, s, prev, phase);
+        contributeRootMotion(instance, s, weight, prev, phase);
+    }
+
+    /**
+     * The node's share of the frame's root motion is the weighted sum of its samples' shares — a
+     * walk↔run blend moves the owner at the blended speed rather than at either clip's.
+     *
+     * <p>Each sample's delta is taken over its own {@code (prev, cur]} in its own seconds, which is
+     * the same mapping the shared phase already imposes on sampling and events (§7 follower rule).
+     */
+    private void contributeRootMotion(AnimGraphInstance instance, State s, float weight,
+                                      float prevPhase, float phase) {
+        if (!instance.rootMotionMode().drivesOwner()) {
+            return;
+        }
+        boolean wrapped = phase < prevPhase;
+        float to = wrapped ? phase + 1f : phase;
+        Vector3f delta = new Vector3f();
+        for (int i = 0; i < s.weights.length; i++) {
+            Clip clip = s.binding.clip(i);
+            float share = s.weights[i];
+            if (clip == null || share < RELEVANCY_EPS || clip.rootMotion() == null) {
+                continue;
+            }
+            RootMotionTrack motion = clip.rootMotion();
+            float duration = clip.duration();
+            // looping is forced here: a phase that wrapped means the sample cycled, whatever the
+            // clip's own loop flag says — the blend space is what owns the playhead
+            motion.deltaBetween(prevPhase * duration, to * duration, true, delta);
+            instance.accumulateRootMotion(weight * share, delta.x, delta.y, delta.z,
+                    motion.deltaYawBetween(prevPhase * duration, to * duration, true));
+        }
+    }
+
+    /**
+     * Exponential approach with a time constant, so the result is frame-rate independent —
+     * {@code smoothing} is roughly the time to close the gap.
+     */
+    private static float smooth(float current, float target, float smoothing, float dt) {
+        if (smoothing <= 1e-4f || dt <= 0f) {
+            return target;
+        }
+        float alpha = 1f - (float) Math.exp(-dt / smoothing);
+        return current + (target - current) * alpha;
+    }
+
+    private static float wrap(float phase) {
+        float p = phase % 1f;
+        return p < 0 ? p + 1f : p;
+    }
+
+    /**
+     * Events fire from the samples that are actually contributing, each over its own
+     * {@code (prev, cur]} in its own time — the same rule a sync-group follower uses (§7).
+     */
+    private void collectEvents(AnimGraphInstance instance, State s, float prevPhase, float phase) {
+        boolean wrapped = phase < prevPhase;
+        for (int i = 0; i < s.weights.length; i++) {
+            Clip clip = s.binding.clip(i);
+            if (clip == null || s.weights[i] < RELEVANCY_EPS || clip.eventCount() == 0) {
+                continue;
+            }
+            float from = prevPhase * clip.duration();
+            float to = (wrapped ? phase + 1f : phase) * clip.duration();
+            for (int e = 0; e < clip.eventCount(); e++) {
+                ClipEvent event = clip.event(e);
+                float time = event.time();
+                if (crossed(from, to, time) || (wrapped && crossed(from, to, time + clip.duration()))) {
+                    instance.pushEvent(new GraphEvent(GraphEvent.Kind.CLIP_EVENT, event.id(), event.args()));
+                }
+            }
+        }
+    }
+
+    private static boolean crossed(float from, float to, float time) {
+        return time > from && time <= to;
+    }
+
+    @Override
+    public void evaluate(AnimGraphInstance instance, LocalPose out) {
+        AnimGraphBinding binding = instance.binding();
+        binding.skeleton().copyBindPoseTo(out);
+        State s = state(instance);
+        if (s.binding == null) {
+            return;
+        }
+        LocalPose scratch = null;
+        float accumulated = 0f;
+        for (int i = 0; i < s.weights.length; i++) {
+            float weight = s.weights[i];
+            Clip clip = s.binding.clip(i);
+            if (clip == null || weight < RELEVANCY_EPS) {
+                continue;
+            }
+            float time = clip.normalizeTime(s.phase * clip.duration());
+            if (accumulated <= 0f) {
+                // first contributor lands straight in the output; the rest blend into it, so a
+                // single-sample query costs exactly one sample and no blend
+                binding.skeleton().copyBindPoseTo(out);
+                clip.sample(time, s.binding.clipBinding(i), out, s.cursors[i]);
+                accumulated = weight;
+                continue;
+            }
+            if (scratch == null) {
+                scratch = instance.pool().borrow();
+            }
+            binding.skeleton().copyBindPoseTo(scratch);
+            clip.sample(time, s.binding.clipBinding(i), scratch, s.cursors[i]);
+            accumulated += weight;
+            out.blendWith(scratch, weight / accumulated);
+        }
+        if (scratch != null) {
+            instance.pool().release(scratch);
+        }
+        restoreRootMotionToPose(instance, s, out);
+    }
+
+    /**
+     * Puts the blended travel back on the root joint when the mode keeps motion in the pose.
+     *
+     * <p>The travel is blended, not the per-sample poses' roots: each sample's clip plays in place
+     * after import, so there is nothing on the root to blend. Summing the samples' own travel curves
+     * at the shared phase is the direct analogue of what the pose blend does everywhere else.
+     */
+    private void restoreRootMotionToPose(AnimGraphInstance instance, State s, LocalPose out) {
+        if (!instance.rootMotionMode().keepsInPose()) {
+            return;
+        }
+        Vector3f travel = new Vector3f();
+        Vector3f scratch = new Vector3f();
+        ClipBinding rootBinding = null;
+        for (int i = 0; i < s.weights.length; i++) {
+            Clip clip = s.binding.clip(i);
+            float weight = s.weights[i];
+            if (clip == null || weight < RELEVANCY_EPS || clip.rootMotion() == null) {
+                continue;
+            }
+            // all samples share the skeleton, so any contributor's binding gives the same root frame
+            if (rootBinding == null) {
+                rootBinding = s.binding.clipBinding(i);
+            }
+            float time = clip.normalizeTime(s.phase * clip.duration());
+            travel.add(clip.rootMotion().samplePosition(time, scratch).mul(weight));
+        }
+        if (rootBinding != null) {
+            RootMotionSupport.applyTravelToPose(rootBinding, out, travel);
+        }
+    }
+
+    // ---- PhasedPlayer
+
+    @Override
+    public float lastWeight(AnimGraphInstance instance) {
+        return state(instance).lastWeight;
+    }
+
+    @Override
+    public float playbackRatio(AnimGraphInstance instance) {
+        return state(instance).phase;
+    }
+
+    @Override
+    public boolean crossedExitTime(AnimGraphInstance instance, float exitNorm) {
+        State s = state(instance);
+        if (s.duration <= 1e-6f) {
+            return false;
+        }
+        float from = s.prevPhase;
+        float to = s.phase;
+        if (to < from) {          // wrapped this frame
+            return exitNorm > from || exitNorm <= to;
+        }
+        return exitNorm > from && exitNorm <= to;
+    }
+
+    @Override
+    public int syncGroup() {
+        return syncGroup;
+    }
+
+    @Override
+    public SyncRole syncRole() {
+        return syncRole;
+    }
+
+    /** The blended cycle length — what the group adopts as its rate when this node leads. */
+    @Override
+    public float naturalDuration(AnimGraphInstance instance) {
+        return state(instance).duration;
+    }
+
+    // ---- tooling
+
+    /**
+     * Where each contributing sample currently sits in <b>its own</b> cycle, as a fraction.
+     *
+     * <p>These must all be equal — that is the shared-phase property this node exists for, and the
+     * only directly observable form of "the feet do not slide". Computed from each clip's own
+     * duration rather than read off the shared phase, so it would actually catch a sample being
+     * advanced independently.
+     */
+    public float[] debugSamplePhases(AnimGraphInstance instance) {
+        State s = state(instance);
+        if (s.binding == null) {
+            return new float[0];
+        }
+        float[] phases = new float[s.weights.length];
+        int n = 0;
+        for (int i = 0; i < s.weights.length; i++) {
+            Clip clip = s.binding.clip(i);
+            if (clip == null || s.weights[i] < RELEVANCY_EPS || clip.duration() <= 1e-6f) {
+                continue;
+            }
+            phases[n++] = clip.normalizeTime(s.phase * clip.duration()) / clip.duration();
+        }
+        return java.util.Arrays.copyOf(phases, n);
+    }
+}

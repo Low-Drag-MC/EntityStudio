@@ -1,0 +1,90 @@
+package com.lowdragmc.entitystudio.client.runtime;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+
+/** Client-side wiring for the in-world runtime. */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class ESClientRuntime {
+
+    private ESClientRuntime() {
+    }
+
+    /**
+     * Caches keyed on asset identity have to be dropped when the assets go away.
+     *
+     * <p>Both of these hold a whole compiled or deserialised graph per blueprint reference, and both
+     * are keyed by reference rather than by anything that changes when a project is closed — so
+     * without this, opening a second project keeps everything the first one ever loaded, for the
+     * life of the process. A leak does not make a test fail, which is why it is worth wiring up
+     * rather than noting.
+     */
+    @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+    public static final class GameBus {
+        private GameBus() {
+        }
+
+        @SubscribeEvent
+        public static void onLoggedOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+            com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.clear();
+            com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateAll();
+        }
+    }
+
+    @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+    public static final class ModBus {
+        private ModBus() {
+        }
+
+        /**
+         * Component registration has to happen before anything deserialises a prefab: an
+         * unregistered type is silently DROPPED on load ({@code ESComponents.create} warns and
+         * returns null), so a late registration does not fail loudly — it produces a tree that is
+         * quietly missing its renderers.
+         */
+        @SubscribeEvent
+        public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
+            event.enqueueWork(() -> {
+                com.lowdragmc.entitystudio.client.prefab.ESClientComponents.register();
+                // what a graph may call: the pure maths core can supply, plus the host queries
+                // only this layer can (velocity, facing) — a mod adds its own the same way
+                com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();
+                // and how those components find assets and draw their reference rows: the runtime
+                // declares what it needs, the editor layer supplies it (design doc 17 §3)
+                com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge.install();
+            });
+        }
+
+        @SubscribeEvent
+        public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            event.registerEntityRenderer(ESEntities.STUDIO_ENTITY.get(), StudioEntityRenderer::new);
+        }
+    }
+
+    /**
+     * Draws everything the entity pass queued.
+     *
+     * <p>Instancing needs the whole frame's subjects before it can group them, so the draw cannot
+     * happen inside {@code EntityRenderer.render}. This stage is the first point at which every
+     * entity has been visited and the camera state is still the one they were queued against.
+     */
+    @SubscribeEvent
+    public static void onRenderLevelStage(net.neoforged.neoforge.client.event.RenderLevelStageEvent event) {
+        if (event.getStage() == net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            com.lowdragmc.entitystudio.client.render.InstanceBatcher.flush();
+        }
+    }
+
+    /** Prefab instances are per-entity client state; nothing else frees them when an entity despawns. */
+    @SubscribeEvent
+    public static void onLevelTick(LevelTickEvent.Post event) {
+        if (event.getLevel().isClientSide) {
+            StudioPrefabInstances.pruneRemoved();
+        }
+    }
+}

@@ -1,0 +1,236 @@
+package com.lowdragmc.entitystudio.client.render;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.FloatBuffer;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Collects every skinned draw of a frame and issues one call per (mesh, texture) group
+ * (design doc 08 §4).
+ *
+ * <p>The non-instanced path already got the per-entity cost down to ~3µs, all of it per-draw
+ * overhead rather than geometry: binding a shader, re-uploading its whole uniform set, and issuing
+ * a draw, N times over. Instancing removes the N. What it needs in exchange is that per-entity data
+ * stop being uniforms — hence the buffer texture, which is the one place per-instance data can live
+ * and still be reachable from a vertex shader on Minecraft's GL baseline.
+ *
+ * <p><b>Only the world path enqueues here.</b> The editor draws through {@link SkinnedDrawCall}
+ * one submesh at a time — the same GPU shader and the same palette, just not batched, because a GUI
+ * scene never reaches the per-frame flush this needs (see {@code PrefabRenderContext}). Design doc
+ * 17 left that alone deliberately: one subject does not need batching, and both hosts already share
+ * the shader, which is what stops a preview from disagreeing with the game.
+ */
+public final class InstanceBatcher {
+
+    /** Texels of per-instance data before the palette: 3 model rows + tint + light/overlay. */
+    private static final int HEADER_TEXELS = 5;
+    private static final int FLOATS_PER_TEXEL = 4;
+    /** Texture unit for the instance buffer; vanilla owns 0, 1 and 2. */
+    private static final int INSTANCE_TEXTURE_UNIT = 3;
+
+    private record GroupKey(SubMesh submesh, ResourceLocation texture, boolean translucent) {
+    }
+
+    private static final class Group {
+        private final List<float[]> instances = new ArrayList<>();
+        private int paletteTexels = -1;
+    }
+
+    private static final Map<GroupKey, Group> GROUPS = new LinkedHashMap<>();
+
+    private static FloatBuffer uploadBuffer;
+    private static int instanceBuffer = -1;
+    private static int instanceTexture = -1;
+    private static int strideLocation = -1;
+    private static int samplerLocation = -1;
+    private static int boundProgram = -1;
+    private static boolean warnedStrideMismatch;
+
+    private InstanceBatcher() {
+    }
+
+    /** True when instanced drawing is usable; callers fall back to the per-draw path otherwise. */
+    public static boolean isAvailable() {
+        return ESShaders.instanced() != null;
+    }
+
+    /**
+     * Queues one instance. Nothing is drawn until {@link #flush()}.
+     *
+     * @param modelMatrix the model transform for this instance, camera-relative
+     */
+    public static void enqueue(SubMesh submesh, ResourceLocation texture, boolean translucent,
+                               Matrix4f modelMatrix, SkinPalette palette,
+                               float r, float g, float b, float a, int packedLight, int packedOverlay) {
+        Group group = GROUPS.computeIfAbsent(new GroupKey(submesh, texture, translucent),
+                key -> new Group());
+        int paletteTexels = palette.size() * 3;
+        if (group.paletteTexels < 0) {
+            group.paletteTexels = paletteTexels;
+        } else if (group.paletteTexels != paletteTexels) {
+            // the group's stride is latched from its first instance, so a second palette of a
+            // different size would be uploaded at the wrong offsets and skin the whole batch with
+            // garbage. Reachable now that one submesh can be enqueued by two prefab instances
+            // bound to different skeletons — drop the odd one out rather than corrupt the batch.
+            if (!warnedStrideMismatch) {
+                warnedStrideMismatch = true;
+                EntityStudio.LOGGER.warn("[instancing] palette size {} does not match the {} this "
+                        + "mesh was first queued with — instance dropped", paletteTexels, group.paletteTexels);
+            }
+            return;
+        }
+        float[] data = new float[(HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL];
+        int at = 0;
+        // model matrix as three affine rows; JOML's mNM is column N, row M
+        at = putRow(data, at, modelMatrix.m00(), modelMatrix.m10(), modelMatrix.m20(), modelMatrix.m30());
+        at = putRow(data, at, modelMatrix.m01(), modelMatrix.m11(), modelMatrix.m21(), modelMatrix.m31());
+        at = putRow(data, at, modelMatrix.m02(), modelMatrix.m12(), modelMatrix.m22(), modelMatrix.m32());
+        at = putRow(data, at, r, g, b, a);
+        at = putRow(data, at, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF,
+                packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF);
+        for (int i = 0; i < palette.size(); i++) {
+            Matrix4f m = palette.matrix(i);
+            at = putRow(data, at, m.m00(), m.m10(), m.m20(), m.m30());
+            at = putRow(data, at, m.m01(), m.m11(), m.m21(), m.m31());
+            at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
+        }
+        group.instances.add(data);
+    }
+
+    private static int putRow(float[] out, int at, float x, float y, float z, float w) {
+        out[at] = x;
+        out[at + 1] = y;
+        out[at + 2] = z;
+        out[at + 3] = w;
+        return at + 4;
+    }
+
+    /** Draws everything queued this frame and clears the queue. */
+    public static void flush() {
+        if (GROUPS.isEmpty()) {
+            return;
+        }
+        ShaderInstance shader = ESShaders.instanced();
+        if (shader == null) {
+            GROUPS.clear();
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        minecraft.gameRenderer.lightTexture().turnOnLightLayer();
+        minecraft.gameRenderer.overlayTexture().setupOverlayColor();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthMask(true);
+        RenderSystem.disableCull();
+
+        for (var entry : GROUPS.entrySet()) {
+            drawGroup(shader, entry.getKey(), entry.getValue(), minecraft);
+        }
+
+        GROUPS.clear();
+        minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
+        minecraft.gameRenderer.lightTexture().turnOffLightLayer();
+        RenderSystem.enableCull();
+        RenderSystem.enableBlend();
+        RenderSystem.activeTexture(GL15.GL_TEXTURE0);
+    }
+
+    private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, Minecraft minecraft) {
+        GpuSkinnedMesh mesh = SkinnedMeshBuffers.get(key.submesh());
+        if (mesh == null || group.instances.isEmpty()) {
+            return;
+        }
+        int strideTexels = HEADER_TEXELS + group.paletteTexels;
+        int floats = strideTexels * FLOATS_PER_TEXEL * group.instances.size();
+        if (uploadBuffer == null || uploadBuffer.capacity() < floats) {
+            if (uploadBuffer != null) {
+                MemoryUtil.memFree(uploadBuffer);
+            }
+            uploadBuffer = MemoryUtil.memAllocFloat(Math.max(floats, 4096));
+        }
+        uploadBuffer.clear();
+        for (float[] instance : group.instances) {
+            uploadBuffer.put(instance);
+        }
+        uploadBuffer.flip();
+
+        ensureBuffers();
+        GlStateManager._glBindBuffer(GL31.GL_TEXTURE_BUFFER, instanceBuffer);
+        // orphan then refill: the driver hands back fresh storage instead of stalling on the
+        // previous frame's draw still reading the old contents
+        GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, (long) floats * Float.BYTES, GL15.GL_STREAM_DRAW);
+        GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, 0, uploadBuffer);
+
+        if (key.translucent()) {
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+        } else {
+            RenderSystem.disableBlend();
+        }
+
+        RenderSystem.setShaderTexture(0, key.texture());
+        RenderSystem.setShader(() -> shader);
+        shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES,
+                RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
+                minecraft.getWindow());
+        RenderSystem.setupShaderLights(shader);
+        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(key.texture()).getId());
+        shader.apply();
+
+        bindInstanceData(shader, strideTexels);
+        mesh.drawInstanced(group.instances.size());
+        StudioProfiler.countDraw();   // ONE draw call for the whole group — that is the point
+        shader.clear();
+    }
+
+    private static void ensureBuffers() {
+        if (instanceBuffer < 0) {
+            instanceBuffer = GlStateManager._glGenBuffers();
+            instanceTexture = GlStateManager._genTexture();
+            GlStateManager._bindTexture(0);
+        }
+    }
+
+    private static void bindInstanceData(ShaderInstance shader, int strideTexels) {
+        int program = shader.getId();
+        if (program != boundProgram) {
+            boundProgram = program;
+            strideLocation = GL20.glGetUniformLocation(program, "InstanceStride");
+            samplerLocation = GL20.glGetUniformLocation(program, "InstanceData");
+        }
+        if (strideLocation >= 0) {
+            GL20.glUniform1i(strideLocation, strideTexels);
+        }
+        if (samplerLocation >= 0) {
+            RenderSystem.activeTexture(GL15.GL_TEXTURE0 + INSTANCE_TEXTURE_UNIT);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, instanceTexture);
+            GL31.glTexBuffer(GL31.GL_TEXTURE_BUFFER, GL30.GL_RGBA32F, instanceBuffer);
+            GL20.glUniform1i(samplerLocation, INSTANCE_TEXTURE_UNIT);
+            RenderSystem.activeTexture(GL15.GL_TEXTURE0);
+        }
+    }
+
+    /** Instances queued but not yet drawn — used by the profiler and tests. */
+    public static int pendingGroups() {
+        return GROUPS.size();
+    }
+}

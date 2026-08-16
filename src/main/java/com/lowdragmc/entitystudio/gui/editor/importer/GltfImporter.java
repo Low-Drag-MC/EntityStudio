@@ -1,0 +1,881 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.material.AlphaMode;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import de.javagl.jgltf.model.AccessorByteData;
+import de.javagl.jgltf.model.AccessorData;
+import de.javagl.jgltf.model.AccessorFloatData;
+import de.javagl.jgltf.model.AccessorIntData;
+import de.javagl.jgltf.model.AccessorModel;
+import de.javagl.jgltf.model.AccessorShortData;
+import de.javagl.jgltf.model.AnimationModel;
+import de.javagl.jgltf.model.GltfModel;
+import de.javagl.jgltf.model.ImageModel;
+import de.javagl.jgltf.model.MaterialModel;
+import de.javagl.jgltf.model.MeshModel;
+import de.javagl.jgltf.model.MeshPrimitiveModel;
+import de.javagl.jgltf.model.NodeModel;
+import de.javagl.jgltf.model.SkinModel;
+import de.javagl.jgltf.model.TextureModel;
+import de.javagl.jgltf.model.io.GltfModelReader;
+import de.javagl.jgltf.model.v2.MaterialModelV2;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * glTF 2.0 -> internal asset group conversion (design doc 02). Pure function of
+ * (file, settings): all validation findings become {@link ImportIssue}s, coordinate
+ * bakes (scale, facing) happen here once, and the runtime never sees glTF again.
+ */
+public final class GltfImporter implements ModelImporter {
+    public static final int MAX_JOINTS = 256;
+    private static final int GL_TRIANGLES = 4;
+
+    @Override
+    public boolean supports(File source) {
+        String name = source.getName().toLowerCase(Locale.ROOT);
+        return name.endsWith(".gltf") || name.endsWith(".glb");
+    }
+
+    @Override
+    public ImportResult importModel(File source, ImportSettings settings) {
+        List<ImportIssue> issues = new ArrayList<>();
+        GltfModel model;
+        try {
+            model = new GltfModelReader().read(source.toPath());
+        } catch (Exception e) {
+            issues.add(ImportIssue.error("parse_failed", "Cannot parse glTF: " + e.getMessage()));
+            return ImportResult.failure(issues);
+        }
+        try {
+            return new Conversion(model, settings, issues).run();
+        } catch (Exception e) {
+            issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
+            return ImportResult.failure(issues);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------
+
+    private static final class Conversion {
+        final GltfModel model;
+        final ImportSettings settings;
+        final List<ImportIssue> issues;
+
+        final Map<NodeModel, NodeModel> parentOf = new IdentityHashMap<>();
+        final Map<NodeModel, Matrix4f> globalCache = new IdentityHashMap<>();
+
+        // skeleton
+        SkinModel skin;
+        List<NodeModel> topoJoints = List.of();
+        final Map<NodeModel, Integer> topoIndexOf = new IdentityHashMap<>();
+        final Map<NodeModel, String> nodeNames = new IdentityHashMap<>();
+        String[] jointNames = new String[0];
+        boolean[] jointIsRoot = new boolean[0];
+        Skeleton skeleton;
+
+        // bake: applied to roots and static vertices; identity when disabled
+        final Quaternionf bakeRotation;
+        final float bakeScale;
+        final boolean hasBake;
+
+        final List<Mesh> meshes = new ArrayList<>();
+        final List<MaterialData> materials = new ArrayList<>();
+        final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
+        final List<ImportedTexture> textures = new ArrayList<>();
+        final Map<ImageModel, String> textureNames = new IdentityHashMap<>();
+        final List<Clip> clips = new ArrayList<>();
+        final Map<String, Integer> usedNames = new HashMap<>();
+
+        Conversion(GltfModel model, ImportSettings settings, List<ImportIssue> issues) {
+            this.model = model;
+            this.settings = settings;
+            this.issues = issues;
+            this.bakeRotation = settings.rotateY180()
+                    ? new Quaternionf().rotationY((float) Math.PI) : new Quaternionf();
+            this.bakeScale = settings.scale();
+            this.hasBake = settings.rotateY180() || settings.scale() != 1f;
+            for (NodeModel node : model.getNodeModels()) {
+                for (NodeModel child : node.getChildren()) {
+                    parentOf.put(child, node);
+                }
+            }
+        }
+
+        ImportResult run() {
+            convertSkeleton();
+            convertMeshes();
+            if (settings.importAnimations()) {
+                convertAnimations();
+            }
+            if (issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR)) {
+                return ImportResult.failure(issues);
+            }
+            return new ImportResult(skeleton, meshes, materials, textures, clips, issues);
+        }
+
+        // ---- skeleton -----------------------------------------------------------------
+
+        void convertSkeleton() {
+            List<SkinModel> skins = model.getSkinModels();
+            if (skins.isEmpty()) {
+                issues.add(ImportIssue.info("no_skin", "No skin found — importing as static model."));
+                return;
+            }
+            if (skins.size() > 1) {
+                issues.add(ImportIssue.warning("multi_skin", skins.size()
+                        + " skins found; only the first is imported."));
+            }
+            skin = skins.get(0);
+            List<NodeModel> joints = skin.getJoints();
+            // ANCESTOR CLOSURE: every ancestor node of a skin joint (e.g. Mixamo's "Armature"
+            // carrying scale 0.01 / rotation) becomes a skeleton joint too. Folding ancestors
+            // into the root joint's bind local is WRONG — animation tracks overwrite that local
+            // with the node's raw values, silently dropping the folded transform (giant/rotated
+            // playback). With the closure, bind locals are each node's OWN local TRS and stay
+            // consistent under animation.
+            List<NodeModel> closure = new ArrayList<>();
+            Set<NodeModel> inClosure = new HashSet<>();
+            for (NodeModel joint : joints) {
+                List<NodeModel> chain = new ArrayList<>();
+                for (NodeModel node = joint; node != null && !inClosure.contains(node); node = parentOf.get(node)) {
+                    chain.add(node);
+                }
+                for (int i = chain.size() - 1; i >= 0; i--) {   // root-first insertion
+                    closure.add(chain.get(i));
+                    inClosure.add(chain.get(i));
+                }
+            }
+            if (closure.size() > MAX_JOINTS) {
+                issues.add(ImportIssue.error("too_many_joints", closure.size() + " joints > limit " + MAX_JOINTS));
+                return;
+            }
+            // topological order (direct node parents; closure is ancestor-complete)
+            List<NodeModel> ordered = new ArrayList<>(closure.size());
+            Set<NodeModel> placed = new HashSet<>();
+            while (ordered.size() < closure.size()) {
+                boolean progress = false;
+                for (NodeModel node : closure) {
+                    if (placed.contains(node)) continue;
+                    NodeModel parent = parentOf.get(node);
+                    if (parent == null || !inClosure.contains(parent) || placed.contains(parent)) {
+                        ordered.add(node);
+                        placed.add(node);
+                        progress = true;
+                    }
+                }
+                if (!progress) {
+                    issues.add(ImportIssue.error("joint_cycle", "Joint hierarchy contains a cycle."));
+                    return;
+                }
+            }
+            topoJoints = ordered;
+            for (int i = 0; i < ordered.size(); i++) {
+                topoIndexOf.put(ordered.get(i), i);
+            }
+
+            int count = ordered.size();
+            jointNames = new String[count];
+            jointIsRoot = new boolean[count];
+            Joint[] jointArray = new Joint[count];
+            LocalPose bind = new LocalPose(count);
+            Vector3f t = new Vector3f();
+            Vector3f s = new Vector3f();
+            Quaternionf r = new Quaternionf();
+            for (int i = 0; i < count; i++) {
+                NodeModel node = ordered.get(i);
+                NodeModel parent = parentOf.get(node);
+                int parentIndex = parent != null && topoIndexOf.containsKey(parent) ? topoIndexOf.get(parent) : -1;
+                jointIsRoot[i] = parentIndex < 0;
+                jointNames[i] = uniqueName(nameOf(node, "joint_" + i));
+                nodeNames.put(node, jointNames[i]);
+                jointArray[i] = new Joint(jointNames[i], parentIndex);
+
+                // bind local = the node's OWN local transform (no folding, see closure note)
+                decompose(localOf(node), t, r, s);
+                if (jointIsRoot[i] && hasBake) {
+                    t.mul(bakeScale);
+                    bakeRotation.transform(t);
+                    new Quaternionf(bakeRotation).mul(r, r);
+                    s.mul(bakeScale);
+                }
+                bind.setTranslation(i, t.x, t.y, t.z);
+                bind.setRotation(i, r.x, r.y, r.z, r.w);
+                bind.setScale(i, s.x, s.y, s.z);
+            }
+            skeleton = new Skeleton(jointArray, bind);
+        }
+
+        // ---- meshes -------------------------------------------------------------------
+
+        void convertMeshes() {
+            // a mesh is pure geometry: submesh material SLOTS are global indices into the
+            // import's material list; the slot->material-name binding is emitted separately
+            // (ImportResult.materials order) and recorded by the cache manifest, never on the mesh
+            for (NodeModel node : model.getNodeModels()) {
+                for (MeshModel meshModel : node.getMeshModels()) {
+                    boolean skinned = node.getSkinModel() != null && skeleton != null;
+                    if (node.getSkinModel() != null && skeleton == null) {
+                        issues.add(ImportIssue.warning("skin_skipped",
+                                "Mesh node references a skin but no skeleton was imported."));
+                    }
+                    List<SubMesh> submeshes = new ArrayList<>();
+                    for (MeshPrimitiveModel primitive : meshModel.getMeshPrimitiveModels()) {
+                        SubMesh submesh = convertPrimitive(node, primitive, skinned);
+                        if (submesh != null) {
+                            submeshes.add(submesh);
+                        }
+                    }
+                    if (submeshes.isEmpty()) continue;
+                    String name = uniqueName(nameOf(meshModel, nameOf(node, "mesh_" + meshes.size())));
+                    if (skinned) {
+                        // the mesh's local joint table is the SKIN's joints in skin order —
+                        // JOINTS_0 bytes index it raw, invBind aligns with it (glTF layout)
+                        List<NodeModel> skinJoints = skin.getJoints();
+                        String[] table = new String[skinJoints.size()];
+                        for (int i = 0; i < table.length; i++) {
+                            table[i] = nodeNames.getOrDefault(skinJoints.get(i), "");
+                        }
+                        meshes.add(new Mesh(name, table, readInverseBind(table.length),
+                                submeshes.toArray(SubMesh[]::new)));
+                    } else {
+                        meshes.add(new Mesh(name, new String[0], new Matrix4f[0],
+                                submeshes.toArray(SubMesh[]::new)));
+                    }
+                }
+            }
+        }
+
+        Matrix4f[] readInverseBind(int jointCount) {
+            Matrix4f[] result = new Matrix4f[jointCount];
+            AccessorModel accessor = skin.getInverseBindMatrices();
+            if (accessor == null) {
+                issues.add(ImportIssue.warning("no_inverse_bind",
+                        "Skin has no inverseBindMatrices; reconstructing from bind pose."));
+                for (int i = 0; i < jointCount; i++) {
+                    result[i] = new Matrix4f(globalOf(skin.getJoints().get(i))).invert();
+                }
+                return result;
+            }
+            AccessorFloatData data = (AccessorFloatData) accessor.getAccessorData();
+            float[] floats = new float[16];
+            for (int i = 0; i < jointCount; i++) {   // skin order, aligned with the mesh joint table
+                for (int c = 0; c < 16; c++) {
+                    floats[c] = data.get(i, c);
+                }
+                result[i] = new Matrix4f().set(floats);   // glTF is column-major
+            }
+            return result;
+        }
+
+        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned) {
+            if (primitive.getMode() != GL_TRIANGLES) {
+                issues.add(ImportIssue.error("non_triangles",
+                        "Primitive mode " + primitive.getMode() + " unsupported — export triangulated meshes."));
+                return null;
+            }
+            Map<String, AccessorModel> attributes = primitive.getAttributes();
+            AccessorModel positionAccessor = attributes.get("POSITION");
+            if (positionAccessor == null) {
+                issues.add(ImportIssue.error("no_position", "Primitive has no POSITION attribute."));
+                return null;
+            }
+            float[] positions = readFloats(positionAccessor, 3);
+            int vertexCount = positions.length / 3;
+
+            int[] indices;
+            if (primitive.getIndices() != null) {
+                indices = readInts(primitive.getIndices());
+            } else {
+                indices = new int[vertexCount];
+                for (int i = 0; i < vertexCount; i++) indices[i] = i;
+            }
+
+            float[] normals;
+            if (attributes.containsKey("NORMAL")) {
+                normals = readFloats(attributes.get("NORMAL"), 3);
+            } else {
+                normals = recomputeNormals(positions, indices);
+                issues.add(ImportIssue.warning("no_normals", "NORMAL missing; flat normals were rebuilt."));
+            }
+
+            float[] uv0;
+            if (attributes.containsKey("TEXCOORD_0")) {
+                uv0 = readFloats(attributes.get("TEXCOORD_0"), 2);
+            } else {
+                uv0 = new float[vertexCount * 2];
+                issues.add(ImportIssue.info("no_uv", "TEXCOORD_0 missing; zero UVs assigned."));
+            }
+
+            byte[] colors = null;
+            if (attributes.containsKey("COLOR_0")) {
+                AccessorData data = attributes.get("COLOR_0").getAccessorData();
+                if (data instanceof AccessorFloatData floatData) {
+                    int comps = floatData.getNumComponentsPerElement();
+                    colors = new byte[vertexCount * 4];
+                    for (int v = 0; v < vertexCount; v++) {
+                        for (int c = 0; c < 4; c++) {
+                            float value = c < comps ? floatData.get(v, c) : 1f;
+                            colors[v * 4 + c] = (byte) Math.round(Math.min(Math.max(value, 0f), 1f) * 255f);
+                        }
+                    }
+                } else {
+                    issues.add(ImportIssue.warning("color_format", "Non-float COLOR_0 skipped."));
+                }
+            }
+
+            byte[] joints = null;
+            float[] weights = null;
+            if (skinned) {
+                if (!attributes.containsKey("JOINTS_0") || !attributes.containsKey("WEIGHTS_0")) {
+                    issues.add(ImportIssue.warning("no_skin_attrs",
+                            "Skinned primitive without JOINTS_0/WEIGHTS_0; bound rigidly to the root joint."));
+                    joints = new byte[vertexCount * 4];
+                    weights = new float[vertexCount * 4];
+                    for (int v = 0; v < vertexCount; v++) weights[v * 4] = 1f;
+                } else {
+                    int[] rawJoints = readInts4(attributes.get("JOINTS_0"), vertexCount);
+                    weights = readFloats(attributes.get("WEIGHTS_0"), 4);
+                    joints = new byte[vertexCount * 4];
+                    for (int v = 0; v < vertexCount; v++) {
+                        float sum = 0;
+                        for (int c = 0; c < 4; c++) sum += weights[v * 4 + c];
+                        if (sum <= 1e-6f) {
+                            weights[v * 4] = 1f;
+                        } else if (Math.abs(sum - 1f) > 1e-3f) {
+                            for (int c = 0; c < 4; c++) weights[v * 4 + c] /= sum;
+                        }
+                        for (int c = 0; c < 4; c++) {
+                            // raw skin-order indices — the mesh joint table IS the skin table
+                            joints[v * 4 + c] = (byte) rawJoints[v * 4 + c];
+                        }
+                    }
+                }
+            } else {
+                // static mesh: bake node transform (and the global orientation/scale bake) into vertices
+                Matrix4f bake = staticBakeMatrix(node);
+                bakeVertices(bake, positions, normals);
+            }
+            return new SubMesh(materialSlotOf(primitive.getMaterialModel()),
+                    positions, normals, uv0, colors, joints, weights, indices);
+        }
+
+        Matrix4f staticBakeMatrix(NodeModel node) {
+            Matrix4f bake = new Matrix4f();
+            if (hasBake) {
+                bake.rotate(bakeRotation).scale(bakeScale);
+            }
+            return bake.mul(globalOf(node));
+        }
+
+        static void bakeVertices(Matrix4f matrix, float[] positions, float[] normals) {
+            Vector3f v = new Vector3f();
+            for (int i = 0; i < positions.length; i += 3) {
+                matrix.transformPosition(v.set(positions[i], positions[i + 1], positions[i + 2]));
+                positions[i] = v.x; positions[i + 1] = v.y; positions[i + 2] = v.z;
+                matrix.transformDirection(v.set(normals[i], normals[i + 1], normals[i + 2])).normalize();
+                normals[i] = v.x; normals[i + 1] = v.y; normals[i + 2] = v.z;
+            }
+        }
+
+        static float[] recomputeNormals(float[] positions, int[] indices) {
+            float[] normals = new float[positions.length];
+            Vector3f a = new Vector3f(), b = new Vector3f(), c = new Vector3f(), n = new Vector3f();
+            for (int i = 0; i < indices.length; i += 3) {
+                int i0 = indices[i] * 3, i1 = indices[i + 1] * 3, i2 = indices[i + 2] * 3;
+                a.set(positions[i0], positions[i0 + 1], positions[i0 + 2]);
+                b.set(positions[i1], positions[i1 + 1], positions[i1 + 2]);
+                c.set(positions[i2], positions[i2 + 1], positions[i2 + 2]);
+                b.sub(a, b);
+                c.sub(a, c);
+                b.cross(c, n);
+                for (int idx : new int[]{i0, i1, i2}) {
+                    normals[idx] += n.x; normals[idx + 1] += n.y; normals[idx + 2] += n.z;
+                }
+            }
+            for (int i = 0; i < normals.length; i += 3) {
+                n.set(normals[i], normals[i + 1], normals[i + 2]);
+                if (n.lengthSquared() > 1e-12f) {
+                    n.normalize();
+                } else {
+                    n.set(0, 1, 0);
+                }
+                normals[i] = n.x; normals[i + 1] = n.y; normals[i + 2] = n.z;
+            }
+            return normals;
+        }
+
+        // ---- materials ----------------------------------------------------------------
+
+        int materialSlotOf(MaterialModel materialModel) {
+            if (materialModel == null) {
+                return materialSlots.computeIfAbsent(null, ignored -> {
+                    materials.add(MaterialData.defaultMaterial("default"));
+                    return materials.size() - 1;
+                });
+            }
+            return materialSlots.computeIfAbsent(materialModel, mm -> {
+                materials.add(convertMaterial(mm));
+                return materials.size() - 1;
+            });
+        }
+
+        MaterialData convertMaterial(MaterialModel materialModel) {
+            String name = uniqueName(nameOf(materialModel, "material_" + materials.size()));
+            if (!(materialModel instanceof MaterialModelV2 v2)) {
+                issues.add(ImportIssue.warning("material_version", "Non-glTF-2.0 material '" + name + "' defaulted."));
+                return MaterialData.defaultMaterial(name);
+            }
+            float[] baseColor = v2.getBaseColorFactor() != null ? v2.getBaseColorFactor().clone()
+                    : new float[]{1, 1, 1, 1};
+            float[] emissive = v2.getEmissiveFactor() != null
+                    ? new float[]{v2.getEmissiveFactor()[0], v2.getEmissiveFactor()[1], v2.getEmissiveFactor()[2]}
+                    : new float[]{0, 0, 0};
+            AlphaMode alphaMode = switch (v2.getAlphaMode()) {
+                case MASK -> AlphaMode.MASK;
+                case BLEND -> AlphaMode.BLEND;
+                default -> AlphaMode.OPAQUE;
+            };
+            if (v2.getMetallicFactor() > 0 || v2.getMetallicRoughnessTexture() != null) {
+                issues.add(ImportIssue.info("pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
+            }
+            return new MaterialData(name,
+                    textureNameOf(v2.getBaseColorTexture()),
+                    baseColor,
+                    textureNameOf(v2.getEmissiveTexture()),
+                    emissive,
+                    alphaMode,
+                    v2.getAlphaCutoff(),
+                    v2.isDoubleSided());
+        }
+
+        String textureNameOf(TextureModel texture) {
+            if (texture == null || texture.getImageModel() == null) return "";
+            ImageModel image = texture.getImageModel();
+            return textureNames.computeIfAbsent(image, img -> {
+                String name = uniqueName(nameOf(img, "texture_" + textures.size()));
+                byte[] bytes;
+                try {
+                    var buffer = img.getImageData();
+                    bytes = new byte[buffer.remaining()];
+                    buffer.slice().get(bytes);
+                } catch (Exception e) {
+                    issues.add(ImportIssue.warning("texture_read", "Cannot read texture '" + name + "': " + e.getMessage()));
+                    return "";
+                }
+                textures.add(new ImportedTexture(name, img.getMimeType() == null ? "image/png" : img.getMimeType(), bytes));
+                return name;
+            });
+        }
+
+        // ---- animations ---------------------------------------------------------------
+
+        void convertAnimations() {
+            List<AnimationModel> animations = model.getAnimationModels();
+            if (animations.isEmpty()) return;
+            if (skeleton == null) {
+                issues.add(ImportIssue.warning("anim_no_skeleton",
+                        animations.size() + " animations skipped: no skeleton was imported."));
+                return;
+            }
+            for (AnimationModel animation : animations) {
+                Clip clip = convertAnimation(animation);
+                if (clip != null) {
+                    clips.add(clip);
+                }
+            }
+        }
+
+        Clip convertAnimation(AnimationModel animation) {
+            String name = uniqueName(nameOf(animation, "clip_" + clips.size()));
+            List<Track> tracks = new ArrayList<>();
+            float duration = 0;
+            // every joint this clip animates, in topological (root-first) order — the root motion
+            // joint is picked from them afterwards
+            java.util.Set<Integer> animatedJoints = new java.util.TreeSet<>();
+            for (AnimationModel.Channel channel : animation.getChannels()) {
+                Integer topoIndex = topoIndexOf.get(channel.getNodeModel());
+                if (topoIndex == null) {
+                    issues.add(ImportIssue.warning("anim_target_skipped",
+                            "'" + name + "': channel targets a non-joint node; skipped."));
+                    continue;
+                }
+                TrackPath path = switch (channel.getPath()) {
+                    case "translation" -> TrackPath.TRANSLATION;
+                    case "rotation" -> TrackPath.ROTATION;
+                    case "scale" -> TrackPath.SCALE;
+                    default -> null;
+                };
+                if (path == null) {
+                    issues.add(ImportIssue.warning("anim_path_skipped",
+                            "'" + name + "': channel path '" + channel.getPath() + "' unsupported; skipped."));
+                    continue;
+                }
+                AnimationModel.Sampler sampler = channel.getSampler();
+                Interpolation interp = switch (sampler.getInterpolation()) {
+                    case STEP -> Interpolation.STEP;
+                    case CUBICSPLINE -> Interpolation.CUBIC;
+                    default -> Interpolation.LINEAR;
+                };
+                float[] times = readFloats(sampler.getInput(), 1);
+                int comps = path.components();
+                int valuesPerKey = comps * (interp == Interpolation.CUBIC ? 3 : 1);
+                float[] values = readFloats(sampler.getOutput(), valuesPerKey);
+                if (times.length == 0 || values.length != times.length * valuesPerKey) {
+                    issues.add(ImportIssue.warning("anim_data_mismatch",
+                            "'" + name + "': sampler key/value count mismatch; channel skipped."));
+                    continue;
+                }
+                float[][] fixed = ensureAscending(times, values, valuesPerKey, name);
+                times = fixed[0];
+                values = fixed[1];
+                if (path == TrackPath.ROTATION) {
+                    hemisphereFix(values, interp);
+                }
+                if (jointIsRoot[topoIndex] && hasBake) {
+                    bakeRootTrack(path, interp, values);
+                }
+                animatedJoints.add(topoIndex);
+                tracks.add(new Track(jointNames[topoIndex], path, interp, times, values));
+                duration = Math.max(duration, times[times.length - 1]);
+            }
+            if (tracks.isEmpty()) {
+                issues.add(ImportIssue.warning("anim_empty", "'" + name + "' has no usable channels; dropped."));
+                return null;
+            }
+            if (duration <= 0) {
+                duration = 1f / 60f;   // single-pose clip
+            }
+            // after the bake, so the lifted curve and the pose it was lifted from share one frame
+            RootMotionTrack rootMotion = extractRootMotion(name, tracks, rootMotionJoint(animatedJoints), duration);
+            return new Clip(name, duration, settings.defaultLoop(), tracks.toArray(Track[]::new),
+                    new ClipEvent[0], rootMotion);
+        }
+
+        /**
+         * The joint whose travel is the character's travel — design doc 05's "first animated node on
+         * the scene's root chain". Concretely: the topmost animated joint, provided every other
+         * animated joint hangs below it.
+         *
+         * <p>Not simply "a parentless joint": a Mixamo rig's parentless joint is the Armature, which
+         * carries the export's scale/orientation and is never animated, while the thing that walks is
+         * the Hips one level down. Requiring the candidate to be an ancestor of everything else is
+         * what keeps a partial-body clip (an arm-only take, say) from having its shoulder mistaken
+         * for the character root.
+         *
+         * @return the joint name, or null when the animated joints form no single hierarchy
+         */
+        @Nullable
+        String rootMotionJoint(java.util.Set<Integer> animatedJoints) {
+            if (animatedJoints.isEmpty()) {
+                return null;
+            }
+            int candidate = animatedJoints.iterator().next();   // TreeSet: lowest topo index = topmost
+            for (int joint : animatedJoints) {
+                boolean descends = false;
+                for (int walk = joint; walk >= 0; walk = skeleton.joint(walk).parent()) {
+                    if (walk == candidate) {
+                        descends = true;
+                        break;
+                    }
+                }
+                if (!descends) {
+                    return null;
+                }
+            }
+            return jointNames[candidate];
+        }
+
+        /**
+         * Lifts the root joint's horizontal travel out of the clip (design doc 05 §4): the returned
+         * track carries it, and the track left in {@code tracks} is pinned in place. Vertical motion
+         * stays behind — a jump's height is how the character is posed, not where it stands.
+         *
+         * <p>"Horizontal" is decided in MODEL space, never in the joint's own axes. A Mixamo rig
+         * hangs its Hips under an Armature that is Z-up and scaled 0.01, so the joint's local Y is
+         * the direction of travel and its local Z is height; splitting on local X/Z there pins the
+         * height and leaves the walk in the pose — the exact opposite of the intent. The parent
+         * chain is a constant because the importer only picks a joint whose ancestors this clip does
+         * not animate, so one matrix converts both ways.
+         *
+         * <p>Rotation is left alone for now. Extracting the heading means a swing-twist split about
+         * the model's up axis (which is NOT the joint's local Y, as above); doing it naively removes
+         * whatever rest offset the rig happens to carry and visibly breaks the pose. Doc 05's yaw
+         * extraction is therefore still open — {@link RootMotionTrack} can carry the curve, nothing
+         * produces one yet.
+         *
+         * @param rootJoint the animated root, or null when this clip animates no single hierarchy
+         * @return the extracted motion, or null when there is nothing (or nothing safe) to extract
+         */
+        @Nullable
+        RootMotionTrack extractRootMotion(String clipName, List<Track> tracks, @Nullable String rootJoint,
+                                          float duration) {
+            if (!settings.extractRootMotion() || rootJoint == null || skeleton == null) {
+                return null;
+            }
+            int translationIndex = -1;
+            for (int i = 0; i < tracks.size(); i++) {
+                Track track = tracks.get(i);
+                if (track.jointName().equals(rootJoint) && track.path() == TrackPath.TRANSLATION) {
+                    translationIndex = i;
+                }
+            }
+            if (translationIndex < 0) {
+                return null;   // the root never moves: nothing travels, nothing to lift
+            }
+            Track translation = tracks.get(translationIndex);
+            if (translation.interp() == Interpolation.CUBIC) {
+                // splitting a cubic curve means splitting its tangents too; rather than mangle them
+                // silently, leave this clip alone and say so
+                issues.add(ImportIssue.warning("root_motion_cubic", "'" + clipName
+                        + "': root joint translates with CUBIC keys; root motion left in the pose."));
+                return null;
+            }
+
+            Matrix4f toModel = rootParentBasis(rootJoint);
+            Matrix4f toLocal = new Matrix4f(toModel).invert();
+            float[] times = translation.copyTimes();
+            float[] local = translation.copyValues();
+            float[] travel = new float[local.length];
+            float[] inPlace = new float[local.length];
+            Vector3f v = new Vector3f();
+            toModel.transformPosition(v.set(local[0], local[1], local[2]));
+            float pinnedX = v.x, pinnedY = v.y, pinnedZ = v.z;
+            for (int k = 0; k < times.length; k++) {
+                int base = k * 3;
+                toModel.transformPosition(v.set(local[base], local[base + 1], local[base + 2]));
+                // the lifted curve is exactly what leaves the pose: horizontal, at a fixed height
+                travel[base] = v.x;
+                travel[base + 1] = pinnedY;
+                travel[base + 2] = v.z;
+                // and the pose keeps the vertical motion, standing still horizontally
+                toLocal.transformPosition(v.set(pinnedX, v.y, pinnedZ));
+                inPlace[base] = v.x;
+                inPlace[base + 1] = v.y;
+                inPlace[base + 2] = v.z;
+            }
+            tracks.set(translationIndex,
+                    new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, inPlace));
+            return new RootMotionTrack(
+                    new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, travel),
+                    duration);
+        }
+
+        /** Bind-pose model matrix of the root motion joint's parent — identity when it has none. */
+        Matrix4f rootParentBasis(String rootJoint) {
+            int index = skeleton.indexOf(rootJoint);
+            int parent = index < 0 ? -1 : skeleton.joint(index).parent();
+            if (parent < 0) {
+                return new Matrix4f();
+            }
+            LocalPose bind = new LocalPose(skeleton.jointCount());
+            skeleton.copyBindPoseTo(bind);
+            com.lowdragmc.entitystudio.core.skeleton.ModelPose model =
+                    new com.lowdragmc.entitystudio.core.skeleton.ModelPose(skeleton.jointCount());
+            model.computeFrom(skeleton, bind);
+            return new Matrix4f(model.matrix(parent));
+        }
+
+        /** Drops keys with non-increasing times (some exporters emit duplicates). */
+        float[][] ensureAscending(float[] times, float[] values, int valuesPerKey, String clipName) {
+            boolean ok = true;
+            for (int i = 1; i < times.length; i++) {
+                if (times[i] <= times[i - 1]) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok) {
+                return new float[][]{times, values};
+            }
+            List<Integer> keep = new ArrayList<>();
+            float last = Float.NEGATIVE_INFINITY;
+            for (int i = 0; i < times.length; i++) {
+                if (times[i] > last) {
+                    keep.add(i);
+                    last = times[i];
+                }
+            }
+            issues.add(ImportIssue.warning("anim_time_order", "'" + clipName + "': "
+                    + (times.length - keep.size()) + " non-ascending keys dropped."));
+            float[] newTimes = new float[keep.size()];
+            float[] newValues = new float[keep.size() * valuesPerKey];
+            for (int i = 0; i < keep.size(); i++) {
+                int src = keep.get(i);
+                newTimes[i] = times[src];
+                System.arraycopy(values, src * valuesPerKey, newValues, i * valuesPerKey, valuesPerKey);
+            }
+            return new float[][]{newTimes, newValues};
+        }
+
+        /**
+         * Flips quaternion keys whose dot with the previous key is negative, so nlerp between
+         * adjacent keys takes the short way round. {@link Track} trusts this invariant and does not
+         * re-check it while sampling.
+         */
+        static void hemisphereFix(float[] values, Interpolation interp) {
+            int stride = interp == Interpolation.CUBIC ? 12 : 4;
+            int valueOffset = interp == Interpolation.CUBIC ? 4 : 0;   // CUBIC: inTangent, value, outTangent
+            int keys = values.length / stride;
+            for (int k = 1; k < keys; k++) {
+                int prev = (k - 1) * stride + valueOffset;
+                int cur = k * stride + valueOffset;
+                float dot = 0f;
+                for (int c = 0; c < 4; c++) {
+                    dot += values[prev + c] * values[cur + c];
+                }
+                if (dot < 0f) {
+                    for (int c = 0; c < stride; c++) {
+                        values[k * stride + c] = -values[k * stride + c];
+                    }
+                }
+            }
+        }
+
+        /** Applies the orientation/scale bake to a root joint's animation values. */
+        void bakeRootTrack(TrackPath path, Interpolation interp, float[] values) {
+            int comps = path.components();
+            Vector3f v = new Vector3f();
+            Quaternionf q = new Quaternionf();
+            for (int base = 0; base < values.length; base += comps) {
+                switch (path) {
+                    case TRANSLATION -> {
+                        v.set(values[base], values[base + 1], values[base + 2]).mul(bakeScale);
+                        bakeRotation.transform(v);
+                        values[base] = v.x; values[base + 1] = v.y; values[base + 2] = v.z;
+                    }
+                    case ROTATION -> {
+                        q.set(values[base], values[base + 1], values[base + 2], values[base + 3]);
+                        new Quaternionf(bakeRotation).mul(q, q);
+                        values[base] = q.x; values[base + 1] = q.y; values[base + 2] = q.z; values[base + 3] = q.w;
+                    }
+                    case SCALE -> { /* local scale is orientation-independent; global scale enters via root T/S */ }
+                }
+            }
+        }
+
+        // ---- shared helpers -----------------------------------------------------------
+
+        Matrix4f globalOf(NodeModel node) {
+            return globalCache.computeIfAbsent(node, n -> {
+                float[] matrix = n.computeGlobalTransform(new float[16]);
+                return new Matrix4f().set(matrix);
+            });
+        }
+
+        static Matrix4f localOf(NodeModel node) {
+            return new Matrix4f().set(node.computeLocalTransform(new float[16]));
+        }
+
+        static void decompose(Matrix4f matrix, Vector3f t, Quaternionf r, Vector3f s) {
+            matrix.getTranslation(t);
+            matrix.getScale(s);
+            // setFromUnnormalized handles a SCALED basis. JOML's getNormalizedRotation does NOT
+            // ("normalized" is a precondition on the matrix, not an action) — using it on
+            // Mixamo's RotX(-90)*S(0.01) Armature mangled the rotation AND leaked |q|^2 as an
+            // extra shrink (the lying-down quarter-size model bug).
+            r.setFromUnnormalized(matrix);
+        }
+
+        float[] readFloats(AccessorModel accessor, int expectedComps) {
+            AccessorData data = accessor.getAccessorData();
+            int elements = data.getNumElements();
+            int comps = data.getNumComponentsPerElement();
+            float[] out = new float[elements * expectedComps];
+            if (data instanceof AccessorFloatData floatData) {
+                for (int e = 0; e < elements; e++) {
+                    for (int c = 0; c < Math.min(comps, expectedComps); c++) {
+                        out[e * expectedComps + c] = floatData.get(e, c);
+                    }
+                }
+            } else {
+                issues.add(ImportIssue.warning("accessor_format",
+                        "Non-float accessor where floats were expected; zeros substituted."));
+            }
+            return out;
+        }
+
+        int[] readInts(AccessorModel accessor) {
+            AccessorData data = accessor.getAccessorData();
+            int elements = data.getNumElements();
+            int comps = data.getNumComponentsPerElement();
+            int[] out = new int[elements * comps];
+            for (int e = 0; e < elements; e++) {
+                for (int c = 0; c < comps; c++) {
+                    out[e * comps + c] = readInt(data, e, c);
+                }
+            }
+            return out;
+        }
+
+        int[] readInts4(AccessorModel accessor, int vertexCount) {
+            int[] raw = readInts(accessor);
+            if (raw.length == vertexCount * 4) return raw;
+            int[] out = new int[vertexCount * 4];
+            System.arraycopy(raw, 0, out, 0, Math.min(raw.length, out.length));
+            return out;
+        }
+
+        static int readInt(AccessorData data, int element, int component) {
+            if (data instanceof AccessorByteData byteData) {
+                return byteData.getInt(element, component) & 0xFF;
+            }
+            if (data instanceof AccessorShortData shortData) {
+                return shortData.getInt(element, component) & 0xFFFF;
+            }
+            if (data instanceof AccessorIntData intData) {
+                return intData.get(element, component);
+            }
+            if (data instanceof AccessorFloatData floatData) {
+                return Math.round(floatData.get(element, component));
+            }
+            return 0;
+        }
+
+        static String nameOf(Object named, String fallback) {
+            String name = null;
+            if (named instanceof de.javagl.jgltf.model.NamedModelElement element) {
+                name = element.getName();
+            }
+            return name == null || name.isBlank() ? fallback : name;
+        }
+
+        String uniqueName(String rawBase) {
+            // asset names become file names — strip characters that are illegal on Windows
+            // (Mixamo exports names like "Armature|mixamo.com|Layer0")
+            String base = rawBase.replaceAll("[^A-Za-z0-9_.\\- ]", "_");
+            if (base.isBlank()) base = "asset";
+            Integer seen = usedNames.get(base);
+            if (seen == null) {
+                usedNames.put(base, 1);
+                return base;
+            }
+            usedNames.put(base, seen + 1);
+            return base + "_" + (seen + 1);
+        }
+    }
+}

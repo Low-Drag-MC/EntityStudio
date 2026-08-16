@@ -1,0 +1,132 @@
+package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
+
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Base class of every EntityStudio animation-graph editor node. Editor nodes are pure
+ * definitions (ports + options) — no evaluation lives here; the compiler front-end translates
+ * them to IR by {@link #irTypeId()} and the core back-end owns all semantics (design doc 07).
+ */
+public abstract class AnimEditorNode extends Node {
+
+    /** The stable IR type id this node translates to (see core NodeTypeIds). */
+    public abstract String irTypeId();
+
+    /**
+     * String option ids this node needs carried into the IR.
+     *
+     * <p>Declared here rather than in the front-end's switch because that switch has now silently
+     * dropped three different nodes' options, and each time the resulting error accused the author
+     * of something they had not done. A declaration that lives on the node cannot fall out of step
+     * with the node.
+     */
+    public java.util.List<String> exportedOptions() {
+        return java.util.List.of();
+    }
+
+    /**
+     * The blueprint whose variable table this node's names resolve against, or {@code null} when
+     * there is none yet.
+     *
+     * <p>Walks up the graph chain rather than requiring every subgraph to carry a pointer: a state
+     * body or a transition rule is created reflectively in several places, and one of them would
+     * eventually forget. Only the two roots are attached.
+     *
+     * <p>Null is a normal state, not a failure — during deserialization the nodes exist before the
+     * variables do, and a node in a graph opened outside a blueprint has no table at all. Callers
+     * must degrade rather than assume.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint blueprint() {
+        var model = getNodeModel();
+        var graphModel = model == null ? null : model.getGraphModel();
+        while (graphModel != null) {
+            if (graphModel instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl custom
+                    && custom.getGraph() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.BlueprintOwned owned) {
+                var blueprint = owned.blueprint();
+                if (blueprint != null) {
+                    return blueprint;
+                }
+            }
+            graphModel = graphModel.getParentGraph();
+        }
+        return null;
+    }
+
+    /**
+     * The declared type of the variable this node's {@code var} option names, or {@code null} when
+     * the name resolves to nothing.
+     */
+    @org.jetbrains.annotations.Nullable
+    protected com.lowdragmc.entitystudio.core.animgraph.ir.VarType variableType() {
+        var blueprint = blueprint();
+        if (blueprint == null) {
+            return null;
+        }
+        var variable = blueprint.variable(readStringOption("var", ""));
+        return variable == null ? null : variable.type();
+    }
+
+    @Override
+    public Component getDisplayName() {
+        var attribute = getClass().getAnnotation(NodeAttribute.class);
+        return attribute == null ? Component.literal(getClass().getSimpleName())
+                : Component.translatable(attribute.name());
+    }
+
+    /** Current option value with type coercion, falling back when missing (editor-value read). */
+    public int readIntOption(String optionId, int fallback) {
+        Object raw = rawOption(optionId);
+        return raw instanceof Number number ? number.intValue() : fallback;
+    }
+
+    public String readStringOption(String optionId, String fallback) {
+        Object raw = rawOption(optionId);
+        return raw instanceof String s ? s : fallback;
+    }
+
+    public float readFloatOption(String optionId, float fallback) {
+        Object raw = rawOption(optionId);
+        return raw instanceof Number number ? number.floatValue() : fallback;
+    }
+
+    public boolean readBoolOption(String optionId, boolean fallback) {
+        Object raw = rawOption(optionId);
+        if (raw instanceof Boolean b) return b;
+        if (raw instanceof Number number) return number.floatValue() != 0f;
+        return fallback;
+    }
+
+    private Object rawOption(String optionId) {
+        var option = getNodeOptionById(optionId);
+        if (option == null) {
+            return null;
+        }
+        return option.tryGetValue(Object.class).result().orElse(null);
+    }
+
+    /**
+     * Writes a node option's embedded value and re-defines the node (dynamic ports follow
+     * options). The read side is on the node instance; the write side has to go through the
+     * MODEL, which is where the option's backing constant lives.
+     */
+    public static void writeOption(NodeModel model, String optionId, Object value) {
+        for (NodeOption option : model.getNodeOptions()) {
+            if (!option.id.equals(optionId)) {
+                continue;
+            }
+            var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
+            if (constant == null) {
+                throw new IllegalStateException("No constant for option " + optionId);
+            }
+            constant.setValue(value);
+            model.defineNode();
+            return;
+        }
+        throw new IllegalArgumentException("Unknown option: " + optionId);
+    }
+}

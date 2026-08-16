@@ -1,0 +1,90 @@
+package com.lowdragmc.entitystudio.client.render;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterShadersEvent;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Registration and availability of the skinning shader (design doc 08 §2.3, §5).
+ *
+ * <p>Availability is a first-class question here, not an afterthought. A client running Iris or a
+ * shader pack replaces the core shaders wholesale, and Sodium can take over parts of entity
+ * rendering; in either case our program may never load or may be quietly displaced. The design
+ * commits to keeping the CPU path working precisely so that case degrades to "slower" rather than
+ * "invisible character", which in the Minecraft ecosystem is the difference between a mod that
+ * works and one that does not.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+public final class ESShaders {
+
+    @Nullable
+    private static ShaderInstance skinned;
+    @Nullable
+    private static ShaderInstance instanced;
+    private static boolean attempted;
+
+    private ESShaders() {
+    }
+
+    @SubscribeEvent
+    public static void onRegisterShaders(RegisterShadersEvent event) {
+        ESVertexFormats.init();
+        attempted = true;
+        register(event, "es_skinned", shader -> skinned = shader);
+        register(event, "es_skinned_instanced", shader -> instanced = shader);
+    }
+
+    /**
+     * Registers one shader, reporting availability honestly.
+     *
+     * <p>{@code ShaderInstance} hands back an instance whose program the driver refused to LINK, and
+     * every draw with it then fails silently with {@code GL_INVALID_OPERATION}. Asking GL for the
+     * link status is what makes the fallback actually trigger.
+     */
+    private static void register(RegisterShadersEvent event, String name,
+                                 java.util.function.Consumer<ShaderInstance> sink) {
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, name),
+                            ESVertexFormats.SKINNED),
+                    instance -> {
+                        int linked = org.lwjgl.opengl.GL20.glGetProgrami(instance.getId(),
+                                org.lwjgl.opengl.GL20.GL_LINK_STATUS);
+                        if (linked == org.lwjgl.opengl.GL11.GL_TRUE) {
+                            sink.accept(instance);
+                            EntityStudio.LOGGER.info("[studio] shader '{}' ready", name);
+                        } else {
+                            EntityStudio.LOGGER.warn("[studio] shader '{}' did not link: {}", name,
+                                    org.lwjgl.opengl.GL20.glGetProgramInfoLog(instance.getId()));
+                        }
+                    });
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("[studio] shader '{}' unavailable", name, e);
+        }
+    }
+
+    @Nullable
+    public static ShaderInstance instanced() {
+        return instanced;
+    }
+
+    @Nullable
+    public static ShaderInstance skinned() {
+        return skinned;
+    }
+
+    /** True when the GPU path can be used for this client. */
+    public static boolean isAvailable() {
+        return skinned != null;
+    }
+
+    /** True once registration has been attempted, so "not yet loaded" is not read as "unavailable". */
+    public static boolean isResolved() {
+        return attempted;
+    }
+}

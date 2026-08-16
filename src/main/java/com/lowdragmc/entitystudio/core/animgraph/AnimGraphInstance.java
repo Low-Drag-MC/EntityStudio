@@ -1,0 +1,882 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
+import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.PosePool;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * The mutable evaluation state of one bound graph — the core of the future AnimInstance.
+ * Entirely clock-driven from outside: the host feeds {@link #update} a delta (editor
+ * PreviewClock today, game clock later) and pulls the pose with {@link #evaluate}.
+ *
+ * <p>Per frame: {@code update(dt)} → {@code evaluate(out)} → {@code drainEvents(...)}.
+ * The event buffer is cleared at the start of each update; drain between update and the
+ * next update to not lose events.
+ */
+public final class AnimGraphInstance {
+    private final AnimGraphBinding binding;
+    private final AnimNode root;
+    private final Object[] nodeStates;
+    private final float[] params;
+    private final float[] exprRegs;
+    /** Rule-graph context: [0] = state time, [1] = playback ratio. Written by the state machine. */
+    public final float[] exprCtx = new float[2];
+    /**
+     * What this graph is running for — passed to every {@link NativeFunction} it calls.
+     *
+     * <p>{@code Object} because {@code core} may not name an entity (design doc 01 §3). The client
+     * runtime sets it to the prefab instance; an editor preview leaves it null, which every host
+     * function has to tolerate.
+     */
+    @org.jetbrains.annotations.Nullable
+    private Object host;
+
+    /**
+     * What derives this graph's parameters each update, or null when the blueprint has no Event
+     * Graph — which is every blueprint that has not asked for one. Installed by the host, because
+     * {@code core} cannot name what implements it (see {@link EventGraphRunner}).
+     */
+    @org.jetbrains.annotations.Nullable
+    private EventGraphRunner eventGraph;
+    private final PosePool pool;
+    private final List<GraphEvent> events = new ArrayList<>();
+    // pose caches (Save/Use Cached Pose): lazily evaluated once per frame; the update gate is
+    // the max weight of LAST frame's users (one-frame lag, design doc 06 §5.11)
+    private final LocalPose[] cachePoses;
+    private final boolean[] cacheEvaluated;
+    private final float[] cacheLastMax;
+    private final float[] cacheThisMax;
+    /**
+     * Per-node update weights for tooling, indexed by {@link AnimNode#debugSlot()}. Null until
+     * {@link #enableDebug()} — nothing but the editor preview ever turns this on, so a graph
+     * running in the game allocates nothing and records nothing.
+     */
+    private float[] debugWeights;
+    /**
+     * Root motion accumulated this frame: {@code [dx, dy, dz, dyaw]}, already weighted.
+     *
+     * <p>Blending needs no cooperation from the blend nodes: the weight {@code update} hands a
+     * player IS its effective contribution to the final pose, so summing {@code weight × delta}
+     * over the players that ran is the same weighted average the poses get — and a branch pruned
+     * below {@link AnimNode#RELEVANCY_EPS} never runs, so it contributes nothing without a special
+     * case. Cleared at the start of every update; the host drains it after.
+     */
+    private final float[] rootMotion = new float[4];
+    /**
+     * Sync groups (design doc 06 §7). The GROUP owns the phase, not the leader: each frame it
+     * advances by {@code dt / leaderDuration} and every member maps that one normalized phase onto
+     * its own cycle.
+     *
+     * <p>Doing it this way rather than "read the leader's playhead" matters for two reasons. The
+     * update is a recursive walk, so a follower can be visited before its leader — reading the
+     * leader would make the result depend on graph topology. And when the leader changes (a blend
+     * shifts the highest weight from walk to run) only the RATE changes, never the phase, so the
+     * feet cannot pop mid-stride.
+     */
+    private final float[] syncPhase;
+    private final float[] syncPhaseDelta;
+    private final float[] syncLeaderDuration;
+    private final float[] syncBestWeight;
+    private final float[] syncNextDuration;
+
+    AnimGraphInstance(AnimGraphBinding binding) {
+        this.binding = binding;
+        CompiledAnimGraph graph = binding.graph();
+        this.root = graph.mainRoot();
+        this.nodeStates = new Object[graph.stateSlotCount()];
+        ParameterTable table = graph.params();
+        this.params = new float[table.slotCount()];
+        for (int slot = 0; slot < params.length; slot++) {
+            params[slot] = table.slotDefault(slot);
+        }
+        this.exprRegs = new float[graph.maxExprRegs()];
+        this.pool = new PosePool(binding.skeleton().jointCount());
+        // group count is read off the compiled tree rather than carried in the graph header — the
+        // tree is the only thing that can be stale, so it cannot disagree with itself
+        int groups = countSyncGroups(graph);
+        this.syncPhase = new float[groups];
+        this.syncPhaseDelta = new float[groups];
+        this.syncLeaderDuration = new float[groups];
+        this.syncBestWeight = new float[groups];
+        this.syncNextDuration = new float[groups];
+        int cacheCount = graph.cacheCount();
+        this.cachePoses = new LocalPose[cacheCount];
+        this.cacheEvaluated = new boolean[cacheCount];
+        this.cacheLastMax = new float[cacheCount];
+        this.cacheThisMax = new float[cacheCount];
+        for (int i = 0; i < cacheCount; i++) {
+            cachePoses[i] = new LocalPose(binding.skeleton().jointCount());
+            graph.cache(i).root().allocateStates(this, binding);
+        }
+        // every root, not just Main: a layer's state slots live in this same array, whether the
+        // layer is reached from our own call site or evaluated for a blueprint that linked to us
+        for (AnimNode graphRoot : graph.roots()) {
+            graphRoot.allocateStates(this, binding);
+        }
+        resetToInitial();
+    }
+
+    public AnimGraphBinding binding() {
+        return binding;
+    }
+
+    public PosePool pool() {
+        return pool;
+    }
+
+    // ---- debug weights (editor data-flow overlay)
+
+    /**
+     * Turns on per-node weight recording for this instance. Call once, right after creation;
+     * the editor preview does, a prefab/game component never does.
+     */
+    public void enableDebug() {
+        int count = binding.graph().debugSlotCount();
+        if (count > 0 && debugWeights == null) {
+            debugWeights = new float[count];
+        }
+    }
+
+    public boolean isDebugEnabled() {
+        return debugWeights != null;
+    }
+
+    /** Keeps the largest weight seen this frame — a node reached twice is as hot as its hottest path. */
+    public void recordDebugWeight(int slot, float weight) {
+        float[] weights = debugWeights;
+        if (weights != null && slot < weights.length && weight > weights[slot]) {
+            weights[slot] = weight;
+        }
+    }
+
+    /**
+     * The weight the node in that slot was last updated with, or {@code 0} when it was pruned
+     * this frame (or debug is off). Slots come from {@link CompiledAnimGraph#debugSlot}.
+     */
+    public float debugWeight(int slot) {
+        float[] weights = debugWeights;
+        return weights == null || slot < 0 || slot >= weights.length ? 0f : weights[slot];
+    }
+
+    /**
+     * The first Blend Space node in the graph, for tooling that wants to look inside one — the
+     * blend space editor's preview, whose synthesized blueprint holds exactly one.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode debugFindBlendSpaceNode() {
+        var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode[1];
+        for (AnimNode graphRoot : binding.graph().roots()) {
+            graphRoot.visitSubtree(node -> {
+                if (found[0] == null
+                        && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode blendSpace) {
+                    found[0] = blendSpace;
+                }
+            });
+        }
+        return found[0];
+    }
+
+    // ---- sync groups (design doc 06 §7)
+
+    private static int countSyncGroups(CompiledAnimGraph graph) {
+        // Both, and the larger wins. The compiled table is what a link matches names against, but
+        // the tree is the only thing that can actually be out of date with what will run — the same
+        // reasoning AnimGraphBinding uses to discover blend spaces by walking rather than by table.
+        int[] max = {graph.syncGroupCount() - 1};
+        java.util.List<AnimNode> roots = new ArrayList<>(graph.roots());
+        for (int i = 0; i < graph.cacheCount(); i++) {
+            roots.add(graph.cache(i).root());
+        }
+        for (AnimNode root : roots) {
+            root.visitSubtree(node -> {
+                if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer player) {
+                    max[0] = Math.max(max[0], player.syncGroup());
+                }
+            });
+        }
+        return max[0] + 1;
+    }
+
+    /**
+     * How far the group moved this frame, as a fraction of a cycle. Members advance their own
+     * playhead by this × their own duration, which keeps their raw time monotonic (the exit-time
+     * and event windows depend on that) while locking them to each other.
+     *
+     * @return the delta, or {@code -1} when the group has no rate yet (first frame: run free)
+     */
+    public float syncPhaseDelta(int group) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            return syncHost.syncPhaseDelta(hosted);
+        }
+        return syncLeaderDuration[group] <= 1e-6f ? -1f : syncPhaseDelta[group];
+    }
+
+    /** A leader candidate offers its weight and its natural cycle length for next frame's choice. */
+    public void reportSyncCandidate(int group, float weight, float duration) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            syncHost.reportSyncCandidate(hosted, weight, duration);
+            return;
+        }
+        if (weight > syncBestWeight[group] && duration > 1e-6f) {
+            syncBestWeight[group] = weight;
+            syncNextDuration[group] = duration;
+        }
+    }
+
+    /**
+     * Where one of this instance's sync groups lives when it is running as somebody's linked
+     * layer, or {@code -1} when it owns the group itself.
+     *
+     * <p><b>Why this exists.</b> Sync group indices are handed out per compile, so a weapon layer
+     * in its own blueprint has no way to name the host's "Locomotion" group by number. Without the
+     * redirect a linked layer would keep a private phase and the classic symptom of S1 would come
+     * straight back: the arms and the legs each cycling correctly and disagreeing with each other.
+     * Names are all two separately compiled blueprints share, so names are what the link matches on.
+     */
+    private int hostSyncGroup(int group) {
+        int[] map = syncHostGroups;
+        return syncHost == null || map == null || group < 0 || group >= map.length ? -1 : map[group];
+    }
+
+    private void beginSyncFrame(float dt) {
+        for (int g = 0; g < syncPhase.length; g++) {
+            float duration = syncLeaderDuration[g];
+            syncPhaseDelta[g] = duration > 1e-6f ? dt / duration : 0f;
+            syncPhase[g] = wrapPhase(syncPhase[g] + syncPhaseDelta[g]);
+            syncBestWeight[g] = -1f;
+            syncNextDuration[g] = duration;   // keep the current rate when nothing is relevant
+        }
+    }
+
+    private void endSyncFrame() {
+        System.arraycopy(syncNextDuration, 0, syncLeaderDuration, 0, syncLeaderDuration.length);
+    }
+
+    private static float wrapPhase(float phase) {
+        float p = phase % 1f;
+        return p < 0 ? p + 1f : p;
+    }
+
+    // ---- root motion (design doc 05 §4)
+
+    /** The mode every player in this graph obeys — blueprint-level, fixed at compile time. */
+    public RootMotionMode rootMotionMode() {
+        return binding.graph().rootMotionMode();
+    }
+
+    /** Adds one player's contribution, pre-scaled by the weight it was updated with. */
+    public void accumulateRootMotion(float weight, float dx, float dy, float dz, float dyaw) {
+        rootMotion[0] += dx * weight;
+        rootMotion[1] += dy * weight;
+        rootMotion[2] += dz * weight;
+        rootMotion[3] += dyaw * weight;
+    }
+
+    /**
+     * Hands out the root motion of the last update into {@code dest} ({@code [dx, dy, dz, dyaw]})
+     * and clears it, so a host that skips a frame cannot apply the same displacement twice.
+     *
+     * @return true when there was anything to apply
+     */
+    public boolean consumeRootMotion(float[] dest) {
+        boolean any = false;
+        for (int i = 0; i < 4; i++) {
+            dest[i] = rootMotion[i];
+            any |= rootMotion[i] != 0f;
+            rootMotion[i] = 0f;
+        }
+        return any;
+    }
+
+    /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
+    /**
+     * Opt-in stopwatch for the Event Graph alone.
+     *
+     * <p>Lives here rather than in the client profiler because the Event Graph runs <i>inside</i>
+     * {@link #update}, so timing it from outside would only ever measure both halves together —
+     * which is exactly the shape of the mistake that made us optimise CPU skinning when the real
+     * cost was vertex upload (doc 08 §6). Off by default: a static boolean read, no allocation, and
+     * no per-instance state.
+     */
+    private static volatile boolean profileEventGraph;
+    /** 1 = every update. See {@link #setEventUpdateInterval}. */
+    private int eventUpdateInterval = 1;
+    private int eventUpdateCountdown;
+    /** Time owed to the Event Graph since it last ran — never dropped, only deferred. */
+    private float eventPendingDt;
+    private static final java.util.concurrent.atomic.AtomicLong EVENT_GRAPH_NANOS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /**
+     * Run the Event Graph once every N updates instead of every one — Unreal's Update Rate
+     * Optimization, applied to the half of the work that tolerates it.
+     *
+     * <p>Micro-optimisation has run out here: the VM is already about four nanoseconds an
+     * instruction, which is a switch dispatch plus a few array accesses. On a machine three times
+     * slower than the one these numbers came from, the only lever with a multiplier on it is doing
+     * the work <b>less often</b>.
+     *
+     * <p><b>Safe because our stateful nodes take dt.</b> {@code Interp To} eases by
+     * {@code clamp(rate × dt)}, so ten updates a second with a tenth of a second each converges on
+     * the same curve as sixty with a sixtieth — the accumulated delta is passed through, not
+     * dropped. A design that hardcoded a per-frame step could not do this without changing how
+     * everything feels.
+     *
+     * <p>The mechanism is here; <b>the policy is not</b>. What counts as "far enough away to run at
+     * 10Hz" depends on the game, so the host decides — and a host that decides nothing keeps every
+     * entity at 1, which is exactly today's behaviour.
+     */
+    public void setEventUpdateInterval(int updatesPerRun) {
+        this.eventUpdateInterval = Math.max(1, updatesPerRun);
+    }
+
+    public int eventUpdateInterval() {
+        return eventUpdateInterval;
+    }
+
+    public static void setProfileEventGraph(boolean enabled) {
+        profileEventGraph = enabled;
+    }
+
+    /** Nanoseconds spent in Event Graphs since the last call, and resets the counter. */
+    public static long takeEventGraphNanos() {
+        return EVENT_GRAPH_NANOS.getAndSet(0L);
+    }
+
+    public void update(float dt) {
+        beginFrame(dt);
+        root.update(this, 1f, dt);
+        endFrame();
+    }
+
+    /**
+     * Everything an update does around the tree walk itself. Split out because an instance running
+     * as somebody's <b>linked layer</b> needs all of it — its own Event Graph, its own sync frame,
+     * its own pose caches — but must NOT have its Main root walked: the host decides which of its
+     * roots run, and Main is not one of them.
+     */
+    private void beginFrame(float dt) {
+        // FIRST, and inside update() rather than as something callers must remember: a variable the
+        // Event Graph computes has to be the value this same update reads, or the character reacts
+        // one frame late to everything it derives.
+        eventPendingDt += dt;
+        if (--eventUpdateCountdown <= 0) {
+            eventUpdateCountdown = eventUpdateInterval;
+            float owed = eventPendingDt;
+            eventPendingDt = 0f;
+            if (eventGraph != null) {
+                if (profileEventGraph) {
+                    long started = System.nanoTime();
+                    eventGraph.run(this, owed);
+                    EVENT_GRAPH_NANOS.addAndGet(System.nanoTime() - started);
+                } else {
+                    eventGraph.run(this, owed);
+                }
+            }
+        }
+        events.clear();
+        updatedLayerRootCount = 0;
+        java.util.Arrays.fill(rootMotion, 0f);
+        if (debugWeights != null) {
+            // pruned branches are simply never recorded, so the array has to start from zero
+            java.util.Arrays.fill(debugWeights, 0f);
+        }
+        beginSyncFrame(dt);
+        // Linked layers open their frame before ANY of our tree walks into them — and that means
+        // before the pose caches, not just before the main tree. A Linked Anim Layer node may sit
+        // inside a Save Cached Pose subtree, and the cache loop below advances it; if the
+        // implementation's own frame opened afterwards it would clear the root motion and the
+        // events that update had just produced, so the layer would animate but never travel and
+        // never fire a notify. It would also read last frame's parameters, since its Event Graph
+        // runs on the way in.
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.beginLinkedFrame(dt);
+        }
+        // caches update ahead of the main tree, gated by last frame's user weights
+        CompiledAnimGraph graph = binding.graph();
+        for (int i = 0; i < cachePoses.length; i++) {
+            cacheLastMax[i] = cacheThisMax[i];
+            cacheThisMax[i] = 0f;
+            cacheEvaluated[i] = false;
+            if (cacheLastMax[i] >= com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS) {
+                graph.cache(i).root().update(this, cacheLastMax[i], dt);
+            }
+        }
+    }
+
+    private void endFrame() {
+        endSyncFrame();
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.endLinkedFrame(this);
+        }
+    }
+
+    /** Produces the final local pose. {@code out} must be sized to the bound skeleton. */
+    public void evaluate(LocalPose out) {
+        root.evaluate(this, out);
+        if (pool.outstanding() != 0) {
+            throw new IllegalStateException("pose pool imbalance after evaluate: " + pool.outstanding());
+        }
+    }
+
+    /** Resets everything to initial state (players to start, state machines to entry). */
+    public void resetToInitial() {
+        java.util.Arrays.fill(syncPhase, 0f);
+        java.util.Arrays.fill(syncLeaderDuration, 0f);
+        CompiledAnimGraph graph = binding.graph();
+        for (int i = 0; i < cachePoses.length; i++) {
+            cacheLastMax[i] = 0f;
+            cacheThisMax[i] = 0f;
+            cacheEvaluated[i] = false;
+            graph.cache(i).root().initializeSubtree(this);
+        }
+        for (AnimNode graphRoot : graph.roots()) {
+            graphRoot.initializeSubtree(this);
+        }
+        // A linked implementation is part of what this graph is currently playing, so "back to the
+        // start" has to mean all of it. Without this the transport's Stop rewinds the locomotion
+        // and leaves the weapon layer mid-swing. Safe to recurse: linkLayers refuses a link that
+        // would close a cycle.
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.resetToInitial();
+        }
+    }
+
+    // ---- animation layers (design doc 06 §5.15)
+
+    /**
+     * The instances implementing one or more of this graph's layers. Rebuilt whenever a link
+     * changes, never per frame: the host has to open and close their frames, and re-deriving a set
+     * that changes once an hour sixty times a second would be a strange way to spend a budget.
+     */
+    private List<AnimGraphInstance> linkedInstances = List.of();
+    /** Guards a diamond (two call sites, one implementation) against opening the frame twice. */
+    private boolean linkedFrameOpen;
+    /** Whose sync groups we share while running as a linked layer. */
+    @org.jetbrains.annotations.Nullable
+    private AnimGraphInstance syncHost;
+    /** Our sync group index → the host's index for the group of the same name, or -1. */
+    @org.jetbrains.annotations.Nullable
+    private int[] syncHostGroups;
+    /**
+     * The poses a caller published for the layer currently being evaluated. A STACK, not one slot
+     * per layer: layers nest, and each call site has its own inputs (see
+     * {@link com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode}). It grows to the
+     * deepest nesting ever reached and never allocates again.
+     */
+    private LocalPose[] layerInputs = new LocalPose[0];
+    private int layerInputTop;
+    private int layerInputBase = -1;
+    /** Layer roots already advanced this frame — see {@link #updateLayerRoot}. */
+    private String[] updatedLayerRoots = new String[0];
+    private int updatedLayerRootCount;
+
+    /** A layer root of this graph by name, or {@code null} — Main is never a layer. */
+    @org.jetbrains.annotations.Nullable
+    public AnimNode layerRoot(String layerName) {
+        return CompiledAnimGraph.MAIN_ROOT.equals(layerName) ? null : binding.graph().root(layerName);
+    }
+
+    /**
+     * Whether this graph declares that layer with exactly that input pose signature.
+     *
+     * <p>The rule itself lives on {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer};
+     * spelling it out a second time here is how the two would eventually disagree about what
+     * "same signature" means.
+     */
+    public boolean implementsLayer(String layerName, String[] inputNames) {
+        var declared = binding.graph().layer(layerName);
+        return declared != null
+                && declared.matches(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer
+                        .of(layerName, inputNames));
+    }
+
+    /**
+     * Advances one of this graph's layer roots on behalf of the blueprint that linked to it.
+     *
+     * <p><b>At most once per frame per root</b>, however many call sites point at it. A linked
+     * implementation has ONE root for a layer — unlike the Self path, where each call site gets its
+     * own inlined body — so two call sites calling it twice would advance one playhead by twice the
+     * delta, fire its notifies twice, and double its root motion. The symptom would be that a layer
+     * plays at 1× until you link it and then at 2×, which is the sort of thing that gets blamed on
+     * the animation.
+     */
+    public void updateLayerRoot(String layerName, float weight, float dt) {
+        AnimNode layer = layerRoot(layerName);
+        if (layer == null || !markLayerRootUpdated(layerName)) {
+            return;
+        }
+        layer.update(this, weight, dt);
+    }
+
+    /** @return false when this root has already run this frame. Linear scan: layers are few. */
+    private boolean markLayerRootUpdated(String layerName) {
+        for (int i = 0; i < updatedLayerRootCount; i++) {
+            if (updatedLayerRoots[i].equals(layerName)) {
+                return false;
+            }
+        }
+        if (updatedLayerRootCount == updatedLayerRoots.length) {
+            updatedLayerRoots = java.util.Arrays.copyOf(updatedLayerRoots,
+                    Math.max(4, updatedLayerRootCount * 2));
+        }
+        updatedLayerRoots[updatedLayerRootCount++] = layerName;
+        return true;
+    }
+
+    /**
+     * Points every {@code Linked Anim Layer} call site in this graph that {@code impl} implements
+     * at {@code impl} — Unreal's {@code Link Anim Class Layers}. {@code null} sends them all back
+     * to this blueprint's own implementations.
+     *
+     * <p><b>Nothing else is touched.</b> Not the state machines, not the playheads, not the sync
+     * phases, not the pose caches: linking writes one reference into one node's state slot per call
+     * site. That is the whole reason the swap is a link and not a rebuild — a character can change
+     * weapon mid-stride and keep the stride.
+     *
+     * @return how many call sites now point at {@code impl}
+     * @throws IllegalArgumentException when the implementation was bound to a different skeleton:
+     *         its poses would be indexed by joint numbers that mean something else here
+     */
+    public int linkLayers(@org.jetbrains.annotations.Nullable AnimGraphInstance impl) {
+        if (impl != null) {
+            requireSameSkeleton(impl);
+            if (wouldCycle(impl)) {
+                return 0;
+            }
+        }
+        int linked = 0;
+        for (LinkedAnimLayerNode node : layerCallSites()) {
+            if (impl == null) {
+                node.link(this, null);
+            } else if (node.link(this, impl)) {
+                linked++;
+            }
+        }
+        if (impl != null && linked > 0) {
+            adopt(impl);
+        }
+        refreshLinkedInstances();
+        return linked;
+    }
+
+    /** The implementation currently serving that layer, or {@code null} when it is our own. */
+    @org.jetbrains.annotations.Nullable
+    public AnimGraphInstance linkedImplementation(String layerName) {
+        for (LinkedAnimLayerNode node : layerCallSites()) {
+            if (node.layerName().equals(layerName)) {
+                return node.linkedImplementation(this);
+            }
+        }
+        return null;
+    }
+
+    /** Every {@code Linked Anim Layer} node in this graph, across all roots and pose caches. */
+    private List<LinkedAnimLayerNode> layerCallSites() {
+        List<LinkedAnimLayerNode> found = new ArrayList<>();
+        CompiledAnimGraph graph = binding.graph();
+        for (AnimNode graphRoot : graph.roots()) {
+            graphRoot.visitSubtree(node -> {
+                if (node instanceof LinkedAnimLayerNode call) {
+                    found.add(call);
+                }
+            });
+        }
+        for (int i = 0; i < graph.cacheCount(); i++) {
+            graph.cache(i).root().visitSubtree(node -> {
+                if (node instanceof LinkedAnimLayerNode call) {
+                    found.add(call);
+                }
+            });
+        }
+        return found;
+    }
+
+    /**
+     * Whether linking {@code impl} would close a loop — it being us, or something that already
+     * (transitively) links back to us.
+     *
+     * <p>Refused rather than survived. The per-node re-entrancy flag saves {@code evaluate}, but
+     * nothing saves the rest: the {@code syncHost} chain becomes circular so
+     * {@link #syncPhaseDelta} recurses until the stack ends, and the frames open each other in a
+     * ring so an Event Graph runs twice with the same delta. Both were reproduced. A cycle has no
+     * sensible meaning anyway — there is no "first" implementation in a ring of them.
+     */
+    private boolean wouldCycle(AnimGraphInstance impl) {
+        if (impl == this) {
+            return true;
+        }
+        java.util.Set<AnimGraphInstance> seen =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        java.util.ArrayDeque<AnimGraphInstance> pending = new java.util.ArrayDeque<>(impl.linkedInstances);
+        while (!pending.isEmpty()) {
+            AnimGraphInstance next = pending.pop();
+            if (next == this) {
+                return true;
+            }
+            if (seen.add(next)) {
+                pending.addAll(next.linkedInstances);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The implementations currently linked into this graph. The host needs them to hand each one
+     * the same {@link com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction} host and the
+     * same gameplay context this instance gets — a linked blueprint has its own variable table, and
+     * nothing would ever write to it otherwise.
+     */
+    public List<AnimGraphInstance> linkedInstances() {
+        return linkedInstances;
+    }
+
+    /**
+     * Bumped whenever the linked set changes, so a host can cache whatever it derives from that set
+     * instead of rebuilding it every frame.
+     */
+    public int linkGeneration() {
+        return linkGeneration;
+    }
+
+    private int linkGeneration;
+
+    /** Takes an implementation into our frame: same host, and our sync groups where names agree. */
+    private void adopt(AnimGraphInstance impl) {
+        impl.setHost(host);
+        impl.syncHost = this;
+        CompiledAnimGraph mine = binding.graph();
+        CompiledAnimGraph theirs = impl.binding().graph();
+        int[] map = new int[impl.syncPhase.length];
+        for (int g = 0; g < map.length; g++) {
+            String name = theirs.syncGroupName(g);
+            map[g] = name.isEmpty() ? -1 : mine.syncGroupIndex(name);
+        }
+        impl.syncHostGroups = map;
+    }
+
+    private void requireSameSkeleton(AnimGraphInstance impl) {
+        var mine = binding.skeleton();
+        var theirs = impl.binding().skeleton();
+        if (mine == theirs) {
+            return;
+        }
+        if (mine.jointCount() != theirs.jointCount()) {
+            throw new IllegalArgumentException("cannot link a layer bound to a different skeleton: "
+                    + theirs.jointCount() + " joints vs " + mine.jointCount());
+        }
+        for (int i = 0; i < mine.jointCount(); i++) {
+            if (!mine.joint(i).name().equals(theirs.joint(i).name())) {
+                throw new IllegalArgumentException("cannot link a layer bound to a different skeleton: "
+                        + "joint " + i + " is '" + theirs.joint(i).name() + "', expected '"
+                        + mine.joint(i).name() + "'");
+            }
+        }
+    }
+
+    private void refreshLinkedInstances() {
+        List<AnimGraphInstance> found = new ArrayList<>();
+        for (LinkedAnimLayerNode node : layerCallSites()) {
+            AnimGraphInstance impl = node.linkedImplementation(this);
+            // identity, not equals: two call sites on one instance must open exactly one frame
+            if (impl != null && !containsIdentity(found, impl)) {
+                found.add(impl);
+            }
+        }
+        for (AnimGraphInstance previous : linkedInstances) {
+            if (!containsIdentity(found, previous) && previous.syncHost == this) {
+                previous.syncHost = null;
+                previous.syncHostGroups = null;
+            }
+        }
+        List<AnimGraphInstance> updated = found.isEmpty() ? List.of() : List.copyOf(found);
+        if (!updated.equals(linkedInstances)) {
+            linkGeneration++;
+        }
+        linkedInstances = updated;
+    }
+
+    private static boolean containsIdentity(List<AnimGraphInstance> list, AnimGraphInstance value) {
+        for (AnimGraphInstance entry : list) {
+            if (entry == value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void beginLinkedFrame(float dt) {
+        if (linkedFrameOpen) {
+            return;
+        }
+        linkedFrameOpen = true;
+        beginFrame(dt);
+    }
+
+    /** Closes the frame and hands what a layer produced back up: root motion and graph events. */
+    private void endLinkedFrame(AnimGraphInstance parent) {
+        if (!linkedFrameOpen) {
+            return;
+        }
+        linkedFrameOpen = false;
+        endFrame();
+        for (int i = 0; i < rootMotion.length; i++) {
+            parent.rootMotion[i] += rootMotion[i];
+            rootMotion[i] = 0f;
+        }
+        // events are how a clip's notifies reach the host; a layer's must not be stranded
+        parent.events.addAll(events);
+        events.clear();
+    }
+
+    // ---- layer input poses (published by LinkedAnimLayerNode, read by LayerInputPoseNode)
+
+    /**
+     * Reserves room for {@code count} input poses and returns the previous base, which the caller
+     * must hand back to {@link #endLayerInputs}.
+     */
+    public int beginLayerInputs(int count) {
+        if (layerInputTop + count > layerInputs.length) {
+            layerInputs = java.util.Arrays.copyOf(layerInputs, Math.max(4, (layerInputTop + count) * 2));
+        }
+        int previous = layerInputBase;
+        layerInputBase = layerInputTop;
+        layerInputTop += count;
+        return previous;
+    }
+
+    public void setLayerInput(int index, LocalPose pose) {
+        layerInputs[layerInputBase + index] = pose;
+    }
+
+    /** The caller's pose for that input, or {@code null} when read outside a layer call. */
+    @org.jetbrains.annotations.Nullable
+    public LocalPose layerInput(int index) {
+        if (layerInputBase < 0 || index < 0) {
+            return null;
+        }
+        int slot = layerInputBase + index;
+        return slot < layerInputTop ? layerInputs[slot] : null;
+    }
+
+    public void endLayerInputs(int previousBase) {
+        for (int i = layerInputBase; i < layerInputTop; i++) {
+            layerInputs[i] = null;   // the poses go back to the pool; do not keep them reachable
+        }
+        layerInputTop = layerInputBase;
+        layerInputBase = previousBase;
+    }
+
+    // ---- pose caches (called by UseCachedPoseNode)
+
+    /** Accumulates a consumer's weight into the cache's next-frame update gate. */
+    public void markCacheUse(int cacheIndex, float weight) {
+        if (weight > cacheThisMax[cacheIndex]) {
+            cacheThisMax[cacheIndex] = weight;
+        }
+    }
+
+    /** Copies the cache result into {@code out}, evaluating the cache subtree lazily once per frame. */
+    public void evaluateCache(int cacheIndex, LocalPose out) {
+        if (!cacheEvaluated[cacheIndex]) {
+            // set before evaluating: a (compiler-rejected) cycle degrades to a stale read, not recursion
+            cacheEvaluated[cacheIndex] = true;
+            binding.graph().cache(cacheIndex).root().evaluate(this, cachePoses[cacheIndex]);
+        }
+        out.copyFrom(cachePoses[cacheIndex]);
+    }
+
+    // ---- parameters
+
+    /** @return the parameter slot for the given variable name, or {@code -1}. */
+    public int paramIndex(String name) {
+        return binding.graph().params().slotOf(name);
+    }
+
+    public void setFloat(int index, float value) {
+        setParamRaw(index, value);
+    }
+
+    public void setInt(int index, int value) {
+        setParamRaw(index, value);
+    }
+
+    public void setBool(int index, boolean value) {
+        setParamRaw(index, value ? 1f : 0f);
+    }
+
+    public float getParam(int index) {
+        return params[index];
+    }
+
+    /** Raw slot write, no type interpretation. */
+    public void setParamRaw(int index, float value) {
+        params[index] = value;
+    }
+
+    // ---- events
+
+    public void pushEvent(GraphEvent event) {
+        events.add(event);
+    }
+
+    /** Hands out every event collected by the last update, then clears the buffer. */
+    public void drainEvents(Consumer<GraphEvent> out) {
+        for (GraphEvent event : events) {
+            out.accept(event);
+        }
+        events.clear();
+    }
+
+    // ---- node machinery
+
+    public Object nodeState(int slot) {
+        return nodeStates[slot];
+    }
+
+    public void setNodeState(int slot, Object state) {
+        nodeStates[slot] = state;
+    }
+
+    /**
+     * Installs what derives this graph's parameters, replacing whatever was there.
+     *
+     * <p>Per instance, not per binding: the runner holds this entity's cross-frame state (a damped
+     * value's memory, an edge detector's last sample), so two entities playing one blueprint must
+     * not share one.
+     */
+    public void setEventGraph(@org.jetbrains.annotations.Nullable EventGraphRunner runner) {
+        this.eventGraph = runner;
+    }
+
+    /** Whether anything will run before the pose graph reads its parameters. */
+    public boolean hasEventGraph() {
+        return eventGraph != null;
+    }
+
+    public void setHost(@org.jetbrains.annotations.Nullable Object host) {
+        this.host = host;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public Object host() {
+        return host;
+    }
+
+    public float runExpr(ExprProgram program) {
+        return program.run(params, exprCtx, exprRegs, host);
+    }
+
+    public boolean runExprBool(ExprProgram program) {
+        return program.run(params, exprCtx, exprRegs, host) > 0.5f;
+    }
+}

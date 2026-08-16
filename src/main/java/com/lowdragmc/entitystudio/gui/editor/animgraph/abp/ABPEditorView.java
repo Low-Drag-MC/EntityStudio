@@ -1,0 +1,632 @@
+package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
+
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.client.configurator.VarTypeRows;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
+import com.google.common.util.concurrent.Runnables;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * The Animation Blueprint editor — Unreal Persona's three panes (design doc 14 §2.3):
+ * <pre>
+ * ┌──────────────┬────────────────────────────┬──────────────┐
+ * │ Preview      │                            │              │
+ * ├──────────────┤   Graph document           │  Inspector   │
+ * │ Outliner     │   (breadcrumb / dives /    │  (selected   │
+ * │  Main Graph  │    state machine canvas)   │   ABP item)  │
+ * │  Variables   │                            │              │
+ * └──────────────┴────────────────────────────┴──────────────┘
+ * </pre>
+ * Everything that belongs to the DOCUMENT rather than to a particular graph — variables and the
+ * preview — lives in the left column, exactly once. The centre is the existing
+ * {@code GraphEditorView} stack embedded unchanged, so breadcrumbs, subgraph dives and the
+ * bespoke state machine canvas keep working with no changes at all.
+ *
+ * <p>The right pane inspects ABP items only. Graph node selection still goes to the graph view's
+ * own inspector panel: the framework fires selection into {@code GraphView.inspector} from a
+ * protected per-element hook with no external listener seam, so unifying the two would mean
+ * subclassing the selection choke point — deferred (doc 14 Q17).
+ */
+public class ABPEditorView extends View {
+
+    private static final String VIEW_NAME = "entitystudio.view.abp";
+
+    private final AnimationBlueprint blueprint;
+    private final AbpGraphEditorView graphEditor;
+    /**
+     * The Event Graph, a sibling tab rather than a second thing loaded into the same view:
+     * {@code GraphView.loadGraph} clears the undo stack, so swapping would throw away the history
+     * of whichever graph you just left.
+     */
+    private final AbpGraphEditorView eventGraphEditor;
+    private final AnimPreviewPanel preview;
+    private final AbpOutlinerPanel outliner;
+    private final Inspector inspector = new Inspector();
+
+    /** The centre container — each animation layer opens as another tab in here. */
+    @Nullable
+    private final ViewContainer graphContainer;
+    /** The window those tabs dock into, kept so a layer tab can be added after construction. */
+    @Nullable
+    private final SplittableWindow graphWindow;
+    /** The viewport's window — kept so a test (or a user) can blow the preview up to full size. */
+    @Nullable
+    private SplittableWindow previewWindow;
+    /** One editor per animation layer, created the first time that layer is opened. */
+    private final java.util.Map<AbpLayer, AbpGraphEditorView> layerEditors = new IdentityHashMap<>();
+    /** The whole-document save handler, shared by every tab. */
+    private final Consumer<CompoundTag> onSaved;
+    /** The panes this editor owns, for the drag guard below. */
+    private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    @Nullable
+    private IResourcePath assetPath;
+    /** Set by an edit that changes the inspector's SHAPE; applied on the next tick (see ctor). */
+    @Nullable
+    private AbpVariable deferredInspect;
+    /** True while this view is itself handing the Details pane a new configurable. */
+    private boolean selfInspecting;
+
+    public ABPEditorView(AnimationBlueprint blueprint, Consumer<CompoundTag> onSaved) {
+        super(VIEW_NAME, Icons.NODE);
+        this.blueprint = blueprint;
+        this.onSaved = onSaved;
+        this.graphEditor = new AbpGraphEditorView(blueprint);
+        this.eventGraphEditor = new AbpGraphEditorView(blueprint, "es.abp.event_graph");
+        this.preview = new AnimPreviewPanel(blueprint);
+        this.outliner = new AbpOutlinerPanel(blueprint, this);
+        inspector.layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+
+        // Same docking primitives the editor shell itself is built from, one level down: each pane
+        // is a real View with a tab, so panes can be re-docked and — the reason this matters —
+        // Animation Layers can simply be extra tabs alongside the Main Anim Graph.
+        SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
+        // Only our own panes may dock in here. Without the gate a pane from the surrounding
+        // editor (the Scene, say) could be dropped into the blueprint editor and would then be
+        // destroyed along with it when the document is closed. Set before splitting: the filter
+        // is inherited by every window split out of this one.
+        rootWindow.setViewFilter(panes::contains);
+        var columns = rootWindow
+                .splitStyle(style -> style.percentage(22).minPercentage(10).maxPercentage(60))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow leftColumn = columns.getFirst().setImmortal(true);
+        var mainArea = columns.getSecond().setImmortal(true)
+                .splitStyle(style -> style.percentage(74).minPercentage(30).maxPercentage(95))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow graphWindow = mainArea.getFirst().setImmortal(true);
+        SplittableWindow inspectorWindow = mainArea.getSecond().setImmortal(true);
+        var leftRows = leftColumn
+                .splitStyle(style -> style.percentage(45).minPercentage(15).maxPercentage(85))
+                .splitNew(YogaEdge.TOP);
+        SplittableWindow previewWindow = leftRows.getFirst().setImmortal(true);
+        SplittableWindow outlinerWindow = leftRows.getSecond().setImmortal(true);
+
+        this.previewWindow = previewWindow;
+        dock(previewWindow, pane("es.abp.preview.title", Icons.MESH, preview));
+        dock(outlinerWindow, pane("es.abp.outliner.title", Icons.MODEL, outliner));
+        dock(inspectorWindow, pane("editor.view.inspector", Icons.SETTINGS, inspector));
+        // the graph editor IS a View already — it just needs a tab label of its own
+        graphEditor.setDynamicName(graphEditor::tabName);
+        dock(graphWindow, graphEditor);
+        eventGraphEditor.setDynamicName(eventGraphEditor::tabName);
+        dock(graphWindow, eventGraphEditor);
+        this.graphContainer = graphWindow.getViewContainer();
+        this.graphWindow = graphWindow;
+        addChild(rootWindow);
+
+        // Belt and braces on top of the viewFilter. A consumed drop is stopped by
+        // SplittableWindow itself, but a drop that no inner window claims (over a tab header, say)
+        // keeps bubbling — and the editor's own centre window would happily take our pane. Never
+        // let one of our panes escape this boundary.
+        addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
+                    && panes.contains(view)) {
+                e.stopPropagation();
+            }
+        });
+
+        // the graph editor owns save + dirty detection for the WHOLE document (see AbpGraphEditorView)
+        graphEditor.loadGraph(blueprint.mainGraph(), onSaved);
+        // both views serialize the WHOLE document, so either tab's Save writes everything and an
+        // edit in one dirties the other — which is what "one document, two graphs" should feel like
+        eventGraphEditor.loadGraph(blueprint.eventGraph(), onSaved);
+        if (graphContainer != null) {
+            graphContainer.selectView(graphEditor);
+        }
+        setDynamicName(this::tabName);
+
+        // Rebuilding the inspector from inside a configurator's own change event detaches the
+        // widget that is still on the dispatch stack — and ModularUI keeps `focusedElement`
+        // pointing at the detached one, silently swallowing every later keystroke. So any
+        // re-inspect triggered by an edit is deferred to the next tick.
+        addEventListener(UIEvents.TICK, e -> {
+            AbpVariable pending = deferredInspect;
+            if (pending != null) {
+                deferredInspect = null;
+                inspectVariable(pending);
+            }
+        });
+    }
+
+    /** Wraps a plain panel as a dockable pane. */
+    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
+                             com.lowdragmc.lowdraglib2.gui.ui.UIElement content) {
+        View view = new View(name, icon);
+        view.addChild(content);
+        return view;
+    }
+
+    private void dock(SplittableWindow window, View view) {
+        ViewContainer container = window.getViewContainer();
+        if (container != null) {
+            container.addView(view);
+            panes.add(view);
+        }
+    }
+
+    /** The document this view edits — used by the client autotest harness. */
+    public AnimationBlueprint blueprint() {
+        return blueprint;
+    }
+
+    /** Whether the right pane currently shows anything — used by the client autotest harness. */
+    public boolean inspectorHasContent() {
+        return inspector.getInspectedConfigurable() != null;
+    }
+
+    /**
+     * Blows the viewport up to fill the blueprint editor, or puts it back. The same maximize the
+     * pane's own tab menu offers — exposed because "look at the animation" is a thing both a user
+     * and a screenshot test want, and a 22%-wide pane is not a good look at anything.
+     */
+    public void toggleMaximizedPreview() {
+        if (previewWindow != null) {
+            if (previewWindow.isMaximized()) {
+                previewWindow.restoreMaximized();
+            } else {
+                previewWindow.maximize();
+            }
+        }
+    }
+
+    /** The preview viewport's blueprint driver — used by the client autotest harness. */
+    @Nullable
+    public com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent previewDriver() {
+        return preview.driver();
+    }
+
+    /** The centre pane's graph editor — used by the client autotest harness to navigate. */
+    public AbpGraphEditorView graphEditor() {
+        return graphEditor;
+    }
+
+    /** Outliner row elements in display order — used by the client autotest harness. */
+    public java.util.List<com.lowdragmc.lowdraglib2.gui.ui.UIElement> outlinerRows() {
+        return outliner.rowElements();
+    }
+
+    /** The library path this document was opened from; also what the preview matches targets against. */
+    public void setAssetPath(@Nullable IResourcePath assetPath) {
+        this.assetPath = assetPath;
+    }
+
+    private Component tabName() {
+        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
+                : assetPath.getResourceName();
+        return Component.literal(graphEditor.isDirty() ? name + " *" : name);
+    }
+
+    /**
+     * Unsaved edits are the user's to keep — the graph editor's own save-before-close prompt is
+     * unreachable here (it has no tab of its own), so it is mirrored on the blueprint tab.
+     * {@code clear()} matters: the embedded editor registers itself with the global
+     * {@code SubgraphRegistry} on load and only drops that registration here.
+     */
+    @Override
+    protected void onClose() {
+        if (!isAnyEditorDirty()) {
+            clearGraphEditors();
+            removeSelf();
+            return;
+        }
+        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
+                save -> {
+                    if (save) {
+                        graphEditor.notifySaved();
+                    }
+                    clearGraphEditors();
+                    removeSelf();
+                }, Runnables.doNothing()).show(getModularUI());
+    }
+
+    /**
+     * Whether ANY tab has unsaved work.
+     *
+     * <p>Every tab serializes the whole document, so in principle they all notice every edit —
+     * but the dirty check is a poll driven by the view's own tick, and a tab that is not in front
+     * is not the one being ticked. Asking only the Main tab therefore risks throwing away work
+     * done in a layer tab with no prompt, which is the one outcome a close prompt exists to
+     * prevent. Asking all of them costs a boolean each.
+     */
+    private boolean isAnyEditorDirty() {
+        if (graphEditor.isDirty() || eventGraphEditor.isDirty()) {
+            return true;
+        }
+        for (AbpGraphEditorView view : layerEditors.values()) {
+            if (view.isDirty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every embedded editor registered itself with the global SubgraphRegistry on load. */
+    private void clearGraphEditors() {
+        graphEditor.clear();
+        for (AbpGraphEditorView view : layerEditors.values()) {
+            view.clear();
+        }
+    }
+
+    // ---- outliner callbacks
+
+    /**
+     * Navigate back to the Main Anim Graph. This POPS the dive stack rather than re-loading:
+     * {@code getCurrentView()} is the topmost dive view, so loading into it would bind the main
+     * graph to the wrong level while the breadcrumb still claimed we were inside a subgraph —
+     * and {@code GraphView.loadGraph} clears the undo history even when the graph is already the
+     * one on screen. {@code popToLevel(0)} is a clean no-op when we are already at the root.
+     */
+    public void loadMainGraph() {
+        graphEditor.popToLevel(0);
+        if (graphContainer != null) {
+            graphContainer.selectView(graphEditor);
+        }
+    }
+
+    /** Brings the Event Graph tab to the front — the outliner row's double-click target. */
+    public void loadEventGraph() {
+        if (graphContainer != null) {
+            graphContainer.selectView(eventGraphEditor);
+        }
+    }
+
+    public AbpGraphEditorView eventGraphEditor() {
+        return eventGraphEditor;
+    }
+
+    /**
+     * Opens an animation layer's body as a sibling tab, creating the tab on first use.
+     *
+     * <p>A tab and not a dive. The framework's two navigation primitives both refuse this shape:
+     * {@code enterExternalGraph} needs a resource path (a layer is a segment of one asset, not an
+     * asset), and {@code enterSubgraph} needs the calling node to OWN the inner model — which is
+     * exactly what a layer must not be, since its implementation is swappable. Tabs also mean
+     * every layer keeps its own undo history, which {@code loadGraph} would otherwise clear.
+     */
+    public void loadLayerGraph(AbpLayer layer) {
+        AbpGraphEditorView view = layerEditors.get(layer);
+        if (view == null) {
+            view = new AbpGraphEditorView(blueprint, () -> Component.literal(layer.name()));
+            view.setDynamicName(view::tabName);
+            layerEditors.put(layer, view);
+            if (graphWindow != null) {
+                dock(graphWindow, view);
+            }
+            // the same whole-document save handler as the other tabs: one document, N graphs
+            view.loadGraph(layer.graph(), onSaved);
+        }
+        if (graphContainer != null) {
+            graphContainer.selectView(view);
+        }
+    }
+
+    /** Drops a deleted layer's tab, so a stale graph cannot be edited back into existence. */
+    public void closeLayerGraph(AbpLayer layer) {
+        AbpGraphEditorView view = layerEditors.remove(layer);
+        if (view == null) {
+            return;
+        }
+        panes.remove(view);
+        view.clear();
+        view.removeSelf();
+        if (graphContainer != null) {
+            graphContainer.selectView(graphEditor);
+        }
+    }
+
+    /** Open layer tabs by layer — used by the client autotest harness. */
+    public java.util.Map<AbpLayer, AbpGraphEditorView> layerEditors() {
+        return Collections.unmodifiableMap(layerEditors);
+    }
+
+    /**
+     * Re-runs the graph's compile diagnostics. Variable edits happen outside the graph model, so
+     * the framework's own change hook never fires for them — without this an "unknown variable"
+     * error would linger on screen after the user just added that variable.
+     */
+    public void revalidate() {
+        graphEditor.getCurrentView().refreshGraphLogger();
+    }
+
+    public void inspectNothing() {
+        selfInspecting = true;
+        try {
+            inspector.clear();
+        } finally {
+            selfInspecting = false;
+        }
+        outliner.clearSelection();
+    }
+
+    /**
+     * Every document inspection goes through here so the Details pane and the outliner can never
+     * disagree: whoever takes the pane over next — or clears it — drops the outliner's row
+     * highlight with it. Our own switch from one row to another is exempt, since the tree list has
+     * already moved its selection by the time it calls us.
+     */
+    private void inspectDocument(IConfigurable configurable) {
+        selfInspecting = true;
+        try {
+            inspector.inspect(configurable, null, () -> {
+                if (!selfInspecting) {
+                    outliner.clearSelection();
+                }
+            });
+        } finally {
+            selfInspecting = false;
+        }
+    }
+
+    /**
+     * Basic Settings — the blueprint's own class defaults (Unreal's Details panel on an ABP):
+     * <ul>
+     *   <li><b>Preview Model</b>: which Source Model the preview viewport instantiates. Unreal keeps
+     *       the Preview Mesh on the asset for exactly this reason — the preview must not depend on
+     *       what else the user happens to have open.</li>
+     *   <li><b>Root Motion Mode</b>: stored on the document; see {@link RootMotionMode} for why
+     *       nothing evaluates it yet.</li>
+     * </ul>
+     */
+    public void inspectBasicSettings() {
+        inspectDocument(IConfigurable.create(group -> {
+            group.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
+                    blueprint::previewSource,
+                    blueprint::setPreviewSource,
+                    SourceModelResource.INSTANCE, SourceModel.class,
+                    name -> Icons.MESH));
+            SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>("es.abp.root_motion_mode",
+                    blueprint::rootMotionMode,
+                    blueprint::setRootMotionMode,
+                    RootMotionMode.DEFAULT, false,
+                    List.of(RootMotionMode.values()), RootMotionMode::displayName);
+            mode.selector.layout(l -> l.widthPercent(100));
+            mode.setTips(Component.translatable("es.abp.root_motion_mode.tip"));
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
+        }));
+    }
+
+    /**
+     * Live preview parameters — Unreal's split between an asset's <b>Class Defaults</b> and the
+     * values on the running preview instance. These rows write straight into the preview's
+     * {@code AnimGraphInstance}, so dragging one drives the state machine immediately and nothing
+     * touches the variable defaults stored in the document.
+     */
+    public void inspectPreviewValues() {
+        // Rows come from the DOCUMENT's variable table, not from the compiled instance. The
+        // preview recompiles itself whenever the document changes, so there are windows where no
+        // instance exists — keying the panel's structure off it made the whole pane blank at
+        // random. Values still read and write the live instance; they simply degrade to the
+        // declared default while one is being built.
+        inspectDocument(IConfigurable.create(group -> {
+            for (AbpVariable variable : blueprint.variables()) {
+                VarTypeRows.build(group, variable.name(), variable.type(),
+                        new VarTypeRows.Access() {
+                            @Override
+                            public float get(int component) {
+                                return liveComponent(variable, component);
+                            }
+
+                            @Override
+                            public void set(int component, float value) {
+                                setLiveComponent(variable, component, value);
+                            }
+                        },
+                        variable.defaults(), true);
+            }
+        }));
+    }
+
+    /**
+     * One component of a variable, read from the LIVE preview instance.
+     *
+     * <p>Widths are taken from the instance's own table rather than the document's: the two
+     * disagree for as long as it takes a retype to recompile, and trusting the document there reads
+     * past the variable — quietly showing the neighbouring parameter's value, or running off the
+     * end of the block.
+     */
+    private float liveComponent(AbpVariable variable, int component) {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return variable.defaultValue(component);
+        }
+        ParameterTable params = instance.binding().graph().params();
+        int index = liveIndex(params, variable);
+        if (index < 0 || component >= params.width(index)) {
+            return variable.defaultValue(component);
+        }
+        return instance.getParam(params.slotOf(index) + component);
+    }
+
+    private void setLiveComponent(AbpVariable variable, int component, float value) {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return;
+        }
+        ParameterTable params = instance.binding().graph().params();
+        int index = liveIndex(params, variable);
+        if (index >= 0 && component < params.width(index)) {
+            instance.setParamRaw(params.slotOf(index) + component, value);
+        }
+    }
+
+    private static int liveIndex(ParameterTable params, AbpVariable variable) {
+        for (int v = 0; v < params.variableCount(); v++) {
+            if (params.name(v).equals(variable.name())) {
+                return v;
+            }
+        }
+        return -1;
+    }
+
+    /** Parameter slot for a variable in the live preview instance, or -1 when there is none. */
+    private int liveSlot(AbpVariable variable) {
+        var component = preview.driver();
+        var instance = component == null ? null : component.instance();
+        return instance == null ? -1 : instance.paramIndex(variable.name());
+    }
+
+    private float liveParam(AbpVariable variable) {
+        var component = preview.driver();
+        var instance = component == null ? null : component.instance();
+        int slot = liveSlot(variable);
+        return instance == null || slot < 0 ? variable.defaultValue() : instance.getParam(slot);
+    }
+
+    private void setLiveParam(AbpVariable variable, float value) {
+        var component = preview.driver();
+        var instance = component == null ? null : component.instance();
+        int slot = liveSlot(variable);
+        if (instance != null && slot >= 0) {
+            instance.setParamRaw(slot, value);
+        }
+    }
+
+    /**
+     * Right pane for a variable: name / type / default. Rebuilt (not merely refreshed) when the
+     * type changes, because the default row's shape follows the type.
+     */
+    public void inspectVariable(AbpVariable variable) {
+        inspectDocument(IConfigurable.create(group -> {
+            // The text field commits on EVERY keystroke, so intermediate text is routinely blank
+            // or colliding. Reject those in the field's own validator (it just turns red) rather
+            // than by rebuilding the inspector — see the TICK note in the constructor.
+            StringConfigurator nameRow = new StringConfigurator("es.abp.variable.name",
+                    variable::name,
+                    name -> {
+                        if (blueprint.renameVariable(variable, name)) {
+                            revalidate();
+                        }
+                    },
+                    variable.name(), false);
+            nameRow.setTextValidator(name -> blueprint.canRename(variable, name));
+            group.addConfigurator(nameRow);
+            group.addConfigurator(new SelectorConfigurator<>("es.abp.variable.type",
+                    variable::type,
+                    type -> {
+                        variable.setType(type);
+                        // every getter and setter referencing it now has the wrong pin type
+                        blueprint.refreshVariableTypedNodes();
+                        // the default row's shape follows the type, so the panel has to be rebuilt
+                        deferredInspect = variable;
+                        revalidate();
+                    },
+                    variable.type(), false,
+                    // whatever is registered — a mod's type is selectable here with no change
+                    VarType.all(), VarType::displayName));
+            VarTypeRows.buildKeyed(group, "es.abp.variable.default", variable.type(),
+                    new VarTypeRows.Access() {
+                        @Override
+                        public float get(int component) {
+                            return variable.defaultValue(component);
+                        }
+
+                        @Override
+                        public void set(int component, float value) {
+                            variable.setDefaultValue(component, value);
+                        }
+                    },
+                    variable.type().defaults(), false);
+        }));
+    }
+
+
+    /**
+     * Right pane for an animation layer: its name and its input pose list — together, the
+     * signature another blueprint has to match to override this layer at runtime.
+     *
+     * <p>The inputs are one comma-separated row rather than a list widget with buttons. Two
+     * reasons: the codebase already edits list-shaped node data this way (the layered blend's
+     * branch filters), and a layer has one input pose in almost every real case, so a row that
+     * usually reads {@code In Pose} is the honest size for it. The commit is positional, so
+     * editing a name is a rename and the nodes referencing it follow.
+     */
+    public void inspectLayer(AbpLayer layer) {
+        inspectDocument(IConfigurable.create(group -> {
+            StringConfigurator nameRow = new StringConfigurator("es.abp.layer.name",
+                    layer::name,
+                    name -> {
+                        if (blueprint.renameLayer(layer, name)) {
+                            revalidate();
+                        }
+                    },
+                    layer.name(), false);
+            nameRow.setTextValidator(name -> blueprint.canRenameLayer(layer, name));
+            group.addConfigurator(nameRow);
+            StringConfigurator inputsRow = new StringConfigurator("es.abp.layer.inputs",
+                    () -> String.join(", ", layer.inputs()),
+                    text -> {
+                        if (blueprint.setLayerInputs(layer, List.of(text.split(",")))) {
+                            revalidate();
+                        }
+                    },
+                    String.join(", ", layer.inputs()), false);
+            inputsRow.setTips(Component.translatable("es.abp.layer.inputs.tip"));
+            group.addConfigurator(inputsRow);
+        }));
+    }
+
+    /**
+     * Fallback path for "variable → getter node": drops one in the middle of whatever graph the
+     * centre pane currently shows. The primary route is dragging the row onto the canvas
+     * ({@code ESAnimGraphView.onGraphViewDragPerform}).
+     */
+    public void createGetterAtViewCenter(AbpVariable variable) {
+        if (graphEditor.getCurrentView() instanceof ESAnimGraphView view) {
+            view.createGetterAtCenter(variable);
+        }
+    }
+}

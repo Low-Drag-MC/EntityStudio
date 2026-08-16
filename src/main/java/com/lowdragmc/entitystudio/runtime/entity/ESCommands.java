@@ -1,0 +1,235 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAttachment;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.AABB;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Comparator;
+
+/**
+ * The vertical slice's driver (design doc 16 §7): spawn a subject, then write its context by hand.
+ *
+ * <p>Deliberately a command rather than a hookup to the real player. The slice exists to expose
+ * runtime problems — entity transform semantics, tick versus render frame, the server having no
+ * assets, replication — and wiring the player in at the same time would add input handling,
+ * prediction and camera modes, so that the first failure could not be attributed to either half.
+ *
+ * <p>{@code attach}/{@code detach} exercise doc 17 §3'.3 tier 2: the server decides this entity now
+ * carries a sword, and says so in a handful of bytes. Note that it does this <b>without resolving
+ * any asset</b> — it stores three names, one of which happens to be a bone.
+ */
+public final class ESCommands {
+
+    private ESCommands() {
+    }
+
+    public static LiteralArgumentBuilder<CommandSourceStack> create() {
+        return Commands.literal("es").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("spawn")
+                        .then(Commands.argument("prefab", StringArgumentType.string())
+                                .executes(context -> spawn(context, ""))
+                                .then(Commands.argument("blueprint", StringArgumentType.string())
+                                        .executes(context -> spawn(context,
+                                                StringArgumentType.getString(context, "blueprint"))))))
+                .then(Commands.literal("attach")
+                        .then(Commands.argument("id", StringArgumentType.string())
+                                .then(Commands.argument("parent", StringArgumentType.string())
+                                        .then(Commands.argument("prefab", StringArgumentType.string())
+                                                .executes(ESCommands::attach)))))
+                .then(Commands.literal("detach")
+                        .then(Commands.argument("id", StringArgumentType.string())
+                                .executes(ESCommands::detach)))
+                .then(Commands.literal("walk")
+                        .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
+                                .executes(context -> setFloat(context, StudioEntity.WALK_SPEED,
+                                        FloatArgumentType.getFloat(context, "speed")))))
+                .then(Commands.literal("param")
+                        .then(Commands.argument("name", StringArgumentType.string())
+                                .then(Commands.argument("value", FloatArgumentType.floatArg())
+                                        .executes(context -> setFloat(context,
+                                                StringArgumentType.getString(context, "name"),
+                                                FloatArgumentType.getFloat(context, "value"))))))
+                .then(Commands.literal("flag")
+                        .then(Commands.argument("name", StringArgumentType.string())
+                                .then(Commands.argument("value", BoolArgumentType.bool())
+                                        .executes(ESCommands::setFlag))))
+                .then(Commands.literal("bench")
+                        .then(Commands.argument("prefab", StringArgumentType.string())
+                                .then(Commands.argument("blueprint", StringArgumentType.string())
+                                        .then(Commands.argument("count",
+                                                        com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 4096))
+                                                .executes(ESCommands::bench)))))
+                .then(Commands.literal("gravity")
+                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                .executes(ESCommands::setGravity)))
+                .then(Commands.literal("clear").executes(ESCommands::clear));
+    }
+
+    private static int spawn(CommandContext<CommandSourceStack> context, String blueprintRef) {
+        CommandSourceStack source = context.getSource();
+        StudioEntity entity = ESEntities.STUDIO_ENTITY.get().create(source.getLevel());
+        if (entity == null) {
+            source.sendFailure(Component.literal("could not create studio_entity"));
+            return 0;
+        }
+        // a few blocks in front, not on top of the caller: spawned at the exact source position the
+        // camera sits inside the model, which renders as nothing at all
+        var at = source.getPosition();
+        var forward = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
+        entity.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
+        entity.setPrefabRef(StringArgumentType.getString(context, "prefab"));
+        entity.setBlueprintOverride(blueprintRef);
+        source.getLevel().addFreshEntity(entity);
+        source.sendSuccess(() -> Component.literal("spawned studio_entity #" + entity.getId()), false);
+        return 1;
+    }
+
+    private static int attach(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "id");
+        String parent = StringArgumentType.getString(context, "parent");
+        String prefab = StringArgumentType.getString(context, "prefab");
+        entity.attach(PrefabAttachment.of(id, prefab, parent));
+        context.getSource().sendSuccess(
+                () -> Component.literal("attached " + prefab + " as '" + id + "' under " + parent), false);
+        return 1;
+    }
+
+    private static int detach(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        String id = StringArgumentType.getString(context, "id");
+        if (!entity.detach(id)) {
+            context.getSource().sendFailure(Component.literal("no attachment '" + id + "'"));
+            return 0;
+        }
+        context.getSource().sendSuccess(() -> Component.literal("detached '" + id + "'"), false);
+        return 1;
+    }
+
+    /**
+     * Spawns a grid of subjects for the performance bench (doc 08 §6.1).
+     *
+     * <p>A grid rather than a pile: overlapping entities would let the renderer's own culling or
+     * the depth buffer hide most of the cost, and the number wanted here is what N visible
+     * animated characters actually cost.
+     */
+    private static int bench(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "count");
+        String prefabRef = StringArgumentType.getString(context, "prefab");
+        String blueprintRef = StringArgumentType.getString(context, "blueprint");
+        var at = source.getPosition();
+        var facing = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
+        int side = (int) Math.ceil(Math.sqrt(count));
+        int spawned = 0;
+        for (int i = 0; i < count; i++) {
+            StudioEntity entity = ESEntities.STUDIO_ENTITY.get().create(source.getLevel());
+            if (entity == null) {
+                continue;
+            }
+            // laid out in front of the viewer so they are all on screen at once
+            double offsetX = (i % side - side / 2.0) * 1.5;
+            double offsetZ = (i / side) * 1.5 + 4.0;
+            entity.moveTo(at.x + facing.x * offsetZ - facing.z * offsetX, at.y,
+                    at.z + facing.z * offsetZ + facing.x * offsetX, source.getRotation().y, 0f);
+            entity.setPrefabRef(prefabRef);
+            entity.setBlueprintOverride(blueprintRef);
+            // held in place: subjects that fall into whatever terrain happens to be there scatter
+            // and get culled differently every run, which reads as a performance change
+            entity.setNoGravity(true);
+            source.getLevel().addFreshEntity(entity);
+            spawned++;
+        }
+        int total = spawned;
+        source.sendSuccess(() -> Component.literal("bench: spawned " + total), false);
+        return spawned;
+    }
+
+    private static int setFloat(CommandContext<CommandSourceStack> context, String name, float value) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        entity.setAuthoredFloat(name, value);
+        context.getSource().sendSuccess(
+                () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    private static int setFlag(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        String name = StringArgumentType.getString(context, "name");
+        boolean value = BoolArgumentType.getBool(context, "value");
+        entity.setAuthoredBool(name, value);
+        context.getSource().sendSuccess(
+                () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    private static int setGravity(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        boolean enabled = BoolArgumentType.getBool(context, "enabled");
+        entity.setNoGravity(!enabled);
+        context.getSource().sendSuccess(
+                () -> Component.literal("gravity " + enabled + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    private static int clear(CommandContext<CommandSourceStack> context) {
+        int removed = 0;
+        for (StudioEntity entity : allNearby(context.getSource(), 128)) {
+            entity.discard();
+            removed++;
+        }
+        int count = removed;
+        context.getSource().sendSuccess(() -> Component.literal("removed " + count), false);
+        return count;
+    }
+
+    /**
+     * The nearest subject, searched generously.
+     *
+     * <p>A tight radius makes these commands fail in ways that read as "the entity is broken": a
+     * subject held in the air while the caller drifts away simply stops being found. This is a
+     * debug command — a wide search costs nothing and removes a whole class of confusion.
+     */
+    @Nullable
+    private static StudioEntity nearest(CommandSourceStack source) {
+        var at = source.getPosition();
+        return allNearby(source, 256).stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(at)))
+                .orElse(null);
+    }
+
+    private static java.util.List<StudioEntity> allNearby(CommandSourceStack source, double radius) {
+        var at = source.getPosition();
+        return source.getLevel().getEntitiesOfClass(StudioEntity.class,
+                new AABB(at.x - radius, at.y - radius, at.z - radius,
+                        at.x + radius, at.y + radius, at.z + radius));
+    }
+}

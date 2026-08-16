@@ -1,0 +1,229 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.client.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.io.File;
+
+/**
+ * Instantiates a source model's cache into prefab objects — the "drag the model into the Hierarchy"
+ * step, and (through {@code SourceCache}) the default {@code .esprefab} an import writes.
+ *
+ * <p>The tree is a model root, one object per skeleton joint in the skeleton's own hierarchy (its
+ * local TRS is the bind pose, which is also the reference pose you edit), and one object per cached
+ * mesh. Bones are ordinary objects: you select them, you drag a weapon under one, and the prefab
+ * records that as an ordinary parent-child link (design doc 17 §4).
+ *
+ * <p>What bones do <b>not</b> do is carry the animation: a driven bone reads its world matrix out
+ * of the {@code ModelPose} the graph already computed as an array, so the hierarchy costs nothing
+ * per frame beyond existing.
+ */
+public final class PrefabBuilder {
+    private PrefabBuilder() {
+    }
+
+    /** @return the created model root (already parented under {@code parent}), or null when the cache is empty. */
+    @Nullable
+    public static ESObject instantiate(ESObject parent, SourceModel source) {
+        File dir = SourceCache.cacheDir(source.uuid());
+        if (!dir.isDirectory()) {
+            return null;
+        }
+        String base = source.fileName().replaceAll("\\.(gltf|glb)$", "");
+        ESObject modelRoot = new ESObject(base);
+
+        // one object per joint, in the skeleton's own hierarchy, holding the bind pose — which is
+        // also the reference pose the author edits when nothing is animating
+        Skeleton skeleton = readSkeleton(dir);
+        ESObject[] bones = new ESObject[0];
+        if (skeleton != null) {
+            LocalPose bind = new LocalPose(skeleton.jointCount());
+            skeleton.copyBindPoseTo(bind);
+            bones = new ESObject[skeleton.jointCount()];
+            Vector3f v = new Vector3f();
+            Quaternionf q = new Quaternionf();
+            for (int i = 0; i < skeleton.jointCount(); i++) {
+                ESObject bone = new ESObject(skeleton.joint(i).name());
+                bone.setLocalPosition(bind.getTranslation(i, v));
+                bone.setLocalRotation(bind.getRotation(i, q));
+                bone.setLocalScale(bind.getScale(i, v));
+                int parentJoint = skeleton.joint(i).parent();
+                (parentJoint < 0 ? modelRoot : bones[parentJoint]).addChild(bone);
+                bones[i] = bone;
+            }
+        }
+
+        // material bindings come from the import manifest (meshes are pure geometry): the
+        // renderer's materials are assigned EXPLICITLY here, Unity sharedMaterials semantics
+        CompoundTag meshMaterials = readManifestBindings(dir);
+        File[] meshFiles = new File(dir, "mesh").listFiles((d, name) -> name.endsWith(".nbt"));
+        float height = 0f;
+        if (meshFiles != null) {
+            for (File meshFile : meshFiles) {
+                String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
+                String meshRef = refOf(meshFile);
+                ESObject meshObject = new ESObject(meshName);
+                var renderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
+                renderer.setMeshName(meshRef);
+                ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
+                String[] materials = new String[slotNames.size()];
+                for (int slot = 0; slot < materials.length; slot++) {
+                    materials[slot] = materialRef(dir, slotNames.getString(slot));
+                }
+                renderer.setMaterials(materials);
+                modelRoot.addChild(meshObject);
+                // the importer holds both halves — the bones it just made and the mesh's own joint
+                // name table — so it writes the array down instead of leaving the renderer to work
+                // it out again at draw time
+                renderer.setRootBone(rootBoneOf(bones, skeleton));
+                Mesh resolvedMesh = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
+                if (resolvedMesh != null && skeleton != null) {
+                    ESObject[] meshBones = new ESObject[resolvedMesh.skinJointCount()];
+                    for (int i = 0; i < meshBones.length; i++) {
+                        int joint = skeleton.indexOf(resolvedMesh.skinJointName(i));
+                        meshBones[i] = joint >= 0 && joint < bones.length ? bones[joint] : null;
+                    }
+                    renderer.setBones(meshBones);
+                }
+                height = Math.max(height, measureHeight(resolvedMesh));
+            }
+        }
+        if (meshFiles == null || meshFiles.length == 0) {
+            return null;
+        }
+        modelRoot.setUnitHeight(height);
+
+        // sources with clips get an Animation component on the model root, ready to play — so
+        // "import a model" already produces something that moves, before any graph is authored
+        File[] clipFiles = new File(dir, "animation").listFiles((d, name) -> name.endsWith(".nbt"));
+        if (clipFiles != null && clipFiles.length > 0) {
+            var animation = modelRoot.addComponent(new AnimationComponent());
+            animation.setClipName(refOf(clipFiles[0]));
+            // stated at import: a component plays a clip ON a skeleton. It does not go looking for
+            // one whose joint names happen to match, which picks a different answer the day a
+            // second character is imported.
+            animation.setSkeletonRef(skeletonRefOf(dir));
+            animation.setRootBone(rootBoneOf(bones, skeleton));
+            animation.setBones(bones);
+        }
+        parent.addChild(modelRoot);
+        return modelRoot;
+    }
+
+    /**
+     * Vertical extent of a mesh's bind-pose geometry, in model units.
+     *
+     * <p>glTF carries no unit convention — the Khronos Fox is ~100 units tall, a Mixamo rig ~1 — so
+     * a model dropped into the world at 1:1 is either invisible or fills the screen. Measuring it
+     * once at import and recording it on the prefab root lets an entity normalise against its own
+     * height instead of demanding that every model be re-exported to a house scale.
+     */
+    private static float measureHeight(@Nullable Mesh mesh) {
+        if (mesh == null) {
+            return 0f;
+        }
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (int s = 0; s < mesh.submeshCount(); s++) {
+            float[] positions = mesh.submesh(s).positions();
+            for (int i = 1; i < positions.length; i += 3) {
+                min = Math.min(min, positions[i]);
+                max = Math.max(max, positions[i]);
+            }
+        }
+        return max > min ? max - min : 0f;
+    }
+
+    /** The object of the skeleton's first root joint — what "the rig" points at. */
+    @Nullable
+    private static ESObject rootBoneOf(ESObject[] bones, @Nullable Skeleton skeleton) {
+        if (skeleton == null) {
+            return null;
+        }
+        for (int i = 0; i < skeleton.jointCount() && i < bones.length; i++) {
+            if (skeleton.joint(i).parent() < 0) {
+                return bones[i];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A reference to a cached asset, by <b>path</b>.
+     *
+     * <p>Not by display name. Names are not unique across sources — two models with a mesh called
+     * {@code Cube}, or a clip called {@code Walk}, are entirely ordinary — and a name reference
+     * resolves to whichever the library happens to list first. The second model then renders the
+     * first one's geometry, permanently, with no error anywhere. The importer is holding the file,
+     * so it writes down the file.
+     */
+    private static String refOf(File assetFile) {
+        return new FilePath(assetFile).getPathWithType();
+    }
+
+    /**
+     * The material named by the import manifest, as a path reference into this source's own cache.
+     *
+     * <p>Falls back to the bare name when the file is missing: a dangling path is a reference that
+     * can never resolve, while a name at least still finds a same-named material if one exists.
+     */
+    private static String materialRef(File cacheDir, String materialName) {
+        if (materialName.isEmpty()) {
+            return "";
+        }
+        File file = new File(new File(cacheDir, "material"),
+                materialName + MaterialResource.INSTANCE.getFileExtension());
+        return file.isFile() ? refOf(file) : materialName;
+    }
+
+    /** The skeleton asset this source imported. */
+    private static String skeletonRefOf(File cacheDir) {
+        File[] files = new File(cacheDir, "skeleton").listFiles((d, name) -> name.endsWith(".nbt"));
+        return files == null || files.length == 0 ? "" : refOf(files[0]);
+    }
+
+    @Nullable
+    private static Skeleton readSkeleton(File cacheDir) {
+        File[] files = new File(cacheDir, "skeleton").listFiles((d, name) -> name.endsWith(".nbt"));
+        if (files == null || files.length == 0) {
+            return null;
+        }
+        try {
+            CompoundTag wrapper = NbtIo.read(files[0].toPath());
+            if (wrapper != null && wrapper.contains("data")) {
+                return com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec.read(wrapper.getCompound("data"));
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("Failed to read cached skeleton {}", files[0], e);
+        }
+        return null;
+    }
+
+    private static CompoundTag readManifestBindings(File cacheDir) {
+        try {
+            CompoundTag manifest = NbtIo.read(new File(cacheDir, "manifest.nbt").toPath());
+            if (manifest != null) {
+                return manifest.getCompound("meshMaterials");
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("Failed to read cache manifest in {}", cacheDir, e);
+        }
+        return new CompoundTag();
+    }
+}

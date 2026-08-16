@@ -1,0 +1,650 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * GameTests for the animation graph editor stack — everything JUnit cannot reach because node
+ * registration goes through the ModList annotation scan: node registries, fixed-node
+ * guarantees, edit-graph → IR → compile → run behavior, and (critically) NBT round-trips of
+ * the edit model. The round-trip tests exercise the exact path an undo snapshot restore
+ * takes, which is where nested local subgraphs historically got dropped
+ * (the acceptsSubgraphGraph gate).
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class AnimGraphGameTest {
+
+    private static final float EPS = 1e-3f;
+
+    private AnimGraphGameTest() {
+    }
+
+    // ---- registration & fixed nodes
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void nodeRegistriesArePopulated(GameTestHelper helper) {
+        assertTrue(helper, "animgraph registry has Sequence Player",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(SequencePlayerEditorNode.class));
+        assertTrue(helper, "animgraph registry has Blend",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(BlendEditorNode.class));
+        assertTrue(helper, "animgraph registry has Blend Space Player",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(BlendSpacePlayerEditorNode.class));
+        assertTrue(helper, "rule registry has Result",
+                TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleResultEditorNode.class));
+        assertTrue(helper, "rule registry has State Time",
+                TransitionRuleGraph.NODE_REGISTRY.getNodeClasses().contains(RuleContextEditorNodes.StateTime.class));
+        assertTrue(helper, "state machine registry has Entry",
+                AnimStateMachineGraph.NODE_REGISTRY.getNodeClasses().contains(EntryEditorNode.class));
+        // the Event Graph is a KilaGraph blueprint now: ES contributes the animation-shaped nodes
+        // and KilaGraph's library comes in whole, so the assertion is that BOTH halves arrived
+        var eventGraph = new com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph(true);
+        var eventNodes = eventGraph.getSupportNodes();
+        assertTrue(helper, "event graph has Set Variable",
+                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph
+                        .EsEventNodes.SetVariable.class));
+        assertTrue(helper, "event graph has Interp To",
+                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph
+                        .EsEventNodes.InterpTo.class));
+        assertTrue(helper, "event graph has the entry event",
+                eventNodes.contains(com.lowdragmc.entitystudio.runtime.eventgraph
+                        .EsEventNodes.Entry.class));
+        assertTrue(helper, "event graph borrows KilaGraph's Branch",
+                eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class));
+        assertTrue(helper, "event graph borrows KilaGraph's math",
+                eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.math.LerpNode.class));
+        // KilaGraph's own variable write is deliberately absent: it writes a Map nothing reads,
+        // and offering it beside ES's Set would be two ways to do one thing, one of them broken
+        assertTrue(helper, "KilaGraph's Set Var is filtered out",
+                !eventNodes.contains(com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class));
+        // the entry event is fixed, like Output Pose: created with the graph, never spawnable
+        assertTrue(helper, "entry event not spawnable",
+                !eventGraph.getLibrarySupportNodes().contains(
+                        com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class));
+        assertTrue(helper, "the graph came with its fixed entry",
+                eventGraph.entryNode() != null);
+        // and the pose vocabulary stays out of it: an Event Graph produces numbers, not poses
+        assertTrue(helper, "event registry has no Sequence Player",
+                !eventNodes.contains(SequencePlayerEditorNode.class));
+        // fixed nodes stay out of the Add Node library
+        assertTrue(helper, "Output Pose not spawnable",
+                !new AnimGraph(true).getLibrarySupportNodes().contains(OutputPoseEditorNode.class));
+        assertTrue(helper, "Result not spawnable",
+                !new TransitionRuleGraph(true).getLibrarySupportNodes().contains(RuleResultEditorNode.class));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void fixedNodesAreEnsured(GameTestHelper helper) {
+        assertTrue(helper, "fresh animgraph has Output Pose",
+                findCustom(new AnimGraph(true).graphModel, OutputPoseEditorNode.class) != null);
+        assertTrue(helper, "fresh rule graph has Result",
+                findCustom(new TransitionRuleGraph(true).graphModel, RuleResultEditorNode.class) != null);
+        assertTrue(helper, "fresh state machine has Entry",
+                findCustom(new AnimStateMachineGraph(true).graphModel, EntryEditorNode.class) != null);
+        helper.succeed();
+    }
+
+    // ---- blend graph: edit graph → IR → compile → run
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blendGraphFullPipeline(GameTestHelper helper) {
+        AnimGraph graph = buildBlendGraph();
+        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "blend");
+        var instance = instantiate(compiled,
+                constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true));
+        assertEq(helper, "alpha 0.5 blends to midpoint", 5f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blendGraphSurvivesNbtRoundTrip(GameTestHelper helper) {
+        AnimGraph loaded = roundTrip(buildBlendGraph());
+        CompiledAnimGraph compiled = compile(helper, blueprint(loaded), "blend round-trip");
+        var instance = instantiate(compiled,
+                constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true));
+        assertEq(helper, "behavior preserved after round trip", 5f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    // ---- blend space: the node resolves a SHARED asset at bind time, not at compile time
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blendSpaceGraphFullPipeline(GameTestHelper helper) {
+        CompiledAnimGraph compiled = compile(helper, blendSpaceBlueprint(buildBlendSpaceGraph()), "blend space");
+
+        // the blend space's own clips must NOT be baked into the graph's clip table: they belong to
+        // the asset, which is resolved at bind time so editing it reaches every blueprint using it
+        for (int i = 0; i < compiled.clipCount(); i++) {
+            assertTrue(helper, "blend space clips stay out of the graph clip table",
+                    !"slow".equals(compiled.clipName(i)) && !"fast".equals(compiled.clipName(i)));
+        }
+
+        var instance = bindWithSpace(compiled, locomotion());
+        int x = instance.paramIndex("X");
+        assertTrue(helper, "the X pin compiled to a parameter", x >= 0);
+
+        instance.setFloat(x, 0f);
+        assertEq(helper, "x=0 is the slow sample alone", 1f, spineX(instance, 0f), EPS);
+        instance.setFloat(x, 100f);
+        assertEq(helper, "x=100 is the fast sample alone", 3f, spineX(instance, 0f), EPS);
+        instance.setFloat(x, 50f);
+        assertEq(helper, "x=50 blends the two evenly", 2f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blendSpaceGraphSurvivesNbtRoundTrip(GameTestHelper helper) {
+        AnimGraph loaded = roundTrip(buildBlendSpaceGraph());
+        NodeModel node = findCustom(loaded.graphModel, BlendSpacePlayerEditorNode.class);
+        assertTrue(helper, "blend space node survived", node != null);
+        assertEq(helper, "asset reference survived", "locomotion", option(node, "blendSpace"));
+        assertEq(helper, "sync group survived", "Locomotion", option(node, "syncGroup"));
+        assertEq(helper, "sync role survived", SyncRole.ALWAYS_FOLLOWER.name(), option(node, "syncRole"));
+
+        CompiledAnimGraph compiled = compile(helper, blendSpaceBlueprint(loaded), "blend space round-trip");
+        var instance = bindWithSpace(compiled, locomotion());
+        instance.setFloat(instance.paramIndex("X"), 50f);
+        assertEq(helper, "behavior preserved after round trip", 2f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void unresolvedBlendSpaceDegradesInsteadOfCrashing(GameTestHelper helper) {
+        CompiledAnimGraph compiled =
+                compile(helper, blendSpaceBlueprint(buildBlendSpaceGraph()), "missing space");
+        // someone deleted the shared asset out from under a saved blueprint: it must still bind
+        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+                compiled, skeleton3(), resolver(), name -> null);
+        assertTrue(helper, "a missing blend space is reported", !binding.diagnostics().isEmpty());
+        assertEq(helper, "and evaluates to the bind pose", 0f, spineX(binding.newInstance(), 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The asset's own save/load path, through the Resource layer the editor actually uses — the
+     * JUnit codec test covers the tags, this covers the registration-dependent wrapper around them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blendSpaceAssetSurvivesResourceRoundTrip(GameTestHelper helper) {
+        BlendSpace original = new BlendSpace("locomotion",
+                new BlendSpace.Axis("Speed", 0f, 600f, 0.25f, 6, true),
+                new BlendSpace.Axis("Direction", -180f, 180f, 0.1f, 8, false),
+                List.of(new BlendSpace.Sample("idle", 0f, 0f),
+                        new BlendSpace.Sample("run", 600f, 90f)), "models/fox.es_source");
+
+        var resource = com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource.INSTANCE;
+        var registries = Platform.getFrozenRegistry();
+        BlendSpace loaded = resource.deserializeResource(
+                resource.serializeResource(original, registries), registries);
+
+        assertEq(helper, "name survived", "locomotion", loaded.name());
+        assertEq(helper, "preview source survived", "models/fox.es_source", loaded.previewSource());
+        assertTrue(helper, "still two dimensional", loaded.isTwoDimensional());
+        assertEq(helper, "grid divisions survived", 6, loaded.axisX().gridDivisions());
+        assertTrue(helper, "snap survived", loaded.axisX().snapToGrid());
+        assertTrue(helper, "the other axis kept snapping off", !loaded.axisY().snapToGrid());
+        assertEq(helper, "sample count", 2, loaded.sampleCount());
+        assertEq(helper, "sample clip", "run", loaded.sample(1).clipName());
+        assertEq(helper, "sample y", 90f, loaded.sample(1).y(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Dropping an {@code es_blendspace} onto an AnimGraph must produce a node that actually runs —
+     * the drag gesture, the node it builds, and the graph it produces, end to end.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void droppedBlendSpaceBuildsAWorkingNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel player = (NodeModel) AnimAssetNodes.createBlendSpacePlayer(
+                model, "locomotion", new Vector2f());
+        assertTrue(helper, "the drop created a node", player != null);
+        assertTrue(helper, "and it is a Blend Space Player",
+                player instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof BlendSpacePlayerEditorNode);
+        assertEq(helper, "carrying the dropped asset's reference", "locomotion",
+                option(player, "blendSpace"));
+        wire(model, player, "pose", output, "result");
+
+        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "dropped blend space");
+        var instance = bindWithSpace(compiled, locomotion());
+        // x defaults to 0 on an unconnected pin, so it sits on the slow sample
+        assertEq(helper, "and it evaluates", 1f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    // ---- state machine: full pipeline + the undo-snapshot path
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void stateMachineFullPipeline(GameTestHelper helper) {
+        AnimGraph graph = buildStateMachineGraph(helper);
+        CompiledAnimGraph compiled = compile(helper, blueprint(graph), "state machine");
+        var instance = instantiate(compiled,
+                constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 2f, 1f, true));
+        assertEq(helper, "starts in Idle", 1f, spineX(instance, 0.2f), EPS);          // state time 0.2
+        assertEq(helper, "state_time>0.25 fires hard cut", 2f, spineX(instance, 0.2f), EPS); // 0.4
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void stateMachineSurvivesNbtRoundTrip(GameTestHelper helper) {
+        AnimGraph loaded = roundTrip(buildStateMachineGraph(helper));
+
+        // nested graphs survived: the SM node still resolves its subgraph, states their bodies,
+        // and the wire → rule mapping still points at a live rule graph
+        StateMachineNodeModel smNode = findModel(loaded.graphModel, StateMachineNodeModel.class);
+        assertTrue(helper, "state machine node survived", smNode != null);
+        GraphModel smModel = smNode.getSubgraphModel();
+        assertTrue(helper, "state machine body survived", smModel instanceof AnimStateMachineGraphModel);
+        int states = 0;
+        for (var node : smModel.getNodeModels()) {
+            if (node instanceof StateNodeModel state) {
+                states++;
+                assertTrue(helper, "state body survived", state.getSubgraphModel() != null);
+            }
+        }
+        assertEq(helper, "both states survived", 2, states);
+        var sm = (AnimStateMachineGraphModel) smModel;
+        WireModel transition = findTransition(sm);
+        assertTrue(helper, "transition wire survived", transition != null);
+        assertTrue(helper, "rule graph mapping survived", sm.ruleGraphFor(transition.getUid()) != null);
+
+        // and behavior is identical
+        CompiledAnimGraph compiled = compile(helper, blueprint(loaded), "state machine round-trip");
+        var instance = instantiate(compiled,
+                constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 2f, 1f, true));
+        assertEq(helper, "starts in Idle", 1f, spineX(instance, 0.2f), EPS);
+        assertEq(helper, "transition still fires", 2f, spineX(instance, 0.2f), EPS);
+        helper.succeed();
+    }
+
+    // ---- the ABP asset: variables + nested graphs + behavior through one round trip
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blueprintRoundTrip(GameTestHelper helper) {
+        AnimationBlueprint original = buildVariableDrivenBlueprint(helper);
+        CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
+        assertTrue(helper, "variables segment present",
+                stored.get(AnimationBlueprint.VARIABLES_TAG) instanceof ListTag);
+        assertTrue(helper, "main segment present",
+                stored.get(AnimationBlueprint.MAIN_TAG) instanceof CompoundTag);
+        assertTrue(helper, "ir segment present",
+                stored.get(AnimationBlueprintResource.IR_TAG) instanceof CompoundTag);
+
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+
+        // 1. the variable table survived, values and all
+        assertEq(helper, "variable count", 2, loaded.variables().size());
+        AbpVariable alpha = loaded.variable("Alpha");
+        assertTrue(helper, "Alpha survived", alpha != null);
+        assertEq(helper, "Alpha type", VarType.FLOAT, alpha.type());
+        assertEq(helper, "Alpha default", 0.5f, alpha.defaultValue(), EPS);
+        AbpVariable armed = loaded.variable("Armed");
+        assertTrue(helper, "Armed survived", armed != null);
+        assertEq(helper, "Armed type", VarType.BOOL, armed.type());
+
+        // 2. the nested state machine (and its rule graph mapping) survived
+        StateMachineNodeModel smNode = findModel(loaded.mainGraph().graphModel, StateMachineNodeModel.class);
+        assertTrue(helper, "state machine node survived", smNode != null);
+        GraphModel smModel = smNode.getSubgraphModel();
+        assertTrue(helper, "state machine body survived", smModel instanceof AnimStateMachineGraphModel);
+        WireModel transition = findTransition(smModel);
+        assertTrue(helper, "transition wire survived", transition != null);
+        assertTrue(helper, "rule graph mapping survived",
+                ((AnimStateMachineGraphModel) smModel).ruleGraphFor(transition.getUid()) != null);
+
+        // 3. behavior is identical — the getter reads Alpha's default straight out of the table,
+        //    which is the whole point of the ABP owning variables
+        CompiledAnimGraph compiled = compile(helper, loaded, "blueprint round-trip");
+        var instance = instantiate(compiled,
+                constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true),
+                constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 2f, 1f, true));
+        assertEq(helper, "variable-driven alpha blends to 0.5", 5f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void blueprintVariableIsTheOnlyParameterSource(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildVariableDrivenBlueprint(helper);
+        var params = compile(helper, blueprint, "params").params();
+        assertEq(helper, "parameter count follows the ABP table", 2, params.variableCount());
+        assertTrue(helper, "Alpha is a parameter", params.slotOf("Alpha") >= 0);
+        assertTrue(helper, "Armed is a parameter", params.slotOf("Armed") >= 0);
+
+        // renaming in the document is enough to change the compiled parameter table
+        blueprint.renameVariable(blueprint.variable("Armed"), "Ready");
+        var renamed = compile(helper, blueprint, "params after rename").params();
+        assertTrue(helper, "renamed parameter present", renamed.slotOf("Ready") >= 0);
+        assertTrue(helper, "old name gone", renamed.slotOf("Armed") < 0);
+        helper.succeed();
+    }
+
+    /**
+     * Fixed nodes must stay delete-protected AFTER a load, at every nesting level. The trap this
+     * guards: {@code deserializeAdditionalNBT} clears {@code nodeModels} and rebuilds every node,
+     * so a protection check written against a model reference captured at construction time
+     * compares against an orphan and silently allows the delete.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void fixedNodesStayProtectedAfterLoad(GameTestHelper helper) {
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(buildVariableDrivenBlueprint(helper)));
+
+        AnimGraph main = loaded.mainGraph();
+        assertTrue(helper, "main graph protects its Output Pose",
+                !canDelete(main, findCustom(main.graphModel, OutputPoseEditorNode.class)));
+
+        StateMachineNodeModel smNode = findModel(main.graphModel, StateMachineNodeModel.class);
+        var smModel = (AnimStateMachineGraphModel) smNode.getSubgraphModel();
+        AnimStateMachineGraph smGraph = (AnimStateMachineGraph) smModel.getGraph();
+        assertTrue(helper, "state machine protects its Entry",
+                !canDelete(smGraph, findCustom(smModel, EntryEditorNode.class)));
+
+        // a state BODY is a nested AnimGraph — the level that was never re-ensured on load
+        for (var node : smModel.getNodeModels()) {
+            if (!(node instanceof StateNodeModel state)) {
+                continue;
+            }
+            var body = state.getSubgraphModel();
+            AnimGraph bodyGraph = (AnimGraph) ((CustomGraphModelImpl) body).getGraph();
+            assertTrue(helper, "state body protects its Output Pose",
+                    !canDelete(bodyGraph, findCustom(body, OutputPoseEditorNode.class)));
+        }
+
+        WireModel transition = findTransition(smModel);
+        var ruleModel = (CustomGraphModelImpl) smModel.ruleGraphFor(transition.getUid());
+        TransitionRuleGraph ruleGraph = (TransitionRuleGraph) ruleModel.getGraph();
+        assertTrue(helper, "rule graph protects its Result",
+                !canDelete(ruleGraph, findCustom(ruleModel, RuleResultEditorNode.class)));
+        helper.succeed();
+    }
+
+    /**
+     * A transition's rule graph is owned by the transition. Deleting the wire must release the
+     * nested rule graph too, or every discarded transition stays in the asset forever —
+     * re-serialized on each save and re-instantiated on each load.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void deletingATransitionReleasesItsRuleGraph(GameTestHelper helper) {
+        AnimGraph root = buildStateMachineGraph(helper);
+        StateMachineNodeModel smNode = findModel(root.graphModel, StateMachineNodeModel.class);
+        var smModel = (AnimStateMachineGraphModel) smNode.getSubgraphModel();
+        WireModel transition = findTransition(smModel);
+        assertTrue(helper, "transition exists up front", transition != null);
+        GraphModel rule = smModel.ruleGraphFor(transition.getUid());
+        assertTrue(helper, "rule graph exists up front", rule != null);
+        java.util.UUID ruleUid = rule.getUid();
+
+        smModel.deleteElements(java.util.List.of(transition));
+
+        assertTrue(helper, "wire → rule mapping released",
+                smModel.ruleGraphFor(transition.getUid()) == null);
+        assertTrue(helper, "rule subgraph released from localSubGraphs",
+                smModel.findLocalSubgraphByUid(ruleUid) == null);
+        helper.succeed();
+    }
+
+    private static boolean canDelete(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, NodeModel node) {
+        return graph.canExecuteCommand(new GraphCommands.DeleteElementsCommand(java.util.List.of(node)));
+    }
+
+    // ---- builders
+
+    /** seq(a) + seq(b) → blend(alpha=0.5) → Output Pose. */
+    /** Root graph -> Blend Space Player (asset "locomotion", X pin exposed) -> Output Pose. */
+    private static AnimGraph buildBlendSpaceGraph() {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel player = addNode(model, BlendSpacePlayerEditorNode.class);
+        setOption(player, "blendSpace", "locomotion");
+        setOption(player, "syncGroup", "Locomotion");
+        setOption(player, "syncRole", SyncRole.ALWAYS_FOLLOWER.name());
+        NodeModel getX = addNode(model, GetVariableEditorNodes.GetFloat.class);
+        setOption(getX, "var", "X");
+        wire(model, getX, "out", player, "x");
+        wire(model, player, "pose", output, "result");
+        return graph;
+    }
+
+    /** The blend space graph drives X from a blueprint variable, so the table has to declare it. */
+    private static AnimationBlueprint blendSpaceBlueprint(AnimGraph graph) {
+        AnimationBlueprint blueprint = new AnimationBlueprint(graph);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "X");
+        return blueprint;
+    }
+
+    /** Two samples one axis apart, so a weight shows up directly as the spine's x. */
+    private static BlendSpace locomotion() {
+        return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
+                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)), "");
+    }
+
+    private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance bindWithSpace(
+            CompiledAnimGraph compiled, BlendSpace space) {
+        return com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(compiled, skeleton3(),
+                resolver(constX("slow", "spine", 1f, 1f, true), constX("fast", "spine", 3f, 1f, true)),
+                name -> space.name().equals(name) ? space : null).newInstance();
+    }
+
+    private static AnimGraph buildBlendGraph() {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel blend = addNode(model, BlendEditorNode.class);
+        NodeModel seqA = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel seqB = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seqA, "clip", "a");
+        setOption(seqB, "clip", "b");
+        setInputConstant(blend, "alpha", 0.5f);
+        wire(model, seqA, "pose", blend, "a");
+        wire(model, seqB, "pose", blend, "b");
+        wire(model, blend, "pose", output, "result");
+        return graph;
+    }
+
+    /**
+     * Root graph → State Machine node → { Entry → Idle(idle clip), Idle → Walk(walk clip)
+     * with rule state_time > 0.25 and duration 0 }.
+     */
+    private static AnimGraph buildStateMachineGraph(GameTestHelper helper) {
+        AnimGraph root = new AnimGraph(true);
+        var rootModel = root.graphModel;
+        NodeModel smNode = addStateMachineNode(helper, root, "idle", "walk");
+        wire(rootModel, smNode, "pose", findCustom(rootModel, OutputPoseEditorNode.class), "result");
+        return root;
+    }
+
+    /**
+     * A State Machine node in {@code root} whose body is { Entry → Idle(idleClip),
+     * Idle → Walk(walkClip) with rule state_time &gt; 0.25 and duration 0 }. Left unwired —
+     * callers hook its pose output wherever the test needs it.
+     */
+    private static NodeModel addStateMachineNode(GameTestHelper helper, AnimGraph root,
+                                                 String idleClip, String walkClip) {
+        var rootModel = root.graphModel;
+        AnimStateMachineGraph sm = new AnimStateMachineGraph(true);
+        rootModel.addLocalSubgraph(sm.graphModel);
+        var smNode = rootModel.createNodeWithType(StateMachineNodeModel.class, "SM", new Vector2f(), null,
+                n -> n.setLocalSubgraph(sm.graphModel), SpawnFlags.DEFAULT);
+        smNode.defineNode();
+
+        var smModel = (AnimStateMachineGraphModel) sm.graphModel;
+        NodeModel idle = addState(smModel, "Idle", idleClip);
+        NodeModel walk = addState(smModel, "Walk", walkClip);
+        NodeModel entry = findCustom(smModel, EntryEditorNode.class);
+        wire(smModel, entry, "out", idle, "in");
+        wire(smModel, idle, "out", walk, "in");
+
+        WireModel transition = findTransition(smModel);
+        if (transition == null) {
+            helper.fail("transition wire missing after creation");
+            throw new IllegalStateException();
+        }
+        GraphModel ruleModel = smModel.ruleGraphFor(transition.getUid());
+        if (ruleModel == null) {
+            helper.fail("rule graph was not eagerly created with the transition wire");
+            throw new IllegalStateException();
+        }
+        var ruleImpl = (CustomGraphModelImpl) ruleModel;
+        NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+        NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
+        setInputConstant(gt, "b", 0.25f);
+        NodeModel result = findCustom(ruleImpl, RuleResultEditorNode.class);
+        wire(ruleImpl, stateTime, "out", gt, "a");
+        wire(ruleImpl, gt, "out", result, "in");
+        setOption(result, "duration", 0f);
+        return smNode;
+    }
+
+    /**
+     * The ABP shape the round-trip test exercises: two blueprint variables, a Get Float reading
+     * one of them into a Blend, and a nested state machine feeding the Blend's other input.
+     * <pre>
+     * SM{Idle(a) → Walk(walk)} ─┐
+     * seq(b) ───────────────────┼→ Blend(alpha ← Get Float "Alpha") → Output Pose
+     * Get Float "Alpha" ────────┘
+     * </pre>
+     */
+    private static AnimationBlueprint buildVariableDrivenBlueprint(GameTestHelper helper) {
+        AnimGraph main = new AnimGraph(true);
+        var model = main.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel blend = addNode(model, BlendEditorNode.class);
+        NodeModel seqB = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seqB, "clip", "b");
+        NodeModel getAlpha = addNode(model, GetVariableEditorNodes.GetFloat.class);
+        setOption(getAlpha, "var", "Alpha");
+
+        NodeModel smNode = addStateMachineNode(helper, main, "a", "walk");
+        wire(model, smNode, "pose", blend, "a");
+        wire(model, seqB, "pose", blend, "b");
+        wire(model, getAlpha, "out", blend, "alpha");
+        wire(model, blend, "pose", output, "result");
+
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Alpha");
+        blueprint.variable("Alpha").setDefaultValue(0.5f);
+        blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Armed");
+        return blueprint;
+    }
+
+    private static NodeModel addState(AnimStateMachineGraphModel smModel, String name, String clip) {
+        AnimGraph body = new AnimGraph(true);
+        smModel.addLocalSubgraph(body.graphModel);
+        var state = smModel.createNodeWithType(StateNodeModel.class, name, new Vector2f(), null,
+                n -> n.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        state.defineNode();
+        NodeModel seq = addNode(body.graphModel, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", clip);
+        wire(body.graphModel, seq, "pose", findCustom(body.graphModel, OutputPoseEditorNode.class), "result");
+        return state;
+    }
+
+    // ---- lookups
+
+    /** An option's stored value, read the way the front-end reads it. */
+    private static String option(NodeModel model, String optionId) {
+        return model instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof AnimEditorNode node
+                ? node.readStringOption(optionId, null) : null;
+    }
+
+    private static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+
+    private static <T> T findModel(GraphModel model, Class<T> modelClass) {
+        for (var node : model.getNodeModels()) {
+            if (modelClass.isInstance(node)) {
+                return modelClass.cast(node);
+            }
+        }
+        return null;
+    }
+
+    private static WireModel findTransition(GraphModel smModel) {
+        for (WireModel wire : smModel.getWireModels()) {
+            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null
+                    && wire.getFromPort().getNodeModel() instanceof StateNodeModel
+                    && wire.getToPort().getNodeModel() instanceof StateNodeModel) {
+                return wire;
+            }
+        }
+        return null;
+    }
+
+    private static AnimGraph roundTrip(AnimGraph graph) {
+        CompoundTag tag = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
+        AnimGraph loaded = new AnimGraph(false);
+        loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), tag);
+        loaded.restoreFixedNodesAfterDeserialize();
+        return loaded;
+    }
+}

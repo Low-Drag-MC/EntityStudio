@@ -1,0 +1,212 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * GameTests for S3 Animation Layers on the <b>editor</b> side — the half JUnit cannot reach,
+ * because every node class enters its registry through the ModList annotation scan.
+ *
+ * <p>What is worth testing here rather than in JUnit: that a layer authored as a document
+ * survives the asset round-trip with its signature, its body and its wires intact, and that the
+ * call site's pose pins really are derived from the signature rather than stored beside it.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class AnimationLayerGameTest {
+
+    private static final float EPS = 1e-3f;
+
+    private AnimationLayerGameTest() {
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layerNodesAreRegisteredWhereTheyBelong(GameTestHelper helper) {
+        assertTrue(helper, "animgraph registry has Linked Anim Layer",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(LinkedAnimLayerEditorNode.class));
+        assertTrue(helper, "layer registry has Input Pose",
+                AnimLayerGraph.NODE_REGISTRY.getNodeClasses().contains(LayerInputPoseEditorNode.class));
+        // "you cannot pick it" is the rule; the compile error is only the backstop
+        assertTrue(helper, "Input Pose is not offered in a plain Anim Graph",
+                !AnimGraph.NODE_REGISTRY.getNodeClasses().contains(LayerInputPoseEditorNode.class));
+
+        AnimLayerGraph layerGraph = new AnimLayerGraph();
+        assertTrue(helper, "a layer graph still offers every pose node",
+                layerGraph.getSupportNodes().contains(SequencePlayerEditorNode.class));
+        assertTrue(helper, "a layer graph offers Input Pose",
+                layerGraph.getSupportNodes().contains(LayerInputPoseEditorNode.class));
+        assertTrue(helper, "Output Pose stays out of the Add Node library",
+                !layerGraph.getLibrarySupportNodes().contains(OutputPoseEditorNode.class));
+        helper.succeed();
+    }
+
+    /**
+     * A fresh layer is already the shape the feature is named after: an Input Pose feeding an
+     * Output Pose. It has to be, or "add a layer" leaves the author with an empty canvas and no
+     * hint that a pose was ever handed to them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNewLayerStartsWithAnInputPose(GameTestHelper helper) {
+        AnimationBlueprint blueprint = blueprint(new AnimGraph());
+        AbpLayer layer = blueprint.addLayer();
+        assertEq(helper, "one input pose by default", 1, layer.inputCount());
+        assertTrue(helper, "Input Pose node created",
+                findNode(layer, LayerInputPoseEditorNode.class) != null);
+        assertTrue(helper, "Output Pose node created",
+                findNode(layer, OutputPoseEditorNode.class) != null);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layerSurvivesTheAssetRoundTrip(GameTestHelper helper) {
+        AnimationBlueprint original = buildLayeredBlueprint();
+        CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(original);
+        assertTrue(helper, "layers segment present",
+                stored.get(AnimationBlueprint.LAYERS_TAG) instanceof net.minecraft.nbt.ListTag);
+
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+        assertEq(helper, "layer count", 1, loaded.layers().size());
+        AbpLayer layer = loaded.layer("UpperBody");
+        assertTrue(helper, "UpperBody survived", layer != null);
+        assertEq(helper, "signature survived", List.of("Base"), layer.inputs());
+        assertTrue(helper, "layer body survived",
+                findNode(layer, SequencePlayerEditorNode.class) != null);
+        assertTrue(helper, "Input Pose survived", findNode(layer, LayerInputPoseEditorNode.class) != null);
+
+        // and it still means the same thing: the call site plays the layer's clip
+        CompiledAnimGraph compiled = compile(helper, loaded, "layer round-trip");
+        assertEq(helper, "layer is a linkable root", java.util.Set.of("UpperBody"), compiled.layerNames());
+        AnimGraphInstance instance = instantiate(compiled, constX("aim", "spine", 4f, 1f, true));
+        assertEq(helper, "the layer's pose comes out", 4f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Renaming a layer has to rewrite its call sites, for the same reason renaming a variable
+     * does: a call site whose layer no longer resolves loses its signature, and with it the pose
+     * pins its wires were attached to.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void renamingALayerRewritesItsCallSites(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildLayeredBlueprint();
+        AbpLayer layer = blueprint.layer("UpperBody");
+        assertTrue(helper, "rename accepted", blueprint.renameLayer(layer, "Weapon"));
+
+        NodeModel call = findNode(blueprint.mainGraph(), LinkedAnimLayerEditorNode.class);
+        assertTrue(helper, "call site survived", call != null);
+        assertEq(helper, "call site follows the rename", "Weapon",
+                ((LinkedAnimLayerEditorNode) ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) call)
+                        .getNode()).layerName());
+        CompiledAnimGraph compiled = compile(helper, blueprint, "after rename");
+        assertEq(helper, "renamed layer is the root", java.util.Set.of("Weapon"), compiled.layerNames());
+
+        assertTrue(helper, "'Main' is refused as a layer name", !blueprint.canRenameLayer(layer, "Main"));
+        helper.succeed();
+    }
+
+    /**
+     * The call site's pose pins come from the signature, not from an arity option beside it —
+     * which is what makes it impossible for the two to disagree.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void callSitePinsFollowTheSignature(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildLayeredBlueprint();
+        NodeModel call = findNode(blueprint.mainGraph(), LinkedAnimLayerEditorNode.class);
+        assertEq(helper, "one pose pin", 1, posePins(call));
+
+        blueprint.setLayerInputs(blueprint.layer("UpperBody"), List.of("Base", "Additive"));
+        assertEq(helper, "two pose pins after the signature grew", 2, posePins(call));
+
+        blueprint.setLayerInputs(blueprint.layer("UpperBody"), List.of("Base"));
+        assertEq(helper, "back to one", 1, posePins(call));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void deletingALayerIsACompileErrorAtItsCallSites(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildLayeredBlueprint();
+        blueprint.removeLayer(blueprint.layer("UpperBody"));
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler
+                .compile(com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
+        assertTrue(helper, "a dangling call site is reported, not silently ignored",
+                !result.success() && String.valueOf(result.report().errors()).contains("unknown animation layer"));
+        helper.succeed();
+    }
+
+    // ---- fixture
+
+    /**
+     * Main: {@code Linked Anim Layer("UpperBody") → Output}. Layer body: {@code aim → Output},
+     * with the Input Pose left unwired (a full-body override, the simplest thing to assert on).
+     */
+    private static AnimationBlueprint buildLayeredBlueprint() {
+        AnimationBlueprint blueprint = blueprint(new AnimGraph());
+        AbpLayer layer = blueprint.addLayer();
+        blueprint.renameLayer(layer, "UpperBody");
+        blueprint.setLayerInputs(layer, List.of("Base"));
+
+        var body = layer.graph().graphModel;
+        NodeModel player = addNode(body, SequencePlayerEditorNode.class, new Vector2f(0, 0));
+        setOption(player, "clip", "aim");
+        wire(body, player, "pose", findNode(layer, OutputPoseEditorNode.class), "result");
+
+        var main = blueprint.mainGraph().graphModel;
+        NodeModel call = addNode(main, LinkedAnimLayerEditorNode.class, new Vector2f(0, 0));
+        setOption(call, LinkedAnimLayerEditorNode.OPTION_LAYER, "UpperBody");
+        wire(main, call, "pose", findNode(blueprint.mainGraph(), OutputPoseEditorNode.class), "result");
+        return blueprint;
+    }
+
+    private static int posePins(NodeModel node) {
+        int count = 0;
+        for (var port : node.getInputsByDisplayOrder()) {
+            if (port.getPortId().startsWith("in")) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static NodeModel findNode(AbpLayer layer, Class<?> nodeClass) {
+        return findNode(layer.graph(), nodeClass);
+    }
+
+    private static NodeModel findNode(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph,
+                                      Class<?> nodeClass) {
+        for (var model : graph.graphModel.getNodeModels()) {
+            if (model instanceof NodeModel nodeModel
+                    && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+}

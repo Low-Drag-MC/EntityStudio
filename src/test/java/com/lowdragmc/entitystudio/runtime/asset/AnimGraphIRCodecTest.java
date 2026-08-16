@@ -1,0 +1,141 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Round-trip semantics for {@link AnimGraphIRCodec} (arrays compared structurally, order preserved). */
+public class AnimGraphIRCodecTest {
+
+    /** Registered once for this class; a second registration of the same id is refused by design. */
+    private static final VarType CUSTOM = registerCustom();
+
+    private static VarType registerCustom() {
+        VarType existing = VarType.get("test:rgba");
+        return existing != null ? existing : VarType.register(new VarType(
+                "test:rgba", "RGBA", VarType.Kind.CONTINUOUS,
+                new String[]{"R", "G", "B", "A"}, new float[]{0f, 0f, 0f, 1f}, 0xFFFFFFFF));
+    }
+
+    @Test
+    void roundTripPreservesEverything() {
+        UUID out = UUID.randomUUID();
+        UUID seq = UUID.randomUUID();
+        UUID smNode = UUID.randomUUID();
+        UUID entry = UUID.randomUUID();
+        UUID idle = UUID.randomUUID();
+        UUID walk = UUID.randomUUID();
+        UUID result = UUID.randomUUID();
+        UUID get = UUID.randomUUID();
+
+        IRGraph rule = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.TRANSITION_RULE,
+                List.of(new IRNode(result, "rule.result", Map.of()),
+                        new IRNode(get, "var.get", Map.of("var", "speed"))),
+                List.of(new IRWire(get, "out", result, "in")),
+                List.of(), Map.of());
+
+        IRGraph stateBody = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+                List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of())),
+                List.of(), List.of(), Map.of());
+
+        IRGraph sm = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.STATE_MACHINE,
+                List.of(new IRNode(entry, "sm.entry", Map.of()),
+                        new IRNode(idle, "sm.state", Map.of("name", "Idle")),
+                        new IRNode(walk, "sm.state", Map.of("name", "Walk"))),
+                List.of(new IRWire(entry, "out", idle, "in"),
+                        new IRWire(idle, "out", walk, "in",
+                                Map.of("duration", 0.25f, "hasExitTime", true, "exitTime", 0.9f, "priority", 3),
+                                "rule0")),
+                List.of(),
+                Map.of("rule0", rule, idle.toString(), stateBody, walk.toString(), stateBody));
+
+        IRGraph root = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+                List.of(new IRNode(out, "anim.output_pose", Map.of()),
+                        new IRNode(seq, "anim.sequence_player", Map.of(
+                                "clip", "walk", "loop", "Once", "startPosition", 0.5f, "pin.playRate", 2f)),
+                        new IRNode(smNode, "anim.layered_blend_per_bone", Map.of(
+                                "layers", 1,
+                                "layer0.bones", new String[]{"arm", "spine"},
+                                "layer0.depths", new int[]{0, -1},
+                                "weightsDebug", new float[]{0.25f, 0.75f},
+                                "enabled", true))),
+                List.of(new IRWire(seq, "pose", out, "result")),
+                List.of(new IRVariable("speed", VarType.FLOAT, 1.5f),
+                        new IRVariable("jump", VarType.BOOL, 0f),
+                        // components deliberately all different: writing only the first used to
+                        // survive this test because equality compared identities
+                        new IRVariable("facing", VarType.VECTOR, new float[]{0.25f, -2f, 1f}),
+                        // a type core does not define, at a width nothing here was written for:
+                        // the bake path stores type IDS now, so a mod's type has to survive it
+                        new IRVariable("tint", CUSTOM, new float[]{0.1f, 0.2f, 0.3f, 0.4f})),
+                Map.of(smNode.toString(), sm));
+
+        CompoundTag tag = AnimGraphIRCodec.write(root);
+        IRGraph loaded = AnimGraphIRCodec.read(tag);
+        assertGraphEquals(root, loaded);
+    }
+
+    @Test
+    void unsupportedOptionTypeRejected() {
+        IRGraph bad = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+                List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of("weird", 3.0d))),
+                List.of(), List.of(), Map.of());
+        assertThrows(IllegalArgumentException.class, () -> AnimGraphIRCodec.write(bad));
+    }
+
+    private static void assertGraphEquals(IRGraph expected, IRGraph actual) {
+        assertEquals(expected.irVersion(), actual.irVersion());
+        assertEquals(expected.graphType(), actual.graphType());
+        assertEquals(expected.nodes().size(), actual.nodes().size());
+        for (int i = 0; i < expected.nodes().size(); i++) {
+            IRNode e = expected.nodes().get(i);
+            IRNode a = actual.nodes().get(i);
+            assertEquals(e.id(), a.id());
+            assertEquals(e.typeId(), a.typeId());
+            assertValueMapEquals(e.options(), a.options());
+        }
+        assertEquals(expected.wires().size(), actual.wires().size());
+        for (int i = 0; i < expected.wires().size(); i++) {
+            IRWire e = expected.wires().get(i);
+            IRWire a = actual.wires().get(i);
+            assertEquals(e.fromNode(), a.fromNode());
+            assertEquals(e.fromPort(), a.fromPort());
+            assertEquals(e.toNode(), a.toNode());
+            assertEquals(e.toPort(), a.toPort());
+            assertEquals(e.nestedKey(), a.nestedKey());
+            assertValueMapEquals(e.attrs(), a.attrs());
+        }
+        assertEquals(expected.variables(), actual.variables());
+        assertEquals(expected.nested().keySet(), actual.nested().keySet());
+        for (String key : expected.nested().keySet()) {
+            assertGraphEquals(expected.nested().get(key), actual.nested().get(key));
+        }
+    }
+
+    private static void assertValueMapEquals(Map<String, Object> expected, Map<String, Object> actual) {
+        assertEquals(expected.keySet(), actual.keySet());
+        for (String key : expected.keySet()) {
+            Object e = expected.get(key);
+            Object a = actual.get(key);
+            if (e instanceof int[] ints) {
+                assertArrayEquals(ints, (int[]) a, key);
+            } else if (e instanceof float[] floats) {
+                assertArrayEquals(floats, (float[]) a, 0f, key);
+            } else if (e instanceof String[] strings) {
+                assertArrayEquals(strings, (String[]) a, key);
+            } else {
+                assertEquals(e, a, key);
+            }
+        }
+    }
+}

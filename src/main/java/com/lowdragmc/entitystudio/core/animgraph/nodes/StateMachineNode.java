@@ -1,0 +1,205 @@
+package com.lowdragmc.entitystudio.core.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+
+import java.util.function.Consumer;
+
+/**
+ * A state machine as a pose node (design doc 06 §6). v1a semantics, absorbed from the
+ * shelved Animator design where noted:
+ * <ul>
+ *   <li>Transitions of the current state are checked after its subtree advanced this frame,
+ *       in priority order; the first satisfied one fires.</li>
+ *   <li>A rule fires when its program returns true AND (if hasExitTime) the most-relevant
+ *       player crossed the exit-time window this frame ("crossed exitTime or a loop
+ *       equivalent of it").</li>
+ *   <li>Firing consumes the trigger variables the rule references, re-initializes the target
+ *       subtree (re-entry always resets in v1a) and starts a linear crossfade; duration 0 is
+ *       a hard cut. No new transitions are accepted while one is in flight (v1a).</li>
+ *   <li>STATE_ENTER fires when the target starts blending in; STATE_EXIT when the source has
+ *       fully faded out. Fade-out side events keep firing until its weight reaches 0 —
+ *       both sides update during the crossfade.</li>
+ * </ul>
+ */
+public final class StateMachineNode extends AnimNode {
+    private final CompiledStateMachine sm;
+
+    public StateMachineNode(CompiledStateMachine sm, int stateSlot) {
+        super(stateSlot);
+        this.sm = sm;
+    }
+
+    public CompiledStateMachine machine() {
+        return sm;
+    }
+
+    static final class State {
+        int current;
+        boolean inTransition;
+        int from;
+        int to;
+        float elapsed;
+        float duration;
+        float[] stateTime;
+    }
+
+    @Override
+    protected Object createState(AnimGraphBinding binding) {
+        State s = new State();
+        s.stateTime = new float[sm.states.length];
+        resetState(s);
+        return s;
+    }
+
+    private void resetState(State s) {
+        s.current = sm.entryState;
+        s.inTransition = false;
+        s.from = -1;
+        s.to = -1;
+        s.elapsed = 0f;
+        s.duration = 0f;
+        java.util.Arrays.fill(s.stateTime, 0f);
+    }
+
+    @Override
+    protected void reset(AnimGraphInstance instance) {
+        resetState(state(instance));
+    }
+
+    private State state(AnimGraphInstance instance) {
+        return (State) instance.nodeState(stateSlot);
+    }
+
+    @Override
+    protected void visitChildren(Consumer<AnimNode> visitor) {
+        for (CompiledState state : sm.states) {
+            visitor.accept(state.poseRoot);
+        }
+    }
+
+    @Override
+    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        State s = state(instance);
+        if (s.inTransition) {
+            s.elapsed += dt;
+            float alpha = transitionAlpha(s);
+            s.stateTime[s.from] += dt;
+            s.stateTime[s.to] += dt;
+            float wf = weight * (1f - alpha);
+            float wt = weight * alpha;
+            if (relevant(wf)) {
+                sm.states[s.from].poseRoot.update(instance, wf, dt);
+            }
+            if (relevant(wt)) {
+                sm.states[s.to].poseRoot.update(instance, wt, dt);
+            }
+            if (s.elapsed >= s.duration) {
+                finishTransition(instance, s);
+            }
+            return;
+        }
+        int cur = s.current;
+        s.stateTime[cur] += dt;
+        sm.states[cur].poseRoot.update(instance, weight, dt);
+        CompiledTransition fired = findFirstSatisfied(instance, s, cur);
+        if (fired != null) {
+            startTransition(instance, s, cur, fired, weight);
+        }
+    }
+
+    @Override
+    public void evaluate(AnimGraphInstance instance, LocalPose out) {
+        State s = state(instance);
+        if (!s.inTransition) {
+            sm.states[s.current].poseRoot.evaluate(instance, out);
+            return;
+        }
+        float alpha = transitionAlpha(s);
+        if (alpha <= RELEVANCY_EPS) {
+            sm.states[s.from].poseRoot.evaluate(instance, out);
+        } else if (alpha >= 1f - RELEVANCY_EPS) {
+            sm.states[s.to].poseRoot.evaluate(instance, out);
+        } else {
+            sm.states[s.from].poseRoot.evaluate(instance, out);
+            LocalPose tmp = instance.pool().borrow();
+            sm.states[s.to].poseRoot.evaluate(instance, tmp);
+            out.blendWith(tmp, alpha);
+            instance.pool().release(tmp);
+        }
+    }
+
+    private static float transitionAlpha(State s) {
+        return s.duration <= 0f ? 1f : Math.min(1f, s.elapsed / s.duration);
+    }
+
+    private CompiledTransition findFirstSatisfied(AnimGraphInstance instance, State s, int cur) {
+        CompiledState state = sm.states[cur];
+        if (state.transitions.length == 0) {
+            return null;
+        }
+        PhasedPlayer relevantPlayer = mostRelevantPlayer(instance, state);
+        for (CompiledTransition tr : state.transitions) {
+            if (tr.hasExitTime) {
+                if (relevantPlayer == null || !relevantPlayer.crossedExitTime(instance, tr.exitTime)) {
+                    continue;
+                }
+            }
+            if (tr.rule == null) {
+                if (tr.hasExitTime) {
+                    return tr; // pure exit-time transition
+                }
+                continue; // no rule, no exit time: never fires (compiler warned)
+            }
+            float[] ctx = instance.exprCtx;
+            ctx[0] = s.stateTime[cur];
+            ctx[1] = relevantPlayer == null ? 0f : relevantPlayer.playbackRatio(instance);
+            if (instance.runExprBool(tr.rule)) {
+                return tr;
+            }
+        }
+        return null;
+    }
+
+    private static PhasedPlayer mostRelevantPlayer(AnimGraphInstance instance, CompiledState state) {
+        PhasedPlayer best = null;
+        float bestWeight = -1f;
+        for (PhasedPlayer player : state.players) {
+            float w = player.lastWeight(instance);
+            if (w > bestWeight) {
+                bestWeight = w;
+                best = player;
+            }
+        }
+        return best;
+    }
+
+    private void startTransition(AnimGraphInstance instance, State s, int cur, CompiledTransition tr, float weight) {
+        int target = tr.target;
+        sm.states[target].poseRoot.initializeSubtree(instance);
+        s.stateTime[target] = 0f;
+        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name, ""));
+        if (tr.duration <= 0f) {
+            s.current = target;
+            instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[cur].name, ""));
+            // register weights at the start position without advancing time
+            sm.states[target].poseRoot.update(instance, weight, 0f);
+        } else {
+            s.inTransition = true;
+            s.from = cur;
+            s.to = target;
+            s.elapsed = 0f;
+            s.duration = tr.duration;
+        }
+    }
+
+    private void finishTransition(AnimGraphInstance instance, State s) {
+        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[s.from].name, ""));
+        s.current = s.to;
+        s.inTransition = false;
+        s.from = -1;
+        s.to = -1;
+    }
+}

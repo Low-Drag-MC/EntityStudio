@@ -1,0 +1,71 @@
+package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
+
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+/**
+ * Spawning a getter node for a blueprint variable — the payload behind "drag a variable into the
+ * graph" (design doc 14 §2.4). There are only two getter nodes so the wire type stays honest:
+ * the Float variant covers FLOAT/INT, the Bool variant covers BOOL.
+ */
+public final class AbpVariableNodes {
+
+    /** Drag payload carried from the outliner to a graph canvas. */
+    public record DraggingAbpVariable(AbpVariable variable) {
+    }
+
+    private AbpVariableNodes() {
+    }
+
+    public static Class<? extends Node> getterFor(VarType type) {
+        // by shape, not by identity: a type nobody here has heard of still gets a usable getter
+        if (type.width() == 3) {
+            return GetVariableEditorNodes.GetVector.class;
+        }
+        if (type.kind() == VarType.Kind.BOOLEAN) {
+            return GetVariableEditorNodes.GetBool.class;
+        }
+        return GetVariableEditorNodes.GetFloat.class;
+    }
+
+    /**
+     * Creates the variable's getter at {@code position} with its {@code var} option prefilled.
+     * Like the other structural helpers in this editor (Add State, Add State Machine) this
+     * mutates the model outside the undo stack — a known v1 gap.
+     */
+    @Nullable
+    public static NodeModel create(CustomGraphModelImpl model, AbpVariable variable, Vector2f position) {
+        var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
+        if (!(CustomGraphModelImpl.createNodeFromData(data, getterFor(variable.type())) instanceof NodeModel node)) {
+            return null;
+        }
+        AnimEditorNode.writeOption(node, "var", variable.name());
+        return node;
+    }
+
+    /**
+     * Creates a {@code Set} statement for the variable — the other half of what dropping a variable
+     * onto an Event Graph offers, exactly as Unreal does it.
+     *
+     * <p>The Event Graph's node, not the pose graph's: it writes straight into the parameter block
+     * rather than into KilaGraph's variable store.
+     */
+    @Nullable
+    public static NodeModel createSetter(CustomGraphModelImpl model, AbpVariable variable, Vector2f position) {
+        var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
+        if (!(CustomGraphModelImpl.createNodeFromData(data, EsEventNodes.SetVariable.class) instanceof NodeModel node)) {
+            return null;
+        }
+        AnimEditorNode.writeOption(node, "var", variable.name());
+        return node;
+    }
+}

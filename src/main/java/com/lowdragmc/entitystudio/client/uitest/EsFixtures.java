@@ -1,0 +1,780 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.client.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider;
+import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The assets the scenarios are run against, built through the same code the editor's own create
+ * flows use.
+ *
+ * <p>The fixture model is the Khronos <b>Fox</b> sample (CC-BY 4.0, PixelMannen / tomkranis /
+ * AsoboStudio), dropped into the managed {@code sources/} folder. It carries Survey / Walk / Run on
+ * one skeleton with cycle lengths of 3.42s / 0.71s / 1.16s — three <i>different</i> durations, which
+ * is what makes the shared-phase assertion mean anything — and it is a quadruped, which keeps the
+ * non-humanoid path honest.
+ */
+public final class EsFixtures {
+
+    /** Where the scenarios stash the references they created, in the run's scratch map. */
+    public static final String SUBJECT_PREFAB = "es.subject_prefab";
+    public static final String LOCOMOTION_ABP = "es.locomotion_abp";
+
+    private EsFixtures() {
+    }
+
+    /**
+     * A variable type {@code core} does not define, at a width nothing was written for.
+     *
+     * <p>Registered from the test package on purpose: that is exactly the position a mod is in, and
+     * it is the only way to find out whether the registry is a real extension point or a list with
+     * a {@code register} method bolted on.
+     */
+    public static VarType customVector4() {
+        VarType existing = VarType.get("estest:vector4");
+        return existing != null ? existing : VarType.register(new VarType(
+                "estest:vector4", "Vector4", VarType.Kind.CONTINUOUS,
+                new String[]{"X", "Y", "Z", "W"}, new float[]{0f, 0f, 0f, 1f}, 0xFF00E5FF));
+    }
+
+    /** Refs of the fox's three locomotion clips, in Survey / Walk / Run order. */
+    public static List<String> locomotionClips() {
+        List<String> found = new ArrayList<>();
+        for (String wanted : List.of("Survey", "Walk", "Run")) {
+            for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                if (entry.getValue().equalsIgnoreCase(wanted)) {
+                    found.add(entry.getKey());
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
+    public static float clipDuration(String ref) {
+        var clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+        return clip == null ? -1f : clip.duration();
+    }
+
+    /** A clip reference by display name, or null when the library has no such clip. */
+    @Nullable
+    public static String clipRef(String displayName) {
+        for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+            if (entry.getValue().equalsIgnoreCase(displayName)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    // ---- animation layers (design doc 06 §5.15) ----
+
+    /** The layer implementation blueprint written by {@link #createAndOpenLayerBlueprint}. */
+    @Nullable
+    private static String overlayRef;
+
+    @Nullable
+    public static String layerOverlayRef() {
+        return overlayRef;
+    }
+
+    /**
+     * The S3 fixture, in two assets — which is the point of the feature, not an accident of the
+     * test: a base blueprint that <b>calls</b> {@code UpperBody}, and a second blueprint that
+     * <b>implements</b> it with a different clip. Only the base is opened; the other one exists in
+     * the library exactly as a weapon overlay would, waiting to be linked at runtime.
+     */
+    public static void createAndOpenLayerBlueprint(TestContext ctx) {
+        List<String> clips = locomotionClips();
+        String baseClip = clips.isEmpty() ? null : clips.getFirst();
+        String selfClip = clips.size() > 1 ? clips.get(1) : baseClip;
+        String overlayClip = clips.size() > 2 ? clips.get(2) : baseClip;
+
+        // the overlay: no Main graph worth speaking of, one layer, one clip
+        AnimationBlueprint overlay = new AnimationBlueprint();
+        buildUpperBodyLayer(overlay, overlayClip);
+        var provider = EsUiTest.fileProvider(AnimationBlueprintResource.INSTANCE);
+        IResourcePath overlayPath = provider.createSubPath("AutoTestSword");
+        provider.addResource(overlayPath, AnimationBlueprintResource.INSTANCE.serializeBlueprint(overlay));
+        overlayRef = overlayPath.getPathWithType();
+
+        // the base: locomotion into a call site for the same layer, implemented locally too
+        AnimGraph main = new AnimGraph(true);
+        NodeModel output = findNode(main.graphModel, OutputPoseEditorNode.class);
+        NodeModel walk = ESGameTestHelpers.addNode(main.graphModel, SequencePlayerEditorNode.class,
+                new Vector2f(-520, 0));
+        if (baseClip != null) {
+            ESGameTestHelpers.setOption(walk, "clip", baseClip);
+        }
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        blueprint.setPreviewSource(source == null ? "" : source);
+        buildUpperBodyLayer(blueprint, selfClip);
+
+        NodeModel call = ESGameTestHelpers.addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.class,
+                new Vector2f(-160, 0));
+        ESGameTestHelpers.setOption(call,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.OPTION_LAYER,
+                "UpperBody");
+        ESGameTestHelpers.wire(main.graphModel, walk, "pose", call, "in0");
+        if (output != null) {
+            ESGameTestHelpers.wire(main.graphModel, call, "pose", output, "result");
+        }
+
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestLayers",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+    }
+
+    // ---- the upper/lower body split, on a real humanoid ----
+
+    /** Everything below this bone is the legs; this bone and up is the upper body. */
+    public static final String UPPER_BODY_ROOT = "DEF-spine.001";
+    /** Joints whose motion must come from the LOWER body layer alone. */
+    public static final List<String> LEG_JOINTS =
+            List.of("DEF-thigh.L", "DEF-shin.L", "DEF-foot.L", "DEF-thigh.R", "DEF-shin.R", "DEF-foot.R");
+    /** Joints the UPPER body layer is expected to take over. */
+    public static final List<String> ARM_JOINTS =
+            List.of("DEF-upper_arm.R", "DEF-forearm.R", "DEF-hand.R", "DEF-head");
+
+    @Nullable
+    private static String bodySplitOverlayRef;
+
+    /** The spell-casting blueprint written by {@link #createAndOpenBodySplitBlueprint}. */
+    @Nullable
+    public static String bodySplitOverlayRef() {
+        return bodySplitOverlayRef;
+    }
+
+    /**
+     * The scenario animation layers exist for: <b>legs and arms playing different animations</b>,
+     * each authored in its own layer, composed in the Main Anim Graph.
+     *
+     * <pre>
+     *   Main Anim Graph:  [Linked Anim Layer: LowerBody] → [Linked Anim Layer: UpperBody] → Output
+     *
+     *   Layer LowerBody()        Jog_Fwd_Loop → Output              (a generator: no input pose)
+     *   Layer UpperBody(Base)    Input Pose ──────────→ base ┐
+     *                            Sword_Attack ──────→ blend0 ├ Layered Blend Per Bone → Output
+     *                            UpperAlpha ────────→ weight0┘   filter: DEF-spine.001
+     * </pre>
+     *
+     * The mask is what makes the two layers compose rather than overwrite: below
+     * {@link #UPPER_BODY_ROOT} the pose is whatever LowerBody produced, at and above it the pose is
+     * the attack. {@code UpperAlpha} is a variable so a test can dial the upper half out and prove
+     * the legs did not move — which is the only assertion that actually distinguishes "the layers
+     * composed" from "the second one replaced the first".
+     */
+    public static void createAndOpenBodySplitBlueprint(TestContext ctx) {
+        String legs = clipRef("Jog_Fwd_Loop");
+        String attack = clipRef("Sword_Attack");
+        String spell = clipRef("Spell_Simple_Shoot");
+
+        // the overlay: the same UpperBody signature, a different animation in it
+        AnimationBlueprint overlay = new AnimationBlueprint();
+        buildUpperBodyMaskLayer(overlay, spell);
+        var provider = EsUiTest.fileProvider(AnimationBlueprintResource.INSTANCE);
+        IResourcePath overlayPath = provider.createSubPath("AutoTestSpell");
+        provider.addResource(overlayPath, AnimationBlueprintResource.INSTANCE.serializeBlueprint(overlay));
+        bodySplitOverlayRef = overlayPath.getPathWithType();
+
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "Mannequin");
+        blueprint.setPreviewSource(source == null ? "" : source);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "UpperAlpha");
+        blueprint.variable("UpperAlpha").setDefaultValue(1f);
+
+        // Layer 1: the legs. No input pose — it produces a pose rather than processing one.
+        var lower = blueprint.addLayer();
+        blueprint.renameLayer(lower, "LowerBody");
+        blueprint.setLayerInputs(lower, List.of());
+        NodeModel legsPlayer = ESGameTestHelpers.addNode(lower.graph().graphModel,
+                SequencePlayerEditorNode.class, new Vector2f(-400, 0));
+        if (legs != null) {
+            ESGameTestHelpers.setOption(legsPlayer, "clip", legs);
+        }
+        ESGameTestHelpers.wire(lower.graph().graphModel, legsPlayer, "pose",
+                findNode(lower.graph().graphModel, OutputPoseEditorNode.class), "result");
+
+        // Layer 2: the arms, masked onto whatever pose it is handed
+        buildUpperBodyMaskLayer(blueprint, attack);
+
+        // Main: chain the two calls
+        NodeModel callLower = ESGameTestHelpers.addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.class,
+                new Vector2f(-520, 0));
+        ESGameTestHelpers.setOption(callLower,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.OPTION_LAYER,
+                "LowerBody");
+        NodeModel callUpper = ESGameTestHelpers.addNode(main.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.class,
+                new Vector2f(-160, 0));
+        ESGameTestHelpers.setOption(callUpper,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode.OPTION_LAYER,
+                "UpperBody");
+        ESGameTestHelpers.wire(main.graphModel, callLower, "pose", callUpper, "in0");
+        ESGameTestHelpers.wire(main.graphModel, callUpper, "pose",
+                findNode(main.graphModel, OutputPoseEditorNode.class), "result");
+
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestBody",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+    }
+
+    /** {@code UpperBody(Base)}: the caller's pose below the spine, {@code clip} at and above it. */
+    private static void buildUpperBodyMaskLayer(AnimationBlueprint blueprint, @Nullable String clip) {
+        var layer = blueprint.addLayer();
+        blueprint.renameLayer(layer, "UpperBody");
+        blueprint.setLayerInputs(layer, List.of("Base"));
+        var body = layer.graph().graphModel;
+        NodeModel input = findNode(body,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode.class);
+        NodeModel layered = ESGameTestHelpers.addNode(body,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode.class,
+                new Vector2f(-60, 40));
+        ESGameTestHelpers.setOption(layered, "layers", 1);
+        ESGameTestHelpers.setOption(layered, "filters", UPPER_BODY_ROOT + ":0");
+        NodeModel player = ESGameTestHelpers.addNode(body, SequencePlayerEditorNode.class,
+                new Vector2f(-460, 220));
+        if (clip != null) {
+            ESGameTestHelpers.setOption(player, "clip", clip);
+        }
+        if (input != null) {
+            ESGameTestHelpers.wire(body, input, "pose", layered, "base");
+        }
+        ESGameTestHelpers.wire(body, player, "pose", layered, "blend0");
+        // the weight is a variable so a test can dial the upper half out without touching the graph
+        if (blueprint.variable("UpperAlpha") != null) {
+            NodeModel alpha = ESGameTestHelpers.addNode(body,
+                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes.GetFloat.class,
+                    new Vector2f(-460, 400));
+            ESGameTestHelpers.setOption(alpha, "var", "UpperAlpha");
+            ESGameTestHelpers.wire(body, alpha, "out", layered, "weight0");
+        }
+        ESGameTestHelpers.wire(body, layered, "pose", findNode(body, OutputPoseEditorNode.class), "result");
+    }
+
+    /**
+     * Declares {@code UpperBody(Base)} on a blueprint and fills its body with {@code Blend(input,
+     * own clip)} — an honest "take the caller's pose, do something to it, hand one back".
+     *
+     * <p>A per-bone mask would be the more realistic weapon layer, but its branch filter names
+     * bones, and a name the fixture skeleton does not have expands to an all-zero mask: the layer
+     * would compile, bind with a warning, and change nothing — an assertion that fails for a
+     * reason three steps from what it claims to test. A blend needs no bone names.
+     */
+    private static void buildUpperBodyLayer(AnimationBlueprint blueprint, @Nullable String clip) {
+        var layer = blueprint.addLayer();
+        blueprint.renameLayer(layer, "UpperBody");
+        blueprint.setLayerInputs(layer, List.of("Base"));
+        var body = layer.graph().graphModel;
+        NodeModel input = findNode(body,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode.class);
+        NodeModel blend = ESGameTestHelpers.addNode(body, BlendEditorNode.class, new Vector2f(-40, 40));
+        ESGameTestHelpers.setInputConstant(blend, "alpha", 0.5f);
+        NodeModel player = ESGameTestHelpers.addNode(body, SequencePlayerEditorNode.class,
+                new Vector2f(-400, 200));
+        if (clip != null) {
+            ESGameTestHelpers.setOption(player, "clip", clip);
+        }
+        if (input != null) {
+            ESGameTestHelpers.wire(body, input, "pose", blend, "a");
+        }
+        ESGameTestHelpers.wire(body, player, "pose", blend, "b");
+        NodeModel out = findNode(body, OutputPoseEditorNode.class);
+        if (out != null) {
+            ESGameTestHelpers.wire(body, blend, "pose", out, "result");
+        }
+    }
+
+    // ---- blueprints ----
+
+    /** An empty blueprint, opened for edit. */
+    public static void createAndOpenBlueprint(TestContext ctx) {
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTest",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint()));
+    }
+
+    /** A blueprint with a real model, a real clip and two variables — the end-to-end fixture. */
+    public static void createAndOpenFullBlueprint(TestContext ctx) {
+        AnimGraph main = new AnimGraph(true);
+        var model = main.graphModel;
+        NodeModel output = findNode(model, OutputPoseEditorNode.class);
+        NodeModel sequence = ESGameTestHelpers.addNode(model, SequencePlayerEditorNode.class);
+        String clip = EsUiTest.firstRef(ClipResource.INSTANCE, null);
+        if (clip != null) {
+            ESGameTestHelpers.setOption(sequence, "clip", clip);
+        }
+        if (output != null) {
+            ESGameTestHelpers.wire(model, sequence, "pose", output, "result");
+        }
+
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "amy");
+        blueprint.setPreviewSource(source == null ? "" : source);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Alpha");
+        blueprint.variable("Alpha").setDefaultValue(0.5f);
+        blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Moving");
+        ctx.log("full blueprint: clip=" + clip + " preview source=" + source);
+
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestFull",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+    }
+
+    /**
+     * A blueprint whose <b>Event Graph</b> smooths {@code Speed} into {@code Blend}.
+     *
+     * <p>Built through the editor's own graph model rather than by hand-writing IR: what this is
+     * here to prove is the whole path — author, translate, save, reload, compile, run — not that
+     * the VM adds numbers, which the JUnit side already covers.
+     */
+    public static void createAndOpenEventBlueprint(TestContext ctx) {
+        AnimGraph main = new AnimGraph(true);
+        NodeModel output = findNode(main.graphModel, OutputPoseEditorNode.class);
+        NodeModel sequence = ESGameTestHelpers.addNode(main.graphModel, SequencePlayerEditorNode.class);
+        String clip = EsUiTest.firstRef(ClipResource.INSTANCE, null);
+        if (clip != null) {
+            ESGameTestHelpers.setOption(sequence, "clip", clip);
+        }
+        if (output != null) {
+            ESGameTestHelpers.wire(main.graphModel, sequence, "pose", output, "result");
+        }
+
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        blueprint.setPreviewSource(source == null ? "" : source);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Blend");
+        blueprint.renameVariable(blueprint.addVariable(VarType.VECTOR), "Velocity");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "GroundSpeed");
+        // a width the editor was never written for, registered the way a mod would
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Echo");
+        blueprint.renameVariable(blueprint.addVariable(customVector4()), "Custom4");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Custom4Length");
+
+        var event = blueprint.eventGraph().graphModel;
+        NodeModel getSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-620, 260));
+        ESGameTestHelpers.setOption(getSpeed, "var", "Speed");
+        NodeModel interp = ESGameTestHelpers.addNode(event, EsEventNodes.InterpTo.class,
+                new Vector2f(-260, 240));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(120, 0));
+        ESGameTestHelpers.setOption(set, "var", "Blend");
+        ESGameTestHelpers.wire(event, getSpeed, "out", interp, "target");
+        ESGameTestHelpers.wire(event, interp, "out", set, "value");
+        // the execution wire off the entry event is what makes the Set actually run
+        NodeModel entry = findNode(event, EsEventNodes.Entry.class);
+        if (entry != null) {
+            ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
+        }
+
+        // Vector variable -> Length -> scalar variable. This is the shape a locomotion graph
+        // actually has, and it is also the shape that crashed: a VECTOR input pin builds a
+        // constant editor, which dereferenced a default the type never declared.
+        NodeModel getVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-620, 560));
+        ESGameTestHelpers.setOption(getVelocity, "var", "Velocity");
+        NodeModel length = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(-260, 560));
+        NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(120, 560));
+        ESGameTestHelpers.setOption(setSpeed, "var", "GroundSpeed");
+        ESGameTestHelpers.wire(event, getVelocity, "out", length, "in");
+        ESGameTestHelpers.wire(event, length, "out", setSpeed, "value");
+        // second link in the execution chain — without it the node exists but never runs
+        ESGameTestHelpers.wire(event, set, "next", setSpeed, "trigger");
+        // and one deliberately UNWIRED vector node: the literal thing an author does first, and
+        // the exact case that used to take the whole screen down with an NPE
+        ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class, new Vector2f(-260, 800));
+
+        // The same chain over the registered width-4 type. There is only ONE getter node now and it
+        // types its pin from the VARIABLE, which is the whole point — and Length reads however many
+        // components arrive, because the operation is width-polymorphic and the pin type is not.
+        NodeModel getCustom = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-620, 1040));
+        ESGameTestHelpers.setOption(getCustom, "var", "Custom4");
+        NodeModel custom4Length = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(-260, 1040));
+        NodeModel setCustom = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(120, 1040));
+        ESGameTestHelpers.setOption(setCustom, "var", "Custom4Length");
+        ESGameTestHelpers.wire(event, getCustom, "out", custom4Length, "in");
+        ESGameTestHelpers.wire(event, custom4Length, "out", setCustom, "value");
+        ESGameTestHelpers.wire(event, setSpeed, "next", setCustom, "trigger");
+
+        // Get(Echo) -> Set(Echo): the one shape where a retype changes BOTH ends of a wire at once,
+        // which is where the framework's park-and-revive dance can strand a wire on a red
+        // placeholder that nothing ever revisits.
+        NodeModel getEcho = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-620, 1300));
+        ESGameTestHelpers.setOption(getEcho, "var", "Echo");
+        NodeModel setEcho = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(120, 1300));
+        ESGameTestHelpers.setOption(setEcho, "var", "Echo");
+        ESGameTestHelpers.wire(event, getEcho, "out", setEcho, "value");
+        ESGameTestHelpers.wire(event, setCustom, "next", setEcho, "trigger");
+
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestEvent",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+    }
+
+    /** SM node → { Entry → Idle → Walk }, wired to Output Pose — the same shape the GameTests build. */
+    public static void createAndOpenStateMachine(TestContext ctx) {
+        AnimGraph main = new AnimGraph(true);
+        var model = main.graphModel;
+
+        AnimStateMachineGraph stateMachine = new AnimStateMachineGraph(true);
+        model.addLocalSubgraph(stateMachine.graphModel);
+        var smNode = model.createNodeWithType(StateMachineNodeModel.class, "Locomotion",
+                new Vector2f(-40, 0), null, node -> node.setLocalSubgraph(stateMachine.graphModel),
+                SpawnFlags.DEFAULT);
+        smNode.defineNode();
+        NodeModel output = findNode(model, OutputPoseEditorNode.class);
+        if (output != null) {
+            ESGameTestHelpers.wire(model, smNode, "pose", output, "result");
+        }
+
+        var smModel = (AnimStateMachineGraphModel) stateMachine.graphModel;
+        // Walk sits BELOW-right of Idle on purpose: the graph inspector docks over the canvas's
+        // top-right corner, and transition markers sit at the midpoint of the pair — put them up
+        // there and whether a click lands is a coin flip against the panel.
+        NodeModel idle = addState(smModel, "Idle", new Vector2f(-60, 20));
+        NodeModel walk = addState(smModel, "Walk", new Vector2f(220, 200));
+        NodeModel entry = findNode(smModel, EntryEditorNode.class);
+        if (entry != null) {
+            ESGameTestHelpers.wire(smModel, entry, "out", idle, "in");
+        }
+        // Idle→Walk once and Walk→Idle twice: the case the shared-line layout exists for — one
+        // marker on one side of the line, two stepped along the other.
+        ESGameTestHelpers.wire(smModel, idle, "out", walk, "in");
+        ESGameTestHelpers.wire(smModel, walk, "out", idle, "in");
+        ESGameTestHelpers.wire(smModel, walk, "out", idle, "in");
+
+        EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestSM",
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint(main)));
+    }
+
+    /**
+     * Saves a blueprint whose Speed variable drives a walk↔run blend, so the in-world entity has
+     * something whose output visibly tracks a derived parameter. Returns its reference.
+     */
+    public static String createWalkRunBlueprint() {
+        List<String> clips = locomotionClips();
+        if (clips.size() < 3) {
+            throw new IllegalStateException("expected the fox's 3 locomotion clips, got " + clips);
+        }
+        AnimGraph main = new AnimGraph(true);
+        var model = main.graphModel;
+        NodeModel output = findNode(model, OutputPoseEditorNode.class);
+        NodeModel blend = ESGameTestHelpers.addNode(model, BlendEditorNode.class);
+        NodeModel walk = AnimAssetNodes.createSequencePlayer(model, clips.get(1), new Vector2f(-160, -40));
+        NodeModel run = AnimAssetNodes.createSequencePlayer(model, clips.get(2), new Vector2f(-160, 40));
+
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        var speed = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(speed, AnimContext.SPEED);
+        NodeModel getSpeed = AbpVariableNodes.create(model, speed, new Vector2f(-320, 0));
+        wire(model, walk, "pose", blend, "a");
+        wire(model, run, "pose", blend, "b");
+        wire(model, getSpeed, "out", blend, "alpha");
+        wire(model, blend, "pose", output, "result");
+
+        addRealisticEventGraph(blueprint);
+
+        IResourceProvider<CompoundTag> provider = EsUiTest.fileProvider(AnimationBlueprintResource.INSTANCE);
+        if (provider == null) {
+            throw new IllegalStateException("no writable provider for animation blueprints");
+        }
+        IResourcePath path = provider.createSubPath("Locomotion");
+        provider.addResource(path, AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+        return path.getPathWithType();
+    }
+
+    /**
+     * A locomotion Event Graph of the size a real one has.
+     *
+     * <p>The benchmark previously ran a blueprint with <b>no</b> Event Graph at all, so what it
+     * reported was the cost of checking whether one existed: a floor, not a load. A number like that
+     * is worse than no number, because it reads as evidence that the Event Graph is free.
+     *
+     * <p>What this computes is what a locomotion graph actually computes: speed from the velocity
+     * vector, facing-relative direction, two eased values, and a branch choosing between a grounded
+     * and an airborne treatment. It is also a mixed graph on purpose — ES's vector and parameter
+     * nodes wired straight into KilaGraph's {@code Branch} and {@code Trig} — because that mixing is
+     * the whole point of the Event Graph being a blueprint.
+     */
+    private static void addRealisticEventGraph(AnimationBlueprint blueprint) {
+        declare(blueprint, VarType.VECTOR, "Velocity");
+        declare(blueprint, VarType.FLOAT, "Facing");
+        declare(blueprint, VarType.BOOL, "Grounded");
+        declare(blueprint, VarType.FLOAT, "Direction");
+        declare(blueprint, VarType.FLOAT, "SmoothedSpeed");
+        declare(blueprint, VarType.FLOAT, "BlendSpeed");
+        declare(blueprint, VarType.FLOAT, "Lean");
+
+        var event = blueprint.eventGraph().graphModel;
+        NodeModel entry = findNode(event, EsEventNodes.Entry.class);
+
+        // speed = length(flatten(velocity))
+        NodeModel getVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-900, 0));
+        ESGameTestHelpers.setOption(getVelocity, "var", "Velocity");
+        NodeModel flatten = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
+                new Vector2f(-700, 0));
+        ESGameTestHelpers.wire(event, getVelocity, "out", flatten, "in");
+        NodeModel speedLength = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(-520, 0));
+        ESGameTestHelpers.wire(event, flatten, "out", speedLength, "in");
+
+        NodeModel smoothSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.InterpTo.class,
+                new Vector2f(-340, 0));
+        ESGameTestHelpers.wire(event, speedLength, "out", smoothSpeed, "target");
+        NodeModel setSmoothed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-140, 0));
+        ESGameTestHelpers.setOption(setSmoothed, "var", "SmoothedSpeed");
+        ESGameTestHelpers.wire(event, smoothSpeed, "out", setSmoothed, "value");
+        ESGameTestHelpers.wire(event, entry, "next", setSmoothed, "trigger");
+
+        // A blueprint-owned variable, NOT AnimContext.SPEED. Speed is a DERIVED slot: the client
+        // works it out from observed motion and the world scenario asserts the graph is reading
+        // that derivation rather than something replicated. A benchmark graph writing over it would
+        // make that assertion test the benchmark instead — and it would do so silently, because a
+        // smoothed speed looks entirely plausible next to a real one.
+        NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(60, 0));
+        ESGameTestHelpers.setOption(setSpeed, "var", "BlendSpeed");
+        ESGameTestHelpers.wire(event, smoothSpeed, "out", setSpeed, "value");
+        ESGameTestHelpers.wire(event, setSmoothed, "next", setSpeed, "trigger");
+
+        // direction = wrap(yaw_between(facing, velocity)) — the derivation that used to be Java
+        NodeModel getFacing = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-1080, 220));
+        ESGameTestHelpers.setOption(getFacing, "var", "Facing");
+        NodeModel facingSin = ESGameTestHelpers.addNode(event, EsEventNodes.Sin.class,
+                new Vector2f(-980, 300));
+        ESGameTestHelpers.wire(event, getFacing, "out", facingSin, "degrees");
+        NodeModel facingCos = ESGameTestHelpers.addNode(event, EsEventNodes.Cos.class,
+                new Vector2f(-980, 360));
+        ESGameTestHelpers.wire(event, getFacing, "out", facingCos, "degrees");
+        NodeModel makeFacing = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
+                new Vector2f(-900, 220));
+        ESGameTestHelpers.wire(event, facingSin, "out", makeFacing, "x");
+        ESGameTestHelpers.wire(event, facingCos, "out", makeFacing, "z");
+
+        NodeModel yawBetween = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class,
+                new Vector2f(-700, 220));
+        ESGameTestHelpers.wire(event, makeFacing, "out", yawBetween, "from");
+        ESGameTestHelpers.wire(event, flatten, "out", yawBetween, "to");
+        NodeModel wrapped = ESGameTestHelpers.addNode(event, EsEventNodes.WrapDegrees.class,
+                new Vector2f(-520, 220));
+        ESGameTestHelpers.wire(event, yawBetween, "out", wrapped, "degrees");
+        NodeModel setDirection = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-140, 220));
+        ESGameTestHelpers.setOption(setDirection, "var", "Direction");
+        ESGameTestHelpers.wire(event, wrapped, "out", setDirection, "value");
+        ESGameTestHelpers.wire(event, setSpeed, "next", setDirection, "trigger");
+
+        // grounded decides how the lean is treated: one arm eases, the other snaps to zero
+        NodeModel getGrounded = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(-520, 440));
+        ESGameTestHelpers.setOption(getGrounded, "var", "Grounded");
+        NodeModel branch = ESGameTestHelpers.addNode(event, BranchNode.class, new Vector2f(-340, 440));
+        ESGameTestHelpers.wire(event, getGrounded, "out", branch, "cond");
+        ESGameTestHelpers.wire(event, setDirection, "next", branch, "in");
+
+        NodeModel leanGround = ESGameTestHelpers.addNode(event, EsEventNodes.InterpTo.class,
+                new Vector2f(-140, 400));
+        ESGameTestHelpers.wire(event, wrapped, "out", leanGround, "target");
+        NodeModel setLeanGround = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(60, 400));
+        ESGameTestHelpers.setOption(setLeanGround, "var", "Lean");
+        ESGameTestHelpers.wire(event, leanGround, "out", setLeanGround, "value");
+        ESGameTestHelpers.wire(event, branch, "trueExec", setLeanGround, "trigger");
+
+        NodeModel setLeanAir = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(60, 500));
+        ESGameTestHelpers.setOption(setLeanAir, "var", "Lean");
+        ESGameTestHelpers.wire(event, branch, "falseExec", setLeanAir, "trigger");
+    }
+
+    private static void declare(AnimationBlueprint blueprint, VarType type, String name) {
+        blueprint.renameVariable(blueprint.addVariable(type), name);
+    }
+
+    // ---- prefabs ----
+
+    /**
+     * The in-world subject: the fox's geometry plus an Animation Blueprint component naming <b>no</b>
+     * blueprint.
+     *
+     * <p>Which blueprint it plays is left for the server to say, so the spawn exercises replication
+     * tier 3 (doc 17 §3'.3) doing real work rather than restating what the asset already contained.
+     * It is also the authoring path a user takes: an import gives you a prefab with a clip on it, and
+     * swapping that for a graph is an edit to the prefab.
+     */
+    public static String createSubjectPrefab() {
+        ESObject root = importFox("Subject");
+        AnimationComponent clip = root.getComponent(AnimationComponent.class);
+        AnimationBlueprintComponent blueprint = new AnimationBlueprintComponent();
+        if (clip != null) {
+            // one pose source per object, and the graph inherits the rig the import wired the clip to
+            blueprint.setSkeletonRef(clip.skeletonRef());
+            blueprint.copyRigFrom(clip);
+            root.removeComponent(clip);
+        }
+        root.addComponent(blueprint);
+        return writePrefab("Subject", root);
+    }
+
+    /**
+     * A prefab built from the fox, under a name of its own.
+     *
+     * <p>{@code PrefabTest}, not {@code Fox}, because the import already writes {@code fox.esprefab}
+     * (doc 17 Q2) and this filesystem is case-insensitive: writing "Fox" replaced the real one, and
+     * the next scenario then spawned entities against a test-shaped tree.
+     */
+    public static String createPrefabFromFox() {
+        return writePrefab("PrefabTest", importFox("PrefabTest"));
+    }
+
+    private static ESObject importFox(String name) {
+        String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        var source = sourceRef == null ? null : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
+        if (source == null) {
+            throw new IllegalStateException("the fox source is not in the library");
+        }
+        ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
+        if (root == null) {
+            throw new IllegalStateException("PrefabBuilder produced nothing for the fox");
+        }
+        // the model root IS the prefab root, exactly as an import writes it
+        root.setParent(null, false);
+        return root;
+    }
+
+    /** Writes an object tree into the prefab library through the provider, and returns its ref. */
+    public static String writePrefab(String name, ESObject root) {
+        IResourceProvider<PrefabFile> provider = EsUiTest.fileProvider(PrefabResource.INSTANCE);
+        if (provider == null) {
+            throw new IllegalStateException("no writable provider for prefabs");
+        }
+        IResourcePath path = provider.createSubPath(name);
+        provider.addResource(path, new PrefabFile(
+                new File(PrefabProvider.prefabsDir(), name + PrefabFile.EXTENSION)));
+        PrefabFile written = provider.getResource(path);
+        if (written == null || !written.write(root)) {
+            throw new IllegalStateException("could not write the prefab " + name);
+        }
+        return path.getPathWithType();
+    }
+
+    // ---- blend spaces ----
+
+    /**
+     * A locomotion blend space out of the fox's Survey / Walk / Run clips, opened for edit. The 2D
+     * variant spreads the same clips over Speed × Direction so the triangulation path runs too.
+     */
+    public static void createAndOpenBlendSpace(TestContext ctx, boolean twoDimensional) {
+        List<String> clips = locomotionClips();
+        if (clips.size() < 3) {
+            throw new IllegalStateException("expected the fox's 3 locomotion clips, got " + clips);
+        }
+        String survey = clips.get(0);
+        String walk = clips.get(1);
+        String run = clips.get(2);
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        String preview = source == null ? "" : source;
+
+        var speed = new BlendSpace.Axis("Speed", 0f, 600f, 0.1f);
+        BlendSpace space;
+        if (twoDimensional) {
+            var direction = new BlendSpace.Axis("Direction", -180f, 180f, 0.1f);
+            space = new BlendSpace("Locomotion2D", speed, direction, List.of(
+                    new BlendSpace.Sample(survey, 0f, 0f),
+                    new BlendSpace.Sample(walk, 300f, -90f),
+                    new BlendSpace.Sample(walk, 300f, 90f),
+                    new BlendSpace.Sample(run, 600f, 0f)), preview);
+        } else {
+            space = new BlendSpace("Locomotion", speed, null, List.of(
+                    new BlendSpace.Sample(survey, 0f, 0f),
+                    new BlendSpace.Sample(walk, 300f, 0f),
+                    new BlendSpace.Sample(run, 600f, 0f)), preview);
+        }
+        EsUiTest.addAndOpen(ctx, BlendSpaceResource.INSTANCE,
+                twoDimensional ? "AutoTestBS2D" : "AutoTestBS", space);
+    }
+
+    // ---- graph plumbing ----
+
+    private static NodeModel addState(AnimStateMachineGraphModel model, String name, Vector2f at) {
+        AnimGraph body = new AnimGraph(true);
+        model.addLocalSubgraph(body.graphModel);
+        var state = model.createNodeWithType(StateNodeModel.class, name, at, null,
+                node -> node.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        state.defineNode();
+        return state;
+    }
+
+    private static void wire(CustomGraphModelImpl model, @Nullable NodeModel from, String fromPort,
+                             @Nullable NodeModel to, String toPort) {
+        if (from == null || to == null) {
+            throw new IllegalStateException("missing node while wiring " + fromPort + " -> " + toPort);
+        }
+        ESGameTestHelpers.wire(model, from, fromPort, to, toPort);
+    }
+
+    @Nullable
+    public static NodeModel findNode(GraphModel model, Class<?> nodeClass) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+}

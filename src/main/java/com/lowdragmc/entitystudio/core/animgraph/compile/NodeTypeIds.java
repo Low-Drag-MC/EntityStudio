@@ -1,0 +1,82 @@
+package com.lowdragmc.entitystudio.core.animgraph.compile;
+
+/**
+ * The stable type-id strings of IR nodes — the contract between the editor front-end and the
+ * compiler back-end. Editor node classes map to these; the back-end never sees editor types.
+ */
+public final class NodeTypeIds {
+    // pose nodes (ANIMGRAPH graphs)
+    public static final String OUTPUT_POSE = "anim.output_pose";
+    public static final String SEQUENCE_PLAYER = "anim.sequence_player";
+    public static final String BLEND = "anim.blend";
+    public static final String BLEND_SPACE = "anim.blend_space";
+    public static final String LAYERED_BLEND_PER_BONE = "anim.layered_blend_per_bone";
+    public static final String STATE_MACHINE = "anim.state_machine";
+    public static final String BLEND_BOOL = "anim.blend_bool";
+    public static final String BLEND_INT = "anim.blend_int";
+    public static final String SAVE_CACHED_POSE = "anim.save_cached_pose";
+    public static final String USE_CACHED_POSE = "anim.use_cached_pose";
+    /**
+     * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
+     * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
+     * structural change.
+     */
+    public static final String LINKED_ANIM_LAYER = "anim.linked_anim_layer";
+    /** The pose a layer's caller passed in. Option {@code index}; only legal inside a LAYER body. */
+    public static final String LAYER_INPUT_POSE = "anim.layer_input_pose";
+
+    // state machine graphs
+    public static final String STATE = "sm.state";
+    public static final String ENTRY = "sm.entry";
+
+    // transition rule graphs
+    public static final String RESULT = "rule.result";
+    public static final String STATE_TIME = "rule.state_time";
+    public static final String PLAYBACK_RATIO = "rule.playback_ratio";
+
+    // expression islands (value pins + rule graphs)
+    public static final String VAR_GET = "var.get";
+    public static final String EXPR_ADD = "expr.add";
+    public static final String EXPR_SUB = "expr.sub";
+    public static final String EXPR_MUL = "expr.mul";
+    public static final String EXPR_CLAMP = "expr.clamp";
+    public static final String EXPR_GT = "expr.gt";
+    public static final String EXPR_LT = "expr.lt";
+    public static final String EXPR_GE = "expr.ge";
+    public static final String EXPR_LE = "expr.le";
+    public static final String EXPR_EQ = "expr.eq";
+    public static final String EXPR_NE = "expr.ne";
+    public static final String EXPR_AND = "expr.and";
+    public static final String EXPR_OR = "expr.or";
+    public static final String EXPR_NOT = "expr.not";
+    public static final String EXPR_SELECT = "expr.select";
+    public static final String EXPR_DIV = "expr.div";
+    public static final String EXPR_SQRT = "expr.sqrt";
+    public static final String EXPR_ABS = "expr.abs";
+    public static final String EXPR_SIN = "expr.sin";
+    public static final String EXPR_COS = "expr.cos";
+    /** {@code atan2(y, x)} in degrees — the heading of a 2D direction. */
+    public static final String EXPR_ATAN2 = "expr.atan2";
+    /** Wraps an angle to (-180, 180] — what "the difference between two headings" needs. */
+    public static final String EXPR_WRAP_DEGREES = "expr.wrap_degrees";
+
+    // vectors. Three consecutive registers, so most of these lower to three scalar ops.
+    public static final String EXPR_MAKE_VECTOR = "expr.make_vector";
+    /** Splits a vector; which component a reader gets is decided by the output port it wires from. */
+    public static final String EXPR_BREAK_VECTOR = "expr.break_vector";
+    public static final String EXPR_VEC_ADD = "expr.vec_add";
+    public static final String EXPR_VEC_SUB = "expr.vec_sub";
+    public static final String EXPR_VEC_SCALE = "expr.vec_scale";
+    public static final String EXPR_DOT = "expr.dot";
+    public static final String EXPR_LENGTH = "expr.length";
+    public static final String EXPR_NORMALIZE = "expr.normalize";
+
+    /**
+     * Calls a registered {@link com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction}.
+     * Option {@code fn} is its name; inputs are {@code arg0..argN} in declaration order.
+     */
+    public static final String EXPR_CALL = "expr.call";
+
+    private NodeTypeIds() {
+    }
+}

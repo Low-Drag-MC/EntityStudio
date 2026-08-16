@@ -1,0 +1,14 @@
+// EntityStudio additions to LDLib2's "ore" theme — the editor's default stylesheet
+// (AppearanceSettings.stylesheet = ldlib2:lss/ore). Every stylesheet with the path lss/ore.lss
+// is merged regardless of namespace, so this file only has to carry what LDLib2 cannot know
+// about: the classes EntityStudio's own elements add.
+
+// The state machine canvas is a bare GraphView, not the node-graph canvas, so it misses the
+// theme's grid tinting and draws the grid sprite at full brightness — much heavier than the node
+// canvas next to it. These two rules are the same values ore.lss gives
+// .__node-graph-view_canvas__ / .__node-graph-view_canvas-view__, so both canvases now read as
+// one surface.
+.es-sm-canvas {
+  background: #191919;
+  color: #555;
+}

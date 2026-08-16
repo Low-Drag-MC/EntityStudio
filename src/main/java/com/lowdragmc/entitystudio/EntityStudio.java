@@ -12,6 +12,6 @@ public class EntityStudio {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public EntityStudio(IEventBus modEventBus, ModContainer modContainer) {
-
+        com.lowdragmc.entitystudio.runtime.entity.ESEntities.register(modEventBus);
     }
 }

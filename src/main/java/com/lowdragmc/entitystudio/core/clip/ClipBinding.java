@@ -1,0 +1,99 @@
+package com.lowdragmc.entitystudio.core.clip;
+
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The clip-to-skeleton binding product: track index → joint index of a concrete skeleton.
+ * Built once at load time (name lookup happens only here) and cached alongside the assets;
+ * the sampling hot path goes through pure indices.
+ */
+public final class ClipBinding {
+    private final int[] trackToJoint;
+    private final int rootJoint;
+    private final Matrix4f rootBasis;
+    private final List<String> unresolved;
+
+    private ClipBinding(int[] trackToJoint, int rootJoint, Matrix4f rootBasis, List<String> unresolved) {
+        this.trackToJoint = trackToJoint;
+        this.rootJoint = rootJoint;
+        this.rootBasis = rootBasis;
+        this.unresolved = List.copyOf(unresolved);
+    }
+
+    public static ClipBinding bind(Clip clip, Skeleton skeleton) {
+        int[] map = new int[clip.trackCount()];
+        List<String> unresolved = new ArrayList<>();
+        for (int i = 0; i < map.length; i++) {
+            String name = clip.track(i).jointName();
+            map[i] = skeleton.indexOf(name);
+            if (map[i] < 0 && !unresolved.contains(name)) {
+                unresolved.add(name);
+            }
+        }
+        int root = -1;
+        if (clip.rootMotion() != null) {
+            String name = clip.rootMotion().jointName();
+            root = skeleton.indexOf(name);
+            if (root < 0 && !unresolved.contains(name)) {
+                unresolved.add(name);
+            }
+        }
+        return new ClipBinding(map, root, rootBasis(skeleton, root), unresolved);
+    }
+
+    /**
+     * Model-space transform of the root motion joint's PARENT in the bind pose — the frame the
+     * lifted curve is expressed in.
+     *
+     * <p>The importer lifts root motion in MODEL space (a Mixamo Armature is Z-up and scaled 0.01,
+     * so the joint's own axes say nothing about horizontal vs vertical), which means putting the
+     * motion back on the joint needs the same conversion. Safe to fold into a constant because the
+     * importer only ever picks a joint whose ancestors the clip does not animate.
+     */
+    private static Matrix4f rootBasis(Skeleton skeleton, int rootJoint) {
+        int parent = rootJoint < 0 ? -1 : skeleton.joint(rootJoint).parent();
+        if (parent < 0) {
+            return new Matrix4f();
+        }
+        LocalPose bind = new LocalPose(skeleton.jointCount());
+        skeleton.copyBindPoseTo(bind);
+        ModelPose model = new ModelPose(skeleton.jointCount());
+        model.computeFrom(skeleton, bind);
+        return new Matrix4f(model.matrix(parent));
+    }
+
+    /** Root joint local translation → model space (the frame the lifted curve lives in). */
+    public Vector3f rootToModel(Vector3f local, Vector3f dest) {
+        return rootBasis.transformPosition(dest.set(local));
+    }
+
+    /** The way back, for writing a model-space root position onto the joint. */
+    public Vector3f rootToLocal(Vector3f model, Vector3f dest) {
+        return new Matrix4f(rootBasis).invert().transformPosition(dest.set(model));
+    }
+
+    /**
+     * Joint index the clip's root motion was lifted from, or {@code -1} when the clip carries none
+     * (or its root joint is absent here). Writing the motion back into the pose needs it.
+     */
+    public int rootJoint() {
+        return rootJoint;
+    }
+
+    /** @return target joint index for the given track, or {@code -1} if the joint is absent (track is skipped). */
+    public int jointOf(int trackIndex) {
+        return trackToJoint[trackIndex];
+    }
+
+    /** Joint names referenced by the clip but absent from the skeleton — for load-time warnings. */
+    public List<String> unresolvedJoints() {
+        return unresolved;
+    }
+}

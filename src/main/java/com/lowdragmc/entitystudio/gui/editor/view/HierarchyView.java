@@ -1,0 +1,322 @@
+package com.lowdragmc.entitystudio.gui.editor.view;
+
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.client.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+
+/**
+ * The prefab object hierarchy — Unity Hierarchy analog, built on LDLib2's {@link TreeList}
+ * (the Photon FXHierarchyView pattern):
+ * <ul>
+ *   <li>expand/collapse arrows per branch, click = select ({@link ESEditor#onObjectSelected})</li>
+ *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
+ *   <li>per-row eye toggle = editor visibility ({@link ESObject#setVisible}; hidden parents hide subtrees)</li>
+ *   <li>right-click = context menu: add child object, remove (components live in the Inspector)</li>
+ *   <li>drop a Source Model tile on a row = instantiate its object tree under that object
+ *       (or under the prefab root when dropped on empty space)</li>
+ * </ul>
+ */
+public class HierarchyView extends View {
+
+    public final ScrollerView scroller = new ScrollerView();
+    public final TreeList<ESObjectTreeNode> treeList = new TreeList<>();
+
+    @Nullable
+    private ESEditor editor;
+    @Nullable
+    private ESObject root;
+    @Nullable
+    private ESObjectTreeNode rootNode;
+
+    public HierarchyView() {
+        super("entitystudio.view.hierarchy", Icons.MODEL);
+        getLayout().widthPercent(100);
+        getLayout().heightPercent(100);
+        scroller.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        addChild(scroller);
+        // right-click anywhere (row or empty space) opens the context menu; capture phase so we
+        // see it before the TreeList's own row handling.
+        scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
+        // drop a Source Model on empty space -> instantiate under the prefab root
+        addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (root != null && e.dragHandler.getDraggingObject() instanceof SourceModel source) {
+                instantiate(root, source);
+            }
+        });
+        scroller.addScrollViewChild(treeList
+                .setSupportMultipleSelection(true)
+                .setDraggable(true)
+                .setReorderValidator(req -> {
+                    ESObject target = req.target().getKey();
+                    // BEFORE/AFTER need a real parent (can't become a sibling of the root)
+                    if (req.mode() != TreeList.DropMode.INTO && target.parent() == null) {
+                        return false;
+                    }
+                    // Derived rows are a view of something else (bone objects mirrored from the
+                    // pose, a nested prefab's content). Moving one, or moving anything under one,
+                    // edits data that is regenerated — and since derived subtrees are skipped by
+                    // serialization, an authored object dropped there would vanish on save.
+                    if (target.isDerived() || (target.parent() != null && target.parent().isDerived())) {
+                        return false;
+                    }
+                    for (var dragged : req.dragged()) {
+                        if (dragged.getKey().isDerived()) {
+                            return false;
+                        }
+                        // can't drop onto self, nor into a node's own subtree
+                        if (target.isDescendantOf(dragged.getKey())) {
+                            return false;
+                        }
+                    }
+                    return true;
+                })
+                .setOnReorder(this::reparent)
+                // external drop targets receive the ESObject itself — plain prefab data now, not a
+                // scene object (design doc 17 §3'.4)
+                .setDragPayloadFactory(node -> node.getKey())
+                .setNodeUISupplier(node -> {
+                    UIElement container = new UIElement().layout(layout -> {
+                        layout.flexDirection(FlexDirection.ROW);
+                        layout.gapAll(2);
+                        layout.height(10);
+                        layout.flex(1);
+                    });
+                    UIElement icon = new UIElement().layout(layout -> {
+                        layout.setAspectRatio(1);
+                        layout.heightPercent(100);
+                    }).style(style -> style.backgroundTexture(DynamicTexture.of(() ->
+                            node.getKey().getComponent(SkinnedMeshRendererComponent.class) != null ? Icons.MESH : Icons.MODEL)));
+                    TextElement label = new TextElement();
+                    label.textStyle(style -> {
+                        style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER);
+                    }).setText(node.getKey().name(), false).layout(layout -> {
+                        layout.heightPercent(100);
+                        layout.flex(1);
+                    }).setOverflowVisible(false).addEventListener(UIEvents.TICK, e -> {
+                        // name edits in the inspector + visibility state reflect live
+                        label.setText(Component.literal(node.getKey().name()));
+                        label.getTextStyle().textColor(node.getKey().isEffectivelyVisible()
+                                ? ColorPattern.WHITE.color : ColorPattern.LIGHT_GRAY.color);
+                    });
+                    return container.addChildren(icon, label);
+                })
+                .setOnSelectedChanged(selected -> {
+                    if (editor != null && selected.size() == 1) {
+                        editor.onObjectSelected(selected.iterator().next().getKey());
+                    }
+                })
+                .setOnNodeUICreated((node, nodeUI) -> {
+                    var eyeButton = new Button().noText().setOnClick(e -> {
+                        node.getKey().setVisible(!node.getKey().isVisible());
+                    }).buttonStyle(style -> {
+                        style.baseTexture(DynamicTexture.of(() -> node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF));
+                        style.hoverTexture(DynamicTexture.of(() -> (node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF)
+                                .copy().setColor(ColorPattern.LIGHT_GRAY.color)));
+                        style.pressedTexture(DynamicTexture.of(() -> (node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF)
+                                .copy().setColor(ColorPattern.LIGHT_GRAY.color)));
+                    }).layout(layout -> {
+                        layout.width(7);
+                        layout.height(7);
+                    });
+                    nodeUI.addChildAt(eyeButton, 0);
+                    // drop a Source Model on a row -> instantiate under that object
+                    nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
+                        if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
+                            instantiate(node.getKey(), source);
+                            e.stopPropagation();
+                        }
+                    });
+                }));
+    }
+
+    public void setEditor(@Nullable ESEditor editor) {
+        this.editor = editor;
+    }
+
+    public void showPrefab(@Nullable ESObject root) {
+        this.root = root;
+        this.rootNode = root == null ? null : new ESObjectTreeNode(root);
+        treeList.setRoot(rootNode);
+        if (rootNode != null) {
+            treeList.expandNode(rootNode);
+        }
+    }
+
+    // ------------------------------------------------------------------ drag reorder
+
+    /**
+     * Performs a drag-reorder requested by the {@link TreeList}: moves all dragged objects
+     * before/into/after the target as one undoable step. Nodes that are descendants of another
+     * dragged node are skipped (moving a parent carries its children).
+     */
+    private void reparent(TreeList.ReorderRequest<ESObjectTreeNode> req) {
+        if (editor == null) {
+            return;
+        }
+        ESObject target = req.target().getKey();
+        var dragged = new ArrayList<>(req.dragged());
+        var moving = dragged.stream()
+                .filter(n -> dragged.stream().noneMatch(o -> o != n
+                        && n.getKey() != o.getKey() && n.getKey().isDescendantOf(o.getKey())))
+                .sorted(Comparator.comparingInt(n -> n.getKey().siblingIndex()))
+                .map(ESObjectTreeNode::getKey)
+                .toList();
+        if (moving.isEmpty()) {
+            return;
+        }
+        ESObject newParent = req.mode() == TreeList.DropMode.INTO ? target : target.parent();
+        if (newParent == null) {
+            return;
+        }
+        // Snapshot every affected parent's ordered children so undo restores the exact arrangement.
+        var affected = new LinkedHashSet<ESObject>();
+        affected.add(newParent);
+        for (var moved : moving) {
+            var parent = moved.parent();
+            if (parent != null) {
+                affected.add(parent);
+            }
+        }
+        var snapshot = new LinkedHashMap<ESObject, List<ESObject>>();
+        for (var parent : affected) {
+            snapshot.put(parent, new ArrayList<>(parent.childObjects()));
+        }
+        editor.historyView.pushHistory(Component.translatable("entitystudio.hierarchy.move"), EditAction.of(
+                () -> applyReparent(moving, target, newParent, req.mode()),
+                () -> {
+                    snapshot.forEach((parent, order) -> {
+                        for (var child : order) {
+                            child.setParent(parent, true);
+                        }
+                    });
+                    snapshot.forEach((parent, order) -> {
+                        for (int i = 0; i < order.size(); i++) {
+                            order.get(i).setSiblingIndex(i);
+                        }
+                    });
+                }
+        ));
+    }
+
+    private void applyReparent(List<ESObject> moving, ESObject target, ESObject newParent, TreeList.DropMode mode) {
+        for (var moved : moving) {
+            moved.setParent(newParent, true);
+        }
+        var rest = new ArrayList<>(newParent.childObjects());
+        rest.removeAll(moving);
+        // Build the desired child order, then a left-to-right setSiblingIndex pass realizes it exactly.
+        List<ESObject> desired = new ArrayList<>();
+        if (mode == TreeList.DropMode.INTO) {
+            desired.addAll(rest);
+            desired.addAll(moving);
+        } else {
+            int targetIndex = rest.indexOf(target);
+            int insertPos = (targetIndex < 0) ? rest.size() : (mode == TreeList.DropMode.BEFORE ? targetIndex : targetIndex + 1);
+            insertPos = Math.max(0, Math.min(insertPos, rest.size()));
+            desired.addAll(rest.subList(0, insertPos));
+            desired.addAll(moving);
+            desired.addAll(rest.subList(insertPos, rest.size()));
+        }
+        for (int i = 0; i < desired.size(); i++) {
+            desired.get(i).setSiblingIndex(i);
+        }
+    }
+
+    // ------------------------------------------------------------------ source model drop
+
+    private void instantiate(ESObject parent, SourceModel source) {
+        ESObject created = PrefabBuilder.instantiate(parent, source);
+        if (created != null) {
+            selectObject(created);
+        }
+    }
+
+    /** Expands down to and selects the given object (notifying the editor). */
+    private void selectObject(ESObject object) {
+        var node = findNode(rootNode, object);
+        if (node != null) {
+            treeList.expandNodeAlongPath(node);
+            treeList.setSelected(List.of(node), true);
+        } else if (editor != null) {
+            editor.onObjectSelected(object);
+        }
+    }
+
+    @Nullable
+    private ESObjectTreeNode findNode(@Nullable ESObjectTreeNode from, ESObject object) {
+        if (from == null) {
+            return null;
+        }
+        if (from.getKey() == object) {
+            return from;
+        }
+        for (var child : from.getChildren()) {
+            var found = findNode(child, object);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ context menu
+
+    private void onMouseDown(UIEvent event) {
+        if (event.button == 1 && editor != null && root != null) {
+            var hovered = treeList.getHoveredNode();
+            openNodeMenu(hovered != null ? hovered : rootNode, event);
+            event.stopPropagation();
+        }
+    }
+
+    private void openNodeMenu(@Nullable ESObjectTreeNode node, UIEvent event) {
+        if (editor == null || node == null) {
+            return;
+        }
+        var object = node.getKey();
+        // NOTE: no component menu here — components are added/removed in the Inspector
+        // (Unity-style "Add Component" / per-group "Remove Component" rows in ESObjectInspector)
+        var menu = TreeBuilder.Menu.start()
+                .leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
+                    object.addChild(new ESObject("Object"));
+                    treeList.expandNodeAlongPath(node);
+                    treeList.expandNode(node);
+                });
+        if (object != root) {
+            menu.leaf(Icons.REMOVE_FILE, "entitystudio.hierarchy.remove", () -> {
+                // the TreeList's live child sync drops the rows (and their selection) next tick
+                object.setParent(null, false);
+            });
+        }
+        editor.openMenu(event.x, event.y, menu);
+    }
+}

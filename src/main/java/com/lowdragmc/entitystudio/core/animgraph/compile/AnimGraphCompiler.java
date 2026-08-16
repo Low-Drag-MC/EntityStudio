@@ -1,0 +1,762 @@
+package com.lowdragmc.entitystudio.core.animgraph.compile;
+
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.core.animgraph.LayerMaskDef;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledState;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledTransition;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LayeredBlendPerBoneNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The compiler back-end: {@link IRGraph} → {@link CompiledAnimGraph}. Owns all semantic
+ * validation (the front-end is a mechanical translator); errors and warnings go into the
+ * {@link CompileReport}, and any error means no graph is produced. Pure core — JUnit-testable
+ * with hand-built IR (design doc 07 §1/§3).
+ */
+public final class AnimGraphCompiler {
+
+    /** Default crossfade duration for transitions without an explicit one (seconds). */
+    public static final float DEFAULT_TRANSITION_DURATION = 0.2f;
+
+    private final CompileReport report = new CompileReport();
+    /** Editor-node uuid → debug-weight slot; stays empty on a production compile. */
+    private final Map<UUID, Integer> debugSlots = new LinkedHashMap<>();
+    private final boolean debugInfo;
+    private final Map<String, Integer> clipSlots = new LinkedHashMap<>();
+    /** Sync group name → index; groups are graph-wide, so one table for the whole compile. */
+    private final Map<String, Integer> syncGroups = new LinkedHashMap<>();
+    private final List<LayerMaskDef> maskDefs = new ArrayList<>();
+    // pose caches: names/roots indexed globally; the name → index scope is per ANIMGRAPH body
+    private final List<String> cacheNames = new ArrayList<>();
+    private final List<AnimNode> cacheRoots = new ArrayList<>();
+    private final java.util.ArrayDeque<Integer> cacheCompiling = new java.util.ArrayDeque<>();
+    private Map<String, Integer> currentBodyCaches = new HashMap<>();
+    private ParameterTable params;
+    private int stateSlots;
+    private int maxExprRegs;
+    /** The document being compiled — layer bodies are looked up on it from any depth. */
+    private IRGraph document;
+    /** Declared layer signatures by name, filled before anything is compiled. */
+    private final Map<String, com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer> layerSignatures =
+            new LinkedHashMap<>();
+    /**
+     * How many input poses the layer body currently being compiled declares, or {@code -1} when
+     * we are not inside one. Inherited by nested bodies (a state inside a layer may read the
+     * layer's input), saved and restored around each layer instantiation.
+     */
+    private int currentLayerInputs = -1;
+    /** How deep the cache stack was when the current layer body was entered (see LAYER_INPUT_POSE). */
+    private int layerCacheDepth;
+    /** Layer names on the instantiation stack — the recursion check. */
+    private final java.util.ArrayDeque<String> layerStack = new java.util.ArrayDeque<>();
+
+    private AnimGraphCompiler(boolean debugInfo) {
+        this.debugInfo = debugInfo;
+    }
+
+    public static CompileResult compile(IRGraph root) {
+        return compile(root, false);
+    }
+
+    /**
+     * @param debugInfo when true the compiled graph carries an editor-node uuid → debug slot
+     *                  table and every compiled pose node gets a slot, so a running instance can
+     *                  report per-node weights back to the editor. Off for anything that is not
+     *                  an editor preview: no table, no slots, no per-frame recording.
+     */
+    public static CompileResult compile(IRGraph root, boolean debugInfo) {
+        AnimGraphCompiler compiler = new AnimGraphCompiler(debugInfo);
+        return compiler.run(root);
+    }
+
+    /** Binds a compiled node to the editor element it came from (debug compiles only). */
+    private void registerDebugNode(UUID editorNodeUid, AnimNode node) {
+        if (!debugInfo || node == null) {
+            return;
+        }
+        Integer existing = debugSlots.get(editorNodeUid);
+        if (existing != null) {
+            node.assignDebugSlot(existing);
+            return;
+        }
+        int slot = debugSlots.size();
+        debugSlots.put(editorNodeUid, slot);
+        node.assignDebugSlot(slot);
+    }
+
+    private CompileResult run(IRGraph root) {
+        if (!IRGraph.ANIMGRAPH.equals(root.graphType())) {
+            report.error(null, "root graph must be an animgraph, got: " + root.graphType());
+            return new CompileResult(null, report);
+        }
+        this.document = root;
+        this.params = buildParameterTable(root.variables());
+        collectLayerSignatures(root);
+        OutputPoseNode main = compileAnimGraphBody(root, true);
+        // Every declared layer is ALSO compiled standalone, as a root another blueprint can link
+        // to. That is a second instantiation of the same body: separate state slots, so a linked
+        // caller and this blueprint's own call site never share a playhead.
+        Map<String, AnimNode> roots = new LinkedHashMap<>();
+        roots.put(CompiledAnimGraph.MAIN_ROOT, main);
+        for (com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer : layerSignatures.values()) {
+            roots.put(layer.name(), compileLayerBody(layer, null));
+        }
+        if (report.hasErrors()) {
+            return new CompileResult(null, report);
+        }
+        String[] clipNames = new String[clipSlots.size()];
+        for (Map.Entry<String, Integer> entry : clipSlots.entrySet()) {
+            clipNames[entry.getValue()] = entry.getKey();
+        }
+        String[] syncGroupNames = new String[syncGroups.size()];
+        for (Map.Entry<String, Integer> entry : syncGroups.entrySet()) {
+            syncGroupNames[entry.getValue()] = entry.getKey();
+        }
+        com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef[] caches =
+                new com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef[cacheNames.size()];
+        for (int i = 0; i < caches.length; i++) {
+            AnimNode cacheRoot = cacheRoots.get(i);
+            caches[i] = new com.lowdragmc.entitystudio.core.animgraph.CachedPoseDef(
+                    cacheNames.get(i), cacheRoot == null ? new BindPoseNode() : cacheRoot);
+        }
+        CompiledAnimGraph graph = new CompiledAnimGraph(
+                roots, layerSignatures, syncGroupNames, params, clipNames,
+                maskDefs.toArray(new LayerMaskDef[0]), caches, stateSlots, maxExprRegs, debugSlots,
+                root.rootMotionMode());
+        if (report.hasErrors()) {
+            return new CompileResult(null, report);
+        }
+        return new CompileResult(graph, report);
+    }
+
+    /**
+     * Registers every declared layer up front, so a call site can be checked against a signature
+     * regardless of the order the front-end happened to emit things in.
+     */
+    private void collectLayerSignatures(IRGraph root) {
+        for (com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer : root.layers()) {
+            String name = layer.name();
+            if (name.isEmpty()) {
+                report.error(null, "an animation layer has no name");
+                continue;
+            }
+            if (CompiledAnimGraph.MAIN_ROOT.equals(name)) {
+                report.error(null, "'" + CompiledAnimGraph.MAIN_ROOT
+                        + "' is reserved for the Main Anim Graph and cannot be a layer name");
+                continue;
+            }
+            if (layerSignatures.putIfAbsent(name, layer) != null) {
+                report.error(null, "duplicate animation layer name: '" + name + "'");
+            }
+        }
+    }
+
+    /**
+     * Compiles one instantiation of a layer body.
+     *
+     * <p>Called once per call site (the Self implementation, inline) and once more for the
+     * linkable root, so the same IR nodes are compiled several times on purpose. Two pieces of
+     * compiler state are therefore scoped rather than global: the "a pose output feeds only one
+     * input" set, which is about one instantiation and not about the document, and the layer
+     * input arity, which the body's Input Pose nodes are validated against.
+     *
+     * @param callSite the node that called it, for error attribution, or {@code null} for the
+     *                 standalone linkable root
+     */
+    private OutputPoseNode compileLayerBody(com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer,
+                                            @Nullable UUID callSite) {
+        String name = layer.name();
+        if (layerStack.contains(name)) {
+            report.error(callSite, "animation layer '" + name + "' calls itself (through "
+                    + String.join(" → ", layerStack) + ")");
+            return new OutputPoseNode(new BindPoseNode(), -1);
+        }
+        IRGraph body = document.nested().get(IRGraph.layerKey(name));
+        if (body == null) {
+            report.error(callSite, "animation layer '" + name + "' has no body graph");
+            return new OutputPoseNode(new BindPoseNode(), -1);
+        }
+        if (!IRGraph.LAYER.equals(body.graphType()) && !IRGraph.ANIMGRAPH.equals(body.graphType())) {
+            report.error(callSite, "animation layer '" + name + "' body must be a layer graph, got: "
+                    + body.graphType());
+            return new OutputPoseNode(new BindPoseNode(), -1);
+        }
+        Set<UUID> previousCompiled = compiledPoseNodes;
+        int previousInputs = currentLayerInputs;
+        int previousCacheDepth = layerCacheDepth;
+        compiledPoseNodes = new HashSet<>();
+        currentLayerInputs = layer.inputs().size();
+        layerCacheDepth = cacheCompiling.size();
+        layerStack.push(name);
+        try {
+            return compileAnimGraphBody(body, false);
+        } finally {
+            layerStack.pop();
+            layerCacheDepth = previousCacheDepth;
+            currentLayerInputs = previousInputs;
+            compiledPoseNodes = previousCompiled;
+        }
+    }
+
+    private ParameterTable buildParameterTable(List<IRVariable> variables) {
+        List<String> names = new ArrayList<>();
+        List<VarType> types = new ArrayList<>();
+        List<Float> defaults = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (IRVariable variable : variables) {
+            if (!seen.add(variable.name())) {
+                report.error(null, "duplicate variable name: " + variable.name());
+                continue;
+            }
+            names.add(variable.name());
+            types.add(variable.type());
+            // one entry per slot: a vector pushes X, Y and Z
+            for (float component : variable.defaults()) {
+                defaults.add(component);
+            }
+        }
+        float[] defaultArray = new float[defaults.size()];
+        for (int i = 0; i < defaultArray.length; i++) {
+            defaultArray[i] = defaults.get(i);
+        }
+        return new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]), defaultArray);
+    }
+
+    // ---- ANIMGRAPH bodies (the root graph and every state's graph)
+
+    /** Compiles one ANIMGRAPH body down to its OutputPose root. Never returns null. */
+    private OutputPoseNode compileAnimGraphBody(IRGraph graph, boolean isRoot) {
+        GraphIndex index = new GraphIndex(graph, report);
+        if (!isRoot && !graph.variables().isEmpty()) {
+            report.warning(null, "variables on a nested graph are ignored (the variable table is blueprint-level)");
+        }
+        IRNode output = null;
+        for (IRNode node : graph.nodes()) {
+            if (NodeTypeIds.OUTPUT_POSE.equals(node.typeId())) {
+                if (output != null) {
+                    report.error(node.id(), "more than one Output Pose node");
+                } else {
+                    output = node;
+                }
+            }
+        }
+        if (output == null) {
+            report.error(null, "graph has no Output Pose node");
+            return new OutputPoseNode(null, -1);
+        }
+        Set<UUID> visited = new HashSet<>();
+        visited.add(output.id());
+
+        // pose caches: reserve every save's index first (uses may reference later declarations),
+        // then compile the cache subtrees, then the main tree. Name scope = this body.
+        Map<String, Integer> previousBodyCaches = currentBodyCaches;
+        currentBodyCaches = new HashMap<>();
+        List<IRNode> saveNodes = new ArrayList<>();
+        for (IRNode node : graph.nodes()) {
+            if (NodeTypeIds.SAVE_CACHED_POSE.equals(node.typeId())) {
+                String name = node.stringOption("name", "");
+                if (name.isEmpty()) {
+                    report.error(node.id(), "Save Cached Pose has no name");
+                    continue;
+                }
+                if (currentBodyCaches.containsKey(name)) {
+                    report.error(node.id(), "duplicate cached pose name: '" + name + "'");
+                    continue;
+                }
+                currentBodyCaches.put(name, cacheNames.size());
+                cacheNames.add(name);
+                cacheRoots.add(null);
+                saveNodes.add(node);
+            }
+        }
+        for (IRNode save : saveNodes) {
+            int cacheIndex = currentBodyCaches.get(save.stringOption("name", ""));
+            visited.add(save.id());
+            cacheCompiling.push(cacheIndex);
+            cacheRoots.set(cacheIndex, poseInput(index, save, "pose", visited, new HashSet<>(), true));
+            cacheCompiling.pop();
+        }
+
+        AnimNode input = poseInput(index, output, "result", visited, new HashSet<>(), false);
+        for (IRNode node : graph.nodes()) {
+            if (!visited.contains(node.id())) {
+                report.warning(node.id(), "unreachable node: " + node.typeId());
+            }
+        }
+        currentBodyCaches = previousBodyCaches;
+        return new OutputPoseNode(input, -1);
+    }
+
+    /**
+     * Resolves a pose input port: unconnected → {@link BindPoseNode} substitute
+     * ({@code warnUnconnected} controls the diagnostic — the root Output may legitimately
+     * be empty while a graph is a draft).
+     */
+    private AnimNode poseInput(GraphIndex index, IRNode node, String port, Set<UUID> visited,
+                               Set<UUID> building, boolean warnUnconnected) {
+        IRWire wire = index.singleIncoming(node.id(), port, report);
+        if (wire == null) {
+            if (warnUnconnected) {
+                report.warning(node.id(), "pose input '" + port + "' is not connected (bind pose substituted)");
+            }
+            return new BindPoseNode();
+        }
+        IRNode source = index.byId.get(wire.fromNode());
+        if (source == null) {
+            report.error(node.id(), "wire into '" + port + "' comes from a missing node");
+            return new BindPoseNode();
+        }
+        return poseNode(index, source, visited, building);
+    }
+
+    /**
+     * The IR nodes already pulled into a pose tree in the CURRENT instantiation. Not final: a
+     * layer body is instantiated more than once (inline per call site, plus the linkable root),
+     * and each instantiation is its own tree — sharing one set across them would report the
+     * second instantiation as "this pose feeds two inputs".
+     */
+    private Set<UUID> compiledPoseNodes = new HashSet<>();
+
+    private AnimNode poseNode(GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
+        if (building.contains(node.id())) {
+            report.error(node.id(), "pose cycle");
+            return new BindPoseNode();
+        }
+        if (!compiledPoseNodes.add(node.id())) {
+            // the pose flow must stay a tree — a shared subtree would silently duplicate playback state
+            report.error(node.id(), "pose output feeds more than one input (pose wires are single-connection; "
+                    + "use Save/Use Cached Pose to share a pose)");
+            return new BindPoseNode();
+        }
+        building.add(node.id());
+        visited.add(node.id());
+        AnimNode result = switch (node.typeId()) {
+            case NodeTypeIds.SEQUENCE_PLAYER -> compileSequencePlayer(index, node, visited);
+            case NodeTypeIds.BLEND -> {
+                AnimNode a = poseInput(index, node, "a", visited, building, true);
+                AnimNode b = poseInput(index, node, "b", visited, building, true);
+                ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
+                yield new BlendNode(a, b, alpha, nextStateSlot());
+            }
+            case NodeTypeIds.BLEND_SPACE -> {
+                String asset = node.stringOption("blendSpace", "");
+                if (asset.isEmpty()) {
+                    report.error(node.id(), "Blend Space has no asset assigned");
+                    yield new BindPoseNode();
+                }
+                // the asset itself is resolved at BIND time, not here: it is shared, and baking a
+                // copy of its samples into every graph that references it would mean re-saving them
+                // all after an edit (design doc 06 Q5, decided 2026-08-09)
+                ValuePin xPin = valuePin(index, node, "x", 0f, visited);
+                ValuePin yPin = valuePin(index, node, "y", 0f, visited);
+                yield new BlendSpaceNode(asset, xPin, yPin, syncGroupOf(node), syncRoleOf(node),
+                        nextStateSlot());
+            }
+            case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
+            case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
+            case NodeTypeIds.BLEND_BOOL -> {
+                AnimNode truePose = poseInput(index, node, "true", visited, building, true);
+                AnimNode falsePose = poseInput(index, node, "false", visited, building, true);
+                ValuePin active = valuePin(index, node, "active", 0f, visited);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
+                        truePose, falsePose, active,
+                        node.floatOption("blendTime", 0f), node.boolOption("resetOnActivation", false),
+                        nextStateSlot());
+            }
+            case NodeTypeIds.BLEND_INT -> {
+                int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
+                AnimNode[] poses = new AnimNode[count];
+                for (int i = 0; i < count; i++) {
+                    poses[i] = poseInput(index, node, "pose" + i, visited, building, true);
+                }
+                ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
+                        poses, indexPin,
+                        node.floatOption("blendTime", 0f), node.boolOption("resetOnActivation", false),
+                        nextStateSlot());
+            }
+            case NodeTypeIds.USE_CACHED_POSE -> {
+                String name = node.stringOption("name", "");
+                Integer cacheIndex = currentBodyCaches.get(name);
+                if (cacheIndex == null) {
+                    report.error(node.id(), "unknown cached pose: '" + name + "'");
+                    yield new BindPoseNode();
+                }
+                if (cacheCompiling.contains(cacheIndex)) {
+                    report.error(node.id(), "cached pose cycle through '" + name + "'");
+                    yield new BindPoseNode();
+                }
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.UseCachedPoseNode(cacheIndex);
+            }
+            case NodeTypeIds.SAVE_CACHED_POSE -> {
+                report.error(node.id(), "Save Cached Pose has no pose output — read it with Use Cached Pose");
+                yield new BindPoseNode();
+            }
+            case NodeTypeIds.LINKED_ANIM_LAYER -> compileLinkedAnimLayer(index, node, visited, building);
+            case NodeTypeIds.LAYER_INPUT_POSE -> {
+                if (currentLayerInputs < 0) {
+                    report.error(node.id(), "Input Pose is only available inside an animation layer");
+                    yield new BindPoseNode();
+                }
+                if (cacheCompiling.size() > layerCacheDepth) {
+                    // A cache declared INSIDE this layer body is evaluated by the instance's own
+                    // cache pass, outside any layer call, so the input pose would not be published
+                    // yet — bind pose with no explanation.
+                    //
+                    // Depth, not emptiness: a cache the CALLER is inside is a different matter. The
+                    // call site is evaluated as part of that cache's subtree, which means the layer
+                    // publishes its inputs exactly as it would anywhere else. Rejecting that case
+                    // too was a false error on a graph that works.
+                    report.error(node.id(), "Input Pose cannot be read inside a Save Cached Pose subtree");
+                    yield new BindPoseNode();
+                }
+                int inputIndex = node.intOption("index", 0);
+                if (inputIndex < 0) {
+                    // the front-end could not resolve the input this node names against the
+                    // layer's current signature — it was renamed out from under it, or removed
+                    report.error(node.id(), "Input Pose reads an input this layer no longer declares");
+                    yield new BindPoseNode();
+                }
+                if (inputIndex >= currentLayerInputs) {
+                    report.error(node.id(), "Input Pose " + inputIndex + " is out of range: this layer declares "
+                            + currentLayerInputs + " input pose(s)");
+                    yield new BindPoseNode();
+                }
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode(inputIndex);
+            }
+            default -> {
+                report.error(node.id(), "not a pose node: " + node.typeId());
+                yield new BindPoseNode();
+            }
+        };
+        building.remove(node.id());
+        // the one place every pose node of every body (main graph, state bodies, cache subtrees)
+        // passes through — so one call here covers the whole document
+        registerDebugNode(node.id(), result);
+        return result;
+    }
+
+    /**
+     * A call to an animation layer. The Self implementation is compiled inline right here, so a
+     * layer called from two places gets two independent sets of state slots — which is what makes
+     * it a function rather than a shared singleton.
+     */
+    private AnimNode compileLinkedAnimLayer(GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
+        String name = node.stringOption("layer", "");
+        if (name.isEmpty()) {
+            report.error(node.id(), "Linked Anim Layer has no layer assigned");
+            return new BindPoseNode();
+        }
+        com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer layer = layerSignatures.get(name);
+        if (layer == null) {
+            report.error(node.id(), "unknown animation layer: '" + name + "'"
+                    + (layerSignatures.isEmpty() ? " (this blueprint declares none)"
+                    : " (declared: " + String.join(", ", layerSignatures.keySet()) + ")"));
+            return new BindPoseNode();
+        }
+        List<String> inputNames = layer.inputs();
+        AnimNode[] inputs = new AnimNode[inputNames.size()];
+        for (int i = 0; i < inputs.length; i++) {
+            // unconnected is legal and common: a full-body layer ignores its input, and warning
+            // about it would train authors to ignore warnings
+            inputs[i] = poseInput(index, node, "in" + i, visited, building, false);
+        }
+        AnimNode self = compileLayerBody(layer, node.id());
+        return new com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode(
+                name, inputNames.toArray(new String[0]), inputs, self, nextStateSlot());
+    }
+
+    private AnimNode compileSequencePlayer(GraphIndex index, IRNode node, Set<UUID> visited) {
+        String clip = node.stringOption("clip", "");
+        if (clip.isEmpty()) {
+            report.error(node.id(), "Sequence Player has no clip assigned");
+            return new BindPoseNode();
+        }
+        int slot = clipSlots.computeIfAbsent(clip, k -> clipSlots.size());
+        ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
+        LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
+        float startPosition = node.floatOption("startPosition", 0f);
+        return new SequencePlayerNode(slot, playRate, loop, startPosition,
+                syncGroupOf(node), syncRoleOf(node), nextStateSlot());
+    }
+
+    /** Players naming the same group share a phase (design doc 06 §7); blank = unsynced. */
+    private int syncGroupOf(IRNode node) {
+        String group = node.stringOption("syncGroup", "");
+        return group.isEmpty() ? -1 : syncGroups.computeIfAbsent(group, key -> syncGroups.size());
+    }
+
+    private static SyncRole syncRoleOf(IRNode node) {
+        return SyncRole.parse(node.stringOption("syncRole", ""));
+    }
+
+    private AnimNode compileLayeredBlend(GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
+        int layerCount = node.intOption("layers", 0);
+        if (layerCount <= 0) {
+            report.error(node.id(), "Layered Blend Per Bone needs at least one layer");
+            return new BindPoseNode();
+        }
+        AnimNode base = poseInput(index, node, "base", visited, building, true);
+        AnimNode[] layers = new AnimNode[layerCount];
+        ValuePin[] weights = new ValuePin[layerCount];
+        int[] maskIndices = new int[layerCount];
+        for (int i = 0; i < layerCount; i++) {
+            layers[i] = poseInput(index, node, "blend" + i, visited, building, true);
+            weights[i] = valuePin(index, node, "weight" + i, 1f, visited);
+            Object bones = node.options().get("layer" + i + ".bones");
+            Object depths = node.options().get("layer" + i + ".depths");
+            LayerMaskDef def;
+            if (bones instanceof String[] boneArray && depths instanceof int[] depthArray
+                    && boneArray.length == depthArray.length) {
+                def = new LayerMaskDef(boneArray, depthArray);
+                if (boneArray.length == 0) {
+                    report.warning(node.id(), "layer " + i + " has an empty branch filter (layer has no effect)");
+                }
+            } else {
+                report.warning(node.id(), "layer " + i + " has no branch filter (layer has no effect)");
+                def = new LayerMaskDef(new String[0], new int[0]);
+            }
+            maskIndices[i] = maskDefs.size();
+            maskDefs.add(def);
+        }
+        return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
+    }
+
+    private AnimNode compileStateMachineNode(GraphIndex index, IRNode node, Set<UUID> visited) {
+        IRGraph nested = index.ir.nested().get(node.id().toString());
+        if (nested == null) {
+            report.error(node.id(), "state machine has no nested graph");
+            return new BindPoseNode();
+        }
+        if (!IRGraph.STATE_MACHINE.equals(nested.graphType())) {
+            report.error(node.id(), "nested graph of a state machine node must be a state_machine graph");
+            return new BindPoseNode();
+        }
+        CompiledStateMachine machine = compileStateMachine(nested, node.id());
+        if (machine == null) {
+            return new BindPoseNode();
+        }
+        return new StateMachineNode(machine, nextStateSlot());
+    }
+
+    // ---- state machine graphs
+
+    private CompiledStateMachine compileStateMachine(IRGraph graph, UUID ownerNode) {
+        GraphIndex index = new GraphIndex(graph, report);
+        List<IRNode> stateNodes = new ArrayList<>();
+        IRNode entry = null;
+        for (IRNode node : graph.nodes()) {
+            switch (node.typeId()) {
+                case NodeTypeIds.STATE -> stateNodes.add(node);
+                case NodeTypeIds.ENTRY -> {
+                    if (entry != null) {
+                        report.error(node.id(), "more than one Entry node");
+                    } else {
+                        entry = node;
+                    }
+                }
+                default -> report.warning(node.id(), "unexpected node in state machine graph: " + node.typeId());
+            }
+        }
+        if (stateNodes.isEmpty()) {
+            report.error(ownerNode, "state machine has no states");
+            return null;
+        }
+        if (entry == null) {
+            report.error(ownerNode, "state machine has no Entry node");
+            return null;
+        }
+        Map<UUID, Integer> stateIndex = new HashMap<>();
+        for (int i = 0; i < stateNodes.size(); i++) {
+            stateIndex.put(stateNodes.get(i).id(), i);
+        }
+        // entry wire
+        int entryTarget = -1;
+        for (IRWire wire : graph.wires()) {
+            if (wire.fromNode().equals(entry.id())) {
+                Integer target = stateIndex.get(wire.toNode());
+                if (target == null) {
+                    report.error(entry.id(), "Entry is wired to something that is not a state");
+                } else if (entryTarget >= 0) {
+                    report.error(entry.id(), "Entry has more than one outgoing wire");
+                } else {
+                    entryTarget = target;
+                }
+            }
+        }
+        if (entryTarget < 0) {
+            report.error(ownerNode, "Entry is not connected to a state");
+            return null;
+        }
+        // transitions grouped per source state, in wire order
+        List<List<TransitionDraft>> perState = new ArrayList<>();
+        for (int i = 0; i < stateNodes.size(); i++) {
+            perState.add(new ArrayList<>());
+        }
+        for (IRWire wire : graph.wires()) {
+            if (wire.fromNode().equals(entry.id())) {
+                continue;
+            }
+            Integer from = stateIndex.get(wire.fromNode());
+            Integer to = stateIndex.get(wire.toNode());
+            if (from == null || to == null) {
+                report.warning(wire.fromNode(), "ignoring wire that does not connect two states");
+                continue;
+            }
+            perState.get(from).add(compileTransition(graph, wire, to));
+        }
+        // states
+        CompiledState[] states = new CompiledState[stateNodes.size()];
+        for (int i = 0; i < stateNodes.size(); i++) {
+            IRNode stateNode = stateNodes.get(i);
+            String name = stateNode.stringOption("name", "State");
+            IRGraph body = graph.nested().get(stateNode.id().toString());
+            AnimNode poseRoot;
+            if (body == null) {
+                report.error(stateNode.id(), "state '" + name + "' has no nested graph");
+                poseRoot = new BindPoseNode();
+            } else if (!IRGraph.ANIMGRAPH.equals(body.graphType())) {
+                report.error(stateNode.id(), "state '" + name + "' nested graph must be an animgraph");
+                poseRoot = new BindPoseNode();
+            } else {
+                poseRoot = compileAnimGraphBody(body, false);
+            }
+            // a state's body root is updated with the state's own weight in the machine, which is
+            // exactly what "is this state active / how far is the crossfade" needs
+            registerDebugNode(stateNode.id(), poseRoot);
+            List<TransitionDraft> drafts = perState.get(i);
+            drafts.sort(Comparator.comparingInt(d -> d.priority)); // stable: ties keep wire order
+            CompiledTransition[] transitions = new CompiledTransition[drafts.size()];
+            for (int t = 0; t < transitions.length; t++) {
+                transitions[t] = drafts.get(t).transition;
+            }
+            // Sequence Players AND Blend Spaces anchor exit time / Playback Ratio (doc 06 §6.2)
+            List<PhasedPlayer> players = new ArrayList<>();
+            poseRoot.visitSubtree(child -> {
+                if (child instanceof PhasedPlayer player) {
+                    players.add(player);
+                }
+            });
+            states[i] = new CompiledState(name, poseRoot, transitions, players.toArray(new PhasedPlayer[0]));
+        }
+        return new CompiledStateMachine(states, entryTarget);
+    }
+
+    private record TransitionDraft(int priority, CompiledTransition transition) {
+    }
+
+    private TransitionDraft compileTransition(IRGraph smGraph, IRWire wire, int target) {
+        float duration = wire.floatAttr("duration", DEFAULT_TRANSITION_DURATION);
+        boolean hasExitTime = wire.boolAttr("hasExitTime", false);
+        float exitTime = wire.floatAttr("exitTime", 1f);
+        int priority = wire.intAttr("priority", 0);
+        ExprCompiler.Result rule = null;
+        if (wire.nestedKey() != null) {
+            IRGraph ruleGraph = smGraph.nested().get(wire.nestedKey());
+            if (ruleGraph == null) {
+                report.error(wire.fromNode(), "transition references a missing rule graph: " + wire.nestedKey());
+            } else if (!IRGraph.TRANSITION_RULE.equals(ruleGraph.graphType())) {
+                report.error(wire.fromNode(), "transition nested graph must be a transition_rule graph");
+            } else {
+                rule = compileRule(ruleGraph);
+            }
+        }
+        if (rule == null && !hasExitTime) {
+            report.warning(wire.fromNode(), "transition has no rule and no exit time: it will never fire");
+        }
+        CompiledTransition transition = new CompiledTransition(
+                target,
+                rule == null ? null : rule.program(),
+                duration, hasExitTime, exitTime);
+        if (rule != null) {
+            maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
+        }
+        return new TransitionDraft(priority, transition);
+    }
+
+    /** @return the compiled rule, or {@code null} for an unconnected Result (exit-time-only transition). */
+    private ExprCompiler.Result compileRule(IRGraph ruleGraph) {
+        GraphIndex index = new GraphIndex(ruleGraph, report);
+        IRNode result = null;
+        for (IRNode node : ruleGraph.nodes()) {
+            if (NodeTypeIds.RESULT.equals(node.typeId())) {
+                if (result != null) {
+                    report.error(node.id(), "more than one Result node in rule graph");
+                } else {
+                    result = node;
+                }
+            }
+        }
+        if (result == null) {
+            report.error(null, "rule graph has no Result node");
+            return null;
+        }
+        IRWire wire = index.singleIncoming(result.id(), "in", report);
+        if (wire == null) {
+            return null; // unconnected result: transition relies on exit time alone
+        }
+        IRNode source = index.byId.get(wire.fromNode());
+        if (source == null) {
+            report.error(result.id(), "rule result wire comes from a missing node");
+            return null;
+        }
+        ExprCompiler compiler = new ExprCompiler(index, params, report, true, new HashSet<>());
+        // fromPort, or reading Break Vector's Y from a rule silently yields X
+        return compiler.compile(source, wire.fromPort());
+    }
+
+    // ---- value pins
+
+    private ValuePin valuePin(GraphIndex index, IRNode node, String port, float fallback, Set<UUID> visited) {
+        IRWire wire = index.singleIncoming(node.id(), port, report);
+        if (wire == null) {
+            return ValuePin.constant(node.floatOption("pin." + port, fallback));
+        }
+        IRNode source = index.byId.get(wire.fromNode());
+        if (source == null) {
+            report.error(node.id(), "wire into '" + port + "' comes from a missing node");
+            return ValuePin.constant(fallback);
+        }
+        ExprCompiler compiler = new ExprCompiler(index, params, report, false, visited);
+        // which OUTPUT pin the wire left from decides which component of a wide value this reads;
+        // dropping it made every Break Vector output resolve to X
+        ExprCompiler.Result result = compiler.compile(source, wire.fromPort());
+        if (result == null) {
+            return ValuePin.constant(fallback);
+        }
+        maxExprRegs = Math.max(maxExprRegs, result.program().regCount());
+        return new ValuePin(result.program(), fallback);
+    }
+
+    private int nextStateSlot() {
+        return stateSlots++;
+    }
+}

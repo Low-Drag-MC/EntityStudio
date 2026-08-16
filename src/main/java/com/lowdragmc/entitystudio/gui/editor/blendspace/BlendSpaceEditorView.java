@@ -1,0 +1,483 @@
+package com.lowdragmc.entitystudio.gui.editor.blendspace;
+
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * The blend space editor — Persona's blend space asset window: the layout on the left of the
+ * inspector, the subject on the left of that, and a crosshair that drives the preview.
+ *
+ * <pre>
+ * ┌──────────────┬────────────────────────────┬──────────────┐
+ * │              │                            │              │
+ * │   Preview    │   Sample layout (2D grid)  │  Inspector   │
+ * │              │   drag points / crosshair  │  axes+sample │
+ * └──────────────┴────────────────────────────┴──────────────┘
+ * </pre>
+ *
+ * <p><b>The preview runs the real pipeline, not a special case.</b> The panel is handed a synthetic
+ * in-memory Animation Blueprint — one Blend Space node wired to Output Pose, with X and Y variables
+ * feeding its pins — so {@code AnimPreviewPanel}, {@code AnimationBlueprintComponent}, camera
+ * framing, the In Place toggle and parameter writes all work unchanged. The crosshair simply writes
+ * the X/Y parameters, exactly like the blueprint editor's Preview Values rows do.
+ *
+ * <p>The blend space under edit is unsaved, so the component resolves it through a live override
+ * ({@code setLiveBlendSpaces}) rather than the asset library.
+ */
+public class BlendSpaceEditorView extends View {
+
+    private static final String VIEW_NAME = "es.blendspace.title";
+    /** The reference the synthetic graph's node carries; the live override answers for it. */
+    private static final String LIVE_REF = "__live_blend_space__";
+
+    private final BlendSpaceDocument document;
+    private final Consumer<BlendSpace> onSaved;
+    private final AnimationBlueprint previewBlueprint;
+    private final AnimPreviewPanel preview;
+    private final BlendSpaceCanvas canvas;
+    /** Persona's "Asset Details": axis settings and the blend sample list, all in one pane. */
+    private final Inspector details = new Inspector();
+    private final com.lowdragmc.lowdraglib2.gui.ui.elements.Button saveButton =
+            new com.lowdragmc.lowdraglib2.gui.ui.elements.Button();
+    private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    @Nullable
+    private IResourcePath assetPath;
+    private boolean dirty;
+    /** The driver the live resolver is attached to; re-attaching invalidates, so do it once. */
+    @Nullable
+    private AnimationBlueprintComponent attachedTo;
+
+    public BlendSpaceEditorView(BlendSpaceDocument document, Consumer<BlendSpace> onSaved) {
+        super(VIEW_NAME, Icons.NODE);
+        this.document = document;
+        this.onSaved = onSaved;
+        this.previewBlueprint = buildPreviewBlueprint();
+        this.preview = new AnimPreviewPanel(previewBlueprint);
+        // the resolver has to be on the component BEFORE its first compile, otherwise the blend
+        // space fails to bind and the node degrades to bind pose for the life of that instance
+        this.preview.setOnDriverBuilt(this::attachLiveResolver);
+        this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved,
+                this::onSampleSelected);
+        this.canvas.setOnSampleMoved(sample -> markDirty());
+        // adding or deleting a sample on the grid changes the list the details pane shows; without
+        // this the left pane kept listing a sample that no longer existed
+        this.canvas.setOnSamplesChanged(this::rebuildDetails);
+        details.layout(l -> l.widthPercent(100).heightPercent(100));
+
+        SplittableWindow root = new SplittableWindow().setImmortal(true);
+        root.setViewFilter(panes::contains);
+        // Persona's blend space window: Asset Details down the left, the viewport above the sample
+        // grid on the right. The grid belongs under the preview because you scrub the grid and read
+        // the result directly above it — side by side makes that a saccade across the screen.
+        var columns = root.splitStyle(style -> style.percentage(26).minPercentage(12).maxPercentage(45))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow detailsWindow = columns.getFirst().setImmortal(true);
+        var rows = columns.getSecond().setImmortal(true)
+                .splitStyle(style -> style.percentage(58).minPercentage(20).maxPercentage(85))
+                .splitNew(YogaEdge.TOP);
+        SplittableWindow previewWindow = rows.getFirst().setImmortal(true);
+        SplittableWindow canvasWindow = rows.getSecond().setImmortal(true);
+
+        dock(detailsWindow, pane("es.blendspace.details", Icons.SETTINGS, details));
+        dock(previewWindow, pane("es.abp.preview.title", Icons.MESH, preview));
+        dock(canvasWindow, pane("es.blendspace.layout", Icons.NODE, canvasPane()));
+        addChild(root);
+        setDynamicName(this::tabName);
+
+        addEventListener(UIEvents.TICK, e -> tick());
+        rebuildDetails();
+    }
+
+    /**
+     * The grid plus its toolbar.
+     *
+     * <p>The asset had no way to be saved at all: the blueprint editor inherits a Save button from
+     * LDLib's graph editor, and this view is not one, so it silently had none. Ctrl+S is bound too,
+     * because that is the first thing anyone tries.
+     */
+    private UIElement canvasPane() {
+        UIElement container = new UIElement().layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN);
+        });
+        UIElement toolbar = new UIElement().layout(l -> {
+            l.widthPercent(100);
+            l.height(14);
+            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
+            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.gapAll(2);
+            l.paddingAll(1);
+        });
+        saveButton.setText("ldlib.gui.editor.menu.save")
+                .setOnClick(e -> save())
+                .layout(l -> {
+                    l.width(40);
+                    l.height(12);
+                });
+        toolbar.addChild(saveButton);
+        container.addChild(toolbar);
+        container.addChild(canvas);
+        container.addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
+        return container;
+    }
+
+    /** Ctrl+S saves, matching every other document editor in the app. */
+    private void onKeyDown(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent event) {
+        if (event.keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_S
+                && net.minecraft.client.gui.screens.Screen.hasControlDown()) {
+            save();
+            event.stopPropagation();
+        }
+    }
+
+    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon, UIElement content) {
+        View view = new View(name, icon);
+        view.addChild(content);
+        return view;
+    }
+
+    private void dock(SplittableWindow window, View view) {
+        ViewContainer container = window.getViewContainer();
+        if (container != null) {
+            container.addView(view);
+            panes.add(view);
+        }
+    }
+
+    // ---- the synthetic blueprint the preview runs
+
+    /** One Blend Space node fed by two variables — the smallest graph that plays this asset. */
+    private AnimationBlueprint buildPreviewBlueprint() {
+        AnimGraph graph = new AnimGraph(true);
+        CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
+        var data = new GraphNodeCreationData(model, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
+        NodeModel node = (NodeModel) CustomGraphModelImpl.createNodeFromData(data, BlendSpacePlayerEditorNode.class);
+        AnimEditorNode.writeOption(node, "blendSpace", LIVE_REF);
+
+        AnimationBlueprint blueprint = new AnimationBlueprint(graph);
+        blueprint.setPreviewSource(document.previewSource());
+        AbpVariable x = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(x, "X");
+        AbpVariable y = blueprint.addVariable(VarType.FLOAT);
+        blueprint.renameVariable(y, "Y");
+
+        NodeModel output = findNode(model, OutputPoseEditorNode.class);
+        if (output != null) {
+            wire(model, node, "pose", output, "result");
+        }
+        NodeModel getX = AbpVariableNodes.create(model, x, new Vector2f(-160, -30));
+        NodeModel getY = AbpVariableNodes.create(model, y, new Vector2f(-160, 30));
+        if (getX != null) {
+            wire(model, getX, "out", node, "x");
+        }
+        if (getY != null) {
+            wire(model, getY, "out", node, "y");
+        }
+        return blueprint;
+    }
+
+    private static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort,
+                             NodeModel to, String toPort) {
+        PortModel out = port(from, fromPort, false);
+        PortModel in = port(to, toPort, true);
+        if (out != null && in != null) {
+            model.createWire(in, out);
+        }
+    }
+
+    @Nullable
+    private static PortModel port(NodeModel node, String portId, boolean input) {
+        for (PortModel port : input ? node.getInputsByDisplayOrder() : node.getOutputsByDisplayOrder()) {
+            if (portId.equals(port.getPortId())) {
+                return port;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static NodeModel findNode(CustomGraphModelImpl model, Class<?> nodeClass) {
+        for (AbstractNodeModel node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+
+    // ---- live wiring
+
+    private void tick() {
+        var driver = preview.driver();
+        if (driver == null) {
+            return;
+        }
+        // attaching is what invalidates the binding, so it must not happen every tick: doing that
+        // rebuilt the instance every frame and the phase never advanced. setOnDriverBuilt covers
+        // the normal path; this only catches a driver that appeared some other way.
+        if (attachedTo != driver) {
+            attachedTo = driver;
+            attachLiveResolver(driver);
+        }
+        if (driver.instance() != null) {
+            writeCursor(canvas.cursorX(), canvas.cursorY());
+        }
+    }
+
+    /** The resolver reads the mutable document, so one attach keeps answering with current samples. */
+    private void attachLiveResolver(AnimationBlueprintComponent driver) {
+        attachedTo = driver;
+        driver.setLiveBlendSpaces(name -> LIVE_REF.equals(name) ? document.toAsset() : null);
+    }
+
+    /** A sample moved or was added: the binding has to be rebuilt to re-triangulate. */
+    private void onLayoutEdited() {
+        markDirty();
+        var driver = preview.driver();
+        if (driver != null) {
+            attachLiveResolver(driver);   // re-attaching is what invalidates the binding
+        }
+    }
+
+    private void onCursorMoved(Vector2f cursor) {
+        writeCursor(cursor.x, cursor.y);
+    }
+
+    private void writeCursor(float x, float y) {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return;
+        }
+        int slotX = instance.paramIndex("X");
+        int slotY = instance.paramIndex("Y");
+        if (slotX >= 0) {
+            instance.setFloat(slotX, x);
+        }
+        if (slotY >= 0) {
+            instance.setFloat(slotY, y);
+        }
+    }
+
+    // ---- Asset Details
+
+    /** The selected sample, so its group opens expanded when the pane is rebuilt. */
+    @Nullable
+    private BlendSpaceDocument.Sample selectedSample;
+
+    private void onSampleSelected(BlendSpaceDocument.Sample sample) {
+        selectedSample = sample;
+        rebuildDetails();
+    }
+
+    /**
+     * Rebuilds the whole details pane.
+     *
+     * <p>One pane holding everything (axes AND samples) rather than a separate inspector that
+     * swaps contents on selection: with a swapping inspector you cannot see a sample's coordinates
+     * and the axis range they are relative to at the same time, which is exactly the comparison
+     * placing a sample requires.
+     */
+    public void rebuildDetails() {
+        details.clear();
+        details.inspect(IConfigurable.create(father -> {
+            father.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
+                    document::previewSource,
+                    source -> {
+                        document.setPreviewSource(source);
+                        previewBlueprint.setPreviewSource(source);   // the panel polls this
+                        markDirty();
+                    },
+                    SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
+            father.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
+                    "es.blendspace.two_dimensional",
+                    document::isTwoDimensional,
+                    value -> {
+                        document.setTwoDimensional(value);
+                        onLayoutEdited();
+                        rebuildDetails();     // a second axis group appears or disappears
+                    },
+                    document.isTwoDimensional(), false)));
+            father.addConfigurator(axisGroup("es.blendspace.axis_x", document::axisXName,
+                    document::setAxisXName, document::xMin, document::setXMin,
+                    document::xMax, document::setXMax, document::xSmoothing, document::setXSmoothing,
+                    document::xDivisions, document::setXDivisions, document::xSnap, document::setXSnap));
+            if (document.isTwoDimensional()) {
+                father.addConfigurator(axisGroup("es.blendspace.axis_y", document::axisYName,
+                        document::setAxisYName, document::yMin, document::setYMin,
+                        document::yMax, document::setYMax, document::ySmoothing, document::setYSmoothing,
+                        document::yDivisions, document::setYDivisions, document::ySnap, document::setYSnap));
+            }
+            father.addConfigurator(samplesGroup());
+        }));
+    }
+
+    private ConfiguratorGroup axisGroup(String title,
+                                        java.util.function.Supplier<String> nameGet,
+                                        Consumer<String> nameSet,
+                                        java.util.function.Supplier<Float> minGet, Consumer<Float> minSet,
+                                        java.util.function.Supplier<Float> maxGet, Consumer<Float> maxSet,
+                                        java.util.function.Supplier<Float> smoothGet, Consumer<Float> smoothSet,
+                                        java.util.function.Supplier<Integer> divGet, Consumer<Integer> divSet,
+                                        java.util.function.Supplier<Boolean> snapGet, Consumer<Boolean> snapSet) {
+        ConfiguratorGroup group = new ConfiguratorGroup(title, false);
+        group.addConfigurator(new StringConfigurator("es.blendspace.axis_name",
+                nameGet, value -> { nameSet.accept(value); markDirty(); }, nameGet.get(), false));
+        group.addConfigurator(new NumberConfigurator("es.blendspace.axis_min",
+                minGet::get, value -> { minSet.accept(value.floatValue()); onLayoutEdited(); },
+                minGet.get(), false).setWheel(0.1f));
+        group.addConfigurator(new NumberConfigurator("es.blendspace.axis_max",
+                maxGet::get, value -> { maxSet.accept(value.floatValue()); onLayoutEdited(); },
+                maxGet.get(), false).setWheel(0.1f));
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
+                "es.blendspace.axis_divisions",
+                divGet::get, value -> { divSet.accept(value.intValue()); markDirty(); },
+                divGet.get(), false).setRange(1, 64).setWheel(1f)));
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
+                "es.blendspace.axis_snap",
+                snapGet, value -> { snapSet.accept(value); markDirty(); }, snapGet.get(), false)));
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new NumberConfigurator(
+                "es.blendspace.axis_smoothing",
+                smoothGet::get, value -> { smoothSet.accept(value.floatValue()); onLayoutEdited(); },
+                smoothGet.get(), false).setWheel(0.05f)));
+        return group;
+    }
+
+    /** Every sample, addressable without hunting for its dot — Persona's Blend Samples list. */
+    private ConfiguratorGroup samplesGroup() {
+        var samples = document.samples();
+        ConfiguratorGroup group = new ConfiguratorGroup("es.blendspace.samples", false);
+        group.setLabel(Component.translatable("es.blendspace.samples", samples.size()));
+        for (int i = 0; i < samples.size(); i++) {
+            BlendSpaceDocument.Sample sample = samples.get(i);
+            group.addConfigurator(sampleGroup(sample, i));
+        }
+        return group;
+    }
+
+    private ConfiguratorGroup sampleGroup(BlendSpaceDocument.Sample sample, int index) {
+        String label = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(sample.clipRef);
+        ConfiguratorGroup group = new ConfiguratorGroup("es.blendspace.sample", false);
+        group.setLabel(Component.literal((label.isEmpty() ? "<clip>" : label) + " (" + index + ")"));
+        group.setCollapse(sample != selectedSample);
+        group.addConfigurator(new AssetRefConfigurator<>("es.node.option.clip",
+                () -> sample.clipRef,
+                ref -> { sample.clipRef = ref; onLayoutEdited(); rebuildDetails(); },
+                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
+                com.lowdragmc.entitystudio.core.clip.Clip.class, name -> Icons.FILE));
+        group.addConfigurator(new NumberConfigurator("es.blendspace.sample_x",
+                () -> sample.x, value -> { sample.x = value.floatValue(); onLayoutEdited(); },
+                sample.x, false).setWheel(0.1f));
+        if (document.isTwoDimensional()) {
+            group.addConfigurator(new NumberConfigurator("es.blendspace.sample_y",
+                    () -> sample.y, value -> { sample.y = value.floatValue(); onLayoutEdited(); },
+                    sample.y, false).setWheel(0.1f));
+        }
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new ButtonConfigurator(
+                "es.blendspace.delete_sample", click -> {
+            document.removeSample(sample);
+            if (selectedSample == sample) {
+                selectedSample = null;
+                canvas.selectSample(null);
+            }
+            onLayoutEdited();
+            rebuildDetails();
+        })));
+        return group;
+    }
+
+    // ---- document
+
+    public BlendSpaceDocument document() {
+        return document;
+    }
+
+    /** The toolbar's Save button — used by the client autotest harness. */
+    public com.lowdragmc.lowdraglib2.gui.ui.elements.Button saveButton() {
+        return saveButton;
+    }
+
+    /** The layout canvas — used by the client autotest harness. */
+    public BlendSpaceCanvas canvas() {
+        return canvas;
+    }
+
+    /** The preview's blueprint driver — used by the client autotest harness. */
+    @Nullable
+    public com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent previewDriver() {
+        return preview.driver();
+    }
+
+    public void setAssetPath(@Nullable IResourcePath assetPath) {
+        this.assetPath = assetPath;
+        if (assetPath != null) {
+            document.setName(assetPath.getResourceName());
+        }
+    }
+
+    public void save() {
+        onSaved.accept(document.toAsset());
+        dirty = false;
+        saveButton.setActive(false);
+    }
+
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    private void markDirty() {
+        dirty = true;
+        saveButton.setActive(true);
+    }
+
+    private Component tabName() {
+        String name = assetPath == null ? document.name() : assetPath.getResourceName();
+        return Component.literal(dirty ? name + " *" : name);
+    }
+}

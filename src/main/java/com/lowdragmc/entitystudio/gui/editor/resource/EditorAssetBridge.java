@@ -1,0 +1,193 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
+import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Teaches the runtime how to find assets and how to draw an asset-reference row — the one place
+ * where "the library" is allowed to be the editor's library (design doc 17 §3).
+ *
+ * <p>Both directions are inversions: {@link PrefabAssets} and {@link InspectorFields} declare what
+ * a component needs, and this installs the editor's answer. Nothing under {@code client/prefab} or
+ * {@code runtime/prefab} names {@code AssetLookup}, so the same components run headless — the
+ * reason D2 reversed the component registry, applied to the two remaining upward references.
+ */
+public final class EditorAssetBridge {
+
+    private static boolean installed;
+
+    private EditorAssetBridge() {
+    }
+
+    public static void install() {
+        if (installed) {
+            return;
+        }
+        installed = true;
+        PrefabAssets.install(new LibraryResolver());
+        InspectorFields.install(new EditorFields());
+    }
+
+    // ---- asset resolution ----
+
+    private static final class LibraryResolver implements PrefabAssets.Resolver {
+
+        /** Parsed prefab trees, keyed by reference and invalidated by the file's timestamp. */
+        private final Map<String, CachedPrefab> prefabs = new HashMap<>();
+
+        private record CachedPrefab(long modified, ESObject tree) {
+        }
+
+        @Nullable
+        @Override
+        public Mesh mesh(String ref) {
+            return AssetLookup.findByRef(MeshResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public MaterialData material(String ref) {
+            return AssetLookup.findByRef(MaterialResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public Clip clip(String ref) {
+            return AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public Skeleton skeleton(String ref) {
+            return AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public BlendSpace blendSpace(String ref) {
+            return AssetLookup.findByRef(BlendSpaceResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintIr(String ref) {
+            CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
+            return asset != null && asset.get(AnimationBlueprintResource.IR_TAG) instanceof CompoundTag ir
+                    ? ir : null;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintEventGraph(String ref) {
+            CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
+            return asset != null
+                    && asset.get(com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
+                            .EVENT_TAG) instanceof CompoundTag event
+                    ? event : null;
+        }
+
+        /**
+         * The shared template of a prefab.
+         *
+         * <p>Parsed once and re-read only when the file's timestamp moves: instantiating an entity
+         * must not mean reading and deserializing a file, and a crowd of a thousand must not mean
+         * reading it a thousand times.
+         */
+        @Nullable
+        @Override
+        public ESObject prefabTemplate(String ref) {
+            PrefabFile file = AssetLookup.findByRef(PrefabResource.INSTANCE, ref);
+            if (file == null) {
+                // an entity may name a prefab by the plain name of the source it was imported from
+                file = AssetLookup.findByRef(PrefabResource.INSTANCE, ref + PrefabFile.EXTENSION);
+            }
+            if (file == null) {
+                return null;
+            }
+            long modified = file.file().lastModified();
+            CachedPrefab cached = prefabs.get(ref);
+            if (cached != null && cached.modified == modified) {
+                return cached.tree;
+            }
+            ESObject tree = file.readTree();
+            if (tree == null) {
+                return null;
+            }
+            prefabs.put(ref, new CachedPrefab(modified, tree));
+            return tree;
+        }
+
+        @Override
+        public String displayName(String ref) {
+            return AssetLookup.displayName(ref);
+        }
+    }
+
+    // ---- inspector rows ----
+
+    private static final class EditorFields implements InspectorFields.Factory {
+        @Override
+        public Configurator assetRef(String name, InspectorFields.AssetKind kind,
+                                     Supplier<String> getter, Consumer<String> setter) {
+            return assetRefRow(name, kind, getter, setter);
+        }
+
+        @Override
+        public Configurator objectRef(String name, Supplier<ESObjectRef> getter,
+                                      Consumer<ESObject> setter, Supplier<ESObject> root) {
+            return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
+        }
+    }
+
+    private static Configurator assetRefRow(String name, InspectorFields.AssetKind kind,
+                                            Supplier<String> getter, Consumer<String> setter) {
+        return switch (kind) {
+            case MESH -> new AssetRefConfigurator<>(name, getter, setter,
+                    MeshResource.INSTANCE, Mesh.class, ref -> Icons.MESH);
+            case MATERIAL -> new AssetRefConfigurator<>(name, getter, setter,
+                    MaterialResource.INSTANCE, MaterialData.class, EditorAssetBridge::materialPreview);
+            case CLIP -> new AssetRefConfigurator<>(name, getter, setter,
+                    ClipResource.INSTANCE, Clip.class, ref -> Icons.FILE);
+            case SKELETON -> new AssetRefConfigurator<>(name, getter, setter,
+                    SkeletonResource.INSTANCE, Skeleton.class, ref -> Icons.FILE);
+            case BLUEPRINT -> new AssetRefConfigurator<>(name, getter, setter,
+                    AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
+            case BLEND_SPACE -> new AssetRefConfigurator<>(name, getter, setter,
+                    BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
+            case PREFAB -> new AssetRefConfigurator<>(name, getter, setter,
+                    PrefabResource.INSTANCE, PrefabFile.class, ref -> Icons.MODEL);
+        };
+    }
+
+    private static IGuiTexture materialPreview(String materialName) {
+        if (materialName != null && !materialName.isEmpty()) {
+            MaterialData material = AssetLookup.findByRef(MaterialResource.INSTANCE, materialName);
+            if (material != null && !material.baseColorTex().isEmpty()) {
+                return SpriteTexture.of(ESTextureCache.get(material.baseColorTex()));
+            }
+        }
+        return Icons.MATERIAL;
+    }
+}

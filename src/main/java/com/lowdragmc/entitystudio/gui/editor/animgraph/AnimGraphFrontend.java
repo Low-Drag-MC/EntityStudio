@@ -1,0 +1,342 @@
+package com.lowdragmc.entitystudio.gui.editor.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.VariableNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The compiler front-end: a purely mechanical translation of the edit-time graph model into
+ * {@link IRGraph} (design doc 07 §3.1). No validation happens here — the core back-end owns
+ * every semantic check. Unknown node models (placemats, sticky notes, foreign nodes) are
+ * simply skipped; wires touching skipped nodes are dropped with them.
+ *
+ * <p>State machine subgraphs join in with the state-machine editor nodes (v1a task 7).
+ * The unit of translation is the {@link AnimationBlueprint}, not a graph: variables are a
+ * blueprint-level concept (design doc 14), graphs only reference them by name.
+ */
+public final class AnimGraphFrontend {
+
+    private AnimGraphFrontend() {
+    }
+
+    /**
+     * The blueprint IS the compilation unit: its variable table becomes the IR's root
+     * {@code variables} segment and its Main Anim Graph the IR root (design doc 14 §2.4).
+     */
+    public static IRGraph translate(AnimationBlueprint blueprint) {
+        // The Event Graph is deliberately absent: it is a KilaGraph blueprint, stored as its own
+        // asset segment and executed by KilaGraph's interpreter. The IR is the pose graph's
+        // compiled form and nothing else — which is what it was before the Event Graph was
+        // squeezed into a reserved nested key.
+        IRGraph main = translateModel(blueprint.mainGraph().graphModel, IRGraph.ANIMGRAPH, blueprint);
+        if (blueprint.layers().isEmpty()) {
+            return main;
+        }
+        // Animation layers ride along as signature + body, the bodies keyed by layer name in the
+        // same nested map state machines already use. Blueprint-level like the variable table, so
+        // only the root graph carries them.
+        List<com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer> signatures = new ArrayList<>();
+        Map<String, IRGraph> nested = new java.util.HashMap<>(main.nested());
+        for (var layer : blueprint.layers()) {
+            signatures.add(layer.signature());
+            nested.put(IRGraph.layerKey(layer.name()),
+                    translateModel(layer.graph().graphModel, IRGraph.LAYER, null));
+        }
+        return new IRGraph(main.irVersion(), main.graphType(), main.nodes(), main.wires(),
+                main.variables(), nested, main.rootMotionMode(), signatures);
+    }
+
+    /** {@code root} is non-null only for the blueprint's Main Anim Graph — nested bodies (state
+     *  machines, state bodies, transition rules) never carry a variable table of their own. */
+    private static IRGraph translateModel(GraphModel model, String graphType, @Nullable AnimationBlueprint root) {
+        List<IRNode> nodes = new ArrayList<>();
+        Map<String, IRGraph> nested = new java.util.HashMap<>();
+        Set<UUID> translated = new HashSet<>();
+        for (AbstractNodeModel nodeModel : model.getNodeModels()) {
+            if (nodeModel == null) {
+                continue;
+            }
+            // subgraph-backed nodes: translate the node plus its nested graph (keyed by node uuid)
+            if (nodeModel instanceof StateMachineNodeModel smNode) {
+                nodes.add(new IRNode(smNode.getUid(), "anim.state_machine", Map.of()));
+                translated.add(smNode.getUid());
+                GraphModel inner = smNode.getSubgraphModel();
+                if (inner != null) {
+                    nested.put(smNode.getUid().toString(), translateModel(inner, IRGraph.STATE_MACHINE, null));
+                }
+                continue;
+            }
+            if (nodeModel instanceof StateNodeModel stateNode) {
+                String name = stateNode.getTitle() == null ? "State" : stateNode.getTitle().getString();
+                nodes.add(new IRNode(stateNode.getUid(), "sm.state", Map.of("name", name)));
+                translated.add(stateNode.getUid());
+                GraphModel body = stateNode.getSubgraphModel();
+                if (body != null) {
+                    nested.put(stateNode.getUid().toString(), translateModel(body, IRGraph.ANIMGRAPH, null));
+                }
+                continue;
+            }
+            IRNode node = translateNode(nodeModel);
+            if (node != null) {
+                nodes.add(node);
+                translated.add(node.id());
+            }
+        }
+        List<IRWire> wires = new ArrayList<>();
+        for (WireModel wire : model.getWireModels()) {
+            if (wire == null) {
+                continue; // deleting a wire leaves a null hole in the model's wire list
+            }
+            var from = wire.getFromPort();
+            var to = wire.getToPort();
+            if (from == null || to == null || from.getNodeModel() == null || to.getNodeModel() == null) {
+                continue;
+            }
+            UUID fromNode = from.getNodeModel().getUid();
+            UUID toNode = to.getNodeModel().getUid();
+            if (!translated.contains(fromNode) || !translated.contains(toNode)) {
+                continue;
+            }
+            // A wire parked on a type-conflict placeholder carries a port id with the framework's
+            // "!missing" suffix. It never came up before because no node's ports could change type;
+            // a Linked Anim Layer node's pose pins come from its layer's signature, so they can.
+            // Emitted as-is the compiler would look for a port nobody named, and report the input
+            // as unconnected while the editor still draws the wire.
+            if (isParkedPort(from.getPortId()) || isParkedPort(to.getPortId())) {
+                continue;
+            }
+            // state→state wires are transitions: attach rule graph + attrs from its Result node
+            if (model instanceof AnimStateMachineGraphModel smModel
+                    && from.getNodeModel() instanceof StateNodeModel
+                    && to.getNodeModel() instanceof StateNodeModel) {
+                GraphModel ruleModel = smModel.ruleGraphFor(wire.getUid());
+                if (ruleModel != null) {
+                    String key = "rule-" + wire.getUid();
+                    nested.put(key, translateModel(ruleModel, IRGraph.TRANSITION_RULE, null));
+                    wires.add(new IRWire(fromNode, from.getPortId(), toNode, to.getPortId(),
+                            transitionAttrs(ruleModel), key));
+                    continue;
+                }
+            }
+            wires.add(new IRWire(fromNode, from.getPortId(), toNode, to.getPortId()));
+        }
+        List<IRVariable> variables = new ArrayList<>();
+        if (root != null) {
+            for (AbpVariable variable : root.variables()) {
+                variables.add(new IRVariable(variable.name(), variable.type(), variable.defaults()));
+            }
+        }
+        // root motion mode is blueprint-level, exactly like the variable table: only the Main Anim
+        // Graph carries the document's value, nested bodies get the default and never consult it
+        return new IRGraph(IRGraph.CURRENT_VERSION, graphType, nodes, wires, variables, nested,
+                root == null ? com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.DEFAULT
+                        : root.rootMotionMode());
+    }
+
+    /** Whether a port id is LDLib2's type-conflict placeholder rather than a real port. */
+    private static boolean isParkedPort(String portId) {
+        return portId != null
+                && portId.endsWith(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel.TYPE_CONFLICT_SUFFIX);
+    }
+
+    /** Transition attrs live as options on the rule graph's fixed Result node (design doc 06 §6.1). */
+    private static Map<String, Object> transitionAttrs(GraphModel ruleModel) {
+        for (AbstractNodeModel nodeModel : ruleModel.getNodeModels()) {
+            if (nodeModel instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode result) {
+                Map<String, Object> attrs = new LinkedHashMap<>();
+                attrs.put("duration", result.readFloatOption("duration", 0.2f));
+                attrs.put("hasExitTime", result.readBoolOption("hasExitTime", false));
+                attrs.put("exitTime", result.readFloatOption("exitTime", 0.9f));
+                attrs.put("priority", result.readIntOption("priority", 0));
+                return attrs;
+            }
+        }
+        return Map.of();
+    }
+
+    private static IRNode translateNode(AbstractNodeModel model) {
+        if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof AnimEditorNode editorNode) {
+            Map<String, Object> options = new LinkedHashMap<>();
+            collectExplicitOptions(editorNode, options);
+            if (model instanceof NodeModel nodeModel) {
+                collectPinConstants(nodeModel, options);
+            }
+            return new IRNode(model.getUid(), editorNode.irTypeId(), options);
+        }
+        // framework variable node (no longer creatable — the blackboard is retired — but a stale
+        // one must still translate so the compiler can report it as an unknown variable)
+        if (model instanceof VariableNodeModel variableNode) {
+            var declaration = variableNode.getDeclarationModel();
+            if (declaration != null) {
+                return new IRNode(model.getUid(), "var.get", Map.of("var", declaration.getName()));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Copies a node's authored options into the IR.
+     *
+     * <p>Two sources, and the second one exists because the first kept failing. The switch below is
+     * a whitelist that has to stay in step with the node classes, and three times now a new node's
+     * options were silently dropped — the compiler then reports something that reads like an
+     * authoring mistake ("unknown variable ''", "unknown function ''") while the real fault is
+     * here, in the translation. So a node may instead declare its own
+     * {@link AnimEditorNode#exportedOptions()}, which cannot be forgotten from a distance: the
+     * declaration sits on the node that needs it.
+     *
+     * <p>New nodes should use that. The switch stays for the ones that predate it and for the cases
+     * that do more than copy a value (layer filters, sync groups).
+     */
+    private static void collectExplicitOptions(AnimEditorNode node, Map<String, Object> options) {
+        switch (node.irTypeId()) {
+            case "anim.sequence_player" -> {
+                options.put("clip", node.readStringOption("clip", ""));
+                options.put("loop", node.readStringOption("loop", "UseClip"));
+                options.put("startPosition", node.readFloatOption("startPosition", 0f));
+                putSyncOptions(node, options);
+            }
+            case "anim.blend_space" -> {
+                options.put("blendSpace", node.readStringOption("blendSpace", ""));
+                putSyncOptions(node, options);
+            }
+            case "anim.layered_blend_per_bone" -> {
+                int layers = Math.max(1, Math.min(8, node.readIntOption("layers", 1)));
+                options.put("layers", layers);
+                parseFilters(node.readStringOption("filters", ""), layers, options);
+            }
+            case "var.get" -> options.put("var", node.readStringOption("var", ""));
+            case "anim.blend_bool" -> {
+                options.put("blendTime", node.readFloatOption("blendTime", 0.1f));
+                options.put("resetOnActivation", node.readBoolOption("resetOnActivation", false));
+            }
+            case "anim.blend_int" -> {
+                options.put("count", Math.max(1, Math.min(16, node.readIntOption("count", 2))));
+                options.put("blendTime", node.readFloatOption("blendTime", 0.1f));
+                options.put("resetOnActivation", node.readBoolOption("resetOnActivation", false));
+            }
+            case "anim.save_cached_pose", "anim.use_cached_pose" ->
+                    options.put("name", node.readStringOption("name", ""));
+            // in this switch and not in exportedOptions(): that escape hatch is String-only, and
+            // an int written through it lands in the IR as "" — the compiler then reads its own
+            // fallback and the layer silently takes the wrong input
+            case "anim.linked_anim_layer" -> options.put("layer",
+                    node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode linked
+                            ? linked.layerName() : node.readStringOption("layer", ""));
+            case "anim.layer_input_pose" -> {
+                // resolved here rather than stored: the graph references the input by NAME, but the
+                // compiled node addresses it positionally, so a rename never has to touch the IR
+                int index = node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode input
+                        ? input.inputIndex() : 0;
+                options.put("index", index);
+            }
+            default -> {
+            }
+        }
+        // whatever the node itself says it needs — the path that cannot be forgotten
+        for (String optionId : node.exportedOptions()) {
+            options.putIfAbsent(optionId, node.readStringOption(optionId, ""));
+        }
+    }
+
+    /**
+     * Parses the layered-blend {@code filters} option — layers ';'-separated, entries
+     * {@code bone:depth} ','-separated — into the IR's per-layer bone/depth arrays.
+     */
+    /** Sync group + role, shared by every node that can join a group (design doc 06 §7). */
+    private static void putSyncOptions(AnimEditorNode node, Map<String, Object> options) {
+        options.put("syncGroup", node.readStringOption("syncGroup", ""));
+        options.put("syncRole", node.readStringOption("syncRole", "CAN_BE_LEADER"));
+    }
+
+    private static void parseFilters(String filters, int layers, Map<String, Object> options) {
+        String[] segments = filters.split(";", -1);
+        for (int i = 0; i < layers; i++) {
+            List<String> bones = new ArrayList<>();
+            List<Integer> depths = new ArrayList<>();
+            if (i < segments.length) {
+                for (String entry : segments[i].split(",")) {
+                    String trimmed = entry.trim();
+                    if (trimmed.isEmpty()) {
+                        continue;
+                    }
+                    int colon = trimmed.lastIndexOf(':');
+                    String bone = colon < 0 ? trimmed : trimmed.substring(0, colon).trim();
+                    int depth = 0;
+                    if (colon >= 0) {
+                        try {
+                            depth = Integer.parseInt(trimmed.substring(colon + 1).trim());
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                    if (!bone.isEmpty()) {
+                        bones.add(bone);
+                        depths.add(depth);
+                    }
+                }
+            }
+            options.put("layer" + i + ".bones", bones.toArray(new String[0]));
+            int[] depthArray = new int[depths.size()];
+            for (int d = 0; d < depthArray.length; d++) {
+                depthArray[d] = depths.get(d);
+            }
+            options.put("layer" + i + ".depths", depthArray);
+        }
+    }
+
+    /** Unconnected-pin embedded constants → {@code pin.<portId>} options (the back-end's fallbacks). */
+    private static void collectPinConstants(NodeModel nodeModel, Map<String, Object> options) {
+        for (Map.Entry<String, Constant> entry : nodeModel.getInputConstantsById().entrySet()) {
+            Object value = safeConstantValue(entry.getValue());
+            String key = "pin." + entry.getKey();
+            if (value instanceof Float f) {
+                options.putIfAbsent(key, f);
+            } else if (value instanceof Double d) {
+                options.putIfAbsent(key, (float) (double) d);
+            } else if (value instanceof Integer i) {
+                options.putIfAbsent(key, i);
+            } else if (value instanceof Boolean b) {
+                options.putIfAbsent(key, b);
+            }
+        }
+    }
+
+    /**
+     * A constant's value, or null when it has none. Pose-typed ports (and other types without
+     * a registered default) carry a Constant whose value is null — Mojang's
+     * {@code DataResult.Success.result()} then throws NPE via {@code Optional.of(null)},
+     * so the read has to be defensive.
+     */
+    private static Object safeConstantValue(Constant constant) {
+        if (constant == null) {
+            return null;
+        }
+        try {
+            return constant.tryGetValue(Object.class).result().orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

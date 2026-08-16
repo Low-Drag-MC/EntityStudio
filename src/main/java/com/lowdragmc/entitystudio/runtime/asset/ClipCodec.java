@@ -1,0 +1,107 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+
+/**
+ * NBT codec for {@link Clip} — the payload of an .esanim asset (03 §4).
+ * File-level concerns (version stamp, DataFixer) live in the asset loader, not here.
+ */
+public final class ClipCodec {
+    private ClipCodec() {
+    }
+
+    public static CompoundTag write(Clip clip) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", clip.name());
+        tag.putFloat("duration", clip.duration());
+        tag.putBoolean("loop", clip.loop());
+
+        ListTag events = new ListTag();
+        for (int i = 0; i < clip.eventCount(); i++) {
+            ClipEvent event = clip.event(i);
+            CompoundTag eventTag = new CompoundTag();
+            eventTag.putFloat("time", event.time());
+            eventTag.putString("id", event.id());
+            if (!event.args().isEmpty()) {
+                eventTag.putString("args", event.args());
+            }
+            events.add(eventTag);
+        }
+        tag.put("events", events);
+
+        ListTag tracks = new ListTag();
+        for (int i = 0; i < clip.trackCount(); i++) {
+            tracks.add(writeTrack(clip.track(i)));
+        }
+        tag.put("tracks", tracks);
+
+        if (clip.rootMotion() != null) {
+            CompoundTag rootTag = new CompoundTag();
+            rootTag.put("position", writeTrack(clip.rootMotion().position()));
+            if (clip.rootMotion().rotation() != null) {
+                // absent for a clip that travels without turning — and for anything written
+                // before yaw extraction existed, which reads back as translation-only
+                rootTag.put("rotation", writeTrack(clip.rootMotion().rotation()));
+            }
+            tag.put("rootMotion", rootTag);
+        }
+        return tag;
+    }
+
+    public static Clip read(CompoundTag tag) {
+        String name = tag.getString("name");
+        float duration = tag.getFloat("duration");
+        boolean loop = tag.getBoolean("loop");
+
+        ListTag eventsTag = tag.getList("events", Tag.TAG_COMPOUND);
+        ClipEvent[] events = new ClipEvent[eventsTag.size()];
+        for (int i = 0; i < events.length; i++) {
+            CompoundTag eventTag = eventsTag.getCompound(i);
+            events[i] = new ClipEvent(eventTag.getFloat("time"), eventTag.getString("id"), eventTag.getString("args"));
+        }
+
+        ListTag tracksTag = tag.getList("tracks", Tag.TAG_COMPOUND);
+        Track[] tracks = new Track[tracksTag.size()];
+        for (int i = 0; i < tracks.length; i++) {
+            tracks[i] = readTrack(tracksTag.getCompound(i));
+        }
+
+        RootMotionTrack rootMotion = null;
+        if (tag.contains("rootMotion", Tag.TAG_COMPOUND)) {
+            CompoundTag rootTag = tag.getCompound("rootMotion");
+            rootMotion = new RootMotionTrack(readTrack(rootTag.getCompound("position")),
+                    rootTag.contains("rotation", Tag.TAG_COMPOUND)
+                            ? readTrack(rootTag.getCompound("rotation")) : null,
+                    duration);
+        }
+        return new Clip(name, duration, loop, tracks, events, rootMotion);
+    }
+
+    private static CompoundTag writeTrack(Track track) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("joint", track.jointName());
+        tag.putByte("path", (byte) track.path().ordinal());
+        tag.putByte("interp", (byte) track.interp().ordinal());
+        tag.putIntArray("times", FloatPacking.pack(track.copyTimes()));
+        tag.putIntArray("values", FloatPacking.pack(track.copyValues()));
+        return tag;
+    }
+
+    private static Track readTrack(CompoundTag tag) {
+        return new Track(
+                tag.getString("joint"),
+                TrackPath.values()[tag.getByte("path")],
+                Interpolation.values()[tag.getByte("interp")],
+                FloatPacking.unpack(tag.getIntArray("times")),
+                FloatPacking.unpack(tag.getIntArray("values")));
+    }
+}
