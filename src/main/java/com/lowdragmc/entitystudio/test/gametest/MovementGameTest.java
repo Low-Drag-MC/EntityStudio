@@ -31,8 +31,38 @@ public final class MovementGameTest {
     private MovementGameTest() {
     }
 
+    /**
+     * A floor to walk on, because the {@code empty} template is a single block.
+     *
+     * <p>Worth stating plainly: without this the subject walks off the one-block structure within
+     * two ticks and spends the test falling, then lands beside it and grinds against its side.
+     * Every assertion here still passed that way — travel distance because falling forwards is
+     * still travel, and speed because it happened to be sampled mid-fall. A green test measuring an
+     * entity tumbling off a plinth is exactly the shape of coverage this project keeps getting
+     * caught by.
+     */
+    /**
+     * How long these may walk before the test area's own barrier is in the way.
+     *
+     * <p>GameTest sizes its barrier box to the structure, and {@code empty} is one block, so a
+     * subject at walking pace reaches the wall in about a second and stops dead. That is not a bug
+     * in the mover, but it makes anything measured over a longer run meaningless — so these
+     * measure the acceleration curve, which is complete in three ticks, rather than distance over
+     * time.
+     */
+    private static final int TICKS_BEFORE_THE_WALL = 10;
+
+    private static void buildFloor(GameTestHelper helper) {
+        for (int x = -2; x <= 10; x++) {
+            for (int z = -2; z <= 14; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.STONE);
+            }
+        }
+    }
+
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         MovementProfiles.registerDefaults();
+        buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         entity.setMovementProfile(MovementProfiles.HUMANOID);
         return entity;
@@ -47,15 +77,15 @@ public final class MovementGameTest {
         assertTrue(helper, "it has a mover", movement != null);
 
         double startZ = entity.getZ();
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
             entity.tick();
         }
 
         double travelled = entity.getZ() - startZ;
-        assertTrue(helper, "it should have walked several blocks, got " + travelled, travelled > 2.0);
-        assertTrue(helper, "and be near walking speed, got " + movement.horizontalSpeed(),
-                movement.horizontalSpeed() > 3.0f);
+        assertTrue(helper, "it should have covered ground, got " + travelled, travelled > 1.0);
+        assertEq(helper, "and reached its walking speed", movement.settings().maxWalkSpeed,
+                movement.horizontalSpeed(), 0.05f);
         assertEq(helper, "on the ground", MovementModes.WALKING, movement.modeId());
         helper.succeed();
     }
@@ -67,7 +97,7 @@ public final class MovementGameTest {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent movement = entity.movement();
 
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
             entity.tick();
         }
@@ -146,7 +176,7 @@ public final class MovementGameTest {
         slow.movement().setMaxWalkSpeed(2f);
         fast.movement().setMaxWalkSpeed(8f);
 
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             slow.movement().addInputVector(0f, 0f, 1f);
             fast.movement().addInputVector(0f, 0f, 1f);
             slow.tick();
@@ -168,7 +198,7 @@ public final class MovementGameTest {
         PrefabAssets.install(counting);
         try {
             StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-            for (int i = 0; i < 40; i++) {
+            for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
                 entity.movement().addInputVector(0f, 0f, 1f);
                 entity.tick();
             }
@@ -186,7 +216,7 @@ public final class MovementGameTest {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent movement = entity.movement();
 
-        for (int i = 0; i < 30; i++) {
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
             entity.tick();
         }
@@ -196,6 +226,75 @@ public final class MovementGameTest {
         assertTrue(helper, "and match the horizontal speed",
                 Math.abs(velocity.length() - movement.horizontalSpeed()) < 0.2f);
         assertTrue(helper, "with a max speed to normalise against", movement.maxSpeed() > 0f);
+        helper.succeed();
+    }
+
+    /**
+     * The animation seam reads the mover, not a guess.
+     *
+     * <p>Before this, {@code AnimContext.SPEED} came from differencing observed positions over a
+     * quarter-second window — necessary when nothing knew the real velocity, and a quarter second
+     * of lag plus a low-pass once it did. A blend space driven by it lagged the character.
+     *
+     * <p>The window is still there and still correct for hosts with no mover; what this asserts is
+     * that a host <i>with</i> one bypasses it. The tell is exactness: the estimate is smoothed, so
+     * it can never equal the mover's own number.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAnimationSeamReadsTheMoverDirectly(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent movement = entity.movement();
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            movement.addInputVector(0f, 0f, 1f);
+            entity.tick();
+        }
+        assertTrue(helper, "the subject has to actually be moving for this to mean anything",
+                movement.horizontalSpeed() > 1f);
+
+        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
+        host.update(0.05f);   // one frame: nowhere near enough for the window to have an answer
+
+        assertTrue(helper, "the seam should find the mover",
+                host.movement() != null);
+        assertEq(helper, "and report its speed exactly, not a smoothed estimate",
+                movement.horizontalSpeed(), host.movementHorizontalSpeed(), 1e-6f);
+
+        var context = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
+        host.derive(context);
+        assertEq(helper, "which is what the graph reads", movement.horizontalSpeed(),
+                context.getFloat(com.lowdragmc.entitystudio.runtime.animation.AnimContext.SPEED, -1f),
+                1e-6f);
+        assertTrue(helper, "grounded comes from the mover too",
+                context.getBool(com.lowdragmc.entitystudio.runtime.animation.AnimContext.GROUNDED, false));
+        helper.succeed();
+    }
+
+    /**
+     * An entity with no mover still animates — the fallback is a supported path, not a stub.
+     *
+     * <p>A vanilla pig wearing a prefab is moved by its own AI, and its blueprint has to work.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntityWithNoMoverFallsBackToObservingIt(GameTestHelper helper) {
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
+        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(pig);
+
+        assertTrue(helper, "a pig has no mover", host.movement() == null);
+
+        var context = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
+        for (int i = 0; i < 10; i++) {
+            pig.tick();
+            host.update(0.05f);
+        }
+        host.derive(context);
+
+        assertTrue(helper, "and it still gets a speed, whatever it is",
+                context.getFloat(com.lowdragmc.entitystudio.runtime.animation.AnimContext.SPEED, -1f) >= 0f);
+        assertTrue(helper, "and a grounded flag from the entity itself",
+                context.getBool(com.lowdragmc.entitystudio.runtime.animation.AnimContext.GROUNDED, false)
+                        == pig.onGround());
         helper.succeed();
     }
 

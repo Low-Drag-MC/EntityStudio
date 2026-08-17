@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
@@ -85,6 +88,47 @@ public final class ESMountRenderer {
                 event.getPackedLight(), event.getPartialTick());
     }
 
+    /**
+     * Gives one mounted tree its animation inputs.
+     *
+     * <p>Per mount, not per entity: each carries its own blueprint with its own variable table, and
+     * the observed-velocity fallback needs its own window. The host is cached on the handle so the
+     * window survives between frames — rebuilt every frame it would never accumulate anything and
+     * would report a speed of zero for ever.
+     */
+    private static void feedAnimation(IESEntity studio, PrefabInstance instance, float partialTicks) {
+        AnimationBlueprintComponent blueprint =
+                instance.root().getComponentInParent(AnimationBlueprintComponent.class);
+        if (blueprint == null) {
+            return;   // a mount with no graph — a static prop — needs none of this
+        }
+        EntityAnimHost host = ESEntityInstances.animHost(studio.esSelf(), instance);
+        host.update(frameDelta());
+        if (blueprint.instance() != null) {
+            blueprint.instance().setHost(host);
+        }
+        AnimContext context = blueprint.animContext();
+        if (context != null) {
+            host.derive(context);
+        }
+    }
+
+    private static long lastFrameNanos;
+
+    /**
+     * Seconds since the previous frame, for the observed-velocity window.
+     *
+     * <p>Wall clock rather than {@code partialTicks}, for the reason the entity path already
+     * records: animation runs on the render frame while gameplay runs on the tick, and a value that
+     * wraps 0 to 1 twenty times a second is not a duration.
+     */
+    private static float frameDelta() {
+        long now = System.nanoTime();
+        float dt = lastFrameNanos == 0 ? 0f : (now - lastFrameNanos) / 1_000_000_000f;
+        lastFrameNanos = now;
+        return Math.min(dt, 0.25f);   // a stalled frame must not teleport anything
+    }
+
     private static void drawMounts(IESEntity studio, PoseStack poseStack,
                                    net.minecraft.client.renderer.MultiBufferSource bufferSource,
                                    int packedLight, float partialTicks) {
@@ -120,6 +164,11 @@ public final class ESMountRenderer {
                 float scale = hostHeight / unitHeight;
                 poseStack.scale(scale, scale, scale);
             }
+            // Feed the graph before evaluating it. Without this a mounted blueprint ran against an
+            // empty AnimContext and a null host for ever: Speed never left its authored default,
+            // Grounded never changed, and every es_movement node returned zero — a locomotion
+            // blueprint on a mount played idle, permanently, with nothing logged.
+            feedAnimation(studio, instance, partialTicks);
             instance.updateFrame(partialTicks);
             // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
             // hook also fires outside that pass — the inventory doll, most obviously. An instance

@@ -42,6 +42,14 @@ public final class ESEntityInstances {
         private final Map<String, String> builtFrom = new LinkedHashMap<>();
         /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
         private final Map<String, Integer> retries = new LinkedHashMap<>();
+        /**
+         * One animation host per tree, kept across frames.
+         *
+         * <p>It carries the observed-velocity window, which only means anything if it accumulates —
+         * a host rebuilt every frame would report zero for ever.
+         */
+        private final Map<String, com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost> hosts =
+                new LinkedHashMap<>();
 
         private Handle() {
         }
@@ -69,6 +77,7 @@ public final class ESEntityInstances {
         void sync(Entity entity, ESMounts mounts) {
             // gone: drop the tree and stop retrying
             instances.keySet().removeIf(id -> mounts.find(id) == null);
+            hosts.keySet().removeIf(id -> mounts.find(id) == null);
             builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
             retries.keySet().removeIf(id -> mounts.find(id) == null);
 
@@ -163,6 +172,27 @@ public final class ESEntityInstances {
     public static boolean isTracked(Entity entity) {
         Map<Integer, Handle> table = HANDLES.get(entity.level());
         return table != null && table.containsKey(entity.getId());
+    }
+
+    /**
+     * The animation host for one of an entity's trees, created on first use.
+     *
+     * <p>Lives on the handle rather than being made by the renderer, so its velocity window
+     * survives between frames — which is the only thing that makes the window a window.
+     */
+    public static com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost animHost(
+            Entity entity, PrefabInstance instance) {
+        Handle handle = handle(entity);
+        if (handle == null) {
+            return new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
+        }
+        for (var entry : handle.instances.entrySet()) {
+            if (entry.getValue() == instance) {
+                return handle.hosts.computeIfAbsent(entry.getKey(),
+                        id -> new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity));
+            }
+        }
+        return new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
     }
 
     @Nullable

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
@@ -30,16 +31,9 @@ public final class StudioPrefabInstances {
     public static final class Handle {
         private final PrefabInstance instance;
         private long lastNanos;
-        /** Position at the start of the current velocity window — see {@link #derive}. */
-        private double windowX, windowY, windowZ;
-        private float windowTime;
-        private boolean hasWindow;
-        private float velocityX, velocityY, velocityZ;
-        private float smoothedSpeed;
-        /** The entity this handle is animating, for {@link Host}. */
+        /** What the graph asks about the entity — movement first-hand, or observed if it has none. */
         @Nullable
-        private StudioEntity hostEntity;
-        private final Host host = new Host();
+        private EntityAnimHost host;
 
         private Handle(PrefabInstance instance) {
             this.instance = instance;
@@ -78,13 +72,16 @@ public final class StudioPrefabInstances {
             StudioProfiler.beginEval();
             AnimationBlueprintComponent blueprint =
                     instance.root().getComponentInParent(AnimationBlueprintComponent.class);
-            this.hostEntity = entity;
+            if (host == null || host.entity() != entity) {
+                host = new EntityAnimHost(entity);
+            }
+            host.update(dt);
             if (blueprint != null && blueprint.instance() != null) {
                 blueprint.instance().setHost(host);
             }
             AnimContext context = blueprint == null ? null : blueprint.animContext();
             if (context != null) {
-                derive(entity, dt, context);
+                host.derive(context);
                 entity.mergeAuthoredInto(context);
             }
             instance.updateFrame(partialTicks);
@@ -97,84 +94,6 @@ public final class StudioPrefabInstances {
             StudioProfiler.endEval();
         }
 
-        /**
-         * How long a window position deltas are accumulated over before they become a velocity.
-         *
-         * <p>A client entity does not move smoothly: the server sends its position every couple of
-         * ticks and the client applies it in one step, so the per-frame delta is a run of zeros
-         * punctuated by a jump. Differencing that per frame measures the packet rate, not the
-         * speed — it was reading 0.5 for an entity genuinely moving at 4 blocks/s. Accumulating
-         * over a window longer than the packet interval turns it back into a velocity.
-         */
-        private static final float VELOCITY_WINDOW = 0.25f;
-
-        /**
-         * Fills the derived half of the context from the entity's own state (doc 16 §2.2).
-         *
-         * <p>These are recomputed locally every frame instead of being replicated: every client
-         * already has the position and rotation they come from, so sending them would spend
-         * bandwidth to create a second source of truth that can disagree with the first.
-         */
-        private void derive(StudioEntity entity, float dt, AnimContext context) {
-            if (!hasWindow) {
-                windowX = entity.getX();
-                windowY = entity.getY();
-                windowZ = entity.getZ();
-                windowTime = 0f;
-                hasWindow = true;
-            }
-            windowTime += dt;
-            if (windowTime >= VELOCITY_WINDOW) {
-                velocityX = (float) ((entity.getX() - windowX) / windowTime);
-                velocityY = (float) ((entity.getY() - windowY) / windowTime);
-                velocityZ = (float) ((entity.getZ() - windowZ) / windowTime);
-                windowX = entity.getX();
-                windowY = entity.getY();
-                windowZ = entity.getZ();
-                windowTime = 0f;
-            }
-
-            double horizontal = Math.sqrt(velocityX * velocityX + velocityZ * velocityZ);
-            // and a low-pass on top, so the step between windows does not reach the blend as a step
-            smoothedSpeed += ((float) horizontal - smoothedSpeed) * Math.min(1f, dt * 8f);
-
-            context.setFloat(AnimContext.SPEED, smoothedSpeed);
-            context.setFloat(AnimContext.VERTICAL_SPEED, velocityY);
-            context.setBool(AnimContext.GROUNDED, entity.onGround());
-            context.setBool(AnimContext.FALLING, !entity.onGround() && velocityY < -0.1f);
-            context.setBool(AnimContext.IN_WATER, entity.isInWater());
-
-            // Direction / SpeedForward / SpeedRight used to be computed here, in Java, and pushed
-            // into fixed slots. They are pure functions of the velocity and the facing, both of
-            // which the graph can now ask for (es.velocity / es.yaw), so deriving them for
-            // everybody was deciding on everybody's behalf which questions may be asked. An author
-            // who wants them writes them in the Event Graph — doc 14 §6.
-        }
-
-        /** What a running graph may ask about this entity — see {@code AnimHost}. */
-        private final class Host implements com.lowdragmc.entitystudio.runtime.animation.AnimHost {
-            @Override
-            public org.joml.Vector3f velocity() {
-                return new org.joml.Vector3f(velocityX, velocityY, velocityZ);
-            }
-
-            @Override
-            public float yaw() {
-                return hostEntity == null ? 0f : hostEntity.getYRot();
-            }
-
-            @Override
-            public boolean grounded() {
-                return hostEntity != null && hostEntity.onGround();
-            }
-
-            @Override
-            public org.joml.Vector3f position() {
-                return hostEntity == null ? new org.joml.Vector3f()
-                        : new org.joml.Vector3f((float) hostEntity.getX(), (float) hostEntity.getY(),
-                                (float) hostEntity.getZ());
-            }
-        }
     }
 
     private static final Map<Integer, Handle> HANDLES = new HashMap<>();

@@ -89,6 +89,18 @@ public interface IESEntity {
     }
 
     /**
+     * The mover driving this entity, or null when nothing is.
+     *
+     * <p>Null is the ordinary answer — a vanilla mob wearing a prefab is moved by its own AI, and
+     * that is a supported case rather than a degraded one. What reads this is the animation seam,
+     * which falls back to observing the entity's position when the answer is null.
+     */
+    @Nullable
+    default com.lowdragmc.entitystudio.runtime.movement.MovementView esMovement() {
+        return null;
+    }
+
+    /**
      * True when this entity carries anything at all — the cheap check before doing any work.
      *
      * <p>Genuinely cheap, and it has to be: this runs for every entity in the world every tick.

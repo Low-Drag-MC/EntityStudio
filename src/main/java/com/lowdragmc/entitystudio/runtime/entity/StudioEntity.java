@@ -41,7 +41,9 @@ import org.jetbrains.annotations.Nullable;
  * deliberately <b>not</b> in there: each client recomputes them from entity state it already
  * receives (doc 16 §2.2).
  */
-public class StudioEntity extends Entity {
+// IESEntity comes from the mixin on Entity at runtime; declared here so our own code can call it
+// without the compiler needing to know about the mixin
+public class StudioEntity extends Entity implements IESEntity {
 
     private static final EntityDataAccessor<String> PREFAB_REF =
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.STRING);
@@ -242,6 +244,13 @@ public class StudioEntity extends Entity {
 
     @Nullable
     public CharacterMovementComponent movement() {
+        return movement;
+    }
+
+    /** What the animation seam reads — see {@link IESEntity#esMovement()}. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.runtime.movement.MovementView esMovement() {
         return movement;
     }
 
