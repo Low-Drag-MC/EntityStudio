@@ -1,13 +1,25 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
+import com.lowdragmc.entitystudio.runtime.movement.PawnMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -297,6 +309,212 @@ public final class MovementGameTest {
                         == pig.onGround());
         helper.succeed();
     }
+
+    /**
+     * Nothing has steered this mover, so its control rotation is its own facing.
+     *
+     * <p>{@code controlYaw} used to be the raw field, and nothing calls {@code setControlRotation}
+     * until a controller exists — so every mover in the game reported a control yaw of 0°. An
+     * animation graph computing an aim offset as {@code controlYaw - actorYaw} therefore read the
+     * entity's whole facing as head turn: a mover facing south twisted 180°. Nothing consumed it
+     * yet, which is exactly how it would have shipped.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnsteeredMoverLooksWhereItFaces(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        entity.setYRot(120f);
+        CharacterMovementComponent movement = entity.movement();
+
+        assertTrue(helper, "nothing has steered it yet", !movement.hasControlRotation());
+        assertEq(helper, "so the control yaw is the body's own", 120f, movement.controlYaw(), 1e-3f);
+
+        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
+        assertEq(helper, "which makes the aim offset the graph computes zero, not 120 degrees",
+                0f, host.controlYaw() - entity.getYRot(), 1e-3f);
+
+        movement.setControlRotation(150f, 10f);
+        assertTrue(helper, "and a controller takes over once there is one",
+                movement.hasControlRotation());
+        assertEq(helper, "reporting what it set", 150f, movement.controlYaw(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * A mode that arrived from the server survives the first look at the mode table.
+     *
+     * <p>The table is built lazily, and building it is also what decides where a fresh mover starts.
+     * Doing that unconditionally overwrote a replicated mode, because on the client the first thing
+     * to ask for the table is the animation graph — some way after the state arrived. The symptom is
+     * the client animating a falling character walking, for as long as it takes the next update.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReplicatedModeSurvivesTheTableBeingBuilt(GameTestHelper helper) {
+        CharacterMovementComponent movement = new CharacterMovementComponent();
+        CompoundTag state = new CompoundTag();
+        state.putString("mode", MovementModes.WALKING);
+        state.putBoolean("grounded", true);
+
+        movement.deserializeState(state);   // arrives before anything has asked for the table
+        assertEq(helper, "the replicated mode is what it was told", MovementModes.WALKING,
+                movement.modeId());
+
+        movement.isFalling();               // the first question that needs the table
+        assertEq(helper, "and it survives the table being built", MovementModes.WALKING,
+                movement.modeId());
+        helper.succeed();
+    }
+
+    /**
+     * A mover that has never ticked still says which mode it is in.
+     *
+     * <p>{@code MoveState.modeId} starts undecided, so without the table being consulted first this
+     * would replicate an empty id — which the receiver has to throw away, leaving the client
+     * whatever it happened to have. The cost of getting it wrong is a mover that is silently in no
+     * mode at all, so the round trip is asserted rather than assumed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNeverTickedMoverReplicatesItsStartingMode(GameTestHelper helper) {
+        CharacterMovementComponent fresh = new CharacterMovementComponent();
+        CompoundTag replicated = fresh.serializeState();
+        assertTrue(helper, "it has something to send", replicated != null);
+        assertEq(helper, "and it is a real mode, not \"undecided\"", MovementModes.FALLING,
+                replicated.getString("mode"));
+
+        CharacterMovementComponent receiver = new CharacterMovementComponent();
+        receiver.deserializeState(replicated);
+        assertEq(helper, "which round-trips", fresh.modeId(), receiver.modeId());
+
+        CompoundTag undecided = new CompoundTag();
+        undecided.putString("mode", "");
+        receiver.deserializeState(undecided);
+        assertEq(helper, "and an empty id is refused rather than adopted", MovementModes.FALLING,
+                receiver.modeId());
+        helper.succeed();
+    }
+
+    /**
+     * A mover rolled back to a state captured before it chose a mode picks one up again.
+     *
+     * <p>A correction restores a whole {@link com.lowdragmc.entitystudio.core.movement.MoveState}
+     * verbatim, and one taken before the mover had decided carries {@code NONE}. Filling the
+     * starting mode in only once, when the table is built, would leave that restored mover pointing
+     * at no mode — and the solver reads that as "stay where you are", forever, silently. This is the
+     * cost of {@code modeId} having an undecided value at all, so it is asserted.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRollbackToAnUndecidedStateRecovers(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent movement = entity.movement();
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            movement.addInputVector(0f, 0f, 1f);
+            entity.tick();
+        }
+        assertTrue(helper, "moving before the rollback", movement.horizontalSpeed() > 1f);
+
+        movement.state().copyFrom(new MoveState());   // a checkpoint from before it had decided
+        assertEq(helper, "the restored state is undecided", MovementModes.NONE, movement.modeId());
+
+        double before = entity.getZ();
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            movement.addInputVector(0f, 0f, 1f);
+            entity.tick();
+        }
+        assertTrue(helper, "it chose a mode again, got \"" + movement.modeId() + "\"",
+                !movement.modeId().isEmpty());
+        assertTrue(helper, "and is moving again, got " + (entity.getZ() - before),
+                entity.getZ() - before > 0.5);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Intent, modes, and no legs.</b> The shape a hovering boss or a camera pawn is.
+     *
+     * <p>The mode machine used to be implemented on {@link CharacterMovementComponent}, three levels
+     * up, so this had to inherit a jump budget, a walk speed and a floor it would never read — the
+     * same weld Unreal has between its mode machine and {@code ACharacter}, and the reason a
+     * floating pawn there routes around the component instead of using it. Building the table one
+     * level down is what makes this class compile at all, and asserting that it never allocates
+     * {@code CharacterMoveBlock} is what makes "does not pay for legs" observable rather than
+     * asserted in a comment.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverCanHaveModesWithoutHavingLegs(GameTestHelper helper) {
+        buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
+        HoverMovement hover = new HoverMovement();
+        hover.setTarget(new EntityMovementTarget(entity));
+
+        double startZ = entity.getZ();
+        double startY = entity.getY();
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            hover.addInputVector(0f, 0f, 1f);
+            hover.tickMovement();
+        }
+
+        assertEq(helper, "it started in its own table's mode", HoverMovement.HOVER, hover.modeId());
+        assertEq(helper, "and stayed there — nothing in its table asks for another",
+                HoverMovement.HOVER, hover.modeId());
+        assertTrue(helper, "and moved, got " + (entity.getZ() - startZ), entity.getZ() - startZ > 1.0);
+        // three blocks above the floor the whole time: its one mode applies no gravity, and there is
+        // no other mode in the table to hand the tick to. Not a claim about falling being refused —
+        // nothing here requests it — but about a single-mode table being enough to run a mover.
+        assertEq(helper, "while holding its height in mid-air",
+                (float) startY, (float) entity.getY(), 1e-3f);
+        assertTrue(helper, "genuinely in the air, not resting on the floor", !entity.onGround());
+        assertTrue(helper, "and never allocated the state only legs need",
+                hover.state().peek(CharacterMoveBlock.TYPE) == null);
+        assertTrue(helper, "so asking whether it is grounded answers no rather than failing",
+                !hover.isGrounded());
+        helper.succeed();
+    }
+
+    /** A mover with intent and one mode of its own — no floor, no jump, no walk speed. */
+    private static final class HoverMovement extends PawnMovementComponent {
+        static final String HOVER = "test:hover";
+
+        @Override
+        public String type() {
+            return "test_hover_movement";
+        }
+
+        @Override
+        protected ModeTable buildModes(ModeTable table) {
+            return table.put(HOVER_MODE).starting(HOVER);
+        }
+    }
+
+    private static final MovementMode HOVER_MODE = new MovementMode() {
+        @Override
+        public String id() {
+            return HoverMovement.HOVER;
+        }
+
+        @Override
+        public boolean isFlying() {
+            return true;
+        }
+
+        @Override
+        public void generateMove(MoveState state, MoveInput input, MoveEnv env,
+                                 MoveSettings settings, ProposedMove out) {
+            out.velocity.set(input.intent).mul(6f);   // no gravity: hovering is the whole point
+            out.delta.set(out.velocity).mul(input.dt);
+        }
+
+        @Override
+        public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                             ProposedMove proposed, MoveExecutor executor,
+                             MoveExecutor.SweepResult sweep) {
+            sweep.reset();
+            executor.sweep(proposed.delta, sweep);
+            state.velocity.set(proposed.velocity);
+        }
+    };
 
     /** Counts every asset lookup, so "the server touched nothing" is observable. */
     private static final class CountingResolver implements PrefabAssets.Resolver {

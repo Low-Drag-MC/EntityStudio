@@ -15,8 +15,10 @@ import org.jetbrains.annotations.Nullable;
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
  *
  * <p>Unreal's {@code UCharacterMovementComponent}, minus the fifteen thousand lines. What it adds
- * over the level below is the mode machine and the things that only make sense once there is a
- * floor: a jump budget, ground contact, and the tunables an author actually adjusts.
+ * over the level below is the two modes having legs implies — walking and falling — and the things
+ * that only make sense once there is a floor: a jump budget, ground contact, and the tunables an
+ * author actually adjusts. The mode <i>machine</i> is not here: {@link MovementComponent} builds and
+ * holds the table, so a mover with modes and no floor never has to come through this class.
  *
  * <p><b>Extending it is {@link #buildModes} and nothing else.</b> A dragon that glides overrides
  * that one method, adds its mode to the table, and is done — no id budget, no central switch, no
@@ -45,34 +47,25 @@ public class CharacterMovementComponent extends PawnMovementComponent {
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     private float airControl = 0.2f;
 
-    @Nullable
-    private ModeTable modes;
-
     @Override
     public String type() {
         return "character_movement";
     }
 
     /**
-     * The modes this kind of mover can be in.
+     * Walking and falling — what having legs and a floor means.
      *
      * <p>Override, call {@code super}, and add. Replacing an id is also allowed — a dragon can make
-     * {@code es:falling} mean gliding without any of its callers knowing.
+     * {@code es:falling} mean gliding without any of its callers knowing. The table itself is built
+     * and held by {@link MovementComponent}, so a mover with modes and no legs does not have to come
+     * through here to get one.
      */
+    @Override
     protected ModeTable buildModes(ModeTable table) {
         return table
                 .put(WalkingMode.INSTANCE)
                 .put(FallingMode.INSTANCE)
                 .starting(MovementModes.FALLING);   // start airborne; the first tick finds the floor
-    }
-
-    @Override
-    protected ModeTable modes() {
-        if (modes == null) {
-            modes = buildModes(new ModeTable());
-            state.modeId = modes.startingMode();
-        }
-        return modes;
     }
 
     // ---- jump, which is the one thing gameplay presses rather than steers ----
@@ -159,6 +152,12 @@ public class CharacterMovementComponent extends PawnMovementComponent {
      * <p>Velocity is deliberately <b>not</b> here: vanilla's entity tracker already sends position
      * every couple of ticks and the client already smooths it, so replicating a second copy would
      * spend bandwidth to create a source of truth that can disagree with the first.
+     *
+     * <p><b>Nothing carries this payload yet.</b> {@code PrefabInstance.collectComponentState} has
+     * no production caller and a client-side {@code StudioEntity} has no movement component, so
+     * these two methods are today only exercised by tests. They are written and guarded anyway
+     * because the ordering they defend — replicated state arriving before anything asks for the
+     * mode table — is not something the eventual wiring would notice going wrong.
      */
     @Override
     public boolean replicatesState() {
@@ -169,6 +168,9 @@ public class CharacterMovementComponent extends PawnMovementComponent {
     @Override
     public CompoundTag serializeState() {
         CompoundTag tag = new CompoundTag();
+        // asking for the table is what settles which mode a mover that has not ticked yet is in;
+        // without it a component serialised before its first tick would send "undecided"
+        modes();
         tag.putString("mode", state.modeId);
         tag.putBoolean("grounded", isGrounded());
         return tag;
@@ -178,8 +180,11 @@ public class CharacterMovementComponent extends PawnMovementComponent {
     public void deserializeState(CompoundTag tag) {
         // replicated state re-arrives every frame; assigning unconditionally is fine here because
         // nothing downstream rebuilds on it, but the mode change still has to run its callbacks
-        if (tag.contains("mode")) {
-            state.modeId = tag.getString("mode");
+        String mode = tag.getString("mode");
+        if (!mode.isEmpty()) {
+            // an empty id means "undecided", never a real mode — taking it would leave this mover
+            // pointing at nothing, and a mover pointing at nothing simply stops, silently
+            state.modeId = mode;
         }
         if (tag.contains("grounded")) {
             state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)

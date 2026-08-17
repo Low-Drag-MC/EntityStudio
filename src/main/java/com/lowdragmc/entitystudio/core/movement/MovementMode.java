@@ -4,7 +4,8 @@ package com.lowdragmc.entitystudio.core.movement;
  * One way of moving — walking, falling, swimming, a dragon's glide.
  *
  * <p><b>Stateless singletons.</b> A mode is a function, not an object with memory: its per-mover
- * state goes in {@link MoveState#modeData}, which is part of what a rollback restores. A mode
+ * state goes in a {@link MoveStateBlock} it declares and reaches through
+ * {@link MoveState#block(MoveStateBlockType)}, which is part of what a rollback restores. A mode
  * holding a field would survive the rollback and desynchronise, and it would do so silently.
  *
  * <p><b>Objects in a registry, not an enum with a switch.</b> This is the single biggest lesson from

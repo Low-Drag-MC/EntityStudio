@@ -23,7 +23,21 @@ import org.joml.Vector3f;
 public final class EntityMovementTarget implements IMovementTarget {
 
     private final Entity entity;
-    private final Vector3f before = new Vector3f();
+
+    /**
+     * Where the entity was before the sweep — <b>doubles, and subtracted as doubles</b>.
+     *
+     * <p>Minecraft world coordinates run to 30,000,000, and a float has 24 bits of mantissa: at
+     * x = 500,000 one float step is 0.031 blocks while a tick of walking is 0.216. Rounding the two
+     * positions to float and subtracting them therefore quantises the answer to a seventh of what it
+     * is measuring. It did not matter while nothing read {@code moved}; it matters now that the
+     * horizontal velocity after a collision is derived from it, because the loss is one-sided —
+     * {@link com.lowdragmc.entitystudio.core.movement.MovementUtils#adoptSweptVelocity} keeps the
+     * achieved value only when it reads low. Subtract first, narrow the (small) difference after.
+     */
+    private double beforeX;
+    private double beforeY;
+    private double beforeZ;
 
     public EntityMovementTarget(Entity entity) {
         this.entity = entity;
@@ -36,7 +50,9 @@ public final class EntityMovementTarget implements IMovementTarget {
     @Override
     public void sweep(Vector3f delta, SweepResult out) {
         out.reset();
-        before.set((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
+        beforeX = entity.getX();
+        beforeY = entity.getY();
+        beforeZ = entity.getZ();
 
         // deltaMovement is set as well as passed: vanilla reads it during and after the move (fall
         // distance, block collision side effects, the client's own smoothing), so leaving it stale
@@ -44,9 +60,9 @@ public final class EntityMovementTarget implements IMovementTarget {
         entity.setDeltaMovement(delta.x, delta.y, delta.z);
         entity.move(MoverType.SELF, new Vec3(delta.x, delta.y, delta.z));
 
-        out.moved.set((float) entity.getX() - before.x,
-                (float) entity.getY() - before.y,
-                (float) entity.getZ() - before.z);
+        out.moved.set((float) (entity.getX() - beforeX),
+                (float) (entity.getY() - beforeY),
+                (float) (entity.getZ() - beforeZ));
         out.horizontalCollision = entity.horizontalCollision;
         out.verticalCollision = entity.verticalCollision;
         out.onGround = entity.onGround();

@@ -59,6 +59,48 @@ public final class MovementUtils {
         }
     }
 
+    /**
+     * Replaces the horizontal velocity with what the sweep actually achieved.
+     *
+     * <p>Called only when something was in the way. It is not "zero it", because <b>sliding</b>:
+     * vanilla's {@code Entity.move} clips each axis on its own, so a mover walking into a wall at an
+     * angle really does keep travelling along it. Zeroing both axes threw that away — the position
+     * still slid, because the collider did the work, but the velocity restarted from zero every tick,
+     * so brushing a wall dropped the mover to a fraction of its speed and the locomotion blend
+     * stuttered with it. Unreal does the same thing after {@code SlideAlongSurface}.
+     *
+     * <p><b>Never faster than what was asked for.</b> {@code move} also shoves a mover out of a block
+     * it was standing inside, and reading that displacement as a velocity would launch it across the
+     * world — from a collision, which is precisely when the mover is least able to recover.
+     */
+    public static void adoptSweptVelocity(Vector3f velocity, Vector3f moved, float dt) {
+        if (dt <= 1e-5f) {
+            velocity.x = 0f;
+            velocity.z = 0f;
+            return;
+        }
+        velocity.x = slower(velocity.x, moved.x / dt);
+        velocity.z = slower(velocity.z, moved.z / dt);
+    }
+
+    private static float slower(float asked, float achieved) {
+        return Math.abs(achieved) < Math.abs(asked) ? achieved : asked;
+    }
+
+    /**
+     * Drops upward velocity that ran into a ceiling.
+     *
+     * <p>Here rather than copied into each mode because every mode that can send a mover upward
+     * needs it and only one of them had it: walking's jump branch left a full 8.4 blocks/s of climb
+     * on a mover pinned under a slab, which the animation graph reads as a jump and the next tick
+     * integrates into displacement that goes nowhere.
+     */
+    public static void stopAtCeiling(Vector3f velocity, boolean verticalCollision) {
+        if (verticalCollision && velocity.y > 0f) {
+            velocity.y = 0f;
+        }
+    }
+
     /** True when a contact normal is shallow enough to stand on. */
     public static boolean isWalkable(Vector3f normal, float walkableFloorCos) {
         return normal.y >= walkableFloorCos;

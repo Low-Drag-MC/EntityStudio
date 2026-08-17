@@ -51,12 +51,12 @@ public final class MoveSolver {
                 return;
             }
 
-            scratch.input.copyFrom(input);
-            scratch.input.dt = remaining;
+            scratch.slice.copyFrom(input);
+            scratch.slice.dt = remaining;
             scratch.proposed.reset();
 
-            mode.generateMove(state, scratch.input, env, settings, scratch.proposed);
-            mode.simulate(state, scratch.input, env, settings, scratch.proposed, executor,
+            mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
+            mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
 
             String next = scratch.proposed.requestedMode;
@@ -91,9 +91,21 @@ public final class MoveSolver {
         }
     }
 
-    /** Per-mover reusable buffers. One of these lives beside the state, not on the stack. */
+    /**
+     * Per-mover reusable buffers. One of these lives beside the state, not on the stack.
+     *
+     * <p>In C++ these would be locals and Unreal has no equivalent; they exist because a thousand
+     * movers at twenty ticks a second is twenty thousand allocations a second otherwise. That is the
+     * whole of it — nothing here is a concept.
+     *
+     * <p>{@link #slice} is the solver's own, and must not be the same object the caller passes in as
+     * the input: {@link #step} narrows its {@code dt} to the part of the tick the current mode is
+     * simulating, and a caller that handed over its only buffer would find its input silently
+     * rewritten by the time the call returned.
+     */
     public static final class Scratch {
-        public final MoveInput input = new MoveInput();
+        /** The portion of the tick handed to one mode. Written by {@link #step}, not by the caller. */
+        public final MoveInput slice = new MoveInput();
         public final ProposedMove proposed = new ProposedMove();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
     }

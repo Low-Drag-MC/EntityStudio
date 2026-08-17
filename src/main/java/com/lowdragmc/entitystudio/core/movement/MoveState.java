@@ -31,8 +31,14 @@ public final class MoveState {
     /** Blocks per second, world space. */
     public final Vector3f velocity = new Vector3f();
 
-    /** The mode currently simulating this mover, by registry id. */
-    public String modeId = MovementModes.FALLING;
+    /**
+     * The mode currently simulating this mover, by registry id.
+     *
+     * <p>Starts as {@link MovementModes#NONE}: which mode a mover starts in is a property of its
+     * {@link ModeTable}, not of this struct, and a mover whose table has no {@code es:falling} would
+     * otherwise begin life pointing at a mode it does not have.
+     */
+    public String modeId = MovementModes.NONE;
 
     /** The tick this state is the result of. Unused in v1; the anchor a correction refers to. */
     public int tick;

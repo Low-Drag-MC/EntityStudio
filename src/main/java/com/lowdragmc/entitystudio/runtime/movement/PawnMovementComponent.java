@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import net.minecraft.world.entity.Entity;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -14,9 +15,9 @@ import org.joml.Vector3fc;
  * two sentences — "push this way" and "look that way".
  *
  * <p><b>Why the level exists.</b> A controller should only have to know one type. A floating boss, a
- * camera pawn or a ghost wants intent without a floor, a mode machine, step-up or a jump budget —
- * several hundred lines it would either inherit and not use, or route around by talking to the level
- * below and losing the shared vocabulary.
+ * camera pawn or a ghost wants intent and its own modes — hovering, charging, dashing — but not a
+ * floor, step-up or a jump budget. Extending this rather than {@link CharacterMovementComponent} is
+ * how it says so, and it is why the mode table is built one level further down instead of here.
  *
  * <p>The intent is <b>accumulated, not assigned</b>, and cleared on consumption. That is what lets
  * several systems push in one tick without knowing about each other — a controller, a wind volume,
@@ -29,6 +30,7 @@ public abstract class PawnMovementComponent extends MovementComponent {
     private int pendingFlags;
     private float controlYaw;
     private float controlPitch;
+    private boolean controlRotationSet;
     private boolean ignoreInput;
 
     /**
@@ -63,14 +65,48 @@ public abstract class PawnMovementComponent extends MovementComponent {
     public void setControlRotation(float yaw, float pitch) {
         controlYaw = yaw;
         controlPitch = pitch;
+        controlRotationSet = true;
     }
 
+    /**
+     * Where the controller is looking, or the body's own facing while nothing is steering.
+     *
+     * <p>The fallback is not a placeholder: an unsteered mover <i>is</i> looking where it faces, so
+     * the aim offset an animation graph computes from {@code controlYaw - actorYaw} comes out at
+     * zero, which is the truth. Returning the raw field instead reported a control yaw of 0° for
+     * every mover ever built — nothing calls {@link #setControlRotation} until a controller exists —
+     * so an entity facing south read as 180° of aim offset and its upper body twisted for no reason.
+     * Nothing consumed it yet, which is exactly why it would have shipped.
+     */
     public float controlYaw() {
-        return controlYaw;
+        return controlRotationSet ? controlYaw : bodyYaw();
     }
 
     public float controlPitch() {
-        return controlPitch;
+        return controlRotationSet ? controlPitch : bodyPitch();
+    }
+
+    /** Whether anything has actually steered this — as opposed to the body's facing standing in. */
+    public boolean hasControlRotation() {
+        return controlRotationSet;
+    }
+
+    private float bodyYaw() {
+        IMovementTarget moved = target();
+        if (moved != null) {
+            return moved.yaw();
+        }
+        Entity entity = hostEntity();
+        return entity == null ? 0f : entity.getYRot();
+    }
+
+    private float bodyPitch() {
+        IMovementTarget moved = target();
+        if (moved != null) {
+            return moved.pitch();
+        }
+        Entity entity = hostEntity();
+        return entity == null ? 0f : entity.getXRot();
     }
 
     /** Last tick's intent, kept after consumption — "was anything asked for" outlives the tick. */
@@ -99,12 +135,12 @@ public abstract class PawnMovementComponent extends MovementComponent {
      */
     @Override
     protected MoveInput consumeInput() {
-        MoveInput input = scratch.input;
+        MoveInput input = pending;
         input.clear();
         input.intent.set(pendingInput);
         input.flags = pendingFlags;
-        input.controlYaw = controlYaw;
-        input.controlPitch = controlPitch;
+        input.controlYaw = controlYaw();
+        input.controlPitch = controlPitch();
 
         lastInput.set(pendingInput);
         pendingInput.zero();

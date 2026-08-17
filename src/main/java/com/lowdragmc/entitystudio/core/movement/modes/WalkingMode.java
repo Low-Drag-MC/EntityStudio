@@ -95,11 +95,14 @@ public final class WalkingMode implements MovementMode {
         state.velocity.set(proposed.velocity);
 
         if (scratch.horizontalCollision) {
-            // walked into a wall: keep the intent but stop pretending we are still moving, or
-            // the animation blends read a speed nothing is achieving
-            state.velocity.x = 0f;
-            state.velocity.z = 0f;
+            // walked into something: the velocity becomes whatever the world let us have, so a
+            // mover pressed against a wall reports the speed it is failing to achieve as zero, and
+            // one sliding along it keeps the component that got through
+            MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
         }
+        // jumping is the one thing walking does that sends a mover upward, so it is the one branch
+        // that can meet a ceiling — and the branch below returns before anything else could catch it
+        MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
         if (jumped) {
             legs.jumpCount++;

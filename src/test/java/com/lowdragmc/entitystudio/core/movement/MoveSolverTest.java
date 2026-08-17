@@ -73,6 +73,10 @@ class MoveSolverTest {
         float y;
         boolean hasFloor = true;
         boolean wall;
+        /** A wall facing X only, so the mover slides along it — vanilla clips one axis at a time. */
+        boolean wallFacingX;
+        /** Headroom, in blocks above the floor. Unreachable by default. */
+        float ceiling = Float.MAX_VALUE;
         final List<Vector3f> requests = new ArrayList<>();
 
         @Override
@@ -84,11 +88,18 @@ class MoveSolverTest {
                 out.moved.x = 0f;
                 out.moved.z = 0f;
                 out.horizontalCollision = true;
+            } else if (wallFacingX) {
+                out.moved.x = 0f;
+                out.horizontalCollision = true;
             }
             if (hasFloor && y + delta.y <= 0f) {
                 out.moved.y = -y;
                 y = 0f;
                 out.onGround = true;
+                out.verticalCollision = true;
+            } else if (y + delta.y >= ceiling) {
+                out.moved.y = ceiling - y;
+                y = ceiling;
                 out.verticalCollision = true;
             } else {
                 y += delta.y;
@@ -377,7 +388,7 @@ class MoveSolverTest {
     }
 
     /**
-     * Hitting a wall zeroes the horizontal velocity.
+     * Walking square into a wall zeroes the horizontal velocity.
      *
      * <p>Ours, not Minecraft's: the collider is vanilla's and this project deliberately does not
      * reimplement it, but what we do with the answer is here. Left unhandled, a mover walking into
@@ -402,6 +413,169 @@ class MoveSolverTest {
 
         assertEquals(0f, state.horizontalSpeed(), 1e-6f,
                 "a mover against a wall must not report the speed it is failing to achieve");
+    }
+
+    /**
+     * Brushing a wall at an angle keeps the speed that got through.
+     *
+     * <p>The counterpart to the test above, and the one that was missing: vanilla's {@code move}
+     * clips each axis separately, so the mover really does slide along the wall. Zeroing both axes
+     * meant the position slid while the velocity restarted from zero every single tick — the mover
+     * crawled along walls at a fraction of its speed and the locomotion blend flickered between
+     * standing and walking, with nothing in the code saying so.
+     */
+    @Test
+    void slidingAlongAWallKeepsTheSpeedThatGotThrough() {
+        ModeTable modes = humanoid();
+        MoveSettings settings = MoveSettings.defaults();
+        MoveState state = grounded();
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+
+        MoveInput diagonal = new MoveInput();
+        diagonal.intent.set(0.7071f, 0f, 0.7071f);
+        for (int i = 0; i < 40; i++) {
+            MoveSolver.step(state, diagonal, new MoveEnv(), settings, modes, world, scratch);
+        }
+        float along = state.velocity.z;
+        assertTrue(along > 2f, "should be moving diagonally before it touches anything, got " + along);
+
+        world.wallFacingX = true;
+        MoveSolver.step(state, diagonal, new MoveEnv(), settings, modes, world, scratch);
+
+        assertEquals(0f, state.velocity.x, 1e-4f, "the blocked axis stops");
+        assertEquals(along, state.velocity.z, 0.2f,
+                "the axis that got through must keep its speed, got " + state.velocity.z);
+    }
+
+    /**
+     * The same, in mid-air. Falling has its own copy of the collision handling.
+     *
+     * <p>Written because nothing reached {@link com.lowdragmc.entitystudio.core.movement.modes.FallingMode}'s
+     * call site: deleting it outright left every JUnit test and all 74 GameTests green, while in
+     * game a character that jumps into a wall keeps a full run velocity for the rest of the fall and
+     * the locomotion blend plays a sprint against a wall face.
+     */
+    @Test
+    void fallingIntoAWallAlsoKeepsOnlyWhatGotThrough() {
+        ModeTable modes = humanoid();
+        MoveSettings settings = MoveSettings.defaults();
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.FALLING;
+        state.velocity.set(3f, 0f, 3f);
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+        world.hasFloor = false;
+        world.y = 20f;
+        world.wallFacingX = true;
+
+        MoveInput diagonal = new MoveInput();
+        diagonal.intent.set(0.7071f, 0f, 0.7071f);
+        MoveSolver.step(state, diagonal, new MoveEnv(), settings, modes, world, scratch);
+
+        assertEquals(MovementModes.FALLING, state.modeId, "should still be falling");
+        assertEquals(0f, state.velocity.x, 1e-4f, "the blocked axis stops in the air too");
+        assertTrue(state.velocity.z > 2.5f,
+                "and the free axis keeps its speed, got " + state.velocity.z);
+    }
+
+    /**
+     * A wall stops a mover travelling the other way too.
+     *
+     * <p>Every other test here moves in +X/+Z, which leaves the sign handling in {@code slower}
+     * unpinned: rewriting it as {@code Math.min(asked, achieved)} passes all of them, and then a
+     * mover walking north keeps its full velocity straight into a wall — running on the spot at
+     * full speed, which is the exact symptom the collision handling exists to prevent.
+     */
+    @Test
+    void aWallStopsAMoverTravellingInNegativeAxes() {
+        Vector3f intoTheWall = new Vector3f(-4.317f, 0f, -4.317f);
+        MovementUtils.adoptSweptVelocity(intoTheWall, new Vector3f(0f, 0f, 0f), 1f / 20f);
+        assertEquals(0f, intoTheWall.x, 1e-4f, "blocked going -X");
+        assertEquals(0f, intoTheWall.z, 1e-4f, "blocked going -Z");
+
+        Vector3f sliding = new Vector3f(-4f, 0f, -4f);
+        MovementUtils.adoptSweptVelocity(sliding, new Vector3f(0f, 0f, -0.2f), 1f / 20f);
+        assertEquals(0f, sliding.x, 1e-4f, "the blocked axis stops");
+        assertEquals(-4f, sliding.z, 1e-4f, "the free axis keeps its (negative) speed");
+    }
+
+    /**
+     * Jumping under a slab spends the jump but does not keep reporting a climb.
+     *
+     * <p>Falling had this clamp and walking did not, and walking's jump branch is the only place
+     * walking produces a large upward velocity — and it returns before anything downstream could
+     * catch it. The tell was in the animation: {@code verticalSpeed()} reporting 8.4 blocks/s upward
+     * for an entity that is pinned against a ceiling and has not moved.
+     */
+    @Test
+    void jumpingIntoACeilingDoesNotKeepClimbing() {
+        ModeTable modes = humanoid();
+        MoveState state = grounded();
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+        world.ceiling = 0.05f;   // barely any headroom
+
+        MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
+        MoveSolver.step(state, jump, new MoveEnv(), MoveSettings.defaults(), modes, world, scratch);
+
+        assertEquals(1, legs(state).jumpCount, "the jump is still spent");
+        assertEquals(0f, state.velocity.y, 1e-4f,
+                "but a mover pinned under a slab must not report 8.4 blocks/s of climb, got "
+                        + state.velocity.y);
+    }
+
+    /** A ceiling drops upward velocity, and leaves everything else alone. */
+    @Test
+    void aCeilingOnlyRemovesUpwardVelocity() {
+        Vector3f rising = new Vector3f(1f, 8.4f, 0f);
+        MovementUtils.stopAtCeiling(rising, true);
+        assertEquals(0f, rising.y, 1e-6f, "a jump into a slab stops climbing");
+        assertEquals(1f, rising.x, 1e-6f, "and keeps its horizontal motion");
+
+        Vector3f falling = new Vector3f(0f, -6f, 0f);
+        MovementUtils.stopAtCeiling(falling, true);
+        assertEquals(-6f, falling.y, 1e-6f, "landing is a vertical collision too, and is not a ceiling");
+    }
+
+    /**
+     * A table that forgets to name a starting mode still starts somewhere it has.
+     *
+     * <p>{@link ModeTable}'s default is {@code es:falling}, which is right for legs and wrong for
+     * everything else. Now that any mover can build a table, a hovering boss whose {@code buildModes}
+     * omits {@code starting()} would point at a mode it does not have — and a mover pointing at a
+     * mode it does not have stays exactly where it is, with nothing thrown and nothing logged.
+     */
+    @Test
+    void aTableThatNamesNoStartingModeUsesItsFirst() {
+        ModeTable hover = new ModeTable().put(new BouncingMode("test:hover", "test:hover"));
+        assertEquals("test:hover", hover.startingMode(),
+                "a table with no es:falling must not claim to start in it");
+
+        assertEquals(MovementModes.WALKING, humanoid().startingMode(),
+                "an explicit starting mode is still honoured");
+    }
+
+    /**
+     * A collision cannot make a mover faster.
+     *
+     * <p>{@code Entity.move} also shoves a mover out of a block it was standing inside, and that
+     * shove is a displacement like any other. Reading it back as a velocity would fire the mover
+     * across the world from the one situation it is least able to recover from.
+     */
+    @Test
+    void beingPushedOutOfABlockDoesNotBecomeSpeed() {
+        Vector3f velocity = new Vector3f(2f, 0f, 2f);
+        MovementUtils.adoptSweptVelocity(velocity, new Vector3f(5f, 0f, 0.05f), 1f / 20f);
+
+        assertEquals(2f, velocity.x, 1e-4f, "a 100 blocks/s shove must not become velocity");
+        assertEquals(1f, velocity.z, 1e-4f, "while a genuinely shortened axis still does");
+    }
+
+    /** A fresh state has not chosen a mode; the mover's own table decides where it starts. */
+    @Test
+    void aFreshStateHasNoModeUntilATableSaysSo() {
+        assertEquals(MovementModes.NONE, new MoveState().modeId);
     }
 
     // ---- the extension story ----

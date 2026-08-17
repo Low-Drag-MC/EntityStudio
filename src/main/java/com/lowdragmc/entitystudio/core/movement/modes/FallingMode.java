@@ -84,8 +84,7 @@ public final class FallingMode implements MovementMode {
         }
 
         if (scratch.horizontalCollision) {
-            state.velocity.x = 0f;
-            state.velocity.z = 0f;
+            MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
         }
 
         if (scratch.onGround) {
@@ -97,9 +96,7 @@ public final class FallingMode implements MovementMode {
             return;
         }
 
-        if (scratch.verticalCollision && state.velocity.y > 0f) {
-            state.velocity.y = 0f;   // hit a ceiling
-        }
+        MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
         legs.grounded = false;
         legs.groundNormal.zero();
     }

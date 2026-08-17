@@ -3,6 +3,17 @@ package com.lowdragmc.entitystudio.core.movement;
 /** The ids this package ships, so nothing has to spell them as literals. */
 public final class MovementModes {
 
+    /**
+     * "Nobody has decided yet" — the id a fresh {@link MoveState} carries.
+     *
+     * <p>A distinct value rather than defaulting to {@link #FALLING}, because "still at the factory
+     * setting" and "genuinely falling" have to be told apart: the mover fills in its table's starting
+     * mode the first time it is asked, and doing that unconditionally would overwrite a mode that had
+     * already arrived from the server. That overwrite has no symptom other than the client animating
+     * the wrong mode for a while.
+     */
+    public static final String NONE = "";
+
     public static final String WALKING = "es:walking";
     public static final String FALLING = "es:falling";
 

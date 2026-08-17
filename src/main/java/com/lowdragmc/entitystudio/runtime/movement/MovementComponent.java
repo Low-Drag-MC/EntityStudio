@@ -17,8 +17,9 @@ import org.joml.Vector3f;
  * about intent.
  *
  * <p>Unreal's {@code UMovementComponent}: it has a velocity, it has something it moves
- * ({@link IMovementTarget}, their {@code UpdatedComponent}), and it can push that thing through the
- * world. It does not know whether anyone is steering, what a floor is, or that legs exist.
+ * ({@link IMovementTarget}, their {@code UpdatedComponent}), it has the modes it can be in, and it
+ * can push that thing through the world. It does not know whether anyone is steering, what a floor
+ * is, or that legs exist.
  *
  * <p><b>Why the level exists at all.</b> Everything that moves without being steered lives here: a
  * projectile, a lift, a piece of scenery on a path, and — already on this project's roadmap — a
@@ -40,6 +41,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     protected final MoveSolver.Scratch scratch = new MoveSolver.Scratch();
     protected final MoveEnv env = new MoveEnv();
     protected MoveSettings settings = MoveSettings.defaults();
+
+    /**
+     * This tick's input, handed to the solver.
+     *
+     * <p>Separate from {@link MoveSolver.Scratch#slice}, which the solver narrows to whatever part
+     * of the tick a mode is simulating. Sharing one buffer worked but meant the input was rewritten
+     * underneath whoever assembled it.
+     */
+    protected final MoveInput pending = new MoveInput();
+
+    @Nullable
+    private ModeTable modes;
 
     @Nullable
     protected IMovementTarget target;
@@ -69,8 +82,51 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return target;
     }
 
-    /** The modes this kind of mover can be in. Subclasses build the table; see {@link ModeTable}. */
-    protected abstract ModeTable modes();
+    /**
+     * The modes this kind of mover can be in. Override, add, and hand the table back.
+     *
+     * <p><b>Declared here, at the level that knows nothing about intent, floors or legs</b>, because
+     * having several ways to move is orthogonal to being steered: a homing sword is armed, seeking or
+     * returning, and it has no controller. This used to be implemented three levels up, on
+     * {@link CharacterMovementComponent}, which meant anything wanting a mode machine had to inherit
+     * a jump budget and a walk speed it would never read. That is the same mistake Unreal made by
+     * welding its mode machine to {@code UCharacterMovementComponent} and {@code ACharacter}, and the
+     * reason a floating boss there ends up routing around the component instead of using it.
+     *
+     * <p>Calling {@code super} is the extension path for the levels below: a dragon adds a glide to
+     * whatever a character already had.
+     */
+    protected abstract ModeTable buildModes(ModeTable table);
+
+    /**
+     * The table, built once.
+     *
+     * <p>Final, because building it is also what decides where a fresh mover starts, and a subclass
+     * that overrode this and forgot would leave the state pointing at {@link
+     * com.lowdragmc.entitystudio.core.movement.MovementModes#NONE} — a mover that silently never
+     * moves.
+     *
+     * <p>The starting mode is only filled in when nothing has decided yet. Doing it unconditionally
+     * clobbered a mode that had already arrived from the server, because on the client the first
+     * thing to ask for the table is usually the animation graph, some way after the state was
+     * replicated.
+     *
+     * <p>And it is checked on <b>every</b> call, not once when the table is built. The state can go
+     * back to undecided after that — a rollback restores a whole {@link MoveState}, verbatim, and
+     * one captured before this mover had chosen carries {@code NONE}. A one-shot fill would leave
+     * that restored mover pointing at no mode at all, which the solver treats as "stay where you
+     * are": permanently still, with nothing thrown and nothing logged. The check is a string
+     * {@code isEmpty} on a path that already does a map lookup.
+     */
+    protected final ModeTable modes() {
+        if (modes == null) {
+            modes = buildModes(new ModeTable());
+        }
+        if (state.modeId.isEmpty()) {
+            state.modeId = modes.startingMode();
+        }
+        return modes;
+    }
 
     // ---- velocity API (Unreal's UMovementComponent surface) ----
 
@@ -184,8 +240,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * which is exactly what "a thing with velocity and no driver" means.
      */
     protected MoveInput consumeInput() {
-        scratch.input.clear();
-        return scratch.input;
+        pending.clear();
+        return pending;
     }
 
     /**

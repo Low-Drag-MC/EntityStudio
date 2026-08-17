@@ -35,8 +35,21 @@ public final class ModeTable {
         return this;
     }
 
+    /**
+     * Where a fresh mover begins.
+     *
+     * <p>Falls back to the first mode registered when the named one is not in this table. The
+     * default is {@code es:falling}, which is right for anything with legs and wrong for everything
+     * else, so a table that forgets {@link #starting} would otherwise point at a mode it does not
+     * have — and a mover pointing at a mode it does not have does not move, does not throw and does
+     * not log. That was survivable while only the character level built tables; it stopped being so
+     * when the level below opened {@code buildModes} to movers with no floor.
+     */
     public String startingMode() {
-        return startingMode;
+        if (modes.containsKey(startingMode)) {
+            return startingMode;
+        }
+        return modes.isEmpty() ? MovementModes.NONE : modes.keySet().iterator().next();
     }
 
     /**
