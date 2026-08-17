@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
@@ -70,7 +71,8 @@ public final class WalkingMode implements MovementMode {
                 settings.acceleration * grip, settings.braking * grip,
                 settings.stopThreshold, input.dt);
 
-        if (input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps) {
+        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        if (jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
             out.velocity.y = settings.jumpVelocity;
         } else {
             // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
@@ -85,7 +87,8 @@ public final class WalkingMode implements MovementMode {
     public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
-        boolean jumped = input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps;
+        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        boolean jumped = jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
@@ -99,25 +102,34 @@ public final class WalkingMode implements MovementMode {
         }
 
         if (jumped) {
-            state.jumpCount++;
-            state.grounded = false;
-            state.airTicks = 0;
+            legs.jumpCount++;
+            legs.grounded = false;
+            legs.airTicks = 0;
+            legs.jumpWasHeld = true;   // this press is spent; holding must not buy a second jump
             proposed.requestMode(MovementModes.FALLING, 0f);
             return;
         }
+        legs.jumpWasHeld = input.has(MoveFlags.JUMP);
 
         if (scratch.onGround) {
-            state.grounded = true;
-            state.groundNormal.set(0f, 1f, 0f);
-            state.jumpCount = 0;
-            state.airTicks = 0;
+            legs.land(1f);
             state.velocity.y = 0f;
             return;
         }
 
         // walked off the edge: hand the rest of the tick to falling rather than hanging in the air
         // until the next one
-        state.grounded = false;
+        legs.grounded = false;
         proposed.requestMode(MovementModes.FALLING, 0f);
+    }
+
+    /**
+     * A jump fires on a fresh press, not on a held key.
+     *
+     * <p>Decided here rather than in the solver: whether jumping exists at all is a property of
+     * having legs, and a solver that knew about it would be a solver a flying sword pays for.
+     */
+    static boolean jumpPressed(MoveInput input, CharacterMoveBlock legs) {
+        return input.has(MoveFlags.JUMP) && !legs.jumpWasHeld;
     }
 }

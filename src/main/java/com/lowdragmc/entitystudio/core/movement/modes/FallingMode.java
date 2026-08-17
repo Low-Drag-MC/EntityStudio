@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
@@ -51,7 +52,8 @@ public final class FallingMode implements MovementMode {
         // only ever spend the first, because by the second the mover is no longer walking. The
         // solver has already reduced JUMP to a fresh press, so holding the key does not spend
         // every jump on the tick after take-off.
-        if (input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps) {
+        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        if (WalkingMode.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
             out.velocity.y = settings.jumpVelocity;
         } else {
             out.velocity.y -= env.gravity * input.dt;
@@ -67,14 +69,18 @@ public final class FallingMode implements MovementMode {
     public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
-        boolean airJumped = input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps;
+        CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
+        boolean airJumped = WalkingMode.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
         state.velocity.set(proposed.velocity);
-        state.airTicks++;
+        legs.airTicks++;
         if (airJumped) {
-            state.jumpCount++;
+            legs.jumpCount++;
+            legs.jumpWasHeld = true;   // spent
+        } else {
+            legs.jumpWasHeld = input.has(MoveFlags.JUMP);
         }
 
         if (scratch.horizontalCollision) {
@@ -83,10 +89,7 @@ public final class FallingMode implements MovementMode {
         }
 
         if (scratch.onGround) {
-            state.grounded = true;
-            state.groundNormal.set(0f, 1f, 0f);
-            state.jumpCount = 0;
-            state.airTicks = 0;
+            legs.land(1f);
             state.velocity.y = 0f;
             // land, and spend what is left of the tick walking — otherwise a landing costs a tick
             // of standing still, which is visible as a hitch at the bottom of every jump
@@ -97,7 +100,7 @@ public final class FallingMode implements MovementMode {
         if (scratch.verticalCollision && state.velocity.y > 0f) {
             state.velocity.y = 0f;   // hit a ceiling
         }
-        state.grounded = false;
-        state.groundNormal.zero();
+        legs.grounded = false;
+        legs.groundNormal.zero();
     }
 }

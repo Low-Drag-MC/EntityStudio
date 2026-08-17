@@ -107,9 +107,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return state.modeId;
     }
 
+    /**
+     * Standing on something walkable.
+     *
+     * <p>The question stays universal even though the storage is not: an animation graph asks it of
+     * whatever it is animating, and "no" is the honest answer for a flying sword rather than an
+     * error. {@code peek} rather than {@code block}, so asking does not allocate the block on a
+     * mover that has no legs.
+     */
     @Override
     public boolean isGrounded() {
-        return state.grounded;
+        var legs = state.peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+        return legs != null && legs.grounded;
     }
 
     @Override
@@ -124,9 +133,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return mode == null ? settings.maxWalkSpeed : mode.maxSpeed(state, settings);
     }
 
+    /** Straight up when there is no floor state to read — see {@link #isGrounded()}. */
     @Override
     public Vector3f groundNormal(Vector3f dest) {
-        return dest.set(state.groundNormal);
+        var legs = state.peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+        return legs == null ? dest.set(0f, 1f, 0f) : dest.set(legs.groundNormal);
     }
 
     // ---- the tick ----

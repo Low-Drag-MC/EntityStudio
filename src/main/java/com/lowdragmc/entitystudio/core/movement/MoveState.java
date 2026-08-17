@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -9,11 +10,21 @@ import org.joml.Vector3f;
  * makes rollback possible: a correction restores one of these and replays the inputs since, so any
  * state living somewhere else (a field on a mode, a counter on the component) would survive the
  * rollback and desynchronise silently. It is why {@link MovementMode} implementations are stateless
- * singletons and keep their private state in {@link #modeData} here instead.
+ * singletons and keep their memory in a {@link MoveStateBlock} here instead.
+ *
+ * <p><b>Only what every mover has is a field.</b> A velocity, which mode is running, and the tick
+ * this is the result of — a flying sword, a lift and a walking character all have exactly those.
+ * Anything narrower is a block: standing on a floor and having a jump budget are facts about
+ * things with legs, and a projectile carrying a jump count is how a struct starts collecting
+ * everybody's special cases.
+ *
+ * <p>This is Unreal's {@code FMoverSyncState}: a small universal core plus a collection of typed
+ * blocks that features bring with them. Its predecessor — {@code FSavedMove_Character}, a fixed
+ * struct hand-mirroring {@code UCharacterMovementComponent}'s fields — is why adding one predicted
+ * variable in Unreal means editing four places and why almost nobody adds a movement mode.
  *
  * <p>Position is <b>not</b> here. The world owns that: the entity's own position is the truth, and
- * duplicating it would create a second one that can disagree. What is here is the part of the
- * simulation the world does not already hold.
+ * duplicating it would create a second one that can disagree.
  */
 public final class MoveState {
 
@@ -23,52 +34,72 @@ public final class MoveState {
     /** The mode currently simulating this mover, by registry id. */
     public String modeId = MovementModes.FALLING;
 
-    /** Contact normal of the floor found last tick; zero when not on one. */
-    public final Vector3f groundNormal = new Vector3f();
-
-    /** True while standing on something walkable. Written by the mode, read by everyone. */
-    public boolean grounded;
-
-    /** Jumps used since last touching the ground — what a double jump counts. */
-    public int jumpCount;
-
-    /** Ticks since the mover left the ground. Coyote time and fall damage both want it. */
-    public int airTicks;
-
-    /**
-     * Whether the jump flag was set last tick, so a jump can be edge-triggered.
-     *
-     * <p>Without it "jump" means "held", and a mover with a double jump spends both the instant it
-     * leaves the ground — the second one fires on the very next tick because the key is still down.
-     * Unreal has the same edge in {@code bPressedJump}/{@code StopJumping} for the same reason. It
-     * lives here rather than on the component because a replay has to reproduce it.
-     */
-    public boolean jumpWasHeld;
-
-    /**
-     * Per-mode scratch, indexed by whatever the mode decides.
-     *
-     * <p>Fixed width because the whole state has to be copyable and comparable cheaply, and because
-     * a mode needing more than eight floats of memory is a mode that should own a component. It is
-     * not a hard budget in the way Unreal's four flag bits are — a mode that needs more can key into
-     * {@link #modeData} and keep the rest in its own component, since only predicted state has to
-     * live here.
-     */
-    public final float[] modeData = new float[8];
-
     /** The tick this state is the result of. Unused in v1; the anchor a correction refers to. */
     public int tick;
+
+    /**
+     * Feature state, indexed by {@link MoveStateBlockType#index()}.
+     *
+     * <p>Created on first access rather than up front, so a mover that only ever flies never
+     * allocates the block that describes standing on a floor.
+     */
+    private MoveStateBlock[] blocks = new MoveStateBlock[0];
+
+    /**
+     * This mover's slice of the named kind, created if it does not have one yet.
+     *
+     * <p>Typed, and reached through a registered type rather than an index the caller picked, so
+     * two independently written modes cannot claim the same storage. That collision was possible
+     * with the fixed {@code float[8]} this replaced, and it had no symptom beyond a value quietly
+     * resetting.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends MoveStateBlock> T block(MoveStateBlockType<T> type) {
+        int index = type.index();
+        if (index >= blocks.length) {
+            MoveStateBlock[] grown = new MoveStateBlock[MoveStateBlocks.count()];
+            System.arraycopy(blocks, 0, grown, 0, blocks.length);
+            blocks = grown;
+        }
+        MoveStateBlock block = blocks[index];
+        if (block == null) {
+            block = type.create();
+            blocks[index] = block;
+        }
+        return (T) block;
+    }
+
+    /** The slice, or null when this mover has never needed one. Avoids creating it just to look. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public <T extends MoveStateBlock> T peek(MoveStateBlockType<T> type) {
+        int index = type.index();
+        return index < blocks.length ? (T) blocks[index] : null;
+    }
 
     public void copyFrom(MoveState other) {
         velocity.set(other.velocity);
         modeId = other.modeId;
-        groundNormal.set(other.groundNormal);
-        grounded = other.grounded;
-        jumpCount = other.jumpCount;
-        airTicks = other.airTicks;
-        jumpWasHeld = other.jumpWasHeld;
-        System.arraycopy(other.modeData, 0, modeData, 0, modeData.length);
         tick = other.tick;
+
+        if (blocks.length < other.blocks.length) {
+            MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
+            System.arraycopy(blocks, 0, grown, 0, blocks.length);
+            blocks = grown;
+        }
+        for (int i = 0; i < blocks.length; i++) {
+            MoveStateBlock source = i < other.blocks.length ? other.blocks[i] : null;
+            if (source == null) {
+                // the source never needed this block; ours must not survive the copy, or a rollback
+                // would restore a state the original run did not have
+                blocks[i] = null;
+                continue;
+            }
+            if (blocks[i] == null) {
+                blocks[i] = MoveStateBlocks.byIndex(i).create();
+            }
+            blocks[i].copyFrom(source);
+        }
     }
 
     public MoveState copy() {
@@ -94,17 +125,24 @@ public final class MoveState {
      * explains anything.
      */
     public boolean matches(MoveState other) {
-        if (grounded != other.grounded || jumpCount != other.jumpCount
-                || airTicks != other.airTicks || tick != other.tick
-                || jumpWasHeld != other.jumpWasHeld
-                || !modeId.equals(other.modeId)) {
+        if (tick != other.tick || !modeId.equals(other.modeId)
+                || !velocity.equals(other.velocity, 0f)) {
             return false;
         }
-        if (!velocity.equals(other.velocity, 0f) || !groundNormal.equals(other.groundNormal, 0f)) {
-            return false;
-        }
-        for (int i = 0; i < modeData.length; i++) {
-            if (Float.compare(modeData[i], other.modeData[i]) != 0) {
+        int width = Math.max(blocks.length, other.blocks.length);
+        for (int i = 0; i < width; i++) {
+            MoveStateBlock mine = i < blocks.length ? blocks[i] : null;
+            MoveStateBlock theirs = i < other.blocks.length ? other.blocks[i] : null;
+            if (mine == null || theirs == null) {
+                // one of them never needed this block. That is only a difference if the other one
+                // holds something other than its starting value.
+                MoveStateBlock present = mine == null ? theirs : mine;
+                if (present != null && !present.matches(MoveStateBlocks.byIndex(i).create())) {
+                    return false;
+                }
+                continue;
+            }
+            if (!mine.matches(theirs)) {
                 return false;
             }
         }

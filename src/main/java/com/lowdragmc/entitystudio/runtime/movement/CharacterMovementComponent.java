@@ -90,7 +90,7 @@ public class CharacterMovementComponent extends PawnMovementComponent {
     }
 
     public int jumpCount() {
-        return state.jumpCount;
+        return state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).jumpCount;
     }
 
     // ---- authored settings feed the solver's ----
@@ -170,7 +170,7 @@ public class CharacterMovementComponent extends PawnMovementComponent {
     public CompoundTag serializeState() {
         CompoundTag tag = new CompoundTag();
         tag.putString("mode", state.modeId);
-        tag.putBoolean("grounded", state.grounded);
+        tag.putBoolean("grounded", isGrounded());
         return tag;
     }
 
@@ -182,7 +182,8 @@ public class CharacterMovementComponent extends PawnMovementComponent {
             state.modeId = tag.getString("mode");
         }
         if (tag.contains("grounded")) {
-            state.grounded = tag.getBoolean("grounded");
+            state.block(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE)
+                    .grounded = tag.getBoolean("grounded");
         }
     }
 }

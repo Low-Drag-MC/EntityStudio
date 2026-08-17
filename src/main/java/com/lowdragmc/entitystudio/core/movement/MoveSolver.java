@@ -10,6 +10,10 @@ package com.lowdragmc.entitystudio.core.movement;
  * different answer than the original run. Getting this right now is what keeps prediction an
  * addition later rather than a rewrite.
  *
+ * <p><b>It knows nothing about legs, floors or jumping.</b> Those are facts about particular kinds
+ * of mover, and they live in the modes that have them and in the {@link MoveStateBlock}s those
+ * modes declare — a flying sword runs through this same function and pays for none of it.
+ *
  * <p>The mode loop mirrors Unreal's {@code StartNewPhysics}: a mode that decides mid-tick it is the
  * wrong mode hands the remaining time to its successor, so walking off a ledge falls for the rest of
  * the tick instead of hanging in the air until the next one.
@@ -38,17 +42,12 @@ public final class MoveSolver {
                             ModeTable modes, MoveExecutor executor, Scratch scratch) {
         float remaining = input.dt;
         int changes = 0;
-        // whether this tick is a fresh press is decided once, before any mode runs: a mode change
-        // mid-tick must not make the same press look fresh twice
-        boolean jumpPressed = input.has(MoveFlags.JUMP) && !state.jumpWasHeld;
 
         while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
-            int jumpsBefore = state.jumpCount;
             MovementMode mode = modes.get(state.modeId);
             if (mode == null) {
                 // an id nothing registered: stay put rather than throw. A prefab referring to a mode
                 // this installation does not have should be inert, not fatal to the entity's tick.
-                state.jumpWasHeld = input.has(MoveFlags.JUMP);
                 return;
             }
 
@@ -56,22 +55,15 @@ public final class MoveSolver {
             scratch.input.dt = remaining;
             scratch.proposed.reset();
 
-            // the edge, re-stated per slice: consumed by whichever mode acts on it
-            scratch.input.set(MoveFlags.JUMP, jumpPressed);
             mode.generateMove(state, scratch.input, env, settings, scratch.proposed);
             mode.simulate(state, scratch.input, env, settings, scratch.proposed, executor,
                     scratch.sweep);
-            if (state.jumpCount > jumpsBefore) {
-                jumpPressed = false;   // one press, one jump
-            }
 
             String next = scratch.proposed.requestedMode;
             if (next == null || next.equals(state.modeId)) {
-                state.jumpWasHeld = input.has(MoveFlags.JUMP);
                 return;   // the mode consumed the whole slice
             }
             if (!modes.has(next)) {
-                state.jumpWasHeld = input.has(MoveFlags.JUMP);
                 return;   // asked for something this mover does not have; stay as we are
             }
             float consumed = remaining - scratch.proposed.remainingDt;
@@ -84,7 +76,6 @@ public final class MoveSolver {
                 remaining = Math.max(0f, remaining - 1e-6f);
             }
         }
-        state.jumpWasHeld = input.has(MoveFlags.JUMP);
     }
 
     private static void switchMode(MoveState state, ModeTable modes, String next) {

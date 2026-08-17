@@ -21,6 +21,53 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class MoveSolverTest {
 
+    /** A third-party mode's own predicted state — declared, not carved out of a shared buffer. */
+    public static final class GlideBlock implements MoveStateBlock {
+        static final MoveStateBlockType<GlideBlock> TYPE =
+                MoveStateBlocks.register("test:glide", GlideBlock::new);
+
+        float glideTime;
+
+        @Override
+        public void copyFrom(MoveStateBlock other) {
+            glideTime = ((GlideBlock) other).glideTime;
+        }
+
+        @Override
+        public boolean matches(MoveStateBlock other) {
+            return other instanceof GlideBlock block
+                    && Float.compare(glideTime, block.glideTime) == 0;
+        }
+
+        @Override
+        public void reset() {
+            glideTime = 0f;
+        }
+    }
+
+    /** A second, independently written one. The point is that it cannot disturb the first. */
+    public static final class WallRunBlock implements MoveStateBlock {
+        static final MoveStateBlockType<WallRunBlock> TYPE =
+                MoveStateBlocks.register("test:wallrun", WallRunBlock::new);
+
+        float charge;
+
+        @Override
+        public void copyFrom(MoveStateBlock other) {
+            charge = ((WallRunBlock) other).charge;
+        }
+
+        @Override
+        public boolean matches(MoveStateBlock other) {
+            return other instanceof WallRunBlock block && Float.compare(charge, block.charge) == 0;
+        }
+
+        @Override
+        public void reset() {
+            charge = 0f;
+        }
+    }
+
     /** A floor at y=0 that stops downward motion, and nothing else in the world. */
     private static final class FlatWorld implements MoveExecutor {
         float y;
@@ -65,8 +112,12 @@ class MoveSolverTest {
     private static MoveState grounded() {
         MoveState state = new MoveState();
         state.modeId = MovementModes.WALKING;
-        state.grounded = true;
+        state.block(CharacterMoveBlock.TYPE).grounded = true;
         return state;
+    }
+
+    private static CharacterMoveBlock legs(MoveState state) {
+        return state.block(CharacterMoveBlock.TYPE);
     }
 
     // ---- the properties prediction depends on ----
@@ -231,7 +282,7 @@ class MoveSolverTest {
                 scratch);
 
         assertEquals(MovementModes.FALLING, state.modeId, "should have switched to falling");
-        assertFalse(state.grounded);
+        assertFalse(legs(state).grounded);
     }
 
     @Test
@@ -240,18 +291,18 @@ class MoveSolverTest {
         MoveSettings settings = MoveSettings.defaults();
         MoveState state = new MoveState();
         state.modeId = MovementModes.FALLING;
-        state.jumpCount = 1;
+        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
         MoveSolver.Scratch scratch = new MoveSolver.Scratch();
         FlatWorld world = new FlatWorld();
         world.y = 3f;
 
-        for (int i = 0; i < 40 && !state.grounded; i++) {
+        for (int i = 0; i < 40 && !legs(state).grounded; i++) {
             MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
         }
 
-        assertTrue(state.grounded, "should have landed");
+        assertTrue(legs(state).grounded, "should have landed");
         assertEquals(MovementModes.WALKING, state.modeId);
-        assertEquals(0, state.jumpCount, "landing refreshes the jump budget");
+        assertEquals(0, legs(state).jumpCount, "landing refreshes the jump budget");
         assertEquals(0f, state.velocity.y, 1e-6f);
     }
 
@@ -265,8 +316,8 @@ class MoveSolverTest {
         MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
         MoveSolver.step(state, jump, new MoveEnv(), MoveSettings.defaults(), modes, world, scratch);
 
-        assertEquals(1, state.jumpCount);
-        assertFalse(state.grounded);
+        assertEquals(1, legs(state).jumpCount);
+        assertFalse(legs(state).grounded);
         assertTrue(state.velocity.y > 0f, "a jump should be going up, got " + state.velocity.y);
     }
 
@@ -288,13 +339,13 @@ class MoveSolverTest {
 
         MoveInput jump = forward(0f).set(MoveFlags.JUMP, true);
         MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, state.jumpCount, "the first jump was spent");
-        assertFalse(state.grounded);
+        assertEquals(1, legs(state).jumpCount, "the first jump was spent");
+        assertFalse(legs(state).grounded);
         float afterFirst = state.velocity.y;
 
         // still holding jump, now airborne
         MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, state.jumpCount, "the budget must not have been spent twice");
+        assertEquals(1, legs(state).jumpCount, "the budget must not have been spent twice");
         assertTrue(state.velocity.y < afterFirst,
                 "gravity should be the only thing acting on it, got "
                         + afterFirst + " -> " + state.velocity.y);
@@ -315,13 +366,13 @@ class MoveSolverTest {
         MoveInput released = forward(0f);
 
         MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
-        assertEquals(1, state.jumpCount);
+        assertEquals(1, legs(state).jumpCount);
 
         // release and press again: a held key is one press, so the second jump needs a second one
         MoveSolver.step(state, released, new MoveEnv(), settings, modes, world, scratch);
         MoveSolver.step(state, jump, new MoveEnv(), settings, modes, world, scratch);
 
-        assertEquals(2, state.jumpCount);
+        assertEquals(2, legs(state).jumpCount);
         assertTrue(state.velocity.y > 0f, "the second jump should be going up again");
     }
 
@@ -392,7 +443,7 @@ class MoveSolverTest {
                 scratch.reset();
                 executor.sweep(proposed.delta, scratch);
                 state.velocity.set(proposed.velocity);
-                state.modeData[0] += input.dt;   // per-mover state, in the rollback-safe place
+                state.block(GlideBlock.TYPE).glideTime += input.dt;   // its own block, no shared indices
                 if (scratch.onGround) {
                     proposed.requestMode(MovementModes.WALKING, 0f);
                 }
@@ -411,7 +462,50 @@ class MoveSolverTest {
 
         assertEquals(glide, state.modeId);
         assertEquals(12f, state.velocity.z, 1e-4f, "the custom mode decided the velocity");
-        assertEquals(1f / 20f, state.modeData[0], 1e-6f, "and kept its own state where rollback sees it");
+        assertEquals(1f / 20f, state.block(GlideBlock.TYPE).glideTime, 1e-6f,
+                "and kept its own state where rollback sees it");
+    }
+
+    /**
+     * Two independently written features keep their own state.
+     *
+     * <p>The whole reason blocks replaced a shared {@code float[8]}. With hand-picked indices,
+     * a glide mode using slot 0 and a wall-run mode using slot 0 would overwrite each other — and
+     * the symptom would be a value quietly resetting, with nothing logged and nothing to grep for.
+     * Neither author can see the other's code, so "just agree on indices" is not available.
+     */
+    @Test
+    void twoFeaturesCannotCollideInTheStateBlock() {
+        MoveState state = new MoveState();
+        state.block(GlideBlock.TYPE).glideTime = 3.5f;
+        state.block(WallRunBlock.TYPE).charge = 0.25f;
+
+        assertEquals(3.5f, state.block(GlideBlock.TYPE).glideTime, 1e-6f);
+        assertEquals(0.25f, state.block(WallRunBlock.TYPE).charge, 1e-6f);
+
+        // and a rollback restores both
+        MoveState copy = state.copy();
+        state.block(GlideBlock.TYPE).glideTime = 99f;
+        assertTrue(!copy.matches(state), "a changed block must make the states differ");
+        state.copyFrom(copy);
+        assertEquals(3.5f, state.block(GlideBlock.TYPE).glideTime, 1e-6f);
+        assertEquals(0.25f, state.block(WallRunBlock.TYPE).charge, 1e-6f);
+        assertTrue(copy.matches(state));
+    }
+
+    /** A mover that never needed a block does not carry it, and still compares equal. */
+    @Test
+    void aMoverOnlyCarriesTheBlocksItUses() {
+        MoveState plain = new MoveState();
+        MoveState alsoPlain = new MoveState();
+        assertTrue(plain.matches(alsoPlain));
+
+        // touching a block at its starting value must not make them differ
+        alsoPlain.block(GlideBlock.TYPE);
+        assertTrue(plain.matches(alsoPlain), "an untouched block is the same as no block");
+
+        alsoPlain.block(GlideBlock.TYPE).glideTime = 1f;
+        assertTrue(!plain.matches(alsoPlain), "a used one is not");
     }
 
     /** Two modes each insisting on the other must not spin inside one tick. */
