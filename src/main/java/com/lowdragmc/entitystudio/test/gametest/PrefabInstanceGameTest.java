@@ -130,10 +130,14 @@ public final class PrefabInstanceGameTest {
         }
     }
 
+    /** @see ESMountGameTest for why the previous resolver is restored rather than null. */
+    private static PrefabAssets.Resolver previousResolver;
+
     private static Map<String, ESObject> installLibrary() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
         Map<String, ESObject> library = new HashMap<>();
+        previousResolver = PrefabAssets.resolver();
         PrefabAssets.install(new LibraryStub(library));
         return library;
     }
@@ -188,7 +192,7 @@ public final class PrefabInstanceGameTest {
                     0.5f, expandedGem.localScale().x, 1e-4f);
             helper.succeed();
         } finally {
-            PrefabAssets.install(null);
+            PrefabAssets.install(previousResolver);
         }
     }
 
@@ -213,7 +217,7 @@ public final class PrefabInstanceGameTest {
                     state.getCompound("").getCompound("state_probe").getString("value"));
             helper.succeed();
         } finally {
-            PrefabAssets.install(null);
+            PrefabAssets.install(previousResolver);
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
@@ -108,6 +109,10 @@ public final class ESMountGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void mountingResolvesNothingOnTheServer(GameTestHelper helper) {
+        // The previous resolver, not null. PrefabAssets holds one static field for the whole JVM,
+        // and on a dev client that field is the editor's asset library — install(null) would leave
+        // every later prefab, preview and mount in the process resolving nothing, silently.
+        PrefabAssets.Resolver previous = PrefabAssets.resolver();
         CountingResolver counting = new CountingResolver();
         PrefabAssets.install(counting);
         try {
@@ -120,7 +125,7 @@ public final class ESMountGameTest {
             assertTrue(helper, "and the mount is still declared",
                     IESEntity.of(pig).hasESContent());
         } finally {
-            PrefabAssets.install(null);
+            PrefabAssets.install(previous);
         }
         helper.succeed();
     }
@@ -146,6 +151,53 @@ public final class ESMountGameTest {
         assertEq(helper, "its speed attribute is untouched", (float) before,
                 (float) (speed == null ? 0 : speed.getValue()), 1e-9f);
         assertTrue(helper, "and it did not fall through the floor", pig.getY() >= y - 1);
+        helper.succeed();
+    }
+
+    /**
+     * Reading an entity's mounts must not <b>create</b> anything on it.
+     *
+     * <p>{@code AttachmentHolder.getData} is a write: on a miss it allocates the holder's attachment
+     * map, stores the default, and calls {@code syncData}. Since the tick hook asks every entity in
+     * the world whether it carries anything, using it turned "carry nothing, cost nothing" into
+     * every cow in the world permanently holding an attachment and having a payload broadcast for
+     * it — and then riding in every future pairing bundle sent to every player who tracks it.
+     *
+     * <p>{@code hasData} is the observable: it is true only once something is actually stored.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void readingMountsDoesNotCreateAnAttachment(GameTestHelper helper) {
+        Pig pig = spawnPig(helper);
+        IESEntity studio = IESEntity.of(pig);
+
+        // every read path, on an entity that carries nothing
+        studio.hasESContent();
+        studio.esMounts();
+        studio.esMount("anything");
+        for (int i = 0; i < 20; i++) {
+            pig.tick();
+        }
+
+        assertTrue(helper, "reading must not have stored anything on the pig",
+                !pig.hasData(ESAttachments.MOUNTS));
+
+        // and once something IS mounted, it is of course there
+        studio.addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
+        assertTrue(helper, "mounting does store it", pig.hasData(ESAttachments.MOUNTS));
+        helper.succeed();
+    }
+
+    /** Duplicate ids from a decoded set collapse, rather than making the tick sync thrash. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void duplicateIdsCollapseOnDecode(GameTestHelper helper) {
+        ESMounts decoded = new ESMounts(List.of(
+                ESMount.of("wings", "file(A.esprefab)"),
+                ESMount.of("wings", "file(B.esprefab)")));
+        assertEq(helper, "one entry survives", 1, decoded.mounts().size());
+        assertEq(helper, "the last one wins, as with()", "file(B.esprefab)",
+                decoded.find("wings").prefab());
         helper.succeed();
     }
 

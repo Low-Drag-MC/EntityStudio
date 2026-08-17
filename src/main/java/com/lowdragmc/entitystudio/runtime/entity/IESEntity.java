@@ -31,14 +31,26 @@ public interface IESEntity {
         return (Entity) this;
     }
 
-    /** What this entity is carrying. Empty for the overwhelming majority of entities. */
+    /**
+     * What this entity is carrying. Empty for the overwhelming majority of entities.
+     *
+     * <p><b>Never {@code getData} on a read path.</b> {@code AttachmentHolder.getData} is a write:
+     * on a miss it allocates the holder's attachment map, stores the default value in it, and calls
+     * {@code syncData} — which broadcasts a payload to everyone tracking the entity and, worse,
+     * leaves the type present in that entity's map forever, so an empty list then rides in every
+     * future pairing bundle sent to every player who ever starts tracking it. Since this is read for
+     * every entity in the world on every tick, that turned "carry nothing, cost nothing" into "every
+     * cow in the world permanently gains an attachment and a packet".
+     */
     default List<ESMount> esMounts() {
-        return esSelf().getData(ESAttachments.MOUNTS).view();
+        ESMounts mounts = esSelf().getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts == null ? List.of() : mounts.view();
     }
 
     @Nullable
     default ESMount esMount(String id) {
-        return esSelf().getData(ESAttachments.MOUNTS).find(id);
+        ESMounts mounts = esSelf().getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts == null ? null : mounts.find(id);
     }
 
     /**
@@ -49,13 +61,13 @@ public interface IESEntity {
      */
     default void addESMount(ESMount mount) {
         Entity self = esSelf();
-        self.setData(ESAttachments.MOUNTS, self.getData(ESAttachments.MOUNTS).with(mount));
+        self.setData(ESAttachments.MOUNTS, current(self).with(mount));
     }
 
     /** @return false when nothing had that id, in which case no sync was provoked either */
     default boolean removeESMount(String id) {
         Entity self = esSelf();
-        ESMounts current = self.getData(ESAttachments.MOUNTS);
+        ESMounts current = current(self);
         ESMounts next = current.without(id);
         if (next == current) {
             return false;
@@ -76,9 +88,21 @@ public interface IESEntity {
         return ESEntityInstances.instance(esSelf(), id);
     }
 
-    /** True when this entity carries anything at all — the cheap check before doing any work. */
+    /**
+     * True when this entity carries anything at all — the cheap check before doing any work.
+     *
+     * <p>Genuinely cheap, and it has to be: this runs for every entity in the world every tick.
+     * See {@link #esMounts()} for why it must not be {@code getData}.
+     */
     default boolean hasESContent() {
-        return !esSelf().getData(ESAttachments.MOUNTS).isEmpty();
+        ESMounts mounts = esSelf().getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts != null && !mounts.isEmpty();
+    }
+
+    /** The current set without materialising an attachment on an entity that has none. */
+    private static ESMounts current(Entity entity) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts == null ? ESMounts.EMPTY : mounts;
     }
 
     /** Convenience for the common "is this entity one of ours" test at a call site with an Entity. */

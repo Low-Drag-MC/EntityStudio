@@ -23,10 +23,15 @@ import java.util.Map;
  *
  * <p>Off to the side rather than on the entity, because {@code Entity} is a class we do not own and
  * a field on it would exist for every entity in the world to serve the few that carry anything.
- * Keyed on entity id per level.
  *
- * <p>Not thread safe, and not meant to be: everything here runs on the tick or the render thread of
- * one side.
+ * <p><b>Keyed per level, not per side.</b> Entity ids are only unique within a level, and
+ * {@code LevelTickEvent.Post} fires once per {@code ServerLevel} per tick — so a table shared by
+ * every dimension gets swept by whichever one ticked last, and every handle belonging to the others
+ * is destroyed and rebuilt on the next tick, round the loop, forever.
+ *
+ * <p>Each inner map is touched only by the thread that owns its level, so the maps themselves need
+ * no synchronisation; the outer one is concurrent because the client thread and the integrated
+ * server thread both reach it.
  */
 public final class ESEntityInstances {
 
@@ -114,14 +119,15 @@ public final class ESEntityInstances {
 
     private static final int RETRY_TICKS = 60;
 
-    /** Client and server keep their own tables — the same entity id means two different things. */
-    private static final Map<Boolean, Map<Integer, Handle>> HANDLES = new LinkedHashMap<>();
+    /** One table per level. Identity-keyed: a reloaded level is a different level. */
+    private static final Map<net.minecraft.world.level.Level, Map<Integer, Handle>> HANDLES =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private ESEntityInstances() {
     }
 
     private static Map<Integer, Handle> table(Entity entity) {
-        return HANDLES.computeIfAbsent(entity.level().isClientSide, side -> new LinkedHashMap<>());
+        return HANDLES.computeIfAbsent(entity.level(), level -> new LinkedHashMap<>());
     }
 
     /**
@@ -131,9 +137,10 @@ public final class ESEntityInstances {
      * every entity in the world, so it has to stay that cheap.
      */
     public static void tick(Entity entity) {
-        ESMounts mounts = entity.getData(ESAttachments.MOUNTS);
+        // getExistingDataOrNull, not getData: the latter writes and syncs on a miss (see IESEntity)
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         Map<Integer, Handle> table = table(entity);
-        if (mounts.isEmpty()) {
+        if (mounts == null || mounts.isEmpty()) {
             table.remove(entity.getId());   // it used to carry something and no longer does
             return;
         }
@@ -152,7 +159,7 @@ public final class ESEntityInstances {
      * leaves an entity with no content and a live tree, and only a tick can free it.
      */
     public static boolean isTracked(Entity entity) {
-        Map<Integer, Handle> table = HANDLES.get(entity.level().isClientSide);
+        Map<Integer, Handle> table = HANDLES.get(entity.level());
         return table != null && table.containsKey(entity.getId());
     }
 
@@ -164,7 +171,7 @@ public final class ESEntityInstances {
 
     /** Nothing else frees these when an entity despawns, so a level tick sweeps them. */
     public static void prune(net.minecraft.world.level.Level level) {
-        Map<Integer, Handle> table = HANDLES.get(level.isClientSide);
+        Map<Integer, Handle> table = HANDLES.get(level);
         if (table == null) {
             return;
         }
@@ -176,9 +183,14 @@ public final class ESEntityInstances {
         }
     }
 
-    /** Live handle count — one per entity carrying anything. Used by the tests. */
-    public static int activeCount(boolean clientSide) {
-        Map<Integer, Handle> table = HANDLES.get(clientSide);
+    /** Everything a level held, dropped when it unloads. */
+    public static void forget(net.minecraft.world.level.Level level) {
+        HANDLES.remove(level);
+    }
+
+    /** Live handle count for one level — one per entity carrying anything. Used by the tests. */
+    public static int activeCount(net.minecraft.world.level.Level level) {
+        Map<Integer, Handle> table = HANDLES.get(level);
         return table == null ? 0 : table.size();
     }
 

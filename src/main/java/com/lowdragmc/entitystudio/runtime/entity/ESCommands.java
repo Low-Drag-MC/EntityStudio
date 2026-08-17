@@ -31,14 +31,30 @@ public final class ESCommands {
     private ESCommands() {
     }
 
-    private static ESMountPolicy policyArg(CommandContext<CommandSourceStack> context) {
+    private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType UNKNOWN_POLICY =
+            new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
+                    Component.literal("unknown mount policy (expected ADDITIVE, MODIFY or REPLACE_RENDER)"));
+    private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType EMPTY_ID =
+            new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
+                    Component.literal("a mount needs a non-empty id — it is how it is removed again"));
+
+    /**
+     * Throws on an unrecognised name rather than falling back.
+     *
+     * <p>{@code ESMount.policyOf} does fall back, and is right to: that is the wire and disk path,
+     * where tolerating a name from a newer version beats refusing to load. This is user input, where
+     * a silent fallback means a typo answers "mounted (ADDITIVE)" and the author concludes
+     * REPLACE_RENDER is broken.
+     */
+    private static ESMountPolicy policyArg(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         String name = StringArgumentType.getString(context, "policy");
         for (ESMountPolicy policy : ESMountPolicy.values()) {
             if (policy.name().equalsIgnoreCase(name)) {
                 return policy;
             }
         }
-        return ESMountPolicy.ADDITIVE;
+        throw UNKNOWN_POLICY.create();
     }
 
     /**
@@ -52,6 +68,12 @@ public final class ESCommands {
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         String prefab = StringArgumentType.getString(context, "prefab");
+        // validated before the loop: ESMount's constructor throws on an empty id, and doing that
+        // halfway through a multi-target selector would leave some entities mutated and replicated
+        // and report only "an unexpected error occurred"
+        if (id.isEmpty()) {
+            throw EMPTY_ID.create();
+        }
         int count = 0;
         for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
             IESEntity.of(entity).addESMount(new ESMount(id, prefab, policy, ""));
@@ -97,6 +119,8 @@ public final class ESCommands {
                                         .then(Commands.argument("prefab", StringArgumentType.string())
                                                 .executes(context -> mount(context, ESMountPolicy.ADDITIVE))
                                                 .then(Commands.argument("policy", StringArgumentType.word())
+                                                        .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                                                java.util.Arrays.stream(ESMountPolicy.values()).map(Enum::name), b))
                                                         .executes(context -> mount(context, policyArg(context))))))))
                 .then(Commands.literal("unmount")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())

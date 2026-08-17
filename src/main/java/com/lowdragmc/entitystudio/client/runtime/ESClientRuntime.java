@@ -85,7 +85,6 @@ public final class ESClientRuntime {
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) {
             StudioPrefabInstances.pruneRemoved();
-            com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.prune(event.getLevel());
         }
     }
 }

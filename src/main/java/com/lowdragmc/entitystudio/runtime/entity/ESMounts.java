@@ -28,8 +28,26 @@ public record ESMounts(List<ESMount> mounts) {
     public static final StreamCodec<ByteBuf, ESMounts> STREAM_CODEC =
             ESMount.STREAM_CODEC.apply(ByteBufCodecs.list()).map(ESMounts::new, ESMounts::mounts);
 
+    /**
+     * Deduplicated by id on the way in, last entry winning — the same rule {@link #with} follows.
+     *
+     * <p>The write path cannot produce a duplicate, but a decoded value can: hand-edited NBT, or a
+     * third party writing the attachment directly. Two entries with one id make the instance sync
+     * alternate between them, tearing down and rebuilding both trees every tick forever, which is a
+     * bad way to find out.
+     */
     public ESMounts {
-        mounts = mounts == null ? List.of() : List.copyOf(mounts);
+        mounts = mounts == null ? List.of() : dedupe(mounts);
+    }
+
+    private static List<ESMount> dedupe(List<ESMount> mounts) {
+        java.util.Map<String, ESMount> byId = new java.util.LinkedHashMap<>(mounts.size());
+        for (ESMount mount : mounts) {
+            if (mount != null) {
+                byId.put(mount.id(), mount);
+            }
+        }
+        return List.copyOf(byId.values());
     }
 
     public boolean isEmpty() {
