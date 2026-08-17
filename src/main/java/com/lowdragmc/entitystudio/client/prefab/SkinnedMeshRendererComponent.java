@@ -5,13 +5,10 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -42,8 +39,15 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * The rig this mesh belongs to. Not used for drawing — {@link #bones} is — but it is what
      * {@link #rebindByName()} searches, and what the inspector shows you as "the rig".
      */
+    @Configurable(name = "entitystudio.renderer.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
-    /** One per MESH skin joint, in the mesh's own order. Unset entries do not deform. */
+    /**
+     * One per MESH skin joint, in the mesh's own order. Unset entries do not deform.
+     *
+     * <p>Persisted but not configured: a hundred-bone character would render a hundred rows.
+     * The rig is pointed at through {@link #rootBone} and filled in by {@link #rebindByName()}.
+     */
+    @Persisted
     private ESObjectRef[] bones = new ESObjectRef[0];
 
     @Nullable
@@ -67,19 +71,35 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
 
     /** Points the renderer at a rig and re-derives {@link #bones} from it. */
     public void setRootBone(@Nullable ESObject root) {
-        rootBone.set(root);
+        setRootBoneRef(new ESObjectRef(root));
+    }
+
+    /**
+     * Re-deriving the bones is an authoring action, so it belongs on the write and not on the draw.
+     * On the deserialization path it is a no-op — the mesh is not resolved yet — and the array that
+     * was just read stands.
+     */
+    @ConfigSetter(field = "rootBone")
+    public void setRootBoneRef(ESObjectRef ref) {
+        rootBone = ref == null ? new ESObjectRef() : ref;
         rebindByName();
+        InspectorRefresh.request();
     }
 
     public ESObjectRef[] bones() {
         return bones;
     }
 
-    /** Wires the bone array directly — what the importer does, since it has both halves in hand. */
+    /**
+     * Wires the bone array directly — what the importer does, since it has both halves in hand.
+     *
+     * @param boneObjects a null entry means "this joint drives nothing"; it is stored as an unset
+     *                    reference rather than a null, so the array never contains one
+     */
     public void setBones(ESObject[] boneObjects) {
         bones = new ESObjectRef[boneObjects.length];
         for (int i = 0; i < boneObjects.length; i++) {
-            bones[i] = new ESObjectRef(boneObjects[i]);
+            bones[i] = boneObjects[i] == null ? new ESObjectRef() : new ESObjectRef(boneObjects[i]);
         }
         resolvedAgainst = null;
     }
@@ -170,18 +190,6 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     // ---- inspector / serialization ----
 
     @Override
-    public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(InspectorFields.objectRef("entitystudio.renderer.root_bone",
-                () -> rootBone,
-                object -> {
-                    setRootBone(object);
-                    InspectorRefresh.request();
-                },
-                () -> owner == null ? null : owner.root()));
-        super.buildConfigurator(father);
-    }
-
-    @Override
     public void remapReferences(Map<UUID, UUID> oldToNew) {
         rootBone.remap(oldToNew);
         for (ESObjectRef bone : bones) {
@@ -192,27 +200,10 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         resolvedAgainst = null;
     }
 
+    /** Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. */
     @Override
-    public CompoundTag serialize() {
-        CompoundTag tag = super.serialize();
-        tag.put("rootBone", rootBone.serialize());
-        ListTag list = new ListTag();
-        for (ESObjectRef bone : bones) {
-            list.add(bone == null ? StringTag.valueOf("") : bone.serialize());
-        }
-        tag.put("bones", list);
-        return tag;
-    }
-
-    @Override
-    public void deserialize(CompoundTag tag) {
-        super.deserialize(tag);
-        rootBone = ESObjectRef.deserialize(tag.getString("rootBone"));
-        ListTag list = tag.getList("bones", Tag.TAG_STRING);
-        bones = new ESObjectRef[list.size()];
-        for (int i = 0; i < bones.length; i++) {
-            bones[i] = ESObjectRef.deserialize(list.getString(i));
-        }
+    public void afterDeserialize() {
+        super.afterDeserialize();
         resolvedAgainst = null;
     }
 }

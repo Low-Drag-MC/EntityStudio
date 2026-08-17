@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -20,7 +20,8 @@ import org.jetbrains.annotations.Nullable;
 public class PrefabInstanceComponent extends ESComponent {
 
     @Configurable(name = "entitystudio.prefab_instance.prefab")
-    private String prefabRef = "";
+    @ESAssetRef(InspectorFields.AssetKind.PREFAB)
+    private AssetRef prefab = AssetRef.EMPTY;
 
     @Nullable
     private ESObject expanded;
@@ -34,15 +35,31 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     public String prefabRef() {
-        return prefabRef;
+        return prefab.ref();
     }
 
     public void setPrefabRef(String prefabRef) {
-        String value = prefabRef == null ? "" : prefabRef;
-        if (value.equals(this.prefabRef)) {
+        setPrefab(AssetRef.of(prefabRef));
+    }
+
+    /**
+     * The one write path. {@code @ConfigSetter} makes LDLib2 call this instead of assigning the
+     * field, on the inspector path <b>and</b> on the deserialization path.
+     *
+     * <p>Belt and braces rather than the thing that makes it work: {@link #resolve()} already
+     * notices a changed reference by comparing it against {@link #expandedFor}, so removing this
+     * annotation breaks nothing today (verified by deleting it and re-running
+     * {@code ComponentInvalidationTest}). It stays because clearing the cache at the moment of the
+     * write is the cheaper and more obvious contract, and because the next field added here may not
+     * be one {@code resolve()} compares.
+     */
+    @ConfigSetter(field = "prefab")
+    public void setPrefab(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(this.prefab)) {
             return;
         }
-        this.prefabRef = value;
+        this.prefab = next;
         this.expandedFor = null;
     }
 
@@ -69,21 +86,21 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     private void resolve() {
-        if (prefabRef.equals(expandedFor) && (expanded != null || prefabRef.isEmpty())) {
+        if (prefab.ref().equals(expandedFor) && (expanded != null || prefab.isEmpty())) {
             return;
         }
         // a referenced prefab may not have been scanned yet (the library refreshes on a timer), so
         // retry — but on a cooldown, or a missing asset re-reads the folder every frame
-        if (prefabRef.equals(expandedFor) && --retryCooldown > 0) {
+        if (prefab.ref().equals(expandedFor) && --retryCooldown > 0) {
             return;
         }
         retryCooldown = 60;
-        expandedFor = prefabRef;
+        expandedFor = prefab.ref();
         detachExpanded();
-        if (prefabRef.isEmpty() || owner == null) {
+        if (prefab.isEmpty() || owner == null) {
             return;
         }
-        ESObject content = PrefabAssets.instantiatePrefab(prefabRef);
+        ESObject content = PrefabAssets.instantiatePrefab(prefab.ref());
         if (content == null) {
             return;
         }
@@ -141,15 +158,5 @@ public class PrefabInstanceComponent extends ESComponent {
         }
     }
 
-    @Override
-    public CompoundTag serialize() {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("prefab", prefabRef);
-        return tag;
-    }
-
-    @Override
-    public void deserialize(CompoundTag tag) {
-        setPrefabRef(tag.getString("prefab"));
-    }
+    // serialize / deserialize: none. One annotated field is the whole of this component's data.
 }

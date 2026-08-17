@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,10 +20,14 @@ import java.util.UUID;
  * only structure and state. The same reasoning is why Unreal's dedicated server still owns its
  * SkeletalMeshComponents.
  *
- * <p>{@link IConfigurable}: fields annotated {@code @Configurable} appear in the inspector
- * automatically when the owning object is selected.
+ * <p><b>Annotated fields are the component's data.</b> {@link IConfigurable} turns
+ * {@code @Configurable} fields into inspector rows and {@link IPersistedSerializable} writes the
+ * same fields (plus {@code @Persisted} ones) to NBT, so the usual component declares its state once
+ * and writes no serialization code. Annotations are here to remove boilerplate, not to be
+ * mandatory: anything genuinely awkward to express — dynamic row counts, reference remapping,
+ * the replication payload — stays an ordinary method.
  */
-public abstract class ESComponent implements IConfigurable {
+public abstract class ESComponent implements IConfigurable, IPersistedSerializable {
     @Nullable
     protected ESObject owner;
 
@@ -68,9 +73,31 @@ public abstract class ESComponent implements IConfigurable {
 
     // ---- authored data (the asset) ----
 
-    public abstract CompoundTag serialize();
+    /**
+     * The component's authored state — <b>the fields it annotated</b>.
+     *
+     * <p>{@code @Configurable} declares a field authored (inspector row + persisted) and
+     * {@code @Persisted} declares it persisted only; between them a component normally writes no
+     * serialization code at all. What still belongs in Java is the data that is not a field in the
+     * first place — a row count derived from a mesh, a reference fixed up after a copy — and those
+     * stay as methods rather than being contorted into annotations.
+     *
+     * <p><b>Not the replicated state.</b> {@link #serializeState()} is a different payload with
+     * different rules and is written by hand on purpose: this one is a <i>format</i>, that one is a
+     * <i>protocol</i> (see {@link #serializeState()}).
+     *
+     * <p>Left overridable on purpose. Every component that ships here is annotation-driven, but
+     * "declare the fields and stop" is meant to be the easy path, not the only one — a component
+     * whose state genuinely is not a set of fields should write the tag itself rather than have the
+     * shape bent until an annotation fits it.
+     */
+    public CompoundTag serialize() {
+        return serializeNBT(ESRegistries.lookup());
+    }
 
-    public abstract void deserialize(CompoundTag tag);
+    public void deserialize(CompoundTag tag) {
+        deserializeNBT(ESRegistries.lookup(), tag);
+    }
 
     // ---- replicated state (design doc 17 §3'.3, D8) ----
 
@@ -87,7 +114,16 @@ public abstract class ESComponent implements IConfigurable {
         return false;
     }
 
-    /** The state to replicate, when {@link #replicatesState()}. Null means "nothing changed". */
+    /**
+     * The state to replicate, when {@link #replicatesState()}. Null means "nothing changed".
+     *
+     * <p><b>Written by hand, deliberately — annotations do not belong here.</b> This is a
+     * <i>protocol</i>, while {@link #serialize()} is a <i>format</i>, and the two disagree about the
+     * same fields: the asset omits an empty layer set (absent means "no overlay"), the wire must
+     * send it (absent would mean "unchanged", so taking a weapon away would say nothing). One set of
+     * field annotations cannot hold two meanings of absent. It is also called every frame, where
+     * reflecting over the class each time is the wrong cost model.
+     */
     @Nullable
     public CompoundTag serializeState() {
         return null;

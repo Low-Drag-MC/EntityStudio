@@ -25,6 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Instantiation plus the two replicated tiers of design doc 17 §3'.3 — structural attachments and
  * opt-in component state.
  *
+ * <p>Two cases live in {@code PrefabInstanceGameTest} instead: the ones that instantiate a tree
+ * carrying components. Cloning a component goes through its NBT, which is annotation-driven now and
+ * needs an accessor registry only a launched game has.
+ *
  * <p>The property that matters is <b>convergence</b>: the desired set is replicated whole, so
  * applying it twice, or applying it to a client that missed an intermediate state, has to land on
  * the same tree. That is what buys the design its right to skip a general delta protocol.
@@ -94,44 +98,6 @@ class PrefabInstanceTest {
                 "replicated attachments are instance state, never asset content");
     }
 
-    /**
-     * A nested prefab authored in another unit space is converted into its host's. The ratio's
-     * direction is the whole difference between a sword in the hand and a speck in the hand, and
-     * "the sword it sits in" is not "the outermost root" once anything nests twice.
-     */
-    @Test
-    void aNestedPrefabIsRescaledIntoItsHostUnits() {
-        ESObject character = new ESObject("character");
-        character.setUnitHeight(100f);                       // Khronos-Fox units
-        ESObject sword = new ESObject("sword");
-        sword.setUnitHeight(1f);                             // Mixamo units
-        ESObject socket = new ESObject("socket");
-        socket.addComponent(new PrefabInstanceComponent()).setPrefabRef("gem");
-        sword.addChild(socket);
-        ESObject gem = new ESObject("gem");
-        gem.setUnitHeight(2f);
-        library.put("character", character);
-        library.put("sword", sword);
-        library.put("gem", gem);
-
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
-        assertNotNull(instance);
-        instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
-        ESObject mount = instance.attachments().getFirst();
-        mount.updateTick();
-
-        ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
-        assertNotNull(expandedSword);
-        assertEquals(100f, expandedSword.localScale().x, 1e-4f,
-                "host units per nested unit — inverted, the mounted prefab is a sub-pixel speck");
-
-        ESObject nestedSocket = expandedSword.childObjects().getFirst();
-        nestedSocket.updateTick();
-        ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
-        assertNotNull(expandedGem);
-        assertEquals(0.5f, expandedGem.localScale().x, 1e-4f,
-                "the gem converts against the sword it is nested in, not the outermost root");
-    }
 
     /** An asset that recorded no height is left alone: guessing is worse than not converting. */
     @Test
@@ -304,21 +270,6 @@ class PrefabInstanceTest {
                 .getComponent(StateProbe.class).value, "objects not named in the state are untouched");
     }
 
-    @Test
-    void collectedStateOnlyContainsOptInComponents() {
-        ESObject template = new ESObject("character");
-        template.addComponent(new StateProbe()).value = "angry";
-        ESObject silent = new ESObject("silent");
-        silent.addComponent(new PrefabInstanceComponent());   // does not opt in
-        template.addChild(silent);
-        library.put("character", template);
-
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
-        assertNotNull(instance);
-        CompoundTag state = instance.collectComponentState();
-        assertEquals(1, state.getAllKeys().size());
-        assertEquals("angry", state.getCompound("").getCompound("state_probe").getString("value"));
-    }
 
     // ---- helpers ----
 

@@ -12,20 +12,21 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -43,7 +44,18 @@ import java.util.Arrays;
  */
 public abstract class MeshRendererBase extends ESComponent implements IPrefabRenderer {
 
-    private String meshName = "";
+    @Configurable(name = "entitystudio.renderer.mesh")
+    @ESAssetRef(InspectorFields.AssetKind.MESH)
+    private AssetRef mesh = AssetRef.EMPTY;
+
+    /**
+     * One reference per material slot, in slot order.
+     *
+     * <p>Persisted but not configured: the rows are generated from the mesh's slot count rather than
+     * from this array, so the inspector builds them itself (see {@link #buildConfigurator}). A
+     * generic array editor would offer add/remove buttons for slots that only the mesh can decide.
+     */
+    @Persisted
     private String[] materials = new String[0];
 
     @Nullable
@@ -69,7 +81,7 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
      * ({@code file(...)}), or a bare display name in a tree written before that was the case.
      */
     public String meshName() {
-        return meshName;
+        return mesh.ref();
     }
 
     /** One reference per material slot, in slot order. Unassigned slots are empty strings. */
@@ -78,16 +90,35 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
     }
 
     public void setMeshName(String meshName) {
-        String value = meshName == null ? "" : meshName;
-        if (value.equals(this.meshName)) {
-            return;
-        }
-        this.meshName = value;
-        invalidate();
+        setMesh(AssetRef.of(meshName));
     }
 
+    @ConfigSetter(field = "mesh")
+    public void setMesh(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(this.mesh)) {
+            return;
+        }
+        this.mesh = next;
+        invalidate();
+        // the material rows are one per slot of THIS mesh, so the inspector has to be rebuilt.
+        // It lives here rather than in the row's callback because the row is generated from the
+        // annotation now, and every write path has the same consequence.
+        InspectorRefresh.request();
+    }
+
+    /**
+     * @param materials nulls are normalised to {@code ""} on the way in, so no slot is ever null.
+     *                  An unassigned slot has to stay in the array — slot index is positional — and
+     *                  LDLib2's array accessor writes a null element as the literal string
+     *                  {@code "null"}, which would come back as an asset reference by that name.
+     */
+    @ConfigSetter(field = "materials")
     public void setMaterials(String[] materials) {
-        this.materials = materials.clone();
+        this.materials = new String[materials.length];
+        for (int i = 0; i < materials.length; i++) {
+            this.materials[i] = materials[i] == null ? "" : materials[i];
+        }
         invalidate();
     }
 
@@ -124,18 +155,18 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
     }
 
     protected void resolve() {
-        boolean same = meshName.equals(resolvedFor);
+        boolean same = mesh.ref().equals(resolvedFor);
         // materialsResolved, not just "the mesh resolved": the library indexes providers on its own
         // schedule, so a material can still be missing on the pass that first finds the mesh — and
         // latching it to null there means an unassigned-looking slot that never repairs itself
-        if (same && ((resolvedMesh != null && materialsResolved) || meshName.isEmpty())) {
+        if (same && ((resolvedMesh != null && materialsResolved) || mesh.isEmpty())) {
             return;
         }
         if (same && retry.waiting()) {
             return;   // unresolved: retry, but not on every call
         }
-        resolvedFor = meshName;
-        resolvedMesh = PrefabAssets.mesh(meshName);
+        resolvedFor = mesh.ref();
+        resolvedMesh = PrefabAssets.mesh(mesh.ref());
         if (resolvedMesh == null) {
             retry.failed();
             resolvedMaterials = new MaterialData[0];
@@ -256,14 +287,9 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(InspectorFields.assetRef("entitystudio.renderer.mesh",
-                InspectorFields.AssetKind.MESH,
-                () -> meshName,
-                name -> {
-                    setMeshName(name);
-                    // the material rows track the NEW mesh's slot table -> rebuild the inspector
-                    InspectorRefresh.request();
-                }));
+        // the mesh row comes from @Configurable. This call is why: the base class never made it,
+        // so every annotated field on this hierarchy went unrendered.
+        super.buildConfigurator(father);
         resolve();   // size the materials array to the current mesh's slots
         for (int slot = 0; slot < materials.length; slot++) {
             int s = slot;
@@ -272,33 +298,19 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
                     () -> s < materials.length ? materials[s] : "",
                     name -> {
                         if (s < materials.length) {
-                            materials[s] = name;
+                            materials[s] = name == null ? "" : name;
                             invalidate();
                         }
                     }));
         }
     }
 
+    /**
+     * Changing the mesh reference re-sizes {@link #materials}, so the inspector has to be rebuilt
+     * with the new slot count — the rows are derived, not stored.
+     */
     @Override
-    public CompoundTag serialize() {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("mesh", meshName);
-        ListTag list = new ListTag();
-        for (String material : materials) {
-            list.add(StringTag.valueOf(material == null ? "" : material));
-        }
-        tag.put("materials", list);
-        return tag;
-    }
-
-    @Override
-    public void deserialize(CompoundTag tag) {
-        meshName = tag.getString("mesh");
-        ListTag list = tag.getList("materials", Tag.TAG_STRING);
-        materials = new String[list.size()];
-        for (int i = 0; i < materials.length; i++) {
-            materials[i] = list.getString(i);
-        }
+    public void afterDeserialize() {
         invalidate();
     }
 }

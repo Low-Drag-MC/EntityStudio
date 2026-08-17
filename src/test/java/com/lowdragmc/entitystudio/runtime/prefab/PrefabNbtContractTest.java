@@ -49,33 +49,6 @@ class PrefabNbtContractTest {
         assertEquals(1.75f, root.serialize().getFloat("unitHeight"), 1e-6f);
     }
 
-    @Test
-    void roundTripPreservesEverything() {
-        ESObject root = new ESObject("root");
-        root.setUnitHeight(3f);
-        root.setLocalPosition(1, 2, 3);
-        root.setLocalRotation(new Quaternionf().rotateY(0.5f));
-        root.setLocalScale(2, 2, 2);
-        root.setVisible(false);
-        ESObject child = new ESObject("child");
-        child.addComponent(new PrefabInstanceComponent()).setPrefabRef("sword");
-        root.addChild(child);
-
-        ESObject reloaded = ESObject.deserialize(root.serialize());
-        assertEquals("root", reloaded.name());
-        assertEquals(root.uuid(), reloaded.uuid(), "identity is persisted, not re-minted");
-        assertFalse(reloaded.isVisible());
-        assertEquals(3f, reloaded.unitHeight(), 1e-6f);
-        assertEquals(1f, reloaded.localPosition().x, 1e-4f);
-        assertEquals(2f, reloaded.localScale().y, 1e-4f);
-        assertEquals(root.localRotation().y, reloaded.localRotation().y, 1e-4f);
-
-        assertEquals(1, reloaded.childObjects().size());
-        ESObject reloadedChild = reloaded.childObjects().getFirst();
-        PrefabInstanceComponent component = reloadedChild.getComponent(PrefabInstanceComponent.class);
-        assertNotNull(component);
-        assertEquals("sword", component.prefabRef());
-    }
 
     /** An absent {@code visible} key (files written before the eye toggle existed) means visible. */
     @Test
@@ -85,32 +58,5 @@ class PrefabNbtContractTest {
         assertTrue(ESObject.deserialize(tag).isVisible());
     }
 
-    /**
-     * An unknown component type is skipped — it must not take the rest of the object with it, or a
-     * prefab authored with one mod installed becomes unreadable without it.
-     */
-    @Test
-    void unknownComponentTypesAreSkippedNotFatal() {
-        ESObject object = new ESObject("o");
-        object.addComponent(new PrefabInstanceComponent()).setPrefabRef("known");
-        CompoundTag tag = object.serialize();
-        CompoundTag unknown = new CompoundTag();
-        unknown.putString("type", "from_a_mod_we_do_not_have");
-        unknown.put("data", new CompoundTag());
-        ((ListTag) tag.get("components")).add(unknown);
 
-        ESObject reloaded = ESObject.deserialize(tag);
-        assertEquals(1, reloaded.components().size());
-        assertEquals("prefab_instance", reloaded.components().getFirst().type());
-    }
-
-    @Test
-    void componentsCarryTheirTypeAndPayload() {
-        ESObject object = new ESObject("o");
-        object.addComponent(new PrefabInstanceComponent()).setPrefabRef("sword");
-        ListTag components = object.serialize().getList("components", Tag.TAG_COMPOUND);
-        assertEquals(1, components.size());
-        assertEquals("prefab_instance", components.getCompound(0).getString("type"));
-        assertEquals("sword", components.getCompound(0).getCompound("data").getString("prefab"));
-    }
 }

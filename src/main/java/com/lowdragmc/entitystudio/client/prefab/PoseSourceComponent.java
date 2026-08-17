@@ -5,13 +5,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -32,8 +29,15 @@ import java.util.UUID;
  */
 public abstract class PoseSourceComponent extends ESComponent implements IPoseSource {
 
+    @Configurable(name = "entitystudio.animation.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
-    /** Joint index -> the object driven by that joint. Unset entries are simply not driven. */
+    /**
+     * Joint index -> the object driven by that joint. Unset entries are simply not driven.
+     *
+     * <p>Persisted but not configured, same as the skinned renderer's: one row per joint would be
+     * a hundred rows on a humanoid, and the array is derived from the skeleton anyway.
+     */
+    @Persisted
     private ESObjectRef[] bones = new ESObjectRef[0];
 
     private ESObject[] driven = new ESObject[0];
@@ -43,8 +47,25 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     public void setRootBone(@Nullable ESObject root) {
-        rootBone.set(root);
+        setRootBoneRef(new ESObjectRef(root));
+    }
+
+    /**
+     * Re-deriving the rig is an authoring action, so it happens on the write: fill {@link #bones}
+     * from the new root's names, then point those objects at this component's pose. Both halves are
+     * needed — deriving without binding leaves a rig nothing is driving, and nothing reports it.
+     *
+     * <p>On the deserialization path both are no-ops: {@link #poseSkeleton()} has nothing yet, so
+     * the array that was just read stands. That is deliberate rather than lucky — LDLib2 writes
+     * superclass fields first, so re-deriving here would run against a skeleton reference the
+     * subclass has not read yet and would quietly bind the rig to the previous one.
+     */
+    @ConfigSetter(field = "rootBone")
+    public void setRootBoneRef(ESObjectRef ref) {
+        rootBone = ref == null ? new ESObjectRef() : ref;
         rebindByName();
+        bindBones();
+        InspectorRefresh.request();
     }
 
     public ESObjectRef[] bones() {
@@ -59,12 +80,17 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         System.arraycopy(other.bones, 0, bones, 0, bones.length);
     }
 
-    /** Wires the array directly — what the importer does, since it created the bones itself. */
+    /**
+     * Wires the array directly — what the importer does, since it created the bones itself.
+     *
+     * @param boneObjects a null entry becomes an unset reference, never a null slot: joint index is
+     *                    positional, and a null would serialize as the literal string "null"
+     */
     public void setBones(ESObject[] boneObjects) {
         releaseBones();
         bones = new ESObjectRef[boneObjects.length];
         for (int i = 0; i < boneObjects.length; i++) {
-            bones[i] = new ESObjectRef(boneObjects[i]);
+            bones[i] = boneObjects[i] == null ? new ESObjectRef() : new ESObjectRef(boneObjects[i]);
         }
     }
 
@@ -119,17 +145,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         releaseBones();
     }
 
-    protected void buildRootBoneRow(ConfiguratorGroup father) {
-        father.addConfigurators(InspectorFields.objectRef("entitystudio.animation.root_bone",
-                () -> rootBone,
-                object -> {
-                    setRootBone(object);
-                    bindBones();
-                    InspectorRefresh.request();
-                },
-                () -> owner == null ? null : owner.root()));
-    }
-
     @Override
     public void remapReferences(Map<UUID, UUID> oldToNew) {
         rootBone.remap(oldToNew);
@@ -141,22 +156,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         driven = new ESObject[0];
     }
 
-    protected void writeRig(CompoundTag tag) {
-        tag.put("rootBone", rootBone.serialize());
-        ListTag list = new ListTag();
-        for (ESObjectRef bone : bones) {
-            list.add(bone == null ? StringTag.valueOf("") : bone.serialize());
-        }
-        tag.put("bones", list);
-    }
-
-    protected void readRig(CompoundTag tag) {
+    /** The rig references were just replaced, so whatever they were driving is no longer ours. */
+    @Override
+    public void afterDeserialize() {
         releaseBones();
-        rootBone = ESObjectRef.deserialize(tag.getString("rootBone"));
-        ListTag list = tag.getList("bones", Tag.TAG_STRING);
-        bones = new ESObjectRef[list.size()];
-        for (int i = 0; i < bones.length; i++) {
-            bones[i] = ESObjectRef.deserialize(list.getString(i));
-        }
     }
 }

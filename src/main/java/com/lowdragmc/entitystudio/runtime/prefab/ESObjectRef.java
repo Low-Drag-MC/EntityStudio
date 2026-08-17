@@ -20,6 +20,18 @@ import java.util.UUID;
  */
 public final class ESObjectRef {
 
+    /**
+     * Serializes as the bare uuid string — the same single tag {@link #serialize()} has always
+     * written, so an array of these is a {@code ListTag} of {@code StringTag} either way.
+     *
+     * <p>Lenient on the way in for the same reason {@link #deserialize} is: a hand-edited or
+     * truncated save should come back unset, not refuse to load the object it is attached to.
+     */
+    public static final com.mojang.serialization.Codec<ESObjectRef> CODEC =
+            com.mojang.serialization.Codec.STRING.xmap(
+                    ESObjectRef::deserialize,
+                    ref -> ref.target == null ? "" : ref.target.toString());
+
     @Nullable
     private UUID target;
 

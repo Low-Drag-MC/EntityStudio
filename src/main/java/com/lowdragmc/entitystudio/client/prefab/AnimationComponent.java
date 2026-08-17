@@ -5,15 +5,16 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -30,8 +31,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public class AnimationComponent extends PoseSourceComponent implements ITransportTarget {
 
-    private String clipName = "";
-    private String skeletonRef = "";
+    @Configurable(name = "entitystudio.animation.clip")
+    @ESAssetRef(InspectorFields.AssetKind.CLIP)
+    private AssetRef clip = AssetRef.EMPTY;
+    @Configurable(name = "es.abp.skeleton")
+    @ESAssetRef(InspectorFields.AssetKind.SKELETON)
+    private AssetRef skeleton = AssetRef.EMPTY;
     @Configurable(name = "speed")
     private float speed = 1f;
 
@@ -50,7 +55,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     @Nullable
     private Clip resolvedClip;
     @Nullable
-    private Skeleton skeleton;
+    private Skeleton resolvedSkeleton;
     @Nullable
     private LocalPose pose;
     @Nullable
@@ -74,7 +79,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     @Nullable
     @Override
     public Skeleton poseSkeleton() {
-        return skeleton;
+        return resolvedSkeleton;
     }
 
     @Nullable
@@ -147,8 +152,8 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
 
     @Override
     public String displayLabel() {
-        Clip clip = clip();
-        return clip != null ? clip.name() : clipName;
+        Clip resolved = clip();
+        return resolved != null ? resolved.name() : clipName();
     }
 
     @Nullable
@@ -158,28 +163,44 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     }
 
     public String clipName() {
-        return clipName;
+        return clip.ref();
     }
 
     public void setClipName(String clipName) {
-        String value = clipName == null ? "" : clipName;
-        if (value.equals(this.clipName)) {
+        setClip(AssetRef.of(clipName));
+    }
+
+    @ConfigSetter(field = "clip")
+    public void setClip(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(this.clip)) {
             return;
         }
-        this.clipName = value;
+        this.clip = next;
         invalidate();
+        InspectorRefresh.request();   // clip-dependent rows follow the new reference
     }
 
     public String skeletonRef() {
-        return skeletonRef;
+        return skeleton.ref();
     }
 
     public void setSkeletonRef(String skeletonRef) {
-        String value = skeletonRef == null ? "" : skeletonRef;
-        if (value.equals(this.skeletonRef)) {
+        setSkeleton(AssetRef.of(skeletonRef));
+    }
+
+    /**
+     * Annotated because {@link #resolve()} compares only the clip: a skeleton swapped without
+     * clearing the cache would leave the clip bound to the joints of the previous rig, which does
+     * not throw — it poses the character wrong.
+     */
+    @ConfigSetter(field = "skeleton")
+    public void setSkeleton(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(this.skeleton)) {
             return;
         }
-        this.skeletonRef = value;
+        this.skeleton = next;
         invalidate();
     }
 
@@ -213,7 +234,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         Clip clip = resolvedClip;
         LocalPose local = pose;
         ModelPose model = modelPose;
-        Skeleton bones = skeleton;
+        Skeleton bones = resolvedSkeleton;
         if (clip == null || local == null || model == null || bones == null) {
             return;
         }
@@ -238,17 +259,17 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     // ---- binding ----
 
     private void resolve() {
-        boolean same = clipName.equals(resolvedFor);
-        if (same && ((resolvedClip != null && skeleton != null) || clipName.isEmpty())) {
+        boolean same = clip.ref().equals(resolvedFor);
+        if (same && ((resolvedClip != null && resolvedSkeleton != null) || clip.isEmpty())) {
             return;
         }
         if (same && retry.waiting()) {
             return;
         }
-        resolvedFor = clipName;
-        resolvedClip = PrefabAssets.clip(clipName);
-        skeleton = PrefabAssets.skeleton(skeletonRef);   // stated, never guessed
-        if (resolvedClip == null || skeleton == null) {
+        resolvedFor = clip.ref();
+        resolvedClip = PrefabAssets.clip(clip.ref());
+        resolvedSkeleton = PrefabAssets.skeleton(skeleton.ref());   // stated, never guessed
+        if (resolvedClip == null || resolvedSkeleton == null) {
             retry.failed();
             releaseBones();
             pose = null;
@@ -258,16 +279,16 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             return;
         }
         retry.resolved();
-        pose = new LocalPose(skeleton.jointCount());
-        skeleton.copyBindPoseTo(pose);
-        modelPose = new ModelPose(skeleton.jointCount());
-        modelPose.computeFrom(skeleton, pose);
+        pose = new LocalPose(resolvedSkeleton.jointCount());
+        resolvedSkeleton.copyBindPoseTo(pose);
+        modelPose = new ModelPose(resolvedSkeleton.jointCount());
+        modelPose.computeFrom(resolvedSkeleton, pose);
         poseVersion++;
         bindBones();
         trackJoints = new int[resolvedClip.trackCount()];
         trackCursors = new int[resolvedClip.trackCount()];
         for (int i = 0; i < trackJoints.length; i++) {
-            trackJoints[i] = skeleton.indexOf(resolvedClip.track(i).jointName());
+            trackJoints[i] = resolvedSkeleton.indexOf(resolvedClip.track(i).jointName());
         }
         applyPose();
     }
@@ -276,39 +297,8 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     // ---- inspector / serialization ----
 
     @Override
-    public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(InspectorFields.assetRef("entitystudio.animation.clip",
-                InspectorFields.AssetKind.CLIP,
-                () -> clipName,
-                name -> {
-                    setClipName(name);
-                    // clip-dependent inspector content follows the new reference
-                    InspectorRefresh.request();
-                }));
-        father.addConfigurators(InspectorFields.assetRef("es.abp.skeleton",
-                InspectorFields.AssetKind.SKELETON,
-                () -> skeletonRef,
-                this::setSkeletonRef));
-        buildRootBoneRow(father);
-        super.buildConfigurator(father);   // @Configurable fields (speed)
-    }
-
-    @Override
-    public CompoundTag serialize() {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("clip", clipName);
-        tag.putString("skeleton", skeletonRef);
-        writeRig(tag);
-        tag.putFloat("speed", speed);
-        return tag;
-    }
-
-    @Override
-    public void deserialize(CompoundTag tag) {
-        clipName = tag.getString("clip");
-        skeletonRef = tag.getString("skeleton");
-        readRig(tag);
-        speed = tag.contains("speed") ? tag.getFloat("speed") : 1f;
+    public void afterDeserialize() {
+        super.afterDeserialize();
         invalidate();
     }
 }

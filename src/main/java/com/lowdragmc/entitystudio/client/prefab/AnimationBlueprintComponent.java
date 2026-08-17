@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.configurator.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.client.configurator.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
@@ -16,13 +16,17 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -51,14 +55,23 @@ import java.util.function.Supplier;
  */
 public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget {
 
-    private String blueprintRef = "";
-    private String skeletonRef = "";
+    @Configurable(name = "es.abp.blueprint")
+    @ESAssetRef(InspectorFields.AssetKind.BLUEPRINT)
+    private AssetRef blueprint = AssetRef.EMPTY;
+    @Configurable(name = "es.abp.skeleton")
+    @ESAssetRef(InspectorFields.AssetKind.SKELETON)
+    private AssetRef skeleton = AssetRef.EMPTY;
     /**
      * Blueprints whose animation layers override this one's — Unreal's {@code Link Anim Class
      * Layers} (design doc 06 §5.15). A list because two blueprints can each implement part of the
-     * set; the inspector edits the first entry, which is the "one weapon overlay" case.
+     * set.
+     *
+     * <p>Reordering is off: which overlay wins is decided by which one implements a given layer,
+     * not by position, so a drag handle would imply a meaning the linker does not give it.
      */
-    private final List<String> layerRefs = new ArrayList<>();
+    @Configurable(name = "es.abp.layer_overlay")
+    @ConfigList(canReorder = false)
+    private List<AssetRef> layers = new ArrayList<>();
     @Configurable(name = "speed")
     private float speed = 1f;
 
@@ -225,7 +238,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     @Override
     public String displayLabel() {
-        return PrefabAssets.displayName(blueprintRef);
+        return PrefabAssets.displayName(blueprint.ref());
     }
 
     /** The live evaluation instance (parameter panel / transport); null until assets resolve. */
@@ -234,21 +247,40 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return animator == null ? null : animator.instance();
     }
 
+    public String blueprintRef() {
+        return blueprint.ref();
+    }
+
     public void setBlueprintRef(String ref) {
-        String value = ref == null ? "" : ref;
-        if (value.equals(blueprintRef)) {
+        setBlueprint(AssetRef.of(ref));
+    }
+
+    @ConfigSetter(field = "blueprint")
+    public void setBlueprint(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(blueprint)) {
             return;   // replicated state re-arrives every frame; rebuilding on it would reset
         }             // every playhead and state machine 60 times a second
-        blueprintRef = value;
+        blueprint = next;
         invalidate();
+        InspectorRefresh.request();
+    }
+
+    public String skeletonRef() {
+        return skeleton.ref();
     }
 
     public void setSkeletonRef(String ref) {
-        String value = ref == null ? "" : ref;
-        if (value.equals(skeletonRef)) {
+        setSkeleton(AssetRef.of(ref));
+    }
+
+    @ConfigSetter(field = "skeleton")
+    public void setSkeleton(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(skeleton)) {
             return;
         }
-        skeletonRef = value;
+        skeleton = next;
         invalidate();
     }
 
@@ -265,7 +297,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * forces a caller that wants to add one overlay to remember what the others were.
      */
     public List<String> layerRefs() {
-        return java.util.Collections.unmodifiableList(layerRefs);
+        return layers.stream().map(AssetRef::ref).toList();
     }
 
     /**
@@ -277,17 +309,25 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * marks the LINKS dirty; the base instance is never touched.
      */
     public void setLayerRefs(List<String> refs) {
-        List<String> cleaned = new ArrayList<>();
-        for (String ref : refs) {
+        setLayers(refs.stream().map(AssetRef::of).toList());
+    }
+
+    /**
+     * Empty and duplicate entries are dropped here rather than rejected, because the list editor
+     * hands us a blank row the moment someone clicks "+".
+     */
+    @ConfigSetter(field = "layers")
+    public void setLayers(List<AssetRef> refs) {
+        List<AssetRef> cleaned = new ArrayList<>();
+        for (AssetRef ref : refs) {
             if (ref != null && !ref.isEmpty() && !cleaned.contains(ref)) {
                 cleaned.add(ref);
             }
         }
-        if (cleaned.equals(layerRefs)) {
+        if (cleaned.equals(layers)) {
             return;   // replicated state re-arrives every frame; relinking on it would churn
         }
-        layerRefs.clear();
-        layerRefs.addAll(cleaned);
+        layers = cleaned;
         layersDirty = true;
     }
 
@@ -416,7 +456,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             resolveLive();
             return;
         }
-        boolean same = blueprintRef.equals(resolvedBlueprint) && skeletonRef.equals(resolvedSkeleton);
+        boolean same = blueprint.ref().equals(resolvedBlueprint) && skeleton.ref().equals(resolvedSkeleton);
         if (same && animator != null) {
             // cheap periodic check: was the blueprint asset re-saved? (identity changes on save)
             if (--assetCheckCooldown <= 0) {
@@ -427,14 +467,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 // only production call to invalidateIfChanged. The entity would visibly restart
                 // (a fresh EntityAnimator resets playheads) while still holding the binding
                 // compiled from the previous save: it looks like the edit landed, and it did not.
-                CompoundTag currentEvent = PrefabAssets.blueprintEventGraph(blueprintRef);
-                CompoundTag current = PrefabAssets.blueprintIr(blueprintRef);
+                CompoundTag currentEvent = PrefabAssets.blueprintEventGraph(blueprint.ref());
+                CompoundTag current = PrefabAssets.blueprintIr(blueprint.ref());
                 boolean eventMoved = currentEvent != resolvedEventGraph;
                 boolean irMoved = current != null && current != resolvedIr;
                 if (irMoved) {
                     // every entity in a crowd notices this on the same frame; only the first of
                     // them may drop the shared binding, or one edit costs N compiles
-                    SharedBindings.invalidateIfChanged(blueprintRef, resolvedSkeletonKey, current);
+                    SharedBindings.invalidateIfChanged(blueprint.ref(), resolvedSkeletonKey, current);
                 }
                 if (eventMoved || irMoved) {
                     rebuild();
@@ -475,8 +515,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     private void rebuild() {
-        resolvedBlueprint = blueprintRef;
-        resolvedSkeleton = skeletonRef;
+        resolvedBlueprint = blueprint.ref();
+        resolvedSkeleton = skeleton.ref();
         if (owner == null) {
             animator = null;
             return;
@@ -489,11 +529,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             }
             lastLiveIr = irTag;
         } else {
-            if (blueprintRef.isEmpty()) {
+            if (blueprint.isEmpty()) {
                 animator = null;
                 return;
             }
-            irTag = PrefabAssets.blueprintIr(blueprintRef);
+            irTag = PrefabAssets.blueprintIr(blueprint.ref());
             if (irTag == null) {
                 animator = null;
                 return;
@@ -503,8 +543,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // stated, never guessed: which skeleton a graph is played on decides every joint index in
         // the binding, and a rig that picks its own by name-matching picks a different one the day
         // a second character is imported
-        Skeleton skeleton = PrefabAssets.skeleton(skeletonRef);
-        if (skeleton == null) {
+        Skeleton rig = PrefabAssets.skeleton(skeleton.ref());
+        if (rig == null) {
             animator = null;
             releaseBones();
             return;
@@ -512,11 +552,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // a preview compiles its own private variant (debug slots, in-place root motion), so only
         // the plain case may share a binding with every other entity playing the same blueprint
         boolean shareable = liveIr == null && rootMotionOverride == null;
-        resolvedSkeletonKey = skeletonRef;
+        resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(blueprintRef, resolvedSkeletonKey,
-                        () -> buildBinding(irTag, skeleton, false))
-                : buildBinding(irTag, skeleton, true);
+                ? SharedBindings.get(blueprint.ref(), resolvedSkeletonKey,
+                        () -> buildBinding(irTag, rig, false))
+                : buildBinding(irTag, rig, true);
         if (binding == null) {
             return;   // keep the last good instance (Stale); the failure was logged once
         }
@@ -527,7 +567,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // bound to the old skeleton; both have to be redone against what we just built
         layerInstances.clear();
         layerIr.clear();
-        layersDirty = !layerRefs.isEmpty();
+        layersDirty = !layers.isEmpty();
         poseVersion++;
         bindBones();
         if (liveIr != null) {
@@ -558,7 +598,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void installEventGraph(AnimGraphBinding binding) {
         CompoundTag tag = liveEventGraph != null ? liveEventGraph.get()
-                : PrefabAssets.blueprintEventGraph(blueprintRef);
+                : PrefabAssets.blueprintEventGraph(blueprint.ref());
         if (liveEventGraph != null) {
             lastLiveEventGraph = tag;
         } else {
@@ -575,7 +615,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 ? com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
                         .deserializeStandalone(tag, binding.graph().params())
                 : com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs
-                        .get(blueprintRef, tag, binding.graph().params());
+                        .get(blueprint.ref(), tag, binding.graph().params());
         animator.instance().setEventGraph(
                 com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution.create(graph, !live));
     }
@@ -598,14 +638,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (base == null) {
             return false;
         }
-        layerInstances.keySet().removeIf(ref -> !layerRefs.contains(ref));
+        layerInstances.keySet().removeIf(ref -> !layers.contains(AssetRef.of(ref)));
         base.linkLayers(null);   // back to Self first, so a removed overlay really goes away
-        if (layerRefs.isEmpty()) {
+        if (layers.isEmpty()) {
             return true;
         }
         Skeleton skeleton = base.binding().skeleton();
         boolean complete = true;
-        for (String ref : layerRefs) {
+        for (String ref : layerRefs()) {
             AnimGraphInstance impl = layerInstances.get(ref);
             if (impl == null) {
                 impl = buildLayerInstance(ref, skeleton);
@@ -625,7 +665,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 if (!ref.equals(lastEmptyLayerRef)) {
                     lastEmptyLayerRef = ref;
                     EntityStudio.LOGGER.warn("blueprint '{}': layer overlay '{}' cannot be linked: {}",
-                            blueprintRef, ref, e.getMessage());
+                            blueprint.ref(), ref, e.getMessage());
                 }
                 continue;
             }
@@ -635,7 +675,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                     // a signature mismatch, which the author cannot see from the viewport
                     lastEmptyLayerRef = ref;
                     EntityStudio.LOGGER.warn("blueprint '{}': layer overlay '{}' implements none of the "
-                            + "layers this graph calls (names and input poses must match)", blueprintRef, ref);
+                            + "layers this graph calls (names and input poses must match)", blueprint.ref(), ref);
                 }
             } else if (ref.equals(lastEmptyLayerRef)) {
                 // it works now, so the NEXT failure is news again — a latch that only ever sets
@@ -666,7 +706,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // Keyed on the CURRENT reference set, not on which of them built successfully. An overlay
         // whose ir failed to compile has no instance, and dropping its tag here would stop us
         // watching it — so fixing the blueprint and saving would change nothing until a restart.
-        layerIr.keySet().removeIf(ref -> !layerRefs.contains(ref));
+        layerIr.keySet().removeIf(ref -> !layers.contains(AssetRef.of(ref)));
     }
 
     @Nullable
@@ -737,16 +777,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             // is what drives the data-flow overlay on the wires; a prefab component pays nothing
             result = AnimGraphCompiler.compile(ir, debug);
         } catch (Exception e) {
-            EntityStudio.LOGGER.warn("blueprint '{}' failed to load", blueprintRef, e);
+            EntityStudio.LOGGER.warn("blueprint '{}' failed to load", blueprint.ref(), e);
             return null;
         }
         if (!result.success()) {
             // rebuild retries on a cooldown — log each distinct failure once, not once a second
-            String signature = blueprintRef + "|" + result.report().errors();
+            String signature = blueprint.ref() + "|" + result.report().errors();
             if (!signature.equals(lastFailureSignature)) {
                 lastFailureSignature = signature;
                 EntityStudio.LOGGER.warn("blueprint '{}' failed to compile: {}",
-                        blueprintRef, result.report().errors());
+                        blueprint.ref(), result.report().errors());
             }
             return null;
         }
@@ -755,7 +795,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose
-            EntityStudio.LOGGER.warn("blueprint '{}': {}", blueprintRef, diagnostic);
+            EntityStudio.LOGGER.warn("blueprint '{}': {}", blueprint.ref(), diagnostic);
         }
         return binding;
     }
@@ -764,24 +804,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurators(InspectorFields.assetRef("es.abp.blueprint",
-                InspectorFields.AssetKind.BLUEPRINT,
-                () -> blueprintRef,
-                ref -> {
-                    setBlueprintRef(ref);
-                    InspectorRefresh.request();
-                }));
-        father.addConfigurators(InspectorFields.assetRef("es.abp.skeleton",
-                InspectorFields.AssetKind.SKELETON,
-                () -> skeletonRef,
-                this::setSkeletonRef));
-        // one row for the one-overlay case; setLayerRefs takes as many as you like
-        father.addConfigurators(InspectorFields.assetRef("es.abp.layer_overlay",
-                InspectorFields.AssetKind.BLUEPRINT,
-                () -> layerRefs.isEmpty() ? "" : layerRefs.getFirst(),
-                ref -> setLayerRefs(ref == null || ref.isEmpty() ? List.of() : List.of(ref))));
-        buildRootBoneRow(father);
-        super.buildConfigurator(father);   // @Configurable fields (speed)
+        // blueprint / skeleton / layers / speed all come from @Configurable
+        super.buildConfigurator(father);
         buildParameterRows(father);
     }
 
@@ -838,39 +862,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     @Override
-    public CompoundTag serialize() {
-        CompoundTag tag = new CompoundTag();
-        tag.putString("blueprint", blueprintRef);
-        tag.putString("skeleton", skeletonRef);
-        writeRig(tag);
-        tag.putFloat("speed", speed);
-        writeLayerRefs(tag, true);
-        return tag;
-    }
-
-    @Override
-    public void deserialize(CompoundTag tag) {
-        blueprintRef = tag.getString("blueprint");
-        skeletonRef = tag.getString("skeleton");
-        readRig(tag);
-        speed = tag.contains("speed") ? tag.getFloat("speed") : 1f;
-        readLayerRefs(tag);
+    public void afterDeserialize() {
+        super.afterDeserialize();
         invalidate();
     }
 
     /**
-     * @param omitWhenEmpty on the prefab (where absent has always meant "no overlay"), but NOT on
-     *                      the replicated state: there the key has to be present even when the set
-     *                      is empty, or taking a weapon away would be a message that says nothing
-     *                      and the client would keep wearing it
+     * Writes the layer set into a replicated payload.
+     *
+     * <p>Hand-written, and not the same shape the asset uses: here the key must be present even
+     * when the set is empty. Absent means "unchanged" on the wire, so taking a weapon away would
+     * otherwise be a message that says nothing and the client would keep wearing it.
      */
-    private void writeLayerRefs(CompoundTag tag, boolean omitWhenEmpty) {
-        if (omitWhenEmpty && layerRefs.isEmpty()) {
-            return;
-        }
+    private void writeLayerRefs(CompoundTag tag) {
         net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
-        for (String ref : layerRefs) {
-            list.add(net.minecraft.nbt.StringTag.valueOf(ref));
+        for (AssetRef ref : layers) {
+            list.add(net.minecraft.nbt.StringTag.valueOf(ref.ref()));
         }
         tag.put("layers", list);
     }
@@ -904,15 +911,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Nullable
     @Override
     public CompoundTag serializeState() {
-        if (blueprintRef.isEmpty()) {
+        if (blueprint.isEmpty()) {
             return null;
         }
         CompoundTag tag = new CompoundTag();
-        tag.putString("blueprint", blueprintRef);
+        tag.putString("blueprint", blueprint.ref());
         tag.putFloat("speed", speed);
         // which weapon layer is on is exactly the same kind of decision as which blueprint is on:
         // gameplay's to make, the client's to render, and nothing the client can derive
-        writeLayerRefs(tag, false);
+        writeLayerRefs(tag);
         return tag;
     }
 
