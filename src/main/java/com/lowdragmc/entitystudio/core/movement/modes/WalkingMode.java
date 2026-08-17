@@ -1,0 +1,123 @@
+package com.lowdragmc.entitystudio.core.movement.modes;
+
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import org.joml.Vector3f;
+
+/** On the ground and under its own power. Stateless singleton — see {@link MovementMode}. */
+public final class WalkingMode implements MovementMode {
+
+    public static final WalkingMode INSTANCE = new WalkingMode();
+
+    private WalkingMode() {
+    }
+
+    @Override
+    public String id() {
+        return MovementModes.WALKING;
+    }
+
+    @Override
+    public boolean isGrounded() {
+        return true;
+    }
+
+    @Override
+    public float maxSpeed(MoveState state, MoveSettings settings) {
+        return settings.maxWalkSpeed * settings.sprintMultiplier;
+    }
+
+    @Override
+    public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                             ProposedMove out) {
+        Vector3f intent = new Vector3f();
+        MovementUtils.clampIntent(input.intent, intent);
+
+        float speed = settings.maxWalkSpeed;
+        if (input.has(MoveFlags.SPRINT) && !input.has(MoveFlags.SNEAK)) {
+            speed *= settings.sprintMultiplier;
+        } else if (input.has(MoveFlags.SNEAK)) {
+            speed *= settings.sneakMultiplier;
+        }
+        speed *= env.blockSpeedFactor;
+
+        // Friction scales how hard the mover can push against the ground, which is what makes ice
+        // feel like ice: the same intent still asks for the same speed, but reaching it takes far
+        // longer.
+        //
+        // INVERSE, and cubed. The value is vanilla's slipperiness — a RETENTION factor, so higher
+        // means more slippery — and vanilla's own term is 0.216 / friction^3
+        // (LivingEntity.getFrictionInfluencedSpeed). Reading it as grip and multiplying gave ice
+        // *more* acceleration than dirt, which is exactly backwards and is the sort of thing that
+        // looks fine until you stand on ice.
+        float grip = 1f;
+        if (env.groundFriction > 1e-4f) {
+            float ratio = 0.6f / env.groundFriction;   // 1 on ordinary ground, ~0.61 on ice
+            grip = ratio * ratio * ratio;              // ~0.23 on ice, matching vanilla's cube
+        }
+
+        out.velocity.set(state.velocity);
+        Vector3f target = new Vector3f(intent.x * speed, 0f, intent.z * speed);
+        MovementUtils.accelerateHorizontal(out.velocity, target,
+                settings.acceleration * grip, settings.braking * grip,
+                settings.stopThreshold, input.dt);
+
+        if (input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps) {
+            out.velocity.y = settings.jumpVelocity;
+        } else {
+            // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
+            // on the way down a slope, instead of the mover skipping into falling every few ticks
+            out.velocity.y = Math.min(state.velocity.y, 0f) - 0.1f;
+        }
+
+        out.delta.set(out.velocity).mul(input.dt);
+    }
+
+    @Override
+    public void simulate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
+                         ProposedMove proposed, MoveExecutor executor,
+                         MoveExecutor.SweepResult scratch) {
+        boolean jumped = input.has(MoveFlags.JUMP) && state.jumpCount < settings.maxJumps;
+
+        scratch.reset();
+        executor.sweep(proposed.delta, scratch);
+        state.velocity.set(proposed.velocity);
+
+        if (scratch.horizontalCollision) {
+            // walked into a wall: keep the intent but stop pretending we are still moving, or
+            // the animation blends read a speed nothing is achieving
+            state.velocity.x = 0f;
+            state.velocity.z = 0f;
+        }
+
+        if (jumped) {
+            state.jumpCount++;
+            state.grounded = false;
+            state.airTicks = 0;
+            proposed.requestMode(MovementModes.FALLING, 0f);
+            return;
+        }
+
+        if (scratch.onGround) {
+            state.grounded = true;
+            state.groundNormal.set(0f, 1f, 0f);
+            state.jumpCount = 0;
+            state.airTicks = 0;
+            state.velocity.y = 0f;
+            return;
+        }
+
+        // walked off the edge: hand the rest of the tick to falling rather than hanging in the air
+        // until the next one
+        state.grounded = false;
+        proposed.requestMode(MovementModes.FALLING, 0f);
+    }
+}

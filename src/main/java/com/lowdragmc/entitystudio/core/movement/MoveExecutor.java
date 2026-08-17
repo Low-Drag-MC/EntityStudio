@@ -1,0 +1,46 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import org.joml.Vector3f;
+
+/**
+ * The one thing the solver may ask the world to do: move something and say what it hit.
+ *
+ * <p>An interface, and a single method, because it is the entire hole in the solver's purity. The
+ * production implementation is a call to {@code Entity.move(MoverType.SELF, delta)} — so vanilla's
+ * collision, step-up, cobweb slowdown, honey, block-entry side effects, footstep sounds and fall
+ * damage all keep working, unmodified, and none of it is reimplemented here.
+ *
+ * <p><b>Rewriting the velocity integrator is the job; rewriting the collider is not.</b> Unreal has
+ * to own its sweep because it owns its physics; we would only be reproducing something that already
+ * works and then owning the bugs.
+ */
+@FunctionalInterface
+public interface MoveExecutor {
+
+    /**
+     * Attempts to move by {@code delta} and reports what actually happened.
+     *
+     * @param delta   the displacement to attempt, world space, this tick
+     * @param out     filled with the achieved displacement and the contact flags
+     */
+    void sweep(Vector3f delta, SweepResult out);
+
+    /** What a {@link #sweep} did — the world's answer, not the request. */
+    final class SweepResult {
+        /** What actually moved. Differs from the request when something was in the way. */
+        public final Vector3f moved = new Vector3f();
+        /** Something stopped horizontal motion. */
+        public boolean horizontalCollision;
+        /** Something stopped vertical motion — the floor, or a ceiling. */
+        public boolean verticalCollision;
+        /** Standing on something after the move. */
+        public boolean onGround;
+
+        public void reset() {
+            moved.zero();
+            horizontalCollision = false;
+            verticalCollision = false;
+            onGround = false;
+        }
+    }
+}
