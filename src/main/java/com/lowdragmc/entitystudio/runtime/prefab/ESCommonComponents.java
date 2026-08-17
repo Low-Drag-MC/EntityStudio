@@ -26,5 +26,8 @@ public final class ESCommonComponents {
         }
         registered = true;
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
+        ESComponents.register("character_movement",
+                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent::new);
+        com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.registerDefaults();
     }
 }

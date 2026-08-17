@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAttachment;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -11,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An entity that <b>is a prefab instance</b> (design doc 17 D1): it carries one prefab reference,
@@ -47,6 +51,9 @@ public class StudioEntity extends Entity {
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<CompoundTag> AUTHORED =
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    /** Which kind of mover this is, by id. A string, so the server resolves it without an asset. */
+    private static final EntityDataAccessor<String> MOVEMENT_PROFILE =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.STRING);
 
     /** Authored float that makes the server walk this entity forward, in blocks per second. */
     public static final String WALK_SPEED = "WalkSpeed";
@@ -69,6 +76,7 @@ public class StudioEntity extends Entity {
         builder.define(STRUCTURE, new CompoundTag());
         builder.define(COMPONENT_STATE, new CompoundTag());
         builder.define(AUTHORED, new CompoundTag());
+        builder.define(MOVEMENT_PROFILE, "");
     }
 
     // ---- tier 1: the prefab (a path only; resolution is the client's problem)
@@ -221,6 +229,35 @@ public class StudioEntity extends Entity {
 
     // ---- server-side behaviour
 
+    /**
+     * The movement component driving this entity, or null while it has none.
+     *
+     * <p>Held directly rather than found on the prefab tree, because the server has no tree
+     * (design doc 16 §4.1) and movement is the first thing that genuinely has to run on both sides.
+     * Its numbers come from a {@link com.lowdragmc.entitystudio.runtime.movement.MovementProfiles}
+     * id, which is a string, so nothing here reads an asset.
+     */
+    @Nullable
+    private CharacterMovementComponent movement;
+
+    @Nullable
+    public CharacterMovementComponent movement() {
+        return movement;
+    }
+
+    /** Gives this entity a mover of the named kind. Replaces whatever it had. */
+    public void setMovementProfile(String profileId) {
+        CharacterMovementComponent component = new CharacterMovementComponent();
+        component.setSettings(MovementProfiles.create(profileId));
+        component.setTarget(new EntityMovementTarget(this));
+        movement = component;
+        entityData.set(MOVEMENT_PROFILE, profileId);
+    }
+
+    public String movementProfile() {
+        return entityData.get(MOVEMENT_PROFILE);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -228,8 +265,43 @@ public class StudioEntity extends Entity {
             clientLerpStep();
             return;
         }
-        // walking is authored, but the SPEED the animation reads is derived from the motion this
-        // produces — so one command exercises both halves of the context (doc 16 §2.1)
+        if (movement == null && !movementProfile().isEmpty()) {
+            setMovementProfile(movementProfile());   // restored from save, or arrived on spawn
+        }
+        if (movement != null) {
+            driveFromAuthoredWalk();
+            movement.tickMovement();   // held directly, so this entity is its only driver
+            return;
+        }
+        legacyWalk();
+    }
+
+    /**
+     * Turns the authored {@code WalkSpeed} into an intent, so one command still drives the entity.
+     *
+     * <p>The command sets a speed, the component decides what that produces — which is the whole
+     * point of the split: {@code WalkSpeed} was previously a velocity assignment, and now it is a
+     * request that acceleration, friction and the mode machine all get to act on.
+     */
+    private void driveFromAuthoredWalk() {
+        float walk = authoredFloat(WALK_SPEED, 0f);
+        if (walk <= 0f) {
+            return;
+        }
+        Vec3 forward = Vec3.directionFromRotation(0f, getYRot());
+        // magnitude is meaningful, so a walk speed below the mover's maximum asks for less than full
+        float fraction = Math.min(1f, walk / Math.max(0.01f, movement.maxSpeed()));
+        movement.addInputVector((float) forward.x * fraction, 0f, (float) forward.z * fraction);
+    }
+
+    /**
+     * What this entity did before it could have a movement component.
+     *
+     * <p>Kept for entities spawned without a profile: a prefab that is scenery should not need a
+     * mover to exist. It is deliberately crude — a velocity assignment and vanilla's own gravity
+     * constants — and it is the thing {@link #setMovementProfile} replaces.
+     */
+    private void legacyWalk() {
         float walk = authoredFloat(WALK_SPEED, 0f);
         if (walk > 0f) {
             Vec3 forward = Vec3.directionFromRotation(0f, getYRot()).scale(walk / 20.0);
@@ -238,13 +310,23 @@ public class StudioEntity extends Entity {
             setDeltaMovement(0, getDeltaMovement().y, 0);
         }
         if (!onGround() && !isNoGravity()) {
-            // vanilla's own numbers: without the drag term the fall accelerates without limit and
-            // the entity tunnels past its landing in a single tick
             setDeltaMovement(getDeltaMovement().subtract(0, 0.08, 0).multiply(1, 0.98, 1));
         } else if (onGround()) {
             setDeltaMovement(getDeltaMovement().x, 0, getDeltaMovement().z);
         }
         move(net.minecraft.world.entity.MoverType.SELF, getDeltaMovement());
+    }
+
+    /**
+     * Half a block, so the entity can walk up a slab or a stair like anything else.
+     *
+     * <p>{@code Entity} returns 0 and only {@code LivingEntity} overrides it, so without this a
+     * StudioEntity is stopped dead by a single step — which reads as "the movement component is
+     * broken" rather than as "this class is not a LivingEntity".
+     */
+    @Override
+    public float maxUpStep() {
+        return 0.6f;
     }
 
     @Override
@@ -258,6 +340,7 @@ public class StudioEntity extends Entity {
         entityData.set(STRUCTURE, tag.getCompound("structure"));
         entityData.set(COMPONENT_STATE, tag.getCompound("componentState"));
         entityData.set(AUTHORED, tag.getCompound("authored"));
+        entityData.set(MOVEMENT_PROFILE, tag.getString("movementProfile"));
     }
 
     @Override
@@ -266,5 +349,6 @@ public class StudioEntity extends Entity {
         tag.put("structure", structure());
         tag.put("componentState", componentState());
         tag.put("authored", authored());
+        tag.putString("movementProfile", movementProfile());
     }
 }

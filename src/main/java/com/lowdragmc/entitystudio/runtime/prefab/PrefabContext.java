@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.function.BooleanSupplier;
 
 /**
@@ -19,10 +22,34 @@ public final class PrefabContext {
 
     private final BooleanSupplier playGate;
     private final boolean editor;
+    @Nullable
+    private final Entity host;
 
     public PrefabContext(BooleanSupplier playGate, boolean editor) {
+        this(playGate, editor, null);
+    }
+
+    public PrefabContext(BooleanSupplier playGate, boolean editor, @Nullable Entity host) {
         this.playGate = playGate;
         this.editor = editor;
+        this.host = host;
+    }
+
+    /** The world's host, for one entity — what a component moves and reads state from. */
+    public static PrefabContext forEntity(Entity entity) {
+        return new PrefabContext(() -> true, false, entity);
+    }
+
+    /**
+     * The entity this tree is running on, or null when there is not one.
+     *
+     * <p>Null is ordinary: the editor previews a tree with no entity anywhere, and that is the case
+     * this whole class exists to keep separate from the world. A component that needs an entity has
+     * to cope with not having one rather than assume.
+     */
+    @Nullable
+    public Entity hostEntity() {
+        return host;
     }
 
     /** Whether animation should advance this frame. */

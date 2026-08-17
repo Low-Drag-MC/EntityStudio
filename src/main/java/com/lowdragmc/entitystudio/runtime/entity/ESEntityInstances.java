@@ -101,7 +101,9 @@ public final class ESEntityInstances {
                     retries.put(mount.id(), wait - 1);
                     continue;
                 }
-                PrefabInstance built = PrefabInstance.create(mount.prefab(), PrefabContext.WORLD);
+                // its own context, carrying the entity: a movement component has to know what it moves
+                PrefabInstance built = PrefabInstance.create(mount.prefab(),
+                        PrefabContext.forEntity(entity));
                 if (built == null) {
                     retries.put(mount.id(), RETRY_TICKS);
                     continue;

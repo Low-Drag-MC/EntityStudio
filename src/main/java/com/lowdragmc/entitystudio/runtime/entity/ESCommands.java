@@ -100,6 +100,32 @@ public final class ESCommands {
         return count;
     }
 
+    /** Gives the nearest subject a mover of the named kind — the whole of "make it move properly". */
+    private static int movement(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio entity nearby"));
+            return 0;
+        }
+        String profile = StringArgumentType.getString(context, "profile");
+        entity.setMovementProfile(profile);
+        context.getSource().sendSuccess(() -> Component.literal("movement profile: " + profile), true);
+        return 1;
+    }
+
+    /** One jump. Edge-triggered by the solver, so this is a press and a release. */
+    private static int jump(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        var movement = entity == null ? null : entity.movement();
+        if (movement == null) {
+            context.getSource().sendFailure(Component.literal("no movement component — /es movement first"));
+            return 0;
+        }
+        movement.setJumpHeld(true);
+        context.getSource().sendSuccess(() -> Component.literal("jump"), true);
+        return 1;
+    }
+
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("spawn")
@@ -129,6 +155,13 @@ public final class ESCommands {
                 .then(Commands.literal("detach")
                         .then(Commands.argument("id", StringArgumentType.string())
                                 .executes(ESCommands::detach)))
+                .then(Commands.literal("movement")
+                        .then(Commands.argument("profile", StringArgumentType.word())
+                                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                        com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.ids(), b))
+                                .executes(ESCommands::movement)))
+                .then(Commands.literal("jump")
+                        .executes(ESCommands::jump))
                 .then(Commands.literal("walk")
                         .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
                                 .executes(context -> setFloat(context, StudioEntity.WALK_SPEED,

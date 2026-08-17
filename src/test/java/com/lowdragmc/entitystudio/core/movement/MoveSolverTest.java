@@ -25,6 +25,7 @@ class MoveSolverTest {
     private static final class FlatWorld implements MoveExecutor {
         float y;
         boolean hasFloor = true;
+        boolean wall;
         final List<Vector3f> requests = new ArrayList<>();
 
         @Override
@@ -32,6 +33,11 @@ class MoveSolverTest {
             requests.add(new Vector3f(delta));
             out.reset();
             out.moved.set(delta);
+            if (wall) {
+                out.moved.x = 0f;
+                out.moved.z = 0f;
+                out.horizontalCollision = true;
+            }
             if (hasFloor && y + delta.y <= 0f) {
                 out.moved.y = -y;
                 y = 0f;
@@ -317,6 +323,34 @@ class MoveSolverTest {
 
         assertEquals(2, state.jumpCount);
         assertTrue(state.velocity.y > 0f, "the second jump should be going up again");
+    }
+
+    /**
+     * Hitting a wall zeroes the horizontal velocity.
+     *
+     * <p>Ours, not Minecraft's: the collider is vanilla's and this project deliberately does not
+     * reimplement it, but what we do with the answer is here. Left unhandled, a mover walking into
+     * a wall keeps a full walking velocity it is not achieving — and the animation blend reads that
+     * velocity, so the character runs on the spot at full speed.
+     */
+    @Test
+    void hittingAWallZeroesTheHorizontalVelocity() {
+        ModeTable modes = humanoid();
+        MoveSettings settings = MoveSettings.defaults();
+        MoveState state = grounded();
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+
+        for (int i = 0; i < 40; i++) {
+            MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
+        }
+        assertTrue(state.horizontalSpeed() > 3f, "should be walking before it hits anything");
+
+        world.wall = true;
+        MoveSolver.step(state, forward(1f), new MoveEnv(), settings, modes, world, scratch);
+
+        assertEquals(0f, state.horizontalSpeed(), 1e-6f,
+                "a mover against a wall must not report the speed it is failing to achieve");
     }
 
     // ---- the extension story ----
