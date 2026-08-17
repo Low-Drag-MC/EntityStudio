@@ -26,13 +26,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
-import dev.vfyjxf.taffy.style.TaffyDisplay;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -40,7 +38,6 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -147,65 +144,155 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * Unity-style expandable tile: a source with parsed sub-resources carries an expand arrow on
-     * its thumbnail. Expanding opens a drawer of sub-resource tiles flowing to the RIGHT of the
-     * main tile — in grid mode the cell itself widens (main tile + drawer side by side) and the
-     * surrounding wrap grid re-flows around it, exactly like Unity's grid-mode sub-asset
-     * expansion. Sub-tiles are selectable (drawer-local green wash) and draggable with the DECODED
-     * asset value, which is what asset-reference drops accept.
+     * Unity-style expandable tile: a source with parsed sub-resources carries a ▶ arrow on its
+     * thumbnail, and expanding inserts a drawer into the panel's own grid <b>as a sibling of the
+     * cell</b> — not inside it. That is what makes it behave: the cell keeps its normal size, the
+     * tiles fill out the row the cell is on and wrap with the grid, and the cells after them flow
+     * on as usual. Nested inside the cell instead, the cell itself grew past the right edge of a panel
+     * that has no horizontal scrollbar, and shoved every following row around when it grew taller.
+     *
+     * <p>No background behind them: one that follows the wrapping has to be painted per row after
+     * layout, and the approximations that do not (one wash per tile, or one box around the group)
+     * both look worse than nothing.
+     *
+     * <p>Sub-tiles are draggable with the DECODED asset value (what asset-reference drops
+     * accept), and share ONE selection with the panel's own cells: a source and its parsed
+     * children are all standalone resources, so only one of them at a time is the selected thing
+     * (see {@link SubSelection}).
      */
     @Override
     public ResourceProviderContainer<SourceModel> createResourceProviderContainer(IResourceProvider<SourceModel> provider) {
         var container = new ResourceProviderContainer<>(provider) {
-            /**
-             * Grid drawer cells re-home the name label into the main tile column, so the base
-             * {@link #renameResource} (which expects the label as the cell's LAST child) is
-             * re-wired through this map. Refreshed on every cell build.
-             */
-            private final Map<IResourcePath, Label> relocatedLabels = new HashMap<>();
+            /** One highlight across every drawer in this panel — see {@link SubSelection}. */
+            private final SubSelection subSelection = new SubSelection();
+
+            {
+                // picking a sub-tile drops the panel's own selected cell, so the two halves of the
+                // library behave like one selection rather than two that can both be lit at once
+                subSelection.clearPanelSelection = () -> selectResource(null, false);
+            }
+
+            /** Picking a real resource cell drops whatever sub-tile was lit, in any drawer. */
+            @Override
+            public void selectResource(@Nullable IResourcePath resourcePath, boolean notify) {
+                // also on a null path — that is the base class's "clicked empty space" deselect,
+                // and leaving the sub-tile lit there breaks the one-selection rule this class
+                // documents. The re-entrancy flag is what makes that safe: SubSelection.select
+                // itself calls back in here with null to drop the cell selection.
+                if (!subSelection.selecting) {
+                    subSelection.clearTile();
+                }
+                super.selectResource(resourcePath, notify);
+            }
 
             @Override
             protected UIElement createResourceUI(IResourcePath key) {
                 var cell = super.createResourceUI(key);
-                relocatedLabels.remove(key);
                 SourceModel source = provider.getResource(key);
                 if (source == null || cell.getChildren().size() < 2) return cell;
                 List<SubResourceEntry> subResources = listSubResources(source);
                 if (subResources.isEmpty()) return cell;   // nothing parsed -> plain tile, no arrow
+                cell.getChildren().getFirst().addChild(createExpandToggle(key, cell, source));
+                return cell;
+            }
 
+            /**
+             * Rebuilding the grid throws every cell away, and the open drawers with them.
+             */
+            @Override
+            public void reloadResourceContainer() {
+                openDrawers.clear();
+                subSelection.clearTile();
+                super.reloadResourceContainer();
+            }
+
+            /** The sub-tiles currently inserted into the grid, by the source they belong to. */
+            private final Map<IResourcePath, List<UIElement>> openDrawers = new HashMap<>();
+
+
+            /**
+             * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted
+             * into the panel's own wrap grid <b>as siblings right after the parent cell</b>.
+             *
+             * <p>They used to live inside the cell, which is where the layout went wrong: a cell is
+             * one item of the grid, so however the drawer wrapped internally the CELL still grew —
+             * past the right edge of a panel that has no horizontal scrollbar — and growing it
+             * taller shoved every following row around. As siblings they are ordinary grid items:
+             * the grid wraps them itself, the run continues on the next row, and everything after
+             * simply flows on. This is what Unity does with sub-assets.
+             */
+            private UIElement createExpandToggle(IResourcePath key, UIElement cell,
+                                                 SourceModel source) {
+                var toggle = new UIElement()
+                        .setId("es_expand_" + key.getResourceName().replaceAll("[^A-Za-z0-9_]", "_"))
+                        .layout(layout -> {
+                            layout.positionType(TaffyPosition.ABSOLUTE);
+                            layout.alignSelf(AlignItems.END);
+                            layout.width(8);
+                            layout.height(8);
+                        })
+                        // ▶ to open it out to the right, ◀ to fold it back — the arrow points the
+                        // way the drawer travels, which is the only thing it can usefully mean
+                        .style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
+                // Without this a quick open/close of the drawer bubbles a DOUBLE_CLICK to the
+                // host cell, whose handler re-imports the source: the cache folder is deleted and
+                // re-parsed on the render thread and a report dialog opens. stopPropagation on
+                // MOUSE_DOWN does not cover it — DOUBLE_CLICK is a separate, later event.
+                toggle.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
+                toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                    if (e.button != 0) return;
+                    e.stopPropagation();   // not a click on the host cell
+                    if (openDrawers.containsKey(key)) {
+                        collapseDrawer(key);
+                        toggle.style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
+                    } else {
+                        // re-scanned rather than reusing the list this cell was built from: a
+                        // re-import rewrites cache/<uuid>/ without rebuilding the panel, so the
+                        // captured list would show deleted files and hide newly parsed ones
+                        expandDrawer(key, cell, listSubResources(source));
+                        toggle.style(style -> style.backgroundTexture(Icons.LEFT_ARROW_NO_BAR_S));
+                    }
+                });
+                return toggle;
+            }
+
+            /**
+             * Inserts one sub-tile per sub-resource straight after the parent cell, each an
+             * ordinary grid item.
+             *
+             * <p>Individually rather than wrapped in one element, because a single element is one
+             * grid item: it would be moved to a fresh row whole whenever the rest of the current
+             * row could not hold all of it, instead of filling that row and continuing below. As
+             * plain siblings the grid places them like anything else.
+             *
+             * <p>Siblings of the cell rather than children, so the cell keeps its normal size and
+             * cannot be pushed past the right edge of a panel that has no horizontal scrollbar.
+             */
+            private void expandDrawer(IResourcePath key, UIElement cell,
+                                      List<SubResourceEntry> subResources) {
                 var instance = provider.getResourceInstance();
                 boolean isList = instance.getDisplayMode() == Resource.DisplayMode.LIST;
                 int uiWidth = instance.getUiWidth();
-                var thumbnailBox = cell.getChildren().getFirst();
-                if (!(cell.getChildren().getLast() instanceof Label nameLabel)) return cell;
-
-                var drawer = createDrawer(subResources, isList, uiWidth);
-                drawer.setDisplay(TaffyDisplay.NONE);
-                if (isList) {
-                    // list cells are rows already: the drawer slots in between thumbnail and name,
-                    // the label stays LAST so the stock inline rename keeps working
-                    cell.addChildAt(drawer, 1);
-                } else {
-                    // grid: the cell becomes a row (main tile column + drawer) hugging its
-                    // content, so the wrap grid re-flows around the widened cell
-                    cell.removeChild(thumbnailBox);
-                    cell.removeChild(nameLabel);
-                    var mainTile = new UIElement().layout(layout -> {
-                        layout.width(uiWidth);
-                        layout.flexDirection(FlexDirection.COLUMN);
-                        layout.gapAll(2);
-                    });
-                    mainTile.addChildren(thumbnailBox, nameLabel);
-                    cell.layout(layout -> {
-                        layout.widthAuto();
-                        layout.flexDirection(FlexDirection.ROW);
-                        layout.alignItems(AlignItems.STRETCH);
-                    });
-                    cell.addChildren(mainTile, drawer);
-                    relocatedLabels.put(key, nameLabel);
+                int index = scrollerView.viewContainer.getChildren().indexOf(cell);
+                if (index < 0) return;
+                List<UIElement> tiles = new ArrayList<>(subResources.size());
+                for (int i = 0; i < subResources.size(); i++) {
+                    var tile = createSubResourceTile(subResources.get(i), isList, uiWidth, subSelection);
+                    scrollerView.addScrollViewChildAt(tile, index + 1 + i);
+                    tiles.add(tile);
                 }
-                thumbnailBox.addChild(createExpandToggle(drawer));
-                return cell;
+                openDrawers.put(key, tiles);
+            }
+
+            private void collapseDrawer(IResourcePath key) {
+                List<UIElement> tiles = openDrawers.remove(key);
+                if (tiles == null) return;
+                for (UIElement tile : tiles) {
+                    if (subSelection.holds(tile)) {
+                        subSelection.clearTile();
+                    }
+                    scrollerView.removeScrollViewChild(tile);
+                }
             }
 
             /**
@@ -237,44 +324,6 @@ public class SourceModelResource extends Resource<SourceModel> {
                 }
             }
 
-            @Override
-            public void renameResource(IResourcePath key) {
-                var label = key == null ? null : relocatedLabels.get(key);
-                if (label == null) {
-                    super.renameResource(key);
-                    return;
-                }
-                if (!canRename.test(key)) return;
-                // the stock 2.2.32 inline rename, pointed at the re-homed label
-                var textField = new TextField().setText(nameSupplier.apply(key))
-                        .setCharValidator(ResourceLocation::isAllowedInResourceLocation);
-                textField.addEventListener(UIEvents.BLUR, e -> {
-                    var newName = textField.getText().trim();
-                    var newPath = resourceProvider.createSubPath(newName);
-                    if (newPath.equals(key)) {
-                        label.setText(nameSupplier.apply(key));
-                        label.removeChild(textField);
-                        return;
-                    }
-                    var count = 0;
-                    while (resourceProvider.hasResource(newPath)) {
-                        count++;
-                        newPath = resourceProvider.createSubPath(newName + " (" + count + ")");
-                    }
-                    onRename(key, newPath);
-                });
-                textField.addEventListener(UIEvents.KEY_DOWN, e -> {
-                    if (e.keyCode == GLFW.GLFW_KEY_ENTER) {
-                        textField.blur();
-                    } else if (e.keyCode == GLFW.GLFW_KEY_ESCAPE) {
-                        textField.setText(nameSupplier.apply(key), false);
-                        textField.blur();
-                    }
-                });
-                label.setText("");
-                label.addChild(textField);
-                textField.focus();
-            }
         };
         // tile face: source icon over the managed file name
         container.setUiSupplier(path -> {
@@ -309,20 +358,49 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * The rightward drawer: one tile per sub-resource, the exact height of a normal resource cell.
-     * Hidden until the expand arrow is clicked.
+     * The one selection shared by a panel's source models and every expanded sub-resource.
+     *
+     * <p>A source model and its parsed children are all standalone resources — the children just
+     * cannot be added or removed — so picking any of them should unpick whatever was picked before,
+     * wherever it lived. Previously each drawer owned a private highlight, which meant several
+     * drawers could each show a selected tile at the same time, and none of them cleared the
+     * panel's own selected cell.
      */
-    private static UIElement createDrawer(List<SubResourceEntry> entries, boolean isList, int uiWidth) {
-        var drawer = new UIElement().layout(layout -> {
-            layout.flexDirection(FlexDirection.ROW);
-            layout.gapAll(2);
-            layout.paddingHorizontal(2);
-        }).style(style -> style.backgroundTexture(ColorPattern.T_DARK_GRAY.rectTexture()));
-        UIElement[] selectedTile = {null};   // drawer-local selection, independent of the panel's
-        for (var entry : entries) {
-            drawer.addChild(createSubResourceTile(entry, isList, uiWidth, selectedTile));
+    private static final class SubSelection {
+        @Nullable
+        private UIElement tile;
+        /** Clears the container's own resource selection; set once the container exists. */
+        @Nullable
+        private Runnable clearPanelSelection;
+
+        boolean holds(UIElement candidate) {
+            return tile == candidate;
         }
-        return drawer;
+
+        /** True while {@link #select} is dropping the panel's own selection. */
+        boolean selecting;
+
+        void select(UIElement newTile) {
+            clearTile();
+            tile = newTile;
+            newTile.style(style -> style.overlayTexture(ColorPattern.T_GREEN.rectTexture()));
+            if (clearPanelSelection != null) {
+                selecting = true;
+                try {
+                    clearPanelSelection.run();
+                } finally {
+                    selecting = false;
+                }
+            }
+        }
+
+        /** Called when the panel selects a real resource cell: the drawers must let go. */
+        void clearTile() {
+            if (tile != null) {
+                tile.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+                tile = null;
+            }
+        }
     }
 
     /**
@@ -331,7 +409,7 @@ public class SourceModelResource extends Resource<SourceModel> {
      * the decoded asset value; both are kept away from the host cell's own select/drag/reimport.
      */
     private static UIElement createSubResourceTile(SubResourceEntry entry, boolean isList, int uiWidth,
-                                                   UIElement[] selectedTile) {
+                                                   SubSelection selection) {
         var tile = new UIElement();
         var name = new Label();
         name.setText(entry.name(), false);
@@ -372,18 +450,16 @@ public class SourceModelResource extends Resource<SourceModel> {
             tile.addChildren(iconBox, name);
         }
 
+        // no background of its own — the drawer around the whole group carries it
+        // addressable by name, so a UI scenario can click a specific sub-resource rather than
+        // guessing at a child index that shifts whenever a source parses one more clip
+        tile.setId("es_sub_" + entry.name().replaceAll("[^A-Za-z0-9_]", "_"));
         boolean[] pressed = {false};
         tile.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button != 0) return;
             e.stopPropagation();   // the host cell's select/drag/rename machinery must not fire
             pressed[0] = true;
-            if (selectedTile[0] != tile) {
-                if (selectedTile[0] != null) {
-                    selectedTile[0].style(style -> style.overlayTexture(IGuiTexture.EMPTY));
-                }
-                selectedTile[0] = tile;
-                tile.style(style -> style.overlayTexture(ColorPattern.T_GREEN.rectTexture()));
-            }
+            selection.select(tile);
         });
         tile.addEventListener(UIEvents.MOUSE_UP, e -> pressed[0] = false);
         tile.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);   // no reimport from here
@@ -404,26 +480,6 @@ public class SourceModelResource extends Resource<SourceModel> {
         return tile;
     }
 
-    /** The expand arrow on the thumbnail's top-right corner; only built when a drawer exists. */
-    private static UIElement createExpandToggle(UIElement drawer) {
-        var toggle = new UIElement().layout(layout -> {
-            layout.positionType(TaffyPosition.ABSOLUTE);
-            layout.alignSelf(AlignItems.END);
-            layout.width(8);
-            layout.height(8);
-        }).style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
-        boolean[] expanded = {false};
-        toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button != 0) return;
-            e.stopPropagation();   // a toggle click must never select/drag the tile
-            expanded[0] = !expanded[0];
-            drawer.setDisplay(expanded[0] ? TaffyDisplay.FLEX : TaffyDisplay.NONE);
-            toggle.style(style -> style.backgroundTexture(
-                    expanded[0] ? Icons.DOWN_ARROW_NO_BAR_S : Icons.RIGHT_ARROW_NO_BAR_S));
-        });
-        toggle.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);   // ... or reimport
-        return toggle;
-    }
 
     /** Cache file -> decoded asset value (Skeleton/Mesh/MaterialData/Clip), null on failure. */
     @Nullable

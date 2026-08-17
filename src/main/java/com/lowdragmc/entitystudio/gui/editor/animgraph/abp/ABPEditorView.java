@@ -192,6 +192,8 @@ public class ABPEditorView extends View {
         if (container != null) {
             container.addView(view);
             panes.add(view);
+            // and tell the shell to refuse it, so confinement holds in both directions
+            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.confine(view);
         }
     }
 
@@ -297,6 +299,9 @@ public class ABPEditorView extends View {
         for (AbpGraphEditorView view : layerEditors.values()) {
             view.clear();
         }
+        for (View pane : panes) {
+            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
+        }
     }
 
     // ---- outliner callbacks
@@ -337,9 +342,24 @@ public class ABPEditorView extends View {
      */
     public void loadLayerGraph(AbpLayer layer) {
         AbpGraphEditorView view = layerEditors.get(layer);
-        if (view == null) {
+        if (view == null || view.getViewContainer() == null) {
             view = new AbpGraphEditorView(blueprint, () -> Component.literal(layer.name()));
             view.setDynamicName(view::tabName);
+            // Closable, and re-openable by double-clicking the outliner row — Unreal's behaviour
+            // for exactly this. A layer tab is the one tab an author can accumulate a lot of, so
+            // "you can open it but never put it away" is not a liveable answer.
+            view.setCanRemove(true);
+            AbpGraphEditorView closing = view;
+            view.addEventListener(UIEvents.REMOVED, e -> {
+                // drop it from the map so re-opening builds a fresh one rather than handing back
+                // a view that is no longer in any container
+                if (layerEditors.get(layer) == closing) {
+                    layerEditors.remove(layer);
+                }
+                panes.remove(closing);
+                com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(closing);
+                closing.clear();
+            });
             layerEditors.put(layer, view);
             if (graphWindow != null) {
                 dock(graphWindow, view);
@@ -378,6 +398,18 @@ public class ABPEditorView extends View {
      */
     public void revalidate() {
         graphEditor.getCurrentView().refreshGraphLogger();
+    }
+
+    /**
+     * A graph row is selected but has no properties of its own yet.
+     *
+     * <p>Deliberately an empty Details pane rather than {@link #inspectNothing()}: the difference
+     * is that this keeps the outliner's selection. It is also where graph-level settings will hang
+     * when there are any — the row has to be selectable before it can own anything.
+     */
+    public void inspectGraph() {
+        inspectDocument(IConfigurable.create(group -> {
+        }));
     }
 
     public void inspectNothing() {

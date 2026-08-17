@@ -154,6 +154,84 @@ public final class EsUiTest {
         return fallback;
     }
 
+    /**
+     * Brings the Resources panel to a given resource type AND to the provider that holds the
+     * project's own assets.
+     *
+     * <p>Both halves are needed. The type strip is icons only, so picking one by position would
+     * be a guess that breaks the next time a type is registered; and selecting the type alone
+     * lands on whichever provider is first — usually {@code built-in}, which is empty — so the
+     * panel looks broken rather than merely unfocused.
+     *
+     * @return false when the editor has no tab for that resource
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+                continue;
+            }
+            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
+                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
+                    resourceView.tabView.selectTab(entry.getKey());
+                    var provider = fileProvider(resource);
+                    if (provider != null) {
+                        ((com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<T>) container)
+                                .selectProvider(provider);
+                    }
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The grid of resource cells currently on screen for that type, or null.
+     *
+     * <p>Needed because a {@code #id} selector does not resolve for these cells. Do not repeat the
+     * guess that used to be written here — that the query "does not walk into a ScrollerView" — it
+     * is not a tree walk at all. What is true is only the symptom: the ids set on the cells and
+     * sub-tiles were not resolvable, so a scenario that wants to press something in the grid finds
+     * the element through here and synthesizes the click at its coordinates.
+     */
+    @Nullable
+    public static UIElement resourceGrid(TestContext ctx, Resource<?> resource) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+                continue;
+            }
+            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
+                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
+                    for (var child : container.providerContainer.getChildren()) {
+                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+                            return panel.scrollerView.viewContainer;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Every descendant of {@code root} whose id starts with {@code prefix}, in tree order. */
+    public static List<UIElement> descendantsWithIdPrefix(UIElement root, String prefix) {
+        List<UIElement> found = new java.util.ArrayList<>();
+        collectByIdPrefix(root, prefix, found);
+        return found;
+    }
+
+    private static void collectByIdPrefix(UIElement element, String prefix, List<UIElement> out) {
+        if (element.getId() != null && element.getId().startsWith(prefix)) {
+            out.add(element);
+        }
+        for (var child : element.getChildren()) {
+            collectByIdPrefix(child, prefix, out);
+        }
+    }
+
     /** The provider that writes into the managed folder — the one a "create asset" flow uses. */
     @Nullable
     @SuppressWarnings("unchecked")

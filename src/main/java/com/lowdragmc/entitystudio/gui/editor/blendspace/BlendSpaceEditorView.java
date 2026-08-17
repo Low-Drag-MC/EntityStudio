@@ -27,6 +27,8 @@ import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.google.common.util.concurrent.Runnables;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
@@ -186,6 +188,15 @@ public class BlendSpaceEditorView extends View {
         if (container != null) {
             container.addView(view);
             panes.add(view);
+            // and tell the shell to refuse it, so confinement holds in both directions
+            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.confine(view);
+        }
+    }
+
+    /** Hands this document's panes back to the shell's care once the document is gone. */
+    private void releasePanes() {
+        for (View pane : panes) {
+            com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
         }
     }
 
@@ -459,6 +470,31 @@ public class BlendSpaceEditorView extends View {
         if (assetPath != null) {
             document.setName(assetPath.getResourceName());
         }
+    }
+
+    /**
+     * Closing an unmodified document just closes it; a modified one offers to save.
+     *
+     * <p>{@code View}'s default asks "really close?" every single time and never mentions saving,
+     * which is the wrong question in both directions: noise when there is nothing to lose, and no
+     * way to keep the work when there is. This mirrors the blueprint editor, which is the other
+     * document editor in the app and already behaves correctly.
+     */
+    @Override
+    protected void onClose() {
+        if (!isDirty()) {
+            releasePanes();
+            closeImmediately();
+            return;
+        }
+        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
+                shouldSave -> {
+                    if (shouldSave) {
+                        save();
+                    }
+                    releasePanes();
+                    closeImmediately();
+                }, Runnables.doNothing()).show(getModularUI());
     }
 
     public void save() {

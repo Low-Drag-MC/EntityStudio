@@ -58,6 +58,11 @@ public class ESEditor extends Editor {
 
     public ESEditor() {
         current = new java.lang.ref.WeakReference<>(this);
+        // The outward half of document-pane confinement. A document editor (blueprint, blend space)
+        // filters what may come INTO its own window tree; without this, nothing filtered what may
+        // leave, so its preview or outliner could be dropped into the shell — out of the document
+        // for good, and leaving an undismissable drop highlight behind. See DocumentPanes.
+        this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
         this.leftWindow.getLeftTop().addView(hierarchyView);
         this.centerWindow.getLeftTop().addView(sceneView);
         this.bottomWindow.getLeftTop().addView(transportView);

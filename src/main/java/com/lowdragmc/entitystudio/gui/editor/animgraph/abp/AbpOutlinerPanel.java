@@ -209,6 +209,12 @@ public class AbpOutlinerPanel extends UIElement {
             host.inspectBasicSettings();
         } else if (node.kind() == AbpTreeNode.Kind.PREVIEW_VALUES) {
             host.inspectPreviewValues();
+        } else if (node.kind() == AbpTreeNode.Kind.MAIN_GRAPH
+                || node.kind() == AbpTreeNode.Kind.EVENT_GRAPH) {
+            // Selectable even though there is nothing to show yet. Falling through to
+            // inspectNothing() below would clear the tree list's selection on the same click that
+            // made it — the row flashed and went straight back to unselected.
+            host.inspectGraph();
         } else {
             host.inspectNothing();
         }
