@@ -1,0 +1,188 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The live object trees, one per {@link ESMount}, kept alongside the entities that declare them.
+ *
+ * <p><b>Driven by the tick, never by the draw.</b> The previous version of this
+ * ({@code StudioPrefabInstances}) was reached only from {@code StudioEntityRenderer.render}, which
+ * meant an entity that had never been on screen had no tree, no components and no animation state
+ * at all — and one that walked out of view stopped advancing, so its playheads and state machines
+ * silently froze until it came back. That is survivable for a decoration and fatal for anything
+ * whose components carry state the world depends on, which is every direction this is going.
+ *
+ * <p>Off to the side rather than on the entity, because {@code Entity} is a class we do not own and
+ * a field on it would exist for every entity in the world to serve the few that carry anything.
+ * Keyed on entity id per level.
+ *
+ * <p>Not thread safe, and not meant to be: everything here runs on the tick or the render thread of
+ * one side.
+ */
+public final class ESEntityInstances {
+
+    /** One entity's trees, plus what they were built from, so a changed mount set is noticed. */
+    public static final class Handle {
+        private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
+        /** mount id -> the prefab reference its tree was built from. */
+        private final Map<String, String> builtFrom = new LinkedHashMap<>();
+        /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
+        private final Map<String, Integer> retries = new LinkedHashMap<>();
+
+        private Handle() {
+        }
+
+        @Nullable
+        public PrefabInstance instance(String mountId) {
+            return instances.get(mountId);
+        }
+
+        public boolean isEmpty() {
+            return instances.isEmpty();
+        }
+
+        /** Every live tree, in mount order — what a renderer walks. */
+        public List<PrefabInstance> all() {
+            return new ArrayList<>(instances.values());
+        }
+
+        /**
+         * Brings the trees in line with what the entity currently declares, then ticks them.
+         *
+         * <p>Both halves are here because they have to happen in this order and on the same
+         * schedule: a mount that arrived this tick should be running by the end of it.
+         */
+        void sync(Entity entity, ESMounts mounts) {
+            // gone: drop the tree and stop retrying
+            instances.keySet().removeIf(id -> mounts.find(id) == null);
+            builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
+            retries.keySet().removeIf(id -> mounts.find(id) == null);
+
+            for (ESMount mount : mounts.mounts()) {
+                String had = builtFrom.get(mount.id());
+                if (had != null && had.equals(mount.prefab())) {
+                    continue;   // already built from exactly this reference
+                }
+                if (had != null) {
+                    instances.remove(mount.id());   // repointed at a different prefab
+                    retries.remove(mount.id());
+                }
+                if (mount.prefab().isEmpty()) {
+                    builtFrom.put(mount.id(), mount.prefab());
+                    continue;
+                }
+                // The server never reads an asset (design doc 16 §4.1): it replicates the mount as
+                // two strings and the client builds from its own library. Guarded here rather than
+                // at the top of tick() because the server WILL hold trees eventually — the movement
+                // component has to exist on both sides — and it will get them from a code registry,
+                // not from a .esprefab. When that lands, this branch grows an else, and nothing
+                // else about the lifecycle moves.
+                if (!entity.level().isClientSide) {
+                    continue;
+                }
+                // a prefab this client does not have is a permanent condition, not a transient
+                // one — retry, but on a cooldown, or every miss re-reads the library every tick
+                Integer wait = retries.get(mount.id());
+                if (wait != null && wait > 0) {
+                    retries.put(mount.id(), wait - 1);
+                    continue;
+                }
+                PrefabInstance built = PrefabInstance.create(mount.prefab(), PrefabContext.WORLD);
+                if (built == null) {
+                    retries.put(mount.id(), RETRY_TICKS);
+                    continue;
+                }
+                retries.remove(mount.id());
+                builtFrom.put(mount.id(), mount.prefab());
+                instances.put(mount.id(), built);
+            }
+
+            for (PrefabInstance instance : instances.values()) {
+                instance.updateTick();
+            }
+        }
+    }
+
+    private static final int RETRY_TICKS = 60;
+
+    /** Client and server keep their own tables — the same entity id means two different things. */
+    private static final Map<Boolean, Map<Integer, Handle>> HANDLES = new LinkedHashMap<>();
+
+    private ESEntityInstances() {
+    }
+
+    private static Map<Integer, Handle> table(Entity entity) {
+        return HANDLES.computeIfAbsent(entity.level().isClientSide, side -> new LinkedHashMap<>());
+    }
+
+    /**
+     * Advances one entity's trees. Called from the entity tick, on whichever side is running it.
+     *
+     * <p>Entities that carry nothing cost one map lookup on the attachment and return — which is
+     * every entity in the world, so it has to stay that cheap.
+     */
+    public static void tick(Entity entity) {
+        ESMounts mounts = entity.getData(ESAttachments.MOUNTS);
+        Map<Integer, Handle> table = table(entity);
+        if (mounts.isEmpty()) {
+            table.remove(entity.getId());   // it used to carry something and no longer does
+            return;
+        }
+        table.computeIfAbsent(entity.getId(), id -> new Handle()).sync(entity, mounts);
+    }
+
+    @Nullable
+    public static Handle handle(Entity entity) {
+        return table(entity).get(entity.getId());
+    }
+
+    /**
+     * Whether this entity has trees that still need tearing down.
+     *
+     * <p>The tick guard needs this as well as "does it declare anything": removing the last mount
+     * leaves an entity with no content and a live tree, and only a tick can free it.
+     */
+    public static boolean isTracked(Entity entity) {
+        Map<Integer, Handle> table = HANDLES.get(entity.level().isClientSide);
+        return table != null && table.containsKey(entity.getId());
+    }
+
+    @Nullable
+    public static PrefabInstance instance(Entity entity, String mountId) {
+        Handle handle = handle(entity);
+        return handle == null ? null : handle.instance(mountId);
+    }
+
+    /** Nothing else frees these when an entity despawns, so a level tick sweeps them. */
+    public static void prune(net.minecraft.world.level.Level level) {
+        Map<Integer, Handle> table = HANDLES.get(level.isClientSide);
+        if (table == null) {
+            return;
+        }
+        Iterator<Map.Entry<Integer, Handle>> it = table.entrySet().iterator();
+        while (it.hasNext()) {
+            if (level.getEntity(it.next().getKey()) == null) {
+                it.remove();
+            }
+        }
+    }
+
+    /** Live handle count — one per entity carrying anything. Used by the tests. */
+    public static int activeCount(boolean clientSide) {
+        Map<Integer, Handle> table = HANDLES.get(clientSide);
+        return table == null ? 0 : table.size();
+    }
+
+    public static void clear() {
+        HANDLES.clear();
+    }
+}

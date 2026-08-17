@@ -17,5 +17,9 @@ public class EntityStudio {
         // type permanently resolved to the wrong (default) accessor.
         com.lowdragmc.entitystudio.runtime.prefab.ESAccessors.registerAll();
         com.lowdragmc.entitystudio.runtime.entity.ESEntities.register(modEventBus);
+        com.lowdragmc.entitystudio.runtime.entity.ESAttachments.register(modEventBus);
+        modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
+                event -> event.enqueueWork(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents::register));
     }
 }

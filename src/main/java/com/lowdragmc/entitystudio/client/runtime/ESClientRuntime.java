@@ -80,11 +80,12 @@ public final class ESClientRuntime {
         }
     }
 
-    /** Prefab instances are per-entity client state; nothing else frees them when an entity despawns. */
+    /** Prefab instances are per-entity state; nothing else frees them when an entity despawns. */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) {
             StudioPrefabInstances.pruneRemoved();
+            com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.prune(event.getLevel());
         }
     }
 }

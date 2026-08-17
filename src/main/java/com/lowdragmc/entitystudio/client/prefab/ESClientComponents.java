@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 
 /**
  * Registers the component types that need client rendering or the asset library.
+ *
+ * <p>Types that exist on both sides live in {@code ESCommonComponents} instead; these are the ones
+ * that genuinely cannot run without a client.
  *
  * <p>The registry itself lives in {@code runtime/prefab} and must not name these (design doc 17
  * §3): a prefab tree has to be instantiable by the runtime, while a mesh renderer inevitably
@@ -29,7 +31,6 @@ public final class ESClientComponents {
         registered = true;
         ESComponents.register("skinned_mesh_renderer", SkinnedMeshRendererComponent::new);
         ESComponents.register("mesh_renderer", MeshRendererComponent::new);
-        ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("animation", AnimationComponent::new);
         ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
     }

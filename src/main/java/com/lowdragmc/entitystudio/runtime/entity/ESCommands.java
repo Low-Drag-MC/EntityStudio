@@ -31,6 +31,53 @@ public final class ESCommands {
     private ESCommands() {
     }
 
+    private static ESMountPolicy policyArg(CommandContext<CommandSourceStack> context) {
+        String name = StringArgumentType.getString(context, "policy");
+        for (ESMountPolicy policy : ESMountPolicy.values()) {
+            if (policy.name().equalsIgnoreCase(name)) {
+                return policy;
+            }
+        }
+        return ESMountPolicy.ADDITIVE;
+    }
+
+    /**
+     * Hangs an EntityStudio prefab on <b>any</b> entity — a pig, a boat, a player.
+     *
+     * <p>Takes an entity selector rather than finding the nearest {@code StudioEntity}, because the
+     * whole point of {@link IESEntity} is that the host does not have to be one of ours. The server
+     * resolves no asset here: it stores two strings and a policy name.
+     */
+    private static int mount(CommandContext<CommandSourceStack> context, ESMountPolicy policy)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        String id = StringArgumentType.getString(context, "id");
+        String prefab = StringArgumentType.getString(context, "prefab");
+        int count = 0;
+        for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+            IESEntity.of(entity).addESMount(new ESMount(id, prefab, policy, ""));
+            count++;
+        }
+        final int mounted = count;
+        context.getSource().sendSuccess(() -> Component.literal(
+                "mounted '" + prefab + "' as '" + id + "' (" + policy + ") on " + mounted + " entities"), true);
+        return count;
+    }
+
+    private static int unmount(CommandContext<CommandSourceStack> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        String id = StringArgumentType.getString(context, "id");
+        int count = 0;
+        for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
+            if (IESEntity.of(entity).removeESMount(id)) {
+                count++;
+            }
+        }
+        final int removed = count;
+        context.getSource().sendSuccess(() -> Component.literal(
+                "removed '" + id + "' from " + removed + " entities"), true);
+        return count;
+    }
+
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("spawn")
@@ -44,6 +91,17 @@ public final class ESCommands {
                                 .then(Commands.argument("parent", StringArgumentType.string())
                                         .then(Commands.argument("prefab", StringArgumentType.string())
                                                 .executes(ESCommands::attach)))))
+                .then(Commands.literal("mount")
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                                .then(Commands.argument("id", StringArgumentType.string())
+                                        .then(Commands.argument("prefab", StringArgumentType.string())
+                                                .executes(context -> mount(context, ESMountPolicy.ADDITIVE))
+                                                .then(Commands.argument("policy", StringArgumentType.word())
+                                                        .executes(context -> mount(context, policyArg(context))))))))
+                .then(Commands.literal("unmount")
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
+                                .then(Commands.argument("id", StringArgumentType.string())
+                                        .executes(ESCommands::unmount))))
                 .then(Commands.literal("detach")
                         .then(Commands.argument("id", StringArgumentType.string())
                                 .executes(ESCommands::detach)))
