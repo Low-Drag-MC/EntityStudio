@@ -1,0 +1,91 @@
+package com.lowdragmc.entitystudio.runtime.control;
+
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import org.joml.Vector3f;
+
+/**
+ * What a driving client asked for, in the client's own terms.
+ *
+ * <p>Deliberately <b>not</b> a {@link com.lowdragmc.entitystudio.core.movement.MoveInput}: this is
+ * the wire shape, and the wire shape is a request. Forward/strafe rather than a world-space vector,
+ * because turning a stick deflection into a direction needs a yaw and there must be exactly one of
+ * those — the same yaw that becomes the control rotation. Letting the client send both would let the
+ * two disagree, and the symptom would be a character walking somewhere other than it is looking.
+ *
+ * <p>No Minecraft in here, on purpose: everything this record does — clamping hostile numbers,
+ * turning a yaw into a direction — is arithmetic that can be wrong, and arithmetic that can be wrong
+ * should be provable without a server.
+ */
+public record PossessionIntent(float forward, float strafe, float yaw, float pitch, int flags) {
+
+    public static final PossessionIntent NONE = new PossessionIntent(0f, 0f, 0f, 0f, MoveFlags.NONE);
+
+    /**
+     * The same request with every field forced into a range the simulation can survive.
+     *
+     * <p>A client can send anything. Unclamped, {@code forward = 1e9} is a teleport with extra steps,
+     * and a NaN is worse than large: it propagates into the velocity and stays there, because every
+     * comparison against it is false, so nothing downstream ever decides to clamp it back.
+     */
+    public PossessionIntent sanitised() {
+        return new PossessionIntent(
+                clamp(finite(forward), 1f), clamp(finite(strafe), 1f),
+                wrapDegrees(finite(yaw)), clamp(finite(pitch), 90f),
+                flags);
+        // flags are deliberately not masked: unknown bits are inert, because everything that reads
+        // them asks for one bit by name. Masking to the bits this version knows would silently drop
+        // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
+    }
+
+    /**
+     * The world-space push this request means, given its own yaw.
+     *
+     * <p><b>This is {@code Entity.getInputVector}, term for term</b>, with {@code strafe} in the
+     * place of {@code xxa} and {@code forward} in the place of {@code zza}:
+     * {@code (strafe·cos − forward·sin, 0, forward·cos + strafe·sin)}. Copying it rather than
+     * deriving it is the point — an earlier version negated both strafe terms, which walks forward
+     * correctly and strafes the wrong way, so A went right and D went left while every other entity
+     * in the game did the opposite. Nothing about that is visible in a straight line, and the unit
+     * test written alongside it asserted the mirrored answer as correct.
+     *
+     * <p>Horizontal, deliberately: pitch does not appear. Taking the look vector instead would give
+     * a mover a vertical component for looking up, and a character that walks into the sky when the
+     * player glances upward reads as a physics failure rather than an input one.
+     *
+     * <p>Not normalised: half a stick means half speed, and the solver clamps the total to 1.
+     */
+    public Vector3f worldPush(Vector3f dest) {
+        float radians = yaw * ((float) Math.PI / 180f);
+        float sin = (float) Math.sin(radians);
+        float cos = (float) Math.cos(radians);
+        return dest.set(strafe * cos - forward * sin, 0f, forward * cos + strafe * sin);
+    }
+
+    public boolean has(int flag) {
+        return MoveFlags.has(flags, flag);
+    }
+
+    public boolean isIdle() {
+        return forward == 0f && strafe == 0f;
+    }
+
+    private static float clamp(float value, float limit) {
+        return value < -limit ? -limit : Math.min(value, limit);
+    }
+
+    /** Into (-180, 180]. Written here rather than taken from {@code Mth} to keep this Minecraft-free. */
+    private static float wrapDegrees(float degrees) {
+        float wrapped = degrees % 360f;
+        if (wrapped >= 180f) {
+            wrapped -= 360f;
+        }
+        if (wrapped < -180f) {
+            wrapped += 360f;
+        }
+        return wrapped;
+    }
+
+    private static float finite(float value) {
+        return Float.isFinite(value) ? value : 0f;
+    }
+}

@@ -6,9 +6,11 @@ import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
@@ -126,8 +128,45 @@ public final class ESCommands {
         return 1;
     }
 
+    /**
+     * Hands the caller the controls of something.
+     *
+     * <p>Permission is checked once, here, at the moment the relationship is made — after which the
+     * driver may steer that entity from anywhere, with no distance check. That is deliberate:
+     * possession is remote control, and a range limit would forbid the case it exists for.
+     */
+    private static int possess(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer driver = source.getPlayerOrException();
+        var target = net.minecraft.commands.arguments.EntityArgument.getEntity(context, "target");
+        if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.possess(driver, target)) {
+            source.sendFailure(Component.literal(
+                    "cannot drive that — it needs a movement component (/es movement first)"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal(
+                "driving " + target.getName().getString() + " — /es release to stop"), true);
+        return 1;
+    }
+
+    private static int release(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer driver = source.getPlayerOrException();
+        if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.release(driver)) {
+            source.sendFailure(Component.literal("not driving anything"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("released"), true);
+        return 1;
+    }
+
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("possess")
+                        .then(Commands.argument("target", net.minecraft.commands.arguments.EntityArgument.entity())
+                                .executes(ESCommands::possess)))
+                .then(Commands.literal("release")
+                        .executes(ESCommands::release))
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("prefab", StringArgumentType.string())
                                 .executes(context -> spawn(context, ""))
@@ -156,7 +195,13 @@ public final class ESCommands {
                         .then(Commands.argument("id", StringArgumentType.string())
                                 .executes(ESCommands::detach)))
                 .then(Commands.literal("movement")
-                        .then(Commands.argument("profile", StringArgumentType.word())
+                        // greedy, not word(): Brigadier's unquoted-string set is
+                        // [0-9A-Za-z_.+-] and does NOT include a colon, so `word()` parsed
+                        // "es:humanoid" as "es" and then failed on the rest — a command whose own
+                        // suggestion list offered a value it could not accept. Profile ids are
+                        // namespaced by design (they cross to the server as strings), so the
+                        // argument has to be one that can hold one.
+                        .then(Commands.argument("profile", StringArgumentType.greedyString())
                                 .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
                                         com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.ids(), b))
                                 .executes(ESCommands::movement)))
