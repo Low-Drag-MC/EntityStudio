@@ -99,19 +99,20 @@ public final class ESMountGameTest {
     }
 
     /**
-     * Mounting must not make the server touch an asset.
+     * The server asks for the <b>tree</b> and for nothing that only exists to be looked at.
      *
-     * <p>Doc 16 §4.1 is the constraint, and it is asserted rather than assumed: a counting resolver
-     * records every lookup, and mounting plus twenty ticks must produce none. The existing
-     * {@code serverNeedsNoAssetsAtAll} only checked that the entity still moved, which a server
-     * happily loading assets would also pass.
+     * <p>This used to assert that the server touched no asset at all, which was the rule until doc
+     * 17 §3' narrowed it: the tree is entity data and belongs on both sides, only the assets are
+     * client-only. So the claim has to be sharper than "zero lookups", or it would fail for the
+     * right reason and pass for the wrong one — a server that resolved a mesh and a server that
+     * resolved nothing both had a count of zero before, because neither had a tree.
+     *
+     * <p>What is asserted now is the shape of the split: the template is read, and mesh, material,
+     * clip, skeleton, blend space and blueprint are not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void mountingResolvesNothingOnTheServer(GameTestHelper helper) {
-        // The previous resolver, not null. PrefabAssets holds one static field for the whole JVM,
-        // and on a dev client that field is the editor's asset library — install(null) would leave
-        // every later prefab, preview and mount in the process resolving nothing, silently.
+    public static void theServerReadsTheTreeAndNoGeometry(GameTestHelper helper) {
         PrefabAssets.Resolver previous = PrefabAssets.server();
         CountingResolver counting = new CountingResolver();
         PrefabAssets.installServer(counting);
@@ -119,9 +120,14 @@ public final class ESMountGameTest {
             Pig pig = spawnPig(helper);
             IESEntity.of(pig).addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
             for (int i = 0; i < 20; i++) {
-                pig.tick();
+                // the tree pump directly: EntityTickEvent.Post fires from tickNonPassenger, which a
+                // hand-driven entity.tick() never reaches — the previous version of this test called
+                // pig.tick() and asserted a count of zero, which it would have got either way
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
             }
-            assertEq(helper, "the server resolved no assets", 0, counting.calls);
+            assertTrue(helper, "the server asked for the tree, got " + counting.templates,
+                    counting.templates > 0);
+            assertEq(helper, "and for nothing that only exists to be drawn", 0, counting.calls);
             assertTrue(helper, "and the mount is still declared",
                     IESEntity.of(pig).hasESContent());
         } finally {
@@ -223,9 +229,15 @@ public final class ESMountGameTest {
         helper.succeed();
     }
 
-    /** Counts every asset lookup, so "the server touched nothing" is observable. */
+    /**
+     * Counts lookups, keeping the tree apart from everything else.
+     *
+     * <p>{@code calls} is "things that only exist to be drawn"; {@code templates} is structure. One
+     * counter for both could not tell a server that reads a tree from a server that reads a mesh.
+     */
     private static final class CountingResolver implements PrefabAssets.Resolver {
         int calls;
+        int templates;
 
         @Override
         public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
@@ -271,7 +283,7 @@ public final class ESMountGameTest {
 
         @Override
         public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
-            calls++;
+            templates++;
             return null;
         }
     }

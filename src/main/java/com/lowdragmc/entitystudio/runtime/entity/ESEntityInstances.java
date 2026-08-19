@@ -94,16 +94,13 @@ public final class ESEntityInstances {
                     builtFrom.put(mount.id(), mount.prefab());
                     continue;
                 }
-                // The server never reads an asset (design doc 16 §4.1): it replicates the mount as
-                // two strings and the client builds from its own library. Guarded here rather than
-                // at the top of tick() because the server WILL hold trees eventually — the movement
-                // component has to exist on both sides — and it will get them from a code registry,
-                // not from a .esprefab. When that lands, this branch grows an else, and nothing
-                // else about the lifecycle moves.
-                if (!entity.level().isClientSide) {
-                    continue;
-                }
-                // a prefab this client does not have is a permanent condition, not a transient
+                // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
+                // replicated state cannot be addressed if the two sides disagree about what is in
+                // it. What differs is the library behind PrefabContext.forEntity — the server's
+                // answers structure and refuses geometry (ServerPrefabAssets) — and what each side
+                // then does with a component, which is declared where that side lives.
+                //
+                // a prefab this side does not have is a permanent condition, not a transient
                 // one — retry, but on a cooldown, or every miss re-reads the library every tick
                 Integer wait = retries.get(mount.id());
                 if (wait != null && wait > 0) {

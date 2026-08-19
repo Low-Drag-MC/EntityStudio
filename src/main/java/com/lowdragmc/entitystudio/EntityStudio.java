@@ -19,7 +19,14 @@ public class EntityStudio {
         com.lowdragmc.entitystudio.runtime.entity.ESEntities.register(modEventBus);
         com.lowdragmc.entitystudio.runtime.entity.ESAttachments.register(modEventBus);
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
-                event -> event.enqueueWork(
-                        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents::register));
+                event -> event.enqueueWork(() -> {
+                    com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+                    // The server's own library: prefab templates and nothing that exists to be
+                    // looked at. Installed on both physical sides because a single-player world is
+                    // one process holding an integrated server AND its client, and the two must not
+                    // answer the same question the same way.
+                    com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.installServer(
+                            new com.lowdragmc.entitystudio.runtime.prefab.ServerPrefabAssets());
+                }));
     }
 }

@@ -207,28 +207,74 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
-     * A component type this installation does not have is skipped, and takes nothing with it.
+     * Every component type exists on the server — <b>this is what stops the drop being reachable</b>.
      *
-     * <p>Moved here from JUnit along with the rest: it deserializes real components, which now needs
-     * the accessor registry. The behaviour is the reason the type strings are a persistence
-     * contract — a prefab authored with another mod installed has to stay readable without it.
+     * <p>Four of the six used to be registered only from {@code FMLClientSetupEvent}, so on a
+     * dedicated server the registry held two and everything else was an unknown type. That is the
+     * condition the placeholder above exists to survive, and this is the condition that stops it
+     * from being the normal case.
+     *
+     * <p>The list is written out rather than derived from the registry: deriving it would assert
+     * that the registry equals itself. These strings are the persistence contract, and a rename that
+     * silently empties every saved prefab is exactly what this is here to catch.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void unknownComponentTypesAreSkippedNotFatal(GameTestHelper helper) {
+    public static void everyComponentTypeExistsOnTheServer(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        for (String type : new String[]{"prefab_instance", "mesh_renderer", "skinned_mesh_renderer",
+                "animation", "animation_blueprint", "character_movement"}) {
+            assertTrue(helper, "the server can build a '" + type + "'",
+                    com.lowdragmc.entitystudio.runtime.prefab.ESComponents.create(type) != null);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A component type this installation does not have survives a round trip untouched.
+     *
+     * <p>It used to be dropped, <b>with its payload</b>, which was survivable only while nothing
+     * ever wrote a tree back. It stopped being survivable when the server got trees: a server
+     * missing some add-on's type would load a prefab, keep what it understood, and save a file with
+     * that component deleted — data loss with no error, on a path nobody would think to test.
+     *
+     * <p>So the assertion is deliberately about the <i>written</i> tag and not just the loaded one.
+     * A placeholder that held the data in memory and dropped it on save would pass a check that only
+     * counted components.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void unknownComponentTypesKeepTheirData(GameTestHelper helper) {
         registerTypes();
         ESObject object = new ESObject("o");
         object.addComponent(new PrefabInstanceComponent()).setPrefabRef("known");
         CompoundTag tag = object.serialize();
         CompoundTag unknown = new CompoundTag();
         unknown.putString("type", "from_a_mod_we_do_not_have");
-        unknown.put("data", new CompoundTag());
+        CompoundTag payload = new CompoundTag();
+        payload.putString("secret", "do not lose me");
+        payload.putInt("count", 7);
+        unknown.put("data", payload);
         ((net.minecraft.nbt.ListTag) tag.get("components")).add(unknown);
 
         ESObject reloaded = ESObject.deserialize(tag);
-        assertEq(helper, "the known component survived", 1, reloaded.components().size());
-        assertEq(helper, "and it is the right one", "prefab_instance",
+        assertEq(helper, "both components are there", 2, reloaded.components().size());
+        assertEq(helper, "the known one is itself", "prefab_instance",
                 reloaded.components().getFirst().type());
+        assertEq(helper, "and the unknown one still reports its own type",
+                "from_a_mod_we_do_not_have", reloaded.components().get(1).type());
+
+        // the half that matters: saving it again must not have thrown the payload away
+        CompoundTag written = reloaded.serialize();
+        net.minecraft.nbt.ListTag components =
+                written.getList("components", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEq(helper, "both are written back", 2, components.size());
+        CompoundTag round = components.getCompound(1);
+        assertEq(helper, "under the original type", "from_a_mod_we_do_not_have",
+                round.getString("type"));
+        assertEq(helper, "with its data intact", "do not lose me",
+                round.getCompound("data").getString("secret"));
+        assertEq(helper, "all of it", 7, round.getCompound("data").getInt("count"));
         helper.succeed();
     }
 

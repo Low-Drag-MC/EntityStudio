@@ -749,11 +749,16 @@ public class ESObject {
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
         for (int i = 0; i < componentsTag.size(); i++) {
             CompoundTag componentTag = componentsTag.getCompound(i);
-            ESComponent component = ESComponents.create(componentTag.getString("type"));
-            if (component != null) {
-                component.deserialize(componentTag.getCompound("data"));
-                object.addComponent(component);
+            String type = componentTag.getString("type");
+            ESComponent component = ESComponents.create(type);
+            if (component == null) {
+                // NOT dropped: an unknown type keeps its bytes and writes them back untouched.
+                // Dropping it silently deleted data from any tree that was loaded and saved without
+                // the add-on that declares the type — see UnknownComponent
+                component = new UnknownComponent(type);
             }
+            component.deserialize(componentTag.getCompound("data"));
+            object.addComponent(component);
         }
 
         ListTag childrenTag = tag.getList("children", Tag.TAG_COMPOUND);
