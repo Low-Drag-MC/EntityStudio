@@ -8,22 +8,35 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
-
 /**
- * How a prefab component finds the assets it references — installed from above, never reached for
- * from below.
+ * How a prefab tree finds the assets it references — installed from above, never reached for from
+ * below, and <b>never the same answer on both sides</b>.
  *
- * <p>The components live in {@code client/prefab} and the asset library lives in
- * {@code gui/editor/resource}, so a component that called {@code AssetLookup} directly would make
- * every renderer depend on the editor. That is the same inversion {@link ESComponents} already
- * applies to the component registry, and for the same reason: the layer that owns the data must not
- * have to know the layer that indexes it.
+ * <p>The library lives in {@code gui/editor/resource} and the things that need it live below, so a
+ * component that called {@code AssetLookup} directly would make every renderer depend on the editor.
+ * That is the same inversion {@link ESComponents} applies to the component registry, for the same
+ * reason: the layer that owns the data must not have to know the layer that indexes it.
  *
- * <p>Unresolved is not an error — a prefab may reference an asset this client does not have
- * installed, and the right answer is to degrade (bind pose, no mesh) rather than to throw.
+ * <p><b>Two resolvers, not one.</b> A single-player world is one process running both an integrated
+ * server and its client, and they must not answer the same question the same way: the client has the
+ * whole library, the server deliberately has a subset (no meshes, no materials). A single static
+ * resolver cannot express that, which is why there is no way to ask this class for an asset without
+ * saying which side is asking. Callers reach a resolver through the tree they are in
+ * ({@link PrefabContext#assets()}), so the answer travels with the tree — exactly the argument
+ * {@link PrefabContext} already makes about the editor's play gate.
+ *
+ * <p>Unresolved is not an error — a prefab may reference an asset this side does not have, and the
+ * right answer is to degrade (bind pose, no mesh) rather than to throw.
  */
 public final class PrefabAssets {
 
+    /**
+     * Answers questions about assets for one side.
+     *
+     * <p>Implementations may assume a non-blank reference: {@link #of} filters those out, because
+     * "this slot is unassigned" is not a lookup and every implementation would otherwise repeat the
+     * same guard.
+     */
     public interface Resolver {
         @Nullable
         Mesh mesh(String ref);
@@ -57,9 +70,6 @@ public final class PrefabAssets {
          * KilaGraph's interpreter walks. Keeping them apart is also what stops a world entity from
          * silently running no Event Graph at all — the failure mode when one asset segment quietly
          * fails to reach the runtime is nothing happening, with nothing to see.
-         *
-         * <p>Identity changes when the asset is re-saved, same as the IR, which is what lets a
-         * component notice an edit without diffing.
          */
         @Nullable
         CompoundTag blueprintEventGraph(String ref);
@@ -72,10 +82,17 @@ public final class PrefabAssets {
         default String displayName(String ref) {
             return ref;
         }
+
+        /** A fresh copy of the named prefab, so it has its own mutable state. */
+        @Nullable
+        default ESObject instantiate(String ref) {
+            ESObject template = prefabTemplate(ref);
+            return template == null ? null : template.deepCopy();
+        }
     }
 
-    /** Answers nothing — what a headless host without an asset library sees. */
-    private static final Resolver NONE = new Resolver() {
+    /** Answers nothing — a host with no library, and the resolver of an unplaced tree. */
+    public static final Resolver NONE = new Resolver() {
         @Nullable
         @Override
         public Mesh mesh(String ref) {
@@ -123,75 +140,106 @@ public final class PrefabAssets {
         public ESObject prefabTemplate(String ref) {
             return null;
         }
-
     };
 
-    private static Resolver resolver = NONE;
+    private static Resolver client = NONE;
+    private static Resolver server = NONE;
 
     private PrefabAssets() {
     }
 
-    public static void install(Resolver newResolver) {
-        resolver = newResolver == null ? NONE : newResolver;
+    /** The client's library — the editor's, in practice. */
+    public static void installClient(@Nullable Resolver resolver) {
+        client = resolver == null ? NONE : guard(resolver);
+    }
+
+    /** The server's, which is deliberately a subset. */
+    public static void installServer(@Nullable Resolver resolver) {
+        server = resolver == null ? NONE : guard(resolver);
+    }
+
+    public static Resolver client() {
+        return client;
+    }
+
+    public static Resolver server() {
+        return server;
     }
 
     /**
-     * The resolver in force, so a caller that installs one temporarily can put the old one back.
+     * The resolver for one side.
      *
-     * <p>Only tests need this: a GameTest that wants a component to resolve a skeleton has to stand
-     * in for the asset library, and leaving its stub installed would poison every test after it.
+     * <p>The only way to get one, and it takes the side as an argument, because every caller knows
+     * which side it is on and the ones that did not were the bug this replaced.
      */
-    public static Resolver resolver() {
-        return resolver;
+    public static Resolver of(boolean clientSide) {
+        return clientSide ? client : server;
     }
 
-    @Nullable
-    public static Mesh mesh(String ref) {
-        return isBlank(ref) ? null : resolver.mesh(ref);
-    }
+    /**
+     * Wraps a resolver so a blank reference never reaches it.
+     *
+     * <p>An unassigned material slot is an empty string, not a missing asset, and asking the library
+     * for {@code ""} is at best a wasted lookup and at worst a match on an unnamed provider.
+     *
+     * <p>Applied once at install, not per lookup: {@code resolve()} runs per component per frame,
+     * and a wrapper allocated there would be garbage at exactly the rate the renderer draws.
+     */
+    private static Resolver guard(Resolver inner) {
+        return new Resolver() {
+            @Nullable
+            @Override
+            public Mesh mesh(String ref) {
+                return isBlank(ref) ? null : inner.mesh(ref);
+            }
 
-    @Nullable
-    public static MaterialData material(String ref) {
-        return isBlank(ref) ? null : resolver.material(ref);
-    }
+            @Nullable
+            @Override
+            public MaterialData material(String ref) {
+                return isBlank(ref) ? null : inner.material(ref);
+            }
 
-    @Nullable
-    public static Clip clip(String ref) {
-        return isBlank(ref) ? null : resolver.clip(ref);
-    }
+            @Nullable
+            @Override
+            public Clip clip(String ref) {
+                return isBlank(ref) ? null : inner.clip(ref);
+            }
 
-    @Nullable
-    public static Skeleton skeleton(String ref) {
-        return isBlank(ref) ? null : resolver.skeleton(ref);
-    }
+            @Nullable
+            @Override
+            public Skeleton skeleton(String ref) {
+                return isBlank(ref) ? null : inner.skeleton(ref);
+            }
 
-    @Nullable
-    public static BlendSpace blendSpace(String ref) {
-        return isBlank(ref) ? null : resolver.blendSpace(ref);
-    }
+            @Nullable
+            @Override
+            public BlendSpace blendSpace(String ref) {
+                return isBlank(ref) ? null : inner.blendSpace(ref);
+            }
 
-    @Nullable
-    public static CompoundTag blueprintIr(String ref) {
-        return isBlank(ref) ? null : resolver.blueprintIr(ref);
-    }
+            @Nullable
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return isBlank(ref) ? null : inner.blueprintIr(ref);
+            }
 
-    @Nullable
-    public static CompoundTag blueprintEventGraph(String ref) {
-        return isBlank(ref) ? null : resolver.blueprintEventGraph(ref);
-    }
+            @Nullable
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return isBlank(ref) ? null : inner.blueprintEventGraph(ref);
+            }
 
-    /** A fresh instance of the named prefab — a deep copy, so it has its own mutable state. */
-    @Nullable
-    public static ESObject instantiatePrefab(String ref) {
-        if (isBlank(ref)) {
-            return null;
-        }
-        ESObject template = resolver.prefabTemplate(ref);
-        return template == null ? null : template.deepCopy();
-    }
+            @Nullable
+            @Override
+            public ESObject prefabTemplate(String ref) {
+                return isBlank(ref) ? null : inner.prefabTemplate(ref);
+            }
 
-    public static String displayName(@Nullable String ref) {
-        return isBlank(ref) ? "" : resolver.displayName(ref);
+            @Override
+            public String displayName(String ref) {
+                return isBlank(ref) ? "" : inner.displayName(ref);
+            }
+        };
     }
 
     private static boolean isBlank(@Nullable String ref) {

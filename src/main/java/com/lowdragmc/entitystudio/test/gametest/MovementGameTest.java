@@ -205,9 +205,9 @@ public final class MovementGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void movingResolvesNoAssets(GameTestHelper helper) {
-        PrefabAssets.Resolver previous = PrefabAssets.resolver();
+        PrefabAssets.Resolver previous = PrefabAssets.server();
         CountingResolver counting = new CountingResolver();
-        PrefabAssets.install(counting);
+        PrefabAssets.installServer(counting);
         try {
             StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
             for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
@@ -216,7 +216,7 @@ public final class MovementGameTest {
             }
             assertEq(helper, "the server resolved no assets while moving", 0, counting.calls);
         } finally {
-            PrefabAssets.install(previous);
+            PrefabAssets.installServer(previous);
         }
         helper.succeed();
     }

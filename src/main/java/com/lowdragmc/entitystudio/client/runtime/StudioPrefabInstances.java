@@ -121,7 +121,7 @@ public final class StudioPrefabInstances {
             RETRIES.put(entity.getId(), wait - 1);
             return null;
         }
-        PrefabInstance instance = PrefabInstance.create(entity.prefabRef(), PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create(entity.prefabRef(), PrefabContext.forEntity(entity));
         if (instance == null) {
             RETRIES.put(entity.getId(), RETRY_FRAMES);
             return null;

@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -166,7 +165,7 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
             return;   // unresolved: retry, but not on every call
         }
         resolvedFor = mesh.ref();
-        resolvedMesh = PrefabAssets.mesh(mesh.ref());
+        resolvedMesh = assets().mesh(mesh.ref());
         if (resolvedMesh == null) {
             retry.failed();
             resolvedMaterials = new MaterialData[0];
@@ -183,7 +182,7 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
         materialsResolved = true;
         for (int slot = 0; slot < materials.length; slot++) {
             if (materials[slot] != null && !materials[slot].isEmpty()) {
-                resolvedMaterials[slot] = PrefabAssets.material(materials[slot]);
+                resolvedMaterials[slot] = assets().material(materials[slot]);
                 if (resolvedMaterials[slot] == null) {
                     materialsResolved = false;
                 }

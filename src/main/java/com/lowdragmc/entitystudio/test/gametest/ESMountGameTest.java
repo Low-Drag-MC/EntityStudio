@@ -112,9 +112,9 @@ public final class ESMountGameTest {
         // The previous resolver, not null. PrefabAssets holds one static field for the whole JVM,
         // and on a dev client that field is the editor's asset library — install(null) would leave
         // every later prefab, preview and mount in the process resolving nothing, silently.
-        PrefabAssets.Resolver previous = PrefabAssets.resolver();
+        PrefabAssets.Resolver previous = PrefabAssets.server();
         CountingResolver counting = new CountingResolver();
-        PrefabAssets.install(counting);
+        PrefabAssets.installServer(counting);
         try {
             Pig pig = spawnPig(helper);
             IESEntity.of(pig).addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
@@ -125,7 +125,7 @@ public final class ESMountGameTest {
             assertTrue(helper, "and the mount is still declared",
                     IESEntity.of(pig).hasESContent());
         } finally {
-            PrefabAssets.install(previous);
+            PrefabAssets.installServer(previous);
         }
         helper.succeed();
     }

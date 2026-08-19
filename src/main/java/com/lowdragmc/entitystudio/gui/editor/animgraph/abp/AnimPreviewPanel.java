@@ -249,7 +249,7 @@ public class AnimPreviewPanel extends UIElement {
         ESObject root = new ESObject("Preview");
         // its own host: this viewport has its own transport, so it must not follow the Scene's
         // play state, and it wants the editor's bone objects for camera framing and selection
-        root.setContext(new PrefabContext(() -> true, true));
+        root.setContext(PrefabContext.forEditor(() -> true));
         // the same instantiation the Hierarchy uses when you drag a Source Model in: one object per
         // cached mesh, one per joint, and the components already wired to each other
         ESObject modelRoot = PrefabBuilder.instantiate(root, source);

@@ -130,15 +130,19 @@ public final class PrefabInstanceGameTest {
         }
     }
 
-    /** @see ESMountGameTest for why the previous resolver is restored rather than null. */
-    private static PrefabAssets.Resolver previousResolver;
+    /**
+     * A host carrying this test's own library.
+     *
+     * <p>Nothing is installed globally: the resolver travels with the tree, so a test cannot leave
+     * its stub behind for the next one. That is what the install/restore pair here used to be for.
+     */
+    private static PrefabContext host;
 
     private static Map<String, ESObject> installLibrary() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
         Map<String, ESObject> library = new HashMap<>();
-        previousResolver = PrefabAssets.resolver();
-        PrefabAssets.install(new LibraryStub(library));
+        host = new PrefabContext(() -> true, false, null, new LibraryStub(library));
         return library;
     }
 
@@ -159,41 +163,37 @@ public final class PrefabInstanceGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
         Map<String, ESObject> library = installLibrary();
-        try {
-            ESObject character = new ESObject("character");
-            character.setUnitHeight(100f);                       // Khronos-Fox units
-            ESObject sword = new ESObject("sword");
-            sword.setUnitHeight(1f);                             // Mixamo units
-            ESObject socket = new ESObject("socket");
-            socket.addComponent(new PrefabInstanceComponent()).setPrefabRef("gem");
-            sword.addChild(socket);
-            ESObject gem = new ESObject("gem");
-            gem.setUnitHeight(2f);
-            library.put("character", character);
-            library.put("sword", sword);
-            library.put("gem", gem);
+        ESObject character = new ESObject("character");
+        character.setUnitHeight(100f);                       // Khronos-Fox units
+        ESObject sword = new ESObject("sword");
+        sword.setUnitHeight(1f);                             // Mixamo units
+        ESObject socket = new ESObject("socket");
+        socket.addComponent(new PrefabInstanceComponent()).setPrefabRef("gem");
+        sword.addChild(socket);
+        ESObject gem = new ESObject("gem");
+        gem.setUnitHeight(2f);
+        library.put("character", character);
+        library.put("sword", sword);
+        library.put("gem", gem);
 
-            PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
-            assertTrue(helper, "the character instantiated", instance != null);
-            instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
-            ESObject mount = instance.attachments().getFirst();
-            mount.updateTick();
+        PrefabInstance instance = PrefabInstance.create("character", host);
+        assertTrue(helper, "the character instantiated", instance != null);
+        instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
+        ESObject mount = instance.attachments().getFirst();
+        mount.updateTick();
 
-            ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
-            assertTrue(helper, "the sword expanded", expandedSword != null);
-            assertEq(helper, "host units per nested unit — inverted, the mount is a sub-pixel speck",
-                    100f, expandedSword.localScale().x, 1e-4f);
+        ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
+        assertTrue(helper, "the sword expanded", expandedSword != null);
+        assertEq(helper, "host units per nested unit — inverted, the mount is a sub-pixel speck",
+                100f, expandedSword.localScale().x, 1e-4f);
 
-            ESObject nestedSocket = expandedSword.childObjects().getFirst();
-            nestedSocket.updateTick();
-            ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
-            assertTrue(helper, "the gem expanded", expandedGem != null);
-            assertEq(helper, "the gem converts against the sword it nests in, not the outermost root",
-                    0.5f, expandedGem.localScale().x, 1e-4f);
-            helper.succeed();
-        } finally {
-            PrefabAssets.install(previousResolver);
-        }
+        ESObject nestedSocket = expandedSword.childObjects().getFirst();
+        nestedSocket.updateTick();
+        ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
+        assertTrue(helper, "the gem expanded", expandedGem != null);
+        assertEq(helper, "the gem converts against the sword it nests in, not the outermost root",
+                0.5f, expandedGem.localScale().x, 1e-4f);
+        helper.succeed();
     }
 
     /** Tier 3 carries only what a component opted into — not every component's asset data. */
@@ -201,23 +201,19 @@ public final class PrefabInstanceGameTest {
     @PrefixGameTestTemplate(false)
     public static void collectedStateOnlyContainsOptInComponents(GameTestHelper helper) {
         Map<String, ESObject> library = installLibrary();
-        try {
-            ESObject template = new ESObject("character");
-            template.addComponent(new StateProbe()).value = "angry";
-            ESObject silent = new ESObject("silent");
-            silent.addComponent(new PrefabInstanceComponent());   // does not opt in
-            template.addChild(silent);
-            library.put("character", template);
+        ESObject template = new ESObject("character");
+        template.addComponent(new StateProbe()).value = "angry";
+        ESObject silent = new ESObject("silent");
+        silent.addComponent(new PrefabInstanceComponent());   // does not opt in
+        template.addChild(silent);
+        library.put("character", template);
 
-            PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
-            assertTrue(helper, "the character instantiated", instance != null);
-            CompoundTag state = instance.collectComponentState();
-            assertEq(helper, "only the opted-in component is in there", 1, state.getAllKeys().size());
-            assertEq(helper, "and it carries its value", "angry",
-                    state.getCompound("").getCompound("state_probe").getString("value"));
-            helper.succeed();
-        } finally {
-            PrefabAssets.install(previousResolver);
-        }
+        PrefabInstance instance = PrefabInstance.create("character", host);
+        assertTrue(helper, "the character instantiated", instance != null);
+        CompoundTag state = instance.collectComponentState();
+        assertEq(helper, "only the opted-in component is in there", 1, state.getAllKeys().size());
+        assertEq(helper, "and it carries its value", "angry",
+                state.getCompound("").getCompound("state_probe").getString("value"));
+        helper.succeed();
     }
 }

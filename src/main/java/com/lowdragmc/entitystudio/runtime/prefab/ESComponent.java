@@ -48,6 +48,22 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return owner;
     }
 
+    /**
+     * The asset library <b>of the side this component's tree is on</b>.
+     *
+     * <p>Never a global: the same class runs in the editor, on a client entity and on a server
+     * entity in one process, and the three have different libraries — the server's deliberately
+     * answers structure and refuses geometry. The answer travels with the tree
+     * ({@link PrefabContext#assets()}), so a component gets the right one by asking rather than by
+     * being on the right side.
+     *
+     * <p>A component with no owner resolves nothing, which is the honest answer: it is not in a
+     * tree, so there is no host whose library it could mean.
+     */
+    protected PrefabAssets.Resolver assets() {
+        return owner == null ? PrefabAssets.NONE : owner.context().assets();
+    }
+
     /** Called once the component is on an object; the owner is set by then. */
     public void onAttach() {
     }

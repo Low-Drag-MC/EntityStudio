@@ -653,10 +653,13 @@ public final class EventGraphGameTest {
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = serializedEvent(blueprint);
 
-        var previous = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.resolver();
-        com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.install(fixedAssets());
-        try {
+        {
             var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            // the library travels with the tree, so the host has to be set before anything resolves.
+            // A root with no context resolves nothing at all, which is the honest answer for a tree
+            // nobody has placed — this test used to lean on a global resolver for it.
+            root.setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
+                    () -> true, true, null, fixedAssets()));
             var component = new com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent();
             component.setSkeletonRef("s");
             component.setLiveIr(() -> irTag);
@@ -675,8 +678,6 @@ public final class EventGraphGameTest {
             component.updateFrame(0f);
             assertTrue(helper, "invalidate() rebuilt it", component.instance() != first);
             assertTrue(helper, "and the rebuild produced a working instance", component.instance() != null);
-        } finally {
-            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.install(previous);
         }
         helper.succeed();
     }

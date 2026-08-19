@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
@@ -267,8 +266,8 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             return;
         }
         resolvedFor = clip.ref();
-        resolvedClip = PrefabAssets.clip(clip.ref());
-        resolvedSkeleton = PrefabAssets.skeleton(skeleton.ref());   // stated, never guessed
+        resolvedClip = assets().clip(clip.ref());
+        resolvedSkeleton = assets().skeleton(skeleton.ref());   // stated, never guessed
         if (resolvedClip == null || resolvedSkeleton == null) {
             retry.failed();
             releaseBones();

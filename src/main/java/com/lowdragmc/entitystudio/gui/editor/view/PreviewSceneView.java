@@ -30,7 +30,7 @@ public class PreviewSceneView extends View {
 
     /** The editor's host: animation advances only while the transport says it should. */
     private static final PrefabContext EDITOR_CONTEXT =
-            new PrefabContext(ESPlayback::isPlaying, true);
+            PrefabContext.forEditor(ESPlayback::isPlaying);
 
     public PreviewSceneView() {
         super("entitystudio.view.preview", Icons.MESH);

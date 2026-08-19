@@ -24,7 +24,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -238,7 +237,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     @Override
     public String displayLabel() {
-        return PrefabAssets.displayName(blueprint.ref());
+        return assets().displayName(blueprint.ref());
     }
 
     /** The live evaluation instance (parameter panel / transport); null until assets resolve. */
@@ -381,7 +380,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 return live;
             }
         }
-        return PrefabAssets.blendSpace(ref);
+        return assets().blendSpace(ref);
     }
 
     // ---- frame update ----
@@ -467,8 +466,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 // only production call to invalidateIfChanged. The entity would visibly restart
                 // (a fresh EntityAnimator resets playheads) while still holding the binding
                 // compiled from the previous save: it looks like the edit landed, and it did not.
-                CompoundTag currentEvent = PrefabAssets.blueprintEventGraph(blueprint.ref());
-                CompoundTag current = PrefabAssets.blueprintIr(blueprint.ref());
+                CompoundTag currentEvent = assets().blueprintEventGraph(blueprint.ref());
+                CompoundTag current = assets().blueprintIr(blueprint.ref());
                 boolean eventMoved = currentEvent != resolvedEventGraph;
                 boolean irMoved = current != null && current != resolvedIr;
                 if (irMoved) {
@@ -533,7 +532,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 animator = null;
                 return;
             }
-            irTag = PrefabAssets.blueprintIr(blueprint.ref());
+            irTag = assets().blueprintIr(blueprint.ref());
             if (irTag == null) {
                 animator = null;
                 return;
@@ -543,7 +542,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // stated, never guessed: which skeleton a graph is played on decides every joint index in
         // the binding, and a rig that picks its own by name-matching picks a different one the day
         // a second character is imported
-        Skeleton rig = PrefabAssets.skeleton(skeleton.ref());
+        Skeleton rig = assets().skeleton(skeleton.ref());
         if (rig == null) {
             animator = null;
             releaseBones();
@@ -598,7 +597,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void installEventGraph(AnimGraphBinding binding) {
         CompoundTag tag = liveEventGraph != null ? liveEventGraph.get()
-                : PrefabAssets.blueprintEventGraph(blueprint.ref());
+                : assets().blueprintEventGraph(blueprint.ref());
         if (liveEventGraph != null) {
             lastLiveEventGraph = tag;
         } else {
@@ -695,7 +694,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void refreshLayerAssets() {
         for (var entry : layerIr.entrySet()) {
-            CompoundTag current = PrefabAssets.blueprintIr(entry.getKey());
+            CompoundTag current = assets().blueprintIr(entry.getKey());
             if (current != null && current != entry.getValue()) {
                 SharedBindings.invalidateIfChanged(entry.getKey(), resolvedSkeletonKey, current);
                 layerInstances.remove(entry.getKey());
@@ -711,7 +710,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     @Nullable
     private AnimGraphInstance buildLayerInstance(String ref, Skeleton skeleton) {
-        CompoundTag irTag = PrefabAssets.blueprintIr(ref);
+        CompoundTag irTag = assets().blueprintIr(ref);
         if (irTag == null) {
             return null;
         }
@@ -727,7 +726,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             return null;
         }
         AnimGraphInstance impl = binding.newInstance();
-        CompoundTag eventTag = PrefabAssets.blueprintEventGraph(ref);
+        CompoundTag eventTag = assets().blueprintEventGraph(ref);
         if (eventTag != null) {
             // a linked blueprint runs its OWN Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
@@ -753,7 +752,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 return null;
             }
             AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                    PrefabAssets::clip, this::resolveBlendSpace);
+                    clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
             for (String diagnostic : binding.diagnostics()) {
                 EntityStudio.LOGGER.warn("layer overlay '{}': {}", ref, diagnostic);
             }
@@ -791,7 +790,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             return null;
         }
         AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                PrefabAssets::clip, this::resolveBlendSpace);
+                clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose

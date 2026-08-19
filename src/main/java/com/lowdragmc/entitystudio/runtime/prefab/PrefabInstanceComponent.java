@@ -100,7 +100,7 @@ public class PrefabInstanceComponent extends ESComponent {
         if (prefab.isEmpty() || owner == null) {
             return;
         }
-        ESObject content = PrefabAssets.instantiatePrefab(prefab.ref());
+        ESObject content = assets().instantiate(prefab.ref());
         if (content == null) {
             return;
         }

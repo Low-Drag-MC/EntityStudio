@@ -48,7 +48,7 @@ public class BenchScenario implements UIScenario {
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.step("report what one subject costs to draw", ctx -> {
-            var tree = PrefabAssets.instantiatePrefab(ctx.get(EsFixtures.SUBJECT_PREFAB));
+            var tree = PrefabAssets.of(true).instantiate(ctx.get(EsFixtures.SUBJECT_PREFAB));
             if (tree == null) {
                 return;
             }

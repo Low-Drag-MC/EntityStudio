@@ -231,7 +231,7 @@ public class ESObject {
                 return object.context;
             }
         }
-        return PrefabContext.WORLD;
+        return PrefabContext.DETACHED;
     }
 
     /** Sets the host. Call on the root; children inherit it by lookup. */

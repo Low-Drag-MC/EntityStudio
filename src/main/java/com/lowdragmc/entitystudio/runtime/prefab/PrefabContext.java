@@ -9,35 +9,55 @@ import java.util.function.BooleanSupplier;
  * The host a prefab tree is living in — set on the ROOT object, read by components through
  * {@link ESObject#context()}.
  *
- * <p>It exists because the same component classes run in two hosts at once, in the same process:
+ * <p>It exists because the same component classes run in several hosts at once, in the same process:
  * the editor's preview (which must obey the editor's play/pause transport, and which wants extra
- * editor-only work such as mirroring the pose onto bone objects) and the world (which must not care
- * that an editor exists at all). A static flag cannot express that — pausing the editor would
- * freeze every entity in the world — so the answer has to travel with the tree.
+ * editor-only work such as mirroring the pose onto bone objects), a client entity, and — since the
+ * server got trees — a server entity, which has a different asset library from all of them. A static
+ * flag cannot express that: pausing the editor would freeze every entity in the world, and a single
+ * global resolver would hand the integrated server the client's meshes. So the answer has to travel
+ * with the tree.
  */
 public final class PrefabContext {
 
-    /** The world's host: always running, no editor affordances. */
-    public static final PrefabContext WORLD = new PrefabContext(() -> true, false);
+    /**
+     * A tree nobody has placed: no entity, no host, and <b>no assets</b>.
+     *
+     * <p>The fallback {@link ESObject#context()} returns for a tree whose root was never given a
+     * context. Resolving nothing is the honest answer — an unplaced tree has no side, so there is no
+     * library it could correctly be asked about. Every real host sets one.
+     */
+    public static final PrefabContext DETACHED =
+            new PrefabContext(() -> true, false, null, PrefabAssets.NONE);
 
     private final BooleanSupplier playGate;
     private final boolean editor;
     @Nullable
     private final Entity host;
+    private final PrefabAssets.Resolver assets;
 
-    public PrefabContext(BooleanSupplier playGate, boolean editor) {
-        this(playGate, editor, null);
-    }
-
-    public PrefabContext(BooleanSupplier playGate, boolean editor, @Nullable Entity host) {
+    public PrefabContext(BooleanSupplier playGate, boolean editor, @Nullable Entity host,
+                         PrefabAssets.Resolver assets) {
         this.playGate = playGate;
         this.editor = editor;
         this.host = host;
+        this.assets = assets;
     }
 
-    /** The world's host, for one entity — what a component moves and reads state from. */
+    /**
+     * The world's host, for one entity — what a component moves and reads state from.
+     *
+     * <p>The side comes from the entity's own level, which is the only place it can honestly come
+     * from: the same entity id exists on both sides of a single-player game, in one process, and
+     * the two want different libraries.
+     */
     public static PrefabContext forEntity(Entity entity) {
-        return new PrefabContext(() -> true, false, entity);
+        return new PrefabContext(() -> true, false, entity,
+                PrefabAssets.of(entity.level().isClientSide));
+    }
+
+    /** The editor's host: its own transport, its own affordances, and the client's library. */
+    public static PrefabContext forEditor(BooleanSupplier playGate) {
+        return new PrefabContext(playGate, true, null, PrefabAssets.of(true));
     }
 
     /**
@@ -50,6 +70,16 @@ public final class PrefabContext {
     @Nullable
     public Entity hostEntity() {
         return host;
+    }
+
+    /**
+     * The library this tree may ask about assets.
+     *
+     * <p>Never null and never global. A server tree gets a resolver that answers structure and
+     * refuses geometry; a client tree gets the whole library; an unplaced tree gets nothing.
+     */
+    public PrefabAssets.Resolver assets() {
+        return assets;
     }
 
     /** Whether animation should advance this frame. */

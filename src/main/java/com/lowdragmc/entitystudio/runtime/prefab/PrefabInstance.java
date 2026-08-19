@@ -40,11 +40,14 @@ public final class PrefabInstance {
     /**
      * Instantiates the named prefab, or returns null when it does not resolve.
      *
-     * @param context the host this instance runs in — {@link PrefabContext#WORLD} for an entity
+     * @param context the host this instance runs in — {@link PrefabContext#forEntity} for an
+     *                entity. It also decides which library the template is read from, which is why
+     *                it is required rather than settable afterwards: a server instance and a client
+     *                instance of the same prefab are not read from the same place.
      */
     @Nullable
     public static PrefabInstance create(String prefabRef, PrefabContext context) {
-        ESObject root = PrefabAssets.instantiatePrefab(prefabRef);
+        ESObject root = context.assets().instantiate(prefabRef);
         if (root == null) {
             return null;
         }

@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -37,17 +36,21 @@ class PrefabInstanceTest {
 
     private final Map<String, ESObject> library = new HashMap<>();
 
+    /**
+     * The host these instances run in, carrying this test's own library.
+     *
+     * <p>Not installed globally. A resolver that travels with the tree is the whole point of
+     * {@link PrefabContext#assets()}, and it means a test cannot leak its stub into the next one —
+     * which the install/restore pair this replaced existed to paper over.
+     */
+    private final PrefabContext host =
+            new PrefabContext(() -> true, false, null, new LibraryStub());
+
     @BeforeEach
     void setUp() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
         library.clear();
-        PrefabAssets.install(new LibraryStub());
-    }
-
-    @AfterEach
-    void tearDown() {
-        PrefabAssets.install(null);
     }
 
     @Test
@@ -56,8 +59,8 @@ class PrefabInstanceTest {
         template.addChild(new ESObject("body"));
         library.put("character", template);
 
-        PrefabInstance a = PrefabInstance.create("character", PrefabContext.WORLD);
-        PrefabInstance b = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance a = PrefabInstance.create("character", host);
+        PrefabInstance b = PrefabInstance.create("character", host);
         assertNotNull(a);
         assertNotNull(b);
         assertTrue(a.root() != template && b.root() != a.root());
@@ -69,14 +72,14 @@ class PrefabInstanceTest {
 
     @Test
     void missingPrefabDoesNotThrow() {
-        assertNull(PrefabInstance.create("nothing-here", PrefabContext.WORLD));
+        assertNull(PrefabInstance.create("nothing-here", host));
     }
 
     @Test
     void attachmentsAppearMountedOnTheirJoint() {
         library.put("character", new ESObject("character"));
         library.put("sword", new ESObject("sword"));
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
 
         instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
@@ -107,7 +110,7 @@ class PrefabInstanceTest {
         sword.setUnitHeight(1f);
         library.put("sword", sword);
 
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
         instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
         ESObject mount = instance.attachments().getFirst();
@@ -122,7 +125,7 @@ class PrefabInstanceTest {
     void applyingTheSameStructureTwiceChangesNothing() {
         library.put("character", new ESObject("character"));
         library.put("sword", new ESObject("sword"));
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
 
         CompoundTag structure = structureWith(PrefabAttachment.of("weapon", "sword", ""));
@@ -144,7 +147,7 @@ class PrefabInstanceTest {
     void anAttachmentWhoseTransformChangedIsRebuilt() {
         library.put("character", new ESObject("character"));
         library.put("sword", new ESObject("sword"));
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
 
         instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
@@ -167,7 +170,7 @@ class PrefabInstanceTest {
         library.put("character", template);
         library.put("sword", new ESObject("sword"));
         library.put("shield", new ESObject("shield"));
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
 
         instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
@@ -194,8 +197,8 @@ class PrefabInstanceTest {
         CompoundTag moved = structureWith(new PrefabAttachment("weapon", "sword", "",
                 new org.joml.Vector3f(0, 1, 0), new org.joml.Quaternionf(), new org.joml.Vector3f(1, 1, 1)));
 
-        PrefabInstance watched = PrefabInstance.create("character", PrefabContext.WORLD);
-        PrefabInstance late = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance watched = PrefabInstance.create("character", host);
+        PrefabInstance late = PrefabInstance.create("character", host);
         assertNotNull(watched);
         assertNotNull(late);
         watched.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
@@ -210,7 +213,7 @@ class PrefabInstanceTest {
     void removingAnAttachmentDetachesIt() {
         library.put("character", new ESObject("character"));
         library.put("sword", new ESObject("sword"));
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
 
         instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
@@ -233,8 +236,8 @@ class PrefabInstanceTest {
         CompoundTag both = first.copy();
         both.put("guard", PrefabAttachment.of("guard", "shield", "").serialize());
 
-        PrefabInstance watched = PrefabInstance.create("character", PrefabContext.WORLD);
-        PrefabInstance late = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance watched = PrefabInstance.create("character", host);
+        PrefabInstance late = PrefabInstance.create("character", host);
         assertNotNull(watched);
         assertNotNull(late);
         watched.applyStructure(first);
@@ -253,7 +256,7 @@ class PrefabInstanceTest {
         template.addChild(child);
         library.put("character", template);
 
-        PrefabInstance instance = PrefabInstance.create("character", PrefabContext.WORLD);
+        PrefabInstance instance = PrefabInstance.create("character", host);
         assertNotNull(instance);
         CompoundTag rootState = new CompoundTag();
         rootState.putString("value", "enraged");

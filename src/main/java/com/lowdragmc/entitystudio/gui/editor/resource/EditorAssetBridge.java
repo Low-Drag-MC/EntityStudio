@@ -46,7 +46,7 @@ public final class EditorAssetBridge {
             return;
         }
         installed = true;
-        PrefabAssets.install(new LibraryResolver());
+        PrefabAssets.installClient(new LibraryResolver());
         InspectorFields.install(new EditorFields());
     }
 
