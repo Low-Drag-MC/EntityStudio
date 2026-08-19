@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.client.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;

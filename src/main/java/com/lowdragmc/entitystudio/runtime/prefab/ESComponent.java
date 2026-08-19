@@ -71,9 +71,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public void onDetach() {
     }
 
-    public void updateFrame(float partialTicks) {
-    }
-
+    /**
+     * Advances one simulation tick. <b>Both sides run this.</b>
+     *
+     * <p>The only clock a component gets from the base class, because it is the only one both sides
+     * have. Per-frame work is a capability ({@link IFrameUpdated}) and drawing is another
+     * ({@code client/prefab/IPrefabDrawer}) — a component that needs neither says so by not
+     * implementing them, rather than by inheriting two empty methods it must remember not to fill.
+     */
     public void updateTick() {
     }
 

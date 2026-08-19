@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.client.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;

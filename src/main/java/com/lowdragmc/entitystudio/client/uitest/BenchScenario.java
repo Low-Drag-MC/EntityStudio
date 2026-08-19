@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;

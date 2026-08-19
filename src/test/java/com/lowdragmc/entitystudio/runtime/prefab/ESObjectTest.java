@@ -381,8 +381,8 @@ class ESObjectTest {
         assertEquals(1, other.frames);
     }
 
-    /** Counts the frames it was updated on. */
-    private static final class Ticker extends ESComponent {
+    /** Counts the frames it was updated on — a component that opts into the frame. */
+    private static final class Ticker extends ESComponent implements IFrameUpdated {
         int frames;
 
         @Override

@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.gui.editor.ESPlayback;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphDebug;

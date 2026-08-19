@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.client.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.gui.editor.view.AnimationTransportView;

@@ -1,47 +1,32 @@
-package com.lowdragmc.entitystudio.client.prefab;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.client.render.ESTextureCache;
-import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
-import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
-import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
-import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.core.material.AlphaMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.mesh.SubMesh;
-import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
-import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 
 import java.util.Arrays;
 
 /**
- * What the two renderer components share: a mesh reference, an explicit per-slot material
- * assignment, and the draw itself. Only "where does the geometry sit, and is it deformed" differs
- * between them, and that is exactly what subclasses supply.
+ * What the two renderer components share: a mesh reference and an explicit per-slot material
+ * assignment. Only "where does the geometry sit, and is it deformed" differs between them, and that
+ * is exactly what their drawers supply.
+ *
+ * <p><b>There is no draw here.</b> A renderer is a fact about an object that both sides know — that
+ * it carries geometry, which joint it hangs off, how big it is, which is precisely what a hit query
+ * will need — and drawing it is a client-only <i>consequence</i>. So the drawing lives in a separate
+ * object ({@code client/prefab/MeshDrawer}), registered against this type, and this class mentions
+ * no client type at all. That is what lets a dedicated server load it instead of dropping it, and it
+ * is why the split is structural rather than an {@code @OnlyIn} on a method.
  *
  * <p>Materials are the only source of truth for rendering (Unity {@code sharedMaterials}
  * semantics): an unassigned slot renders visibly unassigned rather than silently falling back to
  * whatever the mesh file happened to carry.
  */
-public abstract class MeshRendererBase extends ESComponent implements IPrefabRenderer {
+public abstract class MeshRendererBase extends ESComponent implements IFrameUpdated {
 
     @Configurable(name = "entitystudio.renderer.mesh")
     @ESAssetRef(InspectorFields.AssetKind.MESH)
@@ -65,15 +50,6 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
     /** False while an assigned material slot has not resolved yet — keeps the retry alive. */
     private boolean materialsResolved;
     private final AssetRetry retry = new AssetRetry();
-
-    private final CpuSkinner skinner = new CpuSkinner();
-
-    /** How many submeshes have been skinned on the CPU because the GPU path was unavailable. */
-    private static int cpuSkinFallbacks;
-
-    public static int cpuSkinFallbackCount() {
-        return cpuSkinFallbacks;
-    }
 
     /**
      * The mesh this renderer draws, as an asset <b>reference</b>: a serialized {@code IResourcePath}
@@ -133,6 +109,17 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
     public Mesh mesh() {
         resolve();
         return resolvedMesh;
+    }
+
+    /**
+     * The material for one submesh slot, or null when the slot is unassigned or unresolved.
+     *
+     * <p>Public because the drawer is a separate object in another package — which is the point:
+     * the component holds what a material assignment <i>is</i>, and drawing reads it.
+     */
+    @Nullable
+    public MaterialData materialForSlot(int slot) {
+        return slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
     }
 
     /** Drops the resolved mesh/material references; the next update re-resolves. */
@@ -195,92 +182,6 @@ public abstract class MeshRendererBase extends ESComponent implements IPrefabRen
         }
     }
 
-
-    // ---- drawing ----
-
-    /**
-     * Draws every submesh at {@code matrix}, deforming by {@code palette} when there is one.
-     *
-     * @param palette null for rigid geometry; otherwise the bone matrices for this mesh, already
-     *                refreshed for this frame
-     */
-    protected void drawMesh(PrefabRenderContext context, Matrix4f matrix, @Nullable SkinPalette palette) {
-        Mesh mesh = resolvedMesh;
-        if (mesh == null) {
-            return;
-        }
-        PoseStack poseStack = context.poseStack();
-        poseStack.pushPose();
-        poseStack.mulPose(matrix);
-        PoseStack.Pose pose = poseStack.last();
-        for (int s = 0; s < mesh.submeshCount(); s++) {
-            SubMesh submesh = mesh.submesh(s);
-            MaterialData material = submesh.materialSlot() < resolvedMaterials.length
-                    ? resolvedMaterials[submesh.materialSlot()] : null;
-
-            ResourceLocation texture = MissingTextureAtlasSprite.getLocation();
-            float r = 1, g = 1, b = 1, a = 1;
-            boolean translucent = false;
-            if (material != null) {
-                if (!material.baseColorTex().isEmpty()) {
-                    texture = ESTextureCache.get(material.baseColorTex());
-                }
-                float[] baseColor = material.baseColor();
-                r = baseColor[0];
-                g = baseColor[1];
-                b = baseColor[2];
-                a = baseColor[3];
-                translucent = material.alphaMode() == AlphaMode.BLEND;
-            }
-
-            boolean skinned = palette != null && submesh.isSkinned();
-            var gpuMesh = SkinnedMeshBuffers.get(submesh);
-            if (skinned && gpuMesh != null && context.allowInstancing() && InstanceBatcher.isAvailable()) {
-                // instanced path: queue it, and the whole crowd goes out in one call per mesh at
-                // the end of the entity pass
-                StudioProfiler.beginSubmit();
-                InstanceBatcher.enqueue(submesh, texture, translucent, pose.pose(), palette,
-                        r, g, b, a, context.packedLight(), SkinnedDrawCall.defaultOverlay());
-                StudioProfiler.endSubmit();
-                continue;
-            }
-            if (skinned && gpuMesh != null) {
-                StudioProfiler.beginSubmit();
-                boolean drawn = SkinnedDrawCall.draw(gpuMesh, palette, pose, texture, r, g, b, a,
-                        context.packedLight(), SkinnedDrawCall.defaultOverlay());
-                StudioProfiler.endSubmit();
-                if (drawn) {
-                    StudioProfiler.countDraw();
-                    continue;
-                }
-            }
-
-            VertexConsumer consumer = context.bufferSource().getBuffer(translucent
-                    ? RenderType.entityTranslucentCull(texture)
-                    : RenderType.entityCutoutNoCull(texture));
-            // the two halves are separated because they are fixed by different work: skinning moves
-            // to the vertex shader, re-submission is fixed by uploading the mesh once
-            if (skinned) {
-                // the GPU path was expected and did not happen: either the shader failed to load or
-                // the mesh has no uploaded buffer. Correct, but an order of magnitude slower, and
-                // silent — so it is counted, and the editor scenarios assert the count stays zero.
-                cpuSkinFallbacks++;
-                StudioProfiler.beginSkin();
-                skinner.skin(submesh, palette);
-                StudioProfiler.endSkin();
-                StudioProfiler.beginSubmit();
-                MeshDrawHelper.drawSubMesh(consumer, pose, submesh,
-                        skinner.positions(), skinner.normals(), r, g, b, a);
-                StudioProfiler.endSubmit();
-            } else {
-                StudioProfiler.beginSubmit();
-                MeshDrawHelper.drawSubMesh(consumer, pose, submesh, r, g, b, a);
-                StudioProfiler.endSubmit();
-            }
-            StudioProfiler.countDraw();
-        }
-        poseStack.popPose();
-    }
 
     // ---- inspector / serialization ----
 

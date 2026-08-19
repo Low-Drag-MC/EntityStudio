@@ -1,17 +1,22 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 /**
- * Component types that exist on <b>both</b> sides.
+ * Every component type there is. <b>All of them exist on both sides.</b>
  *
- * <p>Until now every type was registered from {@code FMLClientSetupEvent}, so on a dedicated server
- * {@code ESComponents} was empty — and an unregistered type is dropped silently on load
- * ({@code ESComponents.create} warns and returns null). That was harmless while the server never
- * loaded a prefab, and stops being harmless the moment a component carries something the server
- * decides: the first will be movement.
+ * <p>There used to be a second, client-only registry, and on a dedicated server the difference was
+ * destructive rather than merely absent: an unregistered type is dropped on load <i>and its data
+ * discarded</i>, so a server that read a prefab and wrote it back removed every renderer in it. The
+ * split was never about what a server can hold — a renderer is a fact about an object, and doc 17
+ * §3' says the tree is entity data — it was about the fact that the renderer classes named client
+ * types.
  *
- * <p>The split is by <i>what a component needs</i>, not by where its class happens to live. A
- * renderer needs the GPU and the asset library and belongs on the client alone; a nested prefab
- * reference is structure, and structure is the server's business too.
+ * <p>They no longer do. Drawing is a separate object registered in {@code PrefabDrawers}, which is
+ * the client-only registry, and per-frame work is a capability ({@link IFrameUpdated}) that only the
+ * client's render walk drives. So a component type is one entry here, on both sides, and what a
+ * given side <i>does</i> with it is declared where that side lives.
+ *
+ * <p><b>The type strings are a persistence contract.</b> Renaming one empties every saved prefab
+ * that used it.
  */
 public final class ESCommonComponents {
 
@@ -26,6 +31,10 @@ public final class ESCommonComponents {
         }
         registered = true;
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
+        ESComponents.register("skinned_mesh_renderer", SkinnedMeshRendererComponent::new);
+        ESComponents.register("mesh_renderer", MeshRendererComponent::new);
+        ESComponents.register("animation", AnimationComponent::new);
+        ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
         ESComponents.register("character_movement",
                 com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent::new);
         com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.registerDefaults();

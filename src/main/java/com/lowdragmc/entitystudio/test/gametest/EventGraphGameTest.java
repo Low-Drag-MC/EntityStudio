@@ -660,7 +660,7 @@ public final class EventGraphGameTest {
             // nobody has placed — this test used to lean on a global resolver for it.
             root.setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
                     () -> true, true, null, fixedAssets()));
-            var component = new com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent();
+            var component = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
             component.setSkeletonRef("s");
             component.setLiveIr(() -> irTag);
             component.setLiveEventGraph(() -> eventTag);

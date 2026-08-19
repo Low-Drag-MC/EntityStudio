@@ -1,17 +1,10 @@
-package com.lowdragmc.entitystudio.client.prefab;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
@@ -28,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Tracks bind to joints BY NAME (Unity generic late binding); a track naming a joint this
  * skeleton does not have is skipped rather than failing the clip.
  */
-public class AnimationComponent extends PoseSourceComponent implements ITransportTarget {
+public class AnimationComponent extends PoseSourceComponent implements ITransportTarget, IFrameUpdated {
 
     @Configurable(name = "entitystudio.animation.clip")
     @ESAssetRef(InspectorFields.AssetKind.CLIP)

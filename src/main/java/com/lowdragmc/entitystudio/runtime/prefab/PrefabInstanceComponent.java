@@ -69,11 +69,13 @@ public class PrefabInstanceComponent extends ESComponent {
         return expanded;
     }
 
-    @Override
-    public void updateFrame(float partialTicks) {
-        resolve();
-    }
-
+    /**
+     * Expanding a nested prefab is <b>structure</b>, so it happens on the tick and not on the frame.
+     *
+     * <p>It used to do both, which was harmless only because the server had no trees: a structural
+     * change driven by the display would simply never happen on a server, and a nested prefab that
+     * exists on one side and not the other cannot have its state addressed.
+     */
     @Override
     public void updateTick() {
         resolve();

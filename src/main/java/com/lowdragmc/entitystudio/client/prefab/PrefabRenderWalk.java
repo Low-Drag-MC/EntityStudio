@@ -15,6 +15,11 @@ import java.util.List;
  *
  * <p>Invisible subtrees are pruned rather than skipped per object: hiding a parent hides what is
  * under it, and testing every descendant's ancestry instead would be quadratic.
+ *
+ * <p>The components themselves have no draw method — {@link PrefabDrawers} maps a component type to
+ * the object that draws it, the same way vanilla maps an entity type to a renderer. A type with no
+ * drawer is simply not drawn, which is the right answer for a mover and for anything this client
+ * does not know how to render.
  */
 public final class PrefabRenderWalk {
 
@@ -29,9 +34,7 @@ public final class PrefabRenderWalk {
         }
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i) instanceof IPrefabRenderer renderer) {
-                renderer.render(context);
-            }
+            PrefabDrawers.draw(components.get(i), context);
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {

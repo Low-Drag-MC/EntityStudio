@@ -1,7 +1,7 @@
-package com.lowdragmc.entitystudio.client.prefab;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.configurator.VarTypeRows;
+
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
@@ -16,14 +16,6 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ITransportTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -52,7 +44,7 @@ import java.util.function.Supplier;
  * it, and the rig's bone objects read their world matrix out of it ({@code ESObject.bindToJoint}),
  * so anything parented under a bone follows it with no extra concept.
  */
-public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget {
+public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget, IFrameUpdated {
 
     @Configurable(name = "es.abp.blueprint")
     @ESAssetRef(InspectorFields.AssetKind.BLUEPRINT)

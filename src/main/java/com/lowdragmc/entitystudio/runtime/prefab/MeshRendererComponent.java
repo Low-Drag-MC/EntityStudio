@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.client.prefab;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
 /**
  * Draws a rigid mesh at its object's transform — the Unity MeshRenderer analog, and the component
@@ -14,12 +14,5 @@ public class MeshRendererComponent extends MeshRendererBase {
     @Override
     public String type() {
         return "mesh_renderer";
-    }
-
-    @Override
-    public void render(PrefabRenderContext context) {
-        if (owner != null && mesh() != null) {
-            drawMesh(context, owner.localToWorldMatrix(), null);
-        }
     }
 }

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-import com.lowdragmc.entitystudio.client.configurator.VarTypeRows;
+import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.google.common.util.concurrent.Runnables;
@@ -224,7 +224,7 @@ public class ABPEditorView extends View {
 
     /** The preview viewport's blueprint driver — used by the client autotest harness. */
     @Nullable
-    public com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent previewDriver() {
+    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
         return preview.driver();
     }
 

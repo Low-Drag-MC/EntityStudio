@@ -1,21 +1,15 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
-
 /**
- * Registers the component types that need client rendering or the asset library.
+ * Which component types this side knows how to <b>draw</b>.
  *
- * <p>Types that exist on both sides live in {@code ESCommonComponents} instead; these are the ones
- * that genuinely cannot run without a client.
+ * <p>The counterpart to {@code ESCommonComponents}, which says what the types <i>are</i> and runs on
+ * both sides. This one only exists where there is a screen, and it registers no component types at
+ * all — a component is the same class on a dedicated server, and drawing is a separate object
+ * ({@link IPrefabDrawer}) keyed by the same type string.
  *
- * <p>The registry itself lives in {@code runtime/prefab} and must not name these (design doc 17
- * §3): a prefab tree has to be instantiable by the runtime, while a mesh renderer inevitably
- * reaches into rendering. Registering on the way up is what keeps the dependency pointing the right
- * way — a registry that hard-codes its entries is one the layer below cannot use.
- *
- * <p><b>The type strings are a persistence contract.</b> An unregistered type is dropped silently
- * on load ({@code ESComponents.create} warns and returns null), so renaming one empties every saved
- * prefab that used it.
+ * <p>That is the whole of the client/server split for the prefab layer: one registry of what things
+ * are, one registry of how to draw them, and no class that has to be two things at once.
  */
 public final class ESClientComponents {
 
@@ -29,9 +23,7 @@ public final class ESClientComponents {
             return;
         }
         registered = true;
-        ESComponents.register("skinned_mesh_renderer", SkinnedMeshRendererComponent::new);
-        ESComponents.register("mesh_renderer", MeshRendererComponent::new);
-        ESComponents.register("animation", AnimationComponent::new);
-        ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
+        PrefabDrawers.register("mesh_renderer", MeshDrawer.INSTANCE);
+        PrefabDrawers.register("skinned_mesh_renderer", SkinnedMeshDrawer.INSTANCE);
     }
 }

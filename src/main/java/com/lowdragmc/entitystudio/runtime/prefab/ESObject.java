@@ -351,7 +351,9 @@ public class ESObject {
             return;
         }
         for (int i = 0; i < components.size(); i++) {
-            components.get(i).updateFrame(partialTicks);
+            if (components.get(i) instanceof IFrameUpdated framed) {
+                framed.updateFrame(partialTicks);
+            }
         }
         for (int i = 0; i < children.size(); i++) {
             children.get(i).updateSubtree(partialTicks);
@@ -636,7 +638,9 @@ public class ESObject {
 
     public void updateFrame(float partialTicks) {
         for (int i = 0; i < components.size(); i++) {
-            components.get(i).updateFrame(partialTicks);
+            if (components.get(i) instanceof IFrameUpdated framed) {
+                framed.updateFrame(partialTicks);
+            }
         }
     }
 

@@ -46,8 +46,14 @@ class ArchitectureGuardTest {
      * <p>{@code ESObject} used to extend LDLib2's {@code SceneObject} and {@code ESComponent} used
      * to declare {@code draw(PoseStack, …)}, which made entity data require an editor's scene graph
      * and a client renderer to exist at all. Both are inversions now
-     * ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IPrefabRenderer}), and
-     * this is what stops either from creeping back.
+     * ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IPrefabDrawer}), and this
+     * is what stops either from creeping back.
+     *
+     * <p><b>This is now the rule that makes the server able to hold a tree.</b> Every component type
+     * lives under {@code runtime/prefab} and is registered on both sides, so a renderer component
+     * that named {@code PoseStack} would be a class a dedicated server must load and cannot. The
+     * drawing lives in a separate object under {@code client/prefab}; keeping that split is exactly
+     * what this test measures.
      *
      * <p>{@code lowdraglib2/configurator} is deliberately NOT forbidden: a component describes its
      * own inspector rows, which is a property of the component, not of the editor.

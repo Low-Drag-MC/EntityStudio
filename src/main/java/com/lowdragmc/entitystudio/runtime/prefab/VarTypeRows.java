@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.client.configurator;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;

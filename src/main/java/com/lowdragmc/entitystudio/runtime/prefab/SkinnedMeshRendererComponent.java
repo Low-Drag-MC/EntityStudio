@@ -1,11 +1,7 @@
-package com.lowdragmc.entitystudio.client.prefab;
+package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -50,10 +46,6 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     @Persisted
     private ESObjectRef[] bones = new ESObjectRef[0];
 
-    @Nullable
-    private SkinPalette palette;
-    @Nullable
-    private Mesh paletteMesh;
     private ESObject[] resolved = new ESObject[0];
     @Nullable
     private ESObject resolvedAgainst;
@@ -127,49 +119,35 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         resolvedAgainst = null;
     }
 
-    @Override
-    public void render(PrefabRenderContext context) {
+    /**
+     * The world matrix of every skin joint, or null when nothing is bound.
+     *
+     * <p>Binding is <b>structure</b>, so it lives here rather than in the drawer: which objects
+     * drive which joints is a fact about the tree, and a hit query against an animated body needs
+     * exactly this array (design doc 16 §6). What the client additionally does with it — build a
+     * palette and hand it to a shader — is drawing, and lives in the drawer.
+     *
+     * <p>Null is reported once, loudly. An unbound skinned renderer draws its bind pose, and a bind
+     * pose looks enough like a working character to be mistaken for one.
+     */
+    @Nullable
+    public Matrix4f[] boneMatrices() {
         Mesh mesh = mesh();
-        if (mesh == null || owner == null) {
-            return;
+        if (mesh == null || owner == null || !mesh.isSkinned()) {
+            return null;
         }
-        if (!mesh.isSkinned()) {
-            drawMesh(context, owner.localToWorldMatrix(), null);
-            return;
-        }
-        if (!updatePalette(mesh)) {
-            // NOT silent: an unbound skinned renderer draws the undeformed mesh, and that looks
-            // enough like a working character to be mistaken for one
-            if (!warnedUnbound) {
-                warnedUnbound = true;
-                EntityStudio.LOGGER.warn("SkinnedMeshRenderer '{}' has no bones bound — drawing the "
-                        + "bind pose. Set its Root Bone, or re-import the source.", meshName());
-            }
-            drawMesh(context, owner.localToWorldMatrix(), null);
-            return;
-        }
-        // the palette is already in tree-root space, and so is the pose stack
-        drawMesh(context, IDENTITY, palette);
-    }
-
-    private static final Matrix4f IDENTITY = new Matrix4f();
-
-    /** @return false when nothing is bound, so the caller can say so rather than draw a lie */
-    private boolean updatePalette(Mesh mesh) {
         ESObject root = owner.root();
-        if (resolvedAgainst != root || resolved.length != bones.length || paletteMesh != mesh) {
+        if (resolvedAgainst != root || resolved.length != bones.length) {
             resolvedAgainst = root;
-            paletteMesh = mesh;
             resolved = new ESObject[bones.length];
             boneWorld = new Matrix4f[bones.length];
             for (int i = 0; i < bones.length; i++) {
                 resolved[i] = bones[i] == null ? null : bones[i].resolve(root);
                 boneWorld[i] = new Matrix4f();
             }
-            palette = bones.length == mesh.skinJointCount() ? new SkinPalette(mesh) : null;
         }
-        if (palette == null) {
-            return false;
+        if (bones.length != mesh.skinJointCount()) {
+            return warnUnbound();
         }
         boolean any = false;
         for (int i = 0; i < resolved.length; i++) {
@@ -180,11 +158,17 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
                 any = true;
             }
         }
-        if (!any) {
-            return false;
+        return any ? boneWorld : warnUnbound();
+    }
+
+    @Nullable
+    private Matrix4f[] warnUnbound() {
+        if (!warnedUnbound) {
+            warnedUnbound = true;
+            EntityStudio.LOGGER.warn("SkinnedMeshRenderer '{}' has no bones bound — it will draw the "
+                    + "bind pose. Set its Root Bone, or re-import the source.", meshName());
         }
-        palette.update(boneWorld);
-        return true;
+        return null;
     }
 
     // ---- inspector / serialization ----

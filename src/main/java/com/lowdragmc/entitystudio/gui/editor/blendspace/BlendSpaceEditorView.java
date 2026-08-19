@@ -14,7 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -461,7 +461,7 @@ public class BlendSpaceEditorView extends View {
 
     /** The preview's blueprint driver — used by the client autotest harness. */
     @Nullable
-    public com.lowdragmc.entitystudio.client.prefab.AnimationBlueprintComponent previewDriver() {
+    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
         return preview.driver();
     }
 
