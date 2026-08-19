@@ -10,10 +10,10 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  * §3' says the tree is entity data — it was about the fact that the renderer classes named client
  * types.
  *
- * <p>They no longer do. Drawing is a separate object registered in {@code PrefabDrawers}, which is
- * the client-only registry, and per-frame work is a capability ({@link IFrameUpdated}) that only the
- * client's render walk drives. So a component type is one entry here, on both sides, and what a
- * given side <i>does</i> with it is declared where that side lives.
+ * <p>They no longer do. Drawing is a separate object in {@code PrefabDrawers} and advancing by the
+ * display's clock is another in {@code PrefabAnimators}, both client-only registries keyed by the
+ * same type string. So a component type is one entry here, on both sides, and what a given side
+ * <i>does</i> with it is declared where that side lives.
  *
  * <p><b>The type strings are a persistence contract.</b> Renaming one empties every saved prefab
  * that used it.

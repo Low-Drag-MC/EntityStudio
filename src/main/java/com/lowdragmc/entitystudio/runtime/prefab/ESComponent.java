@@ -75,9 +75,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * Advances one simulation tick. <b>Both sides run this.</b>
      *
      * <p>The only clock a component gets from the base class, because it is the only one both sides
-     * have. Per-frame work is a capability ({@link IFrameUpdated}) and drawing is another
-     * ({@code client/prefab/IPrefabDrawer}) — a component that needs neither says so by not
-     * implementing them, rather than by inheriting two empty methods it must remember not to fill.
+     * have. There is no per-frame hook at all: advancing by the <i>display's</i> clock is
+     * {@code client/prefab/IPrefabAnimator} and drawing is {@code client/prefab/IPrefabDrawer},
+     * both separate objects registered against a component type. A method named after one side's
+     * clock, on a class the other side loads, is what made a component two things at once.
+     *
+     * <p>What a component may have instead is an {@code advance(float seconds)} — an amount of time
+     * rather than a frame — which both sides can call, and which is how a server-authoritative
+     * montage will drive the same code the client's animator does.
      */
     public void updateTick() {
     }

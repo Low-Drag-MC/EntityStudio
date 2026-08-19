@@ -360,7 +360,7 @@ public class AnimPreviewPanel extends UIElement {
         float partialTicks = mc.getTimer().getGameTimeDeltaPartialTick(false);
         // advance, then draw — the same order the entity renderer uses, and the reason the preview
         // is as smooth as the viewport rather than as coarse as the tick
-        root.updateSubtree(partialTicks);
+        com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(root, partialTicks);
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers, LightTexture.FULL_BRIGHT, false));
         buffers.endBatch();
     }

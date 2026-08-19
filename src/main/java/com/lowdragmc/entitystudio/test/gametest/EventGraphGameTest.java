@@ -666,16 +666,19 @@ public final class EventGraphGameTest {
             component.setLiveEventGraph(() -> eventTag);
             root.addComponent(component);
 
-            component.updateFrame(0f);
+            component.resolveNow();
+            component.advance(0f);
             AnimGraphInstance first = component.instance();
             assertTrue(helper, "the preview built an instance", first != null);
 
             // nothing about the document moved, so this must be the only reason to rebuild
-            component.updateFrame(0f);
+            component.resolveNow();
+            component.advance(0f);
             assertTrue(helper, "an unchanged document does not rebuild", component.instance() == first);
 
             component.invalidate();
-            component.updateFrame(0f);
+            component.resolveNow();
+            component.advance(0f);
             assertTrue(helper, "invalidate() rebuilt it", component.instance() != first);
             assertTrue(helper, "and the rebuild produced a working instance", component.instance() != null);
         }

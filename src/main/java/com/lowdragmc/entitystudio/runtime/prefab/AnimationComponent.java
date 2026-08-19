@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Tracks bind to joints BY NAME (Unity generic late binding); a track naming a joint this
  * skeleton does not have is skipped rather than failing the clip.
  */
-public class AnimationComponent extends PoseSourceComponent implements ITransportTarget, IFrameUpdated {
+public class AnimationComponent extends PoseSourceComponent implements ITransportTarget {
 
     @Configurable(name = "entitystudio.animation.clip")
     @ESAssetRef(InspectorFields.AssetKind.CLIP)
@@ -42,7 +42,6 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      */
     private boolean playing = true;
     private float time;
-    private long lastNanos;
 
     @Nullable
     private Clip resolvedClip;
@@ -90,7 +89,6 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     public void play() {
         resolve();
         playing = true;
-        lastNanos = 0;
     }
 
     public void pause() {
@@ -200,25 +198,31 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         resolvedFor = null;
     }
 
-    // ---- frame update ----
+    // ---- simulation ----
 
-    @Override
-    public void updateFrame(float partialTicks) {
-        resolve();
-        if (playing && owner != null && owner.context().isPlaying()) {
-            long now = System.nanoTime();
-            if (lastNanos != 0) {
-                float delta = Math.min((now - lastNanos) / 1_000_000_000f, 0.25f) * speed;
-                time += delta;
-                Clip clip = resolvedClip;
-                if (clip != null && !clip.loop() && time >= clip.duration()) {
-                    time = clip.duration();
-                    playing = false;
-                }
-                applyPose();
-            }
-            lastNanos = now;
+    /**
+     * Advances the playhead by {@code seconds} and re-poses.
+     *
+     * <p><b>Takes an amount of time, not a frame.</b> Where the number comes from is the caller's
+     * problem, and the two callers disagree about it on purpose: the client's animator measures it
+     * with {@code System.nanoTime()} because a playhead should follow the display, and a
+     * server-authoritative montage would pass a fixed 1/20 because a simulation must be replayable.
+     * A component that read the clock itself could only ever serve the first, which is what the
+     * {@code updateFrame} this replaces did.
+     *
+     * <p>Resolution is not done here — {@link #clip()} is lazy and every caller goes through it.
+     */
+    public void advance(float seconds) {
+        if (!playing || seconds <= 0f) {
+            return;
         }
+        time += seconds * speed;
+        Clip resolved = resolvedClip;
+        if (resolved != null && !resolved.loop() && time >= resolved.duration()) {
+            time = resolved.duration();
+            playing = false;
+        }
+        applyPose();
     }
 
     /** Samples every track at the current time into the pose, then re-derives the model pose. */

@@ -127,7 +127,7 @@ public class PrefabSceneAdapter {
         if (current == null) {
             return;
         }
-        current.updateSubtree(partialTicks);
+        com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(current, partialTicks);
         for (ESObjectProxy proxy : proxies.values()) {
             proxy.sync();
         }

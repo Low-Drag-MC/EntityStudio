@@ -357,32 +357,32 @@ class ESObjectTest {
         boneA.addChild(boneB);
 
         // a bone chain holds nothing: the walk must reach nobody, and must not have cached "yes"
-        root.updateSubtree(0f);
+        root.tickSubtree();
 
         // a component added at the far end has to reach the walk
         Ticker deep = boneB.addComponent(new Ticker());
-        root.updateSubtree(0f);
+        root.tickSubtree();
         assertEquals(1, deep.frames, "a component added below a skipped branch must still tick");
 
         // moving a component-carrying subtree onto a previously empty one, both ends invalidated
         ESObject spare = new ESObject("spare");
         root.addChild(spare);
-        root.updateSubtree(0f);
+        root.tickSubtree();
         assertEquals(2, deep.frames);
         boneB.setParent(spare, false);
-        root.updateSubtree(0f);
+        root.tickSubtree();
         assertEquals(3, deep.frames, "the new branch must stop being skipped");
 
         // and removing it puts the skip back without stopping anything else
         boneB.removeComponent(deep);
         Ticker other = root.addComponent(new Ticker());
-        root.updateSubtree(0f);
+        root.tickSubtree();
         assertEquals(3, deep.frames, "a removed component stops ticking");
         assertEquals(1, other.frames);
     }
 
-    /** Counts the frames it was updated on — a component that opts into the frame. */
-    private static final class Ticker extends ESComponent implements IFrameUpdated {
+    /** Counts the ticks it was updated on. */
+    private static final class Ticker extends ESComponent {
         int frames;
 
         @Override
@@ -391,7 +391,7 @@ class ESObjectTest {
         }
 
         @Override
-        public void updateFrame(float partialTicks) {
+        public void updateTick() {
             frames++;
         }
 

@@ -169,7 +169,7 @@ public final class ESMountRenderer {
             // Grounded never changed, and every es_movement node returned zero — a locomotion
             // blueprint on a mount played idle, permanently, with nothing logged.
             feedAnimation(studio, instance, partialTicks);
-            instance.updateFrame(partialTicks);
+            com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(instance.root(), partialTicks);
             // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
             // hook also fires outside that pass — the inventory doll, most obviously. An instance
             // queued there is never flushed by the GUI, then gets drawn on the next frame's world

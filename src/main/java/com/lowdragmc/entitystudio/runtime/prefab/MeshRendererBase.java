@@ -26,7 +26,7 @@ import java.util.Arrays;
  * semantics): an unassigned slot renders visibly unassigned rather than silently falling back to
  * whatever the mesh file happened to carry.
  */
-public abstract class MeshRendererBase extends ESComponent implements IFrameUpdated {
+public abstract class MeshRendererBase extends ESComponent {
 
     @Configurable(name = "entitystudio.renderer.mesh")
     @ESAssetRef(InspectorFields.AssetKind.MESH)
@@ -111,6 +111,10 @@ public abstract class MeshRendererBase extends ESComponent implements IFrameUpda
         return resolvedMesh;
     }
 
+    // No per-frame hook. Resolution is lazy and every consumer goes through mesh() — the drawer,
+    // the inspector, rebindByName. An updateFrame that only called resolve() did nothing a caller
+    // did not already do, and it put a frame-shaped method on a class the server loads.
+
     /**
      * The material for one submesh slot, or null when the slot is unassigned or unresolved.
      *
@@ -127,17 +131,6 @@ public abstract class MeshRendererBase extends ESComponent implements IFrameUpda
         resolvedFor = null;
         materialsResolved = false;
         retry.reset();
-    }
-
-    /**
-     * Resolution runs on the update, and on demand from {@link #mesh()} — never only on the draw.
-     *
-     * <p>Off the draw alone, a component that is not currently being drawn would never resolve —
-     * and an inspector with no material rows is the first thing you notice.
-     */
-    @Override
-    public void updateFrame(float partialTicks) {
-        resolve();
     }
 
     protected void resolve() {

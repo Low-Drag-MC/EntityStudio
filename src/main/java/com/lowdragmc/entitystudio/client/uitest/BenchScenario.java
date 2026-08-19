@@ -58,8 +58,7 @@ public class BenchScenario implements UIScenario {
                 if (renderer == null) {
                     return;
                 }
-                renderer.updateFrame(0f);
-                var mesh = renderer.mesh();
+                var mesh = renderer.mesh();   // resolves on demand
                 if (mesh != null) {
                     for (int i = 0; i < mesh.submeshCount(); i++) {
                         totals[0] += mesh.submesh(i).vertexCount();

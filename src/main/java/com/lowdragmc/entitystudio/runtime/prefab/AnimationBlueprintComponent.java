@@ -44,7 +44,7 @@ import java.util.function.Supplier;
  * it, and the rig's bone objects read their world matrix out of it ({@code ESObject.bindToJoint}),
  * so anything parented under a bone follows it with no extra concept.
  */
-public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget, IFrameUpdated {
+public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget {
 
     @Configurable(name = "es.abp.blueprint")
     @ESAssetRef(InspectorFields.AssetKind.BLUEPRINT)
@@ -68,12 +68,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     // ---- playback state (never serialized) ----
     private boolean playing = true;
-    private long lastNanos;
 
     /** The kernel: binding + graph instance + local/model pose. Null until the assets resolve. */
     @Nullable
     private EntityAnimator animator;
     private int poseVersion;
+    /**
+     * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph.
+     *
+     * <p>Whoever measures elapsed time has to drop its baseline at those points, or the first call
+     * after a pause charges the playhead for however long the pause was. That used to be
+     * {@code lastNanos = 0} written from here; now the clock lives in the client's animator, and
+     * this is how the component says "do not carry anything across this point" without knowing that
+     * a clock exists.
+     */
+    private int timelineEpoch;
 
     // ---- editor preview hooks; all transient, a prefab component uses none of them ----
     /**
@@ -148,7 +157,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     /** The ir tag each cached overlay was built from — identity changes when the asset is re-saved. */
     private final java.util.Map<String, CompoundTag> layerIr = new java.util.LinkedHashMap<>();
     private int layerCheckCooldown;
-    /** Spaces out link retries while a reference cannot be resolved (see {@link #updateFrame}). */
+    /** Spaces out link retries while a reference cannot be resolved (see {@link #advance}). */
     private int layerRetryCooldown;
     @Nullable
     private String lastEmptyLayerRef;
@@ -172,6 +181,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return animator == null ? null : animator.modelPose();
     }
 
+    /** @see #timelineEpoch */
+    public int timelineEpoch() {
+        return timelineEpoch;
+    }
+
     @Override
     public int poseVersion() {
         return poseVersion;
@@ -187,7 +201,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     public void play() {
         playing = true;
-        lastNanos = 0;
+        timelineEpoch++;
     }
 
     public void pause() {
@@ -377,41 +391,54 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     // ---- frame update ----
 
-    @Override
-    public void updateFrame(float partialTicks) {
-        resolve();
-        if (animator != null) {
-            if (--layerCheckCooldown <= 0) {
-                layerCheckCooldown = 60;
-                refreshLayerAssets();
-            }
-            // Retried on a cooldown, not every frame. An overlay that is still loading must not be
-            // written off on the strength of one frame — but re-running the link every frame would
-            // unlink and relink every call site sixty times a second for as long as the reference
-            // stays broken, which is worse than the problem.
-            if (layersDirty && --layerRetryCooldown <= 0) {
-                layerRetryCooldown = 20;
-                if (applyLayerLinks()) {
-                    layersDirty = false;
-                }
-            }
-        }
+    /**
+     * Advances the graph by {@code seconds} and re-poses.
+     *
+     * <p><b>Takes an amount of time, not a frame</b> — see {@link AnimationComponent#advance}. The
+     * client's animator measures it from the display's clock; a server-authoritative montage would
+     * pass a fixed tick. Reading {@code System.nanoTime()} in here would have made this component
+     * answerable to a clock only one side has, which is exactly the shape doc 19 §5 flags as the
+     * thing root motion will collide with.
+     *
+     * <p>Clamping a stalled frame is <b>not</b> done here: how long a display took is the clock
+     * owner's problem, and a fixed simulation tick must not be silently altered on its way in.
+     *
+     * <p>Also where the housekeeping that has to happen while a graph is live goes: the layer
+     * assets are re-checked on a cooldown, and a link that could not be made is retried on another.
+     * Both are counted in calls rather than in seconds, so they behave the same however this is
+     * driven.
+     */
+    public void advance(float seconds) {
+        maintainLayers();
         EntityAnimator current = animator;
         if (current == null || owner == null) {
             return;
         }
-        long now = System.nanoTime();
-        float dt = 0f;
-        boolean running = playing && owner.context().isPlaying();
-        if (lastNanos != 0 && running) {
-            dt = (now - lastNanos) / 1_000_000_000f * speed;
-        }
-        lastNanos = now;
-        // a stalled frame (asset load, window drag) must not teleport every playhead
-        dt = Math.min(dt, 0.25f);
+        float dt = playing ? Math.max(seconds, 0f) * speed : 0f;
         current.update(dt);
         poseVersion++;
         applyRootMotion();
+    }
+
+    /** Re-checks layer assets and retries broken links, both on their own cooldowns. */
+    private void maintainLayers() {
+        if (animator == null) {
+            return;
+        }
+        if (--layerCheckCooldown <= 0) {
+            layerCheckCooldown = 60;
+            refreshLayerAssets();
+        }
+        // Retried on a cooldown, not every call. An overlay that is still loading must not be
+        // written off on the strength of one call — but re-running the link every time would
+        // unlink and relink every call site sixty times a second for as long as the reference
+        // stays broken, which is worse than the problem.
+        if (layersDirty && --layerRetryCooldown <= 0) {
+            layerRetryCooldown = 20;
+            if (applyLayerLinks()) {
+                layersDirty = false;
+            }
+        }
     }
 
     /**
@@ -436,6 +463,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     // ---- resolution (asset lookup → compile → bind) ----
+
+    /**
+     * Resolves the blueprint and rig if they are not already.
+     *
+     * <p>Public because the client's animator calls it before advancing — the same shape as
+     * {@code MeshRendererBase.mesh()}: resolution is lazy and whoever needs the result asks for it,
+     * rather than a per-frame hook on the component doing it whether or not anyone looks.
+     */
+    public void resolveNow() {
+        resolve();
+    }
 
     private void resolve() {
         if (liveIr != null) {
@@ -574,7 +612,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             lastParamSignature = signature.toString();
             InspectorRefresh.request();
         }
-        lastNanos = 0;
+        timelineEpoch++;
     }
 
     /**
@@ -651,7 +689,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 linked = base.linkLayers(impl);
             } catch (IllegalArgumentException e) {
                 // a skeleton mismatch is an authoring mistake, not a reason to take the frame — and
-                // this runs inside updateFrame, so throwing here would stop the entity rendering
+                // this runs inside advance(), so throwing here would stop the entity rendering
                 layerInstances.remove(ref);
                 if (!ref.equals(lastEmptyLayerRef)) {
                     lastEmptyLayerRef = ref;

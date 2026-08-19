@@ -84,7 +84,7 @@ public final class StudioPrefabInstances {
                 host.derive(context);
                 entity.mergeAuthoredInto(context);
             }
-            instance.updateFrame(partialTicks);
+            com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(instance.root(), partialTicks);
             if (structureChanged) {
                 // an attachment's own content only exists after that tick — the nested prefab
                 // expands inside its component's update — so state addressed at an object the

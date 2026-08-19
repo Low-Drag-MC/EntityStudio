@@ -68,10 +68,12 @@ public final class PrefabInstance {
         return root.unitHeight();
     }
 
-    public void updateFrame(float partialTicks) {
-        root.updateSubtree(partialTicks);
-    }
-
+    /**
+     * Advances every component by one tick. <b>Both sides run this.</b>
+     *
+     * <p>There is no frame counterpart: per-frame work belongs to the side that has frames, and its
+     * walk lives there ({@code client/prefab/PrefabAnimators}).
+     */
     public void updateTick() {
         root.tickSubtree();
     }

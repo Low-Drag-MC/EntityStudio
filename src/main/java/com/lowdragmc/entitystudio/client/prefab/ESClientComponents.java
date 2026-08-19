@@ -1,15 +1,16 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 /**
- * Which component types this side knows how to <b>draw</b>.
+ * What this side does with a component type: <b>draw</b> it, and <b>advance</b> it.
  *
  * <p>The counterpart to {@code ESCommonComponents}, which says what the types <i>are</i> and runs on
  * both sides. This one only exists where there is a screen, and it registers no component types at
- * all — a component is the same class on a dedicated server, and drawing is a separate object
- * ({@link IPrefabDrawer}) keyed by the same type string.
+ * all — a component is the same class on a dedicated server. What it registers is the two things
+ * only a screen has: how a type is <b>drawn</b> ({@link IPrefabDrawer}) and how it is advanced by
+ * the <b>display's clock</b> ({@link IPrefabAnimator}), both keyed by the same type string.
  *
  * <p>That is the whole of the client/server split for the prefab layer: one registry of what things
- * are, one registry of how to draw them, and no class that has to be two things at once.
+ * are, two of what a client does with them, and no class that has to be two things at once.
  */
 public final class ESClientComponents {
 
@@ -25,5 +26,7 @@ public final class ESClientComponents {
         registered = true;
         PrefabDrawers.register("mesh_renderer", MeshDrawer.INSTANCE);
         PrefabDrawers.register("skinned_mesh_renderer", SkinnedMeshDrawer.INSTANCE);
+        PrefabAnimators.register("animation", ClipAnimator.INSTANCE);
+        PrefabAnimators.register("animation_blueprint", BlueprintAnimator.INSTANCE);
     }
 }

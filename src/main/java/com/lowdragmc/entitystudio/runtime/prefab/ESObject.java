@@ -341,26 +341,15 @@ public class ESObject {
     }
 
     /**
-     * Runs the per-frame update over this subtree, skipping branches that hold no components.
+     * Advances every component in the subtree by one tick, skipping branches with no components.
+     * <b>Both sides run this.</b>
+     *
+     * <p>There is no frame counterpart here any more: per-frame work belongs to the side that has
+     * frames, and its walk lives with it ({@code client/prefab/PrefabAnimators}).
      *
      * <p>The skip is what makes "bones are objects" free at runtime: a 25-bone chain with nothing
      * attached is one boolean, not 25 calls into an empty loop.
      */
-    public void updateSubtree(float partialTicks) {
-        if (!hasComponentsInSubtree()) {
-            return;
-        }
-        for (int i = 0; i < components.size(); i++) {
-            if (components.get(i) instanceof IFrameUpdated framed) {
-                framed.updateFrame(partialTicks);
-            }
-        }
-        for (int i = 0; i < children.size(); i++) {
-            children.get(i).updateSubtree(partialTicks);
-        }
-    }
-
-    /** Tick counterpart of {@link #updateSubtree}. */
     public void tickSubtree() {
         if (!hasComponentsInSubtree()) {
             return;
@@ -636,13 +625,6 @@ public class ESObject {
 
     // ---- lifecycle ----
 
-    public void updateFrame(float partialTicks) {
-        for (int i = 0; i < components.size(); i++) {
-            if (components.get(i) instanceof IFrameUpdated framed) {
-                framed.updateFrame(partialTicks);
-            }
-        }
-    }
 
     public void updateTick() {
         for (int i = 0; i < components.size(); i++) {
