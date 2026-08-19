@@ -151,6 +151,24 @@ public final class StudioPrefabInstances {
     }
 
     /** Live instance count — one per entity with a resolved prefab. Used by the autotest harness. */
+    /**
+     * Advances every live instance by one tick.
+     *
+     * <p>Separate from {@link Handle#updateForFrame}, and the reason is a bug this table had from
+     * the start: it was driven <b>only</b> by the renderer, so an entity's structure — a nested
+     * prefab expanding, a reference resolving — happened if and only if somebody was looking at it.
+     * That was invisible while structure also ran on the frame; it stopped being invisible when
+     * structure moved to the tick, where it belongs.
+     */
+    public static void tickAll() {
+        for (Handle handle : HANDLES.values()) {
+            PrefabInstance instance = handle.instance();
+            if (instance != null) {
+                instance.updateTick();
+            }
+        }
+    }
+
     public static int activeCount() {
         return HANDLES.size();
     }

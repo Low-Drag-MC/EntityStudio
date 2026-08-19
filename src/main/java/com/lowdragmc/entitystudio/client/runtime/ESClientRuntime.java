@@ -80,11 +80,18 @@ public final class ESClientRuntime {
         }
     }
 
-    /** Prefab instances are per-entity state; nothing else frees them when an entity despawns. */
+    /**
+     * The client tree's tick pump, and the thing that frees instances when an entity despawns.
+     *
+     * <p>Prefab instances are per-entity state and nothing else frees them. The tick half is newer:
+     * this table used to be advanced only by the renderer, so structure existed only where somebody
+     * was looking.
+     */
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) {
             StudioPrefabInstances.pruneRemoved();
+            StudioPrefabInstances.tickAll();
         }
     }
 }
