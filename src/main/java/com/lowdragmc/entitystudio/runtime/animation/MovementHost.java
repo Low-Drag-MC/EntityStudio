@@ -32,6 +32,9 @@ public interface MovementHost extends AnimHost {
 
     boolean movementFalling();
 
+    /** In a fluid under its own power — see {@code MovementView.isSwimming}. */
+    boolean movementSwimming();
+
     Vector3f movementGroundNormal(Vector3f dest);
 
     /** Where the controller is looking, which is not necessarily where the body faces. */

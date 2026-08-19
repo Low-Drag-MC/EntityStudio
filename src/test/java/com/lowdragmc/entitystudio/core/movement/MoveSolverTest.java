@@ -109,8 +109,8 @@ class MoveSolverTest {
 
     private static ModeTable humanoid() {
         return new ModeTable()
-                .put(WalkingMode.INSTANCE)
-                .put(FallingMode.INSTANCE)
+                .put(new WalkingMode())
+                .put(new FallingMode())
                 .starting(MovementModes.WALKING);
     }
 

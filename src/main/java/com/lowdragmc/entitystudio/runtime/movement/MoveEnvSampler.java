@@ -49,7 +49,10 @@ public final class MoveEnvSampler {
             }
             env.climbable = living.onClimbable();
         } else {
-            env.gravity = settings.terminalVelocity > 0f ? 0.08f * 20f * 20f : 0f;
+            // gravity keeps whatever reset() put there, which is vanilla's. It used to be spelled
+            // "0 when terminalVelocity is 0", which quietly made a falling mode's speed cap double
+            // as a gravity switch — two meanings for one number, and the second one invisible.
+            // Turning gravity off is isNoGravity(), just below.
             env.maxSpeed = settings.maxWalkSpeed;
         }
         if (entity.isNoGravity()) {

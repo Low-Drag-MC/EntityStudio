@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
+
 /**
  * Every component type there is. <b>All of them exist on both sides.</b>
  *
@@ -35,8 +38,7 @@ public final class ESCommonComponents {
         ESComponents.register("mesh_renderer", MeshRendererComponent::new);
         ESComponents.register("animation", AnimationComponent::new);
         ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
-        ESComponents.register("character_movement",
-                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent::new);
-        com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.registerDefaults();
+        ESComponents.register("character_movement", CharacterMovementComponent::new);
+        MovementProfiles.registerDefaults();
     }
 }

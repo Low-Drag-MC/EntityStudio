@@ -8,17 +8,24 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Kinds of mover, by name — <b>and the reason the server can move things without reading an
- * asset</b>.
+ * Kinds of mover, by name — for movers that are <b>not</b> on a prefab tree.
  *
- * <p>Design doc 16 §4.1 says the server never touches assets, and a movement component whose
- * numbers lived only in a {@code .esprefab} would break that on the first tick: the entity would
- * either not move on a dedicated server, or the server would start parsing prefabs. So a mover
- * carries a profile <i>id</i>, which is a string, and the numbers behind it are registered in code
- * on both sides.
+ * <p><b>Its original reason is gone.</b> This was written when design doc 16 §4.1 said the server
+ * never touches an asset, so a mover's numbers could not come from a {@code .esprefab} without the
+ * entity either standing still on a dedicated server or the server starting to parse prefabs. The
+ * server holds a tree and reads component NBT since the side-split, so a mover on a tree gets its
+ * numbers the ordinary way and never comes through here.
  *
- * <p>The prefab is still where they are authored — the component's {@link MoveSettings} are ordinary
- * annotated fields with an inspector — but what crosses to the server is the id.
+ * <p>What is left is the case that has no tree: {@code StudioEntity} holds a
+ * {@link com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent} directly and
+ * persists an id rather than the component, so it still needs somewhere for that id to mean
+ * something. Only {@link #HUMANOID} is registered and it is the defaults, which makes this thin
+ * enough to be worth revisiting: the honest end state is the entity serialising its component like
+ * everything else, and this class disappearing.
+ *
+ * <p>Note it configures the <b>shared</b> settings only. Per-mode numbers now live on the modes, so
+ * a profile that wanted to change a sprint multiplier could not — another reason it is on the way
+ * out rather than on the way in.
  *
  * <p>Registered from common setup, so both sides agree; keyed by string, never by registration
  * order, because mod load order is not guaranteed to match and an index that differed between sides

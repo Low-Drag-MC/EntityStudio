@@ -21,15 +21,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ArchitectureGuardTest {
 
-    /** core/** may only depend on java.*, JOML and lombok-generated code. */
+    /**
+     * core/** may only depend on java.*, JOML, lombok-generated code — and configurator
+     * <i>annotations</i>.
+     *
+     * <p>The annotation exception is deliberate and is the narrowest thing that works.
+     * {@code MoveSettings} and the movement modes carry numbers an author tunes, and the alternative
+     * to letting them say so is what this project already had: a runtime-side component declaring
+     * the same five fields a second time and copying them across
+     * ({@code CharacterMovementComponent.applySettings}). Two declarations of one number is how they
+     * come to disagree.
+     *
+     * <p>What purity is actually protecting is that {@code MoveSolver.step} cannot read a clock, a
+     * world or an RNG — because client prediction replays it. An annotation type has no behaviour at
+     * all, so it cannot threaten that; every executable part of LDLib2 stays forbidden, and so does
+     * the whole of Minecraft. The allowance is by exact package, not by prefix, so
+     * {@code lowdraglib2.configurator.ConfiguratorParser} — which is code — is still a violation.
+     */
     @Test
     void coreLayerIsPure() throws Exception {
-        List<String> violations = scan("core",
+        List<String> violations = scan("core", ANNOTATIONS,
                 "net/minecraft", "net/neoforged", "com/mojang",
                 "com/lowdragmc/lowdraglib2", "com/lowdragmc/kilagraph", "com/lowdragmc/photon",
                 "de/javagl", "kotlin/");
         assertTrue(violations.isEmpty(), "core layer purity violations:\n" + String.join("\n", violations));
     }
+
+    /**
+     * The only LDLib2 packages {@code core} may name — {@code @Configurable}, {@code @ConfigNumber},
+     * {@code @Persisted} and friends. Metadata only; neither package holds executable code.
+     */
+    private static final List<String> ANNOTATIONS = List.of(
+            "com/lowdragmc/lowdraglib2/configurator/annotation/",
+            "com/lowdragmc/lowdraglib2/syncdata/annotation/");
 
     /** runtime/** must not reach into client/** or gui/**. */
     @Test
@@ -91,6 +115,16 @@ class ArchitectureGuardTest {
     }
 
     private static List<String> scan(String subPackage, String... forbidden) throws IOException, URISyntaxException {
+        return scan(subPackage, List.of(), forbidden);
+    }
+
+    /**
+     * @param allowed packages to blank out of the class file before looking for {@code forbidden}.
+     *                Blanking rather than pattern-matching, so an allowance can only ever exempt the
+     *                exact package named — a broader reference in the same file still trips.
+     */
+    private static List<String> scan(String subPackage, List<String> allowed, String... forbidden)
+            throws IOException, URISyntaxException {
         Path classesRoot = Path.of(Skeleton.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path packageDir = classesRoot.resolve("com/lowdragmc/entitystudio").resolve(subPackage);
         List<String> violations = new ArrayList<>();
@@ -100,6 +134,9 @@ class ArchitectureGuardTest {
         try (Stream<Path> files = Files.walk(packageDir)) {
             for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
                 String content = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
+                for (String exempt : allowed) {
+                    content = content.replace(exempt, "");
+                }
                 for (String pattern : forbidden) {
                     if (content.contains(pattern)) {
                         violations.add(classesRoot.relativize(file) + " references " + pattern);

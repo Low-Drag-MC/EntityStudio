@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
-import com.lowdragmc.entitystudio.runtime.movement.PawnMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -78,6 +78,93 @@ public final class MovementGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         entity.setMovementProfile(MovementProfiles.HUMANOID);
         return entity;
+    }
+
+    /**
+     * <b>Real water, sampled from real blocks.</b>
+     *
+     * <p>The unit tests set {@code MoveEnv.fluidHeight} by hand, which proves the rule fires but not
+     * that anything ever sets it: {@code MoveEnvSampler} calling {@code Entity.getFluidHeight} is
+     * the join between "there is water here" and "the solver knows", and it is exactly the kind of
+     * seam that can be missing while every test above it stays green.
+     *
+     * <p>Also the only place the whole chain runs: a block of water, a sampler, a table-level rule,
+     * a mode nobody asked for by name, and vanilla's own {@code move} landing the result.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntityInWaterSwims(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent movement = entity.movement();
+        fillPool(helper);
+
+        for (int i = 0; i < 6; i++) {
+            entity.tick();
+        }
+        assertEq(helper, "deep water should have taken over, whatever it was doing",
+                MovementModes.SWIMMING, movement.modeId());
+        assertTrue(helper, "and it is a swimming mode, not just an id",
+                movement.settings() != null && !movement.isFalling());
+
+        // sinking, but nothing like falling: the point of the mode is that the medium is thick
+        double sank = entity.getY();
+        for (int i = 0; i < 20; i++) {
+            entity.tick();
+        }
+        sank -= entity.getY();
+        assertTrue(helper, "it should have settled downward, got " + sank, sank >= 0.0);
+        assertTrue(helper, "but nowhere near falling speed, got " + sank, sank < 2.0);
+        assertEq(helper, "and still be swimming", MovementModes.SWIMMING, movement.modeId());
+        helper.succeed();
+    }
+
+    /**
+     * Out of the water, back to falling — the half of the rule that lives in the mode.
+     *
+     * <p>Entering is a table-level transition; leaving is {@code SwimmingMode} noticing, because
+     * only the mode that is in the fluid can. Both halves have to work or a mover swims through the
+     * air after climbing out, and nothing throws.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void leavingTheWaterEndsTheSwim(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent movement = entity.movement();
+        fillPool(helper);
+
+        for (int i = 0; i < 6; i++) {
+            entity.tick();
+        }
+        assertEq(helper, "in the water first", MovementModes.SWIMMING, movement.modeId());
+
+        drainPool(helper);
+        for (int i = 0; i < 6; i++) {
+            entity.tick();
+        }
+        assertTrue(helper, "out of the water it must not still be swimming, got "
+                + movement.modeId(), !MovementModes.SWIMMING.equals(movement.modeId()));
+        helper.succeed();
+    }
+
+    /** Two blocks deep, so {@code getFluidHeight} clears the default threshold comfortably. */
+    private static void fillPool(GameTestHelper helper) {
+        for (int y = 2; y <= 3; y++) {
+            for (int x = 0; x <= 3; x++) {
+                for (int z = 0; z <= 3; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.WATER);
+                }
+            }
+        }
+    }
+
+    private static void drainPool(GameTestHelper helper) {
+        for (int y = 2; y <= 3; y++) {
+            for (int x = 0; x <= 3; x++) {
+                for (int z = 0; z <= 3; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR);
+                }
+            }
+        }
     }
 
     /** Intent in, distance out — through the sampler, the solver and vanilla's own collision. */
@@ -185,8 +272,8 @@ public final class MovementGameTest {
     public static void differentSettingsMoveDifferently(GameTestHelper helper) {
         StudioEntity slow = spawnMover(helper, new BlockPos(1, 2, 1));
         StudioEntity fast = spawnMover(helper, new BlockPos(3, 2, 1));
-        slow.movement().setMaxWalkSpeed(2f);
-        fast.movement().setMaxWalkSpeed(8f);
+        slow.movement().settings().maxWalkSpeed = 2f;
+        fast.movement().settings().maxWalkSpeed = 8f;
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             slow.movement().addInputVector(0f, 0f, 1f);
@@ -433,13 +520,18 @@ public final class MovementGameTest {
     /**
      * <b>Intent, modes, and no legs.</b> The shape a hovering boss or a camera pawn is.
      *
-     * <p>The mode machine used to be implemented on {@link CharacterMovementComponent}, three levels
-     * up, so this had to inherit a jump budget, a walk speed and a floor it would never read — the
-     * same weld Unreal has between its mode machine and {@code ACharacter}, and the reason a
-     * floating pawn there routes around the component instead of using it. Building the table one
-     * level down is what makes this class compile at all, and asserting that it never allocates
-     * {@code CharacterMoveBlock} is what makes "does not pay for legs" observable rather than
-     * asserted in a comment.
+     * <p>The mode machine used to be implemented on {@link CharacterMovementComponent}, so this had
+     * to inherit a jump budget, a walk speed and a floor it would never read — the same weld Unreal
+     * has between its mode machine and {@code ACharacter}, and the reason a floating pawn there
+     * routes around the component instead of using it. Building the table on
+     * {@link MovementComponent} is what makes this class compile at all, and asserting that it never
+     * allocates {@code CharacterMoveBlock} is what makes "does not pay for legs" observable rather
+     * than asserted in a comment.
+     *
+     * <p>It extends {@link MovementComponent} <b>directly</b> and still steers, which is the other
+     * half of the same point: intent is not a level you inherit. There used to be a
+     * {@code PawnMovementComponent} between the two, and a mover that wanted modes without a floor
+     * had to pick a rung on that ladder before knowing whether anything would ever drive it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -474,7 +566,7 @@ public final class MovementGameTest {
     }
 
     /** A mover with intent and one mode of its own — no floor, no jump, no walk speed. */
-    private static final class HoverMovement extends PawnMovementComponent {
+    private static final class HoverMovement extends MovementComponent {
         static final String HOVER = "test:hover";
 
         @Override

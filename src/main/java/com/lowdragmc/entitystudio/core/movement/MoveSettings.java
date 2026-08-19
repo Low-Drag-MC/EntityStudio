@@ -1,54 +1,61 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+
 /**
- * The tunables of one kind of mover — a humanoid, a dragon, a rolling boulder.
+ * The tunables <b>more than one mode reads</b> — Unreal's {@code UCommonLegacyMovementSettings}.
  *
- * <p>Authored data, shared between every mover of that kind, and <b>never mutated by the
- * simulation</b>: it is an input to {@link MoveSolver#step}, alongside the state and the input, and
- * a solver that wrote to it would be a solver with hidden state.
+ * <p>Authored data, and <b>never mutated by the simulation</b>: it is an input to
+ * {@link MoveSolver#step}, alongside the state and the input, and a solver that wrote to it would be
+ * a solver with hidden state.
  *
- * <p>Plain public fields rather than a record, because the layer above annotates them
- * ({@code @Configurable}, {@code @ConfigNumber}) to get an inspector and NBT for free — which was
- * the entire argument for doing the annotation refactor before this. Unreal's equivalent is ~80
- * {@code UPROPERTY}s on {@code UCharacterMovementComponent}; this starts at the dozen that walking
- * and falling actually read and grows as modes are added.
+ * <p><b>Shared numbers only.</b> How fast this creature walks is read by walking (to reach it) and
+ * by falling (to know what air control is steering toward), so it lives here; how much air control
+ * there is belongs to falling alone and lives on {@link com.lowdragmc.entitystudio.core.movement.modes.FallingMode}.
+ * That split is Mover's, and the reason for it is the one thing this class must not become: Unreal's
+ * old {@code UCharacterMovementComponent} put every mode's numbers in one struct and ended up with
+ * eighty of them, most meaningless for any given mode, all of them shipped to every mover.
  *
- * <p>Defaults are vanilla's own numbers, converted from per-tick to per-second, so an entity using
- * this out of the box moves like a Minecraft entity rather than like a placeholder.
+ * <p>The fields are annotated <b>here</b>, in {@code core}, rather than mirrored by an annotated
+ * copy one layer up. The mirror is what this class had, and it silently disagreed: a profile that
+ * set {@code maxWalkSpeed} was overwritten by a component field the profile never saw. One
+ * declaration, one number.
+ *
+ * <p>Defaults are vanilla's own, converted from per-tick to per-second, so an entity using this out
+ * of the box moves like a Minecraft entity rather than like a placeholder.
  */
 public final class MoveSettings {
 
-    // ---- ground
-
-    /** Blocks per second. Vanilla's walk is 4.317. */
+    /** Blocks per second on the ground. Vanilla's walk is 4.317. Also what air control steers toward. */
+    @Configurable(name = "es.movement.max_walk_speed")
+    @ConfigNumber(range = {0, 40}, wheel = 0.1)
     public float maxWalkSpeed = 4.317f;
-    /** Multiplier applied while sprinting. Vanilla is 1.3. */
-    public float sprintMultiplier = 1.3f;
-    /** Multiplier applied while sneaking. Vanilla is ~0.3. */
-    public float sneakMultiplier = 0.3f;
+
     /** How hard the mover accelerates toward the intended velocity, blocks/s². */
+    @Configurable(name = "es.movement.acceleration")
+    @ConfigNumber(range = {1, 200}, wheel = 1)
     public float acceleration = 55f;
+
     /** Deceleration applied when there is no intent, blocks/s². */
+    @Configurable(name = "es.movement.braking")
+    @ConfigNumber(range = {0, 200}, wheel = 1)
     public float braking = 40f;
 
-    // ---- air
-
-    /** Fraction of {@link #acceleration} usable while airborne. 0 is no air control. */
-    public float airControl = 0.2f;
-    /** Terminal downward speed, blocks/s. Vanilla's is about 78. */
-    public float terminalVelocity = 78.4f;
-
-    // ---- jump
-
     /** Upward velocity a jump imparts, blocks/s. Vanilla's 0.42/tick is 8.4. */
+    @Configurable(name = "es.movement.jump_velocity")
+    @ConfigNumber(range = {0, 40}, wheel = 0.1)
     public float jumpVelocity = 8.4f;
-    /** How many jumps before touching the ground again. 1 is vanilla; 2 is a double jump. */
+
+    /**
+     * How many jumps before touching the ground again. 1 is vanilla; 2 is a double jump.
+     *
+     * <p>Shared rather than walking's, because the budget is spent across modes: the first jump
+     * leaves the ground and every one after it is taken while falling.
+     */
+    @Configurable(name = "es.movement.max_jumps")
+    @ConfigNumber(range = {0, 5}, type = ConfigNumber.Type.INTEGER)
     public int maxJumps = 1;
-
-    // ---- floor
-
-    /** Steepest floor still counted as standable, as the cosine of the angle from vertical. */
-    public float walkableFloorCos = 0.7f;   // ~45 degrees
 
     /**
      * Speed below which the mover is snapped to a stop, blocks/s.
@@ -56,6 +63,8 @@ public final class MoveSettings {
      * <p>Without it exponential braking approaches zero and never arrives, so a "stopped" character
      * keeps a millimetre of drift forever — which locomotion blends read as walking.
      */
+    @Configurable(name = "es.movement.stop_threshold")
+    @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float stopThreshold = 0.05f;
 
     public static MoveSettings defaults() {
@@ -64,15 +73,10 @@ public final class MoveSettings {
 
     public void copyFrom(MoveSettings other) {
         maxWalkSpeed = other.maxWalkSpeed;
-        sprintMultiplier = other.sprintMultiplier;
-        sneakMultiplier = other.sneakMultiplier;
         acceleration = other.acceleration;
         braking = other.braking;
-        airControl = other.airControl;
-        terminalVelocity = other.terminalVelocity;
         jumpVelocity = other.jumpVelocity;
         maxJumps = other.maxJumps;
-        walkableFloorCos = other.walkableFloorCos;
         stopThreshold = other.stopThreshold;
     }
 }

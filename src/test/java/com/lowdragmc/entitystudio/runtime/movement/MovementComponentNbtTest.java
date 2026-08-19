@@ -1,0 +1,149 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A mover's authored numbers live in three places now, and all of them are new.
+ *
+ * <p>The shared ones are a sub-configurable {@code MoveSettings}; the per-mode and per-transition
+ * ones are written by {@code MovementComponent.serializeAdditionalNBT}, keyed by id, because both
+ * hang off a table rather than off a field the annotation parser could find. None of these paths
+ * existed before — every number used to be a plain field on {@code CharacterMovementComponent}
+ * copied into the solver struct — so all of them are pinned here.
+ *
+ * <p>Asserted through behaviour rather than by reading the field back: the failure that matters is
+ * "the author changed a number and the mover did not", and a test that only checks a field survived
+ * the trip still passes when nothing reads it.
+ */
+class MovementComponentNbtTest {
+
+    @BeforeAll
+    static void registerAccessors() {
+        HeadlessAccessors.registerAll();
+    }
+
+    /** Walking's sprint multiplier is the mode's own — it has to travel under the mode's id. */
+    @Test
+    void aModesOwnNumberSurvivesTheRoundTrip() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        authored.state().modeId = MovementModes.WALKING;
+        float before = authored.maxSpeed();   // maxWalkSpeed * sprintMultiplier
+
+        CompoundTag tag = authored.serialize();
+        CompoundTag walking = modeTags(tag).getCompound(MovementModes.WALKING);
+        assertTrue(walking.contains("sprintMultiplier"),
+                "a mode's numbers must be written under its id, got " + modeTags(tag));
+        walking.putFloat("sprintMultiplier", 4f);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+        loaded.state().modeId = MovementModes.WALKING;
+
+        assertNotEquals(before, loaded.maxSpeed(), 1e-4f, "editing the mode's number changed nothing");
+        assertEquals(authored.settings().maxWalkSpeed * 4f, loaded.maxSpeed(), 1e-3f);
+    }
+
+    /**
+     * A transition's numbers travel too, and in their own map.
+     *
+     * <p>Asserted by making the mover swim in a puddle it would have walked through: the authored
+     * threshold is the only thing that changed.
+     */
+    @Test
+    void aTransitionsOwnNumberSurvivesTheRoundTripAndChangesTheDecision() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        CompoundTag tag = authored.serialize();
+
+        CompoundTag rule = tag.getCompound("_additional")
+                .getCompound(MovementComponent.TRANSITIONS_KEY)
+                .getCompound(EnterFluidTransition.ID);
+        assertTrue(rule.contains("swimDepth"),
+                "a transition's numbers must be written under its id, got "
+                        + tag.getCompound("_additional"));
+        assertNull(modeTags(tag).get(EnterFluidTransition.ID),
+                "a transition must not land in the modes map — the ids share no namespace");
+        rule.putFloat("swimDepth", 0.05f);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+
+        MoveEnv puddle = new MoveEnv();
+        puddle.fluidHeight = 0.1f;   // under the default 0.6, over the authored 0.05
+        assertEquals(MovementModes.WALKING, modeAfterATick(authored, puddle),
+                "the default threshold should have walked through it");
+        assertEquals(MovementModes.SWIMMING, modeAfterATick(loaded, puddle),
+                "the authored threshold should have swum in it");
+    }
+
+    /** The shared block travels as a sub-configurable, with no hand-written copy in between. */
+    @Test
+    void theSharedSettingsSurviveTheRoundTrip() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        authored.settings().maxWalkSpeed = 9.5f;
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(authored.serialize());
+
+        assertEquals(9.5f, loaded.settings().maxWalkSpeed, 1e-4f);
+    }
+
+    /**
+     * Something absent from the tag keeps its own default rather than being zeroed.
+     *
+     * <p>This is what a file written before the mode existed looks like, and the alternative —
+     * treating absent as zero — gives a mover a sprint multiplier of 0, which reads as "cannot move
+     * while sprinting" and nothing reports it.
+     */
+    @Test
+    void aModeMissingFromTheTagKeepsItsDefaults() {
+        CharacterMovementComponent authored = new CharacterMovementComponent();
+        CompoundTag tag = authored.serialize();
+        modeTags(tag).remove(MovementModes.WALKING);
+
+        CharacterMovementComponent loaded = new CharacterMovementComponent();
+        loaded.deserialize(tag);
+        loaded.state().modeId = MovementModes.WALKING;
+
+        authored.state().modeId = MovementModes.WALKING;
+        assertEquals(authored.maxSpeed(), loaded.maxSpeed(), 1e-4f);
+    }
+
+    private static CompoundTag modeTags(CompoundTag componentTag) {
+        return componentTag.getCompound("_additional").getCompound(MovementComponent.MODES_KEY);
+    }
+
+    /**
+     * Runs the table's transitions against {@code env} and reports the mode that results.
+     *
+     * <p>Through the real solver rather than by calling {@code evaluate} directly, because the thing
+     * worth pinning is that a table-level rule reaches the state at all — a transition list nobody
+     * consulted would still return the right answer when asked.
+     */
+    private static String modeAfterATick(CharacterMovementComponent mover, MoveEnv env) {
+        MoveState state = mover.state();
+        state.modeId = MovementModes.WALKING;
+        com.lowdragmc.entitystudio.core.movement.MoveSolver.step(state, new MoveInput(), env,
+                mover.settings(), mover.modes(),
+                // floor everywhere: walking asks for falling the moment a sweep finds no ground, and
+                // this test is about the fluid rule, not about standing on something
+                (delta, out) -> {
+                    out.reset();
+                    out.onGround = true;
+                },
+                new com.lowdragmc.entitystudio.core.movement.MoveSolver.Scratch());
+        return state.modeId;
+    }
+}

@@ -11,15 +11,27 @@ import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import org.joml.Vector3f;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
-/** On the ground and under its own power. Stateless singleton — see {@link MovementMode}. */
-public final class WalkingMode implements MovementMode {
+/**
+ * On the ground and under its own power.
+ *
+ * <p>Its own numbers are the ones nothing else reads. Walk speed, acceleration and the jump budget
+ * are shared ({@link MoveSettings}) because falling reads them too; a sprint multiplier is walking's
+ * alone. Subclassable — see {@link MovementMode}.
+ */
+public class WalkingMode implements MovementMode {
 
-    public static final WalkingMode INSTANCE = new WalkingMode();
+    /** Multiplier applied while sprinting. Vanilla is 1.3. */
+    @Configurable(name = "es.movement.sprint_multiplier")
+    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    protected float sprintMultiplier = 1.3f;
 
-    private WalkingMode() {
-    }
+    /** Multiplier applied while sneaking. Vanilla is ~0.3. */
+    @Configurable(name = "es.movement.sneak_multiplier")
+    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    protected float sneakMultiplier = 0.3f;
 
     @Override
     public String id() {
@@ -33,20 +45,22 @@ public final class WalkingMode implements MovementMode {
 
     @Override
     public float maxSpeed(MoveState state, MoveSettings settings) {
-        return settings.maxWalkSpeed * settings.sprintMultiplier;
+        return settings.maxWalkSpeed * sprintMultiplier;
     }
 
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                              ProposedMove out) {
-        Vector3f intent = new Vector3f();
-        MovementUtils.clampIntent(input.intent, intent);
+        // out.delta is scratch until the last line of this method, where it becomes the answer.
+        // Two `new Vector3f()` per mover per tick used to live here, which is exactly the allocation
+        // MoveSolver.Scratch exists to avoid.
+        MovementUtils.clampIntent(input.intent, out.delta);
 
         float speed = settings.maxWalkSpeed;
         if (input.has(MoveFlags.SPRINT) && !input.has(MoveFlags.SNEAK)) {
-            speed *= settings.sprintMultiplier;
+            speed *= sprintMultiplier;
         } else if (input.has(MoveFlags.SNEAK)) {
-            speed *= settings.sneakMultiplier;
+            speed *= sneakMultiplier;
         }
         speed *= env.blockSpeedFactor;
 
@@ -66,13 +80,13 @@ public final class WalkingMode implements MovementMode {
         }
 
         out.velocity.set(state.velocity);
-        Vector3f target = new Vector3f(intent.x * speed, 0f, intent.z * speed);
-        MovementUtils.accelerateHorizontal(out.velocity, target,
+        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta,
                 settings.acceleration * grip, settings.braking * grip,
                 settings.stopThreshold, input.dt);
 
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
             out.velocity.y = settings.jumpVelocity;
         } else {
             // a small downward bias, so the sweep keeps reporting ground contact on flat floors and
@@ -88,7 +102,7 @@ public final class WalkingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        boolean jumped = jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
+        boolean jumped = MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);
@@ -124,15 +138,5 @@ public final class WalkingMode implements MovementMode {
         // until the next one
         legs.grounded = false;
         proposed.requestMode(MovementModes.FALLING, 0f);
-    }
-
-    /**
-     * A jump fires on a fresh press, not on a held key.
-     *
-     * <p>Decided here rather than in the solver: whether jumping exists at all is a property of
-     * having legs, and a solver that knew about it would be a solver a flying sword pays for.
-     */
-    static boolean jumpPressed(MoveInput input, CharacterMoveBlock legs) {
-        return input.has(MoveFlags.JUMP) && !legs.jumpWasHeld;
     }
 }

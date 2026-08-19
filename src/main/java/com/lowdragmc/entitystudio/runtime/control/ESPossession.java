@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.control;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.movement.PawnMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * written to disk. A {@code .esprefab} that remembered somebody was driving it would be a save file
  * with a player in it.
  *
- * <p><b>The intent is latched, not accumulated.</b> {@link PawnMovementComponent#addInputVector} adds,
+ * <p><b>The intent is latched, not accumulated.</b> {@link MovementComponent#addInputVector} adds,
  * because several systems may push in one tick; a network client is not one of those systems. Two
  * packets in one tick must mean the later one, not twice the shove — otherwise a client that sends
  * at frame rate moves faster than one that sends at tick rate, which is the oldest cheat in
@@ -107,7 +107,7 @@ public final class ESPossession {
             return false;
         }
         Entity was = driver.level().getEntity(driving.entityId);
-        PawnMovementComponent mover = was == null ? null : moverOf(was);
+        MovementComponent mover = was == null ? null : moverOf(was);
         if (mover != null) {
             stop(mover);
         }
@@ -122,7 +122,7 @@ public final class ESPossession {
      * The flags matter for the same reason in a shape that is easier to miss — {@code SPRINT} is
      * held state, so a released entity would keep sprinting on an intent of zero.
      */
-    private static void stop(PawnMovementComponent mover) {
+    private static void stop(MovementComponent mover) {
         mover.stopMovementImmediately();
         mover.setIntentFlag(MoveFlags.JUMP, false);
         mover.setIntentFlag(MoveFlags.SPRINT, false);
@@ -219,7 +219,7 @@ public final class ESPossession {
             if (++driving.quiet > SILENCE_TICKS) {
                 if (!driving.stopped) {
                     driving.stopped = true;
-                    PawnMovementComponent mover = moverOf(entity);
+                    MovementComponent mover = moverOf(entity);
                     if (mover != null) {
                         stop(mover);
                     }
@@ -240,7 +240,7 @@ public final class ESPossession {
      * would faithfully render as a character sliding sideways.
      */
     private static void apply(Entity entity, PossessionIntent intent) {
-        PawnMovementComponent mover = moverOf(entity);
+        MovementComponent mover = moverOf(entity);
         if (mover == null) {
             return;
         }
@@ -272,7 +272,7 @@ public final class ESPossession {
             return;
         }
         Entity was = driver.level().getEntity(driving.entityId);
-        PawnMovementComponent mover = was == null ? null : moverOf(was);
+        MovementComponent mover = was == null ? null : moverOf(was);
         if (mover != null) {
             stop(mover);
         }
@@ -295,7 +295,7 @@ public final class ESPossession {
             }
             if (entity.level().getPlayerByUUID(entry.getKey()) instanceof ServerPlayer driver) {
                 tell(driver, ESAttachments.NOBODY);
-                PawnMovementComponent mover = moverOf(entity);
+                MovementComponent mover = moverOf(entity);
                 if (mover != null) {
                     stop(mover);
                 }
@@ -319,7 +319,7 @@ public final class ESPossession {
      * there are no components there to find.
      */
     @Nullable
-    public static PawnMovementComponent moverOf(Entity entity) {
+    public static MovementComponent moverOf(Entity entity) {
         return entity instanceof StudioEntity studio ? studio.movement() : null;
     }
 }

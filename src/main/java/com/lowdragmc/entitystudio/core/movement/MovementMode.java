@@ -3,10 +3,19 @@ package com.lowdragmc.entitystudio.core.movement;
 /**
  * One way of moving — walking, falling, swimming, a dragon's glide.
  *
- * <p><b>Stateless singletons.</b> A mode is a function, not an object with memory: its per-mover
- * state goes in a {@link MoveStateBlock} it declares and reaches through
- * {@link MoveState#block(MoveStateBlockType)}, which is part of what a rollback restores. A mode
- * holding a field would survive the rollback and desynchronise, and it would do so silently.
+ * <p><b>An object with authored numbers and no simulation state.</b> A mode is created per mover, so
+ * a boss can walk faster than the zombie next to it, and its {@code @Configurable} fields become
+ * inspector rows and NBT through the component that holds it. What it may <i>not</i> have is a field
+ * it writes during a tick: per-mover simulation state goes in a {@link MoveStateBlock} it declares
+ * and reaches through {@link MoveState#block(MoveStateBlockType)}, which is what a rollback restores.
+ * A mode that remembered something in a plain field would survive the rollback and desynchronise,
+ * and it would do so silently.
+ *
+ * <p>That rule is <b>mechanically enforced</b>: every non-static field on an implementation must
+ * carry {@code @Configurable} or {@code @Persisted}, so "authored number" and "state I am keeping"
+ * are distinguishable by a test rather than by reading the code. Adding a bare field turns the guard
+ * red. This is the one place we are stricter than Mover, which relies on the same rule being
+ * remembered.
  *
  * <p><b>Objects in a registry, not an enum with a switch.</b> This is the single biggest lesson from
  * Unreal's {@code UCharacterMovementComponent}: adding a movement mode there means
@@ -14,6 +23,12 @@ package com.lowdragmc.entitystudio.core.movement;
  * which is why almost nobody does it and why Epic's own answer (Mover 2.0) replaced it with exactly
  * this shape. Here a dragon adds a glide by writing one class and putting it in its own
  * {@link ModeTable}; nothing in this package is touched.
+ *
+ * <p><b>Implementations are subclassable, on purpose.</b> Mover reuses walking four times over
+ * ({@code USimpleWalkingMode} → {@code USmoothWalkingMode} → {@code USimpleSpringWalkingMode}) and a
+ * mode "like walking but…" is the common case. These used to be final classes with private
+ * constructors and a static {@code INSTANCE}, which made that impossible for no benefit —
+ * statelessness was never what the {@code final} was protecting.
  */
 public interface MovementMode {
 
@@ -21,7 +36,8 @@ public interface MovementMode {
     String id();
 
     /**
-     * Turn intent into a desired velocity and displacement. <b>Reads only its arguments.</b>
+     * Turn intent into a desired velocity and displacement. <b>Reads only its arguments and its own
+     * authored numbers.</b>
      *
      * <p>Nothing here may touch the world: that is the half of the tick that has to be replayable,
      * and the executor is deliberately not a parameter.

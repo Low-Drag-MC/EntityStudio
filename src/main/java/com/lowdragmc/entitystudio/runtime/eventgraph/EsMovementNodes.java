@@ -126,6 +126,26 @@ public final class EsMovementNodes {
     }
 
     /**
+     * In a fluid under its own power.
+     *
+     * <p>Separate from {@code es_is_movement_mode("es:swimming")} on purpose: this asks what the
+     * mode <i>is</i>, so a dragon whose river-swim carries its own id still answers yes. Comparing
+     * the id would make every graph that used it break the day somebody renamed a mode.
+     */
+    @NodeAttribute(name = "es_is_swimming", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsSwimming extends AnnotatedNode {
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementHost host = host(ctx);
+            ctx.setOutput("out", host != null && host.movementSwimming());
+        }
+    }
+
+    /**
      * Whether the mover is in the named mode.
      *
      * <p>A predicate taking the id, rather than a node returning the mode as a number.

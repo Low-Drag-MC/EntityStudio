@@ -60,6 +60,22 @@ public final class MovementUtils {
     }
 
     /**
+     * Moves one scalar toward a target by at most {@code rate}, landing exactly on it.
+     *
+     * <p>The one-axis form of {@link #accelerateHorizontal}. Exact arrival rather than an
+     * exponential approach for the same reason that method has a stop threshold: something that
+     * never quite reaches its target leaves a residue every consumer downstream has to know to
+     * ignore.
+     */
+    public static float approach(float value, float target, float rate) {
+        float delta = target - value;
+        if (Math.abs(delta) <= rate) {
+            return target;
+        }
+        return value + Math.copySign(rate, delta);
+    }
+
+    /**
      * Replaces the horizontal velocity with what the sweep actually achieved.
      *
      * <p>Called only when something was in the way. It is not "zero it", because <b>sliding</b>:
@@ -101,8 +117,18 @@ public final class MovementUtils {
         }
     }
 
-    /** True when a contact normal is shallow enough to stand on. */
-    public static boolean isWalkable(Vector3f normal, float walkableFloorCos) {
-        return normal.y >= walkableFloorCos;
+    /**
+     * A jump fires on a fresh press, not on a held key.
+     *
+     * <p>Here rather than on walking, which is where it started: falling needs the same answer for
+     * air jumps, and reaching across to a sibling mode for it stopped being reasonable once modes
+     * became subclassable — a {@code GlideMode} that wants the rule should not have to name
+     * {@code WalkingMode} to get it.
+     *
+     * <p>Not in the solver either: whether jumping exists at all is a property of having legs, and a
+     * solver that knew about it would be a solver a flying sword pays for.
+     */
+    public static boolean jumpPressed(MoveInput input, CharacterMoveBlock legs) {
+        return input.has(MoveFlags.JUMP) && !legs.jumpWasHeld;
     }
 }

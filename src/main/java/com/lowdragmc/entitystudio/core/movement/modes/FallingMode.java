@@ -11,15 +11,26 @@ import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
-import org.joml.Vector3f;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
-/** Airborne, under gravity, with whatever air control the settings allow. */
-public final class FallingMode implements MovementMode {
+/**
+ * Airborne, under gravity, with whatever air control this mode allows.
+ *
+ * <p>Air control and terminal velocity are its own — nothing else reads them. Walk speed and the
+ * jump budget are shared ({@link MoveSettings}) because walking reads them too.
+ */
+public class FallingMode implements MovementMode {
 
-    public static final FallingMode INSTANCE = new FallingMode();
+    /** Fraction of {@link MoveSettings#acceleration} usable while airborne. 0 is no air control. */
+    @Configurable(name = "es.movement.air_control")
+    @ConfigNumber(range = {0, 1}, wheel = 0.05)
+    protected float airControl = 0.2f;
 
-    private FallingMode() {
-    }
+    /** Terminal downward speed, blocks/s. Vanilla's is about 78. */
+    @Configurable(name = "es.movement.terminal_velocity")
+    @ConfigNumber(range = {0, 200}, wheel = 1)
+    protected float terminalVelocity = 78.4f;
 
     @Override
     public String id() {
@@ -34,8 +45,8 @@ public final class FallingMode implements MovementMode {
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings,
                              ProposedMove out) {
-        Vector3f intent = new Vector3f();
-        MovementUtils.clampIntent(input.intent, intent);
+        // out.delta is scratch until the last line — see WalkingMode.generateMove
+        MovementUtils.clampIntent(input.intent, out.delta);
 
         out.velocity.set(state.velocity);
 
@@ -43,22 +54,21 @@ public final class FallingMode implements MovementMode {
         // fraction — a mover that decelerated in the air at full ground braking would stop dead
         // mid-jump, which reads as hitting an invisible wall.
         float speed = settings.maxWalkSpeed * env.blockSpeedFactor;
-        Vector3f target = new Vector3f(intent.x * speed, 0f, intent.z * speed);
-        float accel = settings.acceleration * settings.airControl;
-        MovementUtils.accelerateHorizontal(out.velocity, target, accel,
-                settings.braking * settings.airControl, settings.stopThreshold, input.dt);
+        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
+        MovementUtils.accelerateHorizontal(out.velocity, out.delta, settings.acceleration * airControl,
+                settings.braking * airControl, settings.stopThreshold, input.dt);
 
         // An air jump, when the budget allows one. This is where a double jump lives: walking can
         // only ever spend the first, because by the second the mover is no longer walking. The
         // solver has already reduced JUMP to a fresh press, so holding the key does not spend
         // every jump on the tick after take-off.
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        if (WalkingMode.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
+        if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
             out.velocity.y = settings.jumpVelocity;
         } else {
             out.velocity.y -= env.gravity * input.dt;
-            if (out.velocity.y < -settings.terminalVelocity) {
-                out.velocity.y = -settings.terminalVelocity;
+            if (out.velocity.y < -terminalVelocity) {
+                out.velocity.y = -terminalVelocity;
             }
         }
 
@@ -70,7 +80,7 @@ public final class FallingMode implements MovementMode {
                          ProposedMove proposed, MoveExecutor executor,
                          MoveExecutor.SweepResult scratch) {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
-        boolean airJumped = WalkingMode.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
+        boolean airJumped = MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps;
 
         scratch.reset();
         executor.sweep(proposed.delta, scratch);

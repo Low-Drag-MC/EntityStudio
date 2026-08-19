@@ -31,8 +31,31 @@ public interface MovementView {
 
     boolean isFalling();
 
+    /**
+     * In a fluid and moving under its own power.
+     *
+     * <p>Its own question rather than {@code modeId().equals("es:swimming")}, for the reason the
+     * mode interface gives: a dragon that replaces the id with its own river-swim, or a mod that
+     * ships a second aquatic mode, still answers yes here and would answer no to the string. Asking
+     * what a mode <i>is</i> keeps working when someone changes what it is <i>called</i>.
+     */
+    boolean isSwimming();
+
     /** Ceiling for the current mode, so a normalised play rate has something to divide by. */
     float maxSpeed();
 
     Vector3f groundNormal(Vector3f dest);
+
+    /**
+     * Where whatever is steering this is looking — <b>not</b> where the body faces.
+     *
+     * <p>The difference between the two is the aim offset, and it is the reason both exist. Here
+     * rather than on the component because it is a question, not a control: a reader had to
+     * downcast to the concrete mover to ask it, which meant an animation graph could only read it
+     * off a mover it could name. When nothing is steering, this is the body's own facing, so the
+     * offset comes out at zero.
+     */
+    float controlYaw();
+
+    float controlPitch();
 }

@@ -167,6 +167,20 @@ public final class EntityAnimHost implements MovementHost {
                 : movement.isFalling();
     }
 
+    /**
+     * From the mover when there is one, and from vanilla's own swim flag when there is not.
+     *
+     * <p>The fallback is the same bargain the rest of this class makes: an entity with no
+     * EntityStudio mover still animates, off whatever the vanilla entity already knows about itself.
+     * {@code isSwimming} rather than {@code isInWater} because the former is vanilla's "actually
+     * swimming" and the latter is true of anything standing in a puddle.
+     */
+    @Override
+    public boolean movementSwimming() {
+        MovementView movement = movement();
+        return movement == null ? entity.isSwimming() : movement.isSwimming();
+    }
+
     @Override
     public Vector3f movementGroundNormal(Vector3f dest) {
         MovementView movement = movement();
@@ -176,7 +190,6 @@ public final class EntityAnimHost implements MovementHost {
     @Override
     public float controlYaw() {
         MovementView movement = movement();
-        return movement instanceof com.lowdragmc.entitystudio.runtime.movement.PawnMovementComponent pawn
-                ? pawn.controlYaw() : entity.getYRot();
+        return movement == null ? entity.getYRot() : movement.controlYaw();
     }
 }

@@ -16,6 +16,7 @@ public final class MovementModes {
 
     public static final String WALKING = "es:walking";
     public static final String FALLING = "es:falling";
+    public static final String SWIMMING = "es:swimming";
 
     private MovementModes() {
     }

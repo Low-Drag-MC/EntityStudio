@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,11 +19,35 @@ import java.util.Map;
 public final class ModeTable {
 
     private final Map<String, MovementMode> modes = new LinkedHashMap<>();
+    private final List<MoveTransition> transitions = new ArrayList<>();
     private String startingMode = MovementModes.FALLING;
 
     public ModeTable put(MovementMode mode) {
         modes.put(mode.id(), mode);
         return this;
+    }
+
+    /**
+     * Adds a rule that holds whatever mode is running — see {@link MoveTransition}.
+     *
+     * <p>Per table, not global: a dragon knowing that deep water means swimming should not mean a
+     * flying sword does. Evaluated in the order added, first match wins, so a mover that needs
+     * "being stunned beats being in water" says so by adding the stun rule first.
+     */
+    public ModeTable transition(MoveTransition transition) {
+        transitions.add(transition);
+        return this;
+    }
+
+    /**
+     * The rules, in evaluation order.
+     *
+     * <p>A {@link List} rather than an {@code Iterable} because the solver walks it by index every
+     * tick for every mover: a for-each here would allocate an iterator twenty times a second per
+     * entity, which is the same reason {@link MoveSolver.Scratch} exists.
+     */
+    public List<MoveTransition> transitions() {
+        return transitions;
     }
 
     /** Replaces one id's implementation, keeping every transition that names it. */
@@ -67,6 +93,17 @@ public final class ModeTable {
 
     public Iterable<String> ids() {
         return modes.keySet();
+    }
+
+    /**
+     * Every mode in this table, in registration order.
+     *
+     * <p>Insertion-ordered ({@link LinkedHashMap}) so the inspector lists a mover's modes the same
+     * way twice and so a persisted tag is written in a stable order — a table iterated by hash would
+     * reorder inspector rows between runs for no reason the author could see.
+     */
+    public Iterable<MovementMode> all() {
+        return modes.values();
     }
 
     public int size() {

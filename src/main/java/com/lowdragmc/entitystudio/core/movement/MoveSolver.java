@@ -44,6 +44,20 @@ public final class MoveSolver {
         int changes = 0;
 
         while (remaining > 1e-6f && changes <= MAX_MODE_CHANGES) {
+            scratch.slice.copyFrom(input);
+            scratch.slice.dt = remaining;
+
+            // Rules that hold regardless of which mode is running, evaluated before the mode gets
+            // the slice. Deliberately first: "you are in deep water" has to beat whatever walking
+            // was about to do, and a rule that only got a say after the mode had already moved the
+            // entity would spend a tick doing the wrong physics before correcting.
+            String forced = transitionTo(state, scratch.slice, env, settings, modes);
+            if (forced != null) {
+                changes++;
+                switchMode(state, modes, forced);
+                continue;   // no time consumed: the new mode gets the whole remaining slice
+            }
+
             MovementMode mode = modes.get(state.modeId);
             if (mode == null) {
                 // an id nothing registered: stay put rather than throw. A prefab referring to a mode
@@ -51,8 +65,6 @@ public final class MoveSolver {
                 return;
             }
 
-            scratch.slice.copyFrom(input);
-            scratch.slice.dt = remaining;
             scratch.proposed.reset();
 
             mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
@@ -76,6 +88,29 @@ public final class MoveSolver {
                 remaining = Math.max(0f, remaining - 1e-6f);
             }
         }
+    }
+
+    /**
+     * The first table-level rule that wants a different mode, or null.
+     *
+     * <p>A rule naming the mode already running is not a transition, and a rule naming one this
+     * mover does not have is ignored rather than fatal — the same degradation the mode table gives,
+     * and what lets one rule be shared by movers with different tables. Both are also what stops the
+     * loop above spinning: without them a rule that keeps saying "swim" while swimming would burn
+     * the change budget every tick.
+     */
+    private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
+                                       MoveSettings settings, ModeTable modes) {
+        var transitions = modes.transitions();
+        for (int i = 0; i < transitions.size(); i++) {   // indexed: no iterator, twenty times a second
+            MoveTransition transition = transitions.get(i);
+            String next = transition.evaluate(state, input, env, settings);
+            if (next != null && !next.equals(state.modeId) && modes.has(next)) {
+                transition.onTrigger(state, state.modeId, next);
+                return next;
+            }
+        }
+        return null;
     }
 
     private static void switchMode(MoveState state, ModeTable modes, String next) {
