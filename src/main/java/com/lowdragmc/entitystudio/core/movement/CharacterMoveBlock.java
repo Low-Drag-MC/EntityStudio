@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.joml.Vector3f;
 
 /**
@@ -18,16 +19,31 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
             MoveStateBlocks.register("es:character", CharacterMoveBlock::new);
 
-    /** True while standing on something walkable. */
+    /**
+     * True while standing on something walkable.
+     *
+     * <p>Annotated, like the rest of this block: a rollback correction has to travel, and
+     * {@code MoveStateCodec} writes a block over its annotated fields rather than making every block
+     * author a codec. Annotations in {@code core} are metadata only — see {@code MoveSettings}.
+     */
+    @Persisted
     public boolean grounded;
 
-    /** Contact normal of the floor found last tick; zero when not on one. */
-    public final Vector3f groundNormal = new Vector3f();
+    /**
+     * Contact normal of the floor found last tick; zero when not on one.
+     *
+     * <p>Not {@code final}: reflection writes it when a correction arrives, and a final instance
+     * field cannot be assigned that way. Every other path still mutates it in place.
+     */
+    @Persisted
+    public Vector3f groundNormal = new Vector3f();
 
     /** Jumps used since last touching the ground — what a double jump counts. */
+    @Persisted
     public int jumpCount;
 
     /** Ticks since the mover left the ground. Coyote time and fall damage both want it. */
+    @Persisted
     public int airTicks;
 
     /**
@@ -38,6 +54,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      * Unreal keeps the same edge in {@code bPressedJump}/{@code StopJumping}. It lives in the
      * predicted state rather than on the component because a replay has to reproduce it.
      */
+    @Persisted
     public boolean jumpWasHeld;
 
     @Override

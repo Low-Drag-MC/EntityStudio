@@ -15,10 +15,22 @@ import org.joml.Vector3f;
  * <p>No Minecraft in here, on purpose: everything this record does — clamping hostile numbers,
  * turning a yaw into a direction — is arithmetic that can be wrong, and arithmetic that can be wrong
  * should be provable without a server.
+ *
+ * <p><b>{@code seq} is what a correction names.</b> The client stamps each request with a number it
+ * increments once per tick, applies it locally, and keeps it; the server applies each number exactly
+ * once and reports back what it got. Without it there is nothing for "at that moment you were here"
+ * to refer to, and every request looks like every other.
  */
-public record PossessionIntent(float forward, float strafe, float yaw, float pitch, int flags) {
+public record PossessionIntent(int seq, float forward, float strafe, float yaw, float pitch,
+                               int flags) {
 
-    public static final PossessionIntent NONE = new PossessionIntent(0f, 0f, 0f, 0f, MoveFlags.NONE);
+    public static final PossessionIntent NONE =
+            new PossessionIntent(-1, 0f, 0f, 0f, 0f, MoveFlags.NONE);
+
+    /** Same request, different number — what redundant resends of one tick's input are. */
+    public PossessionIntent withSeq(int seq) {
+        return new PossessionIntent(seq, forward, strafe, yaw, pitch, flags);
+    }
 
     /**
      * The same request with every field forced into a range the simulation can survive.
@@ -28,7 +40,7 @@ public record PossessionIntent(float forward, float strafe, float yaw, float pit
      * comparison against it is false, so nothing downstream ever decides to clamp it back.
      */
     public PossessionIntent sanitised() {
-        return new PossessionIntent(
+        return new PossessionIntent(seq,
                 clamp(finite(forward), 1f), clamp(finite(strafe), 1f),
                 wrapDegrees(finite(yaw)), clamp(finite(pitch), 90f),
                 flags);
@@ -53,11 +65,18 @@ public record PossessionIntent(float forward, float strafe, float yaw, float pit
      * player glances upward reads as a physics failure rather than an input one.
      *
      * <p>Not normalised: half a stick means half speed, and the solver clamps the total to 1.
+     *
+     * <p><b>{@link StrictMath}, not {@link Math}.</b> Both ends of a connection compute this now —
+     * the client to predict, the server to decide — and {@code Math.sin} is only required to be
+     * within one ulp, which a JVM is free to satisfy differently on a different machine or a
+     * different architecture. One ulp of disagreement per tick is a position error that grows until
+     * it crosses the correction threshold, so a player on one platform would be corrected constantly
+     * while the developer's machine looked perfect. {@code StrictMath} is bit-for-bit specified.
      */
     public Vector3f worldPush(Vector3f dest) {
-        float radians = yaw * ((float) Math.PI / 180f);
-        float sin = (float) Math.sin(radians);
-        float cos = (float) Math.cos(radians);
+        float radians = yaw * ((float) StrictMath.PI / 180f);
+        float sin = (float) StrictMath.sin(radians);
+        float cos = (float) StrictMath.cos(radians);
         return dest.set(strafe * cos - forward * sin, 0f, forward * cos + strafe * sin);
     }
 

@@ -6,9 +6,17 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 /**
  * The tunables <b>more than one mode reads</b> — Unreal's {@code UCommonLegacyMovementSettings}.
  *
- * <p>Authored data, and <b>never mutated by the simulation</b>: it is an input to
- * {@link MoveSolver#step}, alongside the state and the input, and a solver that wrote to it would be
- * a solver with hidden state.
+ * <p>Authored data, and <b>never mutated by the simulation nor by gameplay while it runs</b>: it is
+ * an input to {@link MoveSolver#step}, alongside the state and the input, and a solver that wrote to
+ * it would be a solver with hidden state.
+ *
+ * <p>The second half of that is the one worth spelling out, because it looks harmless. A speed
+ * potion that reached in and changed {@link #maxWalkSpeed} would break replay in a way no rollback
+ * can fix: replaying past ticks against the current number is wrong, and snapshotting the number so
+ * the rollback restores it is also wrong — that would forget the potion. Unreal's answer is
+ * {@code FMoverAuxStateContext}, state the simulation itself produces each tick, and we already have
+ * that mechanism: it is {@link MoveStateBlock}, which is snapshotted, restored and replayed. Varying
+ * numbers belong in one of those, or in {@link MoveInput}. This struct is what an author set.
  *
  * <p><b>Shared numbers only.</b> How fast this creature walks is read by walking (to reach it) and
  * by falling (to know what air control is steering toward), so it lives here; how much air control

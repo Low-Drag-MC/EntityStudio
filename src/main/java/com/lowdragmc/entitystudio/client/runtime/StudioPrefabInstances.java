@@ -54,6 +54,18 @@ public final class StudioPrefabInstances {
         }
 
         /**
+         * When this tree was last <b>drawn</b>, on {@code System.nanoTime()}'s clock. 0 if never.
+         *
+         * <p>The one thing a scenario can ask that only the renderer can answer. Everything else
+         * available to a test — position, velocity, mode, the pose the graph computed — is true of an
+         * entity nobody is looking at, so a check built on any of it passes over a screenshot of an
+         * empty field. This does not: it is written by {@link #updateForFrame} and by nothing else.
+         */
+        public long lastDrawnNanos() {
+            return lastNanos;
+        }
+
+        /**
          * Applies the replicated tiers, derives the context, and advances by real elapsed time.
          *
          * <p>Time comes from the wall clock rather than from {@code partialTicks}: animation runs
@@ -165,6 +177,11 @@ public final class StudioPrefabInstances {
             PrefabInstance instance = handle.instance();
             if (instance != null) {
                 instance.updateTick();
+            }
+            if (handle.host != null) {
+                // the estimator samples position, and position changes on the tick. Driving it from
+                // the frame was what forced it to average over a quarter of a second to see anything
+                handle.host.updateOnTick();
             }
         }
     }

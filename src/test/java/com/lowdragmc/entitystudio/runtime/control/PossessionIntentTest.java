@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PossessionIntentTest {
 
     private static Vector3f push(float forward, float strafe, float yaw) {
-        return new PossessionIntent(forward, strafe, yaw, 0f, MoveFlags.NONE)
+        return new PossessionIntent(0, forward, strafe, yaw, 0f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
     }
 
@@ -105,7 +105,7 @@ class PossessionIntentTest {
     /** Never vertical: a mover's ground intent must not gain a Y from the player looking up. */
     @Test
     void lookingUpDoesNotPushAMoverUpward() {
-        Vector3f steep = new PossessionIntent(1f, 0f, 0f, -89f, MoveFlags.NONE)
+        Vector3f steep = new PossessionIntent(0, 1f, 0f, 0f, -89f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
         assertEquals(0f, steep.y, 0f, "pitch must not reach the push at all");
     }
@@ -119,7 +119,7 @@ class PossessionIntentTest {
      */
     @Test
     void hostileNumbersAreClampedOnArrival() {
-        PossessionIntent absurd = new PossessionIntent(1e9f, -1e9f, 100000f, 500f, MoveFlags.JUMP);
+        PossessionIntent absurd = new PossessionIntent(0, 1e9f, -1e9f, 100000f, 500f, MoveFlags.JUMP);
         PossessionIntent safe = absurd.sanitised();
 
         assertEquals(1f, safe.forward(), 1e-5f);
@@ -131,7 +131,7 @@ class PossessionIntentTest {
         // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
         // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
         // malformed packet into full deflection
-        PossessionIntent poisoned = new PossessionIntent(Float.NaN, Float.POSITIVE_INFINITY,
+        PossessionIntent poisoned = new PossessionIntent(0, Float.NaN, Float.POSITIVE_INFINITY,
                 Float.NEGATIVE_INFINITY, Float.NaN, 0).sanitised();
         assertEquals(0f, poisoned.forward(), 0f);
         assertEquals(0f, poisoned.strafe(), 0f);
@@ -151,7 +151,7 @@ class PossessionIntentTest {
      */
     @Test
     void anUnknownFlagBitSurvivesSanitising() {
-        PossessionIntent custom = new PossessionIntent(0f, 0f, 0f, 0f,
+        PossessionIntent custom = new PossessionIntent(0, 0f, 0f, 0f, 0f,
                 MoveFlags.CUSTOM_0 | MoveFlags.SPRINT).sanitised();
         assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
         assertTrue(custom.has(MoveFlags.SPRINT));
@@ -161,6 +161,6 @@ class PossessionIntentTest {
     @Test
     void nothingPressedIsIdle() {
         assertTrue(PossessionIntent.NONE.isIdle());
-        assertFalse(new PossessionIntent(0f, 0.1f, 0f, 0f, 0).isIdle());
+        assertFalse(new PossessionIntent(0, 0f, 0.1f, 0f, 0f, 0).isIdle());
     }
 }

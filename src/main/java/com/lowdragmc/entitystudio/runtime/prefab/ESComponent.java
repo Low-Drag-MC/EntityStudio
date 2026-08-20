@@ -88,6 +88,26 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * <b>The last few ticks did not happen.</b> Called after a movement correction rolled the
+     * simulation back and replayed it.
+     *
+     * <p>The simulation itself needs nothing from this — its state is restored and its inputs are
+     * re-run, which is what makes it a simulation. This is for everything that <i>watched</i> it and
+     * cannot be re-run: a playhead that advanced, an effect that was spawned, a sound that started,
+     * a value cached because recomputing it was expensive. Those were produced from a history that
+     * has just been withdrawn.
+     *
+     * <p>Called at most once per correction, not once per replayed tick — a component reacting to it
+     * should treat it as "resynchronise", not as "step backwards N times".
+     *
+     * <p>Unreal's {@code UMoverComponent::OnSimulationRollback}, which exists for exactly this and
+     * whose first act is to invalidate its blackboard. Ours has no blackboard to invalidate
+     * ({@code MoveEnv} is re-sampled every tick), so what is left is telling the watchers.
+     */
+    public void onSimulationRollback() {
+    }
+
+    /**
      * Rewrites this component's {@link ESObjectRef}s after a deep copy re-minted the tree's uuids.
      *
      * <p>Instantiating a prefab has to leave every internal reference pointing inside the new

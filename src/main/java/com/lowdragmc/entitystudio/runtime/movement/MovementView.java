@@ -58,4 +58,13 @@ public interface MovementView {
     float controlYaw();
 
     float controlPitch();
+
+    /**
+     * How many times this mover has been corrected by a rollback.
+     *
+     * <p>Here rather than on the mover because the people who care are exactly the ones holding a
+     * read-only view: an animator, a graph, an effect. It only ever increases; the value itself
+     * means nothing, a change in it means "what you derived from this is stale".
+     */
+    int rollbackEpoch();
 }

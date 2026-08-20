@@ -2,9 +2,12 @@ package com.lowdragmc.entitystudio.testsupport;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESAccessors;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
+import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.PrimitiveAccessor;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.util.ExtraCodecs;
+import org.joml.Vector3f;
 
 /**
  * Makes annotation-driven serialization work in a plain JUnit run.
@@ -40,6 +43,13 @@ public final class HeadlessAccessors {
                 PrimitiveAccessor.of(Codec.BOOL, ByteBufCodecs.BOOL, boolean.class, Boolean.class));
         AccessorRegistries.registerAccessor(
                 PrimitiveAccessor.of(Codec.STRING, ByteBufCodecs.STRING_UTF8, String.class));
+        // MoveStateBlock fields are vectors; the codec and copy mark are copied verbatim from
+        // AccessorRegistries.init so a headless round trip produces the game's own bytes
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(Vector3f.class)
+                .codec(ExtraCodecs.VECTOR3F)
+                .streamCodec(ByteBufCodecs.VECTOR3F)
+                .copyMark(Vector3f::new)
+                .build());
         ESAccessors.registerAll();
     }
 }

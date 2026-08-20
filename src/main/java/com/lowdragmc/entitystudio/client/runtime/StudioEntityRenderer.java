@@ -41,6 +41,15 @@ public class StudioEntityRenderer extends EntityRenderer<StudioEntity> {
         handle.updateForFrame(entity, partialTicks);
 
         poseStack.pushPose();
+        // What a correction cost, spent slowly. The entity itself is already where the server said;
+        // this is the distance the drawn body still has to travel to agree with it, and it decays to
+        // nothing over a few ticks. Unreal offsets the mesh for the same reason and leaves the
+        // capsule corrected — smoothing the simulation instead would have collision and the next
+        // prediction both reading a position that is a lie.
+        var offset = entity.visualOffset(partialTicks);
+        if (offset.lengthSqr() > 1e-12) {
+            poseStack.translate(offset.x, offset.y, offset.z);
+        }
         // the model is authored +Z forward in a Y-up frame; the entity's yaw is a compass bearing,
         // so the mesh has to be turned to face it before anything else is applied
         poseStack.mulPose(Axis.YP.rotationDegrees(180f - Mth.rotLerp(partialTicks,

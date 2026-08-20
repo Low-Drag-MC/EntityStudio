@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.runtime.control.ESPossession;
+import com.lowdragmc.entitystudio.runtime.control.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.control.PossessionIntent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -32,17 +33,28 @@ public final class PossessionGameTest {
     private PossessionGameTest() {
     }
 
-    private static void buildFloor(GameTestHelper helper) {
-        for (int x = -2; x <= 10; x++) {
-            for (int z = -2; z <= 14; z++) {
-                helper.setBlock(new BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.STONE);
-            }
-        }
+    /**
+     * One request, stamped and wrapped the way a client would send it.
+     *
+     * <p>Every test here used to hand {@code ESPossession} a bare intent. It takes a message now,
+     * because a message is what carries the sequence number a correction refers to and the position
+     * claim the server compares against — neither of which a single intent can express.
+     *
+     * <p>The claim is the entity's real position on purpose: these tests are about what the server
+     * does with input, and a claim that disagreed would have every one of them also exercising the
+     * correction path.
+     */
+    private static int seq;
+
+    private static void send(ServerPlayer driver, StudioEntity entity, PossessionIntent intent) {
+        ESPossession.request(driver, entity.getId(),
+                new MoveBatch(java.util.List.of(intent.withSeq(seq++)),
+                        entity.getX(), entity.getY(), entity.getZ()));
     }
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         MovementProfiles.registerDefaults();
-        buildFloor(helper);
+        ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         entity.setMovementProfile(MovementProfiles.HUMANOID);
         return entity;
@@ -62,11 +74,12 @@ public final class PossessionGameTest {
      * scenario, against a client that really is listening; everything here is about the rules.
      */
     @SuppressWarnings("removal")
-    private static ServerPlayer mockDriver(GameTestHelper helper) {
+    /** Shared with {@link MovementPredictionGameTest}, which needs the same fake driver. */
+    static ServerPlayer mockDriver(GameTestHelper helper) {
         return helper.makeMockServerPlayerInLevel();
     }
 
-    private static void dismiss(GameTestHelper helper, ServerPlayer driver) {
+    static void dismiss(GameTestHelper helper, ServerPlayer driver) {
         ESPossession.release(driver);
         helper.getLevel().getServer().getPlayerList().remove(driver);
     }
@@ -106,7 +119,7 @@ public final class PossessionGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void somethingWithNoMoverCannotBeDriven(GameTestHelper helper) {
-        buildFloor(helper);
+        ESGameTestHelpers.buildFloor(helper);
         var pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
         StudioEntity bare = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         ServerPlayer driver = mockDriver(helper);
@@ -135,9 +148,7 @@ public final class PossessionGameTest {
 
             // yaw 90 faces -X; forward should take it that way and leave Z alone
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 90f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 1f, 0f, 90f, 0f, MoveFlags.NONE));
                 entity.tick();
             }
 
@@ -160,34 +171,101 @@ public final class PossessionGameTest {
      *
      * <p>{@code addInputVector} accumulates, because several systems may push a mover in one tick —
      * a controller, a wind volume, a conveyor. A network client is not several systems. If its
-     * packets added up, a client sending at frame rate would move faster than one sending at tick
+     * requests added up, a client sending at frame rate would move faster than one sending at tick
      * rate, which is the oldest cheat in multiplayer movement and one nobody would see in testing
      * because every test sends exactly once.
      *
-     * <p>Asserted as "press then release in the same tick does not move", because that is the case
-     * the two designs actually disagree about: with accumulation the release adds zero and the press
-     * still counts, and with clamping to 1 a doubled push is indistinguishable from a single one.
+     * <p><b>This test used to assert the old mechanism and now asserts the new one.</b> Requests were
+     * latched: the last of a tick replaced the others, so "press and release in the same tick" meant
+     * the release. They are sequenced now, because a correction has to be able to name one — so five
+     * requests in a tick are five distinct moves rather than four discarded ones, and what stops them
+     * being spent all at once is that a tick only funds one. The old assertion would now be wrong to
+     * make: a press at one sequence and a release at the next really are two ticks of input, and
+     * applying both, in order, over two ticks is correct.
+     *
+     * <p>One tick's worth on the <i>first</i> tick of a possession is all this proves, and that is
+     * deliberately not the whole rule — a driver whose packets were late may spend what they banked
+     * and run several moves at once. {@link #sendingFasterThanTheWorldTicksBuysNothing} is the one
+     * that holds over time.
+     *
+     * <p>Asserted against a control that sent once, in the same tick, on the same ground — a constant
+     * would only say the entity moved about as far as expected, which is also true of an entity that
+     * ignored four of the five.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theLastRequestOfATickIsTheOneThatCounts(GameTestHelper helper) {
-        StudioEntity entity = spawnMover(helper, new BlockPos(4, 2, 4));
+    public static void aBurstOfRequestsIsStillOneTickOfMovement(GameTestHelper helper) {
+        StudioEntity once = spawnMover(helper, new BlockPos(2, 2, 2));
+        StudioEntity burst = spawnMover(helper, new BlockPos(6, 2, 2));
         ServerPlayer driver = mockDriver(helper);
         try {
-            ESPossession.possess(driver, entity);
-            double startZ = entity.getZ();
+            ESPossession.possess(driver, once);
+            double startedAt = once.getZ();
+            send(driver, once, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
+            once.tick();
+            double oneTick = once.getZ() - startedAt;
+            assertTrue(helper, "the control has to have moved, got " + oneTick, oneTick > 0.01);
+            ESPossession.release(driver);
 
-            for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.request(driver, entity.getId(), PossessionIntent.NONE);
-                ESPossession.driveBeforeTick(entity);
-                entity.tick();
+            ESPossession.possess(driver, burst);
+            double burstStart = burst.getZ();
+            for (int i = 0; i < 5; i++) {
+                send(driver, burst, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
             }
+            burst.tick();
+            double burstTick = burst.getZ() - burstStart;
 
-            assertTrue(helper, "a key released in the same tick must not still move it, got "
-                            + (entity.getZ() - startZ),
-                    Math.abs(entity.getZ() - startZ) < 0.05);
+            assertEq(helper, "five requests in one tick must move exactly one tick's worth",
+                    (float) oneTick, (float) burstTick, 1e-6f);
+        } finally {
+            dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>Sending faster than the world ticks buys nothing, for as long as you keep it up.</b>
+     *
+     * <p>The server runs a driver's moves as fast as they arrive rather than one a tick — it has to,
+     * or a queue that forms on a hiccup never drains and the entity is permanently late. What bounds
+     * it instead is that a tick funds one move and a driver may only spend what it has banked, so
+     * over any stretch of time the simulation gets at most as many ticks as really passed.
+     *
+     * <p>Fifteen ticks is long enough to matter: the burst test above only watches the first tick,
+     * where nothing has been banked and any rule at all would pass. Here the cheat sends three times
+     * as much for the whole run and has to arrive in the same place as the client that sent once a
+     * tick — which is also the assertion that would notice the cap being raised, or removed, or
+     * accidentally made per-message.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void sendingFasterThanTheWorldTicksBuysNothing(GameTestHelper helper) {
+        StudioEntity honest = spawnMover(helper, new BlockPos(2, 2, 2));
+        StudioEntity cheat = spawnMover(helper, new BlockPos(6, 2, 2));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, honest);
+            double honestStart = honest.getZ();
+            for (int tick = 0; tick < 15; tick++) {
+                send(driver, honest, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
+                honest.tick();
+            }
+            double fair = honest.getZ() - honestStart;
+            ESPossession.release(driver);
+
+            ESPossession.possess(driver, cheat);
+            double cheatStart = cheat.getZ();
+            for (int tick = 0; tick < 15; tick++) {
+                for (int extra = 0; extra < 3; extra++) {
+                    send(driver, cheat, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
+                }
+                cheat.tick();
+            }
+            double gained = cheat.getZ() - cheatStart;
+
+            assertTrue(helper, "the control has to have moved, got " + fair, fair > 1.0);
+            assertEq(helper, "three moves a tick must not travel further than one a tick",
+                    (float) fair, (float) gained, 1e-4f);
         } finally {
             dismiss(helper, driver);
         }
@@ -214,9 +292,7 @@ public final class PossessionGameTest {
 
             // yaw 0 faces +Z; A gives leftImpulse +1, and facing south your left is east (+X)
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(0f, 1f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 0f, 1f, 0f, 0f, MoveFlags.NONE));
                 entity.tick();
             }
 
@@ -246,9 +322,7 @@ public final class PossessionGameTest {
         try {
             ESPossession.possess(driver, entity);
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
                 entity.tick();
             }
             assertTrue(helper, "moving while the driver is talking",
@@ -256,7 +330,6 @@ public final class PossessionGameTest {
 
             // the client says nothing at all from here on
             for (int i = 0; i < 30; i++) {
-                ESPossession.driveBeforeTick(entity);
                 entity.tick();
             }
 
@@ -266,9 +339,7 @@ public final class PossessionGameTest {
 
             double resumedZ = entity.getZ();
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
                 entity.tick();
             }
             assertTrue(helper, "and moves again when they do, got " + (entity.getZ() - resumedZ),
@@ -294,9 +365,7 @@ public final class PossessionGameTest {
         try {
             ESPossession.possess(driver, entity);
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(Float.NaN, 1e9f, Float.NaN, 1e9f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, Float.NaN, 1e9f, Float.NaN, 1e9f, MoveFlags.NONE));
                 entity.tick();
             }
 
@@ -327,9 +396,7 @@ public final class PossessionGameTest {
         try {
             ESPossession.possess(driver, entity);
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.NONE));
                 entity.tick();
             }
             assertTrue(helper, "moving before the driver leaves",
@@ -360,9 +427,7 @@ public final class PossessionGameTest {
 
             for (int i = 0; i < 10; i++) {
                 ESPossession.request(driver, theirs.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(theirs);
-                ESPossession.driveBeforeTick(mine);
+                    new MoveBatch(java.util.List.of(new PossessionIntent(seq++, 1f, 0f, 0f, 0f, MoveFlags.NONE)), theirs.getX(), theirs.getY(), theirs.getZ()));
                 theirs.tick();
                 mine.tick();
             }
@@ -391,7 +456,7 @@ public final class PossessionGameTest {
      * with nothing in the log.
      *
      * <p>An earlier version of this file asserted the check by sending for an entity the player had
-     * never driven, which passes either way: {@code driveBeforeTick} matches on id too, so the stray
+     * never driven, which passes either way: {@code driveTick} matches on id too, so the stray
      * intent had nowhere to go. Two guards, one test, and the test was measuring the other one.
      */
     @GameTest(template = "empty")
@@ -403,15 +468,14 @@ public final class PossessionGameTest {
         try {
             ESPossession.possess(driver, first);
             ESPossession.request(driver, first.getId(),
-                    new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
+                    new MoveBatch(java.util.List.of(new PossessionIntent(seq++, 1f, 0f, 0f, 0f, MoveFlags.NONE)), first.getX(), first.getY(), first.getZ()));
 
             ESPossession.possess(driver, second);   // switched, mid-flight
             double startZ = second.getZ();
             for (int i = 0; i < 10; i++) {
                 // the client has not caught up yet and is still naming the old subject
                 ESPossession.request(driver, first.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.NONE));
-                ESPossession.driveBeforeTick(second);
+                    new MoveBatch(java.util.List.of(new PossessionIntent(seq++, 1f, 0f, 0f, 0f, MoveFlags.NONE)), first.getX(), first.getY(), first.getZ()));
                 second.tick();
             }
 
@@ -439,9 +503,7 @@ public final class PossessionGameTest {
         try {
             ESPossession.possess(driver, entity);
             for (int i = 0; i < 10; i++) {
-                ESPossession.request(driver, entity.getId(),
-                        new PossessionIntent(1f, 0f, 0f, 0f, MoveFlags.JUMP));
-                ESPossession.driveBeforeTick(entity);
+                send(driver, entity, new PossessionIntent(0, 1f, 0f, 0f, 0f, MoveFlags.JUMP));
                 entity.tick();
             }
             assertTrue(helper, "moving before release", entity.movement().horizontalSpeed() > 1f);

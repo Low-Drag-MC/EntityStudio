@@ -2,13 +2,28 @@ package com.lowdragmc.entitystudio.client.control;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.runtime.control.ESControlHooks;
+import com.lowdragmc.entitystudio.runtime.control.ESPossession;
+import com.lowdragmc.entitystudio.runtime.control.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.control.PossessionIntent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
+import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.lowdraglib2.networking.rpc.RPCPacketDistributor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -72,7 +87,42 @@ public final class PossessionClient {
     /** This tick's keys, read where they are settled and sent after the tick. */
     private static PossessionIntent pending = PossessionIntent.NONE;
 
+    /**
+     * Whether the keyboard was read this tick.
+     *
+     * <p>{@code MovementInputUpdateEvent} fires from inside {@code level.tickEntities()}, which does
+     * not run while the game is paused; {@code ClientTickEvent.Post} fires regardless. Without this,
+     * a paused client keeps re-applying the last intent and re-ticking its mover ~20 times a second
+     * against a server that is frozen — ten seconds in the pause menu is forty blocks of predicted
+     * walking that never happened, and the body teleports back on unpause.
+     *
+     * <p>It is also the honest signal for "the world ticked", which is exactly when a prediction is
+     * allowed to advance.
+     */
+    private static boolean freshInput;
+
+    /** The last few requests, repeated in every message so one dropped packet costs nothing. */
+    private static final Deque<PossessionIntent> RECENT = new ArrayDeque<>();
+
+    /** A correction that arrived on the network thread, applied on the next client tick. */
+    private static volatile CompoundTag incomingCorrection;
+
+    /** Reused, because a correction hands the backend a snapshot and there is one at a time. */
+    private static final MoveSnapshot CORRECTION_SNAPSHOT = new MoveSnapshot();
+
     private PossessionClient() {
+    }
+
+    /**
+     * Wires the correction channel up. Called from client setup.
+     *
+     * <p>The handler only remembers; the work happens on the client tick. Unreal defers the same way
+     * — {@code ClientAdjustPosition} sets {@code bUpdatePosition} and the replay happens in
+     * {@code ClientUpdatePositionAfterServerUpdate} on the next tick — because a correction applied
+     * mid-frame would move an entity that something else is already part-way through drawing.
+     */
+    public static void install() {
+        ESControlHooks.onCorrectionReceived(tag -> incomingCorrection = tag);
     }
 
     /** What this client is driving, if anything. Null on a client that never possessed. */
@@ -106,8 +156,11 @@ public final class PossessionClient {
         // sprint is not on Input — vanilla reads the mapping directly in aiStep, and so must we
         flags = MoveFlags.with(flags, MoveFlags.SPRINT, minecraft.options.keySprint.isDown());
 
-        pending = new PossessionIntent(input.forwardImpulse, input.leftImpulse,
-                player.getYRot(), player.getXRot(), flags);
+        // unnumbered here on purpose: the sequence is the backend's frame number and does not
+        // exist until the mover has ticked. See predictAndSend.
+        pending = new PossessionIntent(-1, input.forwardImpulse, input.leftImpulse,
+                player.getYRot(), player.getXRot(), flags).sanitised();
+        freshInput = true;
 
         input.forwardImpulse = 0f;
         input.leftImpulse = 0f;
@@ -163,18 +216,127 @@ public final class PossessionClient {
         }
 
         if (target != driving) {
+            handOver(driving, target);
             driving = target;
             pending = PossessionIntent.NONE;
+            freshInput = false;
+            RECENT.clear();
+            // and drop anything the server said about the entity we just let go of. It names a move
+            // in the previous possession's numbering, and the new one starts again from zero — so it
+            // would resolve against a frame belonging to a different body and teleport this one.
+            incomingCorrection = null;
             minecraft.setCameraEntity(target == null ? player : target);
         } else if (driving != null && minecraft.getCameraEntity() != driving) {
             minecraft.setCameraEntity(driving);   // something else took the camera; take it back
         }
 
-        if (driving != null) {
-            RPCPacketDistributor.rpcToServer(CHANNEL, driving.getId(),
-                    pending.forward(), pending.strafe(), pending.yaw(), pending.pitch(),
-                    pending.flags());
+        if (driving == null) {
+            incomingCorrection = null;   // nothing left for it to correct
+            return;
         }
+
+        applyPendingCorrection();
+        predictAndSend();
+    }
+
+    /**
+     * Marks the two ends of a possession.
+     *
+     * <p>The entity being taken becomes autonomous — it starts computing its own position from local
+     * input — and the one being handed back becomes an ordinary proxy again. Both are the same object
+     * doing the same simulation; only who decides the answer changes.
+     */
+    private static void handOver(@Nullable Entity previous, @Nullable Entity next) {
+        if (previous instanceof StudioEntity was) {
+            was.setMovementRole(MovementRole.SIMULATED);
+        }
+        if (next instanceof StudioEntity now) {
+            now.setMovementRole(MovementRole.AUTONOMOUS);
+        }
+    }
+
+    /**
+     * <b>Simulate here, now, and tell the server afterwards.</b>
+     *
+     * <p>The entity moves on this machine on the tick the key was pressed, rather than a round trip
+     * later. Everything that reads the mover — the animation graph first — therefore reads a real
+     * velocity computed this tick, not a position difference measured after the fact.
+     *
+     * <p>The order matters, and it is the server's. Intent in, then simulate, then measure: the
+     * message carries where this client <i>ended up</i>, which is the number the server compares
+     * against, and the server reaches its own by doing the same three things in the same order
+     * ({@code EntityTickEvent.Pre} → {@code tickMovement}).
+     *
+     * <p>The mover is ticked <b>here</b> rather than from the entity's own tick, and that is what
+     * makes the order fixed: reading the keys happens inside {@code level.tickEntities()}, and so
+     * would the entity's tick, in whichever order the two happened to be iterated.
+     */
+    private static void predictAndSend() {
+        MovementComponent mover = moverOf(driving);
+        if (freshInput && mover != null) {
+            freshInput = false;
+            // the server's own method, not a copy of it — see ESPossession.applyTo
+            ESPossession.applyTo(mover, pending);
+            mover.tickMovement();
+            // and only now is there a number to send. The frame the mover just recorded IS the move
+            // the server will be asked to confirm, so its id is the one that has to travel; a
+            // counter kept here would be a second numbering that only coincides by luck.
+            if (mover.backend() instanceof ReplayBackend replay && replay.latestTick() >= 0) {
+                remember(pending.withSeq(replay.latestTick()));
+            }
+        }
+
+        // sent every tick even when nothing new was read: the message is redundant by design, and
+        // silence is what the server reads as "the driver has gone" after SILENCE_TICKS
+        List<PossessionIntent> moves = new ArrayList<>(RECENT);
+        RPCPacketDistributor.rpcToServer(CHANNEL, driving.getId(),
+                new MoveBatch(moves, driving.getX(), driving.getY(), driving.getZ()).write());
+    }
+
+    private static void remember(PossessionIntent move) {
+        RECENT.addLast(move);
+        while (RECENT.size() > MoveBatch.REDUNDANCY) {
+            RECENT.removeFirst();
+        }
+    }
+
+    /**
+     * Puts this client back where the server says it was, and re-runs everything since.
+     *
+     * <p>The visual offset is taken before the move and not after: it is the distance the drawn body
+     * has to travel to catch up with a simulation that has already jumped.
+     */
+    private static void applyPendingCorrection() {
+        CompoundTag tag = incomingCorrection;
+        if (tag == null) {
+            return;
+        }
+        incomingCorrection = null;
+
+        MovementComponent mover = moverOf(driving);
+        if (mover == null || !(mover.backend() instanceof ReplayBackend replay)
+                || !(driving instanceof StudioEntity subject)) {
+            return;
+        }
+        MoveCorrection correction = MoveCorrection.read(tag);
+        double wasX = subject.getX();
+        double wasY = subject.getY();
+        double wasZ = subject.getZ();
+
+        correction.into(CORRECTION_SNAPSHOT, mover, subject, subject.registryAccess());
+        if (!replay.correctAfter(mover, subject, correction.seq(), CORRECTION_SNAPSHOT)) {
+            // the move it names has aged out of the ring, so there is nothing to replay onto it.
+            // Taking the position anyway is still right — it is newer than anything here — but every
+            // input since is lost, which is what a connection that stalled for two seconds costs.
+            EntityStudio.LOGGER.debug("correction for move {} arrived after its history expired",
+                    correction.seq());
+        }
+        subject.noteVisualDisplacement(wasX, wasY, wasZ);
+    }
+
+    @Nullable
+    private static MovementComponent moverOf(@Nullable Entity entity) {
+        return entity instanceof StudioEntity studio ? studio.movement() : null;
     }
 
     /**
@@ -199,7 +361,11 @@ public final class PossessionClient {
     private static void forget(Minecraft minecraft) {
         pendingId = ESAttachments.NOBODY;
         warnedUnresolved = false;
+        incomingCorrection = null;
+        freshInput = false;
+        RECENT.clear();
         if (driving != null) {
+            handOver(driving, null);
             driving = null;
             pending = PossessionIntent.NONE;
             if (minecraft.player != null) {

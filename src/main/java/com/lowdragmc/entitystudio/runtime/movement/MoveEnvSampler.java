@@ -3,10 +3,14 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Reads the world once per tick into a {@link MoveEnv}, so the solver never has to.
@@ -18,6 +22,60 @@ import net.minecraft.world.level.block.Blocks;
 public final class MoveEnvSampler {
 
     private MoveEnvSampler() {
+    }
+
+    /**
+     * Fluid depth, read from the world rather than from the entity's own per-tick cache.
+     *
+     * <p><b>{@code Entity.getFluidHeight} could not be used here.</b> It returns a value computed
+     * once per tick in {@code baseTick} and cached on the entity; nothing recomputes it when
+     * something repositions the body. A replay does exactly that — it restores an old position and
+     * re-samples at each step — so every replayed tick saw one frozen sample taken at the entity's
+     * real, current position, no matter where the replay had actually put it. Rolling back from dry
+     * land into water replayed the dry ticks as submerged and vice versa: the wrong mode, the wrong
+     * acceleration, and a client that then disagrees with the server by metres. Everything else this
+     * sampler reads is re-read correctly, which is why the problem was invisible.
+     *
+     * <p>The arithmetic is vanilla's own, from {@code updateFluidHeightAndDoFluidPushing}: the
+     * greatest fluid surface overlapping the body's box, measured from the bottom of that box. Only
+     * the measurement is copied — the pushing, the splash and the fall-distance reset stay where
+     * they are, because a sampler that had side effects would fire them once per replayed tick.
+     */
+    private static void sampleFluid(Entity entity, MoveEnv env) {
+        AABB box = entity.getBoundingBox().deflate(0.001);
+        int minX = Mth.floor(box.minX);
+        int maxX = Mth.ceil(box.maxX);
+        int minY = Mth.floor(box.minY);
+        int maxY = Mth.ceil(box.maxY);
+        int minZ = Mth.floor(box.minZ);
+        int maxZ = Mth.ceil(box.maxZ);
+
+        double water = 0.0;
+        double lava = 0.0;
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        for (int x = minX; x < maxX; x++) {
+            for (int y = minY; y < maxY; y++) {
+                for (int z = minZ; z < maxZ; z++) {
+                    at.set(x, y, z);
+                    FluidState fluid = entity.level().getFluidState(at);
+                    if (fluid.isEmpty()) {
+                        continue;
+                    }
+                    double surface = y + fluid.getHeight(entity.level(), at);
+                    if (surface < box.minY) {
+                        continue;
+                    }
+                    double depth = surface - box.minY;
+                    if (fluid.is(FluidTags.LAVA)) {
+                        lava = Math.max(lava, depth);
+                    } else if (fluid.is(FluidTags.WATER)) {
+                        water = Math.max(water, depth);
+                    }
+                }
+            }
+        }
+        env.fluidHeight = (float) Math.max(water, lava);
+        env.inLava = lava > 0.0;
     }
 
     public static void sample(Entity entity, MoveEnv env, MoveSettings settings) {
@@ -32,9 +90,7 @@ public final class MoveEnvSampler {
         env.blockSpeedFactor = state.is(net.minecraft.world.level.block.Blocks.SOUL_SAND) ? 0.4f
                 : state.is(net.minecraft.world.level.block.Blocks.HONEY_BLOCK) ? 0.4f : 1f;
 
-        env.fluidHeight = (float) Math.max(entity.getFluidHeight(net.minecraft.tags.FluidTags.WATER),
-                entity.getFluidHeight(net.minecraft.tags.FluidTags.LAVA));
-        env.inLava = entity.getFluidHeight(net.minecraft.tags.FluidTags.LAVA) > 0;
+        sampleFluid(entity, env);
 
         env.stepHeight = entity.maxUpStep();
 

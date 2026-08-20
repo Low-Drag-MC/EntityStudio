@@ -14,30 +14,45 @@ import org.joml.Vector3f;
  * mob wearing a prefab, an entity moved by something else entirely — they are recovered from the
  * position it is observed at, which is all anyone can do.
  *
- * <p>The estimate is worth describing because it is not a difference of positions. A client entity
- * does not move smoothly: the server sends its position every couple of ticks and the client
- * applies it in one step, so a per-frame delta is a run of zeros punctuated by a jump, and
- * differencing it measures the packet rate rather than the speed — it read 0.5 for something
- * genuinely moving at 4. Accumulating over a window longer than the packet interval turns it back
- * into a velocity, and a low-pass keeps the step between windows from reaching the blend as a step.
+ * <p>The estimate is worth describing, and so is what it used to be. A client entity does not move
+ * on a frame: {@code clientLerpStep} moves it exactly once per tick, so a per-frame delta is a run
+ * of zeros punctuated by a jump, and differencing it measures the frame rate rather than the speed —
+ * it read 0.5 for something genuinely moving at 4.
+ *
+ * <p>The first fix for that was a quarter-second accumulation window, which removed the zeros by
+ * being far longer than any of them. It also put the answer <b>a quarter to half a second late</b>:
+ * the window has to fill before it reports at all, and the low-pass behind it took as long again. In
+ * steady state that is exact and invisible; at every start, stop and turn — which is precisely where
+ * locomotion blending is judged — it is wrong for ten to fourteen ticks.
+ *
+ * <p>What it should have been is sampling on the <b>tick</b>, where the movement happens. One tick of
+ * latency, no window, and the low-pass only has to smooth the unevenness of the interpolation rather
+ * than a step between windows. Unreal never estimates at all — {@code FRepMovement} carries a
+ * velocity — which is what {@code MovementRole.SIMULATED} now does for anything that has a mover.
+ * This path is what is left for an entity that genuinely has none: a vanilla mob wearing a prefab,
+ * moved by its own AI.
  *
  * <p>Keyed on {@code Entity}, not on this project's own entity type, because the thing being
  * animated is now routinely something we did not write.
  */
 public final class EntityAnimHost implements MovementHost {
 
+    /** Ticks per second, because everything downstream is per second and a tick is not. */
+    private static final float TICK_RATE = 20f;
+
     /**
-     * How long position deltas accumulate before they become a velocity.
+     * How fast the smoothed speed chases the sampled one, per second.
      *
-     * <p>Longer than the server's position update interval, or the answer is the packet rate.
+     * <p>A time constant of a twentieth of a second — one tick. Enough to take the unevenness out of
+     * the interpolation, short enough that it is not what anyone would call late. It was a fifth of
+     * this, because it had to hide the step between quarter-second windows.
      */
-    private static final float VELOCITY_WINDOW = 0.25f;
+    private static final float SMOOTHING_RATE = 20f;
 
     private final Entity entity;
 
-    private double windowX, windowY, windowZ;
-    private float windowTime;
-    private boolean hasWindow;
+    private double lastX, lastY, lastZ;
+    private boolean sampled;
     private final Vector3f estimated = new Vector3f();
     private float smoothedSpeed;
 
@@ -56,29 +71,35 @@ public final class EntityAnimHost implements MovementHost {
     }
 
     /**
-     * Advances the fallback estimate. Cheap and unconditional: an entity that gains a movement
-     * component mid-flight should not also gain a stale window.
+     * Samples the position. <b>Once per tick, and only per tick.</b>
+     *
+     * <p>The entity moves exactly once a tick, so this is the only rate at which a difference means
+     * anything: sampled on the frame it reads zero two frames in three and a jump on the third, and
+     * sampled over a window it reads a quarter of a second ago.
+     */
+    public void updateOnTick() {
+        if (!sampled) {
+            lastX = entity.getX();
+            lastY = entity.getY();
+            lastZ = entity.getZ();
+            sampled = true;
+            return;
+        }
+        estimated.set((float) ((entity.getX() - lastX) * TICK_RATE),
+                (float) ((entity.getY() - lastY) * TICK_RATE),
+                (float) ((entity.getZ() - lastZ) * TICK_RATE));
+        lastX = entity.getX();
+        lastY = entity.getY();
+        lastZ = entity.getZ();
+    }
+
+    /**
+     * Smooths what was sampled, for display. Per frame, and presentation only — nothing decided by
+     * the simulation may depend on it.
      */
     public void update(float dt) {
-        if (!hasWindow) {
-            windowX = entity.getX();
-            windowY = entity.getY();
-            windowZ = entity.getZ();
-            windowTime = 0f;
-            hasWindow = true;
-        }
-        windowTime += dt;
-        if (windowTime >= VELOCITY_WINDOW) {
-            estimated.set((float) ((entity.getX() - windowX) / windowTime),
-                    (float) ((entity.getY() - windowY) / windowTime),
-                    (float) ((entity.getZ() - windowZ) / windowTime));
-            windowX = entity.getX();
-            windowY = entity.getY();
-            windowZ = entity.getZ();
-            windowTime = 0f;
-        }
         float horizontal = (float) Math.sqrt(estimated.x * estimated.x + estimated.z * estimated.z);
-        smoothedSpeed += (horizontal - smoothedSpeed) * Math.min(1f, dt * 8f);
+        smoothedSpeed += (horizontal - smoothedSpeed) * Math.min(1f, dt * SMOOTHING_RATE);
     }
 
     /**

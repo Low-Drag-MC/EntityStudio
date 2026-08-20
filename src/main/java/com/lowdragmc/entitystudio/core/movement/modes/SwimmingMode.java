@@ -50,14 +50,22 @@ public class SwimmingMode implements MovementMode {
     protected float sinkSpeed = 0.6f;
 
     /**
-     * Fraction of {@link MoveSettings#acceleration} usable in a fluid.
+     * How hard the fluid resists motion, per second.
      *
-     * <p>Well under 1: what makes water feel like water is not the top speed but how long it takes
-     * to reach it and how long it takes to stop.
+     * <p><b>Proportional to speed, which is the whole point of a fluid.</b> This mode used to move
+     * the velocity toward its target at a fixed number of blocks per second squared, so the water
+     * took just as long to shed thirty-five blocks a second as to shed two: an entity that fell
+     * twenty blocks into an ocean carried its fall for a full 1.8 seconds and thirty-one blocks of
+     * descent, straight through the water column, while the mode's own documentation said it sinks
+     * slowly. Every test entered the water at rest, so nothing caught it.
+     *
+     * <p>4 per second is vanilla's water: a factor of 0.8 retained per tick. It is applied as
+     * {@code v * (1 - k·dt) + target * k·dt}, whose steady state is exactly the target — so the
+     * numbers below still mean the speeds they say, and nothing oscillates around them.
      */
-    @Configurable(name = "es.movement.swim_control")
-    @ConfigNumber(range = {0, 1}, wheel = 0.05)
-    protected float swimControl = 0.35f;
+    @Configurable(name = "es.movement.water_drag")
+    @ConfigNumber(range = {0, 40}, wheel = 0.5)
+    protected float waterDrag = 4f;
 
     /** Everything above, multiplied by this while the fluid is lava rather than water. */
     @Configurable(name = "es.movement.lava_factor")
@@ -104,12 +112,6 @@ public class SwimmingMode implements MovementMode {
 
         float thickness = env.inLava ? lavaFactor : 1f;
         float speed = swimSpeed * thickness * env.blockSpeedFactor;
-        float control = settings.acceleration * swimControl * thickness;
-
-        out.velocity.set(state.velocity);
-        out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
-        MovementUtils.accelerateHorizontal(out.velocity, out.delta, control,
-                settings.braking * swimControl * thickness, settings.stopThreshold, input.dt);
 
         float targetY = -sinkSpeed;
         if (input.has(MoveFlags.JUMP)) {
@@ -117,9 +119,17 @@ public class SwimmingMode implements MovementMode {
         } else if (input.has(MoveFlags.SNEAK)) {
             targetY = -verticalSwimSpeed;
         }
-        // the same approach the horizontal axis uses, so rising and turning feel like one medium
-        out.velocity.y = MovementUtils.approach(out.velocity.y, targetY * thickness,
-                control * input.dt);
+
+        // One model, all three axes: shed a fraction of whatever speed there is, and add a fraction
+        // of what was asked for. Steady state is exactly the target, and the faster the mover is
+        // going the harder the water pulls it back — which is what makes entering fast different
+        // from entering slowly, and is the whole difference between water and a slower kind of air.
+        float pull = waterDrag * thickness * input.dt;
+        float shed = Math.max(0f, 1f - pull);
+        out.velocity.set(state.velocity);
+        out.velocity.x = out.velocity.x * shed + out.delta.x * speed * pull;
+        out.velocity.z = out.velocity.z * shed + out.delta.z * speed * pull;
+        out.velocity.y = out.velocity.y * shed + targetY * thickness * pull;
 
         out.delta.set(out.velocity).mul(input.dt);
     }

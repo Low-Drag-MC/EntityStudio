@@ -25,6 +25,11 @@ import org.joml.Vector3f;
  *
  * <p>Position is <b>not</b> here. The world owns that: the entity's own position is the truth, and
  * duplicating it would create a second one that can disagree.
+ *
+ * <p>Nor is a sequence number. There was one — "the anchor a correction refers to" — and it was
+ * never written by anything that simulates, so it travelled in every correction as a zero and
+ * {@link #matches} compared it as though it meant something. The anchor is the backend's own frame
+ * number ({@code ReplayBackend}); a second copy of it here could only ever disagree with the first.
  */
 public final class MoveState {
 
@@ -39,9 +44,6 @@ public final class MoveState {
      * otherwise begin life pointing at a mode it does not have.
      */
     public String modeId = MovementModes.NONE;
-
-    /** The tick this state is the result of. Unused in v1; the anchor a correction refers to. */
-    public int tick;
 
     /**
      * Feature state, indexed by {@link MoveStateBlockType#index()}.
@@ -86,7 +88,6 @@ public final class MoveState {
     public void copyFrom(MoveState other) {
         velocity.set(other.velocity);
         modeId = other.modeId;
-        tick = other.tick;
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
@@ -131,8 +132,7 @@ public final class MoveState {
      * explains anything.
      */
     public boolean matches(MoveState other) {
-        if (tick != other.tick || !modeId.equals(other.modeId)
-                || !velocity.equals(other.velocity, 0f)) {
+        if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)) {
             return false;
         }
         int width = Math.max(blocks.length, other.blocks.length);

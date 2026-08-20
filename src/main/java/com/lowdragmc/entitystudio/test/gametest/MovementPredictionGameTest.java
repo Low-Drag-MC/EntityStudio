@@ -1,0 +1,749 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.runtime.control.ESPossession;
+import com.lowdragmc.entitystudio.runtime.control.MoveBatch;
+import com.lowdragmc.entitystudio.runtime.control.PossessionIntent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
+import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
+import com.lowdragmc.entitystudio.runtime.movement.MoveStateCodec;
+import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * The server half of client prediction, and the proxy half of everything else.
+ *
+ * <p>A {@code GameTestServer} has no client, so what cannot be covered here is the round trip
+ * itself — that is the autotest's job. What <b>can</b> be covered is every decision either end makes
+ * on its own: which requests the server applies and how many, when it decides the client is wrong,
+ * what it says when it does, and what a copy that is not driving anything reads instead of guessing.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class MovementPredictionGameTest {
+
+    private MovementPredictionGameTest() {
+    }
+
+    private static int seq;
+
+    private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
+        MovementProfiles.registerDefaults();
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        return entity;
+    }
+
+    /** A message carrying one move and an honest position claim. */
+    private static void send(ServerPlayer driver, StudioEntity entity, float forward) {
+        sendClaiming(driver, entity, forward, entity.getX(), entity.getY(), entity.getZ());
+    }
+
+    private static void sendClaiming(ServerPlayer driver, StudioEntity entity, float forward,
+                                     double x, double y, double z) {
+        ESPossession.request(driver, entity.getId(),
+                new MoveBatch(List.of(new PossessionIntent(seq++, forward, 0f, 0f, 0f,
+                        MoveFlags.NONE)), x, y, z));
+    }
+
+    private static ServerPlayer mockDriver(GameTestHelper helper) {
+        return PossessionGameTest.mockDriver(helper);
+    }
+
+    /**
+     * A mover standing still on a settled floor.
+     *
+     * <p>Every correction test uses one, and the reason is that a claim is made <i>before</i> the
+     * server simulates the move it belongs to — that is what a network is. For a moving entity a
+     * test would have to know where the server is about to be in order to claim it correctly, and
+     * the first version of these tests dodged that by claiming the position from before the tick,
+     * which meant the comparison never ran and every assertion passed for free.
+     *
+     * <p>Standing still, "where the client thinks it is" and "where the server will put it" are the
+     * same number, so a truthful claim is expressible and an untruthful one is exactly as far off as
+     * the test says.
+     */
+    private static StudioEntity settledMover(GameTestHelper helper, BlockPos at) {
+        StudioEntity entity = spawnMover(helper, at);
+        for (int i = 0; i < 10; i++) {
+            entity.tick();
+        }
+        return entity;
+    }
+
+    /**
+     * <b>A gap in the stream costs no ground.</b>
+     *
+     * <p>The request stream is the only thing telling the server what the player is doing, and it
+     * arrives over a network that delays things. Eight moves delivered one a tick and the same eight
+     * delivered in a clump after a stall have to leave the entity in the same place, because the
+     * client that produced them simulated eight moves either way.
+     *
+     * <p>This is the second answer to that question. The first was to <b>repeat</b> the last request
+     * through a gap, so the entity kept walking and the stall was invisible — which is a nicer thing
+     * to watch and the wrong thing to do. A repeat is a simulation step the client never took, so
+     * every gap left the server one step further along than the client predicting it, and the driver
+     * paid for that smoothness by being yanked backwards. Standing still for the missing tick and
+     * covering the ground when the moves arrive keeps the two ends equal, which is what the whole of
+     * prediction rests on.
+     *
+     * <p>Equal to a hair, not approximately: the same eight moves from the same state are the same
+     * arithmetic, and a tick with nothing to apply changes nothing at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGapInTheStreamCostsNoGround(GameTestHelper helper) {
+        StudioEntity steady = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity stalled = spawnMover(helper, new BlockPos(5, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            // one move a tick, nothing lost, nothing late
+            ESPossession.possess(driver, steady);
+            double steadyStart = steady.getZ();
+            for (int tick = 0; tick < 14; tick++) {
+                if (tick < 8) {
+                    send(driver, steady, 1f);
+                }
+                steady.tick();
+            }
+            double unbroken = steady.getZ() - steadyStart;
+            ESPossession.release(driver);
+
+            // the same eight moves, three of them held up and delivered together
+            ESPossession.possess(driver, stalled);
+            double stalledStart = stalled.getZ();
+            for (int tick = 0; tick < 14; tick++) {
+                // ticks 2, 3 and 4 deliver nothing; their moves turn up on tick 5 alongside its own
+                int arriving = switch (tick) {
+                    case 0, 1, 6, 7 -> 1;
+                    case 5 -> 4;
+                    default -> 0;
+                };
+                for (int i = 0; i < arriving; i++) {
+                    send(driver, stalled, 1f);
+                }
+                stalled.tick();
+            }
+            double throughTheStall = stalled.getZ() - stalledStart;
+
+            assertTrue(helper, "the control has to have moved, got " + unbroken, unbroken > 0.5);
+            assertEq(helper, "a stalled connection must not cost the entity ground",
+                    (float) unbroken, (float) throughTheStall, 1e-4f);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A backlog drains, rather than becoming the new normal.</b>
+     *
+     * <p>The rule in one story. A tick funds one move, so four arriving at once on a possession that
+     * has banked nothing run one and leave three waiting — that is the rate limit. Three ticks with
+     * nothing to run bank three, so the next arrival of four runs all four — that is the drain.
+     *
+     * <p>Without the second half nothing is visibly wrong and everything is late. Moves arrive at
+     * exactly the rate they are consumed, so a queue that shortens by at most one a tick is a random
+     * walk that grows on every hiccup and has no way back down: measured over a possession it climbed
+     * to the queue limit and stayed, a fifth of a second of lag that no check could see because the
+     * server was running the right moves in the right order at the wrong time.
+     *
+     * <p>Asserted on the backlog rather than on distance travelled, because distance cannot tell the
+     * difference: the same moves in the same order arrive at the same place whenever they are run.
+     * <i>When</i> is the entire subject.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBacklogDrainsWhenItHasBeenPaidFor(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+
+            for (int i = 0; i < 4; i++) {
+                send(driver, entity, 1f);
+            }
+            assertEq(helper, "four arrived", 4, ESPossession.backlogOf(driver));
+            entity.tick();
+            assertEq(helper, "a tick funds one move, so three must still be waiting",
+                    3, ESPossession.backlogOf(driver));
+
+            // three more, one a tick, which is the honest rate and banks nothing
+            for (int i = 0; i < 3; i++) {
+                entity.tick();
+            }
+            assertEq(helper, "and the rest run at a move a tick", 0, ESPossession.backlogOf(driver));
+
+            // now three ticks with nothing at all to run — a stalled connection, from here
+            for (int i = 0; i < 3; i++) {
+                entity.tick();
+            }
+            for (int i = 0; i < 4; i++) {
+                send(driver, entity, 1f);
+            }
+            entity.tick();
+            assertEq(helper, "four arriving together on a driver who waited three ticks for them "
+                    + "must all run at once", 0, ESPossession.backlogOf(driver));
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A resent move is the same move, not another one.
+     *
+     * <p>Every message repeats the last few requests so a dropped packet costs nothing. That only
+     * works if arriving twice means what arriving once meant — otherwise the redundancy that was
+     * supposed to hide packet loss becomes a speed multiplier, and the harder a connection struggles
+     * the faster the entity goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aResentMoveIsNotAppliedTwice(GameTestHelper helper) {
+        StudioEntity once = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity thrice = spawnMover(helper, new BlockPos(5, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, once);
+            double onceStart = once.getZ();
+            for (int i = 0; i < 5; i++) {
+                send(driver, once, 1f);
+                once.tick();
+            }
+            double honest = once.getZ() - onceStart;
+            ESPossession.release(driver);
+
+            ESPossession.possess(driver, thrice);
+            double thriceStart = thrice.getZ();
+            for (int i = 0; i < 5; i++) {
+                PossessionIntent move = new PossessionIntent(seq++, 1f, 0f, 0f, 0f, MoveFlags.NONE);
+                // the same move in three messages, which is exactly what the redundancy sends
+                for (int repeat = 0; repeat < 3; repeat++) {
+                    ESPossession.request(driver, thrice.getId(), new MoveBatch(List.of(move),
+                            thrice.getX(), thrice.getY(), thrice.getZ()));
+                }
+                thrice.tick();
+            }
+            double resent = thrice.getZ() - thriceStart;
+
+            assertTrue(helper, "the control has to have moved, got " + honest, honest > 0.2);
+            assertEq(helper, "a move resent three times must move it once",
+                    (float) honest, (float) resent, 1e-6f);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A client that ends up where the server does is left alone.
+     *
+     * <p>The cheap half of the decision and the one worth asserting first: a correction for a move
+     * the client got right costs bandwidth on the way out and a rollback, a replay and a visual
+     * catch-up on the way in, all to arrive where the entity already was.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientThatAgreesIsNotCorrected(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+            for (int i = 0; i < 8; i++) {
+                // claiming exactly where the server will end up, which is what a correct prediction
+                // produces — the client simulated the same input against the same world
+                sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ());
+                entity.tick();
+                assertTrue(helper, "agreement must not be corrected",
+                        ESPossession.checkForCorrection(driver, entity) == null);
+            }
+            assertTrue(helper, "and it really was standing still, so the claim meant something",
+                    Math.abs(entity.getZ() - entity.zo) < 1e-6);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A client that drifted is corrected, and told what to correct <i>to</i>.
+     *
+     * <p>Both halves matter. A correction naming the wrong move puts the client back to a moment it
+     * has already replayed past; one carrying the wrong position or a stale state sends it somewhere
+     * the server is not, and it will be corrected again next tick, and the tick after that.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientThatDriftedIsCorrectedToWhereTheServerIs(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+
+            // the client claims to be a metre further along than the server has it
+            int claimed = seq;
+            sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ() + 1.0);
+            entity.tick();
+
+            MoveCorrection correction = ESPossession.checkForCorrection(driver, entity);
+            assertTrue(helper, "a metre of drift has to be corrected", correction != null);
+            assertEq(helper, "it must name the move the claim was about", claimed, correction.seq());
+            assertEq(helper, "and carry where the server is", (float) 0f,
+                    (float) (correction.z() - entity.getZ()), 1e-6f);
+
+            MoveState carried = new MoveState();
+            MoveStateCodec.read(correction.state(), carried, entity.registryAccess());
+            assertEq(helper, "and the state the server is in", entity.movement().modeId(),
+                    carried.modeId);
+            assertTrue(helper, "including a velocity, not a default one",
+                    Math.abs(carried.velocity.z - entity.movement().state().velocity.z) < 1e-6f);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One correction per disagreement, not one per tick.
+     *
+     * <p>A correction takes a round trip to have any effect. Sending the next before the first could
+     * possibly have arrived means the client rolls back twice for one disagreement, and the second
+     * rollback is computed against a history the first already replaced. Unreal throttles the same
+     * thing by time; this asserts that a client which keeps claiming the same wrong position is told
+     * once and then left to act on it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCorrectionIsNotRepeatedEveryTick(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+            int corrections = 0;
+            for (int i = 0; i < 6; i++) {
+                sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ() + 5.0);
+                entity.tick();
+                if (ESPossession.checkForCorrection(driver, entity) != null) {
+                    corrections++;
+                }
+            }
+            assertTrue(helper, "six ticks of the same disagreement must not be six corrections, got "
+                    + corrections, corrections >= 1 && corrections <= 2);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A standing backlog must not switch corrections off.</b>
+     *
+     * <p>The real client repeats its last three inputs in every message, so one dropped message
+     * leaves the server holding a move it has not simulated yet — the idle tick is wasted, the next
+     * message brings two new moves and only one is popped, and the queue never empties again. While
+     * that lasted, the newest claim named a move newer than the newest applied one, and the gate
+     * that compared them refused to compare at all: <b>corrections were off, silently, for the rest
+     * of the possession</b>. A client could then walk through a wall and never be told.
+     *
+     * <p>Reproduced by delivering two moves in one message, which is what a redundant resend after a
+     * drop looks like from the server's side.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBacklogDoesNotSwitchCorrectionsOff(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+
+            // two new moves in one message: the server can only apply one this tick, so a backlog of
+            // one is standing from here on
+            int first = seq++;
+            int second = seq++;
+            ESPossession.request(driver, entity.getId(), new MoveBatch(
+                    List.of(new PossessionIntent(first, 0f, 0f, 0f, 0f, MoveFlags.NONE),
+                            new PossessionIntent(second, 0f, 0f, 0f, 0f, MoveFlags.NONE)),
+                    entity.getX(), entity.getY(), entity.getZ() + 5.0));
+
+            entity.tick();
+            // the claim in that message described `second`, and `first` is what was applied, so
+            // there is nothing to compare yet — correct, and not the defect
+            ESPossession.checkForCorrection(driver, entity);
+
+            entity.tick();
+            assertTrue(helper, "once the move the claim described is applied, it must be compared "
+                            + "even though a backlog stood in between",
+                    ESPossession.checkForCorrection(driver, entity) != null);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A released mover forgets where the driver was looking.
+     *
+     * <p>The control rotation is latched while something is steering, so that an aim offset can be
+     * computed from the difference between where the body faces and where the player looks. Left
+     * latched after release, the mover reports the ex-driver's last look direction for the rest of
+     * its life and the documented fallback — the body's own facing — becomes unreachable. The
+     * symptom is an upper body twisted toward wherever somebody was standing minutes ago, which is
+     * the exact bug the fallback was added to fix.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReleasedMoverForgetsWhereTheDriverWasLooking(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        entity.setYRot(0f);
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+            ESPossession.request(driver, entity.getId(), new MoveBatch(
+                    List.of(new PossessionIntent(seq++, 0f, 0f, 90f, 0f, MoveFlags.NONE)),
+                    entity.getX(), entity.getY(), entity.getZ()));
+            entity.tick();
+
+            assertTrue(helper, "steered while driven", entity.movement().hasControlRotation());
+            assertEq(helper, "and looking where the driver was", 90f,
+                    entity.movement().controlYaw(), 1e-4f);
+
+            ESPossession.release(driver);
+
+            assertTrue(helper, "and nothing is steering it any more",
+                    !entity.movement().hasControlRotation());
+            assertEq(helper, "so it looks where its body faces", entity.getYRot(),
+                    entity.movement().controlYaw(), 1e-4f);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A driven entity ignores its own authored walk.</b>
+     *
+     * <p>They are alternatives: {@code WalkSpeed} is how a command drives an entity nobody is
+     * holding the controls of. Applying both means the server pushes the mover with something the
+     * client's prediction has never heard of, so the two ends disagree by that much every tick and
+     * the server corrects a client that did nothing wrong, for as long as the possession lasts.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenEntityIgnoresItsAuthoredWalk(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        entity.setAuthoredFloat(StudioEntity.WALK_SPEED, 4f);
+        entity.setYRot(0f);
+        ServerPlayer driver = mockDriver(helper);
+        try {
+            ESPossession.possess(driver, entity);
+            double startZ = entity.getZ();
+            for (int i = 0; i < 8; i++) {
+                // an idle request: the player is holding nothing
+                sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ());
+                entity.tick();
+            }
+            assertEq(helper, "a driven entity must stand still when the driver asks for nothing",
+                    0f, (float) (entity.getZ() - startZ), 1e-6f);
+        } finally {
+            PossessionGameTest.dismiss(helper, driver);
+        }
+
+        // and the authored walk still works once nobody is driving
+        double resumed = entity.getZ();
+        for (int i = 0; i < 8; i++) {
+            entity.tick();
+        }
+        assertTrue(helper, "released, the authored walk drives it again, got "
+                + (entity.getZ() - resumed), entity.getZ() - resumed > 0.3);
+        helper.succeed();
+    }
+
+    /**
+     * The authored walk speed is blocks per second, as its own documentation says.
+     *
+     * <p>It was divided by the current mode's ceiling, which for walking is the <i>sprint</i> speed —
+     * so an author who typed the mover's own walk speed got 77% of it, no value could ever reach it,
+     * and the number meant something different again in the air and in water. The same field on an
+     * entity without a mover has always delivered exactly what it says, so installing a mover
+     * silently changed what an author's number meant.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAuthoredWalkSpeedIsBlocksPerSecond(GameTestHelper helper) {
+        StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
+        float asked = entity.movement().settings().maxWalkSpeed;
+        entity.setAuthoredFloat(StudioEntity.WALK_SPEED, asked);
+        entity.setYRot(0f);
+
+        for (int i = 0; i < 6; i++) {
+            entity.tick();
+        }
+
+        assertEq(helper, "asking for the walk speed must produce the walk speed",
+                asked, entity.movement().horizontalSpeed(), 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Hitting water fast slows down fast.</b>
+     *
+     * <p>The mode used to shed speed at a fixed rate regardless of how much there was, so water took
+     * as long to stop a thirty-five-block-a-second dive as a two-block-a-second swim: an entity that
+     * fell twenty blocks carried the fall for nearly two seconds and thirty blocks of descent,
+     * straight through the water column, while the mode's own documentation said it sinks slowly.
+     * Every test entered at rest, so nothing noticed.
+     *
+     * <p>Asserted as a bound on how far it gets in half a second, which is what a player sees.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void hittingWaterFastShedsSpeedFast(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        for (int y = 2; y <= 5; y++) {
+            for (int x = 0; x <= 2; x++) {
+                for (int z = 0; z <= 2; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+                }
+            }
+        }
+        entity.teleportTo(entity.getX(), entity.getY() + 3.0, entity.getZ());
+        mover.state().velocity.set(0f, -35f, 0f);
+        mover.state().modeId = MovementModes.SWIMMING;
+
+        double startY = entity.getY();
+        for (int i = 0; i < 10; i++) {
+            entity.tick();
+        }
+        double fell = startY - entity.getY();
+
+        assertEq(helper, "and it is swimming, not falling", MovementModes.SWIMMING, mover.modeId());
+        assertTrue(helper, "half a second after hitting the water it must have shed most of that "
+                + "speed, got " + mover.state().velocity.y, mover.state().velocity.y > -6f);
+        assertTrue(helper, "so it cannot have sunk far, got " + fell, fell < 6.0);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A replay sees the water it is actually in, not the water it was in when the tick started.</b>
+     *
+     * <p>{@code Entity.getFluidHeight} is a cache filled once per tick and never refreshed by a
+     * reposition, so a replay — which restores an old position and re-samples at each step — read one
+     * frozen sample for every replayed tick. Rolling back from dry land into water replayed the dry
+     * ticks as submerged and the reverse; the mover came out in the wrong mode, in the wrong place,
+     * and the next comparison with the server disagreed by metres.
+     *
+     * <p>Driven directly at the sampler, because that is where the defect is and a sampler that is
+     * right at an arbitrary position is the property every replayed tick depends on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSamplerReadsFluidAtWhereverTheBodyIsNow(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        for (int y = 2; y <= 4; y++) {
+            for (int x = 4; x <= 6; x++) {
+                for (int z = 0; z <= 2; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+                }
+            }
+        }
+        entity.tick();   // fills vanilla's own per-tick fluid cache, on dry land
+
+        MoveEnv env = new MoveEnv();
+        MoveEnvSampler.sample(entity, env, entity.movement().settings());
+        assertEq(helper, "dry where it stands", 0f, env.fluidHeight, 1e-6f);
+
+        // move it into the water without ticking — which is exactly what a rollback does
+        var pool = helper.absolutePos(new BlockPos(5, 2, 1));
+        entity.setPos(pool.getX() + 0.5, pool.getY(), pool.getZ() + 0.5);
+        MoveEnvSampler.sample(entity, env, entity.movement().settings());
+        assertTrue(helper, "and wet the instant it is moved there, got " + env.fluidHeight,
+                env.fluidHeight > 0.5f);
+
+        // and back again
+        var dry = helper.absolutePos(new BlockPos(1, 2, 1));
+        entity.setPos(dry.getX() + 0.5, dry.getY(), dry.getZ() + 0.5);
+        MoveEnvSampler.sample(entity, env, entity.movement().settings());
+        assertEq(helper, "dry again, with no tick in between", 0f, env.fluidHeight, 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A proxy reads the replicated velocity instead of guessing at one.</b>
+     *
+     * <p>This is what a client's copy of an entity somebody else is driving does, and before it
+     * existed there was nothing there to ask — so everything downstream recovered a velocity by
+     * differencing an interpolated position, which is a quarter of a second late at every start and
+     * stop. The number is not new and not extra: {@code EntityMovementTarget} already writes it to
+     * {@code deltaMovement} every tick and vanilla already broadcasts it.
+     *
+     * <p>The other half is that it moves nothing. A proxy that also simulated would fight vanilla's
+     * interpolation, and the two would produce different positions for the same entity.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProxyReadsTheReplicatedVelocityAndMovesNothing(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setRole(MovementRole.SIMULATED);
+        mover.setBackend(SimulatedBackend.INSTANCE);
+
+        // what the server's own sweep would have set, and what vanilla replicates
+        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
+        double startZ = entity.getZ();
+        double startX = entity.getX();
+
+        mover.addInputVector(1f, 0f, 0f);   // a proxy is not steered from here; this must be dropped
+        mover.tickMovement();
+
+        assertEq(helper, "the velocity is the replicated one, per second", 4.0f,
+                mover.state().velocity.z, 1e-4f);
+        assertEq(helper, "and horizontal speed agrees", 4.0f, mover.horizontalSpeed(), 1e-4f);
+        assertEq(helper, "a proxy must not move the entity itself (z)",
+                0f, (float) (entity.getZ() - startZ), 1e-9f);
+        assertEq(helper, "a proxy must not move the entity itself (x)",
+                0f, (float) (entity.getX() - startX), 1e-9f);
+
+        mover.tickMovement();
+        assertEq(helper, "and local intent must not have been banked for later", 4.0f,
+                mover.state().velocity.z, 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * A proxy answers "is it on the ground", because vanilla told it.
+     *
+     * <p>{@code onGround} rides in every movement packet, so this is the server's answer rather than
+     * a guess about whether an interpolated position is resting on anything. Asserted separately
+     * because it comes from a different place than the velocity and would fail on its own — the
+     * block it is stored in is one a proxy never allocates by simulating.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProxyAnswersGroundedFromWhatVanillaReplicated(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 3, 1));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setRole(MovementRole.SIMULATED);
+        mover.setBackend(SimulatedBackend.INSTANCE);
+
+        entity.setOnGround(false);
+        mover.tickMovement();
+        assertTrue(helper, "airborne", !mover.isGrounded());
+
+        entity.setOnGround(true);
+        mover.tickMovement();
+        assertTrue(helper, "and standing on something once vanilla says so", mover.isGrounded());
+        helper.succeed();
+    }
+
+    /**
+     * An autonomous copy ignores the position vanilla is interpolating toward.
+     *
+     * <p>It computed its own this tick; the server's is a round trip old. Applying both means the
+     * body is dragged backwards every time a movement packet lands, which reads as the entity
+     * fighting the player. Corrections arrive on their own channel carrying the move they refer to,
+     * and a position with no sequence attached cannot be told from one that has been superseded.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAutonomousCopyIgnoresTheInterpolationTarget(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        entity.setMovementRole(MovementRole.AUTONOMOUS);
+        double startZ = entity.getZ();
+
+        entity.lerpTo(entity.getX(), entity.getY(), startZ + 10.0, 0f, 0f, 3);
+        for (int i = 0; i < 5; i++) {
+            entity.clientLerpStep();
+        }
+
+        assertEq(helper, "a stale target must not drag an autonomous body",
+                0f, (float) (entity.getZ() - startZ), 1e-9f);
+
+        // and it starts obeying again the moment it stops being the one deciding
+        entity.setMovementRole(MovementRole.SIMULATED);
+        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 1);
+        entity.clientLerpStep();
+        assertEq(helper, "a proxy follows the server again",
+                1f, (float) (entity.getZ() - startZ), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * The visual offset absorbs a correction and then gets out of the way.
+     *
+     * <p>It is what stops a correction being a jump on screen. A large one is refused outright:
+     * beyond a couple of blocks the cause is a teleport rather than a mispredict, and smoothing that
+     * draws the body sliding across the intervening ground.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theVisualOffsetAbsorbsACorrectionAndRefusesATeleport(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+
+        assertEq(helper, "nothing to catch up with yet", 0f,
+                (float) entity.visualOffset(1f).lengthSqr(), 1e-9f);
+
+        double wasZ = entity.getZ();
+        entity.setPos(entity.getX(), entity.getY(), wasZ + 0.5);
+        entity.noteVisualDisplacement(entity.getX(), entity.getY(), wasZ);
+        assertEq(helper, "the drawn body stays where it was", -0.5f,
+                (float) entity.visualOffset(1f).z, 1e-6f);
+
+        double faraway = entity.getZ();
+        entity.setPos(entity.getX(), entity.getY(), faraway + 50.0);
+        entity.noteVisualDisplacement(entity.getX(), entity.getY(), faraway);
+        assertEq(helper, "a teleport is not smoothed, it is just where you now are", 0f,
+                (float) entity.visualOffset(1f).lengthSqr(), 1e-9f);
+        helper.succeed();
+    }
+
+    /**
+     * A mover exists on the client too, so the animation has something to ask.
+     *
+     * <p>Asserted here as "an entity given a profile has a mover before anything simulated it",
+     * because the client's own path — {@code tick()} behind an {@code isClientSide} guard — has no
+     * server to run on. What it protects is the change that makes every other client-side number
+     * first-hand: while {@code esMovement()} was null on a client, every question about speed, mode
+     * or ground was answered by estimating.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProfileGivesTheEntityAMoverWhicheverSideItIsOn(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        assertTrue(helper, "the mover is there", entity.esMovement() != null);
+        assertEq(helper, "and it is the authority on a server", MovementRole.AUTHORITY,
+                entity.movementRole());
+
+        entity.tick();
+        assertTrue(helper, "and the mode it settled on is published for a client to read",
+                !entity.movementMode().isEmpty());
+        assertEq(helper, "which is the mode it is actually in", entity.movement().modeId(),
+                entity.movementMode());
+        assertTrue(helper, "a mover with legs starts by finding the floor",
+                MovementModes.FALLING.equals(entity.movementMode())
+                        || MovementModes.WALKING.equals(entity.movementMode()));
+        helper.succeed();
+    }
+}

@@ -4,6 +4,10 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
+import com.lowdragmc.entitystudio.runtime.movement.StandaloneBackend;
+import net.minecraft.util.Mth;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAttachment;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -56,6 +60,19 @@ public class StudioEntity extends Entity implements IESEntity {
     /** Which kind of mover this is, by id. A string, so the server resolves it without an asset. */
     private static final EntityDataAccessor<String> MOVEMENT_PROFILE =
             SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.STRING);
+    /**
+     * Which mode the server has this mover in.
+     *
+     * <p>The one part of a mover's state a client genuinely cannot derive. Velocity it can — vanilla
+     * already broadcasts {@code deltaMovement} — and grounded arrives in every movement packet, but
+     * "walking or swimming" is a decision, and a client guessing at it animates the wrong thing.
+     *
+     * <p>Cheap because it changes rarely: {@code SynchedEntityData} sends an entry when it changes,
+     * and a mover changes mode a handful of times a minute. Putting it in the per-tick component
+     * state tag instead would re-send that whole tag every tick.
+     */
+    private static final EntityDataAccessor<String> MOVEMENT_MODE =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.STRING);
 
     /** Authored float that makes the server walk this entity forward, in blocks per second. */
     public static final String WALK_SPEED = "WalkSpeed";
@@ -67,9 +84,44 @@ public class StudioEntity extends Entity implements IESEntity {
     private float lerpYRot;
     private int lerpSteps;
 
+    /**
+     * Whose copy this is. Server copies are authoritative; a client sets its own.
+     *
+     * <p>Not replicated — it is a fact about <i>this</i> connection, and the same entity is
+     * simultaneously authoritative, autonomous and simulated depending on who is asking.
+     *
+     * <p>Seeded from the side rather than defaulted to {@link MovementRole#AUTHORITY} and repaired
+     * later: a client copy that starts out claiming authority builds the wrong backend for its first
+     * tick and answers the wrong thing to anything that asks it in between. See
+     * {@link MovementRole#unclaimed}.
+     */
+    private MovementRole movementRole;
+
+    /**
+     * How far behind its own simulation the <b>rendered</b> body is, and shrinking.
+     *
+     * <p>What a correction costs visually, spent slowly instead of all at once. The simulation snaps
+     * to the corrected position immediately — anything else would have collision, animation and the
+     * next prediction all reading a position that is a lie — and this offset is added back at draw
+     * time and decayed away.
+     *
+     * <p>This is exactly what Unreal does, and the detail worth copying is <i>which</i> thing moves:
+     * {@code SmoothClientPosition_UpdateVisuals} sets {@code Mesh->SetRelativeLocation}, leaving the
+     * capsule where the correction put it. Smoothing the simulation instead is the mistake that makes
+     * a character walk through walls it has already been corrected out of.
+     */
+    private double offsetX, offsetY, offsetZ;
+    private double prevOffsetX, prevOffsetY, prevOffsetZ;
+
+    /** Fraction of the offset that survives a tick. 0.7 spends about 90% of it in seven ticks. */
+    private static final double OFFSET_DECAY = 0.7;
+    /** Beyond this a correction is a teleport, and pretending otherwise is a body sliding across a room. */
+    private static final double MAX_OFFSET = 2.0;
+
     public StudioEntity(EntityType<? extends StudioEntity> type, Level level) {
         super(type, level);
         this.noPhysics = false;
+        this.movementRole = MovementRole.unclaimed(level.isClientSide);
     }
 
     @Override
@@ -79,6 +131,7 @@ public class StudioEntity extends Entity implements IESEntity {
         builder.define(COMPONENT_STATE, new CompoundTag());
         builder.define(AUTHORED, new CompoundTag());
         builder.define(MOVEMENT_PROFILE, "");
+        builder.define(MOVEMENT_MODE, "");
     }
 
     // ---- tier 1: the prefab (a path only; resolution is the client's problem)
@@ -205,6 +258,12 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
+        if (movementRole == MovementRole.AUTONOMOUS) {
+            // this copy computed its own position this tick and the server's is a round trip behind.
+            // Corrections arrive on their own channel, carrying the move they refer to; a position
+            // with no sequence attached cannot be told from one that has already been superseded.
+            return;
+        }
         lerpX = x;
         lerpY = y;
         lerpZ = z;
@@ -254,13 +313,34 @@ public class StudioEntity extends Entity implements IESEntity {
         return movement;
     }
 
-    /** Gives this entity a mover of the named kind. Replaces whatever it had. */
+    /** Gives this entity a mover of the named kind. Replaces whatever it had. Server side. */
     public void setMovementProfile(String profileId) {
+        installMover(profileId);
+        entityData.set(MOVEMENT_PROFILE, profileId);
+    }
+
+    /**
+     * Builds the mover for a profile id. <b>Both sides run this</b>, and they build the same thing.
+     *
+     * <p>Separate from {@link #setMovementProfile} because only the server may write the synched
+     * field: a client calling that would set its own copy of a replicated value and then have it
+     * overwritten, which looks like the mover being rebuilt at random.
+     */
+    private void installMover(String profileId) {
+        if (profileId.isEmpty()) {
+            movement = null;
+            return;
+        }
         CharacterMovementComponent component = new CharacterMovementComponent();
         component.setSettings(MovementProfiles.create(profileId));
         component.setTarget(new EntityMovementTarget(this));
+        component.setRole(movementRole);
+        component.setBackend(switch (movementRole) {
+            case AUTHORITY -> StandaloneBackend.INSTANCE;
+            case AUTONOMOUS -> new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend();
+            case SIMULATED -> SimulatedBackend.INSTANCE;
+        });
         movement = component;
-        entityData.set(MOVEMENT_PROFILE, profileId);
     }
 
     public String movementProfile() {
@@ -270,19 +350,155 @@ public class StudioEntity extends Entity implements IESEntity {
     @Override
     public void tick() {
         super.tick();
+        if (movement == null && !movementProfile().isEmpty()) {
+            // both sides now. The client needs one too — see MovementRole.SIMULATED for why an
+            // entity nobody is driving still benefits from having a mover to be asked about
+            installMover(movementProfile());
+        }
         if (level().isClientSide) {
-            clientLerpStep();
+            clientMovementTick();
             return;
         }
-        if (movement == null && !movementProfile().isEmpty()) {
-            setMovementProfile(movementProfile());   // restored from save, or arrived on spawn
-        }
         if (movement != null) {
-            driveFromAuthoredWalk();
-            movement.tickMovement();   // held directly, so this entity is its only driver
+            // A driven entity is simulated by its driver's requests instead — once for each that has
+            // arrived, which is not always one. Possession owns the whole of that tick because the
+            // number of times a mover runs is the thing being kept equal between the two ends.
+            //
+            // The authored push is skipped for the same reason. The client predicts by applying
+            // exactly the possession intent and has no idea this exists, so adding it here would put
+            // the two ends permanently out of step and produce a correction every tick. They are
+            // alternatives by intent anyway: WalkSpeed is how a command drives an entity nobody is
+            // holding the controls of.
+            if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.driveTick(this, movement)) {
+                driveFromAuthoredWalk();
+                movement.tickMovement();   // held directly, so this entity is its only driver
+            }
+            publishMode();
             return;
         }
         legacyWalk();
+    }
+
+    /**
+     * The client's half of the tick.
+     *
+     * <p>Two shapes, and the difference is who owns the position. An autonomous copy computed it
+     * itself this tick and must not have vanilla drag it toward a position that is a round trip old;
+     * a simulated copy did not compute anything, so vanilla's interpolation is the truth and the
+     * mover only absorbs what was replicated.
+     */
+    private void clientMovementTick() {
+        prevOffsetX = offsetX;
+        prevOffsetY = offsetY;
+        prevOffsetZ = offsetZ;
+        offsetX *= OFFSET_DECAY;
+        offsetY *= OFFSET_DECAY;
+        offsetZ *= OFFSET_DECAY;
+
+        if (movement == null) {
+            clientLerpStep();
+            return;
+        }
+        if (movementRole == MovementRole.AUTONOMOUS) {
+            // driven from the client tick instead, so that reading the keys and simulating them
+            // happen in a fixed order. Both of those would otherwise be inside level.tickEntities(),
+            // where the order two entities tick in is whatever the iteration produced — so the
+            // prediction would consume this tick's input or last tick's depending on where the
+            // player happened to sit in the list, and it would differ between worlds.
+            return;
+        }
+        movement.state().modeId = movementMode();
+        movement.tickMovement();
+        clientLerpStep();
+    }
+
+    /** Publishes the mode when it changes. Server side; {@code SynchedEntityData} does the rest. */
+    private void publishMode() {
+        String mode = movement.modeId();
+        if (!mode.equals(entityData.get(MOVEMENT_MODE))) {
+            entityData.set(MOVEMENT_MODE, mode);
+        }
+    }
+
+    public String movementMode() {
+        return entityData.get(MOVEMENT_MODE);
+    }
+
+    // ---- role and correction ----
+
+    public MovementRole movementRole() {
+        return movementRole;
+    }
+
+    /**
+     * Says whose copy this is, and gives the mover the driver that role implies.
+     *
+     * <p>A fresh {@code ReplayBackend} each time a copy becomes autonomous: its history describes a
+     * possession that has ended, and a correction naming a move from the previous one would restore
+     * a state belonging to a different session.
+     */
+    public void setMovementRole(MovementRole role) {
+        if (movementRole == role) {
+            return;
+        }
+        movementRole = role;
+        if (role == MovementRole.AUTONOMOUS) {
+            // whatever vanilla was interpolating toward is a round trip old and this copy is now
+            // ahead of it; leaving the target armed would drag the body backwards on the next tick
+            lerpSteps = 0;
+        }
+        if (movement != null) {
+            movement.setRole(role);
+            movement.setBackend(switch (role) {
+                case AUTHORITY -> StandaloneBackend.INSTANCE;
+                case AUTONOMOUS -> new com.lowdragmc.entitystudio.runtime.movement.ReplayBackend();
+                case SIMULATED -> SimulatedBackend.INSTANCE;
+            });
+        }
+    }
+
+    /**
+     * Records that something moved this body without it moving itself, so the render can lag behind
+     * and catch up rather than jumping.
+     *
+     * @param fromX where it was standing a moment ago, before the correction
+     */
+    public void noteVisualDisplacement(double fromX, double fromY, double fromZ) {
+        double dx = offsetX + (fromX - getX());
+        double dy = offsetY + (fromY - getY());
+        double dz = offsetZ + (fromZ - getZ());
+        if (dx * dx + dy * dy + dz * dz > MAX_OFFSET * MAX_OFFSET) {
+            // too far to be a correction — a teleport, a respawn, a dimension change. Smoothing it
+            // would draw the body sliding across the intervening ground
+            offsetX = 0;
+            offsetY = 0;
+            offsetZ = 0;
+            prevOffsetX = 0;
+            prevOffsetY = 0;
+            prevOffsetZ = 0;
+            return;
+        }
+        offsetX = dx;
+        offsetY = dy;
+        offsetZ = dz;
+
+        // and stop the renderer interpolating across the move as well. It lerps from the position
+        // captured at the start of this tick to wherever the body is now, which spans the whole
+        // correction — so without this the drawn body travels the jump AND carries the offset that
+        // exists to hide it, arriving at roughly twice the error in the wrong direction. Vanilla's
+        // own Entity.moveTo pairs every discontinuous reposition with exactly this call.
+        setOldPosAndRot();
+    }
+
+    /** What to add to the drawn position this frame. Zero unless a correction just happened. */
+    public Vec3 visualOffset(float partialTicks) {
+        if (offsetX == 0 && offsetY == 0 && offsetZ == 0
+                && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
+            return Vec3.ZERO;
+        }
+        return new Vec3(Mth.lerp(partialTicks, prevOffsetX, offsetX),
+                Mth.lerp(partialTicks, prevOffsetY, offsetY),
+                Mth.lerp(partialTicks, prevOffsetZ, offsetZ));
     }
 
     /**
@@ -298,8 +514,17 @@ public class StudioEntity extends Entity implements IESEntity {
             return;
         }
         Vec3 forward = Vec3.directionFromRotation(0f, getYRot());
-        // magnitude is meaningful, so a walk speed below the mover's maximum asks for less than full
-        float fraction = Math.min(1f, walk / Math.max(0.01f, movement.maxSpeed()));
+        // Magnitude is meaningful, so a walk speed below the mover's maximum asks for less than full
+        // — and the maximum that "full" means is the ground walk speed, NOT movement.maxSpeed().
+        //
+        // maxSpeed() is the current mode's ceiling, which exists to normalise an animation play rate
+        // (MovementView.maxSpeed). Using it to invert a speed request made the authored number mean
+        // three different things: walking returns maxWalkSpeed * sprintMultiplier, so an authored
+        // 4.317 came out as 3.32 and no value could ever reach 4.317; falling returns maxWalkSpeed,
+        // so the entity sped up by 30% the instant it stepped off a ledge; swimming returns
+        // swimSpeed, a third divisor. WalkSpeed is documented as blocks per second, and legacyWalk
+        // delivers exactly that, so installing a mover silently changed what an author's number meant.
+        float fraction = Math.min(1f, walk / Math.max(0.01f, movement.settings().maxWalkSpeed));
         movement.addInputVector((float) forward.x * fraction, 0f, (float) forward.z * fraction);
     }
 

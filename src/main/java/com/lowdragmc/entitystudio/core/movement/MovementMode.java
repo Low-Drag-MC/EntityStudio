@@ -78,9 +78,30 @@ public interface MovementMode {
         return settings.maxWalkSpeed;
     }
 
+    /**
+     * Entering this mode.
+     *
+     * <p><b>Runs again on every replay</b>, because switching modes is part of the simulation. It
+     * may therefore touch {@link MoveState} and nothing else: a sound played here would play once
+     * per correction, and a counter incremented outside the state would drift by one each time.
+     */
     default void onEnter(MoveState state, String from) {
     }
 
+    /** Leaving this mode. Replayed, with the same restriction as {@link #onEnter}. */
     default void onExit(MoveState state, String to) {
+    }
+
+    /**
+     * The simulation was rolled back to {@code state}, before anything is replayed.
+     *
+     * <p>Unreal's {@code UBaseMovementMode::OnSimulationRollback}. There is deliberately nothing to
+     * do here by default and nothing this project's own modes do with it: everything they remember
+     * is in a {@link MoveStateBlock}, which the restore has already put back. It exists because the
+     * guard that makes that true only covers <i>this</i> repository's modes — a third-party mode
+     * that caches something derived needs a place to be told, and finding out there is no such place
+     * only after shipping is how a mode ends up caching in a static.
+     */
+    default void onSimulationRollback(MoveState state) {
     }
 }

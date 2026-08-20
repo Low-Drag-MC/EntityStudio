@@ -152,7 +152,16 @@ public final class ESEntityInstances {
             table.remove(entity.getId());   // it used to carry something and no longer does
             return;
         }
-        table.computeIfAbsent(entity.getId(), id -> new Handle()).sync(entity, mounts);
+        Handle handle = table.computeIfAbsent(entity.getId(), id -> new Handle());
+        handle.sync(entity, mounts);
+        if (entity.level().isClientSide) {
+            // the velocity estimate samples position, and position changes on the tick. A mounted
+            // vanilla mob is moved by its own AI and has no mover to ask, so this path is the only
+            // answer it has — see EntityAnimHost
+            for (var host : handle.hosts.values()) {
+                host.updateOnTick();
+            }
+        }
     }
 
     @Nullable

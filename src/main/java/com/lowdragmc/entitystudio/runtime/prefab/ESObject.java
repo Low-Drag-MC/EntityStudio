@@ -362,6 +362,28 @@ public class ESObject {
         }
     }
 
+    /**
+     * Tells every component in the subtree that the simulation was corrected.
+     *
+     * <p>Not a tick: it happens <i>instead of</i> history, at most once per correction however many
+     * ticks were replayed. Anything a component derived from the ticks being thrown away — a
+     * playhead, a spawned effect, a cached blend — was derived from something that did not happen.
+     *
+     * <p>Shares {@code tickSubtree}'s skip, for the same reason: a bone chain with nothing attached
+     * costs one boolean.
+     */
+    public void rollbackSubtree() {
+        if (!hasComponentsInSubtree()) {
+            return;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            components.get(i).onSimulationRollback();
+        }
+        for (int i = 0; i < children.size(); i++) {
+            children.get(i).rollbackSubtree();
+        }
+    }
+
     /** False when nothing in this subtree carries a component — a bone chain, typically. */
     public boolean hasComponentsInSubtree() {
         if (subtreeComponents < 0) {

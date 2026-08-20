@@ -1,0 +1,76 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+
+/**
+ * <b>"At the end of your move {@code seq}, you were here, in this state."</b> The one message the
+ * server sends a driving client about movement.
+ *
+ * <p>Everything a client needs to correct itself and nothing more: the move it names, where that
+ * move ended, and the state it ended in. The client puts itself back to this and replays every input
+ * it has issued since — which it still has, because it kept them.
+ *
+ * <p><b>Sent only on disagreement.</b> A correction for a move the client already got right is pure
+ * cost: bandwidth on the way out and a rollback, a replay and a visual offset on the way in, all to
+ * arrive where the entity already was. Unreal takes the same position and its threshold is
+ * remarkably tight — {@code MAXPOSITIONERRORSQUARED = 3}, so 1.73 cm on a character 180 cm tall,
+ * which is under one percent of its height. That is not "corrects rarely", it is "corrects on any
+ * real divergence", and it is the number {@link #POSITION_TOLERANCE} is derived from.
+ *
+ * <p>Position lives beside the state rather than inside it, for the reason {@link MoveSnapshot}
+ * gives: the world owns a position, and a second copy inside {@link MoveState} could disagree with
+ * the first.
+ */
+public record MoveCorrection(int seq, double x, double y, double z, CompoundTag state) {
+
+    /**
+     * How far apart the two ends may be before the server corrects, in blocks.
+     *
+     * <p>Unreal's, converted: it allows 1.73 cm on a 180 cm character, which is 0.0096 of its own
+     * height. A Minecraft player is 1.8 blocks, so the same fraction is about 0.017 blocks — and one
+     * tick of walking is 0.216, so this fires on roughly a twelfth of a tick's worth of divergence.
+     *
+     * <p>Deliberately not generous. A loose threshold does not remove corrections, it delays them
+     * until the error is large enough to be seen when it is finally applied.
+     */
+    public static final double POSITION_TOLERANCE = 0.017;
+
+    private static final String SEQ = "s";
+    private static final String X = "x";
+    private static final String Y = "y";
+    private static final String Z = "z";
+    private static final String STATE = "st";
+
+    public static MoveCorrection of(int seq, double x, double y, double z, MoveState state,
+                                    HolderLookup.Provider provider) {
+        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(state, provider));
+    }
+
+    public CompoundTag write() {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt(SEQ, seq);
+        tag.putDouble(X, x);
+        tag.putDouble(Y, y);
+        tag.putDouble(Z, z);
+        tag.put(STATE, state);
+        return tag;
+    }
+
+    public static MoveCorrection read(CompoundTag tag) {
+        return new MoveCorrection(tag.getInt(SEQ), tag.getDouble(X), tag.getDouble(Y),
+                tag.getDouble(Z), tag.getCompound(STATE));
+    }
+
+    /** Fills {@code snapshot} with what this correction says, ready to hand to a backend. */
+    public void into(MoveSnapshot snapshot, MovementComponent mover,
+                     net.minecraft.world.entity.Entity entity, HolderLookup.Provider provider) {
+        // the entity is moved first and captured second, because a snapshot is "the mover and the
+        // entity as they are" — there is no way to say "this state, but at that position" except by
+        // putting both in place and taking the picture
+        entity.setPos(x, y, z);
+        MoveStateCodec.read(state, mover.state(), provider);
+        snapshot.capture(mover, entity);
+    }
+}

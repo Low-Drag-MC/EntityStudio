@@ -38,6 +38,31 @@ import java.util.Objects;
  */
 public final class ESGameTestHelpers {
 
+    /**
+     * Stone under a test that needs somewhere to walk, because {@code empty} is a single block.
+     *
+     * <p><b>Keep it small, and this is not tidiness.</b> {@code GameTestHelper.setBlock} takes a
+     * position relative to the structure and does not clamp it to the structure's bounds, while
+     * GameTest lays 1×1×1 tests out only a few blocks apart. A floor spanning x −2..10 and z −2..14
+     * — which four test classes each had a private copy of — therefore paints stone across half a
+     * dozen neighbouring tests' ground.
+     *
+     * <p>That was live: {@code StudioEntityGameTest.serverNeedsNoAssetsAtAll} spawns an entity with
+     * no floor of its own and asserts it is still moving after a second, and it began failing the
+     * moment two more movement tests were added and the stone reached it. Every movement test had
+     * been doing this since it was written; the suite was green because no neighbour happened to
+     * care yet. One copy, one comment, and a size that covers what the movers actually reach —
+     * roughly two and a half blocks of travel from spawns at x 1..6.
+     */
+    public static void buildFloor(GameTestHelper helper) {
+        for (int x = -1; x <= 8; x++) {
+            for (int z = -1; z <= 7; z++) {
+                helper.setBlock(new net.minecraft.core.BlockPos(x, 1, z),
+                        net.minecraft.world.level.block.Blocks.STONE);
+            }
+        }
+    }
+
     private ESGameTestHelpers() {
     }
 

@@ -64,17 +64,9 @@ public final class MovementGameTest {
      */
     private static final int TICKS_BEFORE_THE_WALL = 10;
 
-    private static void buildFloor(GameTestHelper helper) {
-        for (int x = -2; x <= 10; x++) {
-            for (int z = -2; z <= 14; z++) {
-                helper.setBlock(new BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.STONE);
-            }
-        }
-    }
-
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
         MovementProfiles.registerDefaults();
-        buildFloor(helper);
+        ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         entity.setMovementProfile(MovementProfiles.HUMANOID);
         return entity;
@@ -536,7 +528,7 @@ public final class MovementGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aMoverCanHaveModesWithoutHavingLegs(GameTestHelper helper) {
-        buildFloor(helper);
+        ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 4, 1));
         HoverMovement hover = new HoverMovement();
         hover.setTarget(new EntityMovementTarget(entity));

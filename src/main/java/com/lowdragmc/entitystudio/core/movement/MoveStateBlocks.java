@@ -38,11 +38,15 @@ public final class MoveStateBlocks {
         return type;
     }
 
-    static int count() {
+    /**
+     * How many kinds exist. Public so a codec can walk them all — see {@code MoveStateCodec}, which
+     * writes each by {@link MoveStateBlockType#id()} precisely because this order is not portable.
+     */
+    public static int count() {
         return BY_INDEX.size();
     }
 
-    static MoveStateBlockType<?> byIndex(int index) {
+    public static MoveStateBlockType<?> byIndex(int index) {
         return BY_INDEX.get(index);
     }
 }

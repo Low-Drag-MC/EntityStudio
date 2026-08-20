@@ -51,6 +51,9 @@ public final class ESClientRuntime {
         public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
                 com.lowdragmc.entitystudio.client.prefab.ESClientComponents.register();
+                // where a movement correction lands. Common code owns the endpoint (LDLib2 scans
+                // for @RPCPacket on a dedicated server too); this is the client saying where to put it
+                com.lowdragmc.entitystudio.client.control.PossessionClient.install();
                 // what a graph may call: the pure maths core can supply, plus the host queries
                 // only this layer can (velocity, facing) — a mod adds its own the same way
                 com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath.registerAll();

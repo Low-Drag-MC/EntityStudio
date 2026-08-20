@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
@@ -19,6 +20,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+
+import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -82,6 +85,24 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Nullable
     protected IMovementTarget target;
 
+    /**
+     * How this mover's ticks are driven — see {@link MoveBackend}.
+     *
+     * <p>Authoritative by default, which is what everything is until something says otherwise: a
+     * server entity, an entity nobody is driving, and a client's copy of somebody else's character
+     * are all in that position.
+     */
+    private MoveBackend backend = StandaloneBackend.INSTANCE;
+
+    /**
+     * Whose copy this is — see {@link MovementRole}.
+     *
+     * <p>Held separately from the backend rather than derived from it: the role is a fact about the
+     * connection and the backend is a choice about how to honour it, and a test that wants a replay
+     * backend on an authoritative mover should be able to say so.
+     */
+    private MovementRole role = MovementRole.AUTHORITY;
+
     // ---- intent, accumulated between ticks ----
 
     private final Vector3f pendingInput = new Vector3f();
@@ -90,6 +111,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private float controlPitch;
     private boolean controlRotationSet;
     private boolean ignoreInput;
+
+    private int rollbackEpoch;
 
     public MoveState state() {
         return state;
@@ -110,6 +133,29 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Nullable
     public IMovementTarget target() {
         return target;
+    }
+
+    public MoveBackend backend() {
+        return backend;
+    }
+
+    public MovementRole role() {
+        return role;
+    }
+
+    public void setRole(MovementRole role) {
+        this.role = Objects.requireNonNull(role, "role");
+    }
+
+    /**
+     * Swaps the driver. The mover itself does not change — that is the point of the seam.
+     *
+     * <p>A backend's accumulated history lives on the backend, so replacing one replaces the other:
+     * a mover handed from prediction back to authority does not keep a ring it will never be asked
+     * to replay, and does not need to be told to drop it.
+     */
+    public void setBackend(MoveBackend backend) {
+        this.backend = Objects.requireNonNull(backend, "backend");
     }
 
     /**
@@ -300,6 +346,22 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return controlRotationSet;
     }
 
+    /**
+     * Forgets who was steering, so the body's own facing becomes the answer again.
+     *
+     * <p>Called when a driver leaves. Without it the latch is write-once: a mover that has been
+     * possessed once reports the last driver's look direction for the rest of its life, and the
+     * fallback documented on {@link #controlYaw()} — the one that exists precisely to stop an aim
+     * offset being computed against a number nobody is looking along — becomes unreachable. The
+     * symptom is an upper body twisted toward wherever the last player happened to be facing,
+     * seconds or minutes after they let go.
+     */
+    public void clearControlRotation() {
+        controlRotationSet = false;
+        controlYaw = 0f;
+        controlPitch = 0f;
+    }
+
     private float bodyYaw() {
         IMovementTarget moved = target();
         if (moved != null) {
@@ -351,6 +413,46 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return input;
     }
 
+    /**
+     * The simulation was corrected — tell everything that was watching.
+     *
+     * <p>Called by a backend that has just restored an older state, <b>before</b> it replays. Once
+     * per correction, however many ticks are about to be re-run: what a watcher has to do is
+     * resynchronise, and telling it fifteen times would have it do that fifteen times.
+     *
+     * <p>Reaches the modes (Mover does the same) and, when this mover is on a prefab tree, every
+     * component on it. A mover held directly by an entity has no tree and no watchers, which is the
+     * ordinary server case.
+     *
+     * <p><b>Not</b> {@link #onSimulationRollback()}, which this class inherits from
+     * {@link ESComponent} and deliberately leaves as a no-op. That one means "you were watching a
+     * mover that got corrected"; this one means "you are the mover, announce it". Naming them the
+     * same made the subtree walk call back into the mover that started it.
+     */
+    void notifySimulationRollback() {
+        rollbackEpoch++;
+        ModeTable table = modes();
+        for (MovementMode mode : table.all()) {
+            mode.onSimulationRollback(state);
+        }
+        if (owner() != null) {
+            owner().rollbackSubtree();
+        }
+    }
+
+    /**
+     * How many times this mover has been corrected.
+     *
+     * <p>A counter rather than a callback for the readers that only need to notice: comparing it
+     * against a remembered value is how a per-frame consumer detects a correction it was not
+     * present for, which a one-shot notification cannot tell it. The same shape
+     * {@code AnimationBlueprintComponent.timelineEpoch} already uses, for the same reason.
+     */
+    @Override
+    public int rollbackEpoch() {
+        return rollbackEpoch;
+    }
+
     // ---- the tick ----
 
     /**
@@ -379,15 +481,48 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (target == null) {
             target = new EntityMovementTarget(entity);
         }
-        simulate(entity);
+        adoptClientRoleIfUnclaimed(entity);
+        backend.tick(this, entity);
     }
 
-    /** Sample the world, take the intent, solve, and let the target land the result. */
-    protected void simulate(Entity entity) {
+    /**
+     * A mover on a client that nobody gave a role to is a proxy, not an authority.
+     *
+     * <p>{@link MovementRole#AUTHORITY} is the default because it is right for the overwhelming
+     * majority of movers, which are on a server. On a client it is the one answer that cannot be
+     * true, and taking it literally means running the full solver against an entity whose position
+     * the server owns — while vanilla's interpolation drags it somewhere else, so two things move one
+     * body and neither wins.
+     *
+     * <p>The choke point is here rather than at each construction site because there is more than one
+     * of those: a {@code character_movement} component authored onto a prefab tree is ticked by the
+     * client's own tree pump ({@code StudioPrefabInstances.tickAll}) with nobody to assign it
+     * anything. A host that does know — {@code StudioEntity} — seeds the role itself from
+     * {@link MovementRole#unclaimed} and never reaches this.
+     */
+    private void adoptClientRoleIfUnclaimed(Entity entity) {
+        boolean clientSide = entity.level().isClientSide;
+        if (role == MovementRole.AUTHORITY && clientSide) {
+            setRole(MovementRole.unclaimed(true));
+            setBackend(SimulatedBackend.INSTANCE);
+        }
+    }
+
+    // ---- the pieces a backend composes ----
+    //
+    // Package-visible rather than public: they are the inside of a tick, and the order they run in
+    // is a backend's business, not a caller's. Split apart because replay needs them separately —
+    // it hands back a recorded input instead of taking a fresh one, and it runs the pair many times
+    // for one real tick.
+
+    /** Reads the world into this tick's {@link MoveEnv}. */
+    void sampleEnv(Entity entity) {
         MoveEnvSampler.sample(entity, env, settings);
-        MoveInput input = consumeInput();
-        input.tick = entity.tickCount;
-        MoveSolver.step(state, input, env, settings, modes(), target, scratch);
+    }
+
+    /** Runs the solver once, against whatever was last sampled. */
+    void solve(MoveInput input, MoveExecutor executor) {
+        MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
     }
 
     /**

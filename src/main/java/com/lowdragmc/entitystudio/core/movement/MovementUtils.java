@@ -60,22 +60,6 @@ public final class MovementUtils {
     }
 
     /**
-     * Moves one scalar toward a target by at most {@code rate}, landing exactly on it.
-     *
-     * <p>The one-axis form of {@link #accelerateHorizontal}. Exact arrival rather than an
-     * exponential approach for the same reason that method has a stop threshold: something that
-     * never quite reaches its target leaves a residue every consumer downstream has to know to
-     * ignore.
-     */
-    public static float approach(float value, float target, float rate) {
-        float delta = target - value;
-        if (Math.abs(delta) <= rate) {
-            return target;
-        }
-        return value + Math.copySign(rate, delta);
-    }
-
-    /**
      * Replaces the horizontal velocity with what the sweep actually achieved.
      *
      * <p>Called only when something was in the way. It is not "zero it", because <b>sliding</b>:
