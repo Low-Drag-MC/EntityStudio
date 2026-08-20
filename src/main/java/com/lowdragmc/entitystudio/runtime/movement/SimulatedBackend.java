@@ -6,12 +6,34 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Somebody else's mover, seen from here — <b>reads the answer, does not compute it.</b>
+ * Somebody else's mover, seen from here — <b>told the answer, and carries it forward between
+ * tellings.</b>
  *
- * <p>Unreal's simulated proxy. The position is the server's and vanilla is already interpolating it;
- * running the solver here as well would fight that and produce two disagreeing positions. So this
- * backend moves nothing. What it does is fill in the mover's state from what has been replicated, so
- * that <b>everything downstream can ask a mover instead of guessing</b>.
+ * <p>Unreal's simulated proxy. Two jobs. It fills in the mover's state from what has been replicated,
+ * so that everything downstream can ask a mover instead of guessing; and it moves the body by that
+ * velocity every tick, so that what is drawn is where the entity is <i>now</i> rather than where it
+ * was when the last packet left.
+ *
+ * <p><b>That second half is worth 100 ms and vanilla does not have it.</b> Measured, before it
+ * existed: a proxy ran <b>3.00 ticks — 150 ms — behind the server</b>, and every bit of that was
+ * interpolation. A position arrives every {@code updateInterval} ticks and
+ * {@code ClientPacketListener} hands it to {@code lerpTo(…, 3)}, which spreads it over three more;
+ * with nothing else moving the body, the steady state is simply "behind". Minecraft's own entities
+ * are in the same position and for the same reason — {@code LivingEntity.travel} is the only thing
+ * that would carry them forward and its whole body sits inside
+ * {@code if (this.isControlledByLocalInstance())}, which is false for everything a client is only
+ * watching.
+ *
+ * <p>So the interpolation stops being the thing that moves the body and becomes the thing that
+ * corrects it: {@link MovementComponent#drift} covers the ground, {@code clientLerpStep} removes
+ * whatever the guess got wrong, and what is left is the transport delay rather than the transport
+ * delay plus the smoothing window.
+ *
+ * <p>The cost is honest and bounded: a guess is wrong exactly when the entity does something
+ * unannounced — stopping, turning — and it is wrong by one update interval of travel, which the
+ * correction then takes back. That is the trade every action game makes, and it is the one Unreal
+ * makes: {@code FRepMovement} carries {@code LinearVelocity} so that a simulated proxy has something
+ * to carry forward.
  *
  * <p><b>The velocity is free and was being thrown away.</b> {@code EntityMovementTarget.sweep} sets
  * {@code Entity.setDeltaMovement} to the displacement it just applied, and {@code studio_entity}
@@ -63,5 +85,13 @@ public final class SimulatedBackend implements MoveBackend {
         // runs on the client, a leftover from a possession that just ended — would otherwise sit in
         // the accumulator until this copy became autonomous and then arrive as one enormous shove.
         mover.consumeInput();
+
+        if (!mover.drift(entity)) {
+            // nobody has confirmed where this is for long enough that carrying on would be
+            // invention rather than estimation. Stop, and say so — a body standing still with a
+            // running animation under it is a worse lie than a body standing still
+            state.velocity.zero();
+            entity.setDeltaMovement(Vec3.ZERO);
+        }
     }
 }

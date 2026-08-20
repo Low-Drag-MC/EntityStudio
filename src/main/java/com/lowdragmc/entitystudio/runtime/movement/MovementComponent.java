@@ -20,6 +20,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
 import org.jetbrains.annotations.NotNull;
@@ -113,6 +114,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private boolean ignoreInput;
 
     private int rollbackEpoch;
+
+    /**
+     * Ticks since a replicated position last arrived, for a copy that is being told where it is.
+     *
+     * <p>Counted so that {@link SimulatedBackend} knows how long it has been guessing. Carrying a
+     * velocity forward is only sound while the thing it is guessing about keeps confirming itself;
+     * a connection that stalls would otherwise send the drawn body across the room and leave it
+     * there, and the first packet back would be a teleport rather than a nudge.
+     */
+    private int sinceAuthoritative;
+
+    /** Reused by {@link #drift}: one tick's displacement, allocated once per mover rather than per tick. */
+    private final Vector3f driftDelta = new Vector3f();
 
     public MoveState state() {
         return state;
@@ -519,6 +533,52 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     void sampleEnv(Entity entity) {
         MoveEnvSampler.sample(entity, env, settings);
     }
+
+    /**
+     * Says that somebody authoritative just placed this mover, so the guessing can start again.
+     *
+     * <p>Called from wherever a replicated position lands — {@code StudioEntity.lerpTo} today.
+     */
+    public void notePositionReplicated() {
+        sinceAuthoritative = 0;
+    }
+
+    /** How many ticks a proxy has been carrying its own position forward unconfirmed. */
+    int ticksSinceAuthoritative() {
+        return sinceAuthoritative;
+    }
+
+    /**
+     * Carries the entity forward by the velocity it already has — <b>no mode, no intent, no
+     * gravity</b> — and returns whether it was allowed to.
+     *
+     * <p>What a proxy does between two replicated positions. Deliberately not a solve: a proxy has
+     * no idea what the thing it is drawing is trying to do, and a mode asked to move something with
+     * zero intent would apply friction and bring it to a halt between updates, which is a worse
+     * guess than "carry on". Gravity is left out for the same reason it is not added twice — the
+     * replicated velocity is a per-tick displacement that already has this tick's gravity in it.
+     *
+     * <p>The sweep is the ordinary one, so a guess still cannot walk through a wall: if the server
+     * is about to be stopped by something, this copy is stopped by the same thing at the same place.
+     */
+    boolean drift(Entity entity) {
+        if (target == null || ++sinceAuthoritative > MAX_DRIFT_TICKS) {
+            return false;
+        }
+        Vec3 velocity = entity.getDeltaMovement();
+        driftDelta.set((float) velocity.x, (float) velocity.y, (float) velocity.z);
+        target.sweep(driftDelta, scratch.sweep);
+        return true;
+    }
+
+    /**
+     * How long a proxy may carry on without being told where it is, in ticks.
+     *
+     * <p>Half a second. A position arrives every {@code updateInterval} ticks while an entity is
+     * moving — two, for {@code studio_entity} — so ten is far outside anything a working connection
+     * produces and well inside the distance a guess stays worth making.
+     */
+    private static final int MAX_DRIFT_TICKS = 10;
 
     /** Runs the solver once, against whatever was last sampled. */
     void solve(MoveInput input, MoveExecutor executor) {

@@ -591,20 +591,25 @@ public final class MovementPredictionGameTest {
     }
 
     /**
-     * <b>A proxy reads the replicated velocity instead of guessing at one.</b>
+     * <b>A proxy reads the replicated velocity, and carries the body forward with it.</b>
      *
-     * <p>This is what a client's copy of an entity somebody else is driving does, and before it
-     * existed there was nothing there to ask — so everything downstream recovered a velocity by
-     * differencing an interpolated position, which is a quarter of a second late at every start and
-     * stop. The number is not new and not extra: {@code EntityMovementTarget} already writes it to
-     * {@code deltaMovement} every tick and vanilla already broadcasts it.
+     * <p>This is what a client's copy of an entity somebody else is driving does. The number is not
+     * new and not extra: {@code EntityMovementTarget} already writes it to {@code deltaMovement}
+     * every tick and vanilla already broadcasts it, because {@code studio_entity} is not on
+     * {@code EntityType.trackDeltas}'s exclusion list.
      *
-     * <p>The other half is that it moves nothing. A proxy that also simulated would fight vanilla's
-     * interpolation, and the two would produce different positions for the same entity.
+     * <p><b>The moving half replaced a version that deliberately moved nothing</b>, on the reasoning
+     * that vanilla's interpolation already owned the position and a second thing pushing it would
+     * fight. Measured, that reasoning cost 150 ms: interpolation alone can only ever sit behind the
+     * position it was given. Now the drift covers the ground and the interpolation corrects it, and
+     * what is left is the transport delay. See {@link SimulatedBackend}.
+     *
+     * <p>Asserted as "moved by the replicated delta", not "moved a bit": the whole claim is that the
+     * guess is the server's own per-tick displacement rather than an approximation of it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aProxyReadsTheReplicatedVelocityAndMovesNothing(GameTestHelper helper) {
+    public static void aProxyCarriesTheReplicatedVelocityForward(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = entity.movement();
         mover.setRole(MovementRole.SIMULATED);
@@ -621,14 +626,98 @@ public final class MovementPredictionGameTest {
         assertEq(helper, "the velocity is the replicated one, per second", 4.0f,
                 mover.state().velocity.z, 1e-4f);
         assertEq(helper, "and horizontal speed agrees", 4.0f, mover.horizontalSpeed(), 1e-4f);
-        assertEq(helper, "a proxy must not move the entity itself (z)",
-                0f, (float) (entity.getZ() - startZ), 1e-9f);
-        assertEq(helper, "a proxy must not move the entity itself (x)",
+        assertEq(helper, "one tick of it must have been travelled", 0.2f,
+                (float) (entity.getZ() - startZ), 1e-6f);
+        assertEq(helper, "and nothing sideways, which is where the local intent pointed",
                 0f, (float) (entity.getX() - startX), 1e-9f);
 
         mover.tickMovement();
         assertEq(helper, "and local intent must not have been banked for later", 4.0f,
                 mover.state().velocity.z, 1e-4f);
+        assertEq(helper, "a second tick carries it a second time", 0.4f,
+                (float) (entity.getZ() - startZ), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A guess stops being made once nobody is confirming it.</b>
+     *
+     * <p>Carrying a velocity forward is estimation while the thing being estimated keeps saying
+     * where it is, and invention once it stops. A connection that stalls would otherwise walk the
+     * drawn body out of the world at four blocks a second and leave it there, and the first packet
+     * back would arrive as a teleport across everything it invented.
+     *
+     * <p>The velocity is zeroed along with the motion, and that is the half worth asserting
+     * separately: a body standing still with a run cycle playing under it is a worse lie than a body
+     * standing still, and the animation reads {@code horizontalSpeed()} rather than the position.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProxyStopsGuessingWhenNobodyConfirmsIt(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setRole(MovementRole.SIMULATED);
+        mover.setBackend(SimulatedBackend.INSTANCE);
+        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
+        double startZ = entity.getZ();
+
+        // ten ticks is the allowance, and all ten of them still move it
+        for (int i = 0; i < 10; i++) {
+            mover.tickMovement();
+        }
+        double travelled = entity.getZ() - startZ;
+        assertTrue(helper, "it must still be estimating throughout the allowance, got " + travelled,
+                travelled > 1.9);
+        double stoppedAt = entity.getZ();
+
+        for (int i = 0; i < 5; i++) {
+            mover.tickMovement();
+        }
+        assertEq(helper, "and past the allowance it must stop rather than invent",
+                0f, (float) (entity.getZ() - stoppedAt), 1e-6f);
+        assertEq(helper, "with the velocity given up too, so nothing downstream animates a run",
+                0f, mover.horizontalSpeed(), 1e-6f);
+
+        // and a position arriving starts it again, which is what makes this a pause and not a death
+        mover.notePositionReplicated();
+        entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));
+        double before = entity.getZ();
+        mover.tickMovement();
+        assertEq(helper, "being told where it is starts the estimate again", 0.2f,
+                (float) (entity.getZ() - before), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * A guess cannot walk through a wall.
+     *
+     * <p>The drift goes through the ordinary sweep — {@code Entity.move(MoverType.SELF, …)} — for the
+     * same reason everything else here does: whatever stops the server stops this copy, at the same
+     * place, without either of them having to be told about the other. An extrapolation that ignored
+     * collision would put the drawn body inside the wall for as long as the guess lasted and then
+     * yank it out, which is precisely the artefact that gives client-side prediction its bad name.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGuessCannotWalkThroughAWall(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        helper.setBlock(new BlockPos(1, 2, 3), Blocks.STONE);
+        helper.setBlock(new BlockPos(1, 3, 3), Blocks.STONE);
+        CharacterMovementComponent mover = entity.movement();
+        mover.setRole(MovementRole.SIMULATED);
+        mover.setBackend(SimulatedBackend.INSTANCE);
+
+        double wallFace = helper.absolutePos(new BlockPos(1, 2, 3)).getZ();
+        for (int i = 0; i < 9; i++) {
+            entity.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));   // the server still says "forward"
+            mover.tickMovement();
+        }
+
+        assertTrue(helper, "it must have set off, got " + entity.getZ(),
+                entity.getZ() > helper.absolutePos(new BlockPos(1, 2, 1)).getZ());
+        assertTrue(helper, "and stopped at the wall rather than inside it, front face at "
+                        + (entity.getZ() + entity.getBbWidth() / 2) + " vs wall at " + wallFace,
+                entity.getZ() + entity.getBbWidth() / 2 <= wallFace + 1e-6);
         helper.succeed();
     }
 
@@ -681,11 +770,14 @@ public final class MovementPredictionGameTest {
         assertEq(helper, "a stale target must not drag an autonomous body",
                 0f, (float) (entity.getZ() - startZ), 1e-9f);
 
-        // and it starts obeying again the moment it stops being the one deciding
+        // and it starts obeying again the moment it stops being the one deciding — immediately,
+        // because a copy with a mover is placed where the server says rather than eased toward it
         entity.setMovementRole(MovementRole.SIMULATED);
-        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 1);
+        entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 3);
+        assertEq(helper, "a proxy takes the server's position at once",
+                1f, (float) (entity.getZ() - startZ), 1e-6f);
         entity.clientLerpStep();
-        assertEq(helper, "a proxy follows the server again",
+        assertEq(helper, "and the interpolation does not then drag it somewhere else",
                 1f, (float) (entity.getZ() - startZ), 1e-6f);
         helper.succeed();
     }

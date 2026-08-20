@@ -264,28 +264,55 @@ public class StudioEntity extends Entity implements IESEntity {
             // with no sequence attached cannot be told from one that has already been superseded.
             return;
         }
-        lerpX = x;
-        lerpY = y;
-        lerpZ = z;
         lerpYRot = yRot;
         lerpSteps = Math.max(1, steps);
+
+        if (movement == null) {
+            lerpX = x;
+            lerpY = y;
+            lerpZ = z;
+            return;
+        }
+
+        // With a mover there is something carrying the position forward between packets, so this is
+        // the answer rather than a target to ease toward — and easing toward it is pure lag. Spread
+        // over three ticks it is a low-pass filter on a body that is already moving correctly, worth
+        // a measured 0.6 of a tick and no smoothness at all: what it used to smooth was the gap
+        // between packets, and the drift smooths that now.
+        //
+        // The difference goes on the visual offset instead, which is the same mechanism a correction
+        // uses and for the same reason — the simulation should be where the server says it is, and
+        // only the drawing should take its time about agreeing.
+        movement.notePositionReplicated();
+        double wasX = getX();
+        double wasY = getY();
+        double wasZ = getZ();
+        setPos(x, y, z);
+        noteVisualDisplacement(wasX, wasY, wasZ);
+        // rotation keeps the interpolation: nothing computes an angular velocity yet, so there is
+        // nothing to carry it forward with and the packet really is the only source
     }
 
     /**
      * One step of the interpolation. Public so it can be exercised without a client: the caller in
      * {@link #tick()} is behind an {@code isClientSide} guard, and a GameTest server never takes
      * that branch.
+     *
+     * <p>Rotation always; position only when there is no mover to carry it. A copy with one was
+     * already put exactly where the server said in {@link #lerpTo}, and easing it toward a target it
+     * has since drifted away from would pull it backwards.
      */
     public void clientLerpStep() {
         if (lerpSteps <= 0) {
             return;
         }
-        double x = getX() + (lerpX - getX()) / lerpSteps;
-        double y = getY() + (lerpY - getY()) / lerpSteps;
-        double z = getZ() + (lerpZ - getZ()) / lerpSteps;
         setYRot(getYRot() + net.minecraft.util.Mth.wrapDegrees(lerpYRot - getYRot()) / lerpSteps);
+        if (movement == null) {
+            setPos(getX() + (lerpX - getX()) / lerpSteps,
+                    getY() + (lerpY - getY()) / lerpSteps,
+                    getZ() + (lerpZ - getZ()) / lerpSteps);
+        }
         lerpSteps--;
-        setPos(x, y, z);
     }
 
     // ---- server-side behaviour

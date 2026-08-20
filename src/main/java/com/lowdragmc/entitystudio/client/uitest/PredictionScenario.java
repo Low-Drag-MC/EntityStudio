@@ -55,6 +55,7 @@ public class PredictionScenario implements UIScenario {
     private static final String PER_TICK = "per_tick";
     private static final String LAG_A = "lag_a";
     private static final String LAG_B = "lag_b";
+    private static final String WORST_PROXY = "worst_proxy";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -308,7 +309,16 @@ public class PredictionScenario implements UIScenario {
         // client first overstates it. Averaging the two cancels the term.
 
         EsUiTest.esCommand(s, "walk 4");
-        s.ticks(25);
+        s.ticks(10).step("start watching what the drawn body owes", ctx -> ctx.put(WORST_PROXY, 0.0));
+        // every other tick, for the same reason as the driver's: what this is looking for is spent
+        // at 0.7 a tick, so a single reading at the end is a reading of nothing
+        s.repeat(8, g -> g.ticks(2).step("watch the proxy catch up", ctx -> {
+            var proxy = EsUiTest.studioEntity(ctx);
+            double outstanding = proxy.visualOffset(1f).length();
+            if (outstanding > (Double) ctx.get(WORST_PROXY)) {
+                ctx.put(WORST_PROXY, outstanding);
+            }
+        }));
 
         s.server("the server's own position (proxy lag, first order)", sc -> {
             StudioEntity subject = subject(sc);
@@ -335,15 +345,33 @@ public class PredictionScenario implements UIScenario {
                     + (subject.getZ() - (Double) sc.get(CLIENT_Z)) * (Double) sc.get(DIR_Z));
         });
 
-        s.check("a proxy is behind by vanilla's interpolation budget and no more", ctx -> {
+        s.check("a proxy is behind by the transport delay, not by the smoothing window", ctx -> {
             double blocks = ((Double) ctx.get(LAG_A) + (Double) ctx.get(LAG_B)) / 2.0;
             double ticks = blocks / (Double) ctx.get(PER_TICK);
             ctx.log(String.format("proxy runs %.3f blocks / %.2f ticks / %.0f ms behind the server",
                     blocks, ticks, ticks * 50.0));
-            // updateInterval(2) means a position lands every other tick, and vanilla's handler
-            // spreads it over lerpTo(..., 3) — so five ticks is the budget the pipeline is built
-            // out of, and anything much past it is ours rather than Minecraft's
-            return ticks > 0 && ticks < 7.0;
+            // This measured 3.00 ticks when interpolation was the only thing moving a proxy, and
+            // that is the number this bound exists to keep from coming back: a position lands every
+            // updateInterval(2) ticks and lerpTo(..., 3) spreads it over three more, so a body that
+            // is only ever pulled toward where it was told it was can only sit behind. Carrying the
+            // replicated velocity forward leaves the transport delay and nothing else.
+            //
+            // This one guards the taking; the check below guards the carrying. Neither is redundant
+            // and neither is sufficient: with the drift removed this still reads 1.00 tick, because
+            // the position is still taken outright — it is the next check that notices the body is
+            // now arriving there in jumps.
+            return ticks > 0 && ticks < 1.6;
+        });
+
+        s.check("and it got there without the drawn body being yanked about", ctx -> {
+            double worst = ctx.get(WORST_PROXY);
+            ctx.log("worst proxy catch-up outstanding " + worst);
+            // The half of the change that could have gone wrong. Easing toward the server's position
+            // was replaced by taking it outright, so what used to be spread over three ticks is now
+            // a step — and the claim is that the step is small, because the drift already covered
+            // the ground and only the transport delay is left to take back. A number near a tick of
+            // travel (0.216) is that; a number near the old smoothing window is a body popping.
+            return worst < 0.3;
         });
         EsUiTest.esCommand(s, "walk 0");
 
