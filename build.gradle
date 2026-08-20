@@ -67,6 +67,27 @@ runs {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
     }
 
+    // A second client, for testing the half of the network model that an integrated server cannot
+    // reach: what a player who is NOT driving sees. That copy of a driven entity is the
+    // MovementRole.SIMULATED case — it does not simulate, it interpolates the replicated position
+    // and reads the replicated velocity — and until this existed it had never been looked at.
+    //
+    //   ./gradlew runServer     (once, to generate the files; see runs/server/README below)
+    //   ./gradlew runClient  &  ./gradlew runClient2
+    //
+    // Both connect to localhost. See `syncClient2Assets` for why the second one is not empty.
+    client2 {
+        runType 'client'
+        // Its own game directory, because two clients cannot share one: options.txt, the log file
+        // and the asset library are all written, not just read.
+        workingDirectory project.file('runs/client2')
+        // Without this both log in as "Dev" — same name, same offline-mode UUID — and the server
+        // drops the first one the moment the second connects. FML only supplies the default when
+        // the argument is absent (CommonDevLaunchHandler.preLaunch), so naming it here is enough.
+        arguments.addAll '--username', 'Dev2'
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+    }
+
     server {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         programArgument '--nogui'
@@ -93,6 +114,41 @@ runs {
 //   ./gradlew runClient -PldTest=group:entitystudio -PldTestExclude=es_bench
 //   ./gradlew runClient -PldTest=es_blend_space          (a single one; also tag:abp | regex:...)
 apply from: rootProject.file('gradle/ldlib2-uitest.gradle')
+
+// The second client needs the first one's asset library, and this is the part of the two-client
+// setup that is a design consequence rather than a build detail.
+//
+// EntityStudio assets are CLIENT-SIDE FILES. The server holds a `.esprefab` path as a string and
+// resolves nothing — that is the rule the whole runtime is built around — so what reaches a client
+// is a reference to a file it is assumed to already have. A second client with an empty library
+// receives a StudioEntity naming a prefab that does not exist on its disk and draws nothing at all,
+// with no error: exactly the symptom of a broken renderer, and not one.
+//
+// Copied rather than shared, because two clients writing one library is how it gets corrupted, and
+// refreshed on every launch, because client2 is here to look rather than to author. Anything it
+// writes of its own is replaced next time.
+tasks.register('syncClient2Assets', Copy) {
+    group = 'entitystudio'
+    description = 'Copies the dev client asset library into the second client so it can see what the first one spawns.'
+    from project.file('runs/client/ldlib2')
+    into project.file('runs/client2/ldlib2')
+}
+
+tasks.matching { it.name == 'runClient2' }.configureEach {
+    dependsOn 'syncClient2Assets'
+}
+
+// Lets you type at the dedicated server. NeoGradle runs it as a plain JavaExec, and Gradle's default
+// standard input is an empty stream — so the console prints but swallows everything typed at it, and
+// a command looks like it was ignored rather than never delivered.
+//
+// Note if you op yourself this way: `op Dev` resolves the name through Mojang's API, and there is a
+// real account called "Dev" — so it ops a stranger's uuid, reports success, and your dev client
+// still cannot run /es. An offline login presents md5("OfflinePlayer:Dev") instead. The reliable
+// route is to write runs/server/ops.json by hand with that uuid.
+tasks.matching { it.name == 'runServer' }.configureEach {
+    standardInput = System.in
+}
 
 
 repositories {
