@@ -142,6 +142,13 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     public void setTarget(@Nullable IMovementTarget target) {
         this.target = target;
+        if (target != null) {
+            // Seeded, not defaulted to zero. The facing is simulation state from here on, and a
+            // mover installed on something already pointing somewhere would otherwise turn it to
+            // due north on its first tick, having decided the body was facing 0 all along.
+            state.yaw = target.yaw();
+            state.pitch = target.pitch();
+        }
     }
 
     @Nullable
@@ -493,7 +500,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;   // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
-            target = new EntityMovementTarget(entity);
+            setTarget(new EntityMovementTarget(entity));   // through the setter, so the facing seeds
         }
         adoptClientRoleIfUnclaimed(entity);
         backend.tick(this, entity);
@@ -580,9 +587,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      */
     private static final int MAX_DRIFT_TICKS = 10;
 
-    /** Runs the solver once, against whatever was last sampled. */
+    /**
+     * Runs the solver once, against whatever was last sampled, and puts the facing it decided on.
+     *
+     * <p>The rotation is applied <b>here</b> rather than inside the solver because the solver's one
+     * way out is a {@link MoveExecutor} and its whole value is that it touches nothing else; the
+     * facing is state it computes, and this is the seam where computed state becomes a world that
+     * has moved. Guarded on {@code target} being the executor's owner is unnecessary — the only
+     * caller that passes something else is a test with no entity to turn.
+     */
     void solve(MoveInput input, MoveExecutor executor) {
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
+        if (target != null) {
+            target.setRotation(state.yaw, state.pitch);
+        }
     }
 
     /**

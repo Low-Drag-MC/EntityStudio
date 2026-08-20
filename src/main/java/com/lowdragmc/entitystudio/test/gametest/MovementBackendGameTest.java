@@ -599,4 +599,33 @@ public final class MovementBackendGameTest {
                 backend.replayFrom(mover, entity, 22));
         helper.succeed();
     }
+
+    /**
+     * <b>A rollback puts the facing back, on the entity as well as in the state.</b>
+     *
+     * <p>The facing lives in {@link MoveState}, so restoring the state restores it — but the entity
+     * carries its own copy of the same number and the world draws that one. A replay resumed from
+     * the right position facing the wrong way turns back toward its target from an angle the
+     * original run never passed through, so it takes a different path there and every tick after it
+     * disagrees. Nothing throws; the two ends simply arrive somewhere else.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRollbackPutsTheFacingBackOnBothCopies(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
+        CharacterMovementComponent mover = entity.movement();
+
+        entity.setYRot(40f);
+        mover.state().yaw = 40f;
+        MoveSnapshot snapshot = new MoveSnapshot();
+        snapshot.capture(mover, entity);
+
+        entity.setYRot(-130f);
+        mover.state().yaw = -130f;
+
+        snapshot.restore(mover, entity);
+        assertEq(helper, "the simulation's facing came back", 40f, mover.state().yaw, 1e-4f);
+        assertEq(helper, "and so did the one the world draws", 40f, entity.getYRot(), 1e-4f);
+        helper.succeed();
+    }
 }

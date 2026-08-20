@@ -557,6 +557,56 @@ public final class MovementGameTest {
         helper.succeed();
     }
 
+    // ---- facing ----
+
+    /**
+     * <b>The facing the solver decided on reaches the entity.</b>
+     *
+     * <p>The seam, end to end: rotation is computed in {@code core} with no world in sight, and this
+     * is the only place it becomes a body that has turned. Nothing else asserts the two are
+     * connected, and the failure if they are not is an entity that walks east while facing north —
+     * correct in every number a test normally looks at.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theFacingTheSolverDecidedOnReachesTheEntity(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
+        CharacterMovementComponent mover = entity.movement();
+        mover.settings().rotationMode = com.lowdragmc.entitystudio.core.movement.RotationMode.TO_MOVEMENT;
+        mover.settings().turnRate = -1f;   // snap, so one tick is the whole answer
+
+        mover.addInputVector(1f, 0f, 0f);   // due east
+        entity.tick();
+
+        assertEq(helper, "the mover decided on a facing", -90f, mover.state().yaw, 1e-3f);
+        assertEq(helper, "and the entity is wearing it", -90f, entity.getYRot(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * Installing a mover on something does not spin it round.
+     *
+     * <p>The facing became simulation state, and a mover that started its copy at zero would turn
+     * whatever it was attached to due north on its first tick — an entity spawned facing a player
+     * turning its back the instant it is given legs.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void installingAMoverKeepsTheFacingItFound(GameTestHelper helper) {
+        MovementProfiles.registerDefaults();
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        entity.setYRot(123f);
+        entity.setMovementProfile(MovementProfiles.HUMANOID);
+
+        assertEq(helper, "the mover adopted the facing it found", 123f,
+                entity.movement().state().yaw, 1e-3f);
+        entity.tick();   // and no intent, so nothing should have turned it
+        assertEq(helper, "and a tick with nothing asked for leaves it there", 123f,
+                entity.getYRot(), 1e-3f);
+        helper.succeed();
+    }
+
     /** A mover with intent and one mode of its own — no floor, no jump, no walk speed. */
     private static final class HoverMovement extends MovementComponent {
         static final String HOVER = "test:hover";

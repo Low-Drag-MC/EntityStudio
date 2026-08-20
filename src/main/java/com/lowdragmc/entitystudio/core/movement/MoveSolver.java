@@ -67,18 +67,33 @@ public final class MoveSolver {
 
             scratch.proposed.reset();
 
+            // Filled in before the mode is asked, so a mode that has no opinion about facing still
+            // turns, and one that does simply overwrites it. Mover layers it the same way — a shared
+            // helper computes a turn and the mode's own TurnGenerator replaces it — and the
+            // alternative, asking every mode to remember, is a rule that the fourth mode somebody
+            // writes silently does not follow.
+            scratch.proposed.angularYaw = MovementUtils.turnToward(state.yaw,
+                    MovementUtils.desiredYaw(state, scratch.slice, settings),
+                    settings.turnRate, scratch.slice.dt);
+
             mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
 
             String next = scratch.proposed.requestedMode;
-            if (next == null || next.equals(state.modeId)) {
-                return;   // the mode consumed the whole slice
+            boolean staying = next == null || next.equals(state.modeId) || !modes.has(next);
+
+            // for the part of the tick this mode actually simulated, and no more: a mode that hands
+            // half the tick to its successor has turned the body for half a tick
+            float consumed = staying ? remaining
+                    : Math.max(0f, remaining - scratch.proposed.remainingDt);
+            state.yaw = MovementUtils.wrapDegrees(state.yaw + scratch.proposed.angularYaw * consumed);
+            state.pitch = MovementUtils.wrapDegrees(
+                    state.pitch + scratch.proposed.angularPitch * consumed);
+
+            if (staying) {
+                return;   // the mode consumed the whole slice, or asked for one this mover lacks
             }
-            if (!modes.has(next)) {
-                return;   // asked for something this mover does not have; stay as we are
-            }
-            float consumed = remaining - scratch.proposed.remainingDt;
             remaining = Math.max(0f, scratch.proposed.remainingDt);
             changes++;
             switchMode(state, modes, next);

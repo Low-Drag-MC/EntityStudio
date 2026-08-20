@@ -115,4 +115,72 @@ public final class MovementUtils {
     public static boolean jumpPressed(MoveInput input, CharacterMoveBlock legs) {
         return input.has(MoveFlags.JUMP) && !legs.jumpWasHeld;
     }
+
+    // ---- facing ----
+
+    /**
+     * Which way the body is trying to face, given the settings — or its current facing when the
+     * answer is "no opinion".
+     *
+     * <p>Returning the current yaw rather than a sentinel is deliberate: it makes "nothing to turn
+     * toward" and "already facing it" the same case, so every caller has one code path and none of
+     * them can forget to check.
+     *
+     * <p><b>{@link StrictMath}</b>, because both ends of a prediction compute this from the same
+     * recorded move and have to reach the same float. {@code Math.atan2} is permitted a one-ulp
+     * error that may differ between JVMs and platforms; a yaw that differs in the last bit is a body
+     * that turns imperceptibly differently on the two machines and is then corrected for it, once a
+     * tick, forever.
+     */
+    public static float desiredYaw(MoveState state, MoveInput input, MoveSettings settings) {
+        switch (settings.rotationMode) {
+            case TO_CONTROL:
+                return input.controlYaw;
+            case TO_MOVEMENT:
+                if (input.intent.x == 0f && input.intent.z == 0f) {
+                    return state.yaw;   // standing still: keep facing wherever it ended up
+                }
+                // Minecraft's convention: yaw 0 looks down +Z and 90 looks down −X, so a direction
+                // (x, z) is atan2(−x, z). The same relation PossessionIntent.worldPush inverts
+                return (float) StrictMath.toDegrees(StrictMath.atan2(-input.intent.x, input.intent.z));
+            case NONE:
+            default:
+                return state.yaw;
+        }
+    }
+
+    /**
+     * The angular velocity that turns {@code from} toward {@code to} without overshooting, deg/s.
+     *
+     * <p>Expressed as a rate rather than a new angle so it can go in a {@link ProposedMove} and be
+     * scaled by however much of the tick a mode ends up simulating — a mode change halfway through
+     * a tick should cost half a tick of turning, not a whole one and not none.
+     *
+     * <p>A negative {@code rate} snaps, which is Unreal's convention and the limiting case rather
+     * than a special one. The final approach is clamped to land exactly on the target: without it a
+     * body oscillates around the direction it is trying to face by up to a tick of turn, which reads
+     * as a shiver and is invisible in any test that only asks whether it turned.
+     */
+    public static float turnToward(float from, float to, float rate, float dt) {
+        float delta = wrapDegrees(to - from);
+        if (dt <= 0f) {
+            return 0f;
+        }
+        if (rate < 0f || Math.abs(delta) <= rate * dt) {
+            return delta / dt;   // arrive exactly, this slice
+        }
+        return delta < 0f ? -rate : rate;
+    }
+
+    /** Into [−180, 180), the same range and the same arithmetic as {@code Mth.wrapDegrees}. */
+    public static float wrapDegrees(float degrees) {
+        float wrapped = degrees % 360f;
+        if (wrapped >= 180f) {
+            wrapped -= 360f;
+        }
+        if (wrapped < -180f) {
+            wrapped += 360f;
+        }
+        return wrapped;
+    }
 }

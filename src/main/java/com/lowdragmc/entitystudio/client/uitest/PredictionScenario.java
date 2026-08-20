@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.control.PossessionClient;
 import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.control.ESPossession;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -56,6 +57,7 @@ public class PredictionScenario implements UIScenario {
     private static final String LAG_A = "lag_a";
     private static final String LAG_B = "lag_b";
     private static final String WORST_PROXY = "worst_proxy";
+    private static final String CLIENT_YAW = "client_yaw";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -253,9 +255,42 @@ public class PredictionScenario implements UIScenario {
                         sc.log("live backlog " + ESPossession.backlogOf(sc.player())
                                 + " at server tick " + sc.player().tickCount));
 
+        // ---- and it faces where it is being sent ----
+        //
+        // Strafing rather than turning the camera, because the camera is the subject: swinging the
+        // view swings the shot with it and the body looks identical in both. Holding A with the view
+        // still asks for a direction 90° off where the camera is pointed, so a body that turned is
+        // side-on in the picture and a body that did not is still facing away.
+
+        s.step("hold A instead, and leave the view where it is", ctx ->
+                ctx.mc().player.input = new HeldLeft()).ticks(12);
+
+        s.group("the body comes round to face the way it is being driven", g -> g
+                        .check("this client turned it", ctx -> {
+                            var driving = PossessionClient.driving();
+                            ctx.put(CLIENT_YAW, (double) driving.getYRot());
+                            ctx.log("client yaw " + driving.getYRot());
+                            // yaw 0 looks +Z and the left of that is +X, which is −90
+                            return Math.abs(MovementUtils.wrapDegrees(driving.getYRot() + 90f)) < 5f;
+                        })
+                        .checkServer("the server turned it the same way, on its own", sc -> {
+                            sc.log("server yaw " + subject(sc).getYRot());
+                            return Math.abs(MovementUtils.wrapDegrees(subject(sc).getYRot() + 90f)) < 5f;
+                        })
+                        .checkServer("and the two agree, which is the facing being predicted", sc -> {
+                            float apart = MovementUtils.wrapDegrees(
+                                    subject(sc).getYRot() - (float) (double) (Double) sc.get(CLIENT_YAW));
+                            sc.log("the two ends are " + apart + " degrees apart");
+                            // the facing is state now, so it is predicted here, simulated there and
+                            // reconciled like the position. A number near 90 would mean the server
+                            // never turned it and vanilla's replicated rotation was doing the work
+                            return Math.abs(apart) < 5f;
+                        }))
+                .screenshot("92_facing_where_it_is_driven");
+
         // ---- let go, and let the difference between them stop being about when it was read ----
 
-        s.step("let go of W", ctx -> ctx.mc().player.input = new KeyboardInput(ctx.mc().options))
+        s.step("let go of A", ctx -> ctx.mc().player.input = new KeyboardInput(ctx.mc().options))
                 .ticks(40)
                 .server("where the server left it", sc -> sc.put(SERVER_Z, subject(sc).getZ()))
                 .step("and where this client left it", ctx -> {
@@ -278,7 +313,7 @@ public class PredictionScenario implements UIScenario {
                         })
                         .check("in the same place, with no motion left to explain a difference", ctx ->
                                 (Double) ctx.get(REST_GAP) < 0.1))
-                .screenshot("92_stopped_together");
+                .screenshot("93_stopped_together");
 
         // ---- give them back ----
 
@@ -293,7 +328,7 @@ public class PredictionScenario implements UIScenario {
             StudioEntity subject = subject(sc);
             sc.player().connection.teleport(subject.getX() + 4, subject.getY() + 1.5,
                     subject.getZ(), 90f, 10f);
-        }).settleMs(600).screenshot("93_released");
+        }).settleMs(600).screenshot("94_released");
 
         // ---- how far behind a copy nobody is driving runs ----
         //
@@ -345,10 +380,10 @@ public class PredictionScenario implements UIScenario {
                     + (subject.getZ() - (Double) sc.get(CLIENT_Z)) * (Double) sc.get(DIR_Z));
         });
 
-        s.check("a proxy is behind by the transport delay, not by the smoothing window", ctx -> {
+        s.check("a proxy tracks the server within a tick, not a smoothing window behind it", ctx -> {
             double blocks = ((Double) ctx.get(LAG_A) + (Double) ctx.get(LAG_B)) / 2.0;
             double ticks = blocks / (Double) ctx.get(PER_TICK);
-            ctx.log(String.format("proxy runs %.3f blocks / %.2f ticks / %.0f ms behind the server",
+            ctx.log(String.format("proxy is %.3f blocks / %.2f ticks / %.0f ms behind the server",
                     blocks, ticks, ticks * 50.0));
             // This measured 3.00 ticks when interpolation was the only thing moving a proxy, and
             // that is the number this bound exists to keep from coming back: a position lands every
@@ -356,11 +391,17 @@ public class PredictionScenario implements UIScenario {
             // is only ever pulled toward where it was told it was can only sit behind. Carrying the
             // replicated velocity forward leaves the transport delay and nothing else.
             //
+            // Either side of the server, which is what a guess looks like. This asserted "behind"
+            // to begin with and read −0.50 on a full-suite run: a proxy carrying a velocity forward
+            // between two-tick updates is ahead of the last position it was given for most of the
+            // cycle and behind it for the rest, so the sign is a function of when the sample lands.
+            // The size is the claim; the sign was an assumption left over from interpolating.
+            //
             // This one guards the taking; the check below guards the carrying. Neither is redundant
             // and neither is sufficient: with the drift removed this still reads 1.00 tick, because
             // the position is still taken outright — it is the next check that notices the body is
             // now arriving there in jumps.
-            return ticks > 0 && ticks < 1.6;
+            return Math.abs(ticks) < 1.6;
         });
 
         s.check("and it got there without the drawn body being yanked about", ctx -> {
@@ -423,6 +464,21 @@ public class PredictionScenario implements UIScenario {
             ctx.put(key + "_client_tick", ctx.mc().player.tickCount);
             ctx.log(label + " lead " + lead + ", client tick " + ctx.mc().player.tickCount);
         });
+    }
+
+    /** A, and nothing else — a direction 90° off where the view is pointed. */
+    private static final class HeldLeft extends Input {
+        @Override
+        public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
+            up = false;
+            down = false;
+            left = true;
+            right = false;
+            forwardImpulse = 0f;
+            leftImpulse = 1f;
+            jumping = false;
+            shiftKeyDown = false;
+        }
     }
 
     /** W, and nothing else. {@code tick} is where vanilla samples the keyboard. */

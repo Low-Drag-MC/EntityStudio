@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.testsupport;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAccessors;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
+import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.EnumAccessor;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.PrimitiveAccessor;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -50,6 +51,9 @@ public final class HeadlessAccessors {
                 .streamCodec(ByteBufCodecs.VECTOR3F)
                 .copyMark(Vector3f::new)
                 .build());
+        // enums, for MoveSettings.rotationMode and whatever follows it. The same instance the game
+        // registers (AccessorRegistries.init line 247), not a stand-in
+        AccessorRegistries.registerAccessor(new EnumAccessor());
         ESAccessors.registerAll();
     }
 }

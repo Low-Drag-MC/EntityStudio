@@ -235,6 +235,15 @@ public class PossessScenario implements UIScenario {
         // relative to whatever the subject is facing, not a constant: the spawn yaw depends on
         // where the player happened to be looking, and a fixed 135° landed exactly 45° from it in
         // a full-suite run — right on the boundary this check draws
+        // Let go first, and that is not tidying up. The body follows the direction it is being
+        // driven now (MoveSettings.rotationMode), so turning the mouse while a key is held turns the
+        // subject too — within about five ticks at the default rate — and this check would be
+        // comparing the camera against a body that had come round to meet it. With nothing held
+        // there is no direction being asked for, the facing is left where it is, and the two really
+        // can be told apart.
+        s.step("let go, so the body has no reason to turn", ctx ->
+                ctx.mc().player.input = new KeyboardInput(ctx.mc().options)).ticks(6);
+
         s.step("look 120 degrees away from wherever the subject faces", ctx -> {
             float away = net.minecraft.util.Mth.wrapDegrees(
                     PossessionClient.driving().getYRot() + 120f);

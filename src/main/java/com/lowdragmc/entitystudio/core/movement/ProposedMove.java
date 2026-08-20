@@ -19,6 +19,22 @@ public final class ProposedMove {
     public final Vector3f delta = new Vector3f();
 
     /**
+     * How fast the body should be turning, degrees per second. Unreal's
+     * {@code FProposedMove::AngularVelocityDegrees}.
+     *
+     * <p>A rate rather than a target angle, and that is what makes it composable: two things that
+     * both want to turn a body can be added, and a slice of a tick costs a proportional part of the
+     * turn without anybody having to know how long the slice was. It is also why the solver can
+     * hand a mode a pre-filled default and let the mode overwrite it — which is exactly the layering
+     * Mover has, where {@code ComputeControlledGroundMove} fills one in and a mode's
+     * {@code TurnGenerator} replaces it.
+     */
+    public float angularYaw;
+
+    /** The same for pitch. Nothing proposes one yet — see {@link MoveState#pitch}. */
+    public float angularPitch;
+
+    /**
      * A mode to switch to instead of executing this move, or null to carry on.
      *
      * <p>Declared by the mode itself rather than decided centrally: walking is what knows it has
@@ -33,6 +49,8 @@ public final class ProposedMove {
     public void reset() {
         velocity.zero();
         delta.zero();
+        angularYaw = 0f;
+        angularPitch = 0f;
         requestedMode = null;
         remainingDt = 0f;
     }

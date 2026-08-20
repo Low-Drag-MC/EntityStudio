@@ -73,6 +73,13 @@ public final class SimulatedBackend implements MoveBackend {
                 (float) (replicated.y * TICKS_PER_SECOND),
                 (float) (replicated.z * TICKS_PER_SECOND));
 
+        // and the facing, which vanilla replicates in the same packet as the position. A proxy is
+        // told it rather than computing it, so the state it reports to an animation graph is the
+        // server's answer — the difference between it and the control rotation is what an aim offset
+        // is made of, and both halves have to come from the same tick to mean anything
+        state.yaw = entity.getYRot();
+        state.pitch = entity.getXRot();
+
         // grounded comes from vanilla too: every movement packet carries it, so this is the server's
         // answer rather than a guess about whether the interpolated position is resting on anything.
         //

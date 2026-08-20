@@ -30,6 +30,8 @@ public final class MoveStateCodec {
 
     private static final String MODE = "mode";
     private static final String VELOCITY = "vel";
+    private static final String YAW = "yaw";
+    private static final String PITCH = "pitch";
     private static final String BLOCKS = "blocks";
 
     private MoveStateCodec() {
@@ -41,6 +43,8 @@ public final class MoveStateCodec {
         tag.putFloat(VELOCITY + "x", state.velocity.x);
         tag.putFloat(VELOCITY + "y", state.velocity.y);
         tag.putFloat(VELOCITY + "z", state.velocity.z);
+        tag.putFloat(YAW, state.yaw);
+        tag.putFloat(PITCH, state.pitch);
 
         CompoundTag blocks = new CompoundTag();
         for (int i = 0; i < MoveStateBlocks.count(); i++) {
@@ -68,6 +72,8 @@ public final class MoveStateCodec {
         into.modeId = tag.getString(MODE);
         into.velocity.set(tag.getFloat(VELOCITY + "x"), tag.getFloat(VELOCITY + "y"),
                 tag.getFloat(VELOCITY + "z"));
+        into.yaw = tag.getFloat(YAW);
+        into.pitch = tag.getFloat(PITCH);
 
         CompoundTag blocks = tag.getCompound(BLOCKS);
         for (int i = 0; i < MoveStateBlocks.count(); i++) {

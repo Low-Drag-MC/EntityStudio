@@ -32,6 +32,10 @@ class MoveStateCodecTest {
         MoveState state = new MoveState();
         state.modeId = MovementModes.WALKING;
         state.velocity.set(1.5f, -0.25f, 3.75f);
+        // non-zero on purpose: every field here has to be one a missing line in the codec would
+        // change, and a facing of zero round-trips perfectly through a codec that never wrote it
+        state.yaw = -117.5f;
+        state.pitch = 12.25f;
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         legs.grounded = true;
         legs.groundNormal.set(0f, 1f, 0f);

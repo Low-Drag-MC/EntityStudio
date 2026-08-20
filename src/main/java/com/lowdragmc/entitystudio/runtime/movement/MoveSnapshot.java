@@ -85,6 +85,11 @@ public final class MoveSnapshot {
         }
         mover.state().copyFrom(state);
         entity.setPos(x, y, z);
+        // and the facing with it. It lives in the state rather than here, but the entity carries its
+        // own copy — a replay that resumed the right position facing the wrong way would turn back
+        // toward its target from somewhere the original run never was
+        entity.setYRot(state.yaw);
+        entity.setXRot(state.pitch);
         entity.walkDist = walkDist;
         entity.moveDist = moveDist;
         entity.flyDist = flyDist;

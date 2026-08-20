@@ -75,6 +75,22 @@ public final class MoveSettings {
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float stopThreshold = 0.05f;
 
+    /** What the body faces while it moves — see {@link RotationMode}. */
+    @Configurable(name = "es.movement.rotation_mode")
+    public RotationMode rotationMode = RotationMode.TO_MOVEMENT;
+
+    /**
+     * How fast it may turn to get there, degrees per second. <b>Negative snaps.</b>
+     *
+     * <p>The sign convention is Unreal's ({@code ULinearTurnGenerator::HeadingRate}) and it is worth
+     * keeping rather than inventing a second boolean: "instant" is the limiting case of a rate, so
+     * expressing it as one keeps every consumer on one code path. 500 is Unreal's default, and lands
+     * a 180° turn in a little over a third of a second.
+     */
+    @Configurable(name = "es.movement.turn_rate")
+    @ConfigNumber(range = {-1, 3600}, wheel = 10)
+    public float turnRate = 500f;
+
     public static MoveSettings defaults() {
         return new MoveSettings();
     }
@@ -86,5 +102,7 @@ public final class MoveSettings {
         jumpVelocity = other.jumpVelocity;
         maxJumps = other.maxJumps;
         stopThreshold = other.stopThreshold;
+        rotationMode = other.rotationMode;
+        turnRate = other.turnRate;
     }
 }
