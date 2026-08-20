@@ -93,6 +93,12 @@ public final class SimulatedBackend implements MoveBackend {
         // the accumulator until this copy became autonomous and then arrive as one enormous shove.
         mover.consumeInput();
 
+        if (!mover.ownsTarget()) {
+            // riding along on a body somebody else moves — a prefab mounted on a pig. Everything
+            // above still ran, because reading what the host is doing is the reason this exists;
+            // what must not happen is a second thing pushing the pig around
+            return;
+        }
         if (!mover.drift(entity)) {
             // nobody has confirmed where this is for long enough that carrying on would be
             // invention rather than estimation. Stop, and say so — a body standing still with a

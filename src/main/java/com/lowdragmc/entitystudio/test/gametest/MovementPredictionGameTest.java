@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MoveStateCodec;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
@@ -686,6 +687,106 @@ public final class MovementPredictionGameTest {
         assertEq(helper, "being told where it is starts the estimate again", 0.2f,
                 (float) (entity.getZ() - before), 1e-6f);
         helper.succeed();
+    }
+
+    /**
+     * <b>A mover that does not own its body reads it and does not push it.</b>
+     *
+     * <p>The configuration is real and reachable: {@code character_movement} is a registered prefab
+     * component, so it can be authored into a prefab and mounted on a pig — and it is <i>meant</i> to
+     * be, because that is how an animation graph on that prefab gets a first-hand velocity instead of
+     * differencing an interpolated position.
+     *
+     * <p>What that mover must not do is move the pig, which is already being moved by its own AI on
+     * the server and by vanilla's interpolation on every client. Carrying the replicated velocity
+     * forward was added for {@code StudioEntity}, where the mover <i>is</i> what decides the position;
+     * applied to a mounted host it is a second thing pushing the same body, and the symptom is an
+     * entity travelling at roughly twice the speed its legs are animating at. Nothing throws.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountedMoverWatchesItsHostRatherThanPushingIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        MovementProfiles.registerDefaults();
+        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
+
+        // Through the real path, not by setting a flag: a prefab whose root carries a mover, built
+        // against a context whose host entity is the pig. Nothing here tells the mover it is a
+        // passenger — it has to work that out from having been given a host rather than a target,
+        // which is the only signal the prefab pump can give it.
+        var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
+        template.addComponent(new CharacterMovementComponent());
+        var context = new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
+                () -> true, false, pig, new TemplateOnly("test:wings", template));
+        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.create(
+                "test:wings", context);
+        assertTrue(helper, "the mounted tree was built", instance != null);
+
+        double startZ = pig.getZ();
+        double startY = pig.getY();
+        for (int i = 0; i < 5; i++) {
+            pig.setDeltaMovement(new Vec3(0.0, 0.0, 0.2));   // as the server's own tracker would
+            instance.updateTick();
+        }
+
+        assertEq(helper, "it must not have pushed the pig along", 0f,
+                (float) (pig.getZ() - startZ), 1e-9f);
+        assertEq(helper, "nor dropped it — a solver with no intent still applies gravity", 0f,
+                (float) (pig.getY() - startY), 1e-9f);
+
+        MovementComponent mounted = instance.root().getComponent(MovementComponent.class);
+        assertTrue(helper, "the tree really does carry one", mounted != null);
+        assertEq(helper, "and it is a proxy, because the body is not its to move",
+                MovementRole.SIMULATED, mounted.role());
+        assertEq(helper, "which still reads what the host is doing, per second", 4.0f,
+                mounted.horizontalSpeed(), 1e-4f);
+        helper.succeed();
+    }
+
+    /** A library with exactly one prefab in it and no assets at all. */
+    private record TemplateOnly(String ref,
+                                com.lowdragmc.entitystudio.runtime.prefab.ESObject template)
+            implements com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver {
+        @Override
+        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String r) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.material.MaterialData material(String r) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.Clip clip(String r) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String r) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String r) {
+            return null;
+        }
+
+        @Override
+        public net.minecraft.nbt.CompoundTag blueprintIr(String r) {
+            return null;
+        }
+
+        @Override
+        public net.minecraft.nbt.CompoundTag blueprintEventGraph(String r) {
+            return null;
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String r) {
+            return ref.equals(r) ? template : null;
+        }
     }
 
     /**

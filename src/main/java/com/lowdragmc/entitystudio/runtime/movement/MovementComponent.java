@@ -128,6 +128,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /** Reused by {@link #drift}: one tick's displacement, allocated once per mover rather than per tick. */
     private final Vector3f driftDelta = new Vector3f();
 
+    /** Whether the target is this mover's to move — see {@link #setTarget(IMovementTarget, boolean)}. */
+    private boolean ownsTarget;
+
     public MoveState state() {
         return state;
     }
@@ -140,8 +143,30 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         this.settings.copyFrom(settings);
     }
 
+    /** Gives this mover something to move, and says it is its to move. */
     public void setTarget(@Nullable IMovementTarget target) {
+        setTarget(target, true);
+    }
+
+    /**
+     * Gives this mover something to move, or something to <b>watch</b>.
+     *
+     * <p>The distinction exists because a mover does not always own the body it is attached to. A
+     * {@code character_movement} component authored into a prefab and mounted on a pig gets the pig
+     * as its host — that is deliberate, and it is how an animation graph on that prefab gets a real
+     * velocity to blend on instead of differencing a position. What it must not do is <i>move</i>
+     * the pig, because the pig is already being moved: by its own AI on the server and by vanilla's
+     * interpolation on every client. Two things moving one body is not a bug that shows up as an
+     * exception; it shows up as an entity travelling at twice the speed it is animating at.
+     *
+     * <p>Unreal does not have this problem because it cannot be expressed: a {@code UMoverComponent}
+     * owns its {@code UpdatedComponent} and there is one of them. Mounting a prefab onto somebody
+     * else's entity is a thing this project can do and Unreal cannot, so the rule has to be written
+     * down instead of being structural.
+     */
+    public void setTarget(@Nullable IMovementTarget target, boolean owned) {
         this.target = target;
+        this.ownsTarget = owned && target != null;
         if (target != null) {
             // Seeded, not defaulted to zero. The facing is simulation state from here on, and a
             // mover installed on something already pointing somewhere would otherwise turn it to
@@ -154,6 +179,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Nullable
     public IMovementTarget target() {
         return target;
+    }
+
+    /** Whether this mover may move its target, or only read it. See {@link #setTarget}. */
+    public boolean ownsTarget() {
+        return ownsTarget;
     }
 
     public MoveBackend backend() {
@@ -500,31 +530,44 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;   // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
-            setTarget(new EntityMovementTarget(entity));   // through the setter, so the facing seeds
+            // Found rather than given, which is the whole difference: this mover was authored onto a
+            // prefab tree and the tree happens to be running on somebody's entity. It may read that
+            // entity; it may not move it.
+            setTarget(new EntityMovementTarget(entity), false);
         }
-        adoptClientRoleIfUnclaimed(entity);
+        adoptProxyRoleIfNotOurs(entity);
         backend.tick(this, entity);
     }
 
     /**
-     * A mover on a client that nobody gave a role to is a proxy, not an authority.
+     * A mover that does not decide where its body is, is a proxy — whatever it thought it was.
      *
      * <p>{@link MovementRole#AUTHORITY} is the default because it is right for the overwhelming
-     * majority of movers, which are on a server. On a client it is the one answer that cannot be
-     * true, and taking it literally means running the full solver against an entity whose position
-     * the server owns — while vanilla's interpolation drags it somewhere else, so two things move one
-     * body and neither wins.
+     * majority of movers, which are on a server and own what they move. There are two ways for that
+     * default to be wrong, and they are the same wrongness:
+     *
+     * <ul>
+     *   <li><b>It is on a client.</b> The position belongs to the server, and running the full
+     *       solver against it means fighting the interpolation that is already applying the server's
+     *       answer.</li>
+     *   <li><b>It does not own its target.</b> A {@code character_movement} authored onto a prefab
+     *       and mounted on a pig gets the pig as its host — deliberately, so an animation graph on
+     *       that prefab can read a real velocity — but the pig is already being moved by its own AI.
+     *       This one bites on the <i>server</i>, where the default would otherwise be taken
+     *       literally and two authorities would push one body.</li>
+     * </ul>
+     *
+     * <p>Both mean "this copy reports, it does not decide", which is what {@link
+     * MovementRole#SIMULATED} already says — so it is one rule rather than two guards, and the
+     * backend that goes with it already knows how to read a body instead of moving one.
      *
      * <p>The choke point is here rather than at each construction site because there is more than one
-     * of those: a {@code character_movement} component authored onto a prefab tree is ticked by the
-     * client's own tree pump ({@code StudioPrefabInstances.tickAll}) with nobody to assign it
-     * anything. A host that does know — {@code StudioEntity} — seeds the role itself from
-     * {@link MovementRole#unclaimed} and never reaches this.
+     * of those, and the prefab-tree one has nobody to assign it anything. A host that does know —
+     * {@code StudioEntity} — seeds the role itself from {@link MovementRole#unclaimed}.
      */
-    private void adoptClientRoleIfUnclaimed(Entity entity) {
-        boolean clientSide = entity.level().isClientSide;
-        if (role == MovementRole.AUTHORITY && clientSide) {
-            setRole(MovementRole.unclaimed(true));
+    private void adoptProxyRoleIfNotOurs(Entity entity) {
+        if (role == MovementRole.AUTHORITY && (entity.level().isClientSide || !ownsTarget)) {
+            setRole(MovementRole.SIMULATED);
             setBackend(SimulatedBackend.INSTANCE);
         }
     }
@@ -567,6 +610,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *
      * <p>The sweep is the ordinary one, so a guess still cannot walk through a wall: if the server
      * is about to be stopped by something, this copy is stopped by the same thing at the same place.
+     *
+     * <p><b>Only call this if the target is yours</b> ({@link #ownsTarget}). There is no second guard
+     * here on purpose: two of them meant neither could be tested on its own, and a mutation that
+     * removed either one changed nothing anybody could observe.
      */
     boolean drift(Entity entity) {
         if (target == null || ++sinceAuthoritative > MAX_DRIFT_TICKS) {
