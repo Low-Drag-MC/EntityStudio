@@ -82,6 +82,10 @@ public class EsEventGraph extends Graph {
 
     public EsEventGraph(boolean initialize) {
         EsTypeHandles.init();
+        // Before any document is read: a blueprint naming a type nothing registered gets a numeric
+        // placeholder of the recorded width, and for a reference that width is zero — so the
+        // variable would come back as a nameless zero-wide number instead of a mover.
+        com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
         EsEventNodes.init();
         if (initialize) {
             ensureFixedEntry();
@@ -393,8 +397,24 @@ public class EsEventGraph extends Graph {
     @Override
     public List<TypeHandle> getSupportTypes() {
         EsTypeHandles.init();
+        // Before any document is read: a blueprint naming a type nothing registered gets a numeric
+        // placeholder of the recorded width, and for a reference that width is zero — so the
+        // variable would come back as a nameless zero-wide number instead of a mover.
+        com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
         List<TypeHandle> types = new ArrayList<>(BLUEPRINT_TYPES.getSupportTypes());
         types.add(EsTypeHandles.VECTOR);
+        // Every registered reference type, so a pin carrying one is a type the graph admits to
+        // supporting. Derived from the registry rather than listed: a mod's reference type has to
+        // appear here for its own nodes to be wirable, and it cannot edit this method.
+        for (com.lowdragmc.entitystudio.core.animgraph.ir.VarType type
+                : com.lowdragmc.entitystudio.core.animgraph.ir.VarType.all()) {
+            if (type.isReference()) {
+                TypeHandle handle = EsTypeHandles.forVarType(type);
+                if (!types.contains(handle)) {
+                    types.add(handle);
+                }
+            }
+        }
         return types;
     }
 

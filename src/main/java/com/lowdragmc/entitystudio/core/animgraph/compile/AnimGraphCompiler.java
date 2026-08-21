@@ -238,7 +238,7 @@ public final class AnimGraphCompiler {
             }
             names.add(variable.name());
             types.add(variable.type());
-            // one entry per slot: a vector pushes X, Y and Z
+            // one entry per slot: a vector pushes X, Y and Z, a reference pushes nothing
             for (float component : variable.defaults()) {
                 defaults.add(component);
             }

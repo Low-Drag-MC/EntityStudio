@@ -54,10 +54,18 @@ public final class MovementNodesGameTest {
     /**
      * A blueprint whose event graph writes {@code es_get_speed} into a variable called {@code Speed}.
      *
-     * <p>The target pin is deliberately left unwired: that is the case every existing graph is in,
-     * and the one where the node has to work out for itself what it is animating.
+     * <p><b>{@code es_get_owning_movement} → {@code target}, wired.</b> The {@code target} pin has no
+     * implicit default: unwired means nothing to read, not "work it out yourself". So the chain these
+     * tests are about — the mover on this tree, then the entity's, then an estimate — is reached by
+     * asking for it, which is the only way to reach it. Leaving the pin bare would make every
+     * assertion below read zero, and would be testing the pin rather than the chain.
      */
     private static AnimationBlueprint speedReadingBlueprint() {
+        return speedReadingBlueprint(true);
+    }
+
+    /** @param wireTarget false leaves the {@code target} pin bare — see the unwired-target test. */
+    private static AnimationBlueprint speedReadingBlueprint(boolean wireTarget) {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl pose = main.graphModel;
         NodeModel output = findCustom(pose, OutputPoseEditorNode.class);
@@ -70,11 +78,16 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
+        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+                new Vector2f(-660, 0));
         NodeModel speed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
                 new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
+        if (wireTarget) {
+            ESGameTestHelpers.wire(event, owning, "out", speed, "target");
+        }
         ESGameTestHelpers.wire(event, speed, "out", set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
@@ -104,7 +117,12 @@ public final class MovementNodesGameTest {
 
     /** Builds the graph on a tree, runs one update, and hands back what it wrote. */
     private static float runOnTree(GameTestHelper helper, ESObject root) {
-        AnimationBlueprint blueprint = speedReadingBlueprint();
+        return runBlueprintOnTree(helper, root, speedReadingBlueprint());
+    }
+
+    /** The same, for a caller that wants to edit the graph before it runs. */
+    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
+                                            AnimationBlueprint blueprint) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
@@ -161,6 +179,30 @@ public final class MovementNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void withNoMoverAnywhereItReadsZero(GameTestHelper helper) {
         assertEq(helper, "nothing to read", 0f, runOnTree(helper, new ESObject()), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An unwired {@code target} reads nothing, even with a mover right there.</b>
+     *
+     * <p>The pin has no implicit default (design doc 14 §7.4). It used to fall back to the owning
+     * mover, which read well until a reference variable could feed the pin: the fallback fires on a
+     * {@code null} too, so "read my mount" became "read myself" the moment the mount was gone — a
+     * different real object, plausible numbers, no error.
+     *
+     * <p>The mover on the tree is deliberately non-zero, so this fails loudly if the default ever
+     * comes back: it would read 3.75 instead of 0.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnwiredTargetReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
+        ESObject root = new ESObject();
+        root.addComponent(moverAt(3.75f));
+
+        // the pin left bare — the case every graph written before this rule is in, and the one
+        // whose answer changed
+        assertEq(helper, "an unwired target is not a request to guess", 0f,
+                runBlueprintOnTree(helper, root, speedReadingBlueprint(false)), EPS);
         helper.succeed();
     }
 

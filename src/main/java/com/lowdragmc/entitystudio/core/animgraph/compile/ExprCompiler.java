@@ -307,6 +307,18 @@ final class ExprCompiler {
 
     private Val compileVarGet(IRNode node) {
         String name = node.stringOption("var", "");
+        int variable = params.indexOf(name);
+        // A reference has no slot, so this has to be asked BEFORE the slot lookup — otherwise the
+        // message would say the variable does not exist, which is both wrong and unhelpful to the
+        // one person who needs it. See design doc 14 §7.4: this machine runs on floats, and it is
+        // the reason a reference cannot appear here at all rather than merely being awkward.
+        if (variable >= 0 && params.type(variable).isReference()) {
+            report.error(node.id(), "'" + name + "' is a " + params.type(variable).displayName()
+                    + " reference, and a pose graph expression or transition rule can only read numbers."
+                    + " Read it in the Event Graph and write what you derive into a numeric variable.");
+            failed = true;
+            return constReg(0f);
+        }
         int slot = params.slotOf(name);
         if (slot < 0) {
             report.error(node.id(), "unknown variable: '" + name + "'");

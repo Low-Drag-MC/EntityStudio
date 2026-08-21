@@ -16,9 +16,18 @@ import java.util.Objects;
  * stores a value as {@link #width()} consecutive floats, so any fixed-width bundle of numbers
  * already fits the parameter block, the register machine and the wire protocol as they stand.
  *
- * <p>What still does <b>not</b> fit is anything that is not a number — a string, an entity
- * reference, a variable-length array. Those need a second storage lane next to the float block and
- * are a separate decision (see the roadmap); this class is only about opening the numeric half.
+ * <p><b>Things that are not numbers live here too, at {@link #width()} zero</b> (design doc 14
+ * §7.4). A reference type occupies no float slots at all and carries a {@link #valueClass()}
+ * instead; its value lives in the instance's reference lane. This was very nearly done as a second
+ * {@code Object[]} lane running alongside the float block — two parallel index spaces that have to
+ * agree — and the reason it is not is that disagreement between them is silent: a graph compiles,
+ * runs, and reads the float belonging to whatever variable happened to be declared next.
+ *
+ * <p>Doing it by width instead means the one question everything downstream needs to ask has one
+ * mechanical answer. <b>{@code width() > 0} is exactly "may be read by a pose-graph expression or a
+ * transition rule"</b>, because those run on {@code ExprProgram}, which is a register machine over
+ * floats and always will be. Nothing has to enumerate which kinds are references; a type registered
+ * by a mod years from now inherits the rule by arithmetic.
  *
  * <p>The registry lives on this class rather than beside it so that {@code VarType.FLOAT} still
  * reads the way it did when this was an enum — opening the list should not make the common case
@@ -65,6 +74,8 @@ public final class VarType {
     private final String[] componentNames;
     private final float[] defaults;
     private final int color;
+    @org.jetbrains.annotations.Nullable
+    private final Class<?> valueClass;
 
     /**
      * @param id             stable and unique — this is what gets written to disk, so renaming one
@@ -76,9 +87,15 @@ public final class VarType {
      */
     public VarType(String id, String displayName, Kind kind, String[] componentNames,
                    float[] defaults, int color) {
+        this(id, displayName, kind, componentNames, defaults, color, null);
         if (componentNames.length == 0) {
-            throw new IllegalArgumentException(id + ": a type needs at least one component");
+            throw new IllegalArgumentException(id + ": a numeric type needs at least one component;"
+                    + " use VarType.reference(...) for something that is not a number");
         }
+    }
+
+    private VarType(String id, String displayName, Kind kind, String[] componentNames,
+                    float[] defaults, int color, @org.jetbrains.annotations.Nullable Class<?> valueClass) {
         if (componentNames.length != defaults.length) {
             throw new IllegalArgumentException(id + ": " + componentNames.length
                     + " component(s) but " + defaults.length + " default(s)");
@@ -89,11 +106,33 @@ public final class VarType {
         this.componentNames = componentNames.clone();
         this.defaults = defaults.clone();
         this.color = color;
+        this.valueClass = valueClass;
     }
 
     /** A one-component type — the common case. */
     public static VarType scalar(String id, String displayName, Kind kind, float defaultValue, int color) {
         return new VarType(id, displayName, kind, new String[]{""}, new float[]{defaultValue}, color);
+    }
+
+    /**
+     * A type whose value is an object rather than a number: width zero, and a {@code valueClass}
+     * saying what the object is.
+     *
+     * <p>The one that motivated this is "which movement component is this graph about". The value
+     * has no authored form at all: it is put into the instance's reference lane at runtime, and it
+     * is never serialized and never crosses the network.
+     *
+     * <p><b>{@link Kind} is {@code CONTINUOUS} and means nothing here.</b> Kind exists to tell the
+     * editor which numeric control to draw, and a reference has no numeric control. Left non-null
+     * rather than made optional because every existing caller of {@link #kind()} would otherwise
+     * have to learn about null to keep working.
+     *
+     * @param valueClass what a reader casts to. A node's pin type is minted from this, so two
+     *                   reference types with different classes cannot be wired together.
+     */
+    public static VarType reference(String id, String displayName, Class<?> valueClass, int color) {
+        return new VarType(id, displayName, Kind.CONTINUOUS, new String[0], new float[0], color,
+                java.util.Objects.requireNonNull(valueClass, "valueClass"));
     }
 
     /** What gets serialised. Never derive this from a display name or an ordinal. */
@@ -116,9 +155,37 @@ public final class VarType {
         return kind;
     }
 
-    /** How many slots of the parameter block a variable of this type occupies. */
+    /**
+     * How many slots of the parameter block a variable of this type occupies.
+     *
+     * <p><b>Zero means it is not in the parameter block at all</b> — see {@link #isReference()}.
+     * Callers that index the float block off this must therefore treat zero as "skip", not as
+     * "one": a width-zero variable shares its offset with whatever is declared after it.
+     */
     public int width() {
         return componentNames.length;
+    }
+
+    /**
+     * Whether values of this type live in the reference lane rather than the float block.
+     *
+     * <p>Spelled as a predicate rather than left to callers writing {@code width() == 0} so that the
+     * <i>reason</i> travels with the check. It is the same test either way.
+     */
+    public boolean isReference() {
+        return valueClass != null;
+    }
+
+    /**
+     * What a value of this type is, or {@code null} for a numeric type.
+     *
+     * <p>{@code Class<?>} and not a type id because the only two things anyone does with it are
+     * minting an editor pin and casting a resolved value, and both want the class. {@code core} may
+     * not name what the class is (design doc 01 §3) — it only holds it.
+     */
+    @org.jetbrains.annotations.Nullable
+    public Class<?> valueClass() {
+        return valueClass;
     }
 
     /** Label of one component: {@code "X"}, {@code "R"}, or empty for a scalar. */
@@ -181,6 +248,13 @@ public final class VarType {
         if (existing != null) {
             return existing;
         }
+        if (width == 0) {
+            // A reference stand-in, and the width matters more here than anywhere: giving it one
+            // float slot instead of none would push every variable declared after it onto the wrong
+            // slot, so a document with an absent mod would not merely lose one value, it would read
+            // all the others as each other's.
+            return register(reference(id, id, Object.class, 0xFF9E9E9E));
+        }
         String[] names = new String[Math.max(1, width)];
         for (int c = 0; c < names.length; c++) {
             names[c] = names.length == 1 ? "" : String.valueOf((char) ('X' + c));
@@ -205,6 +279,9 @@ public final class VarType {
 
     @Override
     public String toString() {
+        if (valueClass != null) {
+            return id + "<" + valueClass.getSimpleName() + ">";
+        }
         return id + (width() == 1 ? "" : Arrays.toString(componentNames));
     }
 }

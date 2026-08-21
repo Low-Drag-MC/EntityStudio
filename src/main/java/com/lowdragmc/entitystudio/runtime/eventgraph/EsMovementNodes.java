@@ -36,13 +36,15 @@ public final class EsMovementNodes {
     }
 
     /**
-     * The mover a node reads when its {@code target} pin is left unwired.
+     * The mover this graph is about — what {@code es_get_owning_movement} publishes.
      *
      * <p>Resolved in three steps, most specific first: the mover the graph was authored beside
      * ({@code AnimationBlueprintComponent.bindMovementSource}), then the mover of the entity being
      * animated, then an estimate recovered from where that entity is observed to be. The last of
-     * those is why an unwired pin still produces sensible numbers for a vanilla mob wearing a
-     * prefab.
+     * those is why a vanilla mob wearing a prefab still produces sensible numbers.
+     *
+     * <p><b>Reached only through the node</b>, never as a pin's implicit default — see
+     * {@link #target}. A graph that wants this asks for it.
      *
      * <p>Null in the situations that have no entity at all: the node library previewing a pin with
      * no run behind it, and an editor preview. Every node takes the null and answers zero, because
@@ -61,17 +63,27 @@ public final class EsMovementNodes {
     }
 
     /**
-     * What a node actually reads: the wired target, or the owning mover when nothing is wired.
+     * What a node reads: whatever is wired into {@code target}, and <b>nothing</b> when nothing is.
      *
-     * <p>An unwired pin meaning "the thing this graph animates" is the same default Unreal's ABP
-     * has by being <i>about</i> an actor — {@code TryGetPawnOwner()} needs no configuring either.
-     * Wiring the pin is how you say "not that one, this one", which is the case a rider reading its
-     * mount is.
+     * <p><b>The pin has no default.</b> It used to fall back to "the thing this graph animates" when
+     * left unwired, which read well — it is what classic Animation Blueprints get for free by being
+     * <i>about</i> an actor. What sank it is that the fallback fires on a {@code null} too, and once
+     * a reference variable can feed this pin a {@code null} is a thing that happens: a rider whose
+     * mount is gone. "Read my mount" would silently become "read myself" — a different, real,
+     * entirely plausible object, with no error and no symptom except the animation being about the
+     * wrong entity.
+     *
+     * <p>The alternative was to distinguish unwired from wired-and-null, which is knowable but only
+     * from inside the executor. Not having a default at all removes the question instead of
+     * answering it, and leaves one rule with no exception: <b>the pin says what to read; unsaid
+     * means nothing to read.</b> A graph that wants the owning mover asks for it out loud, with
+     * {@code es_get_owning_movement} — which is also what Unreal's newest framework does, where the
+     * equivalent node takes {@code TObjectPtr<UMoverComponent>} as a plain input with no implicit
+     * source (see design doc 14 §7.4).
      */
     @Nullable
     private static MovementView target(EvalContext ctx, @Nullable MovementView declared) {
-        MovementView wired = ctx.getInput("target", MovementView.class, declared);
-        return wired != null ? wired : owning(ctx);
+        return ctx.getInput("target", MovementView.class, declared);
     }
 
     /** The legged half, when the target has one. Null for a lift, a projectile, a glider. */

@@ -25,6 +25,15 @@ public final class AnimGraphInstance {
     private final AnimNode root;
     private final Object[] nodeStates;
     private final float[] params;
+    /**
+     * The values of this graph's {@link com.lowdragmc.entitystudio.core.animgraph.ir.VarType#isReference()
+     * reference} variables — the lane beside the parameter block (design doc 14 §7.4).
+     *
+     * <p>Zero-length for the blueprints that declare none, which is all of them until an author asks
+     * for one. Never serialized and never replicated: what these hold is a live object on this side
+     * of the network, put there by whoever decides what this graph is about.
+     */
+    private final Object[] refs;
     private final float[] exprRegs;
     /** Rule-graph context: [0] = state time, [1] = playback ratio. Written by the state machine. */
     public final float[] exprCtx = new float[2];
@@ -100,6 +109,7 @@ public final class AnimGraphInstance {
         for (int slot = 0; slot < params.length; slot++) {
             params[slot] = table.slotDefault(slot);
         }
+        this.refs = table.refCount() == 0 ? EMPTY_REFS : new Object[table.refCount()];
         this.exprRegs = new float[graph.maxExprRegs()];
         this.pool = new PosePool(binding.skeleton().jointCount());
         // group count is read off the compiled tree rather than carried in the graph header — the
@@ -801,9 +811,42 @@ public final class AnimGraphInstance {
 
     // ---- parameters
 
-    /** @return the parameter slot for the given variable name, or {@code -1}. */
+    /**
+     * @return the parameter slot for the given variable name, or {@code -1} — which also means "it
+     * is a reference", because a reference has no slot. {@link #refIndex} is the other lane.
+     */
     public int paramIndex(String name) {
         return binding.graph().params().slotOf(name);
+    }
+
+    // ---- the reference lane (design doc 14 §7.4)
+
+    private static final Object[] EMPTY_REFS = new Object[0];
+
+    /** @return this variable's index into the reference lane, or {@code -1} if it is not one. */
+    public int refIndex(String name) {
+        return binding.graph().params().refIndexOf(name);
+    }
+
+    /** How many reference variables this graph declares. */
+    public int refCount() {
+        return refs.length;
+    }
+
+    /**
+     * What that reference currently points at, or {@code null} — which is a real answer, not a
+     * failure: an object that is gone has to read as nothing rather than as the last thing it was.
+     */
+    @org.jetbrains.annotations.Nullable
+    public Object getRef(int refIndex) {
+        return refIndex >= 0 && refIndex < refs.length ? refs[refIndex] : null;
+    }
+
+    /** Out-of-range writes are dropped rather than thrown: a stale editor row can ask for one. */
+    public void setRef(int refIndex, @org.jetbrains.annotations.Nullable Object value) {
+        if (refIndex >= 0 && refIndex < refs.length) {
+            refs[refIndex] = value;
+        }
     }
 
     public void setFloat(int index, float value) {

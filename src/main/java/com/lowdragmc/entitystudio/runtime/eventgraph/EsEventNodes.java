@@ -127,6 +127,16 @@ public final class EsEventNodes {
                 ctx.setOutput("out", 0f);
                 return;
             }
+            // The reference lane first: a reference has no parameter slot, so asking for one would
+            // fall through to "unknown variable" and publish a float where an object was declared.
+            int refIndex = instance.refIndex(name);
+            if (refIndex >= 0) {
+                // null is published as null rather than swapped for something: a reference pointing
+                // at nothing has to arrive downstream AS nothing, or a reader falls back to a
+                // default and the graph quietly reads the wrong object.
+                ctx.setOutput("out", instance.getRef(refIndex));
+                return;
+            }
             int slot = instance.paramIndex(name);
             if (slot < 0) {
                 ctx.setOutput("out", 0f);
@@ -189,6 +199,17 @@ public final class EsEventNodes {
             String name = ctx.getOption("var", String.class, "");
             AnimGraphInstance instance = instanceOf(ctx);
             if (instance != null && !name.isEmpty()) {
+                int refIndex = instance.refIndex(name);
+                if (refIndex >= 0) {
+                    // A reference has no authored value, so this IS how one gets set from inside
+                    // a graph — pick a target, follow whoever hit me. Stored as handed over: the
+                    // pin is typed from the variable's own value class, and every reader casts, so
+                    // a wrong object reads as nothing wherever it is used without a check here.
+                    instance.setRef(refIndex, ctx.getInputRaw("value"));
+                    EsEventGraph.invalidateReadersOf(ctx.getExecutor(), name);
+                    ctx.flow("next");
+                    return;
+                }
                 int slot = instance.paramIndex(name);
                 if (slot >= 0) {
                     var params = instance.binding().graph().params();

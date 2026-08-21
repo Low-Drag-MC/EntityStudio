@@ -74,6 +74,15 @@ public final class EsTypeHandles {
      * else claims gets a handle of its own.
      */
     public static TypeHandle forVarType(VarType type) {
+        // A reference's pin is minted from its own value class, NOT from a width. That is what makes
+        // a Get of a Movement variable wire straight into the `target` pin of a movement read node:
+        // both ends ask TypeHandleHelpers for the same class and get the same handle. Giving it a
+        // width-derived handle instead would produce a pin that looks right and connects to nothing.
+        if (type.isReference()) {
+            TypeHandle handle = TypeHandleHelpers.fromType(type.valueClass());
+            remember(handle, type);
+            return handle;
+        }
         if (type.width() == 1) {
             return type.kind() == VarType.Kind.BOOLEAN ? TypeHandles.BOOL : TypeHandles.FLOAT;
         }
@@ -119,7 +128,18 @@ public final class EsTypeHandles {
     public static boolean widthsCompatible(TypeHandle destination, TypeHandle source) {
         VarType dst = varTypeOf(destination);
         VarType src = varTypeOf(source);
-        return dst != null && src != null && dst.width() == src.width();
+        if (dst == null || src == null) {
+            return false;
+        }
+        // References are NOT compared by width — they are all width zero, so the numeric rule would
+        // declare every reference type compatible with every other and happily wire a mover into a
+        // pin expecting something else entirely. Assignability is the honest question for an object,
+        // and it is the same question the cast at the reading end will ask.
+        if (dst.isReference() || src.isReference()) {
+            return dst.isReference() && src.isReference()
+                    && dst.valueClass().isAssignableFrom(src.valueClass());
+        }
+        return dst.width() == src.width();
     }
 
     private static void remember(TypeHandle handle, VarType type) {

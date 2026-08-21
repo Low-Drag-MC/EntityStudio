@@ -75,8 +75,12 @@ public class EventGraphScenario implements UIScenario {
                         ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
                     }
                 })
-                .settleMs(300)
-                .check("the Event Graph tab is in front", ctx -> {
+                // Waited for rather than settled for. A fixed 300ms was enough until the fixture
+                // grew a couple of variables and three nodes, at which point docking the tab
+                // sometimes landed after the assertion — a failure that says "the tab did not
+                // open" when what happened is "the tab had not opened YET". The distinction
+                // matters: one is a regression, the other is the harness racing the editor.
+                .waitUntil("the Event Graph tab comes to the front", ctx -> {
                     ABPEditorView view = EsUiTest.blueprintView(ctx);
                     var container = view == null ? null : view.eventGraphEditor().getViewContainer();
                     return container != null && container.isViewSelected(view.eventGraphEditor());
@@ -112,7 +116,32 @@ public class EventGraphScenario implements UIScenario {
                                     .TypeHandleHelpers.fromType(
                                             com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
                 })
+                // The same object pin from the other direction: a VARIABLE that holds a mover. The
+                // handle comes from VarType.valueClass() here rather than from a field's declared
+                // type, and if the two disagreed this wire could not have been drawn — so the pin
+                // being equal to the node's is the assertion, not a formality.
+                .check("a reference variable's Get pin is the same object type", ctx -> {
+                    var fromVariable = movementPin(ctx, EsEventNodes.GetVariable.class, "out", false,
+                            "var", "Mount");
+                    ctx.log("get-variable out = " + fromVariable);
+                    return fromVariable != null && fromVariable.equals(
+                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers
+                                    .fromType(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
+                })
+                // And the variable itself came back as a reference rather than being retyped to a
+                // Float on the way through the asset — which is what an unregistered or mishandled
+                // zero-width type would silently do.
+                .check("the reference variable survived the asset round trip", ctx -> {
+                    var mount = EsUiTest.blueprintView(ctx).blueprint().variable("Mount");
+                    ctx.log("Mount = " + (mount == null ? "<missing>" : String.valueOf(mount.type())));
+                    return mount != null && mount.type().isReference();
+                })
                 .screenshot("60_event_graph"));
+
+        // The row an author edits the query in. Only reachable here: a reference variable has no
+        // numeric default, so its inspector takes a branch nothing else takes — and the branch
+        // builds a translatable tip out of the step registry, which is exactly the sort of thing
+        // that throws on a missing key and takes the whole panel down. Clicking it IS the test.
 
         s.group("a vector variable feeds a vector node", g -> g
                 .step("set Velocity to (3, 0, 4)", ctx -> {
@@ -264,14 +293,46 @@ public class EventGraphScenario implements UIScenario {
     @org.jetbrains.annotations.Nullable
     private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle movementPin(
             TestContext ctx, Class<?> nodeClass, String pin, boolean input) {
+        return movementPin(ctx, nodeClass, pin, input, null, null);
+    }
+
+    /**
+     * The same, narrowed to the node whose {@code optionId} currently reads {@code optionValue}.
+     *
+     * <p>Needed because the fixture has several Get Variable nodes and they are the same class —
+     * taking the first would have read a Float variable's pin and passed the movement assertion for
+     * the wrong reason, which is a worse outcome than failing.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle movementPin(
+            TestContext ctx, Class<?> nodeClass, String pin, boolean input,
+            @org.jetbrains.annotations.Nullable String optionId,
+            @org.jetbrains.annotations.Nullable String optionValue) {
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
             if (model instanceof ICustomNodeModel custom && nodeClass.isInstance(custom.getNode())
                     && model instanceof NodeModel node) {
+                if (optionId != null && !optionValue.equals(readOption(node, optionId))) {
+                    continue;
+                }
                 var port = input ? node.getInputsById().get(pin) : node.getOutputsById().get(pin);
                 if (port != null) {
                     return port.getDataTypeHandle();
                 }
             }
+        }
+        return null;
+    }
+
+    /** A node option's current value, straight off the model. */
+    @org.jetbrains.annotations.Nullable
+    private static String readOption(NodeModel model, String optionId) {
+        for (var option : model.getNodeOptions()) {
+            if (!optionId.equals(option.id)) {
+                continue;
+            }
+            var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
+            Object value = constant == null ? null : constant.getValue();
+            return value instanceof String text ? text : null;
         }
         return null;
     }

@@ -221,8 +221,8 @@ public class BlendSpaceEditorView extends View {
         if (output != null) {
             wire(model, node, "pose", output, "result");
         }
-        NodeModel getX = AbpVariableNodes.create(model, x, new Vector2f(-160, -30));
-        NodeModel getY = AbpVariableNodes.create(model, y, new Vector2f(-160, 30));
+        NodeModel getX = AbpVariableNodes.create(model, x, new Vector2f(-160, -30), false);
+        NodeModel getY = AbpVariableNodes.create(model, y, new Vector2f(-160, 30), false);
         if (getX != null) {
             wire(model, getX, "out", node, "x");
         }

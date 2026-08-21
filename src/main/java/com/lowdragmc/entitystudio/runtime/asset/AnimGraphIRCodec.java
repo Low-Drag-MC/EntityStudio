@@ -86,6 +86,12 @@ public final class AnimGraphIRCodec {
             for (int c = 1; c < variable.type().width(); c++) {
                 varTag.putFloat("default" + c, variable.defaultValue(c));
             }
+            // A zero-width type has no defaults, and its width is otherwise unrecoverable: the
+            // number of "defaultN" keys says 1 for a scalar AND for a reference. Written only for
+            // width 0, so every existing blueprint keeps a byte-identical ir segment.
+            if (variable.type().width() == 0) {
+                varTag.putInt("width", 0);
+            }
             variables.add(varTag);
         }
         tag.put("variables", variables);
@@ -145,9 +151,8 @@ public final class AnimGraphIRCodec {
             CompoundTag varTag = variablesTag.getCompound(i);
             VarType type = readType(varTag);
             float[] defaults = new float[type.width()];
-            defaults[0] = varTag.getFloat("default");
-            for (int c = 1; c < defaults.length; c++) {
-                defaults[c] = varTag.getFloat("default" + c);
+            for (int c = 0; c < defaults.length; c++) {
+                defaults[c] = varTag.getFloat(c == 0 ? "default" : "default" + c);
             }
             variables.add(new IRVariable(varTag.getString("name"), type, defaults));
         }
@@ -247,6 +252,25 @@ public final class AnimGraphIRCodec {
      * ordering is now whatever sequence mods happened to register in, so the ordinal is read only
      * as a legacy fallback and only for the four built-ins it could ever have named.
      */
+    /**
+     * The width a variable tag records, for a type nothing registered.
+     *
+     * <p>Explicit when it is zero, counted from the {@code defaultN} keys otherwise. Counting alone
+     * cannot tell a scalar from a reference — both have exactly one {@code default} key — and
+     * standing a reference in at width 1 pushes every variable declared after it onto the wrong
+     * slot, so the document would not lose one value, it would read all the others as each other's.
+     */
+    private static int recordedWidth(CompoundTag varTag) {
+        if (varTag.contains("width")) {
+            return varTag.getInt("width");
+        }
+        int width = 1;
+        while (varTag.contains("default" + width)) {
+            width++;
+        }
+        return width;
+    }
+
     private static VarType readType(CompoundTag varTag) {
         if (varTag.contains("typeId")) {
             String id = varTag.getString("typeId");
@@ -257,11 +281,7 @@ public final class AnimGraphIRCodec {
             // The mod that defined it is not present. Standing in at the recorded width keeps the
             // parameter block laid out the way the graph was compiled against — degrading to Float
             // would shift every variable after it onto the wrong slot.
-            int width = 1;
-            while (varTag.contains("default" + width)) {
-                width++;
-            }
-            return VarType.placeholder(id, width);
+            return VarType.placeholder(id, recordedWidth(varTag));
         }
         return switch (varTag.getByte("type")) {
             case 1 -> VarType.INT;

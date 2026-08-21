@@ -27,6 +27,46 @@ public class AnimGraphIRCodecTest {
                 new String[]{"R", "G", "B", "A"}, new float[]{0f, 0f, 0f, 1f}, 0xFFFFFFFF));
     }
 
+    /** A zero-width type: no numbers to round-trip, only its identity and its place in the layout. */
+    private static final VarType REFERENCE = registerReference();
+
+    private static VarType registerReference() {
+        VarType existing = VarType.get("test:codec_ref");
+        return existing != null ? existing
+                : VarType.register(VarType.reference("test:codec_ref", "Ref", Runnable.class, 0xFF00FFFF));
+    }
+
+    /**
+     * A reference type nothing registered — the mod that defined it was removed — must come back
+     * <b>zero-width</b>.
+     *
+     * <p>The tempting shortcut is to infer width from the {@code defaultN} keys, and it is wrong
+     * here in a way that has no symptom: a scalar and a reference both write exactly one
+     * {@code default}, so a reference would stand in at width 1, take a float slot it does not use,
+     * and push every variable declared after it onto somebody else's value. The variable after it
+     * carries a distinctive number precisely so that failure is visible here.
+     */
+    @Test
+    void anAbsentReferenceTypeComesBackWithoutTakingASlot() {
+        UUID out = UUID.randomUUID();
+        IRGraph graph = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH,
+                List.of(new IRNode(out, "anim.output_pose", Map.of())), List.of(),
+                List.of(IRVariable.reference("gone", REFERENCE),
+                        new IRVariable("after", VarType.FLOAT, 7.5f)),
+                Map.of());
+
+        CompoundTag tag = AnimGraphIRCodec.write(graph);
+        // rewrite the type id to something nothing will ever register, exactly as removing the mod
+        // that defined it would leave the file
+        tag.getList("variables", 10).getCompound(0).putString("typeId", "somemod:absent_ref");
+
+        IRGraph loaded = AnimGraphIRCodec.read(tag);
+        assertEquals(0, loaded.variables().get(0).type().width(),
+                "an absent reference type must not claim a float slot");
+        assertEquals(7.5f, loaded.variables().get(1).defaultValue(), 1e-6f,
+                "and the variable after it must keep its own value");
+    }
+
     @Test
     void roundTripPreservesEverything() {
         UUID out = UUID.randomUUID();
@@ -77,7 +117,10 @@ public class AnimGraphIRCodecTest {
                         new IRVariable("facing", VarType.VECTOR, new float[]{0.25f, -2f, 1f}),
                         // a type core does not define, at a width nothing here was written for:
                         // the bake path stores type IDS now, so a mod's type has to survive it
-                        new IRVariable("tint", CUSTOM, new float[]{0.1f, 0.2f, 0.3f, 0.4f})),
+                        new IRVariable("tint", CUSTOM, new float[]{0.1f, 0.2f, 0.3f, 0.4f}),
+                        // a reference: no numbers, and it must survive with its type and its
+                        // place in the layout intact
+                        IRVariable.reference("mount", REFERENCE)),
                 Map.of(smNode.toString(), sm));
 
         CompoundTag tag = AnimGraphIRCodec.write(root);

@@ -131,6 +131,11 @@ final class TestGraphs {
             vars.add(new IRVariable(name, varType, varType.defaults()));
         }
 
+        /** Declares a reference variable — no numbers, filled in at runtime. */
+        void varRef(String name, VarType varType) {
+            vars.add(IRVariable.reference(name, varType));
+        }
+
         void nest(String key, IRGraph graph) {
             nested.put(key, graph);
         }

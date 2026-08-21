@@ -449,6 +449,11 @@ public class AnimationBlueprint {
             for (int c = 1; c < variable.type().width(); c++) {
                 tag.putFloat("default" + c, variable.defaultValue(c));
             }
+            // see AnimGraphIRCodec: the count of "defaultN" keys cannot distinguish a scalar from a
+            // zero-width reference, and getting that wrong moves every variable after it
+            if (variable.type().width() == 0) {
+                tag.putInt("width", 0);
+            }
             list.add(tag);
         }
         return list;
@@ -465,12 +470,17 @@ public class AnimationBlueprint {
                 continue;
             }
             // how many components the file recorded — the only evidence of an unknown type's width
-            int width = 1;
-            while (tag.contains("default" + width)) {
-                width++;
-            }
-            if (tag.contains("defaultZ")) {
-                width = Math.max(width, 3);
+            int width;
+            if (tag.contains("width")) {
+                width = tag.getInt("width");
+            } else {
+                width = 1;
+                while (tag.contains("default" + width)) {
+                    width++;
+                }
+                if (tag.contains("defaultZ")) {
+                    width = Math.max(width, 3);
+                }
             }
             AbpVariable variable = new AbpVariable(name, parseType(tag.getString("type"), width),
                     tag.getFloat("default"));

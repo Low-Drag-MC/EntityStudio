@@ -478,8 +478,9 @@ public final class EsFixtures {
         ESGameTestHelpers.wire(event, owningMover, "out", moverSpeed, "target");
         ESGameTestHelpers.wire(event, moverSpeed, "out", setMoverSpeed, "value");
         ESGameTestHelpers.wire(event, setEcho, "next", setMoverSpeed, "trigger");
-        // and one with its target left unwired, which is what every graph authored so far looks
-        // like and the case the node has to resolve for itself
+        // and one with its target left unwired, which now reads nothing — the pin has no implicit
+        // default (doc 14 §7.4). Kept in the fixture so the editor is exercised drawing a bare
+        // object pin, which is a different UI path from a wired one.
         NodeModel loneSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
                 new Vector2f(880, 560));
         NodeModel setLoneSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
@@ -487,6 +488,29 @@ public final class EsFixtures {
         ESGameTestHelpers.setOption(setLoneSpeed, "var", "OwnSpeed");
         ESGameTestHelpers.wire(event, loneSpeed, "out", setLoneSpeed, "value");
         ESGameTestHelpers.wire(event, setMoverSpeed, "next", setLoneSpeed, "trigger");
+
+        // And the same object pin arriving from the OTHER direction: a variable that holds a mover
+        // (doc 14 §7.4). The node-derived pin above proves a TypeHandle can be minted for an
+        // interface; this proves the variable table can produce one, which is a different code path
+        // entirely — the pin type comes from VarType.valueClass() rather than from a field's
+        // declared type, and the two have to agree or the wire below cannot be drawn at all.
+        var mount = blueprint.addVariable(
+                com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT);
+        blueprint.renameVariable(mount, "Mount");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "MountSpeed");
+        blueprint.refreshVariableTypedNodes();
+
+        NodeModel getMount = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
+                new Vector2f(520, 560));
+        ESGameTestHelpers.setOption(getMount, "var", "Mount");
+        NodeModel mountSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+                new Vector2f(880, 860));
+        NodeModel setMountSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(1240, 860));
+        ESGameTestHelpers.setOption(setMountSpeed, "var", "MountSpeed");
+        ESGameTestHelpers.wire(event, getMount, "out", mountSpeed, "target");
+        ESGameTestHelpers.wire(event, mountSpeed, "out", setMountSpeed, "value");
+        ESGameTestHelpers.wire(event, setLoneSpeed, "next", setMountSpeed, "trigger");
 
         EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestEvent",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
@@ -547,7 +571,7 @@ public final class EsFixtures {
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         var speed = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(speed, AnimContext.SPEED);
-        NodeModel getSpeed = AbpVariableNodes.create(model, speed, new Vector2f(-320, 0));
+        NodeModel getSpeed = AbpVariableNodes.create(model, speed, new Vector2f(-320, 0), false);
         wire(model, walk, "pose", blend, "a");
         wire(model, run, "pose", blend, "b");
         wire(model, getSpeed, "out", blend, "alpha");

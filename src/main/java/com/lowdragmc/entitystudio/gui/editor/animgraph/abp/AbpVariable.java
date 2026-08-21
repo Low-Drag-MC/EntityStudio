@@ -19,12 +19,15 @@ public final class AbpVariable {
      * One entry per component of the CURRENT type. Sized from the type rather than fixed at three:
      * a registered type may be any width, and a fixed-size array is the exact shape of bug this
      * whole change exists to remove.
+     *
+     * <p>Empty for a {@link VarType#isReference() reference}, which has no authored value at all —
+     * what it points at is decided at runtime.
      */
     private float[] defaults;
 
     public AbpVariable(String name, VarType type, float defaultValue) {
         this(name, type);
-        this.defaults[0] = defaultValue;
+        setDefaultValue(defaultValue);
     }
 
     /**
@@ -67,9 +70,16 @@ public final class AbpVariable {
         this.defaults = resized;
     }
 
-    /** First component — the whole value for a scalar, X for a vector. */
+    /**
+     * First component — the whole value for a scalar, X for a vector, {@code 0} for a reference.
+     *
+     * <p>Zero rather than a throw because the inspector, the serializer and the IR translator all
+     * ask every variable for this without first asking what it is; a reference simply has no number
+     * to give. The place that must not be lenient is the compiler, which rejects reading one of
+     * these from an expression outright.
+     */
     public float defaultValue() {
-        return defaults[0];
+        return defaultValue(0);
     }
 
     public float defaultValue(int component) {
@@ -77,7 +87,7 @@ public final class AbpVariable {
     }
 
     public void setDefaultValue(float defaultValue) {
-        this.defaults[0] = defaultValue;
+        setDefaultValue(0, defaultValue);
     }
 
     public void setDefaultValue(int component, float value) {
@@ -90,6 +100,7 @@ public final class AbpVariable {
     public float[] defaults() {
         return java.util.Arrays.copyOf(defaults, type.width());
     }
+
 
     /** Tolerates a component the current type does not have, which a stale UI row may still ask for. */
     private boolean hasComponent(int component) {

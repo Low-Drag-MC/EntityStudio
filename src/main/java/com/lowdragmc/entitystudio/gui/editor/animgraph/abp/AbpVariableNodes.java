@@ -41,11 +41,32 @@ public final class AbpVariableNodes {
      * Creates the variable's getter at {@code position} with its {@code var} option prefilled.
      * Like the other structural helpers in this editor (Add State, Add State Machine) this
      * mutates the model outside the undo stack — a known v1 gap.
+     *
+     * @param eventGraph whether the destination is an Event Graph. It decides two things for a
+     *                   {@link VarType#isReference() reference} variable: which node can carry it,
+     *                   and whether it may be dropped there at all.
+     * @return the node, or {@code null} when there is no getter this variable can have here
      */
     @Nullable
-    public static NodeModel create(CustomGraphModelImpl model, AbpVariable variable, Vector2f position) {
+    public static NodeModel create(CustomGraphModelImpl model, AbpVariable variable, Vector2f position,
+                                   boolean eventGraph) {
+        Class<? extends Node> nodeClass;
+        if (variable.type().isReference()) {
+            // A pose graph and a transition rule both run on ExprProgram, which is a register
+            // machine over floats — so there is nothing here that could hold this value. Refusing
+            // the drop is the whole difference between an author learning that in one second and
+            // learning it from a compile error later: the shape-based fallback below would hand
+            // them a Float getter that looks entirely reasonable and reads a different variable's
+            // number. Doc 14 §7.4.
+            if (!eventGraph) {
+                return null;
+            }
+            nodeClass = EsEventNodes.GetVariable.class;
+        } else {
+            nodeClass = getterFor(variable.type());
+        }
         var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
-        if (!(CustomGraphModelImpl.createNodeFromData(data, getterFor(variable.type())) instanceof NodeModel node)) {
+        if (!(CustomGraphModelImpl.createNodeFromData(data, nodeClass) instanceof NodeModel node)) {
             return null;
         }
         AnimEditorNode.writeOption(node, "var", variable.name());

@@ -149,7 +149,7 @@ public class ESAnimGraphView extends GraphView {
                 Vector2f at = dropPosition(event);
                 var menu = TreeBuilder.Menu.start()
                         .leaf(Component.translatable("es.abp.drop_get", dragged.variable().name()),
-                                () -> AbpVariableNodes.create(graph.graphModel, dragged.variable(), at))
+                                () -> AbpVariableNodes.create(graph.graphModel, dragged.variable(), at, true))
                         .leaf(Component.translatable("es.abp.drop_set", dragged.variable().name()),
                                 () -> AbpVariableNodes.createSetter(graph.graphModel, dragged.variable(), at));
                 var editor = getFirstAncestorOfType(com.lowdragmc.lowdraglib2.editor.ui.Editor.class);
@@ -160,7 +160,7 @@ public class ESAnimGraphView extends GraphView {
             }
             // getters exist in pose graphs and in transition rules; a state machine level has no canvas
             if (graph instanceof AnimGraph || graph instanceof TransitionRuleGraph) {
-                AbpVariableNodes.create(graph.graphModel, dragged.variable(), dropPosition(event));
+                AbpVariableNodes.create(graph.graphModel, dragged.variable(), dropPosition(event), false);
             }
             return;
         }
@@ -192,7 +192,8 @@ public class ESAnimGraphView extends GraphView {
         var center = new Vector2f(graphView.getContentX() + graphView.getContentWidth() / 2f,
                 graphView.getContentY() + graphView.getContentHeight() / 2f);
         var position = snapPosition(getContentViewContainer().worldToLocalLayoutOffset(center));
-        AbpVariableNodes.create(graph.graphModel, variable, position);
+        // never an Event Graph: the guard above already narrowed this to a pose graph or a rule
+        AbpVariableNodes.create(graph.graphModel, variable, position, false);
     }
 
     private void addStateMachine(Vector2f position) {
