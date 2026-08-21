@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * edits to this class. That is the difference from {@code MOVE_Custom}, and the reason Unreal's own
  * successor (Mover 2.0) is shaped this way.
  */
-public class CharacterMovementComponent extends MovementComponent {
+public class CharacterMovementComponent extends MovementComponent implements CharacterMovementView {
 
     @Override
     public String type() {
@@ -119,5 +120,38 @@ public class CharacterMovementComponent extends MovementComponent {
         if (tag.contains("grounded")) {
             state.block(CharacterMoveBlock.TYPE).grounded = tag.getBoolean("grounded");
         }
+    }
+
+    // ---- CharacterMovementView: the questions only a thing with legs has ----
+
+    /**
+     * Standing on something walkable.
+     *
+     * <p>{@code peek} rather than {@code block}, so asking does not allocate the block on a mover
+     * that happens never to have touched the ground.
+     */
+    @Override
+    public boolean isGrounded() {
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs != null && legs.grounded;
+    }
+
+    @Override
+    public boolean isFalling() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isFalling();
+    }
+
+    @Override
+    public boolean isSwimming() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isSwimming();
+    }
+
+    /** Straight up when there is no floor state to read — see {@link #isGrounded()}. */
+    @Override
+    public Vector3f groundNormal(Vector3f dest) {
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs == null ? dest.set(0f, 1f, 0f) : dest.set(legs.groundNormal);
     }
 }

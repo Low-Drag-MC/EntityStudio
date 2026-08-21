@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -181,5 +182,57 @@ public final class ESGameTestHelpers {
         if (!condition) {
             helper.fail(label + ": expected true");
         }
+    }
+
+    /**
+     * A library holding the two clips and the skeleton the graph tests use, and nothing else.
+     *
+     * <p>Shared because two suites now build a resolved {@code AnimationBlueprintComponent} on a
+     * hand-made tree, and a second copy of this would be a second thing to keep in step with the
+     * clip names the fixtures compile against.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary() {
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return null;
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return null;
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
+                        : constX("b", "spine", 3f, 1f, true);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return skeleton3();
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return null;
+            }
+
+            @Override
+            public CompoundTag blueprintIr(String ref) {
+                return null;
+            }
+
+            @Override
+            public CompoundTag blueprintEventGraph(String ref) {
+                return null;
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
+                return null;
+            }
+        };
     }
 }

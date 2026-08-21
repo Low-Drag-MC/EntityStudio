@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
-import com.lowdragmc.entitystudio.runtime.animation.AnimHost;
-import com.lowdragmc.entitystudio.runtime.animation.MovementHost;
+import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
+import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
@@ -35,47 +36,81 @@ public final class EsMovementNodes {
     }
 
     /**
-     * The mover behind this run, or null.
+     * The mover a node reads when its {@code target} pin is left unwired.
      *
-     * <p>Null in three ordinary situations, none of them an error: the node library previewing a
-     * pin with no run behind it, an editor preview with no entity, and an entity that simply has no
-     * movement component. Every node below takes the null and answers zero.
+     * <p>Resolved in three steps, most specific first: the mover the graph was authored beside
+     * ({@code AnimationBlueprintComponent.bindMovementSource}), then the mover of the entity being
+     * animated, then an estimate recovered from where that entity is observed to be. The last of
+     * those is why an unwired pin still produces sensible numbers for a vanilla mob wearing a
+     * prefab.
+     *
+     * <p>Null in the situations that have no entity at all: the node library previewing a pin with
+     * no run behind it, and an editor preview. Every node takes the null and answers zero, because
+     * an author dragging a node into a preview should see a number rather than a failure.
      */
     @Nullable
-    private static MovementHost host(EvalContext ctx) {
+    private static MovementView owning(EvalContext ctx) {
         EsEvalEnvironment environment = EsEvalEnvironment.of(ctx.getExecutor());
         if (environment == null || environment.instance() == null) {
             return null;
         }
-        return environment.instance().host() instanceof AnimHost animHost
-                ? MovementHost.of(animHost) : null;
+        if (environment.instance().movementSource() instanceof MovementView authored) {
+            return authored;
+        }
+        return environment.instance().host() instanceof EntityAnimHost host ? host.view() : null;
+    }
+
+    /**
+     * What a node actually reads: the wired target, or the owning mover when nothing is wired.
+     *
+     * <p>An unwired pin meaning "the thing this graph animates" is the same default Unreal's ABP
+     * has by being <i>about</i> an actor — {@code TryGetPawnOwner()} needs no configuring either.
+     * Wiring the pin is how you say "not that one, this one", which is the case a rider reading its
+     * mount is.
+     */
+    @Nullable
+    private static MovementView target(EvalContext ctx, @Nullable MovementView declared) {
+        MovementView wired = ctx.getInput("target", MovementView.class, declared);
+        return wired != null ? wired : owning(ctx);
+    }
+
+    /** The legged half, when the target has one. Null for a lift, a projectile, a glider. */
+    @Nullable
+    private static CharacterMovementView legs(EvalContext ctx, @Nullable MovementView declared) {
+        return target(ctx, declared) instanceof CharacterMovementView view ? view : null;
     }
 
     /** Velocity in blocks per second, world space — first-hand from the mover. */
     @NodeAttribute(name = "es_get_velocity", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetVelocity extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public Vector3f out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null ? new Vector3f() : host.movementVelocity(new Vector3f()));
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? new Vector3f() : view.velocity(new Vector3f()));
         }
     }
 
     /** Horizontal speed — what a locomotion blend space is normally driven by. */
     @NodeAttribute(name = "es_get_speed", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetSpeed extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public float out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null ? 0f : host.movementHorizontalSpeed());
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.horizontalSpeed());
         }
     }
 
@@ -88,40 +123,49 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_get_max_speed", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetMaxSpeed extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public float out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null ? 0f : host.movementMaxSpeed());
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.maxSpeed());
         }
     }
 
     @NodeAttribute(name = "es_is_grounded", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsGrounded extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public boolean out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host != null && host.movementGrounded());
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isGrounded());
         }
     }
 
     @NodeAttribute(name = "es_is_falling", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsFalling extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public boolean out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host != null && host.movementFalling());
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isFalling());
         }
     }
 
@@ -134,14 +178,17 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_is_swimming", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsSwimming extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public boolean out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host != null && host.movementSwimming());
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isSwimming());
         }
     }
 
@@ -157,6 +204,9 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_is_movement_mode", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsMovementMode extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @InputPort
         public String mode = "es:walking";
@@ -166,38 +216,44 @@ public final class EsMovementNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
+            MovementView view = target(ctx, target);
             String wanted = ctx.getInput("mode", String.class, mode);
-            ctx.setOutput("out", host != null && host.movementModeId().equals(wanted));
+            ctx.setOutput("out", view != null && view.modeId().equals(wanted));
         }
     }
 
     /** Contact normal of the floor — what a foot-IK or a lean would align to. */
     @NodeAttribute(name = "es_get_ground_normal", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetGroundNormal extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public Vector3f out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null
-                    ? new Vector3f(0f, 1f, 0f) : host.movementGroundNormal(new Vector3f()));
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view == null
+                    ? new Vector3f(0f, 1f, 0f) : view.groundNormal(new Vector3f()));
         }
     }
 
     /** Where the body faces, in degrees. */
     @NodeAttribute(name = "es_get_actor_yaw", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetActorYaw extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public float out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null ? 0f : host.yaw());
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.yaw());
         }
     }
 
@@ -209,14 +265,38 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_get_control_yaw", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetControlYaw extends AnnotatedNode {
+        /** Leave unwired for the thing this graph animates. */
+        @InputPort
+        public MovementView target;
 
         @OutputPort
         public float out;
 
         @Override
         public void evaluate(EvalContext ctx) {
-            MovementHost host = host(ctx);
-            ctx.setOutput("out", host == null ? 0f : host.controlYaw());
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.controlYaw());
+        }
+    }
+
+    /**
+     * The mover this graph is about, as a value.
+     *
+     * <p>Unreal's {@code TryGetPawnOwner()} — the thing you cast and read properties off. Every node
+     * here already falls back to it when its target pin is unwired, so this exists for the cases
+     * where the <i>value</i> is wanted: comparing two movers, passing one into a subgraph, or
+     * feeding the same one to a row of nodes so the resolution happens once and is visibly the same
+     * mover in all of them.
+     */
+    @NodeAttribute(name = "es_get_owning_movement", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetOwningMovement extends AnnotatedNode {
+
+        @OutputPort
+        public MovementView out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ctx.setOutput("out", owning(ctx));
         }
     }
 }

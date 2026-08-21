@@ -14,6 +14,14 @@ import org.joml.Vector3f;
  * pure functions of a velocity and a facing that the author can compute in the graph — and this
  * project already deleted one set of pre-derived values for exactly that reason: computing them for
  * everybody decides on everybody's behalf which questions may be asked.
+ *
+ * <p><b>Only what every mover has.</b> Floors, falling and swimming used to be here and are not any
+ * more: they are the vocabulary of a thing with legs, and a lift or a flying sword answering "no" to
+ * all of them is a lie shaped like a fact. They live in {@link CharacterMovementView}, which is the
+ * layering Unreal draws — {@code UMovementComponent} carries {@code Velocity} and
+ * {@code GetMaxSpeed()}, and {@code IsFalling}/{@code IsSwimming} are declared a layer down on
+ * {@code INavMovementInterface}. {@code maxSpeed} stayed for the same reason it stayed in Unreal:
+ * every mover has a ceiling, even if it is zero.
  */
 public interface MovementView {
 
@@ -27,24 +35,20 @@ public interface MovementView {
     /** Registry id of the mode simulating this mover — {@code "es:walking"}. */
     String modeId();
 
-    boolean isGrounded();
-
-    boolean isFalling();
-
-    /**
-     * In a fluid and moving under its own power.
-     *
-     * <p>Its own question rather than {@code modeId().equals("es:swimming")}, for the reason the
-     * mode interface gives: a dragon that replaces the id with its own river-swim, or a mod that
-     * ships a second aquatic mode, still answers yes here and would answer no to the string. Asking
-     * what a mode <i>is</i> keeps working when someone changes what it is <i>called</i>.
-     */
-    boolean isSwimming();
-
     /** Ceiling for the current mode, so a normalised play rate has something to divide by. */
     float maxSpeed();
 
-    Vector3f groundNormal(Vector3f dest);
+    /**
+     * Which way the body faces, in degrees.
+     *
+     * <p>Here rather than only on the entity because it is the mover that decides it now
+     * ({@code MoveState.yaw}), and because the aim offset is the difference between this and
+     * {@link #controlYaw()} — a reader that had to fetch one from the view and the other from the
+     * entity would be one refactor away from comparing two different ticks.
+     */
+    float yaw();
+
+    float pitch();
 
     /**
      * Where whatever is steering this is looking — <b>not</b> where the body faces.

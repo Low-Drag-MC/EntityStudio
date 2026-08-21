@@ -840,49 +840,9 @@ public final class EventGraphGameTest {
     }
 
     /** A resolver with exactly the two assets this component needs and nothing else. */
+    /** A library with the two clips and the skeleton these tests use, and nothing else. */
     private static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver fixedAssets() {
-        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
-            @Override
-            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
-                        : constX("b", "spine", 3f, 1f, true);
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
-                return skeleton3();
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
-                return null;
-            }
-
-            @Override
-            public CompoundTag blueprintIr(String ref) {
-                return null;
-            }
-
-            @Override
-            public CompoundTag blueprintEventGraph(String ref) {
-                return null;
-            }
-
-            @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
-                return null;
-            }
-        };
+        return ESGameTestHelpers.clipLibrary();
     }
 
     // ---- fixtures

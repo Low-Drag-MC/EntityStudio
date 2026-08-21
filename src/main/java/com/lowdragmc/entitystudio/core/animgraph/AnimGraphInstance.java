@@ -38,6 +38,10 @@ public final class AnimGraphInstance {
     @org.jetbrains.annotations.Nullable
     private Object host;
 
+    /** See {@link #setMovementSource}. */
+    @org.jetbrains.annotations.Nullable
+    private Object movementSource;
+
     /**
      * What derives this graph's parameters each update, or null when the blueprint has no Event
      * Graph — which is every blueprint that has not asked for one. Installed by the host, because
@@ -865,6 +869,26 @@ public final class AnimGraphInstance {
 
     public void setHost(@org.jetbrains.annotations.Nullable Object host) {
         this.host = host;
+    }
+
+    /**
+     * The mover this graph reads, when something has chosen one for it.
+     *
+     * <p>Unreal's {@code BlueprintInitializeAnimation} caching {@code TryGetPawnOwner()} into a
+     * variable, at the stage this project has reached: something outside decides which movement
+     * component the graph is about, and the graph asks for it rather than assuming it belongs to the
+     * entity it is drawn on. Null means "nobody chose", and the reader falls back to the host.
+     *
+     * <p>{@code Object} for the same reason {@link #host} is: this layer may not name a type that
+     * lives in {@code runtime}. The one reader casts.
+     */
+    public void setMovementSource(@org.jetbrains.annotations.Nullable Object source) {
+        this.movementSource = source;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public Object movementSource() {
+        return movementSource;
     }
 
     @org.jetbrains.annotations.Nullable

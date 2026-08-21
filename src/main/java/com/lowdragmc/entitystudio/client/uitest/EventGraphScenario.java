@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
@@ -96,6 +97,21 @@ public class EventGraphScenario implements UIScenario {
                 .check("vector nodes drew their pins instead of taking the screen down",
                         ctx -> EsUiTest.blueprintView(ctx).eventGraphEditor()
                                 .getCurrentView().getGraph() != null)
+                // The object-valued pin, which is the one thing in this graph that is not a bundle
+                // of floats. A GameTest can evaluate these nodes all day and never build a pin;
+                // minting a TypeHandle for an interface, drawing a pin with no inline editor behind
+                // it, and carrying the wire through the asset round trip are all only reachable
+                // here. This is the assertion that goes red if any of the three regress — getting
+                // this far without a crash is the other half.
+                .check("the movement pin is an object type, and a wire survived on it", ctx -> {
+                    var out = movementPin(ctx, EsMovementNodes.GetOwningMovement.class, "out", false);
+                    var in = movementPin(ctx, EsMovementNodes.GetSpeed.class, "target", true);
+                    ctx.log("owning-movement out = " + out + ", get-speed target = " + in);
+                    return out != null && out.equals(in)
+                            && out.equals(com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
+                                    .TypeHandleHelpers.fromType(
+                                            com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
+                })
                 .screenshot("60_event_graph"));
 
         s.group("a vector variable feeds a vector node", g -> g
@@ -239,6 +255,22 @@ public class EventGraphScenario implements UIScenario {
                     && model instanceof NodeModel node) {
                 var port = node.getOutputsById().get("out");
                 return port == null ? null : port.getDataTypeHandle();
+            }
+        }
+        return null;
+    }
+
+    /** The type handle on a named pin of the first node of a given class. */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle movementPin(
+            TestContext ctx, Class<?> nodeClass, String pin, boolean input) {
+        for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom && nodeClass.isInstance(custom.getNode())
+                    && model instanceof NodeModel node) {
+                var port = input ? node.getInputsById().get(pin) : node.getOutputsById().get(pin);
+                if (port != null) {
+                    return port.getDataTypeHandle();
+                }
             }
         }
         return null;

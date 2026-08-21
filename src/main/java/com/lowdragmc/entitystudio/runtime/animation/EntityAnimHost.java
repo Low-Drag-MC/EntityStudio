@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -9,55 +10,28 @@ import org.joml.Vector3f;
 /**
  * One entity, as something an animation graph can ask questions about.
  *
- * <p><b>Two sources, one answer.</b> When the entity has a movement component the numbers come from
- * it, first-hand: it computed them, so there is nothing to estimate. When it does not — a vanilla
- * mob wearing a prefab, an entity moved by something else entirely — they are recovered from the
- * position it is observed at, which is all anyone can do.
+ * <p><b>Two sources, one answer, and now one <i>type</i>.</b> When the entity has a movement
+ * component the numbers come from it, first-hand: it computed them, so there is nothing to estimate.
+ * When it does not — a vanilla mob wearing a prefab, an entity moved by something else entirely —
+ * they come from an {@link ObservedMovement}, which is the same interface recovered from where the
+ * entity is seen to be.
  *
- * <p>The estimate is worth describing, and so is what it used to be. A client entity does not move
- * on a frame: {@code clientLerpStep} moves it exactly once per tick, so a per-frame delta is a run
- * of zeros punctuated by a jump, and differencing it measures the frame rate rather than the speed —
- * it read 0.5 for something genuinely moving at 4.
- *
- * <p>The first fix for that was a quarter-second accumulation window, which removed the zeros by
- * being far longer than any of them. It also put the answer <b>a quarter to half a second late</b>:
- * the window has to fill before it reports at all, and the low-pass behind it took as long again. In
- * steady state that is exact and invisible; at every start, stop and turn — which is precisely where
- * locomotion blending is judged — it is wrong for ten to fourteen ticks.
- *
- * <p>What it should have been is sampling on the <b>tick</b>, where the movement happens. One tick of
- * latency, no window, and the low-pass only has to smooth the unevenness of the interpolation rather
- * than a step between windows. Unreal never estimates at all — {@code FRepMovement} carries a
- * velocity — which is what {@code MovementRole.SIMULATED} now does for anything that has a mover.
- * This path is what is left for an entity that genuinely has none: a vanilla mob wearing a prefab,
- * moved by its own AI.
+ * <p>That the fallback is a {@link MovementView} rather than a second set of methods is the point.
+ * This class used to carry a {@code movementXxx()} for every question with a
+ * {@code movement == null ? estimate : real} inside each one — nine places to keep in step, and
+ * every new question a tenth. {@link #view()} answers it once.
  *
  * <p>Keyed on {@code Entity}, not on this project's own entity type, because the thing being
  * animated is now routinely something we did not write.
  */
-public final class EntityAnimHost implements MovementHost {
-
-    /** Ticks per second, because everything downstream is per second and a tick is not. */
-    private static final float TICK_RATE = 20f;
-
-    /**
-     * How fast the smoothed speed chases the sampled one, per second.
-     *
-     * <p>A time constant of a twentieth of a second — one tick. Enough to take the unevenness out of
-     * the interpolation, short enough that it is not what anyone would call late. It was a fifth of
-     * this, because it had to hide the step between quarter-second windows.
-     */
-    private static final float SMOOTHING_RATE = 20f;
+public final class EntityAnimHost implements AnimHost {
 
     private final Entity entity;
-
-    private double lastX, lastY, lastZ;
-    private boolean sampled;
-    private final Vector3f estimated = new Vector3f();
-    private float smoothedSpeed;
+    private final ObservedMovement observed;
 
     public EntityAnimHost(Entity entity) {
         this.entity = entity;
+        this.observed = new ObservedMovement(entity);
     }
 
     public Entity entity() {
@@ -71,35 +45,22 @@ public final class EntityAnimHost implements MovementHost {
     }
 
     /**
-     * Samples the position. <b>Once per tick, and only per tick.</b>
-     *
-     * <p>The entity moves exactly once a tick, so this is the only rate at which a difference means
-     * anything: sampled on the frame it reads zero two frames in three and a jump on the third, and
-     * sampled over a window it reads a quarter of a second ago.
+     * <b>What everything reads.</b> The entity's own mover when it has one, and an estimate when it
+     * does not — never null, so no caller has to decide what to do about that.
      */
-    public void updateOnTick() {
-        if (!sampled) {
-            lastX = entity.getX();
-            lastY = entity.getY();
-            lastZ = entity.getZ();
-            sampled = true;
-            return;
-        }
-        estimated.set((float) ((entity.getX() - lastX) * TICK_RATE),
-                (float) ((entity.getY() - lastY) * TICK_RATE),
-                (float) ((entity.getZ() - lastZ) * TICK_RATE));
-        lastX = entity.getX();
-        lastY = entity.getY();
-        lastZ = entity.getZ();
+    public MovementView view() {
+        MovementView movement = movement();
+        return movement == null ? observed : movement;
     }
 
-    /**
-     * Smooths what was sampled, for display. Per frame, and presentation only — nothing decided by
-     * the simulation may depend on it.
-     */
+    /** Samples the position, once per tick. Only meaningful while there is no real mover. */
+    public void updateOnTick() {
+        observed.sampleOnTick();
+    }
+
+    /** Smooths what was sampled, for display. Per frame. */
     public void update(float dt) {
-        float horizontal = (float) Math.sqrt(estimated.x * estimated.x + estimated.z * estimated.z);
-        smoothedSpeed += (horizontal - smoothedSpeed) * Math.min(1f, dt * SMOOTHING_RATE);
+        observed.smooth(dt);
     }
 
     /**
@@ -110,18 +71,15 @@ public final class EntityAnimHost implements MovementHost {
      * with the first.
      */
     public void derive(AnimContext context) {
-        MovementView movement = movement();
-        if (movement != null) {
-            context.setFloat(AnimContext.SPEED, movement.horizontalSpeed());
-            context.setFloat(AnimContext.VERTICAL_SPEED, movement.verticalSpeed());
-            context.setBool(AnimContext.GROUNDED, movement.isGrounded());
-            context.setBool(AnimContext.FALLING, movement.isFalling());
-        } else {
-            context.setFloat(AnimContext.SPEED, smoothedSpeed);
-            context.setFloat(AnimContext.VERTICAL_SPEED, estimated.y);
-            context.setBool(AnimContext.GROUNDED, entity.onGround());
-            context.setBool(AnimContext.FALLING, !entity.onGround() && estimated.y < -0.1f);
-        }
+        MovementView movement = view();
+        context.setFloat(AnimContext.SPEED, movement.horizontalSpeed());
+        context.setFloat(AnimContext.VERTICAL_SPEED, movement.verticalSpeed());
+        // a mover with no legs has no opinion about floors, and false is the honest answer rather
+        // than an error — the same shape every reader of CharacterMovementView uses
+        context.setBool(AnimContext.GROUNDED,
+                movement instanceof CharacterMovementView legs && legs.isGrounded());
+        context.setBool(AnimContext.FALLING,
+                movement instanceof CharacterMovementView legs && legs.isFalling());
         context.setBool(AnimContext.IN_WATER, entity.isInWater());
     }
 
@@ -129,8 +87,7 @@ public final class EntityAnimHost implements MovementHost {
 
     @Override
     public Vector3f velocity() {
-        MovementView movement = movement();
-        return movement == null ? new Vector3f(estimated) : movement.velocity(new Vector3f());
+        return view().velocity(new Vector3f());
     }
 
     @Override
@@ -140,77 +97,11 @@ public final class EntityAnimHost implements MovementHost {
 
     @Override
     public boolean grounded() {
-        MovementView movement = movement();
-        return movement == null ? entity.onGround() : movement.isGrounded();
+        return view() instanceof CharacterMovementView legs && legs.isGrounded();
     }
 
     @Override
     public Vector3f position() {
         return new Vector3f((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
-    }
-
-    // ---- MovementHost: zero when there is no mover, never a guess dressed as a fact ----
-
-    @Override
-    public Vector3f movementVelocity(Vector3f dest) {
-        MovementView movement = movement();
-        return movement == null ? dest.set(estimated) : movement.velocity(dest);
-    }
-
-    @Override
-    public float movementHorizontalSpeed() {
-        MovementView movement = movement();
-        return movement == null ? smoothedSpeed : movement.horizontalSpeed();
-    }
-
-    @Override
-    public float movementMaxSpeed() {
-        MovementView movement = movement();
-        return movement == null ? 0f : movement.maxSpeed();
-    }
-
-    @Override
-    public String movementModeId() {
-        MovementView movement = movement();
-        return movement == null ? "" : movement.modeId();
-    }
-
-    @Override
-    public boolean movementGrounded() {
-        return grounded();
-    }
-
-    @Override
-    public boolean movementFalling() {
-        MovementView movement = movement();
-        return movement == null
-                ? !entity.onGround() && estimated.y < -0.1f
-                : movement.isFalling();
-    }
-
-    /**
-     * From the mover when there is one, and from vanilla's own swim flag when there is not.
-     *
-     * <p>The fallback is the same bargain the rest of this class makes: an entity with no
-     * EntityStudio mover still animates, off whatever the vanilla entity already knows about itself.
-     * {@code isSwimming} rather than {@code isInWater} because the former is vanilla's "actually
-     * swimming" and the latter is true of anything standing in a puddle.
-     */
-    @Override
-    public boolean movementSwimming() {
-        MovementView movement = movement();
-        return movement == null ? entity.isSwimming() : movement.isSwimming();
-    }
-
-    @Override
-    public Vector3f movementGroundNormal(Vector3f dest) {
-        MovementView movement = movement();
-        return movement == null ? dest.set(0f, 1f, 0f) : movement.groundNormal(dest);
-    }
-
-    @Override
-    public float controlYaw() {
-        MovementView movement = movement();
-        return movement == null ? entity.getYRot() : movement.controlYaw();
     }
 }

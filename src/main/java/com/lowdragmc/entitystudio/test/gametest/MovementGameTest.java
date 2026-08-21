@@ -349,7 +349,7 @@ public final class MovementGameTest {
         assertTrue(helper, "the seam should find the mover",
                 host.movement() != null);
         assertEq(helper, "and report its speed exactly, not a smoothed estimate",
-                movement.horizontalSpeed(), host.movementHorizontalSpeed(), 1e-6f);
+                movement.horizontalSpeed(), host.view().horizontalSpeed(), 1e-6f);
 
         var context = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
         host.derive(context);
@@ -410,7 +410,7 @@ public final class MovementGameTest {
 
         var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
         assertEq(helper, "which makes the aim offset the graph computes zero, not 120 degrees",
-                0f, host.controlYaw() - entity.getYRot(), 1e-3f);
+                0f, host.view().controlYaw() - entity.getYRot(), 1e-3f);
 
         movement.setControlRotation(150f, 10f);
         assertTrue(helper, "and a controller takes over once there is one",
@@ -552,8 +552,16 @@ public final class MovementGameTest {
         assertTrue(helper, "genuinely in the air, not resting on the floor", !entity.onGround());
         assertTrue(helper, "and never allocated the state only legs need",
                 hover.state().peek(CharacterMoveBlock.TYPE) == null);
-        assertTrue(helper, "so asking whether it is grounded answers no rather than failing",
-                !hover.isGrounded());
+        // and it is not the kind of thing that gets asked about floors at all. That used to be a
+        // method on the universal read interface answering false; a mover with no legs now simply
+        // is not a CharacterMovementView, which is Unreal's own layering — IsFalling and IsSwimming
+        // live on INavMovementInterface, not on UMovementComponent
+        // Through the interface a reader actually holds, because the compiler refuses the direct
+        // instanceof — HoverMovement is final and provably not one, which is the strongest form this
+        // claim can take and also unassertable.
+        com.lowdragmc.entitystudio.runtime.movement.MovementView asRead = hover;
+        assertTrue(helper, "a mover with no legs is not asked about them",
+                !(asRead instanceof com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView));
         helper.succeed();
     }
 

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
@@ -394,6 +395,8 @@ public final class EsFixtures {
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Echo");
         blueprint.renameVariable(blueprint.addVariable(customVector4()), "Custom4");
         blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Custom4Length");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "MoverSpeed");
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "OwnSpeed");
 
         var event = blueprint.eventGraph().graphModel;
         NodeModel getSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
@@ -457,6 +460,33 @@ public final class EsFixtures {
         ESGameTestHelpers.setOption(setEcho, "var", "Echo");
         ESGameTestHelpers.wire(event, getEcho, "out", setEcho, "value");
         ESGameTestHelpers.wire(event, setCustom, "next", setEcho, "trigger");
+
+        // The movement nodes, and the pin type nothing else in this project has: a wire whose
+        // value is an OBJECT rather than a bundle of floats. Three separate things can only fail
+        // here — minting a TypeHandle for an interface, building a node UI for a pin with no inline
+        // editor behind it, and the wire surviving the asset round trip — and every one of them is
+        // invisible to a GameTest, which never builds a pin.
+        //
+        // Also the shape an author writes: ask which mover this graph is about, then read it.
+        NodeModel owningMover = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+                new Vector2f(520, 260));
+        NodeModel moverSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+                new Vector2f(880, 260));
+        NodeModel setMoverSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(1240, 260));
+        ESGameTestHelpers.setOption(setMoverSpeed, "var", "MoverSpeed");
+        ESGameTestHelpers.wire(event, owningMover, "out", moverSpeed, "target");
+        ESGameTestHelpers.wire(event, moverSpeed, "out", setMoverSpeed, "value");
+        ESGameTestHelpers.wire(event, setEcho, "next", setMoverSpeed, "trigger");
+        // and one with its target left unwired, which is what every graph authored so far looks
+        // like and the case the node has to resolve for itself
+        NodeModel loneSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+                new Vector2f(880, 560));
+        NodeModel setLoneSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(1240, 560));
+        ESGameTestHelpers.setOption(setLoneSpeed, "var", "OwnSpeed");
+        ESGameTestHelpers.wire(event, loneSpeed, "out", setLoneSpeed, "value");
+        ESGameTestHelpers.wire(event, setMoverSpeed, "next", setLoneSpeed, "trigger");
 
         EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestEvent",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));

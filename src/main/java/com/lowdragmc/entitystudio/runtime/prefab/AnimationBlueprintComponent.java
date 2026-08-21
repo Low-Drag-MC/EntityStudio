@@ -414,10 +414,36 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (current == null || owner == null) {
             return;
         }
+        bindMovementSource(current);
         float dt = playing ? Math.max(seconds, 0f) * speed : 0f;
         current.update(dt);
         poseVersion++;
         applyRootMotion();
+    }
+
+    /**
+     * Tells the graph which mover it is about — <b>the nearest one above it in the tree</b>.
+     *
+     * <p>This is what makes a movement component authored onto a prefab worth having. A prefab
+     * mounted on a pig gets the pig as its host, and the pig has no mover of its own; before this,
+     * a mover on that prefab computed a velocity every tick that nothing could read, because the
+     * only route to a mover went through the <i>entity</i>. Asking the tree first means the graph
+     * reads the mover it was authored beside.
+     *
+     * <p>Left null when there is none, and the reader falls back to the host — which is the entity's
+     * own mover, or an estimate when it has none. So the chain is: the tree's mover, then the
+     * entity's, then observation.
+     *
+     * <p>Re-resolved every update rather than cached, because it is a walk up a parent chain that is
+     * a handful of links long, and the alternative is a cache that has to be invalidated when the
+     * tree is restructured — which is a thing that happens, and a thing that is silent when missed.
+     */
+    private void bindMovementSource(EntityAnimator current) {
+        if (current.instance() == null) {
+            return;
+        }
+        current.instance().setMovementSource(
+                owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
     }
 
     /** Re-checks layer assets and retries broken links, both on their own cooldowns. */
