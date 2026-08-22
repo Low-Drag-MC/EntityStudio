@@ -76,7 +76,7 @@ class RotationTest {
      *
      * <p>Asserted as a relation rather than against a number, because the number is exactly what a
      * sign error gets wrong and a test that hard-codes it is a test that agrees with the bug. Yaw
-     * and direction are tied together in one place — {@code PossessionIntent.worldPush} turns a yaw
+     * and direction are tied together in one place — {@code MoveIntent.worldPush} turns a yaw
      * into a push — and this is the inverse of that relation: a body asked to walk somewhere ends up
      * facing the way that would send it there.
      */

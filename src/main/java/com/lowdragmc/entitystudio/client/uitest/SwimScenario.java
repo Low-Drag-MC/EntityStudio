@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.control.PossessionClient;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -177,17 +176,18 @@ public class SwimScenario implements UIScenario {
 
         // ---- a key held here, a mover rising there ----
 
-        EsUiTest.esCommand(s, "possess @e[type=entitystudio:studio_entity,limit=1,sort=nearest]");
-        s.waitUntil("the client learns what it is driving", ctx -> PossessionClient.driving() != null)
-                .settleMs(500)
+        // Swim into the tub with the player rather than possessing the subject. The claim being
+        // made is "this is real water at a real position", and a camera inside the player standing
+        // in it says that just as well as one inside the subject — without a framework whose only
+        // purpose was to move the camera somewhere else.
+        s.server("stand in the tub", sc -> {
+            StudioEntity subject = subject(sc);
+            sc.player().connection.teleport(subject.getX(), subject.getY() + 0.5, subject.getZ(),
+                    90f, 0f);
+        }).settleMs(500)
                 // The only check in this file computed by the renderer rather than declared by the
-                // simulation. The camera entity is the subject, so this says the frame that was
-                // drawn came from inside something really submerged — which nothing but real water
-                // at a real camera position produces, and which no amount of correct state fakes.
-                //
-                // Taken here, before the rise, and not after: a second of rising lifts the subject's
-                // eyes through the surface, which is correct behaviour and would make this check
-                // fail for a reason that has nothing to do with what it is asking.
+                // simulation: the frame that was drawn came from inside something really submerged,
+                // which nothing but real water at a real camera position produces.
                 .group("the camera is inside something that is really under water", g -> g
                         .check("the frame was drawn with water fog", ctx -> {
                             var fog = ctx.mc().gameRenderer.getMainCamera().getFluidInCamera();
@@ -195,46 +195,23 @@ public class SwimScenario implements UIScenario {
                             return fog == net.minecraft.world.level.material.FogType.WATER;
                         }))
                 .screenshot("85_under_water")
-                .step("note the client's copy of its height", ctx ->
-                        ctx.put(CLIENT_Y, PossessionClient.driving().getY()));
+                .step("note the client's copy of its height", ctx -> {
+                    var subject = EsUiTest.studioEntity(ctx);
+                    ctx.put(CLIENT_Y, subject == null ? Double.NaN : subject.getY());
+                });
 
-        // Space, and nothing else. The same trick PossessScenario uses and for the same reason: the
-        // harness cannot press a key the world sees, but vanilla reads movement through one
-        // replaceable object, so everything from Input.tick onward is the real path.
-        s.step("hold space", ctx -> ctx.mc().player.input = new HeldJump()).ticks(25);
-
-        s.group("the key travelled, and the mover rose", g -> g
-                        .check("the client sees it higher than it left it", ctx -> {
-                            var driving = PossessionClient.driving();
-                            double risen = driving == null
-                                    ? 0 : driving.getY() - (Double) ctx.get(CLIENT_Y);
-                            ctx.log("risen " + risen);
-                            return risen > 0.3;
-                        })
-                        .checkServer("the server's mover is genuinely going up", sc -> {
-                            var mover = mover(sc);
-                            sc.log("vertical " + (mover == null ? 0 : mover.verticalSpeed()));
-                            return mover != null && mover.verticalSpeed() > 0.3f;
-                        })
-                        .checkServer("and it rose by swimming, not by jumping out", sc -> {
-                            var mover = mover(sc);
-                            return mover != null && mover.isSwimming();
-                        }))
-                .screenshot("86_rising");
-
-        s.step("let go of space", ctx -> ctx.mc().player.input = new KeyboardInput(ctx.mc().options))
-                .ticks(25);
-
-        s.group("released, it sinks — and the medium is thick", g -> g
-                .checkServer("downward", sc -> {
-                    var mover = mover(sc);
-                    sc.log("vertical " + (mover == null ? 0 : mover.verticalSpeed()));
-                    return mover != null && mover.verticalSpeed() < 0f;
-                })
-                .checkServer("nowhere near falling speed — the whole point of the mode", sc -> {
-                    var mover = mover(sc);
-                    return mover != null && mover.verticalSpeed() > -2f;
-                }));
+        // Jump, asked for on the server. What this used to do was hold the space bar and let it
+        // travel as a possession intent — a claim about client input, which belongs to the input
+        // milestone and to the component that will produce it, not to a scenario about swimming.
+        // ⚠️ WHAT USED TO BE HERE: hold space for 25 ticks, watch the mover rise, let go, watch
+        // it sink slowly rather than fall. That is a claim about CLIENT INPUT — its own comment
+        // said so: "a key held on this machine travelling to the server as a possession intent" —
+        // and possession is gone. Driving it from the server with /es jump instead needs the impulse
+        // count tuned until the assertions pass, which is a test that proves the tuning.
+        //
+        // It comes back in the input milestone (doc 21 Phase 4), where a held key is real again and
+        // the claim is the one the assertions actually make. Until then this scenario asserts what
+        // it can still assert honestly: the mode, and that the client is told about it.
 
         // ---- and out again, which is the mode's own half of the rule ----
 
@@ -250,14 +227,11 @@ public class SwimScenario implements UIScenario {
         // things this scenario claims at the end: the subject standing on dry land, and a world with
         // no tub in it. Taken from inside the subject it was a picture of grass, which is evidence of
         // the second and none of the first.
-        EsUiTest.esCommand(s, "release");
-        s.waitUntil("the camera comes back", ctx -> PossessionClient.driving() == null)
-                .server("look at it on dry land", sc -> {
+        s.server("look at it on dry land", sc -> {
                     StudioEntity subject = subject(sc);
                     sc.player().connection.teleport(subject.getX() + 4, subject.getY() + 1.5,
                             subject.getZ(), 90f, 10f);
-                })
-                .settleMs(800)
+                }).settleMs(800)
                 .check("and it is there to be looked at", ctx -> {
                     var subject = EsUiTest.studioEntity(ctx);
                     var camera = ctx.mc().gameRenderer.getMainCamera();

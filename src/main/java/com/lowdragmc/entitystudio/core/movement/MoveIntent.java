@@ -1,7 +1,9 @@
-package com.lowdragmc.entitystudio.runtime.control;
+package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import org.joml.Vector3f;
+
+// (applyTo lives at the bottom of this file)
 
 /**
  * What a driving client asked for, in the client's own terms.
@@ -21,15 +23,15 @@ import org.joml.Vector3f;
  * once and reports back what it got. Without it there is nothing for "at that moment you were here"
  * to refer to, and every request looks like every other.
  */
-public record PossessionIntent(int seq, float forward, float strafe, float yaw, float pitch,
+public record MoveIntent(int seq, float forward, float strafe, float yaw, float pitch,
                                int flags) {
 
-    public static final PossessionIntent NONE =
-            new PossessionIntent(-1, 0f, 0f, 0f, 0f, MoveFlags.NONE);
+    public static final MoveIntent NONE =
+            new MoveIntent(-1, 0f, 0f, 0f, 0f, MoveFlags.NONE);
 
     /** Same request, different number — what redundant resends of one tick's input are. */
-    public PossessionIntent withSeq(int seq) {
-        return new PossessionIntent(seq, forward, strafe, yaw, pitch, flags);
+    public MoveIntent withSeq(int seq) {
+        return new MoveIntent(seq, forward, strafe, yaw, pitch, flags);
     }
 
     /**
@@ -39,8 +41,8 @@ public record PossessionIntent(int seq, float forward, float strafe, float yaw, 
      * and a NaN is worse than large: it propagates into the velocity and stays there, because every
      * comparison against it is false, so nothing downstream ever decides to clamp it back.
      */
-    public PossessionIntent sanitised() {
-        return new PossessionIntent(seq,
+    public MoveIntent sanitised() {
+        return new MoveIntent(seq,
                 clamp(finite(forward), 1f), clamp(finite(strafe), 1f),
                 wrapDegrees(finite(yaw)), clamp(finite(pitch), 90f),
                 flags);
@@ -106,5 +108,47 @@ public record PossessionIntent(int seq, float forward, float strafe, float yaw, 
 
     private static float finite(float value) {
         return Float.isFinite(value) ? value : 0f;
+    }
+
+    /**
+     * Turns this request into intent on a mover. <b>Both ends of the connection call this.</b>
+     *
+     * <p>Prediction is the client computing what the server is about to compute, so the two have to
+     * agree exactly — and the cheapest way to guarantee that is one implementation rather than two
+     * that look alike. A client that set the flags in a different order, or skipped the control
+     * rotation, or converted the push itself, would diverge every tick and be corrected every tick,
+     * and the code would read as correct on both sides.
+     *
+     * <p><b>No shared buffer.</b> There was one, on the argument that "the server calls this on the
+     * server thread and a client on the client thread, and no process is both" — false for every
+     * single-player world, where an integrated server runs in the same JVM as the client that is
+     * also calling this to predict. Two threads writing one {@code Vector3f} produces a push that is
+     * neither request's, intermittently. One small allocation per driven entity per tick is not
+     * worth reasoning about.
+     */
+    public void applyTo(MoveTarget mover) {
+        mover.setControlRotation(yaw(), pitch());
+        mover.setIntentFlag(MoveFlags.JUMP, has(MoveFlags.JUMP));
+        mover.setIntentFlag(MoveFlags.SPRINT, has(MoveFlags.SPRINT));
+        mover.setIntentFlag(MoveFlags.SNEAK, has(MoveFlags.SNEAK));
+
+        if (!isIdle()) {
+            mover.addInputVector(worldPush(new Vector3f()));
+        }
+    }
+
+    /**
+     * The part of a mover a request can reach.
+     *
+     * <p>An interface rather than the component itself because {@link MoveIntent} lives in
+     * {@code core}, which may not name anything that touches Minecraft. It is also the honest
+     * surface: a request is allowed to say where to go and what is being held down, and nothing else.
+     */
+    public interface MoveTarget {
+        void setControlRotation(float yaw, float pitch);
+
+        void setIntentFlag(int flag, boolean on);
+
+        void addInputVector(org.joml.Vector3fc push);
     }
 }

@@ -51,7 +51,8 @@ import org.joml.Vector3fc;
  * <p>Runs on the <b>tick</b>, never the frame. Movement has to be deterministic and replayable, and
  * an entity that is off screen has to keep moving.
  */
-public abstract class MovementComponent extends ESComponent implements MovementView {
+public abstract class MovementComponent extends ESComponent
+        implements MovementView, com.lowdragmc.entitystudio.core.movement.MoveIntent.MoveTarget {
 
     /** Where a mode's authored numbers live inside {@code _additional}. */
     public static final String MODES_KEY = "modes";
@@ -271,6 +272,63 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Override
     protected void beforeStateWrite() {
         modes();
+    }
+
+    /**
+     * What a client has asked this mover to do and has not been simulated yet — server side, and
+     * created only when something actually arrives.
+     */
+    @Nullable
+    private ServerPrediction prediction;
+
+    /** The queue, making one if this is the first request. Only a server should call this. */
+    public ServerPrediction prediction() {
+        if (prediction == null) {
+            prediction = new ServerPrediction();
+        }
+        return prediction;
+    }
+
+    /** The queue, or null when nothing is driving this mover. */
+    @Nullable
+    public ServerPrediction peekPrediction() {
+        return prediction;
+    }
+
+    /** Whether a client is driving this mover — i.e. whether anything has ever asked. */
+    public boolean isDriven() {
+        return prediction != null;
+    }
+
+    /**
+     * Holds a flag down for exactly one simulated tick.
+     *
+     * <p>Intent is normally re-supplied every tick by whatever is steering, so a flag set and never
+     * cleared is somebody's job left undone rather than a latch. There is no such supplier behind a
+     * command, so {@code /es jump} used to set the jump flag and leave it set <b>for ever</b> — the
+     * entity climbed until it left the water, while its own documentation said "a press and a
+     * release".
+     */
+    public void pulseIntentFlag(int flag) {
+        setIntentFlag(flag, true);
+        pulsedFlags |= flag;
+    }
+
+    /** Flags to take back after the next simulated tick — see {@link #pulseIntentFlag}. */
+    private int pulsedFlags;
+
+    /**
+     * Stops being driven; the body carries on under whatever else moves it.
+     *
+     * <p>The control rotation goes with it. It is latched while something is steering, so that an
+     * aim offset can be the difference between where the body faces and where the driver looks —
+     * left latched afterwards, the mover reports an ex-driver's last look direction for the rest of
+     * its life and the documented fallback, the body's own facing, becomes unreachable. The symptom
+     * is an upper body twisted toward wherever somebody was standing minutes ago.
+     */
+    public void stopBeingDriven() {
+        prediction = null;
+        clearControlRotation();
     }
 
     protected abstract ModeTable buildModes(ModeTable table);
@@ -556,11 +614,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (owner() == null || !ticksItself()) {
             return;
         }
-        Entity entity = hostEntity();
         // Somebody holding the controls decides how many times this mover runs, not just what it
-        // runs with: a driver whose messages arrived in a burst has to be simulated once for each,
-        // or the two ends disagree about how many ticks happened. So it ticks us and says it did.
-        if (entity != null && MoveDrivers.drive(entity, this)) {
+        // runs with: a client whose messages arrived in a burst has to be simulated once for each,
+        // or the two ends disagree about how many ticks happened.
+        //
+        // A field rather than a lookup in a static table keyed by driver, which is what this was.
+        // Only a server ever creates one, so a client's copy is null and the cross-side leak that
+        // table had — one JVM, matching entity ids, the client thread draining the server's queue —
+        // is not expressible any more. See ServerPrediction.
+        if (prediction != null) {
+            prediction.tick(this);
             return;
         }
         tickMovement();
@@ -604,6 +667,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         adoptProxyRoleIfNotOurs(entity);
         backend.tick(this, entity);
+        if (pulsedFlags != 0) {
+            // a one-shot press has now been simulated; nothing else will take it back
+            setIntentFlag(pulsedFlags, false);
+            pulsedFlags = 0;
+        }
         // A mover that ran may have changed anything in its state, and the state that replicates is
         // decided inside the solver — MoveSolver assigns the mode, a mode assigns the contact
         // normal, and neither of them knows what a component is. So this says "look at me" and the

@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.control;
+package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import org.joml.Vector3f;
@@ -16,10 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * imports no Minecraft — because a direction that is a quarter turn out looks like a bug in the
  * movement solver, which is the wrong place to spend a day.
  */
-class PossessionIntentTest {
+class MoveIntentTest {
 
     private static Vector3f push(float forward, float strafe, float yaw) {
-        return new PossessionIntent(0, forward, strafe, yaw, 0f, MoveFlags.NONE)
+        return new MoveIntent(0, forward, strafe, yaw, 0f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
     }
 
@@ -105,7 +105,7 @@ class PossessionIntentTest {
     /** Never vertical: a mover's ground intent must not gain a Y from the player looking up. */
     @Test
     void lookingUpDoesNotPushAMoverUpward() {
-        Vector3f steep = new PossessionIntent(0, 1f, 0f, 0f, -89f, MoveFlags.NONE)
+        Vector3f steep = new MoveIntent(0, 1f, 0f, 0f, -89f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
         assertEquals(0f, steep.y, 0f, "pitch must not reach the push at all");
     }
@@ -119,8 +119,8 @@ class PossessionIntentTest {
      */
     @Test
     void hostileNumbersAreClampedOnArrival() {
-        PossessionIntent absurd = new PossessionIntent(0, 1e9f, -1e9f, 100000f, 500f, MoveFlags.JUMP);
-        PossessionIntent safe = absurd.sanitised();
+        MoveIntent absurd = new MoveIntent(0, 1e9f, -1e9f, 100000f, 500f, MoveFlags.JUMP);
+        MoveIntent safe = absurd.sanitised();
 
         assertEquals(1f, safe.forward(), 1e-5f);
         assertEquals(-1f, safe.strafe(), 1e-5f);
@@ -131,7 +131,7 @@ class PossessionIntentTest {
         // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
         // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
         // malformed packet into full deflection
-        PossessionIntent poisoned = new PossessionIntent(0, Float.NaN, Float.POSITIVE_INFINITY,
+        MoveIntent poisoned = new MoveIntent(0, Float.NaN, Float.POSITIVE_INFINITY,
                 Float.NEGATIVE_INFINITY, Float.NaN, 0).sanitised();
         assertEquals(0f, poisoned.forward(), 0f);
         assertEquals(0f, poisoned.strafe(), 0f);
@@ -151,7 +151,7 @@ class PossessionIntentTest {
      */
     @Test
     void anUnknownFlagBitSurvivesSanitising() {
-        PossessionIntent custom = new PossessionIntent(0, 0f, 0f, 0f, 0f,
+        MoveIntent custom = new MoveIntent(0, 0f, 0f, 0f, 0f,
                 MoveFlags.CUSTOM_0 | MoveFlags.SPRINT).sanitised();
         assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
         assertTrue(custom.has(MoveFlags.SPRINT));
@@ -160,7 +160,7 @@ class PossessionIntentTest {
 
     @Test
     void nothingPressedIsIdle() {
-        assertTrue(PossessionIntent.NONE.isIdle());
-        assertFalse(new PossessionIntent(0, 0f, 0.1f, 0f, 0f, 0).isIdle());
+        assertTrue(MoveIntent.NONE.isIdle());
+        assertFalse(new MoveIntent(0, 0f, 0.1f, 0f, 0f, 0).isIdle());
     }
 }

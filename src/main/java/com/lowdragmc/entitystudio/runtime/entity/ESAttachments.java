@@ -57,13 +57,6 @@ public final class ESAttachments {
      * <p>Read it with {@code getExistingDataOrNull}: {@code getData} materialises the default and
      * sends a sync packet, which on a hot path is a packet per entity per tick.
      */
-    public static final Supplier<AttachmentType<Integer>> POSSESSED = TYPES.register("possessed",
-            () -> AttachmentType.builder(() -> NOBODY)
-                    // to the driver alone. Everyone tracking a player would otherwise get a packet
-                    // about who that player is driving, which is nobody else's business and nothing
-                    // else's input
-                    .sync((holder, to) -> holder == to, ByteBufCodecs.VAR_INT)
-                    .build());
 
     private ESAttachments() {
     }

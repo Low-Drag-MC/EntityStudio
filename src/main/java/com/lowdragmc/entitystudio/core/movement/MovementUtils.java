@@ -141,7 +141,7 @@ public final class MovementUtils {
                     return state.yaw;   // standing still: keep facing wherever it ended up
                 }
                 // Minecraft's convention: yaw 0 looks down +Z and 90 looks down −X, so a direction
-                // (x, z) is atan2(−x, z). The same relation PossessionIntent.worldPush inverts
+                // (x, z) is atan2(−x, z). The same relation MoveIntent.worldPush inverts
                 return (float) StrictMath.toDegrees(StrictMath.atan2(-input.intent.x, input.intent.z));
             case NONE:
             default:

@@ -1,0 +1,236 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * <b>The server's half of client prediction, for one mover.</b>
+ *
+ * <p>What arrived from the client that has not been simulated yet, how fast it may be spent, where
+ * that client claims it ended up, and whether the two disagree enough to correct.
+ *
+ * <p><b>On the mover, not in a table keyed by driver.</b> That is Unreal's placement —
+ * {@code FNetworkPredictionData_Server_Character} hangs off {@code UCharacterMovementComponent}, not
+ * off the {@code AController} — and it is what this replaced. The table version was keyed by player
+ * uuid, which had two costs. One is that "who is driving what" and "what has been simulated" are
+ * different questions and only the second belongs to movement. The other is that a static table has
+ * no notion of <b>side</b>: single-player runs the client and the integrated server in one JVM, and
+ * entity ids and player uuids match across them, so the client thread found the server's record and
+ * drained it — measured at 119 client claims against 119 server ones over one possession, halving
+ * the silence timeout, doubling the credit rate and racing the server for moves it had not yet run.
+ * A field on the component that only the server ever creates cannot do that at all.
+ *
+ * <p>Every number here was arrived at by measurement or by a fault; see each one.
+ */
+public final class ServerPrediction {
+
+    /**
+     * Ticks of silence before the body is stopped once and left to the world.
+     *
+     * <p>A driver that has gone quiet gets its body stopped and then left simulating with no intent
+     * — falling, sliding to a halt — rather than frozen mid-air. The relationship is not dissolved:
+     * they may come back, and a connection that dropped for a moment should not read as letting go.
+     */
+    private static final int SILENCE_TICKS = 10;
+
+    /** Requests held at once. Older than this and the client is too far ahead to be worth catching. */
+    private static final int MAX_PENDING = 4;
+
+    /**
+     * The most simulation one tick may spend, in moves.
+     *
+     * <p><b>Not one move per tick.</b> That was the shape until it was measured, and it has a fault
+     * with no symptom: with moves arriving at exactly the rate they are consumed, a queue that can
+     * only shorten by one per tick is a random walk with a floor — it grows on every hiccup and
+     * never recovers. The entity's path stays perfectly right and happens permanently late, every
+     * other player sees it a fifth of a second behind, and every hit the server resolves is against
+     * that. A credit bounds the rate instead, and the queue drains.
+     */
+    private static final int MAX_CREDIT = 4;
+
+    /** Moves between corrections, so a disagreement is not answered four times over. */
+    private static final int CORRECTION_COOLDOWN = 4;
+
+    /** Claims held at once — see {@link #claims}. */
+    private static final int MAX_CLAIMS = 8;
+
+    /**
+     * Requests that have arrived and not yet been simulated, oldest first.
+     *
+     * <p>Keyed by sequence, which is what makes redundant resends free: the same move arriving three
+     * times lands in the same slot three times.
+     */
+    private final TreeMap<Integer, MoveIntent> pending = new TreeMap<>();
+
+    /** The move the entity last simulated, which is the one a correction would be about. */
+    private int lastAppliedSeq = -1;
+
+    /** Simulation earned and not yet spent, in ticks. Starts at zero: no spending time not yet taken. */
+    private int credit;
+
+    /**
+     * Where the client claims it ended up, by the move it was claiming that for.
+     *
+     * <p>A map rather than one latched pair, and that is a fix rather than a flourish. The gate used
+     * to be "compare only when the newest claim names the move just applied", which holds only while
+     * the queue is empty. One dropped message leaves a standing backlog of one for ever, so the
+     * newest claim sat permanently one ahead of the newest applied move and <b>corrections switched
+     * off entirely, silently, for the rest of the session</b>. Keyed by move, the comparison happens
+     * whenever the move it describes is simulated, backlog or no backlog.
+     */
+    private final TreeMap<Integer, double[]> claims = new TreeMap<>();
+
+    /**
+     * The move a correction was last sent about, and whether there has been one.
+     *
+     * <p>The flag is not redundant. Seeding the sequence with {@code Integer.MIN_VALUE} and
+     * subtracting made the first comparison overflow negative, which read as "a correction went out
+     * moments ago" — so the first was suppressed and so was every one after it, for ever. Nothing
+     * threw; the server simply never corrected anybody.
+     */
+    private boolean everCorrected;
+    private int lastCorrectionSeq;
+
+    /** Ticks since the last request. Reset by {@link #receive}, counted by {@link #tick}. */
+    private int quiet;
+    /** Whether the body has already been stopped for going quiet, so it is stopped once. */
+    private boolean stopped;
+
+    /**
+     * Records what a client asked for.
+     *
+     * <p>Sanitised here and only here: this is the boundary every request crosses however it was
+     * assembled, and a check that lives in the wire decoder instead covers the network and nothing
+     * else. <b>Who is allowed to send this is the caller's question</b> — this class only knows what
+     * arrived.
+     */
+    public void receive(MoveBatch batch) {
+        synchronized (this) {
+            int newest = Integer.MIN_VALUE;
+            for (MoveIntent move : batch.moves()) {
+                newest = Math.max(newest, move.seq());
+                if (move.seq() <= lastAppliedSeq) {
+                    continue;   // already simulated; one of the redundant copies
+                }
+                pending.put(move.seq(), move.sanitised());
+            }
+            while (pending.size() > MAX_PENDING) {
+                pending.pollFirstEntry();
+            }
+            // the claim belongs to the newest move in the message, because that is the one the
+            // client had applied when it measured itself
+            if (newest > Integer.MIN_VALUE) {
+                claims.put(newest, new double[]{batch.clientX(), batch.clientY(), batch.clientZ()});
+                while (claims.size() > MAX_CLAIMS) {
+                    claims.pollFirstEntry();
+                }
+            }
+        }
+        quiet = 0;
+        stopped = false;
+    }
+
+    /**
+     * Requests waiting to be simulated.
+     *
+     * <p>A standing backlog is the fault {@link #MAX_CREDIT} exists to prevent, and it is invisible
+     * from anywhere else — the server runs the right moves at the wrong time, so the correction check
+     * agrees with the client perfectly while every other player watches the past.
+     */
+    public int backlog() {
+        synchronized (this) {
+            return pending.size();
+        }
+    }
+
+    /** The move last simulated — what a correction refers to. */
+    public int lastAppliedSeq() {
+        return lastAppliedSeq;
+    }
+
+    /**
+     * Simulates {@code mover} for one server tick: <b>once for every request waiting, and not at all
+     * when there are none.</b>
+     *
+     * <p><b>A gap does not repeat the last request.</b> It used to, on the reasoning that a lost
+     * packet should not look like a released key — true about how it should feel, false about what it
+     * should do. A repeated request is a step the client never took, so the server ends up further
+     * along than the client predicting it, by one step per gap, and the driver is yanked backwards to
+     * pay for smoothness somebody else saw. A gap costs nothing: the entity stands still for that
+     * tick and covers the ground when the moves arrive, which is exactly the ground the client
+     * covered.
+     */
+    public void tick(MovementComponent mover) {
+        if (++quiet > SILENCE_TICKS) {
+            if (!stopped) {
+                stopped = true;
+                mover.state().stop();
+                mover.consumeInput();
+                credit = 0;   // these ticks are being spent below, not banked
+            }
+            mover.tickMovement();
+            return;
+        }
+
+        // drained under the lock and simulated outside it: a request arrives on the network thread,
+        // and running the solver — which moves an entity through the world — inside a lock a packet
+        // handler takes is how a deadlock gets built
+        List<MoveIntent> due = new ArrayList<>(MAX_CREDIT);
+        synchronized (this) {
+            credit = Math.min(MAX_CREDIT, credit + 1);
+            while (credit > 0 && !pending.isEmpty()) {
+                Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
+                credit--;
+                lastAppliedSeq = next.getKey();
+                due.add(next.getValue());
+            }
+        }
+        for (MoveIntent move : due) {
+            move.applyTo(mover);
+            mover.tickMovement();
+        }
+    }
+
+    /**
+     * Whether the server and the client disagree about where {@code entity} ended up, and the
+     * correction to send if they do.
+     *
+     * <p>Called after the entity has simulated. Only compares when the client's claim is for the move
+     * the server just applied — otherwise the two describe different moments and any difference
+     * between them is the network rather than an error.
+     *
+     * @return null when they agree, when there is nothing to compare, or while one is already in
+     *         flight
+     */
+    @Nullable
+    public MoveCorrection correctionFor(MovementComponent mover, Entity entity) {
+        synchronized (this) {
+            double[] claim = claims.remove(lastAppliedSeq);
+            // everything older describes a moment that has passed and will never be compared
+            claims.headMap(lastAppliedSeq, true).clear();
+            if (claim == null) {
+                return null;
+            }
+            if (everCorrected && lastAppliedSeq - lastCorrectionSeq < CORRECTION_COOLDOWN) {
+                return null;
+            }
+            double dx = entity.getX() - claim[0];
+            double dy = entity.getY() - claim[1];
+            double dz = entity.getZ() - claim[2];
+            if (dx * dx + dy * dy + dz * dz
+                    <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE) {
+                return null;
+            }
+            everCorrected = true;
+            lastCorrectionSeq = lastAppliedSeq;
+            return MoveCorrection.of(lastAppliedSeq, entity.getX(), entity.getY(), entity.getZ(),
+                    mover.state());
+        }
+    }
+}

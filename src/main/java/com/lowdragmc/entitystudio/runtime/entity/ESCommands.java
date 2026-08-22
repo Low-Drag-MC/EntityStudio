@@ -130,7 +130,7 @@ public final class ESCommands {
                     + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> MODIFY"));
             return 0;
         }
-        movement.setJumpHeld(true);
+        movement.pulseIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP);
         context.getSource().sendSuccess(() -> Component.literal("jump"), true);
         return 1;
     }
@@ -142,38 +142,10 @@ public final class ESCommands {
      * driver may steer that entity from anywhere, with no distance check. That is deliberate:
      * possession is remote control, and a range limit would forbid the case it exists for.
      */
-    private static int possess(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer driver = source.getPlayerOrException();
-        var target = net.minecraft.commands.arguments.EntityArgument.getEntity(context, "target");
-        if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.possess(driver, target)) {
-            source.sendFailure(Component.literal(
-                    "cannot drive that — it needs a movement component on an attached prefab"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal(
-                "driving " + target.getName().getString() + " — /es release to stop"), true);
-        return 1;
-    }
 
-    private static int release(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer driver = source.getPlayerOrException();
-        if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.release(driver)) {
-            source.sendFailure(Component.literal("not driving anything"));
-            return 0;
-        }
-        source.sendSuccess(() -> Component.literal("released"), true);
-        return 1;
-    }
 
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
-                .then(Commands.literal("possess")
-                        .then(Commands.argument("target", net.minecraft.commands.arguments.EntityArgument.entity())
-                                .executes(ESCommands::possess)))
-                .then(Commands.literal("release")
-                        .executes(ESCommands::release))
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("prefab", StringArgumentType.string())
                                 .executes(context -> spawn(context, ""))

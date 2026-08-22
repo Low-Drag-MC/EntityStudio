@@ -74,7 +74,7 @@ public class WalkForwardComponent extends ESComponent {
         // disagree by that much every tick — and the server then corrects a client that did nothing
         // wrong, for as long as the possession lasts.
         net.minecraft.world.entity.Entity host = owner().context().hostEntity();
-        if (host != null && ESPossession.driverOf(host) != null) {
+        if (mover.isDriven()) {
             return;
         }
         float yaw = mover.yaw();

@@ -1,5 +1,6 @@
-package com.lowdragmc.entitystudio.runtime.control;
+package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -25,7 +26,7 @@ import java.util.List;
  * compared against where the server itself ended up, and a disagreement past a threshold is what
  * triggers a correction — which is the only use a server may make of a number a client chose.
  */
-public record MoveBatch(List<PossessionIntent> moves, double clientX, double clientY,
+public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
                         double clientZ) {
 
     /** How many ticks of input each message repeats. Three covers two consecutive drops. */
@@ -48,7 +49,7 @@ public record MoveBatch(List<PossessionIntent> moves, double clientX, double cli
     public CompoundTag write() {
         CompoundTag tag = new CompoundTag();
         ListTag list = new ListTag();
-        for (PossessionIntent move : moves) {
+        for (MoveIntent move : moves) {
             CompoundTag one = new CompoundTag();
             one.putInt(SEQ, move.seq());
             one.putFloat(FORWARD, move.forward());
@@ -79,10 +80,10 @@ public record MoveBatch(List<PossessionIntent> moves, double clientX, double cli
      */
     public static MoveBatch read(CompoundTag tag) {
         ListTag list = tag.getList(MOVES, Tag.TAG_COMPOUND);
-        List<PossessionIntent> moves = new ArrayList<>(Math.min(list.size(), MAX_MOVES));
+        List<MoveIntent> moves = new ArrayList<>(Math.min(list.size(), MAX_MOVES));
         for (int i = 0; i < list.size() && moves.size() < MAX_MOVES; i++) {
             CompoundTag one = list.getCompound(i);
-            moves.add(new PossessionIntent(one.getInt(SEQ), one.getFloat(FORWARD),
+            moves.add(new MoveIntent(one.getInt(SEQ), one.getFloat(FORWARD),
                     one.getFloat(STRAFE), one.getFloat(YAW), one.getFloat(PITCH),
                     one.getInt(FLAGS)));
         }

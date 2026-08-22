@@ -43,7 +43,5 @@ public final class ESCommonComponents {
         // Who may take a mover's tick away from it. Registered here rather than in the control
         // package's own setup so that the order is visible in one place: possession first, and a
         // player controller after it when there is one.
-        com.lowdragmc.entitystudio.runtime.movement.MoveDrivers.register(
-                com.lowdragmc.entitystudio.runtime.control.ESPossession::driveTick);
     }
 }
