@@ -41,6 +41,12 @@ import net.minecraft.world.phys.Vec3;
  * broadcasts a {@code ClientboundSetEntityMotionPacket} whenever it changes. The number arriving on
  * this client is therefore the server's own per-tick displacement, first-hand.
  *
+ * <p>⚠️ <b>"Vanilla's default" is not "always".</b> {@code EntityType.defaultTrackDeltasSupplier()}
+ * withholds it for nine types, {@code PLAYER} among them — so a mover watching one of those reads a
+ * velocity of zero, which is indistinguishable from standing still. See
+ * {@code MovementComponent.warnIfVelocityIsNotBroadcast}, which says so once rather than letting it
+ * be silent, and the player-controller milestone, which is where flipping the flag belongs.
+ *
  * <p>Before this existed the animation layer recovered a velocity by differencing the interpolated
  * position over a quarter of a second, because it had no mover to ask. That estimate is exact in
  * steady state and a quarter to half a second late at every start, stop and turn — which is

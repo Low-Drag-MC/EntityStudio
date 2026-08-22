@@ -109,6 +109,44 @@ public final class ESStateSync {
         }
     }
 
+    /**
+     * Everyone who has to be told about {@code entity} — <b>including the entity, when it is a
+     * player.</b>
+     *
+     * <p>A player is never in its own tracking set: {@code ChunkMap.TrackedEntity.updatePlayer}
+     * starts with {@code if (player != this.entity)}, and {@code ServerEntity} is constructed with
+     * {@code this::broadcast} rather than {@code broadcastAndSend}. That is right for vanilla, whose
+     * per-entity channel carries a position the player already owns. It is <b>wrong</b> for this
+     * one: what travels here is what the server <i>decided</i> — which blueprint you are playing,
+     * what a variable was set to — and the player is the one who most needs to know.
+     *
+     * <p>Not hypothetical and not waiting on a player controller: a prefab can be mounted on a
+     * player today, and its animation blueprint reference would have reached everyone except the
+     * person playing them.
+     *
+     * <p>Nothing extra is needed for the <i>first</i> such message. A freshly built component starts
+     * dirty and its shadow starts unknown, so the tick after the tree is built publishes everything
+     * — to this list, which now has the owner in it.
+     */
+    private static List<ServerPlayer> recipients(ServerLevel level, Entity entity) {
+        List<ServerPlayer> watching = level.getChunkSource().chunkMap.getPlayersWatching(entity);
+        if (!(entity instanceof ServerPlayer self) || watching.contains(self)) {
+            // and NOT by adding to it: getPlayersWatching hands back an immutable empty list for an
+            // entity the tracker has never heard of, so appending is a crash on exactly the entity
+            // that has nothing to lose
+            return watching;
+        }
+        List<ServerPlayer> withSelf = new ArrayList<>(watching.size() + 1);
+        withSelf.addAll(watching);
+        withSelf.add(self);
+        return withSelf;
+    }
+
+    /** Whether {@code watcher} is told about {@code entity} — see {@link #recipients}. Tests. */
+    public static boolean isTold(ServerLevel level, Entity entity, ServerPlayer watcher) {
+        return recipients(level, entity).contains(watcher);
+    }
+
     /** Bodies for one player, and how many entities they describe. */
     private static final class Outbox {
         private final ESStateBytes bodies = new ESStateBytes(128);
@@ -196,8 +234,7 @@ public final class ESStateSync {
         Map<ServerPlayer, Outbox> outboxes = new HashMap<>();
         for (int i = 0; i < pending.entities.size(); i++) {
             Entity entity = pending.entities.get(i);
-            for (ServerPlayer watcher : serverLevel.getChunkSource().chunkMap
-                    .getPlayersWatching(entity)) {
+            for (ServerPlayer watcher : recipients(serverLevel, entity)) {
                 Outbox outbox = outboxes.computeIfAbsent(watcher, key -> new Outbox());
                 outbox.bodies.writeSlice(pending.buffer, pending.offsets.getInt(i),
                         pending.lengths.getInt(i));

@@ -111,6 +111,17 @@ public final class ESEntityInstances {
             return inbox != null && !inbox.isEmpty();
         }
 
+        /**
+         * Lets the next request through even though the tree has not changed.
+         *
+         * <p>The once-per-shape rule exists to stop an entity whose prefab this side does not have
+         * from asking for ever. A component that has just stopped refusing broadcasts is the other
+         * case: the tree is fine and the reply is genuinely useful.
+         */
+        public void forgetResyncedShape() {
+            resyncedShape = -1;
+        }
+
         /** Whether this copy may ask for a full snapshot now, starting the cooldown if it may. */
         public boolean requestResync() {
             if (resyncCooldown > 0 || resyncedShape == replicating.size()) {

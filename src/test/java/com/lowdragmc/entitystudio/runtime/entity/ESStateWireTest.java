@@ -118,6 +118,52 @@ class ESStateWireTest {
     }
 
     /**
+     * <b>A component that is predicting these values refuses the broadcast — and only that slot.</b>
+     *
+     * <p>A broadcast says "this is how it is" and left the server a round trip ago. A copy that is
+     * predicting has already simulated past it, and applying it replaces predicted state with stale
+     * state <i>without</i> rolling back and replaying — so the movement mode goes backwards while
+     * the position stays where the prediction put it. Corrections are the channel that does the job
+     * properly, and they only go to the one copy that is driving.
+     *
+     * <p>The refusal has to be per slot, which is what the frame length is for: an animation
+     * blueprint on the same entity is not predicting anything and must still be told.
+     */
+    @Test
+    void aPredictingComponentRefusesTheBroadcastWithoutBlockingTheSlotAfterIt() {
+        var authority = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+        authority.settleState();
+        authority.state().modeId =
+                com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING;
+        authority.state().block(
+                com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE).land(1f);
+        byte[] message = full(List.of(authority, new Probe("told", 1)));
+
+        var mover = new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent();
+        mover.settleState();
+        String predicted = mover.modeId();
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        assertFalse(mover.acceptsState());
+
+        Probe alongside = new Probe("", 0);
+        ESStateWire.apply(List.of(mover, alongside), ESStateBytes.reading(message));
+        assertEquals(predicted, mover.modeId(), "what it predicted was not rolled back under it");
+        assertFalse(mover.isGrounded(), "nor was the floor state");
+        assertEquals("told", alongside.value, "and the component after it was still told");
+
+        // and when it stops predicting it knows it missed things, then takes them
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+        assertTrue(mover.takeFullStateRequest(),
+                "everything decided while it refused was skipped, and a delta will not repeat it");
+        assertFalse(mover.takeFullStateRequest(), "asked once");
+        assertTrue(mover.acceptsState());
+        ESStateWire.apply(List.of(mover, alongside), ESStateBytes.reading(message));
+        assertEquals(com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING,
+                mover.modeId(), "and now it takes what it is told");
+        assertTrue(mover.isGrounded());
+    }
+
+    /**
      * <b>Identical state must produce identical bytes.</b>
      *
      * <p>Change detection is a comparison against what was last published, so a write that varied —

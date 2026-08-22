@@ -339,6 +339,40 @@ public final class StudioEntityGameTest {
     }
 
     /**
+     * <b>A player is told about the prefab on their own body.</b>
+     *
+     * <p>Nobody tracks themselves — {@code ChunkMap.TrackedEntity.updatePlayer} opens with
+     * {@code if (player != this.entity)} and {@code ServerEntity} is built with {@code this::broadcast}
+     * rather than {@code broadcastAndSend}. That is right for vanilla, whose per-entity channel
+     * carries a position the player already owns; it is wrong for this one, which carries what the
+     * <i>server</i> decided. Without this, mounting a prefab on a player told everybody except the
+     * person playing them, and the only symptom would have been that one client drawing the default.
+     *
+     * <p>Not future work: a prefab can be mounted on a player today.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerIsToldAboutTheirOwnPrefab(GameTestHelper helper) {
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "nobody tracks themselves, which is the trap",
+                    !helper.getLevel().getChunkSource().chunkMap.getPlayersWatching(player)
+                            .contains(player));
+            assertTrue(helper, "but they are told about their own prefab anyway",
+                    ESStateSync.isTold(helper.getLevel(), player, player));
+
+            StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+            assertTrue(helper, "and a player is not told about somebody else they cannot see",
+                    !ESStateSync.isTold(helper.getLevel(), other, player)
+                            || helper.getLevel().getChunkSource().chunkMap
+                            .getPlayersWatching(other).contains(player));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
      * A copy that cannot apply what it was sent asks once per shape, not once per tick.
      *
      * <p>The price of sending differences instead of whole states: a whole state can simply be tried

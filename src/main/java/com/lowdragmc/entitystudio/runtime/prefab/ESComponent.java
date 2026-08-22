@@ -197,6 +197,51 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         beforeStateWrite();
     }
 
+    /**
+     * <b>Whether replicated state is welcome here right now.</b>
+     *
+     * <p>Almost always yes. The exception is a component that is <i>predicting</i> the same values
+     * the server is broadcasting: a broadcast says "this is how it is", and it left the server a
+     * round trip ago, so applying it to a copy that has already simulated past it replaces predicted
+     * state with stale state — and does so <b>without</b> rolling back and replaying, which is the
+     * only thing that would make the rest of the state agree with it. What comes out is a mover
+     * whose position is from this tick and whose movement mode is from two ticks ago.
+     *
+     * <p>Such a component has its own channel — a correction, which names the move it refers to and
+     * is replayed on top. Refusing here is what keeps the two from fighting, and it is why Unreal
+     * sends an autonomous proxy {@code ClientAdjustPosition} rather than the simulated proxy's
+     * {@code FRepMovement}.
+     *
+     * <p>Refusal is <b>per slot</b>: the frame length lets the reader step over exactly this
+     * component and carry on, so a blueprint reference on the same entity still arrives.
+     *
+     * <p>A component that starts refusing must arrange to be caught up when it stops — see
+     * {@code ESStateReceiver} and {@link #requestFullState()}.
+     */
+    public boolean acceptsState() {
+        return true;
+    }
+
+    /**
+     * Says this component has missed things and needs the whole state again.
+     *
+     * <p>For the moment a component stops {@linkplain #acceptsState() refusing}: everything that
+     * changed while it was refusing was skipped, and a change-driven channel will not mention it
+     * again until it changes once more — which may be never.
+     */
+    public final void requestFullState() {
+        wantsFullState = true;
+    }
+
+    /** Read and cleared by the receiver once it has asked. */
+    public final boolean takeFullStateRequest() {
+        boolean wanted = wantsFullState;
+        wantsFullState = false;
+        return wanted;
+    }
+
+    private boolean wantsFullState;
+
     private record CachedSchema(int generation, ESStateSchema<ESComponent> schema) {
     }
 

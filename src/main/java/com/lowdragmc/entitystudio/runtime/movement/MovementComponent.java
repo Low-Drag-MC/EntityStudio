@@ -246,6 +246,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
+     * <b>A mover that is predicting its own movement does not take the broadcast.</b>
+     *
+     * <p>The broadcast describes the server as it was a round trip ago. This copy has already
+     * simulated past that, and its corrections arrive on their own channel naming the move they
+     * refer to — applying both means the movement mode is rolled back to a stale value while the
+     * position stays predicted, which is a body mid-jump that reports itself as walking. Unreal
+     * draws the same line: {@code FRepMovement} for a simulated proxy, {@code ClientAdjustPosition}
+     * for an autonomous one.
+     */
+    @Override
+    public boolean acceptsState() {
+        return role != MovementRole.AUTONOMOUS;
+    }
+
+    /**
      * Settles which mode this mover is in before its state is read.
      *
      * <p>{@link MoveState#modeId} starts at {@code MovementModes.NONE} and is filled in from the
@@ -627,7 +642,35 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (role == MovementRole.AUTHORITY && (entity.level().isClientSide || !ownsTarget)) {
             setRole(MovementRole.SIMULATED);
             setBackend(SimulatedBackend.INSTANCE);
+            warnIfVelocityIsNotBroadcast(entity);
         }
+    }
+
+    /**
+     * <b>Nine vanilla entity types have their velocity withheld, and a proxy on one of them reads
+     * zero.</b>
+     *
+     * <p>{@code EntityType.defaultTrackDeltasSupplier()} excludes {@code PLAYER}, {@code WITHER},
+     * {@code BAT}, both item frames, {@code PAINTING}, {@code LEASH_KNOT}, {@code END_CRYSTAL} and
+     * {@code LLAMA_SPIT}. {@code SimulatedBackend} takes a proxy's velocity from
+     * {@code getDeltaMovement}, which for those is whatever this client last computed locally —
+     * nothing. So the mover reports a stationary entity, the animation graph blends an idle over a
+     * body that is moving, and {@code drift} has nothing to carry forward so the copy falls back to
+     * vanilla's smoothing window.
+     *
+     * <p>Said out loud rather than fixed here, because the fix is a decision about somebody else's
+     * bandwidth: {@code trackDeltasSupplier} is a field NeoForge made settable, and flipping it is
+     * the first step of the milestone that puts a mover on a player. What is not acceptable is that
+     * it was <b>silent</b> — a velocity of zero looks exactly like standing still.
+     */
+    private void warnIfVelocityIsNotBroadcast(Entity entity) {
+        if (!entity.level().isClientSide || entity.getType().trackDeltas()) {
+            return;
+        }
+        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] a mover is watching a {} — vanilla "
+                        + "does not broadcast that type's velocity, so this copy will read zero and "
+                        + "anything blending on speed will see it standing still",
+                net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
     }
 
     // ---- the drawn body catching up with the simulated one (client only) ----
@@ -661,6 +704,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     public void assumeRole(MovementRole role) {
         if (this.role == role) {
             return;
+        }
+        if (this.role == MovementRole.AUTONOMOUS) {
+            // it has been refusing broadcasts while it predicted; anything the server decided in
+            // that time was skipped, and a change-driven channel will not say it again
+            requestFullState();
         }
         setRole(role);
         if (role == MovementRole.AUTONOMOUS) {

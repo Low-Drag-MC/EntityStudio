@@ -71,7 +71,18 @@ public final class ESStateReceiver {
      * <b>after</b> the trees have been brought up to date.
      */
     public static void apply(Entity entity, ESEntityInstances.Handle handle) {
-        if (drain(handle) && handle.requestResync()) {
+        boolean stuck = drain(handle);
+        // a component that was refusing broadcasts and has stopped — see ESComponent.acceptsState —
+        // missed everything decided while it refused, and nothing will mention it again
+        boolean caughtUp = false;
+        var slots = handle.replicating();
+        for (int i = 0; i < slots.size(); i++) {
+            caughtUp |= slots.get(i).takeFullStateRequest();
+        }
+        if (caughtUp) {
+            handle.forgetResyncedShape();
+        }
+        if ((stuck || caughtUp) && handle.requestResync()) {
             PacketDistributor.sendToServer(new ESStateResyncPayload(entity.getId()));
         }
     }

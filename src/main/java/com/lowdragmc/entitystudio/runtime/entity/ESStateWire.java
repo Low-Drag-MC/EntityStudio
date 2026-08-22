@@ -163,6 +163,11 @@ public final class ESStateWire {
     }
 
     private static void readSlot(ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
+        if (!component.acceptsState()) {
+            // predicting these values itself; see ESComponent.acceptsState. Stepped over by its
+            // frame, so the components after it are unaffected
+            return;
+        }
         ESStateSchema<ESComponent> schema = component.stateSchema();
         if (full) {
             int fieldCount = in.varInt();

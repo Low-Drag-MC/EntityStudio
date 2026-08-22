@@ -46,8 +46,9 @@ public final class ESStateNetwork {
             return;
         }
         Entity target = level.getEntity(payload.entityId());
-        if (target == null
-                || !level.getChunkSource().chunkMap.getPlayersWatching(target).contains(asker)) {
+        // "would this have been volunteered to them anyway" — which for a player asking about
+        // themselves is yes, even though nobody tracks themselves
+        if (target == null || !ESStateSync.isTold(level, target, asker)) {
             return;
         }
         ESStateSync.sendFull(asker, target);
