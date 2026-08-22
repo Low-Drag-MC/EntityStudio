@@ -21,6 +21,15 @@ public final class MoveFlags {
     /** Swim/fly downward — the vertical counterpart of {@link #JUMP}. */
     public static final int DESCEND = 1 << 3;
 
+    /**
+     * "The orientation yaw beside this is meant" — see {@code MoveInput.orientationYaw}.
+     *
+     * <p>A bit rather than a sentinel angle, because every angle is a legal one: Unreal expresses the
+     * same thing as a zero-length {@code OrientationIntent} vector, which it can do because a
+     * direction has a zero and a yaw does not.
+     */
+    public static final int ORIENT = 1 << 4;
+
     /** First bit a third-party movement mode may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 16;
 

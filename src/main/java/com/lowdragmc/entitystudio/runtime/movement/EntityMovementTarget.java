@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -97,6 +98,29 @@ public final class EntityMovementTarget implements IMovementTarget {
     public void setRotation(float yaw, float pitch) {
         entity.setYRot(yaw);
         entity.setXRot(pitch);
+        if (entity instanceof LivingEntity living) {
+            // the head follows the look, which is what yRot means on a living entity. Without this
+            // the head stays wherever the last packet or the last AI decision left it, and a player
+            // whose camera we drive would have a head pointing somewhere the camera is not.
+            living.setYHeadRot(yaw);
+        }
+    }
+
+    /**
+     * Turns the body without turning the head.
+     *
+     * <p>Vanilla's own pair, used the way vanilla uses it — {@code yBodyRotO} is written alongside so
+     * the renderer interpolates from where the body was rather than sweeping through the whole turn
+     * on the frame after a correction. {@code LivingEntity.tickHeadTurn} would otherwise drag the
+     * body toward the head at its own rate, which is a second thing deciding the same angle.
+     */
+    @Override
+    public void setBodyRotation(float yaw) {
+        if (entity instanceof LivingEntity living) {
+            living.yBodyRot = yaw;
+        } else {
+            entity.setYRot(yaw);
+        }
     }
 
     @Override

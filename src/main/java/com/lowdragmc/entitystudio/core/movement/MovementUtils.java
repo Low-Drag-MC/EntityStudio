@@ -133,6 +133,15 @@ public final class MovementUtils {
      * tick, forever.
      */
     public static float desiredYaw(MoveState state, MoveInput input, MoveSettings settings) {
+        // What the producer asked for beats what the prefab was authored with, and this ordering is
+        // the whole of Mover's model: OrientationIntent is an INPUT, so a producer that wants to hold
+        // the last affirmative direction through a key release (bMaintainLastInputOrientation) can,
+        // and the memory that makes that possible stays outside the solver where a replay cannot see
+        // it. The settings below remain the answer for every mover nobody is producing input for —
+        // an AI walker, an editor preview, a test that pushes a vector in by hand.
+        if (input.hasOrientation()) {
+            return input.orientationYaw;
+        }
         switch (settings.rotationMode) {
             case TO_CONTROL:
                 return input.controlYaw;

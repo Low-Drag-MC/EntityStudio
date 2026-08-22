@@ -107,7 +107,7 @@ public class PrefabInstanceComponent extends ESComponent {
             return;
         }
         content.setDerived(true);
-        content.setPoseBoundary(true);
+        content.setPrefabBoundary(true);
         matchUnitScale(content);
         owner.addChild(content);
         expanded = content;

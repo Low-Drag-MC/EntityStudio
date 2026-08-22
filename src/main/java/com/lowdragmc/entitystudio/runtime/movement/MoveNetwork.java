@@ -1,0 +1,119 @@
+package com.lowdragmc.entitystudio.runtime.movement;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Both movement channels, wired to the side that handles each.
+ *
+ * <p><b>A client may drive exactly one thing: itself.</b> That is the authorisation rule, in full,
+ * and it is a property of the message rather than a check — {@link MovePayloads} carries no entity
+ * id, so the handler below resolves the subject from {@code context.player()} and there is nothing
+ * for a hostile client to name. Possession is gone (doc 21 §0), so "drive somebody else" is not a
+ * case that has to be refused; it is a case that cannot be expressed.
+ *
+ * <p>Registered here rather than beside {@code ESStateNetwork} because they are different topics
+ * with different lifetimes, but under the same version string: NeoForge namespaces a registrar by
+ * mod id and version, so both live in {@code entitystudio:1} and a protocol bump moves them
+ * together.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID)
+public final class MoveNetwork {
+
+    private MoveNetwork() {
+    }
+
+    @SubscribeEvent
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1");
+        registrar.playToServer(MovePayloads.Input.TYPE, MovePayloads.Input.STREAM_CODEC,
+                MoveNetwork::input);
+        registrar.playToClient(MovePayloads.Correction.TYPE, MovePayloads.Correction.STREAM_CODEC,
+                MoveNetwork::correction);
+    }
+
+    /**
+     * A client saying what it did.
+     *
+     * <p>Creating the {@link ServerPrediction} is what "this mover is being driven" <i>means</i>:
+     * {@code MovementComponent.updateTick} routes to the queue as soon as one exists, and stops
+     * gathering local input. So the first message a client sends is also the handover, and it needs
+     * no separate one — which is the whole reason there is no "start driving" packet.
+     */
+    private static void input(MovePayloads.Input payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        MovementComponent mover = drivingMover(player);
+        if (mover == null) {
+            // no prefab with a mover that drives them. Not an error: a player can send one last
+            // message on the tick their prefab came off
+            return;
+        }
+        mover.prediction().receive(MoveBatch.read(ESStateBytes.reading(payload.message())));
+        // vanilla refreshes this from its own move packet handler, which we have stopped sending.
+        // Without it, `player-idle-timeout` (off by default, on plenty of servers) kicks a player
+        // who has been running around for the whole timeout — the one input it watches is the one
+        // that no longer arrives.
+        player.resetLastActionTime();
+    }
+
+    /**
+     * The server telling one client it was wrong.
+     *
+     * <p>Handed to the mover rather than applied here: a correction is a teleport plus a replay of
+     * every input since, and doing that from a packet handler moves an entity at a moment nothing
+     * else in the tick expects it to move. See {@code MovementComponent.receiveCorrection}.
+     */
+    private static void correction(MovePayloads.Correction payload, IPayloadContext context) {
+        Player player = context.player();
+        MovementComponent mover = drivingMover(player);
+        if (mover == null) {
+            return;
+        }
+        mover.receiveCorrection(MoveCorrection.read(ESStateBytes.reading(payload.message())));
+    }
+
+    /**
+     * Sends a correction to the player it is about, if there is one to send.
+     *
+     * <p>Called by the server after it has simulated the moves a client asked for. Silent agreement
+     * is the normal case and costs nothing — {@link ServerPrediction#correctionFor} returns null
+     * unless the two ends actually disagree past {@link MoveCorrection#POSITION_TOLERANCE}.
+     */
+    static void correctIfNeeded(MovementComponent mover, @Nullable Entity entity) {
+        ServerPrediction prediction = mover.peekPrediction();
+        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+            return;
+        }
+        MoveCorrection correction = prediction.correctionFor(mover, entity);
+        if (correction == null) {
+            return;
+        }
+        ESStateBytes buffer = new ESStateBytes(64);
+        correction.write(buffer);
+        PacketDistributor.sendToPlayer(player, new MovePayloads.Correction(buffer.toByteArray()));
+    }
+
+    /**
+     * The mover on a prefab that was attached with a policy that drives this entity.
+     *
+     * <p>Not {@code ESEntityInstances.mover}, which falls back to an observing mover when there is
+     * no driving one — the right answer for "what is this entity's movement like" and the wrong one
+     * here. A pair of wings on a player must not be the thing a keyboard steers.
+     */
+    @Nullable
+    private static MovementComponent drivingMover(@Nullable Entity entity) {
+        return entity == null ? null : ESEntityInstances.drivingMover(entity);
+    }
+}

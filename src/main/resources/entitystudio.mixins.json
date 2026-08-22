@@ -4,9 +4,13 @@
   "package": "com.lowdragmc.entitystudio.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "EntityMixin"
+    "EntityMixin",
+    "EntityTypeAccessor",
+    "LivingEntityMixin"
   ],
-  "client": [],
+  "client": [
+    "client.LocalPlayerMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   },

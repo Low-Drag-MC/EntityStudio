@@ -792,6 +792,28 @@ public final class EsFixtures {
         return writePrefab("Subject", root);
     }
 
+    /** Where the scenario stashes the player-driving prefab it wrote. */
+    public static final String PLAYER_PREFAB = "es.player_prefab";
+
+    /**
+     * <b>A prefab that makes whoever wears it drive themselves.</b>
+     *
+     * <p>Two components and nothing else: a mover, and the thing that fills in what was pressed.
+     * That is the whole of "the player is EntityStudio's now" — there is no player class, no
+     * possession record and no special case in the movement code. Mounting this with a policy that
+     * drives the host is the switch; taking it off gives the player back to vanilla.
+     *
+     * <p>No mesh and no graph on purpose: this one exists so a movement assertion cannot be blamed
+     * on a rig. The character prefab that gets drawn is a different asset with the same two
+     * components on it.
+     */
+    public static String createPlayerPrefab() {
+        ESObject root = new ESObject("PlayerControl");
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        return writePrefab("PlayerControl", root);
+    }
+
     /**
      * A prefab built from the fox, under a name of its own.
      *

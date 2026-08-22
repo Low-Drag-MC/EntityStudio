@@ -24,14 +24,14 @@ import org.joml.Vector3f;
  * to refer to, and every request looks like every other.
  */
 public record MoveIntent(int seq, float forward, float strafe, float yaw, float pitch,
-                               int flags) {
+                               float orientationYaw, int flags) {
 
     public static final MoveIntent NONE =
-            new MoveIntent(-1, 0f, 0f, 0f, 0f, MoveFlags.NONE);
+            new MoveIntent(-1, 0f, 0f, 0f, 0f, 0f, MoveFlags.NONE);
 
     /** Same request, different number — what redundant resends of one tick's input are. */
     public MoveIntent withSeq(int seq) {
-        return new MoveIntent(seq, forward, strafe, yaw, pitch, flags);
+        return new MoveIntent(seq, forward, strafe, yaw, pitch, orientationYaw, flags);
     }
 
     /**
@@ -45,6 +45,7 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
         return new MoveIntent(seq,
                 clamp(finite(forward), 1f), clamp(finite(strafe), 1f),
                 wrapDegrees(finite(yaw)), clamp(finite(pitch), 90f),
+                wrapDegrees(finite(orientationYaw)),
                 flags);
         // flags are deliberately not masked: unknown bits are inert, because everything that reads
         // them asks for one bit by name. Masking to the bits this version knows would silently drop
@@ -94,7 +95,14 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
         return value < -limit ? -limit : Math.min(value, limit);
     }
 
-    /** Into (-180, 180]. Written here rather than taken from {@code Mth} to keep this Minecraft-free. */
+    /**
+     * Into <b>[-180, 180)</b> — {@code Mth.wrapDegrees}' range, arithmetic for arithmetic, written
+     * here rather than taken from it to keep this class Minecraft-free.
+     *
+     * <p>Half-open at the top, so 180 folds to -180 and -180 stays put. Worth stating because the
+     * obvious reading of the code is the other interval, and a caller that assumes it will be wrong
+     * for exactly one input.
+     */
     private static float wrapDegrees(float degrees) {
         float wrapped = degrees % 360f;
         if (wrapped >= 180f) {
@@ -128,9 +136,11 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      */
     public void applyTo(MoveTarget mover) {
         mover.setControlRotation(yaw(), pitch());
+        mover.setOrientationIntent(orientationYaw(), has(MoveFlags.ORIENT));
         mover.setIntentFlag(MoveFlags.JUMP, has(MoveFlags.JUMP));
         mover.setIntentFlag(MoveFlags.SPRINT, has(MoveFlags.SPRINT));
         mover.setIntentFlag(MoveFlags.SNEAK, has(MoveFlags.SNEAK));
+        mover.setIntentFlag(MoveFlags.DESCEND, has(MoveFlags.DESCEND));
 
         if (!isIdle()) {
             mover.addInputVector(worldPush(new Vector3f()));
@@ -146,6 +156,9 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      */
     public interface MoveTarget {
         void setControlRotation(float yaw, float pitch);
+
+        /** @param present false = "no opinion this tick"; the mover falls back to its settings */
+        void setOrientationIntent(float yaw, boolean present);
 
         void setIntentFlag(int flag, boolean on);
 

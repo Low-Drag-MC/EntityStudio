@@ -9,17 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The two things possession does to a number before it is allowed to move anything.
+ * The two things done to a number that arrived from a client before it is allowed to move anything.
  *
- * <p>Everything here arrived from a client, so it is the boundary between "somebody typed a
- * command" and "an entity moved". Provable without a server on purpose — the record deliberately
- * imports no Minecraft — because a direction that is a quarter turn out looks like a bug in the
- * movement solver, which is the wrong place to spend a day.
+ * <p>This record is the boundary between "somebody pressed a key on another machine" and "an entity
+ * moved". Provable without a server on purpose — it deliberately imports no Minecraft — because a
+ * direction that is a quarter turn out looks like a bug in the movement solver, which is the wrong
+ * place to spend a day.
  */
 class MoveIntentTest {
 
     private static Vector3f push(float forward, float strafe, float yaw) {
-        return new MoveIntent(0, forward, strafe, yaw, 0f, MoveFlags.NONE)
+        return new MoveIntent(0, forward, strafe, yaw, 0f, 0f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
     }
 
@@ -105,7 +105,7 @@ class MoveIntentTest {
     /** Never vertical: a mover's ground intent must not gain a Y from the player looking up. */
     @Test
     void lookingUpDoesNotPushAMoverUpward() {
-        Vector3f steep = new MoveIntent(0, 1f, 0f, 0f, -89f, MoveFlags.NONE)
+        Vector3f steep = new MoveIntent(0, 1f, 0f, 0f, -89f, 0f, MoveFlags.NONE)
                 .worldPush(new Vector3f());
         assertEquals(0f, steep.y, 0f, "pitch must not reach the push at all");
     }
@@ -119,24 +119,30 @@ class MoveIntentTest {
      */
     @Test
     void hostileNumbersAreClampedOnArrival() {
-        MoveIntent absurd = new MoveIntent(0, 1e9f, -1e9f, 100000f, 500f, MoveFlags.JUMP);
+        MoveIntent absurd = new MoveIntent(0, 1e9f, -1e9f, 100000f, 500f, -900f, MoveFlags.JUMP);
         MoveIntent safe = absurd.sanitised();
 
         assertEquals(1f, safe.forward(), 1e-5f);
         assertEquals(-1f, safe.strafe(), 1e-5f);
-        assertTrue(safe.yaw() > -180f && safe.yaw() <= 180f, "yaw wraps, got " + safe.yaw());
+        // [-180, 180), which is Mth.wrapDegrees' range and therefore ours: 180 folds to -180 and
+        // -180 stays. Asserting (-180, 180] instead passes for almost every input and fails for the
+        // one that lands on the boundary, which is exactly the input a hostile client would pick
+        assertTrue(safe.yaw() >= -180f && safe.yaw() < 180f, "yaw wraps, got " + safe.yaw());
         assertEquals(90f, safe.pitch(), 1e-5f, "pitch cannot exceed straight down");
+        assertEquals(-180f, safe.orientationYaw(), 0f,
+                "and so does the orientation — -900 folds onto the closed end of the range");
         assertTrue(safe.has(MoveFlags.JUMP), "and the flags survive");
 
         // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
         // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
         // malformed packet into full deflection
         MoveIntent poisoned = new MoveIntent(0, Float.NaN, Float.POSITIVE_INFINITY,
-                Float.NEGATIVE_INFINITY, Float.NaN, 0).sanitised();
+                Float.NEGATIVE_INFINITY, Float.NaN, Float.NaN, 0).sanitised();
         assertEquals(0f, poisoned.forward(), 0f);
         assertEquals(0f, poisoned.strafe(), 0f);
         assertEquals(0f, poisoned.yaw(), 0f);
         assertEquals(0f, poisoned.pitch(), 0f);
+        assertEquals(0f, poisoned.orientationYaw(), 0f);
         assertTrue(poisoned.isIdle(), "a packet of nonsense asks for nothing");
         assertTrue(Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
                 "and nothing NaN may reach a velocity — it never comes back out");
@@ -151,7 +157,7 @@ class MoveIntentTest {
      */
     @Test
     void anUnknownFlagBitSurvivesSanitising() {
-        MoveIntent custom = new MoveIntent(0, 0f, 0f, 0f, 0f,
+        MoveIntent custom = new MoveIntent(0, 0f, 0f, 0f, 0f, 0f,
                 MoveFlags.CUSTOM_0 | MoveFlags.SPRINT).sanitised();
         assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
         assertTrue(custom.has(MoveFlags.SPRINT));
@@ -161,6 +167,6 @@ class MoveIntentTest {
     @Test
     void nothingPressedIsIdle() {
         assertTrue(MoveIntent.NONE.isIdle());
-        assertFalse(new MoveIntent(0, 0f, 0.1f, 0f, 0f, 0).isIdle());
+        assertFalse(new MoveIntent(0, 0f, 0.1f, 0f, 0f, 0f, 0).isIdle());
     }
 }

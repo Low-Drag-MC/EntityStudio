@@ -252,7 +252,6 @@ public class SwimScenario implements UIScenario {
             restore(sc);   // idempotent: a failed run above may have left the tub full
             var source = sc.player().createCommandSourceStack()
                     .withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source, "es release");
             sc.server().getCommands().performPrefixedCommand(source, "es clear");
         });
     }

@@ -1,9 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,61 +31,65 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
     /** How many ticks of input each message repeats. Three covers two consecutive drops. */
     public static final int REDUNDANCY = 3;
 
-    private static final String MOVES = "m";
-    private static final String SEQ = "s";
-    private static final String FORWARD = "f";
-    private static final String STRAFE = "t";
-    private static final String YAW = "y";
-    private static final String PITCH = "p";
-    private static final String FLAGS = "b";
-    private static final String X = "x";
-    private static final String Y = "cy";
-    private static final String Z = "z";
-
     /** Caps what a hostile client can make the server allocate or loop over. */
     private static final int MAX_MOVES = 16;
 
-    public CompoundTag write() {
-        CompoundTag tag = new CompoundTag();
-        ListTag list = new ListTag();
-        for (MoveIntent move : moves) {
-            CompoundTag one = new CompoundTag();
-            one.putInt(SEQ, move.seq());
-            one.putFloat(FORWARD, move.forward());
-            one.putFloat(STRAFE, move.strafe());
-            one.putFloat(YAW, move.yaw());
-            one.putFloat(PITCH, move.pitch());
-            one.putInt(FLAGS, move.flags());
-            list.add(one);
+    /**
+     * Positional bytes, not named NBT — the same split doc 20 draws for component state.
+     *
+     * <p>This message goes out <b>every tick a player is moving</b>, which makes it the most
+     * frequent thing this project sends. NBT would spend a key per field per move: {@code "s"},
+     * {@code "f"}, {@code "t"}… on six fields times three redundant moves, which is more bytes of
+     * key than of value. Nothing needs to read it out of order, nothing needs to merge two of them,
+     * and both ends ship together — so the field order <i>is</i> the schema.
+     *
+     * <p>Seq is a plain {@code i32} rather than a varint: it counts up without bound, so the varint
+     * saves three bytes for the first few minutes of a session and costs one for ever after.
+     */
+    public void write(ESStateOut out) {
+        out.varInt(moves.size());
+        for (int i = 0; i < moves.size(); i++) {
+            MoveIntent move = moves.get(i);
+            out.i32(move.seq());
+            out.f32(move.forward());
+            out.f32(move.strafe());
+            out.f32(move.yaw());
+            out.f32(move.pitch());
+            out.f32(move.orientationYaw());
+            out.varInt(move.flags());
         }
-        tag.put(MOVES, list);
-        tag.putDouble(X, clientX);
-        tag.putDouble(Y, clientY);
-        tag.putDouble(Z, clientZ);
-        return tag;
+        out.f64(clientX);
+        out.f64(clientY);
+        out.f64(clientZ);
     }
 
     /**
      * Reads a message that arrived over the network from a client that may be lying.
      *
      * <p>What is bounded <b>here</b> is the size: a move count this method will allocate and loop
-     * over. What the numbers are worth is not checked here, and deliberately — {@code ESPossession}
-     * sanitises every request it queues, whoever sent it, so there is one place that trusts nothing
-     * rather than one place per way in. Doing it here as well was how a test that built a message
-     * directly got a NaN all the way into the solver.
+     * over. What the numbers are worth is not checked here, and deliberately —
+     * {@link ServerPrediction#receive} sanitises every request it queues, whoever sent it, so there
+     * is one place that trusts nothing rather than one place per way in. Doing it here as well was
+     * how a test that built a message directly got a NaN all the way into the solver.
      *
      * <p>The position is neither bounded nor sanitised, because nothing acts on it: it is only ever
      * compared against a position the server computed itself.
+     *
+     * <p>A declared count larger than {@link #MAX_MOVES} is <b>rejected outright</b> rather than
+     * truncated. Truncating would leave the rest of the buffer unread and the next field would be
+     * decoded from the middle of a move — a hostile client could then choose what the position
+     * claim came out as.
      */
-    public static MoveBatch read(CompoundTag tag) {
-        ListTag list = tag.getList(MOVES, Tag.TAG_COMPOUND);
-        List<MoveIntent> moves = new ArrayList<>(Math.min(list.size(), MAX_MOVES));
-        for (int i = 0; i < list.size() && moves.size() < MAX_MOVES; i++) {
-            CompoundTag one = list.getCompound(i);
-            moves.add(new MoveIntent(one.getInt(SEQ), one.getFloat(FORWARD),
-                    one.getFloat(STRAFE), one.getFloat(YAW), one.getFloat(PITCH),
-                    one.getInt(FLAGS)));
+    public static MoveBatch read(ESStateIn in) {
+        int count = in.varInt();
+        if (count < 0 || count > MAX_MOVES) {
+            return new MoveBatch(List.of(), 0, 0, 0);
         }
-        return new MoveBatch(moves, tag.getDouble(X), tag.getDouble(Y), tag.getDouble(Z));
+        List<MoveIntent> moves = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            moves.add(new MoveIntent(in.i32(), in.f32(), in.f32(), in.f32(), in.f32(), in.f32(),
+                    in.varInt()));
+        }
+        return new MoveBatch(moves, in.f64(), in.f64(), in.f64());
     }
 }

@@ -182,10 +182,15 @@ public class InWorldScenario implements UIScenario {
             // over however many ticks the mode's friction takes. That is the mover's business, and
             // pinning a tick count here would make this scenario fail the day a friction changes for
             // a good reason.
-            g.timeoutMs(10_000).waitUntil("the speed to come back down", ctx -> graphSpeed(ctx) < 0.5f)
+            // Waiting for a NUMBER, not for the absence of one. {@link #graphSpeed} returns -1 when
+            // the graph is not resolved — off camera for a frame, mid re-bind — and -1 satisfies
+            // "< 0.5", so this wait used to pass the instant the subject stopped being drawn and the
+            // assertion below then measured a body that had had one tick to brake. It passed alone
+            // and failed in the suite, which is exactly the shape of a wait that is not waiting.
+            g.timeoutMs(10_000).waitUntil("the speed to come back down", ctx -> stopped(ctx))
                     .check("clearing the authored slot brought the graph's speed down", ctx -> {
                         ctx.log("Speed after stop = " + graphSpeed(ctx));
-                        return graphSpeed(ctx) < 0.5f;
+                        return stopped(ctx);
                     })
                     .screenshot("52_world_stopped");
         });
@@ -344,6 +349,17 @@ public class InWorldScenario implements UIScenario {
         }
         int slot = instance.paramIndex(EsFixtures.SPEED_VAR);
         return slot < 0 ? -1f : instance.getParam(slot);
+    }
+
+    /**
+     * The graph is running <b>and</b> says the subject has stopped.
+     *
+     * <p>Both halves, because {@link #graphSpeed} answers -1 for "there is no graph to ask" and a
+     * plain {@code < 0.5} treats that as good news.
+     */
+    private static boolean stopped(TestContext ctx) {
+        float speed = graphSpeed(ctx);
+        return speed >= 0f && speed < 0.5f;
     }
 
     /** A cheap fingerprint of "the pose changed" — read through what the renderer resolves to. */

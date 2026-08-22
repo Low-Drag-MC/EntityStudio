@@ -46,8 +46,32 @@ public final class MoveInput {
     public float controlYaw;
     public float controlPitch;
 
+    /**
+     * Which way the producer wants the <b>body</b> to face, when {@link MoveFlags#ORIENT} is set.
+     *
+     * <p>Unreal's {@code FCharacterDefaultInputs::OrientationIntent}, and the reason it is in the
+     * input rather than derived from the settings is the reason Epic put it there: whether a
+     * character faces its movement or faces its camera is a decision the <i>producer</i> makes, and a
+     * producer is allowed to remember things across ticks. {@code bMaintainLastInputOrientation} — do
+     * not spring back when the stick is released mid-turn — is exactly such a memory, and it cannot
+     * be expressed by a pure function of this tick's intent.
+     *
+     * <p>Recording the <b>answer</b> rather than the memory is what keeps replay honest: a rollback
+     * replays the {@code MoveIntent}s it saved, never re-runs the producer, so the producer may hold
+     * whatever state it likes as long as what it emits is self-contained.
+     *
+     * <p>With the bit clear, {@code MovementUtils.desiredYaw} falls back to
+     * {@code MoveSettings.rotationMode} — which is what every mover with no producer does.
+     */
+    public float orientationYaw;
+
     /** {@link MoveFlags}. */
     public int flags;
+
+    /** Whether {@link #orientationYaw} means anything this tick. */
+    public boolean hasOrientation() {
+        return has(MoveFlags.ORIENT);
+    }
 
     public boolean has(int flag) {
         return MoveFlags.has(flags, flag);
@@ -64,6 +88,7 @@ public final class MoveInput {
         intent.zero();
         controlYaw = 0;
         controlPitch = 0;
+        orientationYaw = 0;
         flags = 0;
     }
 
@@ -73,6 +98,7 @@ public final class MoveInput {
         intent.set(other.intent);
         controlYaw = other.controlYaw;
         controlPitch = other.controlPitch;
+        orientationYaw = other.orientationYaw;
         flags = other.flags;
     }
 
@@ -87,6 +113,9 @@ public final class MoveInput {
                 && Float.compare(dt, other.dt) == 0
                 && Float.compare(controlYaw, other.controlYaw) == 0
                 && Float.compare(controlPitch, other.controlPitch) == 0
+                // only when it means something: with ORIENT clear the field is leftover, and
+                // comparing it would report two identical requests as different
+                && (!hasOrientation() || Float.compare(orientationYaw, other.orientationYaw) == 0)
                 && intent.equals(other.intent, 1e-5f);
     }
 }

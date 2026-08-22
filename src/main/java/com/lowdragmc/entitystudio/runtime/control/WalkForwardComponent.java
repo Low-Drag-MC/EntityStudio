@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -26,10 +26,15 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>Lives in {@code control} rather than {@code movement} because that is what it is: something
  * that decides what a mover should be asked to do. Movement deliberately knows nothing about who is
- * steering — that is why {@code MoveDrivers} exists — and a producer sits on the other side of that
- * line, free to ask whether a player has taken the controls.
+ * steering; a producer sits on the other side of that line.
+ *
+ * <p><b>It no longer has to ask whether somebody else has the controls.</b> It used to — a driven
+ * mover and a walk speed would both push, the two ends would disagree by that much every tick, and
+ * the server corrected a client that had done nothing wrong. Now the mover decides: a mover with a
+ * {@code ServerPrediction} is running a client's recorded moves and never gathers local input at
+ * all, so the question cannot arise. One rule, in the place that knows the answer.
  */
-public class WalkForwardComponent extends ESComponent {
+public class WalkForwardComponent extends InputProducerComponent {
 
     public static final String TYPE = "walk_forward";
 
@@ -55,13 +60,15 @@ public class WalkForwardComponent extends ESComponent {
     }
 
     /**
-     * Pushes the mover forward, once per tick, before it simulates.
+     * Asks for "forward, this hard", and nothing about which way forward is.
      *
-     * <p>Runs on both sides and is harmless on the client: a client's copy of somebody else's body
-     * is a proxy, and {@code SimulatedBackend} discards accumulated intent rather than acting on it.
+     * <p>The builder arrives seeded with the body's own facing, so plain {@code forward} already
+     * means along the body. That replaced a block of trigonometry here which turned the mover's yaw
+     * into a world vector — and which had to agree, term for term, with the inverse the request
+     * format applies at the other end.
      */
     @Override
-    public void updateTick() {
+    public void produceInput(int simTick, MoveIntentBuilder out) {
         if (speed <= 0f || owner() == null) {
             return;
         }
@@ -69,15 +76,6 @@ public class WalkForwardComponent extends ESComponent {
         if (mover == null) {
             return;
         }
-        // A driver and this are alternatives, never both. The client predicts exactly the driver's
-        // intent and has never heard of a walk speed, so adding one on top makes the two ends
-        // disagree by that much every tick — and the server then corrects a client that did nothing
-        // wrong, for as long as the possession lasts.
-        net.minecraft.world.entity.Entity host = owner().context().hostEntity();
-        if (mover.isDriven()) {
-            return;
-        }
-        float yaw = mover.yaw();
         // Magnitude is meaningful, so a speed below the mover's maximum asks for less than full —
         // and the maximum "full" means is the ground walk speed, NOT mover.maxSpeed(). The latter is
         // the current mode's ceiling, which exists to normalise an animation play rate: inverting a
@@ -85,9 +83,6 @@ public class WalkForwardComponent extends ESComponent {
         // maxWalkSpeed × sprintMultiplier so an asked-for 4.317 came out as 3.32 and nothing could
         // ever reach 4.317; falling returns maxWalkSpeed so the body sped up 30% stepping off a
         // ledge; swimming returns swimSpeed, a third divisor.
-        float fraction = Math.min(1f, speed / Math.max(0.01f, mover.settings().maxWalkSpeed));
-        float radians = yaw * ((float) StrictMath.PI / 180f);
-        mover.addInputVector(-(float) StrictMath.sin(radians) * fraction, 0f,
-                (float) StrictMath.cos(radians) * fraction);
+        out.move(Math.min(1f, speed / Math.max(0.01f, mover.settings().maxWalkSpeed)), 0f);
     }
 }

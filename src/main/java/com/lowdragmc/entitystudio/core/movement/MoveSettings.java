@@ -80,6 +80,17 @@ public final class MoveSettings {
     public RotationMode rotationMode = RotationMode.TO_MOVEMENT;
 
     /**
+     * Under {@link RotationMode#TO_MOVEMENT}, whether releasing the stick mid-turn lets the body
+     * finish turning. Unreal's {@code bMaintainLastInputOrientation}.
+     *
+     * <p>Default on, because off is a bug that presents as an animation fault: turn to run the other
+     * way, let go before the turn completes, and the body stops at whatever angle it had reached.
+     * Nothing about that looks like an input decision when you are looking at it.
+     */
+    @Configurable(name = "es.movement.maintain_last_orientation")
+    public boolean maintainLastOrientation = true;
+
+    /**
      * How fast it may turn to get there, degrees per second. <b>Negative snaps.</b>
      *
      * <p>The sign convention is Unreal's ({@code ULinearTurnGenerator::HeadingRate}) and it is worth
@@ -103,6 +114,7 @@ public final class MoveSettings {
         maxJumps = other.maxJumps;
         stopThreshold = other.stopThreshold;
         rotationMode = other.rotationMode;
+        maintainLastOrientation = other.maintainLastOrientation;
         turnRate = other.turnRate;
     }
 }

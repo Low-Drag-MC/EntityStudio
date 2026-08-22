@@ -254,7 +254,7 @@ class ESObjectTest {
 
         ESObject mount = new ESObject("mount");
         host.addChild(mount);
-        ESObject nested = new ESObject("nested").setPoseBoundary(true);
+        ESObject nested = new ESObject("nested").setPrefabBoundary(true);
         mount.addChild(nested);
         ESObject nestedMesh = new ESObject("nestedMesh");
         nested.addChild(nestedMesh);

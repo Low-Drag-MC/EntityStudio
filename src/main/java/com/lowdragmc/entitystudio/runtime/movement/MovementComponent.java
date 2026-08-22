@@ -4,15 +4,20 @@ import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -24,6 +29,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import org.jetbrains.annotations.NotNull;
@@ -52,7 +59,7 @@ import org.joml.Vector3fc;
  * an entity that is off screen has to keep moving.
  */
 public abstract class MovementComponent extends ESComponent
-        implements MovementView, com.lowdragmc.entitystudio.core.movement.MoveIntent.MoveTarget {
+        implements MovementView, MoveIntent.MoveTarget {
 
     /** Where a mode's authored numbers live inside {@code _additional}. */
     public static final String MODES_KEY = "modes";
@@ -115,6 +122,8 @@ public abstract class MovementComponent extends ESComponent
     private float controlYaw;
     private float controlPitch;
     private boolean controlRotationSet;
+    private float pendingOrientationYaw;
+    private boolean pendingHasOrientation;
     private boolean ignoreInput;
 
     private int rollbackEpoch;
@@ -317,19 +326,11 @@ public abstract class MovementComponent extends ESComponent
     /** Flags to take back after the next simulated tick — see {@link #pulseIntentFlag}. */
     private int pulsedFlags;
 
-    /**
-     * Stops being driven; the body carries on under whatever else moves it.
-     *
-     * <p>The control rotation goes with it. It is latched while something is steering, so that an
-     * aim offset can be the difference between where the body faces and where the driver looks —
-     * left latched afterwards, the mover reports an ex-driver's last look direction for the rest of
-     * its life and the documented fallback, the body's own facing, becomes unreachable. The symptom
-     * is an upper body twisted toward wherever somebody was standing minutes ago.
-     */
-    public void stopBeingDriven() {
-        prediction = null;
-        clearControlRotation();
-    }
+    // There is deliberately no stopBeingDriven(). It existed for possession's release, and with
+    // that gone the queue's whole life is the tree's: a prefab taken off takes the mover with it.
+    // A driver merely going quiet is NOT the same event and must not clear it — ServerPrediction
+    // stops the body and waits, because a connection that dropped for a moment should not read as
+    // letting go.
 
     protected abstract ModeTable buildModes(ModeTable table);
 
@@ -456,6 +457,22 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * Which way whatever is steering wants the <b>body</b> to face this tick.
+     *
+     * <p>Cleared on consumption like the rest of the intent, so "nothing said anything" is a state
+     * this can return to. Latching it would make the last driver's facing the answer for ever, which
+     * is the fault {@link #clearControlRotation} exists to undo for the control rotation.
+     */
+    @Override
+    public void setOrientationIntent(float yaw, boolean present) {
+        if (ignoreInput) {
+            return;
+        }
+        pendingOrientationYaw = yaw;
+        pendingHasOrientation = present;
+    }
+
+    /**
      * Where the controller is looking, or the body's own facing while nothing is steering.
      *
      * <p>The fallback is not a placeholder: an unsteered mover <i>is</i> looking where it faces, so
@@ -520,6 +537,7 @@ public abstract class MovementComponent extends ESComponent
         if (ignore) {
             pendingInput.zero();
             pendingFlags = MoveFlags.NONE;
+            pendingHasOrientation = false;
         }
     }
 
@@ -540,8 +558,11 @@ public abstract class MovementComponent extends ESComponent
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
         input.controlPitch = controlPitch();
+        input.orientationYaw = pendingOrientationYaw;
+        input.set(MoveFlags.ORIENT, pendingHasOrientation);
 
         pendingInput.zero();
+        pendingHasOrientation = false;
         // flags are held state, not edges: the solver turns "jump is down" into "jump was pressed".
         // Clearing them here would make a key held across a tick boundary read as a new press.
         return input;
@@ -606,50 +627,256 @@ public abstract class MovementComponent extends ESComponent
      * what" is a fact about whose copy this is. Ours needs only one of those branches spelled out
      * here: see {@link #ticksItself}.
      */
+    /**
+     * <b>Pull the input, then simulate.</b> Once per tick, from the tree pump.
+     *
+     * <p>Pulling is Mover's shape — {@code UMoverComponent} gathers from its
+     * {@code InputProducers} inside its own tick — and Epic's comment says why: if producers pushed,
+     * the order of "read the keys" and "simulate them" would be whatever order two components
+     * happened to tick in. On a prefab tree that is document order, which is not a thing an author
+     * thinks about, and getting it backwards costs one tick of latency that nothing reports.
+     *
+     * <p>It also retires {@code ticksItself()}. That method existed only because an autonomous
+     * mover's clock belonged to whatever sampled its input; now the sampling is here, so the clock
+     * is here too, for every role.
+     *
+     * <p><b>Branches on the role, which is what Unreal does.</b>
+     * {@code UCharacterMovementComponent::TickComponent} routes a locally-controlled character to
+     * {@code ControlledCharacterMove}, a remotely-driven one to {@code ServerAutonomousProxyTick},
+     * and a proxy to {@code SimulatedTick} — because "how many times does this run, and driven by
+     * what" is a fact about whose copy this is.
+     */
     @Override
     public void updateTick() {
         // settles which mode a fresh mover is in, before anything can be asked to publish it. A
         // MoveState starts at MovementModes.NONE, and "undecided" is not something to tell a client
         modes();
-        if (owner() == null || !ticksItself()) {
+        if (owner() == null) {
             return;
         }
-        // Somebody holding the controls decides how many times this mover runs, not just what it
-        // runs with: a client whose messages arrived in a burst has to be simulated once for each,
-        // or the two ends disagree about how many ticks happened.
-        //
-        // A field rather than a lookup in a static table keyed by driver, which is what this was.
-        // Only a server ever creates one, so a client's copy is null and the cross-side leak that
-        // table had — one JVM, matching entity ids, the client thread draining the server's queue —
-        // is not expressible any more. See ServerPrediction.
-        if (prediction != null) {
-            prediction.tick(this);
-            return;
+        switch (role) {
+            case AUTONOMOUS -> tickPredicted();
+            // a proxy is told where its body is; producers on it would be describing a decision
+            // somebody else already made, and SimulatedBackend would throw the result away
+            case SIMULATED -> tickMovement();
+            case AUTHORITY -> {
+                if (prediction != null) {
+                    // Somebody holding the controls decides how many times this mover runs, not just
+                    // what it runs with: a client whose messages arrived in a burst has to be
+                    // simulated once for each, or the two ends disagree about how many ticks
+                    // happened. Local producers stay out of it — see WalkForwardComponent.
+                    prediction.tick(this);
+                    // and immediately after, while "the move just applied" is still the newest thing
+                    // either end knows about. A tick later the client has moved on and the
+                    // comparison would be against a moment that has passed.
+                    MoveNetwork.correctIfNeeded(this, hostEntity());
+                } else {
+                    gatherAndApply();
+                    tickMovement();
+                }
+            }
         }
-        tickMovement();
     }
 
     /**
-     * Whether the tree's tick is this mover's clock, or something else owns it.
+     * A copy that computes its own position: gather, apply, simulate, then tell the server.
      *
-     * <p>False for exactly one case: {@link MovementRole#AUTONOMOUS}, a copy that computes its own
-     * position from local input. Its clock belongs to whatever samples that input, because the
-     * <i>order</i> of "read the keys" and "simulate them" is part of the answer and the tree pump
-     * runs inside {@code level.tickEntities()}, where the order two entities tick in is whatever the
-     * iteration produced. So an autonomous mover would consume this tick's input or last tick's
-     * depending on where the player happened to sit in a list, and differently between worlds.
-     *
-     * <p><b>This used to be true by accident.</b> Nothing skipped an autonomous mover here; what
-     * stopped it being simulated twice was that {@code ESPossession.driveTick} was <i>also</i>
-     * reaching it on the client — its table is static, and in single-player the client and the
-     * integrated server are one JVM, so the client thread found the server's record and claimed the
-     * tick. Measured: 119 client-side claims against 119 server-side ones over one possession. Two
-     * faults cancelling, and the one doing the cancelling was also draining the server's queue of
-     * moves it had not applied yet. Saying it out loud costs one branch.
+     * <p>The order of the last two is the part worth stating. The sequence number a correction will
+     * name is minted by {@link ReplayBackend} as it records the frame, so the request cannot be
+     * stamped until after the simulation that recorded it — a client that numbered its own would be
+     * agreeing with the server only by luck, and {@code ReplayBackend.sequence}'s javadoc records
+     * what happened the one time it did.
      */
-    private boolean ticksItself() {
-        return role != MovementRole.AUTONOMOUS;
+    private void tickPredicted() {
+        applyPendingCorrection();
+        MoveIntent intent = gatherAndApply();
+        tickMovement();
+        Entity entity = hostEntity();
+        if (entity == null || !entity.level().isClientSide) {
+            return;   // a test holding an autonomous mover with no connection behind it
+        }
+        int seq = backend instanceof ReplayBackend replay ? replay.latestTick() : -1;
+        if (seq < 0) {
+            return;   // the backend recorded nothing, so there is no move to name
+        }
+        if (uplink == null) {
+            uplink = new MoveUplink();
+        }
+        uplink.send(intent.withSeq(seq), entity);
     }
+
+    /** Made on the first predicted tick, because only a predicting client ever has one. */
+    @Nullable
+    private MoveUplink uplink;
+
+    /**
+     * A correction that has arrived and not been applied yet.
+     *
+     * <p>Held rather than applied where it lands, which is Unreal's arrangement too:
+     * {@code ClientAdjustPosition} sets {@code bUpdatePosition} and the rollback happens in
+     * {@code ClientUpdatePositionAfterServerUpdate} on the next movement tick. A correction is a
+     * teleport plus a replay of every input since, and doing that from a packet handler moves an
+     * entity at a moment nothing else in the tick is expecting it to move.
+     *
+     * <p>Newest wins: two corrections in one tick describe the same divergence, and the older one is
+     * about a moment the newer one has already accounted for.
+     */
+    @Nullable
+    private volatile MoveCorrection pendingCorrection;
+
+    /** Called from the network. Applied on this mover's next predicted tick, not here. */
+    public void receiveCorrection(MoveCorrection correction) {
+        pendingCorrection = correction;
+    }
+
+    /** Reused: a correction hands the backend a snapshot and there is one at a time. */
+    private final MoveSnapshot correctionSnapshot = new MoveSnapshot();
+
+    /**
+     * Puts this copy back where the server says it was, and re-runs everything since.
+     *
+     * <p>The visual offset is measured across the whole operation — restore <i>and</i> replay — so
+     * what the drawing has to catch up with is the net error, not the intermediate jump backwards.
+     * Taking it around the restore alone would tell the renderer to hide a movement that the replay
+     * was about to undo anyway.
+     */
+    private void applyPendingCorrection() {
+        MoveCorrection correction = pendingCorrection;
+        if (correction == null) {
+            return;
+        }
+        pendingCorrection = null;
+        Entity entity = hostEntity();
+        if (entity == null || !(backend instanceof ReplayBackend replay)) {
+            return;
+        }
+        double wasX = entity.getX();
+        double wasY = entity.getY();
+        double wasZ = entity.getZ();
+        if (!correction.into(correctionSnapshot, this, entity)) {
+            // the state was written against a shape this side does not share, so there is nothing
+            // safe to roll back to. Already logged by MoveStateCodec; this copy keeps predicting
+            return;
+        }
+        if (!replay.correctAfter(this, entity, correction.seq(), correctionSnapshot)) {
+            // the move it names has aged out of the ring, so there is nothing to replay onto it.
+            // Taking the position anyway is still right — it is newer than anything here — but every
+            // input since is lost, which is what a connection that stalled for two seconds costs.
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.debug(
+                    "correction for move {} arrived after its history expired", correction.seq());
+        }
+        noteVisualDisplacement(entity, wasX, wasY, wasZ);
+    }
+
+    /**
+     * Asks every producer on this mover's own tree what it wants, in tree order.
+     *
+     * <p>The builder is seeded with the body's facing so "forward" means forward, and the
+     * orientation policy runs once at the end rather than once per producer — see
+     * {@link OrientationPolicy}.
+     */
+    protected MoveIntent gatherInput() {
+        intentBuilder.reset(state.yaw, state.pitch);
+        List<InputProducerComponent> found = producers();
+        for (int i = 0; i < found.size(); i++) {
+            found.get(i).produceInput(nextSeq, intentBuilder);
+        }
+        if (intentBuilder.touched()) {
+            orientation.apply(intentBuilder, settings);
+        }
+        return intentBuilder.build(nextSeq++);
+    }
+
+    /**
+     * Gathers, and pushes the result in — <b>only when something actually asked for it</b>.
+     *
+     * <p>"Nobody is steering this" and "somebody is steering it and asked for nothing" are different
+     * states, and a built request cannot tell them apart: both are zeros. Applying the zeros either
+     * way looks harmless and is not, because {@link MoveIntent#applyTo} is <i>absolute</i> — it sets
+     * and clears each flag it knows and latches a control rotation. On a mover with no producers
+     * that means an empty request every tick, which wipes intent something else pushed in by hand
+     * (a command, a test, a knockback that set a flag) and reports a mover as steered when nothing
+     * has ever steered it, so an aim offset gets computed against a control yaw of zero.
+     *
+     * <p>The request is still returned and still numbered when untouched, because a predicting
+     * client must keep sending: silence upstream is what tells the server the driver has gone.
+     */
+    private MoveIntent gatherAndApply() {
+        MoveIntent intent = gatherInput();
+        if (intentBuilder.touched()) {
+            intent.applyTo(this);
+        }
+        return intent;
+    }
+
+    /** Reused across ticks: one gather per driven mover per tick is not worth allocating for. */
+    private final MoveIntentBuilder intentBuilder = new MoveIntentBuilder();
+
+    /** Where the body tries to face, and the memory that makes releasing a key not spring back. */
+    private final OrientationPolicy orientation = new OrientationPolicy();
+
+    /**
+     * The number the <b>next</b> gather is stamped with, for producers that want to know.
+     *
+     * <p>Not the number a correction names — {@link ReplayBackend} mints that, and
+     * {@link #tickPredicted} restamps the request with it before sending. This one exists so a
+     * producer has something monotonic to reason about without inventing its own counter, and so a
+     * server-side gather (an AI) has one at all.
+     */
+    private int nextSeq;
+
+    /**
+     * Producers at or below this mover's object, cached against the tree's shape.
+     *
+     * <p><b>At or below</b>, which is the inverse of how a producer used to find its mover
+     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. A
+     * nested prefab's content is skipped: it is another asset, with its own mover if it wants one,
+     * and a sword prefab hanging off {@code hand.R} must not end up steering the character holding
+     * it.
+     *
+     * <p>Cached because this runs every tick on every driven mover and the walk is over objects, not
+     * components. Invalidated by {@code structureEpoch}, which every path that attaches, detaches or
+     * reparents already bumps — including the one that matters here, a nested prefab expanding
+     * during its own update.
+     */
+    private List<InputProducerComponent> producers() {
+        ESObject root = owner();
+        if (root == null) {
+            return List.of();
+        }
+        int epoch = root.structureEpoch();
+        if (epoch != producersEpoch) {
+            producers = collectProducers(root);
+            producersEpoch = epoch;
+        }
+        return producers;
+    }
+
+    private static List<InputProducerComponent> collectProducers(ESObject root) {
+        List<InputProducerComponent> found = new ArrayList<>();
+        collectProducers(root, found, true);
+        return found.isEmpty() ? List.of() : found;
+    }
+
+    private static void collectProducers(ESObject object, List<InputProducerComponent> out,
+                                         boolean isRoot) {
+        if (!isRoot && object.isPrefabBoundary()) {
+            return;
+        }
+        List<ESComponent> components = object.components();
+        for (int i = 0; i < components.size(); i++) {
+            if (components.get(i) instanceof InputProducerComponent producer) {
+                out.add(producer);
+            }
+        }
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            collectProducers(children.get(i), out, false);
+        }
+    }
+
+    private List<InputProducerComponent> producers = List.of();
+    private int producersEpoch = -1;
 
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
     public void tickMovement() {
@@ -666,7 +893,13 @@ public abstract class MovementComponent extends ESComponent
             setTarget(new EntityMovementTarget(entity), owner().context().drivesHost());
         }
         adoptProxyRoleIfNotOurs(entity);
+        double wasX = entity.getX();
+        double wasY = entity.getY();
+        double wasZ = entity.getZ();
         backend.tick(this, entity);
+        if (ownsTarget) {
+            ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
+        }
         if (pulsedFlags != 0) {
             // a one-shot press has now been simulated; nothing else will take it back
             setIntentFlag(pulsedFlags, false);
@@ -726,10 +959,10 @@ public abstract class MovementComponent extends ESComponent
      * body that is moving, and {@code drift} has nothing to carry forward so the copy falls back to
      * vanilla's smoothing window.
      *
-     * <p>Said out loud rather than fixed here, because the fix is a decision about somebody else's
-     * bandwidth: {@code trackDeltasSupplier} is a field NeoForge made settable, and flipping it is
-     * the first step of the milestone that puts a mover on a player. What is not acceptable is that
-     * it was <b>silent</b> — a velocity of zero looks exactly like standing still.
+     * <p><b>{@code PLAYER} is no longer one of them</b> — {@code ESPlayerVelocity} turns its
+     * broadcast on at setup, which is what the player-control milestone needed. The other eight are
+     * left alone, so this still fires for a mover mounted on a wither or a bat, and it still fires
+     * once rather than being silent: a velocity of zero looks exactly like standing still.
      */
     private void warnIfVelocityIsNotBroadcast(Entity entity) {
         if (!entity.level().isClientSide || entity.getType().trackDeltas()) {
@@ -777,6 +1010,22 @@ public abstract class MovementComponent extends ESComponent
             // it has been refusing broadcasts while it predicted; anything the server decided in
             // that time was skipped, and a change-driven channel will not say it again
             requestFullState();
+            // and drop anything still in flight about the session that just ended: a correction
+            // names a move in the old numbering, and a fresh ReplayBackend starts again at zero, so
+            // it would resolve against a frame belonging to a different session
+            pendingCorrection = null;
+            if (uplink != null) {
+                uplink.forget();
+            }
+            // and the two things a driver leaves behind. The control rotation is latched while
+            // something is steering, so that an aim offset can be the difference between where the
+            // body faces and where the driver looks; left latched, this mover reports an ex-driver's
+            // last look direction for the rest of its life and the documented fallback — the body's
+            // own facing — becomes unreachable. The symptom is an upper body twisted toward wherever
+            // somebody was standing minutes ago. The orientation memory is the same fault in the
+            // other angle: it would keep turning the body toward a request that ended.
+            clearControlRotation();
+            orientation.forget();
         }
         setRole(role);
         if (role == MovementRole.AUTONOMOUS) {
@@ -963,8 +1212,25 @@ public abstract class MovementComponent extends ESComponent
      */
     void solve(MoveInput input, MoveExecutor executor) {
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
-        if (target != null) {
+        if (target == null) {
+            return;
+        }
+        // <b>The body and the look are two angles, and only sometimes the same one.</b>
+        //
+        // With something steering, they are Unreal's Pawn rotation and Controller rotation: the body
+        // runs where the stick points, the head looks where the camera does, and the difference is
+        // what an aim offset is made of. Minecraft keeps both — yBodyRot beside yHeadRot — so this
+        // maps onto vanilla rather than inventing anything, and it keeps yRot meaning what every
+        // vanilla system reads it as (ray casts, aggro, getLookAngle).
+        //
+        // With nothing steering there is only one answer and both get it, which is what an AI mob or
+        // a StudioEntity has always done.
+        if (controlRotationSet) {
+            target.setRotation(input.controlYaw, input.controlPitch);
+            target.setBodyRotation(state.yaw);
+        } else {
             target.setRotation(state.yaw, state.pitch);
+            target.setBodyRotation(state.yaw);
         }
     }
 

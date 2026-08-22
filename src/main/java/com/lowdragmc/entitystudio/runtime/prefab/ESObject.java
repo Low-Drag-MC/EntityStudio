@@ -57,7 +57,7 @@ public class ESObject {
      */
     private boolean derived;
     /** Root of another prefab's content: {@link #findPoseSource()} does not search past it. */
-    private boolean poseBoundary;
+    private boolean prefabBoundary;
     /**
      * Set while an animation is driving this object as a skeleton joint.
      *
@@ -164,19 +164,27 @@ public class ESObject {
     }
 
     /**
-     * Whether the pose search stops here — this object is the root of another prefab's content.
+     * Whether this object is the root of <b>another prefab's</b> content, so subtree searches that
+     * are about "this asset" stop here.
      *
-     * <p>A nested prefab is its own rig. Without this, a mounted prefab that has no animation of
-     * its own would walk up past the mount and adopt the <i>host's</i> skeleton: its meshes would
-     * be skinned by a palette of identity matrices and drawn at the host's origin instead of on
-     * the joint. Belonging to a different asset is exactly where the search has to stop.
+     * <p>Two searches honour it today and they are not the same question, which is why the name is
+     * about the boundary rather than about either of them. {@code findPoseSource} stops because a
+     * nested prefab is its own rig — without that, a mounted prefab with no animation of its own
+     * would walk up past the mount and adopt the <i>host's</i> skeleton, so its meshes would be
+     * skinned by a palette of identity matrices and drawn at the host's origin instead of on the
+     * joint. {@code MovementComponent}'s producer walk stops because a sword hanging off
+     * {@code hand.R} must not end up steering the character holding it.
+     *
+     * <p>It was called {@code poseBoundary} while poses were the only consumer. The flag never meant
+     * that: {@code PrefabInstanceComponent} sets it on nested content, and "belongs to a different
+     * asset" is the whole of what it records.
      */
-    public boolean isPoseBoundary() {
-        return poseBoundary;
+    public boolean isPrefabBoundary() {
+        return prefabBoundary;
     }
 
-    public ESObject setPoseBoundary(boolean poseBoundary) {
-        this.poseBoundary = poseBoundary;
+    public ESObject setPrefabBoundary(boolean prefabBoundary) {
+        this.prefabBoundary = prefabBoundary;
         return this;
     }
 
@@ -706,8 +714,8 @@ public class ESObject {
             if (found != null) {
                 return found;
             }
-            if (object.poseBoundary) {
-                return null;   // another prefab's content: its rig is its own (see isPoseBoundary)
+            if (object.prefabBoundary) {
+                return null;   // another prefab's content: its rig is its own (see isPrefabBoundary)
             }
         }
         return null;
@@ -748,7 +756,7 @@ public class ESObject {
         remap.put(uuid, copy.uuid);
         copy.visible = visible;
         copy.derived = derived;
-        copy.poseBoundary = poseBoundary;
+        copy.prefabBoundary = prefabBoundary;
         copy.unitHeight = unitHeight;
         copy.localPosition.set(localPosition);
         copy.localRotation.set(localRotation);

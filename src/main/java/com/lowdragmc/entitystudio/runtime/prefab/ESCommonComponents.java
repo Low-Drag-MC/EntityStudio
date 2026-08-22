@@ -38,10 +38,13 @@ public final class ESCommonComponents {
         ESComponents.register("animation", AnimationComponent::new);
         ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
         ESComponents.register("character_movement", CharacterMovementComponent::new);
+        // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
+        // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
+        // it on the client alone would mean a dedicated server silently dropped the component — and
+        // with it every object underneath, because a type it does not know is discarded on load.
         ESComponents.register(com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
                 com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new);
-        // Who may take a mover's tick away from it. Registered here rather than in the control
-        // package's own setup so that the order is visible in one place: possession first, and a
-        // player controller after it when there is one.
+        ESComponents.register(com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new);
     }
 }

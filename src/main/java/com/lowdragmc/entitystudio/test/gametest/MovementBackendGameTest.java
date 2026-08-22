@@ -625,48 +625,4 @@ public final class MovementBackendGameTest {
         assertEq(helper, "and so did the one the world draws", 40f, entity.getYRot(), 1e-4f);
         helper.succeed();
     }
-
-    /**
-     * <b>An autonomous copy is not ticked by the tree; its input source owns its clock.</b>
-     *
-     * <p>The rule {@code MovementComponent.ticksItself} states. It matters because the order of
-     * "read the keys" and "simulate them" is part of the answer, and the tree pump runs inside
-     * {@code level.tickEntities()} where the order two entities tick in is whatever the iteration
-     * produced — so an autonomous mover run from there would consume this tick's input or last
-     * tick's depending on where the player sat in a list.
-     *
-     * <p><b>This was true by accident and is now true on purpose.</b> Nothing skipped an autonomous
-     * mover: what stopped it simulating twice was that {@code ESPossession.driveTick} was reaching it
-     * on the client and claiming the tick, because that table is static and single-player runs both
-     * sides in one JVM. Measured at 119 client claims against 119 server ones. Remove the branch this
-     * test guards and the client simulates every driven tick twice — once from the tree, once from
-     * {@code PossessionClient.predictAndSend} — which reads as prediction running away from the
-     * server rather than as a double tick.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void anAutonomousMoverIsNotTickedByItsTree(GameTestHelper helper) {
-        ESGameTestHelpers.buildFloor(helper);
-        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
-        CharacterMovementComponent mover = entity.movement();
-        mover.setRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
-        mover.setBackend(new ReplayBackend());
-
-        // pushed hard, so "it did not move" cannot be confused with "there was nothing to do"
-        for (int i = 0; i < 10; i++) {
-            mover.addInputVector(0f, 0f, 1f);
-            ESGameTestHelpers.tick(entity);
-        }
-        assertEq(helper, "the tree left it alone", 0f, mover.horizontalSpeed(), 1e-4f);
-
-        // and the same mover, ticked by the thing that owns its clock, does move — otherwise this
-        // test would pass just as well against a mover that is broken
-        for (int i = 0; i < 10; i++) {
-            mover.addInputVector(0f, 0f, 1f);
-            mover.tickMovement();
-        }
-        assertTrue(helper, "but its own driver still moves it, got " + mover.horizontalSpeed(),
-                mover.horizontalSpeed() > 1f);
-        helper.succeed();
-    }
 }

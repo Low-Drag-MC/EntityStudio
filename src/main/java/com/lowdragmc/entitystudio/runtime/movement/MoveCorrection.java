@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
 /**
  * <b>"At the end of your move {@code seq}, you were here, in this state."</b> The one message the
@@ -36,29 +37,21 @@ public record MoveCorrection(int seq, double x, double y, double z, byte[] state
      */
     public static final double POSITION_TOLERANCE = 0.017;
 
-    private static final String SEQ = "s";
-    private static final String X = "x";
-    private static final String Y = "y";
-    private static final String Z = "z";
-    private static final String STATE = "st";
-
     public static MoveCorrection of(int seq, double x, double y, double z, MoveState state) {
         return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(state));
     }
 
-    public CompoundTag write() {
-        CompoundTag tag = new CompoundTag();
-        tag.putInt(SEQ, seq);
-        tag.putDouble(X, x);
-        tag.putDouble(Y, y);
-        tag.putDouble(Z, z);
-        tag.putByteArray(STATE, state);
-        return tag;
+    /** Positional bytes, for the reason {@link MoveBatch#write} gives. */
+    public void write(ESStateOut out) {
+        out.i32(seq);
+        out.f64(x);
+        out.f64(y);
+        out.f64(z);
+        out.bytes(state, 0, state.length);
     }
 
-    public static MoveCorrection read(CompoundTag tag) {
-        return new MoveCorrection(tag.getInt(SEQ), tag.getDouble(X), tag.getDouble(Y),
-                tag.getDouble(Z), tag.getByteArray(STATE));
+    public static MoveCorrection read(ESStateIn in) {
+        return new MoveCorrection(in.i32(), in.f64(), in.f64(), in.f64(), in.bytes());
     }
 
     /**

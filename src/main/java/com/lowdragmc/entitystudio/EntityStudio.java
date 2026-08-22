@@ -21,6 +21,11 @@ public class EntityStudio {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+                    // Before any level tracks anybody: ServerEntity copies the answer into a final
+                    // field in its constructor, so a player tracked before this ran would keep the
+                    // vanilla answer for the whole session.
+                    com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity
+                            .broadcastPlayerVelocity();
                     // The server's own library: prefab templates and nothing that exists to be
                     // looked at. Installed on both physical sides because a single-player world is
                     // one process holding an integrated server AND its client, and the two must not

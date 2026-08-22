@@ -449,6 +449,41 @@ public final class ESEntityInstances {
     }
 
     /**
+     * The mover that is <b>in charge of</b> this entity, or null when nothing is.
+     *
+     * <p>Different question from {@link #mover}, and the difference is the point. That one answers
+     * "what is this entity's movement like" and falls back to an observing mover when there is no
+     * driving one, because a pair of wings on a pig can describe the pig perfectly well. This one
+     * answers "what may be steered", which nothing observing ever is — a keyboard must not end up
+     * driving a wing.
+     *
+     * <p>Decided from the <b>mount policy</b> rather than from the mover, so the answer is available
+     * before the mover has ever ticked. {@code MovementComponent.ownsTarget()} says the same thing
+     * afterwards, and a gate that used it would let vanilla move the body for the one tick before
+     * the first simulation.
+     */
+    @Nullable
+    public static MovementComponent drivingMover(Entity entity) {
+        Handle handle = handle(entity);
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (handle == null || mounts == null) {
+            return null;
+        }
+        for (var entry : handle.instances.entrySet()) {
+            ESMount mount = mounts.find(entry.getKey());
+            if (mount == null || !mount.policy().drivesHost()) {
+                continue;
+            }
+            MovementComponent found = entry.getValue().root()
+                    .getComponentInChildren(MovementComponent.class);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
      * A component of {@code type} on one of this entity's trees, driving trees first.
      *
      * <p>The general form {@link #mover} is a special case of. Same ranking, and for the same

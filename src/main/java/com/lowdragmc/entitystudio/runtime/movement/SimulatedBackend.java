@@ -42,10 +42,12 @@ import net.minecraft.world.phys.Vec3;
  * this client is therefore the server's own per-tick displacement, first-hand.
  *
  * <p>⚠️ <b>"Vanilla's default" is not "always".</b> {@code EntityType.defaultTrackDeltasSupplier()}
- * withholds it for nine types, {@code PLAYER} among them — so a mover watching one of those reads a
- * velocity of zero, which is indistinguishable from standing still. See
- * {@code MovementComponent.warnIfVelocityIsNotBroadcast}, which says so once rather than letting it
- * be silent, and the player-controller milestone, which is where flipping the flag belongs.
+ * withholds it for nine types — so a mover watching one of those reads a velocity of zero, which is
+ * indistinguishable from standing still. {@code PLAYER} was the one that mattered and
+ * {@code ESPlayerVelocity} turns it on; the other eight (wither, bat, both item frames, painting,
+ * leash knot, end crystal, llama spit) are still withheld, and
+ * {@code MovementComponent.warnIfVelocityIsNotBroadcast} says so once rather than letting it be
+ * silent.
  *
  * <p>Before this existed the animation layer recovered a velocity by differencing the interpolated
  * position over a quarter of a second, because it had no mover to ask. That estimate is exact in
