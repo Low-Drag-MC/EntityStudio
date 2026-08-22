@@ -99,6 +99,24 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return mode != null && mode.isSwimming();
     }
 
+    /**
+     * The stance, read from the state the solver wrote — <b>not</b> from the intent accumulator.
+     *
+     * <p>Reading the pending flags instead would answer for the copy that is being steered and
+     * answer "no" on every other client, which is precisely the copy that needs to animate it.
+     */
+    @Override
+    public boolean isCrouching() {
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs != null && legs.crouching;
+    }
+
+    @Override
+    public boolean isSprinting() {
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs != null && legs.sprinting;
+    }
+
     /** Straight up when there is no floor state to read — see {@link #isGrounded()}. */
     @Override
     public Vector3f groundNormal(Vector3f dest) {

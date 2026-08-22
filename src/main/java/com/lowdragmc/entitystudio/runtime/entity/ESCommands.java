@@ -186,6 +186,12 @@ public final class ESCommands {
                                         .then(Commands.argument("count",
                                                         com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 4096))
                                                 .executes(ESCommands::bench)))))
+                .then(Commands.literal("hold")
+                        .then(Commands.argument("flag", StringArgumentType.word())
+                                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider
+                                        .suggest(java.util.List.of("jump", "sneak", "sprint", "descend"), b))
+                                .then(Commands.argument("down", BoolArgumentType.bool())
+                                        .executes(ESCommands::hold))))
                 .then(Commands.literal("gravity")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setGravity)))
@@ -286,6 +292,52 @@ public final class ESCommands {
         }
         context.getSource().sendSuccess(
                 () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
+        return 1;
+    }
+
+    /**
+     * Holds a movement flag down on the nearest subject, over whatever is steering it.
+     *
+     * <p>Distinct from {@code /es flag}, which sets an <b>animation variable</b> — a number the
+     * graph reads. This is an <b>input</b>: it goes to the mover, the mover's modes react to it, and
+     * a state like crouching comes back out the other side as something the graph can then ask
+     * about. Two things called "flag" is confusing enough to be worth the second verb.
+     *
+     * <p>Goes through {@code commandIntentFlag} rather than {@code setIntentFlag}, and that is the
+     * whole reason this could not simply be the latter: the per-tick gather overwrites the ordinary
+     * intent, so a flag set here would survive until the next tick and then vanish — on movers with
+     * a producer only, which is the majority and not the ones you would test first.
+     */
+    private static int hold(CommandContext<CommandSourceStack> context) {
+        StudioEntity entity = nearest(context.getSource());
+        if (entity == null) {
+            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
+            return 0;
+        }
+        var mover = ESEntityInstances.mover(entity);
+        if (mover == null) {
+            context.getSource().sendFailure(Component.literal("no movement component — attach a "
+                    + "prefab that carries one"));
+            return 0;
+        }
+        String name = StringArgumentType.getString(context, "flag");
+        int flag = switch (name.toLowerCase(java.util.Locale.ROOT)) {
+            case "jump" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP;
+            case "sneak" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.SNEAK;
+            case "sprint" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.SPRINT;
+            case "descend" -> com.lowdragmc.entitystudio.core.movement.MoveFlags.DESCEND;
+            default -> 0;
+        };
+        if (flag == 0) {
+            context.getSource().sendFailure(Component.literal(
+                    "unknown flag '" + name + "' (jump, sneak, sprint, descend)"));
+            return 0;
+        }
+        boolean down = BoolArgumentType.getBool(context, "down");
+        mover.commandIntentFlag(flag, down);
+        context.getSource().sendSuccess(
+                () -> Component.literal(name + (down ? " held" : " released") + " on #"
+                        + entity.getId()), true);
         return 1;
     }
 

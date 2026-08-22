@@ -865,9 +865,7 @@ public final class GltfImporter implements ModelImporter {
         }
 
         String uniqueName(String rawBase) {
-            // asset names become file names — strip characters that are illegal on Windows
-            // (Mixamo exports names like "Armature|mixamo.com|Layer0")
-            String base = rawBase.replaceAll("[^A-Za-z0-9_.\\- ]", "_");
+            String base = AssetNames.fileSafe(rawBase);
             if (base.isBlank()) base = "asset";
             Integer seen = usedNames.get(base);
             if (seen == null) {

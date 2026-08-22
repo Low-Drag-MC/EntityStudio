@@ -197,6 +197,31 @@ public final class AnimGraphInstance {
         return found[0];
     }
 
+    /**
+     * The name of the state the first state machine in this graph is in, or {@code ""} when there
+     * is no state machine.
+     *
+     * <p>"The first" is the honest scope: a graph may hold several, and this is for the ordinary
+     * case of one locomotion machine plus tooling that wants to say what it is doing. Anything that
+     * genuinely has two needs to name which, which is a bigger API than the question deserves today.
+     *
+     * <p><b>What an assertion about animation should ask.</b> Comparing poses instead asserts that
+     * two clips differ — and an idle and a crouch-idle can agree closely enough to pass while the
+     * machine is in entirely the wrong state.
+     */
+    public String activeStateName() {
+        var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode[1];
+        for (AnimNode graphRoot : binding.graph().roots()) {
+            graphRoot.visitSubtree(node -> {
+                if (found[0] == null
+                        && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
+                    found[0] = machine;
+                }
+            });
+        }
+        return found[0] == null ? "" : found[0].activeStateName(this);
+    }
+
     // ---- sync groups (design doc 06 §7)
 
     private static int countSyncGroups(CompiledAnimGraph graph) {

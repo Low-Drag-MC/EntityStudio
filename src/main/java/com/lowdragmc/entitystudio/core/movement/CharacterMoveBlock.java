@@ -39,6 +39,11 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      *       message every tick. A watcher that wants it can count from {@code grounded}.</li>
      *   <li><b>{@code jumpWasHeld} is not sent.</b> It is an edge detector for an input a watcher
      *       does not have.</li>
+     *   <li><b>{@code crouching} and {@code sprinting} are sent</b>, and they are the reason this
+     *       block gained {@link #observeInput}. They were not state at all until then — walking read
+     *       {@code MoveFlags.SNEAK} straight out of the input to scale a speed and threw it away, so
+     *       nothing outside the solver could ask whether a body was crouching and no watcher was
+     *       ever told. An animation graph cannot have a crouch state it cannot ask about.</li>
      * </ul>
      */
     public static final ESStateSchema<CharacterMoveBlock> SCHEMA =
@@ -48,6 +53,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                     .varInt("jumpCount", ESStateField.NET, b -> b.jumpCount, (b, v) -> b.jumpCount = v)
                     .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
                     .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
+                    .bool("crouching", ESStateField.NET, b -> b.crouching, (b, v) -> b.crouching = v)
+                    .bool("sprinting", ESStateField.NET, b -> b.sprinting, (b, v) -> b.sprinting = v)
                     .build();
 
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
@@ -80,6 +87,47 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     public boolean jumpWasHeld;
 
+    /**
+     * Crouching — Unreal's {@code ACharacter::bIsCrouched}, not its {@code bWantsToCrouch}.
+     *
+     * <p>The distinction is the whole reason this is a field rather than a read of the input.
+     * {@code MoveFlags.SNEAK} is the <i>request</i>, which lives in the recorded move; this is what
+     * the body <i>is</i>, which lives in the state — so it is restored by a rollback, replayed
+     * identically, and told to every watcher. Unreal replicates exactly this pair for exactly this
+     * reason.
+     *
+     * <p>Not gated on being grounded, and not on being out of water either. Crouching in mid-air is
+     * a pose, and a character that snapped upright the instant it stepped off a ledge would be a
+     * mode leaking into a stance. Swimming is the same call and vanilla makes it the same way:
+     * {@code isShiftKeyDown()} stays true underwater and {@code Player.updatePlayerPose} simply
+     * ranks {@code SWIMMING} above {@code CROUCHING}. So an animation graph asks about the mode
+     * first and the stance second, rather than this field lying about one of them.
+     */
+    public boolean crouching;
+
+    /**
+     * Sprinting, and <b>only while actually asking to move</b>.
+     *
+     * <p>A key held while standing still is not a sprint, and the difference matters to the only
+     * thing that reads this: a locomotion graph that took the key would blend a run over a body at
+     * zero speed. Vanilla draws the same line — it clears {@code isSprinting} when the forward
+     * impulse stops.
+     */
+    public boolean sprinting;
+
+    /**
+     * Turns this tick's request into a stance. Called by the solver before any mode runs.
+     *
+     * <p>Sneak beats sprint, which is the order walking already applied to its speed multipliers and
+     * is now stated once instead of twice.
+     */
+    @Override
+    public void observeInput(MoveInput input) {
+        crouching = input.has(MoveFlags.SNEAK);
+        sprinting = !crouching && input.has(MoveFlags.SPRINT)
+                && (input.intent.x != 0f || input.intent.z != 0f);
+    }
+
     @Override
     public void copyFrom(MoveStateBlock other) {
         CharacterMoveBlock source = (CharacterMoveBlock) other;
@@ -88,6 +136,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         jumpCount = source.jumpCount;
         airTicks = source.airTicks;
         jumpWasHeld = source.jumpWasHeld;
+        crouching = source.crouching;
+        sprinting = source.sprinting;
     }
 
     @Override
@@ -99,6 +149,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && jumpCount == source.jumpCount
                 && airTicks == source.airTicks
                 && jumpWasHeld == source.jumpWasHeld
+                && crouching == source.crouching
+                && sprinting == source.sprinting
                 && groundNormal.equals(source.groundNormal, 0f);
     }
 
@@ -109,6 +161,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         jumpCount = 0;
         airTicks = 0;
         jumpWasHeld = false;
+        crouching = false;
+        sprinting = false;
     }
 
     /** Landed: refresh what touching the ground refreshes. */

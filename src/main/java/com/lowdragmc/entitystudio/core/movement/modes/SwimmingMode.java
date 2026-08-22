@@ -113,10 +113,15 @@ public class SwimmingMode implements MovementMode {
         float thickness = env.inLava ? lavaFactor : 1f;
         float speed = swimSpeed * thickness * env.blockSpeedFactor;
 
+        // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two
+        // different requests: one asks the body to crouch, the other asks it to sink. Since
+        // CharacterMoveBlock turned SNEAK into a crouching STANCE, reading it here would leave a
+        // character crouching underwater — a pose it never adopts and one an animation graph would
+        // then blend. A controller that binds them separately gets the behaviour for free.
         float targetY = -sinkSpeed;
         if (input.has(MoveFlags.JUMP)) {
             targetY = verticalSwimSpeed;
-        } else if (input.has(MoveFlags.SNEAK)) {
+        } else if (input.has(MoveFlags.DESCEND)) {
             targetY = -verticalSwimSpeed;
         }
 

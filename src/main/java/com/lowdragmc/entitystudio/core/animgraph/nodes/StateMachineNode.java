@@ -73,6 +73,30 @@ public final class StateMachineNode extends AnimNode {
         return (State) instance.nodeState(stateSlot);
     }
 
+    /**
+     * The state this machine is in, by name — <b>the one it is going to</b> while a transition runs.
+     *
+     * <p>"Going to" rather than "coming from" because that is what the machine has decided; the
+     * outgoing state is still on screen, at a falling weight, but nothing is going to bring it back.
+     * The alternative reading makes every assertion about a state machine race the blend duration.
+     *
+     * <p>Public because it is the only way anything outside can say <i>which</i> animation is
+     * playing. A test that measures the pose instead is asserting that two clips differ, which they
+     * may not: an idle and a crouch-idle can agree closely enough to pass while the machine is in
+     * the wrong state entirely. The editor's canvas wants the same answer to highlight the live
+     * state, which is the other half of why it is here rather than in a test helper.
+     */
+    public String activeStateName(AnimGraphInstance instance) {
+        State s = state(instance);
+        int index = s.inTransition ? s.to : s.current;
+        return index >= 0 && index < sm.states.length ? sm.states[index].name() : "";
+    }
+
+    /** Whether a blend between two states is under way — see {@link #activeStateName}. */
+    public boolean isBlending(AnimGraphInstance instance) {
+        return state(instance).inTransition;
+    }
+
     @Override
     protected void visitChildren(Consumer<AnimNode> visitor) {
         for (CompiledState state : sm.states) {

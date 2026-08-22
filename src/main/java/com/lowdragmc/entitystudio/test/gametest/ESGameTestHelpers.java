@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -71,47 +72,31 @@ public final class ESGameTestHelpers {
 
     /** Spawn a registered (non-orphan) node into the given graph model. */
     public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass) {
-        return addNode(model, nodeClass, new org.joml.Vector2f());
+        return GraphAuthoring.addNode(model, nodeClass);
     }
 
-    /**
-     * Same, at a chosen position.
-     *
-     * <p>Worth having: everything spawned at the origin overlaps into an unreadable pile, and a
-     * screenshot of that says nothing about the graph under test.
-     */
     public static NodeModel addNode(CustomGraphModelImpl model, Class<? extends Node> nodeClass,
                                     org.joml.Vector2f position) {
-        var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
-        return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, nodeClass);
+        return GraphAuthoring.addNode(model, nodeClass, position);
     }
 
     /** Set a node option's embedded value and re-define (dynamic ports follow options). */
     public static void setOption(NodeModel node, String optionId, Object value) {
-        AnimEditorNode.writeOption(node, optionId, value);
+        GraphAuthoring.setOption(node, optionId, value);
     }
 
     /** Set an unconnected input port's embedded constant. */
     public static void setInputConstant(NodeModel node, String portId, Object value) {
-        var constant = node.getInputConstantsById().get(portId);
-        if (constant == null) {
-            throw new IllegalStateException("No input constant for " + portId);
-        }
-        constant.setValue(value);
+        GraphAuthoring.setInputConstant(node, portId, value);
     }
 
     public static PortModel port(NodeModel node, String portId, boolean input) {
-        for (PortModel candidate : input ? node.getInputsByDisplayOrder() : node.getOutputsByDisplayOrder()) {
-            if (portId.equals(candidate.getPortId())) {
-                return candidate;
-            }
-        }
-        throw new IllegalArgumentException("No " + (input ? "input" : "output") + " port '" + portId + "'");
+        return GraphAuthoring.port(node, portId, input);
     }
 
     /** Wire node A's output port to node B's input port (routes through the graph model). */
     public static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
-        model.createWire(port(to, toPort, true), port(from, fromPort, false));
+        GraphAuthoring.wire(model, from, fromPort, to, toPort);
     }
 
     // ---- core fixtures (same shapes as the JUnit suite: root → spine → arm, identity bind)

@@ -56,10 +56,15 @@ public class WalkingMode implements MovementMode {
         // MoveSolver.Scratch exists to avoid.
         MovementUtils.clampIntent(input.intent, out.delta);
 
+        // The stance, not the keys. CharacterMoveBlock.observeInput has already turned the request
+        // into "is it crouching / is it sprinting", and reading that rather than the flags means
+        // there is one definition of each: the number this scales by and the boolean a watcher is
+        // told and an animation graph blends on cannot drift apart.
+        CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
         float speed = settings.maxWalkSpeed;
-        if (input.has(MoveFlags.SPRINT) && !input.has(MoveFlags.SNEAK)) {
+        if (stance.sprinting) {
             speed *= sprintMultiplier;
-        } else if (input.has(MoveFlags.SNEAK)) {
+        } else if (stance.crouching) {
             speed *= sneakMultiplier;
         }
         speed *= env.blockSpeedFactor;

@@ -28,4 +28,21 @@ public interface MoveStateBlock {
 
     /** Back to the value a fresh mover starts with. */
     void reset();
+
+    /**
+     * Folds this tick's request into whatever of this block is a <b>stance</b> rather than a memory.
+     *
+     * <p>Called by {@link MoveSolver#step} for every block, before the mode runs — the same place
+     * and for the same reason the solver fills in a default {@code angularYaw}. A stance is a fact
+     * about the body that follows directly from what was asked ("is it crouching"), and it has three
+     * customers: the mode that scales speed by it, the watcher across the map that has to animate
+     * it, and the replay that has to reproduce it. Leaving each mode to work it out means the fourth
+     * mode somebody writes silently does not, and the symptom is a character that stops crouching
+     * the moment it steps into water.
+     *
+     * <p>Default empty: most blocks hold memory rather than stance, and memory is the mode's own
+     * business.
+     */
+    default void observeInput(MoveInput input) {
+    }
 }

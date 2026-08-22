@@ -210,6 +210,45 @@ public final class EsMovementNodes {
     }
 
     /**
+     * Crouching — the stance, not the key.
+     *
+     * <p>⚠️ True underwater too, exactly as vanilla's {@code isShiftKeyDown()} is. Rank swimming
+     * above it in the graph, the way {@code Player.updatePlayerPose} does.
+     */
+    @NodeAttribute(name = "es_is_crouching", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsCrouching extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isCrouching());
+        }
+    }
+
+    /** Sprinting, and only while actually asking to move — a key held while standing is not one. */
+    @NodeAttribute(name = "es_is_sprinting", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsSprinting extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isSprinting());
+        }
+    }
+
+    /**
      * Whether the mover is in the named mode.
      *
      * <p>A predicate taking the id, rather than a node returning the mode as a number.

@@ -163,6 +163,22 @@ public final class MoveState {
         return (T) block;
     }
 
+    /**
+     * Lets every block this mover has fold in what was asked for this tick — see
+     * {@link MoveStateBlock#observeInput}.
+     *
+     * <p>Only blocks that already exist. Creating one here would give every mover in the world a
+     * character block on its first tick, which is the allocation the whole block mechanism exists to
+     * avoid: a flying sword has no legs and should not carry a jump budget.
+     */
+    public void observeInput(MoveInput input) {
+        for (int i = 0; i < blocks.length; i++) {
+            if (blocks[i] != null) {
+                blocks[i].observeInput(input);
+            }
+        }
+    }
+
     /** The slice, or null when this mover has never needed one. Avoids creating it just to look. */
     @Nullable
     @SuppressWarnings("unchecked")

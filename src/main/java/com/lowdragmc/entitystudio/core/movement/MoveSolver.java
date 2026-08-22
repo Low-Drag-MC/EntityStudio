@@ -47,6 +47,13 @@ public final class MoveSolver {
             scratch.slice.copyFrom(input);
             scratch.slice.dt = remaining;
 
+            // What was asked for, folded into the state, before anything reads it. Stance —
+            // crouching, sprinting — is a fact about the body that follows from the request and that
+            // three different things need: the mode that scales speed by it, the watcher across the
+            // map that animates it, and the replay that reproduces it. Doing it here rather than in
+            // each mode is the same call as the default angular velocity below, for the same reason.
+            state.observeInput(scratch.slice);
+
             // Rules that hold regardless of which mode is running, evaluated before the mode gets
             // the slice. Deliberately first: "you are in deep water" has to beat whatever walking
             // was about to do, and a rule that only got a say after the mode had already moved the

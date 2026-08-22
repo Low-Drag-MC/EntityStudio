@@ -319,12 +319,43 @@ public abstract class MovementComponent extends ESComponent
      * release".
      */
     public void pulseIntentFlag(int flag) {
-        setIntentFlag(flag, true);
+        commandedFlags |= flag;
         pulsedFlags |= flag;
     }
 
     /** Flags to take back after the next simulated tick — see {@link #pulseIntentFlag}. */
     private int pulsedFlags;
+
+    /**
+     * <b>Flags something outside the input system is holding down.</b>
+     *
+     * <p>Kept apart from {@link #pendingFlags} because the gather <i>overwrites</i> that one:
+     * {@link MoveIntent#applyTo} is absolute, setting and clearing every bit it knows, which is what
+     * makes releasing a key mean something. A command's flag written into the same field therefore
+     * survived exactly until the next tick's gather and then vanished — and only on movers with a
+     * producer, so {@code /es jump} worked on an idle entity and silently did nothing on a walking
+     * one. The one place it was already reachable stayed green by luck:
+     * {@code WalkForwardComponent} returns without touching the builder at zero speed, so nothing
+     * was gathered and nothing was cleared.
+     *
+     * <p>OR-ed on <b>after</b> the gather, so a producer cannot take it away and it cannot take a
+     * producer's away either. A level rather than an edge — {@code /es flag sneak true} means "hold
+     * it" — with {@link #pulseIntentFlag} as the one-tick form on top.
+     *
+     * <p>Not replicated and not saved: it is a debug and gameplay override, and a client predicting
+     * its own movement is predicting its own input, not somebody's console.
+     */
+    private int commandedFlags;
+
+    /** Holds a flag down until told otherwise, over whatever is steering. */
+    public void commandIntentFlag(int flag, boolean on) {
+        commandedFlags = MoveFlags.with(commandedFlags, flag, on);
+    }
+
+    /** Whether anything is being held down over the top of the input — for a test to see it. */
+    public int commandedFlags() {
+        return commandedFlags;
+    }
 
     // There is deliberately no stopBeingDriven(). It existed for possession's release, and with
     // that gone the queue's whole life is the tree's: a prefab taken off takes the mover with it.
@@ -806,6 +837,9 @@ public abstract class MovementComponent extends ESComponent
         if (intentBuilder.touched()) {
             intent.applyTo(this);
         }
+        // after, and OR-ed: see commandedFlags. A producer is authoritative for the bits it
+        // considered, and this is deliberately not one of them.
+        pendingFlags |= commandedFlags;
         return intent;
     }
 
@@ -902,6 +936,7 @@ public abstract class MovementComponent extends ESComponent
         }
         if (pulsedFlags != 0) {
             // a one-shot press has now been simulated; nothing else will take it back
+            commandedFlags &= ~pulsedFlags;
             setIntentFlag(pulsedFlags, false);
             pulsedFlags = 0;
         }

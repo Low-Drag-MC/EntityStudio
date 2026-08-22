@@ -38,6 +38,22 @@ public interface CharacterMovementView extends MovementView {
      */
     boolean isSwimming();
 
+    /**
+     * Crouching — the <b>stance</b>, not the key.
+     *
+     * <p>Unreal splits the same pair: {@code bWantsToCrouch} is in the compressed input flags and
+     * {@code bIsCrouched} is a replicated property on {@code ACharacter}. This is the second one, so
+     * a client watching somebody else can answer it, and so a rollback restores it.
+     *
+     * <p>⚠️ It stays true underwater, exactly as {@code isShiftKeyDown()} does in vanilla. Ranking
+     * swimming above crouching is the consumer's job, which is what {@code Player.updatePlayerPose}
+     * does too — a graph asks about the mode first and the stance second.
+     */
+    boolean isCrouching();
+
+    /** Sprinting, and only while actually asking to move — a key held while standing is not one. */
+    boolean isSprinting();
+
     /** The surface under it, or straight up when there is nothing to stand on. */
     Vector3f groundNormal(Vector3f dest);
 }
