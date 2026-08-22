@@ -1,15 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
-import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -17,9 +10,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.world.level.GameType;
-import org.joml.Vector3f;
 
-import java.util.List;
 
 /**
  * The in-world vertical slice (design doc 16 §7): a real entity, in a real world, animated.
@@ -28,18 +19,20 @@ import java.util.List;
  * no assets, the tick/frame split, entity transform semantics, and the animator's own lifecycle.
  * Everything is driven through the real command path, so nothing here is reachable only from a test.
  *
- * <p>It also covers the three replication tiers of doc 17 §3'.3 in order: the entity <i>is</i> a
- * prefab reference (tier 1), an attachment is a handful of names the server never resolves
- * (tier 2), and the blueprint override arrives as opt-in component state (tier 3).
+ * <p>It also covers replication: the entity <i>is</i> a prefab reference, and the blueprint override
+ * arrives as opt-in component state — neither of which the server resolves.
  */
 @LDLRegisterClient(name = "es_world", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class InWorldScenario implements UIScenario {
 
+    /** Live tree count taken before the despawn, so the check can be a decrease and not a total. */
+    private static final String TREES_BEFORE = "es.trees_before";
+    private static final String SUBJECT_ID = "es.subject_id";
+
     private static final String IDLE_POSE = "idle_pose";
     private static final String START_Z = "start_z";
     private static final String PEAK_SPEED = "peak_speed";
-    private static final String JOINT = "attached_joint";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -98,9 +91,8 @@ public class InWorldScenario implements UIScenario {
                 // editor drives — there is no second, entity-only animator
                 .check("the tree has a pose source", ctx -> {
                     var handle = EsUiTest.studioHandle(ctx);
-                    ctx.log("live prefab instances = " + StudioPrefabInstances.activeCount()
-                            + ", bindings cached = " + SharedBindings.size());
-                    return handle != null && handle.poseSource() != null;
+                    ctx.log("bindings cached = " + SharedBindings.size());
+                    return handle != null && handle.root().findPoseSource() != null;
                 })
                 .check("resolving the blueprint produced a binding", ctx -> SharedBindings.size() > 0)
                 .settleMs(400).step("fingerprint the pose", ctx -> ctx.put(IDLE_POSE, spinePose(ctx)))
@@ -110,9 +102,10 @@ public class InWorldScenario implements UIScenario {
                     return Math.abs(now - ctx.<Float>get(IDLE_POSE)) > 1e-5f;
                 }));
 
-        // Walking: the command writes an AUTHORED slot, the server moves the entity, and the client
-        // derives Speed from the motion that produces (doc 16 §2.1 — both halves at once).
-        s.group("an authored walk speed moves it, and the client derives Speed back", g -> {
+        // Walking: the command sets a walk_forward component, the server moves the entity, and the client's
+        // own mover reports the speed that produces — which the Event Graph reads through
+        // es_get_owning_movement → es_get_speed and writes into the variable the blend space uses.
+        s.group("an authored walk speed moves it, and the graph reads the speed back", g -> {
             g.step("record where it started", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
                 ctx.put(START_Z, entity == null ? Double.NaN : entity.getZ());
@@ -122,127 +115,189 @@ public class InWorldScenario implements UIScenario {
             // Verify the COMMAND landed before measuring what it should have caused. Without this
             // the failure reads as "the animation did not follow the speed", which points at the
             // wrong half of the system entirely.
-            g.settleMs(400).check("the walk command reached the entity", ctx -> {
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
-                float authored = entity == null ? -1f : entity.authoredFloat(StudioEntity.WALK_SPEED, -1f);
-                ctx.log("authored WalkSpeed = " + authored);
-                return authored > 3.9f;
+            // Verify the COMMAND landed before measuring what it should have caused. Without this
+            // the failure reads as "the animation did not follow the speed", which points at the
+            // wrong half of the system entirely.
+            //
+            // Checked on the SERVER, on the component the command writes: the walk speed is not
+            // replicated, so a client-side probe measures the motion it produced rather than the
+            // request — which is the very thing the checks below are for, and which needs time to
+            // become true.
+            g.settleMs(400).server("the walk command reached the component", sc -> {
+                for (var entity : sc.level().getEntities().getAll()) {
+                    if (!(entity instanceof StudioEntity)) {
+                        continue;
+                    }
+                    var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.find(
+                            entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
+                    sc.log("server walk speed = " + (walker == null ? "no component" : walker.speed()));
+                    if (walker == null || walker.speed() < 3.9f) {
+                        throw new IllegalStateException("the walk command did not reach the "
+                                + "walk_forward component: " + (walker == null ? "no component"
+                                : "speed " + walker.speed()));
+                    }
+                    return;
+                }
+                throw new IllegalStateException("no studio_entity on the server to walk");
             });
             // Sample across a window rather than at one instant: the moment the subject settles
             // shifts between runs, so a single probe is a coin flip.
-            g.repeat(5, r -> r.settleMs(400).step("sample the derived speed", ctx -> {
-                AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
-                var context = blueprint == null ? null : blueprint.animContext();
-                if (context != null) {
+            g.repeat(5, r -> r.settleMs(400).step("sample the graph's speed", ctx ->
                     ctx.put(PEAK_SPEED, Math.max(ctx.<Float>get(PEAK_SPEED),
-                            context.getFloat(AnimContext.SPEED, 0f)));
-                }
-            }));
+                            Math.max(0f, graphSpeed(ctx))))));
             g.check("the authored walk speed moved the entity", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
                 double travelled = entity == null ? 0 : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
-                ctx.log("peak derived Speed = " + ctx.<Float>get(PEAK_SPEED) + ", travelled = " + travelled);
+                ctx.log("peak graph Speed = " + ctx.<Float>get(PEAK_SPEED) + ", travelled = " + travelled);
                 return travelled > 1.0;
-            }).check("and the client derived a matching Speed from that motion",
-                            ctx -> ctx.<Float>get(PEAK_SPEED) > 1.0f)
-                    .check("which was DERIVED, not replicated", ctx -> {
-                        StudioEntity entity = EsUiTest.studioEntity(ctx);
-                        return entity != null && !entity.authored().contains(AnimContext.SPEED);
+            }).check("and the graph read a matching Speed back", ctx -> ctx.<Float>get(PEAK_SPEED) > 1.0f)
+                    .check("which was never replicated — nothing sent a Speed", ctx -> {
+                        // the only channel that could have carried one is the blueprint component's
+                        // own state, and nothing writes a Speed into it
+                        var blueprint = EsUiTest.studioBlueprint(ctx);
+                        var context = blueprint == null ? null : blueprint.animContext();
+                        return context != null
+                                && context.getFloat(EsFixtures.SPEED_VAR, -1f) == -1f;
                     })
                     .screenshot("51_world_walking")
-                    .check("the graph is being driven by that derived speed", ctx -> {
-                        AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
-                        var context = blueprint == null ? null : blueprint.animContext();
-                        var instance = blueprint == null ? null : blueprint.instance();
-                        if (context == null || instance == null) {
+                    // and it is THIS client's mover the graph read, not a number that happens to be
+                    // about right. The one assertion that tells "the wiring works" apart from "a
+                    // plausible value arrived from somewhere".
+                    .check("the graph is reading the subject's own mover", ctx -> {
+                        StudioEntity entity = EsUiTest.studioEntity(ctx);
+                        var mover = entity == null ? null : entity.esMovement();
+                        if (mover == null) {
                             return false;
                         }
-                        int slot = instance.paramIndex(AnimContext.SPEED);
-                        return slot >= 0 && Math.abs(instance.getParam(slot)
-                                - context.getFloat(AnimContext.SPEED, -1f)) < 1e-3f;
+                        ctx.log("mover speed = " + mover.horizontalSpeed()
+                                + ", graph Speed = " + graphSpeed(ctx));
+                        return Math.abs(graphSpeed(ctx) - mover.horizontalSpeed()) < 1e-3f;
                     });
         });
 
         frameSubject(s);
         s.group("clearing the slot brings it back down", g -> {
             EsUiTest.esCommand(g, "walk 0");
-            // A wait, not a sleep: Speed is derived from a motion window, so it decays over several
-            // ticks rather than dropping the instant the slot is cleared. How many ticks that takes
-            // is the window's business, and pinning it here would make this scenario fail the day
-            // the window changes for a good reason.
-            g.timeoutMs(10_000).waitUntil("the derived speed to come back down",
-                            ctx -> derivedSpeed(ctx) < 0.5f)
-                    .check("clearing the authored slot brought the derived speed down", ctx -> {
-                        ctx.log("Speed after stop = " + derivedSpeed(ctx));
-                        return derivedSpeed(ctx) < 0.5f;
+            // A wait, not a sleep: the intent stops but the body does not, so the speed comes down
+            // over however many ticks the mode's friction takes. That is the mover's business, and
+            // pinning a tick count here would make this scenario fail the day a friction changes for
+            // a good reason.
+            g.timeoutMs(10_000).waitUntil("the speed to come back down", ctx -> graphSpeed(ctx) < 0.5f)
+                    .check("clearing the authored slot brought the graph's speed down", ctx -> {
+                        ctx.log("Speed after stop = " + graphSpeed(ctx));
+                        return graphSpeed(ctx) < 0.5f;
                     })
                     .screenshot("52_world_stopped");
         });
 
-        // Tier 2: gameplay gives this entity a prop, and the whole message is "prefab X, under
-        // object Y". The server resolves neither.
-        frameSubject(s);
-        s.group("attaching a prop", g -> {
-            g.step("pick a bone and a prefab to hang on it", ctx -> {
-                AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
-                Skeleton skeleton = blueprint == null ? null : blueprint.poseSkeleton();
-                ctx.require("there is a skeleton to mount on", skeleton != null);
-                ctx.put(JOINT, skeleton.joint(skeleton.jointCount() / 2).name());
-                String prop = EsUiTest.firstRef(PrefabResource.INSTANCE, "amy");
-                ctx.require("there is a second prefab to mount", prop != null);
-                ctx.put("prop_ref", prop);
-            });
-            g.server("attach it", sc -> sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es attach prop \"" + sc.<String>get(JOINT) + "\" \"" + sc.<String>get("prop_ref") + "\""));
-            g.waitUntil("the client instantiated it into the tree", ctx -> mounts(ctx).size() == 1);
-            g.check("the attachment replicated as names, not assets", ctx -> {
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
-                ctx.log("structure = " + (entity == null ? null : entity.structure()));
-                return entity != null && entity.structure().contains("prop");
-            }).check("and it hangs under the bone object the server named", ctx -> {
-                var mount = mounts(ctx).isEmpty() ? null : mounts(ctx).getFirst();
-                return mount != null && mount.parent() != null
-                        && ctx.<String>get(JOINT).equals(mount.parent().name());
-            }).check("the nested prefab expanded under it", ctx -> {
-                var mount = mounts(ctx).isEmpty() ? null : mounts(ctx).getFirst();
-                return mount != null && mount.getComponent(PrefabInstanceComponent.class) != null
-                        && mount.getComponent(PrefabInstanceComponent.class).expanded() != null;
-            })
-            // doc 17 §4 as revised: the mount rides the bone because the bone is its PARENT, and
-            // the bone's own world matrix is the one the pose gave it — no special mounting concept
-            .check("and it sits where the pose puts that joint", ctx -> {
-                AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
-                Skeleton skeleton = blueprint == null ? null : blueprint.poseSkeleton();
-                ModelPose pose = blueprint == null ? null : blueprint.modelPose();
-                var mount = mounts(ctx).isEmpty() ? null : mounts(ctx).getFirst();
-                if (skeleton == null || pose == null || mount == null) {
-                    return false;
-                }
-                Vector3f expected = pose.matrix(skeleton.indexOf(ctx.get(JOINT)))
-                        .getTranslation(new Vector3f());
-                return mount.worldPosition().distance(expected) < 1e-3f;
-            }).screenshot("53_world_attached");
+        // Lifecycle: the half a change-driven channel cannot demonstrate. Everything above asserted
+        // that a change reaches the client. This asserts that a client which was not there when the
+        // change happened is told anyway — which is a different code path (PlayerEvent.StartTracking
+        // -> a full snapshot) and had no test at all.
+        s.group("a client that left and came back is told everything again", g -> {
+            g.check("the value under test is one only the wire can deliver", ctx -> {
+                        // the subject prefab authors NO blueprint reference — /es spawn puts one on
+                        // the component — so an empty one here would mean a tree built from the
+                        // prefab and never told anything
+                        StudioEntity entity = EsUiTest.studioEntity(ctx);
+                        ctx.put(SUBJECT_ID, entity == null ? -1 : entity.getId());
+                        return entity != null && !entity.blueprintOverride().isEmpty();
+                    });
 
-            EsUiTest.esCommand(g, "detach prop");
-            g.settleMs(800).check("the server dropped it from the replicated set", ctx -> {
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
-                return entity != null && entity.structure().isEmpty();
-            }).check("and the client took it back out of the tree", ctx -> mounts(ctx).isEmpty());
+            // Pin the chunk first. Without it, walking far enough to stop being tracked is also
+            // far enough for the chunk to unload — and then the entity comes back from DISK with a
+            // new id, so the state would have arrived through save/load and this group would be
+            // asserting the wrong path while looking exactly the same. Seen: it passed alone and
+            // failed in the suite, because how long the chunk survives depends on the run.
+            g.server("pin the chunk so the entity cannot be unloaded", sc -> {
+                for (var entity : sc.level().getEntities().getAll()) {
+                    if (entity instanceof StudioEntity studio) {
+                        sc.server().getCommands().performPrefixedCommand(
+                                sc.player().createCommandSourceStack().withPermission(4)
+                                        .withSuppressedOutput(),
+                                "forceload add " + (int) studio.getX() + " " + (int) studio.getZ());
+                        return;
+                    }
+                }
+            });
+
+            // studio_entity is registered with clientTrackingRange(12). Far enough that the server
+            // stops tracking and the client drops the entity entirely.
+            g.server("walk out of tracking range", sc -> {
+                var player = sc.player();
+                player.connection.teleport(player.getX(), player.getY(), player.getZ() + 400, 0f, 0f);
+            }).timeoutMs(20_000)
+                    .waitUntil("the client drops it", ctx -> EsUiTest.studioEntity(ctx) == null);
+
+            g.server("walk back", sc -> {
+                var player = sc.player();
+                player.connection.teleport(player.getX(), player.getY(), player.getZ() - 400, 0f, 0f);
+            }).timeoutMs(20_000)
+                    .waitUntil("the client picks it up again", ctx -> EsUiTest.studioEntity(ctx) != null)
+                    .timeoutMs(10_000)
+                    // NOTHING changed while the player was away, so a channel that only sends
+                    // differences has nothing to send. The only way this can be here is the snapshot
+                    // sent when tracking started again — PlayerEvent.StartTracking.
+                    .waitUntil("and it is told again what was decided before it left", ctx -> {
+                        StudioEntity entity = EsUiTest.studioEntity(ctx);
+                        return entity != null && !entity.blueprintOverride().isEmpty();
+                    })
+                    .check("on the same entity, so this is a re-track and not a respawn", ctx -> {
+                        StudioEntity entity = EsUiTest.studioEntity(ctx);
+                        ctx.log("entity id " + ctx.<Integer>get(SUBJECT_ID) + " -> "
+                                + (entity == null ? null : entity.getId()) + ", blueprint = "
+                                + (entity == null ? null : entity.blueprintOverride()));
+                        return entity != null && entity.getId() == ctx.<Integer>get(SUBJECT_ID);
+                    })
+                    // framed again first: a graph resolves on the render frame (doc 16 §3.2), and
+                    // the teleport back left the camera pointing away from it. Without this the
+                    // assertion below is about where the camera happens to be looking
+                    .server("look at it again", sc -> {
+                        for (var entity : sc.level().getEntities().getAll()) {
+                            if (entity instanceof StudioEntity studio) {
+                                sc.player().connection.teleport(studio.getX() + 6,
+                                        studio.getY() + 1.5, studio.getZ(), 90f, 8f);
+                                return;
+                            }
+                        }
+                    })
+                    .timeoutMs(10_000)
+                    .waitUntil("and the graph it names is running again",
+                            ctx -> EsUiTest.studioBlueprint(ctx) != null
+                                    && EsUiTest.studioBlueprint(ctx).instance() != null)
+                    .screenshot("53_world_retracked");
         });
 
         // Lifecycle: a prefab instance is per-entity client state and nothing else frees it.
         s.group("despawning frees the client state", g -> {
+            g.step("count the live trees before clearing", ctx -> ctx.put(TREES_BEFORE,
+                    com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                            .activeCount(ctx.mc().level)));
             EsUiTest.esCommand(g, "clear");
             g.waitUntil("the entity is gone", ctx -> EsUiTest.studioEntity(ctx) == null)
-                    .check("removing the entity frees its prefab instance", ctx -> {
-                        ctx.log("prefab instances after clear = " + StudioPrefabInstances.activeCount());
-                        return StudioPrefabInstances.activeCount() == 0;
+                    // Waited for, not checked. The trees are swept on the level tick, so they are
+                    // freed one tick after the entity stops existing — asserting in the same breath
+                    // as "the entity is gone" is asserting that the sweep already ran.
+                    // Fewer than there were, not zero. The table holds a handle for every entity
+                    // carrying anything — the subject's own prefab is one of those now, and so is
+                    // anything else in the level that has a mount. Asserting the whole level is
+                    // empty asserts something about the other entities, which is not what despawning
+                    // one of them is supposed to prove. Waited for, because the sweep is on the
+                    // level tick and so lands a tick after the entity stops existing.
+                    .waitUntil("removing the entity frees its prefab instance", ctx -> {
+                        int live = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                                .activeCount(ctx.mc().level);
+                        int before = ctx.<Integer>get(TREES_BEFORE);
+                        ctx.log("prefab instances " + before + " -> " + live);
+                        return live < before;
                     })
                     .check("but the shared binding stays cached", ctx -> SharedBindings.size() > 0);
         });
 
-        s.teardownServer("clear anything left behind", sc -> sc.server().getCommands()
+        s.teardownServer("release the pinned chunk", sc -> sc.server().getCommands()
+                        .performPrefixedCommand(sc.player().createCommandSourceStack()
+                                .withPermission(4).withSuppressedOutput(), "forceload remove all"))
+                .teardownServer("clear anything left behind", sc -> sc.server().getCommands()
                         .performPrefixedCommand(sc.player().createCommandSourceStack()
                                 .withPermission(4).withSuppressedOutput(), "es clear"))
                 .teardownServer("put the player back in creative",
@@ -272,16 +327,23 @@ public class InWorldScenario implements UIScenario {
         });
     }
 
-    /** The Speed the client derived from the subject's own motion — never a replicated value. */
-    private static float derivedSpeed(TestContext ctx) {
+    /**
+     * The {@code Speed} the subject's graph is running on.
+     *
+     * <p>Read out of the graph's own parameter block rather than out of a context beside it, because
+     * there is no longer anything beside it: the Event Graph writes this variable itself, from
+     * {@code es_get_speed} on the mover {@code es_get_owning_movement} resolves. So this is the
+     * number the blend space is actually using — the strongest place to read it and the only one
+     * that cannot agree with the graph while the graph disagrees with the world.
+     */
+    private static float graphSpeed(TestContext ctx) {
         AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
-        var context = blueprint == null ? null : blueprint.animContext();
-        return context == null ? -1f : context.getFloat(AnimContext.SPEED, -1f);
-    }
-
-    private static List<ESObject> mounts(TestContext ctx) {
-        var handle = EsUiTest.studioHandle(ctx);
-        return handle == null ? List.of() : handle.instance().attachments();
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null) {
+            return -1f;
+        }
+        int slot = instance.paramIndex(EsFixtures.SPEED_VAR);
+        return slot < 0 ? -1f : instance.getParam(slot);
     }
 
     /** A cheap fingerprint of "the pose changed" — read through what the renderer resolves to. */

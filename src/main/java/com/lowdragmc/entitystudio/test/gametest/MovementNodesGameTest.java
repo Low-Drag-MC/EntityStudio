@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
@@ -55,10 +54,10 @@ public final class MovementNodesGameTest {
      * A blueprint whose event graph writes {@code es_get_speed} into a variable called {@code Speed}.
      *
      * <p><b>{@code es_get_owning_movement} → {@code target}, wired.</b> The {@code target} pin has no
-     * implicit default: unwired means nothing to read, not "work it out yourself". So the chain these
-     * tests are about — the mover on this tree, then the entity's, then an estimate — is reached by
-     * asking for it, which is the only way to reach it. Leaving the pin bare would make every
-     * assertion below read zero, and would be testing the pin rather than the chain.
+     * implicit default: unwired means nothing to read, not "work it out yourself". So the one thing
+     * these tests are about — the mover on this graph's own tree — is reached by asking for it, which
+     * is the only way to reach it. Leaving the pin bare would make every assertion below read zero,
+     * and would be testing the pin rather than the resolution.
      */
     private static AnimationBlueprint speedReadingBlueprint() {
         return speedReadingBlueprint(true);
@@ -108,27 +107,45 @@ public final class MovementNodesGameTest {
 
     /** A mover that is not on anything, carrying a velocity somebody set by hand. */
     private static CharacterMovementComponent moverAt(float speed) {
-        MovementProfiles.registerDefaults();
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.setSettings(MovementProfiles.create(MovementProfiles.HUMANOID));
         mover.state().velocity.set(0f, 0f, speed);
         return mover;
     }
 
-    /** Builds the graph on a tree, runs one update, and hands back what it wrote. */
+    /** Builds the graph on a tree with no host entity, runs one update, and hands back what it wrote. */
     private static float runOnTree(GameTestHelper helper, ESObject root) {
-        return runBlueprintOnTree(helper, root, speedReadingBlueprint());
+        return runOnTree(helper, root, null);
+    }
+
+    /**
+     * The same on a tree that <b>is</b> running on an entity.
+     *
+     * <p>Worth being able to say, because "the graph reads its own tree's mover" and "the graph reads
+     * whatever mover it can find" are indistinguishable on a tree with no host. Half the tests here
+     * exist to tell those two apart.
+     */
+    private static float runOnTree(GameTestHelper helper, ESObject root,
+                                   @org.jetbrains.annotations.Nullable
+                                   net.minecraft.world.entity.Entity host) {
+        return runBlueprintOnTree(helper, root, speedReadingBlueprint(), host);
     }
 
     /** The same, for a caller that wants to edit the graph before it runs. */
     private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
                                             AnimationBlueprint blueprint) {
+        return runBlueprintOnTree(helper, root, blueprint, null);
+    }
+
+    private static float runBlueprintOnTree(GameTestHelper helper, ESObject root,
+                                            AnimationBlueprint blueprint,
+                                            @org.jetbrains.annotations.Nullable
+                                            net.minecraft.world.entity.Entity host) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
                 com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
 
-        root.setContext(new PrefabContext(() -> true, true, null,
+        root.setContext(new PrefabContext(() -> true, true, host,
                 ESGameTestHelpers.clipLibrary()));
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef("s");
@@ -207,88 +224,52 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * The entity's own mover, when the tree has none — which is the {@code StudioEntity} case.
+     * <b>The entity's mover is not a second route in.</b>
      *
-     * <p>Driven through the real component chain rather than by setting the host by hand: the claim
-     * is that a graph drawn on an entity reads that entity's movement without anybody wiring
-     * anything, and setting the host directly would be assuming the half that has to be proved.
+     * <p>The graph's tree has no mover; the entity the tree is running on has one, moving at 3.5.
+     * The honest answer is zero, and the reason is worth more than the assertion: it used to answer
+     * 3.5. The node resolved in three steps — this tree, then the host entity, then a velocity
+     * differenced out of where the entity was observed to be — and every step after the first is a
+     * <i>different object</i> answering a question that named this one. A prefab whose mover failed
+     * to load, or that never had one, read plausible numbers from its host and looked like a working
+     * graph. Nothing threw, nothing logged, and which mover was being read depended on what happened
+     * to be attached.
+     *
+     * <p>The entity is deliberately moving at a speed nothing else here produces, so the day the
+     * fallback comes back this reads 3.5 instead of 0.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aGraphOnAnEntityReadsThatEntitysMover(GameTestHelper helper) {
-        MovementProfiles.registerDefaults();
+    public static void theHostEntitysMoverIsNotASecondRouteIn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
         entity.movement().state().velocity.set(0f, 0f, 3.5f);
 
-        ESObject root = new ESObject();
-        AnimationBlueprint blueprint = speedReadingBlueprint();
-        CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
-        CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
-                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
-        root.setContext(new PrefabContext(() -> true, true, null,
-                ESGameTestHelpers.clipLibrary()));
-        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
-        component.setSkeletonRef("s");
-        component.setLiveIr(() -> ir);
-        component.setLiveEventGraph(() -> event);
-        root.addComponent(component);
-        component.resolveNow();
-        component.advance(1f / 20f);
-
-        AnimGraphInstance instance = component.instance();
-        assertTrue(helper, "the graph built", instance != null);
-        // the host is what a renderer or the tree pump sets; the tree itself has no mover
-        instance.setHost(new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity));
-        component.advance(1f / 20f);
-
-        assertEq(helper, "with nothing on the tree it falls back to the entity", 3.5f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(helper, "a tree with no mover reads nothing, host or no host", 0f,
+                runOnTree(helper, new ESObject(), entity), EPS);
         helper.succeed();
     }
 
     /**
-     * The tree's mover wins over the entity's.
+     * The mover on the graph's own tree is the answer, and the entity's is not consulted at all.
      *
      * <p>Two movers, deliberately at different speeds, so "it read one of them" cannot pass by
-     * accident. The prefab is the more specific answer: a wing mounted on a pig that carries its own
-     * movement component is describing the wing, not the pig.
+     * accident. This is the same shape as the test above and the positive half of it: a wing mounted
+     * on a pig that carries its own movement component is describing the wing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theTreesMoverWinsOverTheEntitys(GameTestHelper helper) {
-        MovementProfiles.registerDefaults();
+    public static void aGraphReadsItsOwnTreesMoverAndNotItsHosts(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
         entity.movement().state().velocity.set(0f, 0f, 9f);
 
         ESObject root = new ESObject();
         root.addComponent(moverAt(1.25f));
-
-        AnimationBlueprint blueprint = speedReadingBlueprint();
-        CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
-                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
-        CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
-                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
-        root.setContext(new PrefabContext(() -> true, true, null,
-                ESGameTestHelpers.clipLibrary()));
-        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
-        component.setSkeletonRef("s");
-        component.setLiveIr(() -> ir);
-        component.setLiveEventGraph(() -> event);
-        root.addComponent(component);
-        component.resolveNow();
-        component.advance(1f / 20f);
-        component.instance().setHost(
-                new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity));
-        component.advance(1f / 20f);
-
-        AnimGraphInstance instance = component.instance();
-        assertEq(helper, "the mover on the tree is the more specific answer", 1.25f,
-                instance.getParam(instance.paramIndex("Speed")), EPS);
+        assertEq(helper, "the mover on the tree is the only answer", 1.25f,
+                runOnTree(helper, root, entity), EPS);
         helper.succeed();
     }
 }

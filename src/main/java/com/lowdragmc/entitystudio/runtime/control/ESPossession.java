@@ -401,7 +401,7 @@ public final class ESPossession {
             driving.everCorrected = true;
             driving.lastCorrectionSeq = driving.lastAppliedSeq;
             return MoveCorrection.of(driving.lastAppliedSeq, entity.getX(), entity.getY(),
-                    entity.getZ(), mover.state(), entity.registryAccess());
+                    entity.getZ(), mover.state());
         }
     }
 
@@ -436,9 +436,23 @@ public final class ESPossession {
      *         mover the ordinary way
      */
     public static boolean driveTick(Entity entity, MovementComponent mover) {
-        if (DRIVING.isEmpty()) {
+        if (DRIVING.isEmpty() || entity.level().isClientSide) {
+            // Everything in this class is the SERVER's, and this is the one entry point that can be
+            // reached from the other side — the rest take a ServerPlayer, which cannot be anything
+            // else. The table is static and single-player runs the client and the integrated server
+            // in one JVM, so without this the client thread looks up the server's record by entity
+            // id and player uuid — both of which match across sides — and finds it. Measured: 119
+            // client claims against 119 server ones over one possession. What it did there was not
+            // harmless: `quiet` was incremented twice a tick, halving the silence timeout from ten
+            // ticks to five; `credit` accrued at two a tick, so the rate limit stopped meaning "one
+            // tick grants one move"; and it drained `pending` in a race with the server, taking
+            // moves the server had not simulated and marking them applied.
+            //
+            // The other table in this project that both threads reach — ESEntityInstances — is keyed
+            // per level for exactly this reason. This one is keyed by driver, so it says so instead.
             return false;
         }
+
         Driving driving = null;
         for (Map.Entry<UUID, Driving> entry : DRIVING.entrySet()) {
             if (entry.getValue().entityId == entity.getId()
@@ -572,6 +586,6 @@ public final class ESPossession {
      */
     @Nullable
     public static MovementComponent moverOf(Entity entity) {
-        return entity instanceof StudioEntity studio ? studio.movement() : null;
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity);
     }
 }

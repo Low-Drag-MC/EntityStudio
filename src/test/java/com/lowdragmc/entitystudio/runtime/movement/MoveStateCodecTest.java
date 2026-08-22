@@ -3,15 +3,9 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
-import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.nbt.CompoundTag;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -20,13 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The interesting cases are the absences. A block the sender never allocated, a block the
  * receiver has but the sender does not — both are silent when got wrong, and both change what the
  * replay after the correction computes.
+ *
+ * <p>Note what is no longer here: the codec used to write blocks under their id into a
+ * {@code CompoundTag}, so "a block absent from the tag is cleared" had to be a rule and had to be
+ * tested. Every field is written every time now, and a block the sender never allocated writes its
+ * defaults — which is precisely what {@link MoveState#matches} already means by a missing slot. The
+ * behaviour the old rule produced is asserted below; it is simply no longer produced by a rule.
  */
 class MoveStateCodecTest {
-
-    @BeforeAll
-    static void registerAccessors() {
-        HeadlessAccessors.registerAll();
-    }
 
     private static MoveState walking() {
         MoveState state = new MoveState();
@@ -48,10 +43,9 @@ class MoveStateCodecTest {
     @Test
     void aStateSurvivesTheRoundTripExactly() {
         MoveState sent = walking();
-        CompoundTag tag = MoveStateCodec.write(sent, ESRegistries.lookup());
 
         MoveState received = new MoveState();
-        MoveStateCodec.read(tag, received, ESRegistries.lookup());
+        assertTrue(MoveStateCodec.read(MoveStateCodec.write(sent), received));
 
         assertTrue(received.matches(sent), "a correction must arrive as the state that was sent");
         assertEquals(MovementModes.WALKING, received.modeId);
@@ -59,33 +53,61 @@ class MoveStateCodecTest {
     }
 
     /**
-     * The blocks travel under their <b>id</b>.
+     * <b>The fields a watcher never sees still travel here.</b>
      *
-     * <p>Asserted on the tag rather than on the round trip, because a positional encoding round-trips
-     * perfectly against itself — it only fails between two installations whose mods registered in a
-     * different order, which no test on one machine can reproduce.
+     * <p>{@code airTicks} and {@code jumpWasHeld} carry no {@code NET} flag — one changes every tick
+     * while airborne and the other is an edge detector for an input a watcher does not have — but a
+     * replay has to reproduce both or it diverges on the first jump after a correction. This is the
+     * whole reason the two channels ask the same schema for different masks.
      */
     @Test
-    void blocksAreKeyedByIdNotByPosition() {
-        CompoundTag tag = MoveStateCodec.write(walking(), ESRegistries.lookup());
-        CompoundTag blocks = tag.getCompound("blocks");
-        assertTrue(blocks.contains(CharacterMoveBlock.TYPE.id()),
-                "expected the block under \"" + CharacterMoveBlock.TYPE.id() + "\", got " + blocks);
-        assertFalse(blocks.contains(String.valueOf(CharacterMoveBlock.TYPE.index())),
-                "a registration index must never be what a block is addressed by");
+    void aCorrectionCarriesTheFieldsAWatcherIsNotSent() {
+        MoveState sent = walking();
+        MoveState received = new MoveState();
+        MoveStateCodec.read(MoveStateCodec.write(sent), received);
+
+        CharacterMoveBlock legs = received.block(CharacterMoveBlock.TYPE);
+        assertEquals(7, legs.airTicks, "not replicated to watchers, but a replay needs it");
+        assertTrue(legs.jumpWasHeld, "likewise the jump edge");
+
+        assertEquals(0L, MoveState.schema().netMask() & ~MoveState.schema().allMask());
+        assertTrue(Long.bitCount(MoveState.schema().netMask())
+                        < Long.bitCount(MoveState.schema().allMask()),
+                "a watcher is genuinely told less than a replay needs");
     }
 
-    /** A mover that never needed a block sends nothing for it — absence is the message. */
+    /** Velocity and facing are in a correction, and deliberately not in a broadcast. */
     @Test
-    void aBlockNobodyAllocatedIsNotSent() {
+    void velocityAndFacingTravelInACorrectionOnly() {
+        MoveState sent = walking();
+        MoveState received = new MoveState();
+        MoveStateCodec.read(MoveStateCodec.write(sent), received);
+        assertTrue(received.velocity.equals(sent.velocity, 0f));
+        assertEquals(sent.yaw, received.yaw, 0f);
+        assertEquals(sent.pitch, received.pitch, 0f);
+
+        var schema = MoveState.schema();
+        for (int i = 0; i < schema.size(); i++) {
+            String name = schema.field(i).name();
+            if (name.equals("velocity") || name.equals("yaw") || name.equals("pitch")) {
+                assertEquals(0L, schema.netMask() & (1L << i),
+                        name + " is already broadcast by vanilla's entity tracker; replicating it "
+                                + "again would be a second source of truth");
+            }
+        }
+    }
+
+    /** A mover that never needed a block is told the block's defaults, not somebody else's state. */
+    @Test
+    void aBlockNobodyAllocatedArrivesAsItsDefaults() {
         MoveState bare = new MoveState();
         bare.modeId = "test:hover";
-        CompoundTag tag = MoveStateCodec.write(bare, ESRegistries.lookup());
-        assertFalse(tag.contains("blocks"), "nothing was allocated, so nothing should travel");
 
         MoveState received = new MoveState();
-        MoveStateCodec.read(tag, received, ESRegistries.lookup());
-        assertNull(received.peek(CharacterMoveBlock.TYPE));
+        MoveStateCodec.read(MoveStateCodec.write(bare), received);
+        CharacterMoveBlock legs = received.peek(CharacterMoveBlock.TYPE);
+        assertTrue(legs == null || !legs.grounded);
+        assertTrue(received.matches(bare), "and it compares equal to the state that was sent");
     }
 
     /**
@@ -104,11 +126,60 @@ class MoveStateCodecTest {
         MoveState received = walking();
         assertTrue(received.block(CharacterMoveBlock.TYPE).grounded, "set up grounded");
 
-        MoveStateCodec.read(MoveStateCodec.write(bare, ESRegistries.lookup()), received,
-                ESRegistries.lookup());
+        MoveStateCodec.read(MoveStateCodec.write(bare), received);
 
         CharacterMoveBlock legs = received.peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded, "the receiver kept a state the sender never had");
         assertTrue(legs == null || legs.jumpCount == 0);
+    }
+
+    /**
+     * <b>Blocks are folded into the schema by id order, not by registration order.</b>
+     *
+     * <p>The mask addresses a block's fields by position, and registration order depends on which
+     * mod's class happened to load first — two installations that agree on every block can disagree
+     * on every index. Asserted on the ordering rather than on a round trip, because a positional
+     * encoding round-trips perfectly against itself and only fails between two machines, which no
+     * test on one machine can reproduce.
+     */
+    @Test
+    void blocksAreFoldedInByIdOrderNotRegistrationOrder() {
+        var sorted = com.lowdragmc.entitystudio.core.movement.MoveStateBlocks.sorted();
+        var expected = new java.util.ArrayList<>(sorted);
+        expected.sort(java.util.Comparator.comparing(
+                com.lowdragmc.entitystudio.core.movement.MoveStateBlockType::id));
+        assertEquals(expected, sorted);
+
+        var schema = MoveState.schema();
+        String previous = null;
+        for (int i = 0; i < schema.size(); i++) {
+            String name = schema.field(i).name();
+            int dot = name.lastIndexOf('.');
+            if (dot < 0) {
+                continue;               // one of MoveState's own fields, which come first
+            }
+            String blockId = name.substring(0, dot);
+            assertTrue(previous == null || previous.compareTo(blockId) <= 0,
+                    "blocks must appear in id order, saw " + previous + " before " + blockId);
+            previous = blockId;
+        }
+    }
+
+    /**
+     * A correction written against a different set of fields is dropped, not decoded.
+     *
+     * <p>The two ends run the same build but do not necessarily load the same classes at the same
+     * moment — a block registers when its mode's class is first touched — and a correction decoded
+     * one field out of step would put a jump budget into a coyote timer with nothing thrown.
+     */
+    @Test
+    void aCorrectionWrittenAgainstAnotherShapeIsDropped() {
+        byte[] correction = MoveStateCodec.write(walking());
+        correction[0] = (byte) (correction[0] + 1);      // claims one more field than we have
+
+        MoveState received = new MoveState();
+        received.modeId = "test:untouched";
+        assertTrue(!MoveStateCodec.read(correction, received));
+        assertEquals("test:untouched", received.modeId, "nothing was written");
     }
 }

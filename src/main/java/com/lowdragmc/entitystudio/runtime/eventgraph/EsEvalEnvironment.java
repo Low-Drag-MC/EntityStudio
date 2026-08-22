@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
+import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
 import org.jetbrains.annotations.Nullable;
 
@@ -77,7 +78,7 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
      * other than {@link EventGraphExecution} (the node library's preview does exactly that).
      */
     @Nullable
-    public static EsEvalEnvironment of(com.lowdragmc.kilagraph.graph.exec.GraphExecutor executor) {
+    public static EsEvalEnvironment of(GraphExecutor executor) {
         return executor.getEnvironment() instanceof EsEvalEnvironment es ? es : null;
     }
 }

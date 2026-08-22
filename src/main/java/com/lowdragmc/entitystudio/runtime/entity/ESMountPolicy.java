@@ -29,5 +29,22 @@ public enum ESMountPolicy {
      * elytra, the red damage flash — so this is the heaviest of the three and the one that has to
      * be asked for explicitly.
      */
-    REPLACE_RENDER
+    REPLACE_RENDER;
+
+    /**
+     * Whether the components on this mount may move the host entity, as opposed to only reading it.
+     *
+     * <p>This is the switch that decides whether a movement component on an attached prefab
+     * <b>drives</b> the entity or merely <b>observes</b> it, and it is the honest place for it:
+     * {@link #ADDITIVE} says in as many words that nothing about the host changes, and the other two
+     * are the ones somebody opted into. A pair of wings on a pig reads the pig; a boss's own prefab
+     * moves the boss.
+     *
+     * <p>Not a fourth enum constant and not a per-component flag. Which prefab is in charge is a
+     * property of <i>how it was attached</i>, so it belongs to the attachment — and putting it on
+     * the component would mean the same prefab drives or observes depending on nothing visible.
+     */
+    public boolean drivesHost() {
+        return this != ADDITIVE;
+    }
 }

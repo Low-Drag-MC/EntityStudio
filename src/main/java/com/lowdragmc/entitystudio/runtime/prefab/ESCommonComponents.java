@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 
 /**
  * Every component type there is. <b>All of them exist on both sides.</b>
@@ -39,6 +38,12 @@ public final class ESCommonComponents {
         ESComponents.register("animation", AnimationComponent::new);
         ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
         ESComponents.register("character_movement", CharacterMovementComponent::new);
-        MovementProfiles.registerDefaults();
+        ESComponents.register(com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
+                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new);
+        // Who may take a mover's tick away from it. Registered here rather than in the control
+        // package's own setup so that the order is visible in one place: possession first, and a
+        // player controller after it when there is one.
+        com.lowdragmc.entitystudio.runtime.movement.MoveDrivers.register(
+                com.lowdragmc.entitystudio.runtime.control.ESPossession::driveTick);
     }
 }

@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.state.*;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
@@ -19,9 +20,7 @@ import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -141,7 +140,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * character carried on exactly as before.
      */
     private transient boolean rebuildRequested;
-    /** Cache key of the skeleton actually bound — see {@link #bindingCacheKey}. */
+    /** Cache key of the skeleton actually bound, so a re-resolve can tell whether it moved. */
     private String resolvedSkeletonKey = "";
     private final AssetRetry retry = new AssetRetry();
     /** The live path polls the open document instead, on its own fixed cadence. */
@@ -257,6 +256,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     public void setBlueprintRef(String ref) {
+        markStateDirty();
         setBlueprint(AssetRef.of(ref));
     }
 
@@ -314,6 +314,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * marks the LINKS dirty; the base instance is never touched.
      */
     public void setLayerRefs(List<String> refs) {
+        markStateDirty();
         setLayers(refs.stream().map(AssetRef::of).toList());
     }
 
@@ -414,7 +415,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (current == null || owner == null) {
             return;
         }
-        bindMovementSource(current);
+        bindGraphToTree(current);
         float dt = playing ? Math.max(seconds, 0f) * speed : 0f;
         current.update(dt);
         poseVersion++;
@@ -422,26 +423,31 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     /**
-     * Tells the graph which mover it is about — <b>the nearest one above it in the tree</b>.
+     * Tells the graph where it is running: which object owns it, and which mover it is about —
+     * <b>the nearest one at or above it in the tree</b>.
      *
-     * <p>This is what makes a movement component authored onto a prefab worth having. A prefab
-     * mounted on a pig gets the pig as its host, and the pig has no mover of its own; before this,
-     * a mover on that prefab computed a velocity every tick that nothing could read, because the
-     * only route to a mover went through the <i>entity</i>. Asking the tree first means the graph
-     * reads the mover it was authored beside.
+     * <p>This is what makes a movement component authored onto a prefab worth having, and it is the
+     * <b>only</b> answer. A prefab that wants movement numbers carries a mover, exactly as it
+     * carries the blueprint that reads them. There used to be two more steps behind this one — the
+     * host entity's own mover, then a velocity differenced out of where the entity was observed to
+     * be — and both were removed rather than tidied: a fallback that produces a plausible number
+     * from a different object is a silent downgrade, and a graph that reads <i>something</i> looks
+     * like a graph that works.
      *
-     * <p>Left null when there is none, and the reader falls back to the host — which is the entity's
-     * own mover, or an estimate when it has none. So the chain is: the tree's mover, then the
-     * entity's, then observation.
+     * <p>The owner goes in as the graph's host, which is what a {@code NativeFunction} registered by
+     * this mod is handed. It is deliberately the {@code ESObject} rather than the entity: a native
+     * function that wants the entity can reach it through the object's context, and one that wants a
+     * sibling component can ask the tree — whereas from an entity there is no way back down.
      *
      * <p>Re-resolved every update rather than cached, because it is a walk up a parent chain that is
      * a handful of links long, and the alternative is a cache that has to be invalidated when the
      * tree is restructured — which is a thing that happens, and a thing that is silent when missed.
      */
-    private void bindMovementSource(EntityAnimator current) {
+    private void bindGraphToTree(EntityAnimator current) {
         if (current.instance() == null) {
             return;
         }
+        current.instance().setHost(owner);
         current.instance().setMovementSource(
                 owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
     }
@@ -922,70 +928,116 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         invalidate();
     }
 
+
+
+    // ---- replicated state ----
+
     /**
-     * Writes the layer set into a replicated payload.
+     * <b>Which graph, how fast, which overlays, and what gameplay decided.</b>
      *
-     * <p>Hand-written, and not the same shape the asset uses: here the key must be present even
-     * when the set is empty. Absent means "unchanged" on the wire, so taking a weapon away would
-     * otherwise be a message that says nothing and the client would keep wearing it.
+     * <p>Which blueprint an entity plays is a gameplay decision the server is entitled to make
+     * ("this mob is enraged now"), and no client can derive it — so this component is one of the few
+     * that declares anything at all. The pose itself is never replicated: every client recomputes it
+     * from the same graph and the same context (doc 16 §4).
+     *
+     * <p>Four values, each sent only when it moves. That is the whole reason this is declared rather
+     * than written: gameplay setting one variable used to re-send the blueprint reference, the
+     * speed, the overlay list and every other variable — eighty-nine bytes to say four — because the
+     * unit of change was the component. The variable table is the one part that cannot be described
+     * field by field, since its names come from the blueprint, so it declares itself as one opaque
+     * value and is compared by encoding it; if it ever gets hot enough to matter, the answer is to
+     * give <i>it</i> a mask, not to make this cheaper.
+     *
+     * <p>All four persist as well as replicate: a blueprint gameplay chose and a variable it set are
+     * decisions the world made, and a world that forgets them reloads a boss in its default pose.
      */
-    private void writeLayerRefs(CompoundTag tag) {
-        net.minecraft.nbt.ListTag list = new net.minecraft.nbt.ListTag();
-        for (AssetRef ref : layers) {
-            list.add(net.minecraft.nbt.StringTag.valueOf(ref.ref()));
-        }
-        tag.put("layers", list);
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        int both = ESStateField.NET | ESStateField.SAVE;
+        builder.as(AnimationBlueprintComponent.class)
+                .utf("blueprint", both, AnimationBlueprintComponent::blueprintRef,
+                        AnimationBlueprintComponent::setBlueprintRef)
+                .f32("speed", both, component -> component.speed,
+                        (component, value) -> component.speed = value)
+                .custom("layers", both, AnimationBlueprintComponent::writeLayers,
+                        AnimationBlueprintComponent::readLayers)
+                .custom("vars", both, AnimationBlueprintComponent::writeVariables,
+                        AnimationBlueprintComponent::readVariables);
     }
 
-    /** Only when the key is there — an absent key means "not stated", never "none" (see above). */
-    private void readLayerRefs(CompoundTag tag) {
-        if (!tag.contains("layers", net.minecraft.nbt.Tag.TAG_LIST)) {
-            return;
+    private void writeLayers(ESStateOut out) {
+        List<String> refs = layerRefs();
+        out.varInt(refs.size());
+        for (String ref : refs) {
+            out.utf(ref == null ? "" : ref);
         }
-        var list = tag.getList("layers", net.minecraft.nbt.Tag.TAG_STRING);
-        List<String> refs = new ArrayList<>(list.size());
-        for (int i = 0; i < list.size(); i++) {
-            refs.add(list.getString(i));
+    }
+
+    private void readLayers(ESStateIn in) {
+        int count = in.varInt();
+        List<String> refs = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            refs.add(in.utf());
         }
         setLayerRefs(refs);
     }
 
-    // ---- replicated state (doc 17 §3'.3) ----
+    /** The context version last published, so a variable change is one integer comparison. */
+    private int publishedVars = -1;
 
     /**
-     * Which blueprint an entity plays is a gameplay decision the server is entitled to make
-     * ("this mob is enraged now"), and no client can derive it — so this component is one of the
-     * few that opts in. The pose itself is never replicated: every client recomputes it from the
-     * same graph and the same context (doc 16 §4).
+     * Variables that arrived before this side had a graph to put them in.
+     *
+     * <p>The table is additive, so keeping the bytes and merging them later is exactly equivalent to
+     * having applied them on arrival. Without it they would be dropped: a graph resolves when its
+     * asset does, and a variable set in the same breath as the blueprint that reads it would be
+     * silently gone — which the whole-state channel hid, because it re-sent everything anyway.
+     */
+    @Nullable
+    private byte[] pendingVariables;
+
+    private void writeVariables(ESStateOut out) {
+        AnimContext context = animContext();
+        if (context == null) {
+            out.bytes(pendingVariables == null ? new byte[]{0} : pendingVariables, 0,
+                    pendingVariables == null ? 1 : pendingVariables.length);
+            return;
+        }
+        publishedVars = context.version();
+        var payload = new ESStateBytes(32);
+        context.write(payload);
+        byte[] raw = payload.toByteArray();
+        out.bytes(raw, 0, raw.length);
+    }
+
+    private void readVariables(ESStateIn in) {
+        byte[] raw = in.bytes();
+        AnimContext context = animContext();
+        if (context == null) {
+            pendingVariables = raw;
+            return;
+        }
+        context.read(ESStateBytes.reading(raw));
+    }
+
+    /**
+     * Notices a variable somebody set through {@link #animContext()}, and applies any that arrived
+     * before there was anywhere to put them.
+     *
+     * <p>The context is handed out mutable — gameplay writes into it by name — so there is nothing
+     * to hook. It counts its own writes instead, and this compares the count.
      */
     @Override
-    public boolean replicatesState() {
-        return true;
+    public void updateTick() {
+        AnimContext context = animContext();
+        if (context != null && pendingVariables != null) {
+            context.read(ESStateBytes.reading(pendingVariables));
+            pendingVariables = null;
+        }
+        if (context != null && context.version() != publishedVars) {
+            markStateDirty();
+        }
     }
 
-    @Nullable
-    @Override
-    public CompoundTag serializeState() {
-        if (blueprint.isEmpty()) {
-            return null;
-        }
-        CompoundTag tag = new CompoundTag();
-        tag.putString("blueprint", blueprint.ref());
-        tag.putFloat("speed", speed);
-        // which weapon layer is on is exactly the same kind of decision as which blueprint is on:
-        // gameplay's to make, the client's to render, and nothing the client can derive
-        writeLayerRefs(tag);
-        return tag;
-    }
-
-    @Override
-    public void deserializeState(CompoundTag tag) {
-        if (tag.contains("blueprint")) {
-            setBlueprintRef(tag.getString("blueprint"));
-        }
-        if (tag.contains("speed")) {
-            speed = tag.getFloat("speed");
-        }
-        readLayerRefs(tag);
-    }
 }

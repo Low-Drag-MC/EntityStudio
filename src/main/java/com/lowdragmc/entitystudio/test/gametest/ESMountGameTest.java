@@ -87,7 +87,7 @@ public final class ESMountGameTest {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
         studio.addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
-        studio.addESMount(new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.MODIFY, ""));
+        studio.addESMount(new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.MODIFY));
         studio.addESMount(ESMount.of("aura", "file(Aura.esprefab)"));
 
         assertEq(helper, "three mounts", 3, studio.esMounts().size());
@@ -149,7 +149,7 @@ public final class ESMountGameTest {
 
         IESEntity.of(pig).addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
         for (int i = 0; i < 20; i++) {
-            pig.tick();
+            ESGameTestHelpers.tick(pig);
         }
 
         assertEq(helper, "still alive", wasAlive, pig.isAlive());
@@ -182,7 +182,7 @@ public final class ESMountGameTest {
         studio.esMounts();
         studio.esMount("anything");
         for (int i = 0; i < 20; i++) {
-            pig.tick();
+            ESGameTestHelpers.tick(pig);
         }
 
         assertTrue(helper, "reading must not have stored anything on the pig",
@@ -213,7 +213,7 @@ public final class ESMountGameTest {
     public static void theMountSetRoundTripsThroughItsCodec(GameTestHelper helper) {
         ESMounts mounts = new ESMounts(List.of(
                 ESMount.of("wings", "file(Wings.esprefab)"),
-                new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.REPLACE_RENDER, "head")));
+                new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.REPLACE_RENDER)));
 
         var encoded = ESMounts.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, mounts)
                 .getOrThrow();
@@ -223,7 +223,6 @@ public final class ESMountGameTest {
         assertEq(helper, "both survived", 2, decoded.mounts().size());
         assertEq(helper, "policy survived by name", ESMountPolicy.REPLACE_RENDER,
                 decoded.find("crown").policy());
-        assertEq(helper, "attach point survived", "head", decoded.find("crown").attachTo());
         assertEq(helper, "and the default one did too", ESMountPolicy.ADDITIVE,
                 decoded.find("wings").policy());
         helper.succeed();

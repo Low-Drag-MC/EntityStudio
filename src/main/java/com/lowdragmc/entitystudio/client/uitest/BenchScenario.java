@@ -120,4 +120,5 @@ public class BenchScenario implements UIScenario {
             g.screenshot("bench_" + count);
         });
     }
+
 }

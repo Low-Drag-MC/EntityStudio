@@ -23,8 +23,13 @@ class MoveSolverTest {
 
     /** A third-party mode's own predicted state — declared, not carved out of a shared buffer. */
     public static final class GlideBlock implements MoveStateBlock {
+        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<GlideBlock> SCHEMA =
+                com.lowdragmc.entitystudio.core.state.ESStateSchema.<GlideBlock>builder()
+                        .f32("glideTime", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                block -> block.glideTime, (block, v) -> block.glideTime = v)
+                        .build();
         static final MoveStateBlockType<GlideBlock> TYPE =
-                MoveStateBlocks.register("test:glide", GlideBlock::new);
+                MoveStateBlocks.register("test:glide", GlideBlock::new, SCHEMA);
 
         float glideTime;
 
@@ -47,8 +52,13 @@ class MoveSolverTest {
 
     /** A second, independently written one. The point is that it cannot disturb the first. */
     public static final class WallRunBlock implements MoveStateBlock {
+        static final com.lowdragmc.entitystudio.core.state.ESStateSchema<WallRunBlock> SCHEMA =
+                com.lowdragmc.entitystudio.core.state.ESStateSchema.<WallRunBlock>builder()
+                        .f32("charge", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                                block -> block.charge, (block, v) -> block.charge = v)
+                        .build();
         static final MoveStateBlockType<WallRunBlock> TYPE =
-                MoveStateBlocks.register("test:wallrun", WallRunBlock::new);
+                MoveStateBlocks.register("test:wallrun", WallRunBlock::new, SCHEMA);
 
         float charge;
 

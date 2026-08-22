@@ -9,11 +9,10 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * One EntityStudio prefab carried by one entity — the unit {@link IESEntity} is a set of.
  *
- * <p>Distinct from {@code PrefabAttachment}, which mounts a prefab <i>inside</i> another prefab's
- * object tree. This one is a level up: it says a Minecraft entity, any entity, is additionally
- * wearing some EntityStudio content. Both exist because they answer different questions — a sword
- * on a hand is part of a character's own tree, a pair of wings on a pig is not part of anything the
- * pig has.
+ * <p>A prefab nested <i>inside</i> another prefab is a different thing and is authored, not mounted:
+ * it is an object carrying a {@code prefab_instance} component, so a sword on a hand is part of the
+ * character's own tree. This is a level up — a Minecraft entity, any entity, additionally wearing
+ * some EntityStudio content.
  *
  * <p><b>Only strings travel.</b> The prefab is a reference the client resolves against its own
  * library; a server that has no assets installed still replicates the mount perfectly (design doc
@@ -23,26 +22,36 @@ import net.minecraft.network.codec.StreamCodec;
  *                 one id are the same mount, so re-adding is an update rather than a duplicate.
  * @param prefab   reference to the prefab to instantiate
  * @param policy   how much of the host this takes over
- * @param attachTo name of the object in the <i>host's own</i> prefab to hang under, empty for the
- *                 entity origin. Only meaningful when the host already carries a prefab with that
- *                 object in it — a vanilla pig has no named bones for us to find.
  */
-public record ESMount(String id, String prefab, ESMountPolicy policy, String attachTo) {
+public record ESMount(String id, String prefab, ESMountPolicy policy) {
+
+    /**
+     * The mount id for a prefab that <b>is</b> the entity rather than something hung on it.
+     *
+     * <p>{@code StudioEntity} had a {@code prefabRef} field of its own for this, replicated
+     * separately and turned into a tree by a separate table that only existed on the client. So an
+     * entity's "own" prefab and a prefab "attached to" it were two mechanisms with two lifetimes,
+     * and the server had the second one only. There is one now, and this is what the first is called.
+     */
+    public static final String BODY = "body";
+
+    /** The entity's own prefab: it draws the entity and it moves it. */
+    public static ESMount body(String prefab) {
+        return new ESMount(BODY, prefab, ESMountPolicy.MODIFY);
+    }
 
     public static final Codec<ESMount> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(ESMount::id),
             Codec.STRING.fieldOf("prefab").forGetter(ESMount::prefab),
             // by name, so adding a policy or reordering the enum cannot silently repoint saved data
             Codec.STRING.optionalFieldOf("policy", ESMountPolicy.ADDITIVE.name())
-                    .xmap(ESMount::policyOf, ESMountPolicy::name).forGetter(ESMount::policy),
-            Codec.STRING.optionalFieldOf("attachTo", "").forGetter(ESMount::attachTo)
+                    .xmap(ESMount::policyOf, ESMountPolicy::name).forGetter(ESMount::policy)
     ).apply(instance, ESMount::new));
 
     public static final StreamCodec<ByteBuf, ESMount> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, ESMount::id,
             ByteBufCodecs.STRING_UTF8, ESMount::prefab,
             ByteBufCodecs.STRING_UTF8.map(ESMount::policyOf, ESMountPolicy::name), ESMount::policy,
-            ByteBufCodecs.STRING_UTF8, ESMount::attachTo,
             ESMount::new);
 
     public ESMount {
@@ -51,11 +60,10 @@ public record ESMount(String id, String prefab, ESMountPolicy policy, String att
         }
         prefab = prefab == null ? "" : prefab;
         policy = policy == null ? ESMountPolicy.ADDITIVE : policy;
-        attachTo = attachTo == null ? "" : attachTo;
     }
 
     public static ESMount of(String id, String prefab) {
-        return new ESMount(id, prefab, ESMountPolicy.ADDITIVE, "");
+        return new ESMount(id, prefab, ESMountPolicy.ADDITIVE);
     }
 
     /** An unknown policy name reads as {@link ESMountPolicy#ADDITIVE} — the harmless one. */

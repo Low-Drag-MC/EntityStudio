@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -23,7 +22,7 @@ import net.minecraft.nbt.CompoundTag;
  * gives: the world owns a position, and a second copy inside {@link MoveState} could disagree with
  * the first.
  */
-public record MoveCorrection(int seq, double x, double y, double z, CompoundTag state) {
+public record MoveCorrection(int seq, double x, double y, double z, byte[] state) {
 
     /**
      * How far apart the two ends may be before the server corrects, in blocks.
@@ -43,9 +42,8 @@ public record MoveCorrection(int seq, double x, double y, double z, CompoundTag 
     private static final String Z = "z";
     private static final String STATE = "st";
 
-    public static MoveCorrection of(int seq, double x, double y, double z, MoveState state,
-                                    HolderLookup.Provider provider) {
-        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(state, provider));
+    public static MoveCorrection of(int seq, double x, double y, double z, MoveState state) {
+        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(state));
     }
 
     public CompoundTag write() {
@@ -54,23 +52,31 @@ public record MoveCorrection(int seq, double x, double y, double z, CompoundTag 
         tag.putDouble(X, x);
         tag.putDouble(Y, y);
         tag.putDouble(Z, z);
-        tag.put(STATE, state);
+        tag.putByteArray(STATE, state);
         return tag;
     }
 
     public static MoveCorrection read(CompoundTag tag) {
         return new MoveCorrection(tag.getInt(SEQ), tag.getDouble(X), tag.getDouble(Y),
-                tag.getDouble(Z), tag.getCompound(STATE));
+                tag.getDouble(Z), tag.getByteArray(STATE));
     }
 
-    /** Fills {@code snapshot} with what this correction says, ready to hand to a backend. */
-    public void into(MoveSnapshot snapshot, MovementComponent mover,
-                     net.minecraft.world.entity.Entity entity, HolderLookup.Provider provider) {
+    /**
+     * Fills {@code snapshot} with what this correction says, ready to hand to a backend.
+     *
+     * @return false when the state could not be decoded — see {@link MoveStateCodec#read}. The
+     *         caller must not roll back to a snapshot that was never filled in
+     */
+    public boolean into(MoveSnapshot snapshot, MovementComponent mover,
+                        net.minecraft.world.entity.Entity entity) {
         // the entity is moved first and captured second, because a snapshot is "the mover and the
         // entity as they are" — there is no way to say "this state, but at that position" except by
         // putting both in place and taking the picture
         entity.setPos(x, y, z);
-        MoveStateCodec.read(state, mover.state(), provider);
+        if (!MoveStateCodec.read(state, mover.state())) {
+            return false;
+        }
         snapshot.capture(mover, entity);
+        return true;
     }
 }

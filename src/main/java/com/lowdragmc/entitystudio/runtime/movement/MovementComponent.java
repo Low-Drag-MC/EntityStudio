@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -23,6 +25,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
+
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -225,6 +228,36 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * edit. Calling {@code super} is the extension path: a dragon adds a glide to whatever a
      * character already had.
      */
+    /**
+     * <b>What every mover tells a watching client, and what a rollback correction carries.</b>
+     *
+     * <p>One embed, because {@link MoveState} already describes itself — including the blocks that
+     * features brought with them, so a third-party {@code MoveStateBlock} is replicated by declaring
+     * itself and nothing else. The {@code NET} filter narrows it: a correction gets
+     * {@link com.lowdragmc.entitystudio.core.state.ESStateSchema#allMask()} because a replay has to
+     * reproduce everything, and a watcher gets only the fields that were declared worth its while.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(MovementComponent.class)
+                .embed("", MoveState.schema(), ESStateField.NET,
+                mover -> mover.state, mover -> mover.state);
+    }
+
+    /**
+     * Settles which mode this mover is in before its state is read.
+     *
+     * <p>{@link MoveState#modeId} starts at {@code MovementModes.NONE} and is filled in from the
+     * table the first time the table is consulted. A mover asked to publish before it has ever
+     * ticked — a full snapshot to a player who arrived on the same tick the entity did — would
+     * otherwise send "undecided", which is not a mode.
+     */
+    @Override
+    protected void beforeStateWrite() {
+        modes();
+    }
+
     protected abstract ModeTable buildModes(ModeTable table);
 
     /**
@@ -492,12 +525,52 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * attached rather than by a counter. An earlier version guarded on {@code Entity.tickCount},
      * which is incremented by {@code ServerLevel.tickNonPassenger} and not by {@code Entity.tick()}
      * — so it silently skipped every tick in any test that drove an entity by hand.
+     *
+     * <p><b>Branches on the role, which is what Unreal does.</b>
+     * {@code UCharacterMovementComponent::TickComponent} routes a locally-controlled character to
+     * {@code ControlledCharacterMove}, a remotely-driven one to {@code ServerAutonomousProxyTick},
+     * and a proxy to {@code SimulatedTick} — because "how many times does this run, and driven by
+     * what" is a fact about whose copy this is. Ours needs only one of those branches spelled out
+     * here: see {@link #ticksItself}.
      */
     @Override
     public void updateTick() {
-        if (owner() != null) {
-            tickMovement();
+        // settles which mode a fresh mover is in, before anything can be asked to publish it. A
+        // MoveState starts at MovementModes.NONE, and "undecided" is not something to tell a client
+        modes();
+        if (owner() == null || !ticksItself()) {
+            return;
         }
+        Entity entity = hostEntity();
+        // Somebody holding the controls decides how many times this mover runs, not just what it
+        // runs with: a driver whose messages arrived in a burst has to be simulated once for each,
+        // or the two ends disagree about how many ticks happened. So it ticks us and says it did.
+        if (entity != null && MoveDrivers.drive(entity, this)) {
+            return;
+        }
+        tickMovement();
+    }
+
+    /**
+     * Whether the tree's tick is this mover's clock, or something else owns it.
+     *
+     * <p>False for exactly one case: {@link MovementRole#AUTONOMOUS}, a copy that computes its own
+     * position from local input. Its clock belongs to whatever samples that input, because the
+     * <i>order</i> of "read the keys" and "simulate them" is part of the answer and the tree pump
+     * runs inside {@code level.tickEntities()}, where the order two entities tick in is whatever the
+     * iteration produced. So an autonomous mover would consume this tick's input or last tick's
+     * depending on where the player happened to sit in a list, and differently between worlds.
+     *
+     * <p><b>This used to be true by accident.</b> Nothing skipped an autonomous mover here; what
+     * stopped it being simulated twice was that {@code ESPossession.driveTick} was <i>also</i>
+     * reaching it on the client — its table is static, and in single-player the client and the
+     * integrated server are one JVM, so the client thread found the server's record and claimed the
+     * tick. Measured: 119 client-side claims against 119 server-side ones over one possession. Two
+     * faults cancelling, and the one doing the cancelling was also draining the server's queue of
+     * moves it had not applied yet. Saying it out loud costs one branch.
+     */
+    private boolean ticksItself() {
+        return role != MovementRole.AUTONOMOUS;
     }
 
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
@@ -507,13 +580,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return;   // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
-            // Found rather than given, which is the whole difference: this mover was authored onto a
-            // prefab tree and the tree happens to be running on somebody's entity. It may read that
-            // entity; it may not move it.
-            setTarget(new EntityMovementTarget(entity), false);
+            // Found rather than given: this mover was authored onto a prefab tree and the tree
+            // happens to be running on somebody's entity. Whether it may MOVE that entity or only
+            // read it comes from how the prefab was attached — ADDITIVE is "nothing about the host
+            // changes", so wings on a pig observe the pig, while the prefab that IS the boss drives
+            // it. See ESMountPolicy.drivesHost.
+            setTarget(new EntityMovementTarget(entity), owner().context().drivesHost());
         }
         adoptProxyRoleIfNotOurs(entity);
         backend.tick(this, entity);
+        // A mover that ran may have changed anything in its state, and the state that replicates is
+        // decided inside the solver — MoveSolver assigns the mode, a mode assigns the contact
+        // normal, and neither of them knows what a component is. So this says "look at me" and the
+        // schema works out what actually moved; the alternative, a hand-written comparison of the
+        // replicated fields, is the duplicate that was there before and grows with every field.
+        markStateDirty();
     }
 
     /**
@@ -547,6 +628,150 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             setRole(MovementRole.SIMULATED);
             setBackend(SimulatedBackend.INSTANCE);
         }
+    }
+
+    // ---- the drawn body catching up with the simulated one (client only) ----
+    //
+    // These were fields on StudioEntity, which meant smoothing a corrected body was something one
+    // entity class could do. It is a movement concern: it exists because a mover's answer and the
+    // server's answer differ, and it is spent by the mover's own clock.
+
+    private double lerpX, lerpY, lerpZ;
+    private float lerpYRot;
+    private int lerpSteps;
+
+    /** How far behind its own simulation the <b>drawn</b> body is, and shrinking. */
+    private double offsetX, offsetY, offsetZ;
+    private double prevOffsetX, prevOffsetY, prevOffsetZ;
+
+    /** Fraction of the offset that survives a tick. 0.7 spends about 90% of it in seven ticks. */
+    private static final double OFFSET_DECAY = 0.7;
+    /** Beyond this a correction is a teleport, and pretending otherwise is a body sliding across a room. */
+    private static final double MAX_OFFSET = 2.0;
+
+    /**
+     * Says whose copy this is and installs the driver that role implies.
+     *
+     * <p>Separate from {@link #setRole} because that one is deliberately just the fact — a test that
+     * wants a replay backend on an authoritative mover should be able to say so. This is the pairing
+     * gameplay wants, and a fresh {@link ReplayBackend} each time a copy becomes autonomous: its
+     * history describes a possession that has ended, and a correction naming a move from the previous
+     * one would restore a state belonging to a different session.
+     */
+    public void assumeRole(MovementRole role) {
+        if (this.role == role) {
+            return;
+        }
+        setRole(role);
+        if (role == MovementRole.AUTONOMOUS) {
+            // whatever vanilla was interpolating toward is a round trip old and this copy is now
+            // ahead of it; leaving the target armed would drag the body backwards on the next tick
+            lerpSteps = 0;
+        }
+        setBackend(switch (role) {
+            case AUTHORITY -> StandaloneBackend.INSTANCE;
+            case AUTONOMOUS -> new ReplayBackend();
+            case SIMULATED -> SimulatedBackend.INSTANCE;
+        });
+    }
+
+    /**
+     * Takes a replicated position for {@code entity}, or declines it.
+     *
+     * <p>Vanilla sends a position every {@code updateInterval} ticks and {@code Entity.lerpTo}
+     * applies it in one jump, which is visible as stutter the moment the entity moves fast.
+     *
+     * <p>With a mover there is something carrying the position forward between packets, so the
+     * server's answer is <b>the</b> answer rather than a target to ease toward — easing toward it is
+     * pure lag, worth a measured 0.6 of a tick and no smoothness at all. The difference goes on the
+     * visual offset instead, which is the same mechanism a correction uses and for the same reason:
+     * the simulation should be where the server says it is, and only the drawing should take its
+     * time about agreeing.
+     *
+     * <p><b>Refusing is an answer, not a failure.</b> An autonomous copy computed its own position
+     * this tick and the server's is a round trip behind; a position with no sequence attached cannot
+     * be told from one that has already been superseded, so the only safe thing is to drop it.
+     * Corrections arrive on their own channel carrying the move they refer to.
+     */
+    public void absorbReplicatedPosition(Entity entity, double x, double y, double z,
+                                         float yRot, int steps) {
+        if (role == MovementRole.AUTONOMOUS) {
+            return;
+        }
+        lerpYRot = yRot;
+        lerpSteps = Math.max(1, steps);
+        notePositionReplicated();
+        double wasX = entity.getX();
+        double wasY = entity.getY();
+        double wasZ = entity.getZ();
+        entity.setPos(x, y, z);
+        noteVisualDisplacement(entity, wasX, wasY, wasZ);
+        // rotation keeps the interpolation: nothing computes an angular velocity yet, so there is
+        // nothing to carry it forward with and the packet really is the only source
+    }
+
+    /** One step of the rotation interpolation. Position is already where the server said. */
+    public void clientLerpStep(Entity entity) {
+        if (lerpSteps <= 0) {
+            return;
+        }
+        entity.setYRot(entity.getYRot()
+                + net.minecraft.util.Mth.wrapDegrees(lerpYRot - entity.getYRot()) / lerpSteps);
+        lerpSteps--;
+    }
+
+    /** Spends a little of the outstanding offset. Once per client tick. */
+    public void decayVisualOffset() {
+        prevOffsetX = offsetX;
+        prevOffsetY = offsetY;
+        prevOffsetZ = offsetZ;
+        offsetX *= OFFSET_DECAY;
+        offsetY *= OFFSET_DECAY;
+        offsetZ *= OFFSET_DECAY;
+    }
+
+    /**
+     * Records that something moved this body without it moving itself, so the render can lag behind
+     * and catch up rather than jumping.
+     *
+     * <p>Unreal does exactly this and the detail worth copying is <i>which</i> thing moves:
+     * {@code SmoothClientPosition_UpdateVisuals} sets {@code Mesh->SetRelativeLocation}, leaving the
+     * capsule where the correction put it. Smoothing the simulation instead is the mistake that makes
+     * a character walk through walls it has already been corrected out of.
+     *
+     * @param fromX where it was standing a moment ago, before the correction
+     */
+    public void noteVisualDisplacement(Entity entity, double fromX, double fromY, double fromZ) {
+        double dx = offsetX + (fromX - entity.getX());
+        double dy = offsetY + (fromY - entity.getY());
+        double dz = offsetZ + (fromZ - entity.getZ());
+        if (dx * dx + dy * dy + dz * dz > MAX_OFFSET * MAX_OFFSET) {
+            // too far to be a correction — a teleport, a respawn, a dimension change. Smoothing it
+            // would draw the body sliding across the intervening ground
+            offsetX = offsetY = offsetZ = 0;
+            prevOffsetX = prevOffsetY = prevOffsetZ = 0;
+            return;
+        }
+        offsetX = dx;
+        offsetY = dy;
+        offsetZ = dz;
+        // and stop the renderer interpolating across the move as well. It lerps from the position
+        // captured at the start of this tick to wherever the body is now, which spans the whole
+        // correction — so without this the drawn body travels the jump AND carries the offset that
+        // exists to hide it, arriving at roughly twice the error in the wrong direction. Vanilla's
+        // own Entity.moveTo pairs every discontinuous reposition with exactly this call.
+        entity.setOldPosAndRot();
+    }
+
+    /** What to add to the drawn position this frame. Zero unless a correction just happened. */
+    public Vec3 visualOffset(float partialTicks) {
+        if (offsetX == 0 && offsetY == 0 && offsetZ == 0
+                && prevOffsetX == 0 && prevOffsetY == 0 && prevOffsetZ == 0) {
+            return Vec3.ZERO;
+        }
+        return new Vec3(net.minecraft.util.Mth.lerp(partialTicks, prevOffsetX, offsetX),
+                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetY, offsetY),
+                net.minecraft.util.Mth.lerp(partialTicks, prevOffsetZ, offsetZ));
     }
 
     // ---- the pieces a backend composes ----
@@ -628,12 +853,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * The entity being moved, however this component was attached.
+     * The entity being moved.
      *
-     * <p>Two ways in, on purpose. On a prefab tree the answer comes down through
-     * {@code PrefabContext} — that is the mechanism for "the tree knows what it is running in".
-     * Held directly by an entity there is no tree at all, which is the case that matters most: the
-     * server has no prefab trees, and movement is the first thing that has to run there anyway.
+     * <p><b>The tree's context is the answer</b> — {@code PrefabContext} is the mechanism for "the
+     * tree knows what it is running in", and it is the same on both sides, since the server holds
+     * trees too (doc 17 §3'). No entity class holds a mover in a field any more.
+     *
+     * <p>The target is consulted first only because it can be <i>given</i> one directly: a test
+     * builds a mover with no tree behind it and hands it an entity, and a mover whose target was
+     * reassigned should move what it was handed rather than what its tree says. On a tree the two
+     * agree — {@link #tickMovement} fills the target from exactly this context.
      */
     @Nullable
     protected Entity hostEntity() {

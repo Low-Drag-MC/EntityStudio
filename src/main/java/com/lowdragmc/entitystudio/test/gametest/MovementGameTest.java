@@ -15,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.core.BlockPos;
@@ -65,10 +64,9 @@ public final class MovementGameTest {
     private static final int TICKS_BEFORE_THE_WALL = 10;
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
-        MovementProfiles.registerDefaults();
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
         return entity;
     }
 
@@ -91,7 +89,7 @@ public final class MovementGameTest {
         fillPool(helper);
 
         for (int i = 0; i < 6; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "deep water should have taken over, whatever it was doing",
                 MovementModes.SWIMMING, movement.modeId());
@@ -101,7 +99,7 @@ public final class MovementGameTest {
         // sinking, but nothing like falling: the point of the mode is that the medium is thick
         double sank = entity.getY();
         for (int i = 0; i < 20; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         sank -= entity.getY();
         assertTrue(helper, "it should have settled downward, got " + sank, sank >= 0.0);
@@ -125,13 +123,13 @@ public final class MovementGameTest {
         fillPool(helper);
 
         for (int i = 0; i < 6; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "in the water first", MovementModes.SWIMMING, movement.modeId());
 
         drainPool(helper);
         for (int i = 0; i < 6; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "out of the water it must not still be swimming, got "
                 + movement.modeId(), !MovementModes.SWIMMING.equals(movement.modeId()));
@@ -170,7 +168,7 @@ public final class MovementGameTest {
         double startZ = entity.getZ();
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         double travelled = entity.getZ() - startZ;
@@ -190,10 +188,10 @@ public final class MovementGameTest {
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         for (int i = 0; i < 40; i++) {
-            entity.tick();   // nothing asked for
+            ESGameTestHelpers.tick(entity);   // nothing asked for
         }
 
         assertEq(helper, "stopped dead", 0f, movement.horizontalSpeed(), 1e-4f);
@@ -209,14 +207,14 @@ public final class MovementGameTest {
         double startY = entity.getY();
 
         for (int i = 0; i < 5; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "it should be falling", movement.isFalling());
         assertTrue(helper, "and going down, got " + movement.verticalSpeed(),
                 movement.verticalSpeed() < 0f);
 
         for (int i = 0; i < 60 && !movement.isGrounded(); i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         assertTrue(helper, "it should have landed", movement.isGrounded());
@@ -234,20 +232,20 @@ public final class MovementGameTest {
         CharacterMovementComponent movement = entity.movement();
 
         for (int i = 0; i < 10 && !movement.isGrounded(); i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "settled on the ground first", movement.isGrounded());
         double groundY = entity.getY();
 
         movement.setJumpHeld(true);
-        entity.tick();
+        ESGameTestHelpers.tick(entity);
         assertEq(helper, "one jump spent", 1, movement.jumpCount());
         assertTrue(helper, "going up, got " + movement.verticalSpeed(), movement.verticalSpeed() > 0f);
         movement.setJumpHeld(false);
 
         double peak = entity.getY();
         for (int i = 0; i < 60 && !movement.isGrounded(); i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             peak = Math.max(peak, entity.getY());
         }
 
@@ -270,8 +268,8 @@ public final class MovementGameTest {
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             slow.movement().addInputVector(0f, 0f, 1f);
             fast.movement().addInputVector(0f, 0f, 1f);
-            slow.tick();
-            fast.tick();
+            ESGameTestHelpers.tick(slow);
+            ESGameTestHelpers.tick(fast);
         }
 
         assertTrue(helper, "the faster profile should be faster: "
@@ -291,7 +289,7 @@ public final class MovementGameTest {
             StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
             for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
                 entity.movement().addInputVector(0f, 0f, 1f);
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
             }
             assertEq(helper, "the server resolved no assets while moving", 0, counting.calls);
         } finally {
@@ -309,7 +307,7 @@ public final class MovementGameTest {
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         Vector3f velocity = movement.velocity(new Vector3f());
@@ -321,71 +319,50 @@ public final class MovementGameTest {
     }
 
     /**
-     * The animation seam reads the mover, not a guess.
+     * <b>A mover riding on somebody else's entity reports that entity, first-hand.</b>
      *
-     * <p>Before this, {@code AnimContext.SPEED} came from differencing observed positions over a
-     * quarter-second window — necessary when nothing knew the real velocity, and a quarter second
-     * of lag plus a low-pass once it did. A blend space driven by it lagged the character.
+     * <p>This is the measurement that let {@code ObservedMovement} be deleted. A prefab mounted
+     * {@link ESMountPolicy#ADDITIVE} on a pig gets the pig as its host and must not move it, so its
+     * mover never solves anything — and the question was where its numbers come from. The answer
+     * used to be a quarter-second window differencing the pig's observed position, which is exact in
+     * steady state and a quarter to half a second late at every start, stop and turn, which is
+     * precisely where locomotion blending is judged.
      *
-     * <p>The window is still there and still correct for hosts with no mover; what this asserts is
-     * that a host <i>with</i> one bypasses it. The tell is exactness: the estimate is smoothed, so
-     * it can never equal the mover's own number.
+     * <p>It turned out to be unnecessary. {@code SimulatedBackend} is handed the velocity, the
+     * facing and the contact flag by vanilla's own replication — the same numbers, on the tick they
+     * happened, with nothing to estimate. Unreal reaches the same conclusion from the other end:
+     * {@code FRepMovement} carries {@code LinearVelocity} so a simulated proxy never has to
+     * differentiate a position.
+     *
+     * <p>Asserted against the pig's own {@code deltaMovement} rather than against a threshold, so
+     * the claim is "it is reporting <i>this</i> entity" rather than "some number came out".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theAnimationSeamReadsTheMoverDirectly(GameTestHelper helper) {
-        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        CharacterMovementComponent movement = entity.movement();
-        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
-            movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
-        }
-        assertTrue(helper, "the subject has to actually be moving for this to mean anything",
-                movement.horizontalSpeed() > 1f);
-
-        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
-        host.update(0.05f);   // one frame: nowhere near enough for the window to have an answer
-
-        assertTrue(helper, "the seam should find the mover",
-                host.movement() != null);
-        assertEq(helper, "and report its speed exactly, not a smoothed estimate",
-                movement.horizontalSpeed(), host.view().horizontalSpeed(), 1e-6f);
-
-        var context = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
-        host.derive(context);
-        assertEq(helper, "which is what the graph reads", movement.horizontalSpeed(),
-                context.getFloat(com.lowdragmc.entitystudio.runtime.animation.AnimContext.SPEED, -1f),
-                1e-6f);
-        assertTrue(helper, "grounded comes from the mover too",
-                context.getBool(com.lowdragmc.entitystudio.runtime.animation.AnimContext.GROUNDED, false));
-        helper.succeed();
-    }
-
-    /**
-     * An entity with no mover still animates — the fallback is a supported path, not a stub.
-     *
-     * <p>A vanilla pig wearing a prefab is moved by its own AI, and its blueprint has to work.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void anEntityWithNoMoverFallsBackToObservingIt(GameTestHelper helper) {
+    public static void aMoverMountedOnSomebodyElseReportsThatEntityFirstHand(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
         var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
-        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(pig);
+        CharacterMovementComponent mover = MoverPrefabs.observe(pig);
+        assertTrue(helper, "the pig carries a mover that observes it", mover != null);
+        assertTrue(helper, "which must not be allowed to move it", !mover.ownsTarget());
 
-        assertTrue(helper, "a pig has no mover", host.movement() == null);
+        pig.setYRot(37f);
+        pig.setDeltaMovement(0.15, 0.0, 0.2);
+        ESGameTestHelpers.tick(pig);
 
-        var context = new com.lowdragmc.entitystudio.runtime.animation.AnimContext();
-        for (int i = 0; i < 10; i++) {
-            pig.tick();
-            host.update(0.05f);
-        }
-        host.derive(context);
-
-        assertTrue(helper, "and it still gets a speed, whatever it is",
-                context.getFloat(com.lowdragmc.entitystudio.runtime.animation.AnimContext.SPEED, -1f) >= 0f);
-        assertTrue(helper, "and a grounded flag from the entity itself",
-                context.getBool(com.lowdragmc.entitystudio.runtime.animation.AnimContext.GROUNDED, false)
-                        == pig.onGround());
+        // Compared against the pig as it stands after its own tick, not against the numbers set
+        // above: vanilla's tick applies its drag to them (0.91 a tick on the ground), and asserting
+        // the input would be asserting that we ignore the host, which is the opposite of the claim.
+        var replicated = pig.getDeltaMovement();
+        // 20 because everything in core/movement is per second and vanilla's displacement is per tick
+        float expected = (float) Math.sqrt(replicated.x * replicated.x + replicated.z * replicated.z) * 20f;
+        assertTrue(helper, "the host has to actually be moving for this to mean anything",
+                expected > 1f);
+        assertEq(helper, "its speed is the host's replicated velocity, exactly",
+                expected, mover.horizontalSpeed(), 1e-3f);
+        assertEq(helper, "and its facing is the host's", pig.getYRot(), mover.yaw(), 1e-3f);
+        assertTrue(helper, "and the contact flag is the host's, not a guess about a position",
+                mover.isGrounded() == pig.onGround());
         helper.succeed();
     }
 
@@ -408,9 +385,8 @@ public final class MovementGameTest {
         assertTrue(helper, "nothing has steered it yet", !movement.hasControlRotation());
         assertEq(helper, "so the control yaw is the body's own", 120f, movement.controlYaw(), 1e-3f);
 
-        var host = new com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost(entity);
         assertEq(helper, "which makes the aim offset the graph computes zero, not 120 degrees",
-                0f, host.view().controlYaw() - entity.getYRot(), 1e-3f);
+                0f, movement.controlYaw() - entity.getYRot(), 1e-3f);
 
         movement.setControlRotation(150f, 10f);
         assertTrue(helper, "and a controller takes over once there is one",
@@ -430,12 +406,17 @@ public final class MovementGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aReplicatedModeSurvivesTheTableBeingBuilt(GameTestHelper helper) {
-        CharacterMovementComponent movement = new CharacterMovementComponent();
-        CompoundTag state = new CompoundTag();
-        state.putString("mode", MovementModes.WALKING);
-        state.putBoolean("grounded", true);
+        CharacterMovementComponent sender = new CharacterMovementComponent();
+        sender.settleState();
+        sender.state().modeId = MovementModes.WALKING;
+        var schema = sender.stateSchema();
+        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        schema.write(sender, schema.netMask(), wire);
 
-        movement.deserializeState(state);   // arrives before anything has asked for the table
+        CharacterMovementComponent movement = new CharacterMovementComponent();
+        // arrives before anything on this side has asked for the table
+        schema.read(movement, schema.netMask(),
+                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
         assertEq(helper, "the replicated mode is what it was told", MovementModes.WALKING,
                 movement.modeId());
 
@@ -457,20 +438,23 @@ public final class MovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNeverTickedMoverReplicatesItsStartingMode(GameTestHelper helper) {
         CharacterMovementComponent fresh = new CharacterMovementComponent();
-        CompoundTag replicated = fresh.serializeState();
-        assertTrue(helper, "it has something to send", replicated != null);
-        assertEq(helper, "and it is a real mode, not \"undecided\"", MovementModes.FALLING,
-                replicated.getString("mode"));
+        assertEq(helper, "a mover nothing has touched is genuinely undecided", MovementModes.NONE,
+                fresh.state().modeId);
+
+        // what the wire does to every component before it reads one — see ESComponent.settleState
+        fresh.settleState();
+        assertEq(helper, "and settling is what decides it", MovementModes.FALLING,
+                fresh.state().modeId);
+
+        var schema = fresh.stateSchema();
+        var replicated = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        schema.write(fresh, schema.netMask(), replicated);
+        assertTrue(helper, "it has something to send", replicated.size() > 0);
 
         CharacterMovementComponent receiver = new CharacterMovementComponent();
-        receiver.deserializeState(replicated);
+        schema.read(receiver, schema.netMask(),
+                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(replicated.toByteArray()));
         assertEq(helper, "which round-trips", fresh.modeId(), receiver.modeId());
-
-        CompoundTag undecided = new CompoundTag();
-        undecided.putString("mode", "");
-        receiver.deserializeState(undecided);
-        assertEq(helper, "and an empty id is refused rather than adopted", MovementModes.FALLING,
-                receiver.modeId());
         helper.succeed();
     }
 
@@ -490,7 +474,7 @@ public final class MovementGameTest {
         CharacterMovementComponent movement = entity.movement();
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "moving before the rollback", movement.horizontalSpeed() > 1f);
 
@@ -500,7 +484,7 @@ public final class MovementGameTest {
         double before = entity.getZ();
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             movement.addInputVector(0f, 0f, 1f);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "it chose a mode again, got \"" + movement.modeId() + "\"",
                 !movement.modeId().isEmpty());
@@ -584,7 +568,7 @@ public final class MovementGameTest {
         mover.settings().turnRate = -1f;   // snap, so one tick is the whole answer
 
         mover.addInputVector(1f, 0f, 0f);   // due east
-        entity.tick();
+        ESGameTestHelpers.tick(entity);
 
         assertEq(helper, "the mover decided on a facing", -90f, mover.state().yaw, 1e-3f);
         assertEq(helper, "and the entity is wearing it", -90f, entity.getYRot(), 1e-3f);
@@ -601,15 +585,14 @@ public final class MovementGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void installingAMoverKeepsTheFacingItFound(GameTestHelper helper) {
-        MovementProfiles.registerDefaults();
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
         entity.setYRot(123f);
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
 
         assertEq(helper, "the mover adopted the facing it found", 123f,
                 entity.movement().state().yaw, 1e-3f);
-        entity.tick();   // and no intent, so nothing should have turned it
+        ESGameTestHelpers.tick(entity);   // and no intent, so nothing should have turned it
         assertEq(helper, "and a tick with nothing asked for leaves it there", 123f,
                 entity.getYRot(), 1e-3f);
         helper.succeed();

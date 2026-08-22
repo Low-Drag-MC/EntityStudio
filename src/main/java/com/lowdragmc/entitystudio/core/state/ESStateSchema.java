@@ -1,0 +1,401 @@
+package com.lowdragmc.entitystudio.core.state;
+
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+/**
+ * What one kind of thing replicates, declared once.
+ *
+ * <p><b>A field is one line, and the line is the only place it appears.</b> The shape this replaces
+ * needed four edits to add a replicated value — the field, the write, the read, and whatever noticed
+ * it had changed — which is the reason {@code FSavedMove_Character} is the part of Unreal nobody
+ * extends and the reason Mover 2.0 exists. Here the declaration carries the accessor pair, so a
+ * getter and setter that disagree do not compile and a field that is written but never read cannot
+ * happen.
+ *
+ * <p><b>Positional on the wire.</b> A field is a bit in a mask, not a name and a type tag. Both
+ * sides run the same class, so the order is already agreed; sending it would be paying to say what
+ * the receiver knows. That is the same bargain the component slot numbering makes, and the same one
+ * Unreal makes — {@code SynchedEntityData} does the opposite and spends two bytes per field per
+ * message on an id and a serialiser index.
+ *
+ * <p><b>The mask is what makes the granularity per-field.</b> A component with forty fields that
+ * moves one sends one, and pays a byte or two of mask for the privilege. What it does <i>not</i> pay
+ * is a per-field dirty flag: a component declares itself dirty as a whole and
+ * {@link #capture} compares each field against its {@link ESStateShadow} to find out which. So the
+ * per-tick cost of a component that did not change stays one boolean, and the exactness of the wire
+ * does not depend on anybody remembering to flag the right field.
+ *
+ * <h2>Declaring</h2>
+ * <pre>{@code
+ * static final ESStateSchema<CharacterMoveBlock> SCHEMA = ESStateSchema.<CharacterMoveBlock>builder()
+ *         .bool("grounded", NET, b -> b.grounded, (b, v) -> b.grounded = v)
+ *         .unitVec3("groundNormal", NET, b -> b.groundNormal)
+ *         .varInt("jumpCount", NET, b -> b.jumpCount, (b, v) -> b.jumpCount = v)
+ *         .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
+ *         .build();
+ * }</pre>
+ *
+ * <p>The flag argument says which channels a field belongs to. A field declared with no flags still
+ * travels wherever the caller asks for {@link #allMask()} — which is what a rollback correction
+ * does, because a replay has to reproduce state a watcher has no use for.
+ *
+ * <h2>Growing</h2>
+ * Append. Field order is the wire format, so inserting one in the middle renumbers everything after
+ * it; that is invisible over the network, where both sides always run the same build, and it is
+ * caught on disk by the {@linkplain #digest digest}. Sixty-four fields is the ceiling — past that,
+ * split the component, which is free because slots are per component.
+ */
+public final class ESStateSchema<T> {
+
+    /** The most fields one schema can hold, because the mask is a {@code long}. */
+    public static final int MAX_FIELDS = 64;
+
+    /**
+     * Bumped whenever something a schema is built <i>from</i> changes.
+     *
+     * <p>Most schemas are a fixed list of lines in one class and never move. Some are not: a mover's
+     * fields include every registered {@code MoveStateBlock}'s, and a block registers when its class
+     * is first loaded — which for a mode that only runs occasionally can be long after the first
+     * mover was built. Every cache of a built schema, and every {@link ESStateShadow} sized by one,
+     * compares this and rebuilds rather than describing a world that has since grown.
+     *
+     * <p>In practice it settles during start-up and never moves again. A rebuild after that is
+     * correct but not free — every shadow it invalidates causes one full resend — so it is worth
+     * logging where it can be seen.
+     */
+    private static volatile int generation;
+
+    public static int generation() {
+        return generation;
+    }
+
+    /** Called by a registry whose contents a schema is built from. */
+    public static synchronized void invalidate() {
+        generation++;
+    }
+
+    private final List<ESStateField<T>> fields;
+    private final int[] primBase;
+    private final int[] refBase;
+    private final int primSlots;
+    private final int refSlots;
+    private final long netMask;
+    private final long saveMask;
+    private final long allMask;
+    private final short[] prefixDigest;
+
+    private ESStateSchema(List<ESStateField<T>> fields) {
+        this.fields = List.copyOf(fields);
+        int count = fields.size();
+        primBase = new int[count];
+        refBase = new int[count];
+        prefixDigest = new short[count + 1];
+        int prims = 0;
+        int refs = 0;
+        long net = 0L;
+        long save = 0L;
+        long all = 0L;
+        int rolling = 17;
+        for (int i = 0; i < count; i++) {
+            ESStateField<T> field = fields.get(i);
+            primBase[i] = prims;
+            refBase[i] = refs;
+            prims += field.primSlots();
+            refs += field.refSlots();
+            long bit = 1L << i;
+            all |= bit;
+            if ((field.flags() & ESStateField.NET) != 0) {
+                net |= bit;
+            }
+            if ((field.flags() & ESStateField.SAVE) != 0) {
+                save |= bit;
+            }
+            rolling = rolling * 31 + field.name().hashCode();
+            rolling = rolling * 31 + field.tag();
+            prefixDigest[i + 1] = (short) (rolling ^ (rolling >>> 16));
+        }
+        this.primSlots = prims;
+        this.refSlots = refs;
+        this.netMask = net;
+        this.saveMask = save;
+        this.allMask = all;
+    }
+
+    public static <T> Builder<T> builder() {
+        return new Builder<>();
+    }
+
+    public int size() {
+        return fields.size();
+    }
+
+    public ESStateField<T> field(int index) {
+        return fields.get(index);
+    }
+
+    /** Fields that go to watching clients. */
+    public long netMask() {
+        return netMask;
+    }
+
+    /** Fields that go to disk. */
+    public long saveMask() {
+        return saveMask;
+    }
+
+    /** Every field, whatever it was declared for — what a rollback correction carries. */
+    public long allMask() {
+        return allMask;
+    }
+
+    public ESStateShadow newShadow() {
+        return new ESStateShadow(primSlots, refSlots);
+    }
+
+    /**
+     * A fingerprint of the first {@code fieldCount} fields' names and shapes.
+     *
+     * <p>Travels only where the two ends can legitimately differ — a save written by an older build,
+     * a full snapshot to a client joining — so that a schema that was reordered or retyped is
+     * <b>skipped and logged</b> rather than decoded into the wrong fields. Taken over a prefix, so
+     * that appending a field leaves every older save readable.
+     */
+    public short digest(int fieldCount) {
+        return prefixDigest[Math.clamp(fieldCount, 0, prefixDigest.length - 1)];
+    }
+
+    /** Writes the fields in {@code mask}, lowest bit first. */
+    public void write(T target, long mask, ESStateOut out) {
+        long remaining = mask & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            fields.get(index).write(target, out);
+        }
+    }
+
+    /**
+     * Reads the fields in {@code mask}, lowest bit first.
+     *
+     * <p>Bits above {@link #size()} are ignored rather than fatal: a sender running a build with
+     * more fields is a thing that happens, and the frame length is what protects the bytes after
+     * this one.
+     */
+    public void read(T target, long mask, ESStateIn in) {
+        long remaining = mask & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            fields.get(index).read(target, in);
+        }
+    }
+
+    /**
+     * Writes the fields in {@code mask} into a named bag — see {@link ESStateValues}.
+     *
+     * <p>The same field list, the other sink. A save is a format rather than a protocol: it outlives
+     * the build that wrote it, so it is keyed by name and a key that is absent leaves its field
+     * alone. No version number and no digest are needed for that to hold.
+     */
+    public void save(T target, long mask, ESStateValues values) {
+        long remaining = mask & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            fields.get(index).save(target, values);
+        }
+    }
+
+    /** Reads back whatever {@link #save} wrote, leaving absent names alone. */
+    public void load(T target, long mask, ESStateValues values) {
+        long remaining = mask & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            fields.get(index).load(target, values);
+        }
+    }
+
+    /**
+     * Which of {@code candidates} differ from what the shadow says was last published — updating
+     * the shadow to match as it goes.
+     *
+     * <p>Call this only where a publish will follow. It is not a query: a caller that captures and
+     * then decides not to send has told the shadow something happened that did not, and the change
+     * is then never sent at all.
+     */
+    public long capture(T target, long candidates, ESStateShadow shadow, ESStateBytes scratch) {
+        long changed = 0L;
+        long remaining = candidates & allMask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            if (fields.get(index).captureIfChanged(target, shadow, index, primBase[index],
+                    refBase[index], scratch)) {
+                changed |= 1L << index;
+            }
+        }
+        return changed;
+    }
+
+    // ---- accessors, primitive so that nothing on this path boxes ----
+
+    public interface BoolGetter<T> {
+        boolean get(T target);
+    }
+
+    public interface BoolSetter<T> {
+        void set(T target, boolean value);
+    }
+
+    public interface IntGetter<T> {
+        int get(T target);
+    }
+
+    public interface IntSetter<T> {
+        void set(T target, int value);
+    }
+
+    public interface FloatGetter<T> {
+        float get(T target);
+    }
+
+    public interface FloatSetter<T> {
+        void set(T target, float value);
+    }
+
+    public interface RefSetter<T, V> {
+        void set(T target, V value);
+    }
+
+    public interface CustomWriter<T> {
+        void write(T target, ESStateOut out);
+    }
+
+    public interface CustomReader<T> {
+        void read(T target, ESStateIn in);
+    }
+
+    /** Declaration order is wire order. See the class note on growing. */
+    public static final class Builder<T> {
+
+        private final List<ESStateField<T>> fields = new ArrayList<>();
+        /** Set on a {@link #as} view: fields go to the parent instead of to this list. */
+        private java.util.function.Consumer<ESStateField<T>> sink;
+
+        private Builder<T> add(ESStateField<T> field) {
+            if (sink != null) {
+                sink.accept(field);
+                return this;
+            }
+            if (fields.size() >= MAX_FIELDS) {
+                throw new IllegalStateException("a schema may declare at most " + MAX_FIELDS
+                        + " fields; split the component, which costs nothing because slots are per "
+                        + "component — see ESStateSchema");
+            }
+            fields.add(field);
+            return this;
+        }
+
+        /**
+         * The same builder, seen as taking the subclass.
+         *
+         * <p>Declarations live on the class that owns the field, and a subclass's accessors are of
+         * course typed to the subclass, while the schema a component layer hands round is typed to
+         * the base. This puts the one cast in one place instead of two per field:
+         *
+         * <pre>{@code
+         * @Override protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+         *     super.defineState(builder);
+         *     builder.as(AnimationBlueprintComponent.class)
+         *            .f32("speed", NET | SAVE, c -> c.speed, (c, v) -> c.speed = v);
+         * }
+         * }</pre>
+         *
+         * <p>Order still holds: whatever {@code super} declared is already in, so the base class's
+         * fields keep the low bits and appending in a subclass does not renumber them.
+         */
+        public <S extends T> Builder<S> as(Class<S> type) {
+            Builder<S> view = new Builder<>();
+            view.sink = field -> add(field.projectedFrom(field.name(), field.flags(),
+                    type::cast, type::cast));
+            return view;
+        }
+
+        public Builder<T> bool(String name, int flags, BoolGetter<T> getter, BoolSetter<T> setter) {
+            return add(new ESStateField.BoolField<>(name, flags, getter, setter));
+        }
+
+        /** Zig-zag varint: one byte for anything between −64 and 63, which counters are. */
+        public Builder<T> varInt(String name, int flags, IntGetter<T> getter, IntSetter<T> setter) {
+            return add(new ESStateField.VarIntField<>(name, flags, getter, setter));
+        }
+
+        public Builder<T> f32(String name, int flags, FloatGetter<T> getter, FloatSetter<T> setter) {
+            return add(new ESStateField.F32Field<>(name, flags, getter, setter));
+        }
+
+        /**
+         * A float rounded to {@code 1/scale} before it is sent <b>and before it is compared</b>, so
+         * that noise below the quantum is not traffic.
+         */
+        public Builder<T> f32q(String name, int flags, float scale, FloatGetter<T> getter,
+                               FloatSetter<T> setter) {
+            return add(new ESStateField.F32QField<>(name, flags, scale, getter, setter));
+        }
+
+        public Builder<T> utf(String name, int flags, Function<T, String> getter,
+                              RefSetter<T, String> setter) {
+            return add(new ESStateField.UtfField<>(name, flags, getter, setter));
+        }
+
+        /**
+         * A direction as three signed bytes, written in place through the accessor rather than
+         * replaced — the vector belongs to whatever holds it.
+         */
+        public Builder<T> unitVec3(String name, int flags, Function<T, Vector3f> accessor) {
+            return add(new ESStateField.UnitVec3Field<>(name, flags, accessor));
+        }
+
+        /** Three floats at full precision, for a vector a replay has to reproduce exactly. */
+        public Builder<T> vec3f(String name, int flags, Function<T, Vector3f> accessor) {
+            return add(new ESStateField.Vec3Field<>(name, flags, accessor));
+        }
+
+        /** The escape hatch — see {@link ESStateField.CustomField}. */
+        public Builder<T> custom(String name, int flags, CustomWriter<T> writer,
+                                 CustomReader<T> reader) {
+            return add(new ESStateField.CustomField<>(name, flags, writer, reader));
+        }
+
+        /**
+         * Folds another schema's fields in as if they had been declared here.
+         *
+         * <p>{@code live} may create the sub-object — a read has to have somewhere to put its value.
+         * {@code peek} must not, and must never return null: it is called to ask what the current
+         * value is, and a mover that has never touched the ground should be answered with the
+         * defaults rather than given a floor state it never had.
+         *
+         * @param flags what the folded fields belong to here, which can be narrower than what they
+         *              were declared as — a block's whole state travels in a correction while only
+         *              part of it is any use to a watcher
+         */
+        public <S> Builder<T> embed(String prefix, ESStateSchema<S> schema, int flags,
+                                    Function<T, S> live, Function<T, S> peek) {
+            for (int i = 0; i < schema.size(); i++) {
+                ESStateField<S> inner = schema.field(i);
+                String name = prefix.isEmpty() ? inner.name() : prefix + "." + inner.name();
+                add(inner.projectedFrom(name, inner.flags() & flags, live, peek));
+            }
+            return this;
+        }
+
+        public ESStateSchema<T> build() {
+            return new ESStateSchema<>(fields);
+        }
+    }
+}

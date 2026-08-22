@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAttachment;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
@@ -51,31 +50,25 @@ public final class PrefabInstanceGameTest {
         }
 
         @Override
-        public boolean replicatesState() {
-            return true;
+        protected void defineState(
+                com.lowdragmc.entitystudio.core.state.ESStateSchema.Builder<ESComponent> builder) {
+            super.defineState(builder);
+            builder.as(StateProbe.class).utf("value",
+                    com.lowdragmc.entitystudio.core.state.ESStateField.NET
+                            | com.lowdragmc.entitystudio.core.state.ESStateField.SAVE,
+                    probe -> probe.value, (probe, next) -> probe.value = next);
         }
 
-        @Nullable
         @Override
-        public CompoundTag serializeState() {
+        public CompoundTag serialize() {
             CompoundTag tag = new CompoundTag();
             tag.putString("value", value);
             return tag;
         }
 
         @Override
-        public void deserializeState(CompoundTag tag) {
-            value = tag.getString("value");
-        }
-
-        @Override
-        public CompoundTag serialize() {
-            return serializeState();
-        }
-
-        @Override
         public void deserialize(CompoundTag tag) {
-            deserializeState(tag);
+            value = tag.getString("value");
         }
     }
 
@@ -146,14 +139,6 @@ public final class PrefabInstanceGameTest {
         return library;
     }
 
-    private static CompoundTag structureWith(PrefabAttachment... attachments) {
-        CompoundTag tag = new CompoundTag();
-        for (PrefabAttachment attachment : attachments) {
-            tag.put(attachment.id(), attachment.serialize());
-        }
-        return tag;
-    }
-
     /**
      * A nested prefab authored in another unit space is converted into its host's. The ratio's
      * direction is the whole difference between a sword in the hand and a speck in the hand, and
@@ -165,6 +150,11 @@ public final class PrefabInstanceGameTest {
         Map<String, ESObject> library = installLibrary();
         ESObject character = new ESObject("character");
         character.setUnitHeight(100f);                       // Khronos-Fox units
+        // the sword hangs off the character in the character's own asset, which is how a nested
+        // prefab is authored: an object carrying a prefab_instance component
+        ESObject hand = new ESObject("hand.R");
+        hand.addComponent(new PrefabInstanceComponent()).setPrefabRef("sword");
+        character.addChild(hand);
         ESObject sword = new ESObject("sword");
         sword.setUnitHeight(1f);                             // Mixamo units
         ESObject socket = new ESObject("socket");
@@ -178,8 +168,8 @@ public final class PrefabInstanceGameTest {
 
         PrefabInstance instance = PrefabInstance.create("character", host);
         assertTrue(helper, "the character instantiated", instance != null);
-        instance.applyStructure(structureWith(PrefabAttachment.of("weapon", "sword", "")));
-        ESObject mount = instance.attachments().getFirst();
+        ESObject mount = instance.root().findByName("hand.R");
+        assertTrue(helper, "the hand came across in the copy", mount != null);
         mount.updateTick();
 
         ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
@@ -210,10 +200,16 @@ public final class PrefabInstanceGameTest {
 
         PrefabInstance instance = PrefabInstance.create("character", host);
         assertTrue(helper, "the character instantiated", instance != null);
-        CompoundTag state = instance.collectComponentState();
-        assertEq(helper, "only the opted-in component is in there", 1, state.getAllKeys().size());
-        assertEq(helper, "and it carries its value", "angry",
-                state.getCompound("").getCompound("state_probe").getString("value"));
+
+        int[] slots = {0};
+        instance.root().forEachInSubtree(object -> {
+            for (var component : object.components()) {
+                if (component.replicatesState()) {
+                    slots[0]++;
+                }
+            }
+        });
+        assertEq(helper, "only the opted-in component would be replicated", 1, slots[0]);
         helper.succeed();
     }
 }

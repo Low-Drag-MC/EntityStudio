@@ -34,13 +34,39 @@ public final class PrefabContext {
     @Nullable
     private final Entity host;
     private final PrefabAssets.Resolver assets;
+    private final boolean drivesHost;
 
     public PrefabContext(BooleanSupplier playGate, boolean editor, @Nullable Entity host,
                          PrefabAssets.Resolver assets) {
+        this(playGate, editor, host, assets, false);
+    }
+
+    /**
+     * @param drivesHost whether the components in this tree may <b>move</b> the host entity rather
+     *                   than only read it. Comes from the mount's
+     *                   {@link com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy}, because
+     *                   which prefab is in charge of an entity is a property of how it was attached.
+     *                   False for an editor preview and for a tree nobody placed, both of which have
+     *                   no host to be in charge of.
+     */
+    public PrefabContext(BooleanSupplier playGate, boolean editor, @Nullable Entity host,
+                         PrefabAssets.Resolver assets, boolean drivesHost) {
         this.playGate = playGate;
         this.editor = editor;
         this.host = host;
         this.assets = assets;
+        this.drivesHost = drivesHost;
+    }
+
+    /**
+     * Whether this tree's components may move {@link #hostEntity()}.
+     *
+     * <p>The one question a movement component asks before deciding whether it is a driver or an
+     * observer. Two prefabs on the same entity can disagree about where it should be; this is what
+     * says which of them gets to act on that.
+     */
+    public boolean drivesHost() {
+        return drivesHost && host != null;
     }
 
     /**
@@ -49,10 +75,15 @@ public final class PrefabContext {
      * <p>The side comes from the entity's own level, which is the only place it can honestly come
      * from: the same entity id exists on both sides of a single-player game, in one process, and
      * the two want different libraries.
+     *
+     * <p>{@code drivesHost} has no default on purpose. It was overloaded to mean "false unless you
+     * say otherwise", which reads as a safe default and is not one: the caller that forgets it
+     * builds a tree whose mover silently observes an entity it was attached to in order to move.
+     * There is exactly one caller, it knows the mount's policy, and it says so.
      */
-    public static PrefabContext forEntity(Entity entity) {
+    public static PrefabContext forEntity(Entity entity, boolean drivesHost) {
         return new PrefabContext(() -> true, false, entity,
-                PrefabAssets.of(entity.level().isClientSide));
+                PrefabAssets.of(entity.level().isClientSide), drivesHost);
     }
 
     /** The editor's host: its own transport, its own affordances, and the client's library. */

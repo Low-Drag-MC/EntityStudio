@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -15,7 +16,6 @@ import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MoveStateCodec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
 import net.minecraft.core.BlockPos;
@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -49,10 +50,9 @@ public final class MovementPredictionGameTest {
     private static int seq;
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
-        MovementProfiles.registerDefaults();
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
         return entity;
     }
 
@@ -88,7 +88,7 @@ public final class MovementPredictionGameTest {
     private static StudioEntity settledMover(GameTestHelper helper, BlockPos at) {
         StudioEntity entity = spawnMover(helper, at);
         for (int i = 0; i < 10; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         return entity;
     }
@@ -126,7 +126,7 @@ public final class MovementPredictionGameTest {
                 if (tick < 8) {
                     send(driver, steady, 1f);
                 }
-                steady.tick();
+                ESGameTestHelpers.tick(steady);
             }
             double unbroken = steady.getZ() - steadyStart;
             ESPossession.release(driver);
@@ -144,7 +144,7 @@ public final class MovementPredictionGameTest {
                 for (int i = 0; i < arriving; i++) {
                     send(driver, stalled, 1f);
                 }
-                stalled.tick();
+                ESGameTestHelpers.tick(stalled);
             }
             double throughTheStall = stalled.getZ() - stalledStart;
 
@@ -186,24 +186,24 @@ public final class MovementPredictionGameTest {
                 send(driver, entity, 1f);
             }
             assertEq(helper, "four arrived", 4, ESPossession.backlogOf(driver));
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             assertEq(helper, "a tick funds one move, so three must still be waiting",
                     3, ESPossession.backlogOf(driver));
 
             // three more, one a tick, which is the honest rate and banks nothing
             for (int i = 0; i < 3; i++) {
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
             }
             assertEq(helper, "and the rest run at a move a tick", 0, ESPossession.backlogOf(driver));
 
             // now three ticks with nothing at all to run — a stalled connection, from here
             for (int i = 0; i < 3; i++) {
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
             }
             for (int i = 0; i < 4; i++) {
                 send(driver, entity, 1f);
             }
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             assertEq(helper, "four arriving together on a driver who waited three ticks for them "
                     + "must all run at once", 0, ESPossession.backlogOf(driver));
         } finally {
@@ -231,7 +231,7 @@ public final class MovementPredictionGameTest {
             double onceStart = once.getZ();
             for (int i = 0; i < 5; i++) {
                 send(driver, once, 1f);
-                once.tick();
+                ESGameTestHelpers.tick(once);
             }
             double honest = once.getZ() - onceStart;
             ESPossession.release(driver);
@@ -245,7 +245,7 @@ public final class MovementPredictionGameTest {
                     ESPossession.request(driver, thrice.getId(), new MoveBatch(List.of(move),
                             thrice.getX(), thrice.getY(), thrice.getZ()));
                 }
-                thrice.tick();
+                ESGameTestHelpers.tick(thrice);
             }
             double resent = thrice.getZ() - thriceStart;
 
@@ -276,7 +276,7 @@ public final class MovementPredictionGameTest {
                 // claiming exactly where the server will end up, which is what a correct prediction
                 // produces — the client simulated the same input against the same world
                 sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ());
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
                 assertTrue(helper, "agreement must not be corrected",
                         ESPossession.checkForCorrection(driver, entity) == null);
             }
@@ -306,7 +306,7 @@ public final class MovementPredictionGameTest {
             // the client claims to be a metre further along than the server has it
             int claimed = seq;
             sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ() + 1.0);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
 
             MoveCorrection correction = ESPossession.checkForCorrection(driver, entity);
             assertTrue(helper, "a metre of drift has to be corrected", correction != null);
@@ -315,7 +315,7 @@ public final class MovementPredictionGameTest {
                     (float) (correction.z() - entity.getZ()), 1e-6f);
 
             MoveState carried = new MoveState();
-            MoveStateCodec.read(correction.state(), carried, entity.registryAccess());
+            MoveStateCodec.read(correction.state(), carried);
             assertEq(helper, "and the state the server is in", entity.movement().modeId(),
                     carried.modeId);
             assertTrue(helper, "including a velocity, not a default one",
@@ -345,7 +345,7 @@ public final class MovementPredictionGameTest {
             int corrections = 0;
             for (int i = 0; i < 6; i++) {
                 sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ() + 5.0);
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
                 if (ESPossession.checkForCorrection(driver, entity) != null) {
                     corrections++;
                 }
@@ -388,12 +388,12 @@ public final class MovementPredictionGameTest {
                             new PossessionIntent(second, 0f, 0f, 0f, 0f, MoveFlags.NONE)),
                     entity.getX(), entity.getY(), entity.getZ() + 5.0));
 
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             // the claim in that message described `second`, and `first` is what was applied, so
             // there is nothing to compare yet — correct, and not the defect
             ESPossession.checkForCorrection(driver, entity);
 
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             assertTrue(helper, "once the move the claim described is applied, it must be compared "
                             + "even though a backlog stood in between",
                     ESPossession.checkForCorrection(driver, entity) != null);
@@ -424,7 +424,7 @@ public final class MovementPredictionGameTest {
             ESPossession.request(driver, entity.getId(), new MoveBatch(
                     List.of(new PossessionIntent(seq++, 0f, 0f, 90f, 0f, MoveFlags.NONE)),
                     entity.getX(), entity.getY(), entity.getZ()));
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
 
             assertTrue(helper, "steered while driven", entity.movement().hasControlRotation());
             assertEq(helper, "and looking where the driver was", 90f,
@@ -445,7 +445,7 @@ public final class MovementPredictionGameTest {
     /**
      * <b>A driven entity ignores its own authored walk.</b>
      *
-     * <p>They are alternatives: {@code WalkSpeed} is how a command drives an entity nobody is
+     * <p>They are alternatives: {@code walk_forward} is how a command drives an entity nobody is
      * holding the controls of. Applying both means the server pushes the mover with something the
      * client's prediction has never heard of, so the two ends disagree by that much every tick and
      * the server corrects a client that did nothing wrong, for as long as the possession lasts.
@@ -454,7 +454,7 @@ public final class MovementPredictionGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDrivenEntityIgnoresItsAuthoredWalk(GameTestHelper helper) {
         StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
-        entity.setAuthoredFloat(StudioEntity.WALK_SPEED, 4f);
+        MoverPrefabs.walk(entity, 4f);
         entity.setYRot(0f);
         ServerPlayer driver = mockDriver(helper);
         try {
@@ -463,7 +463,7 @@ public final class MovementPredictionGameTest {
             for (int i = 0; i < 8; i++) {
                 // an idle request: the player is holding nothing
                 sendClaiming(driver, entity, 0f, entity.getX(), entity.getY(), entity.getZ());
-                entity.tick();
+                ESGameTestHelpers.tick(entity);
             }
             assertEq(helper, "a driven entity must stand still when the driver asks for nothing",
                     0f, (float) (entity.getZ() - startZ), 1e-6f);
@@ -474,7 +474,7 @@ public final class MovementPredictionGameTest {
         // and the authored walk still works once nobody is driving
         double resumed = entity.getZ();
         for (int i = 0; i < 8; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         assertTrue(helper, "released, the authored walk drives it again, got "
                 + (entity.getZ() - resumed), entity.getZ() - resumed > 0.3);
@@ -495,11 +495,11 @@ public final class MovementPredictionGameTest {
     public static void theAuthoredWalkSpeedIsBlocksPerSecond(GameTestHelper helper) {
         StudioEntity entity = settledMover(helper, new BlockPos(1, 2, 1));
         float asked = entity.movement().settings().maxWalkSpeed;
-        entity.setAuthoredFloat(StudioEntity.WALK_SPEED, asked);
+        MoverPrefabs.walk(entity, asked);
         entity.setYRot(0f);
 
         for (int i = 0; i < 6; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         assertEq(helper, "asking for the walk speed must produce the walk speed",
@@ -536,7 +536,7 @@ public final class MovementPredictionGameTest {
 
         double startY = entity.getY();
         for (int i = 0; i < 10; i++) {
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         double fell = startY - entity.getY();
 
@@ -570,7 +570,7 @@ public final class MovementPredictionGameTest {
                 }
             }
         }
-        entity.tick();   // fills vanilla's own per-tick fluid cache, on dry land
+        ESGameTestHelpers.tick(entity);   // fills vanilla's own per-tick fluid cache, on dry land
 
         MoveEnv env = new MoveEnv();
         MoveEnvSampler.sample(entity, env, entity.movement().settings());
@@ -707,7 +707,6 @@ public final class MovementPredictionGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMountedMoverWatchesItsHostRatherThanPushingIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        MovementProfiles.registerDefaults();
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
         var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
 
@@ -823,28 +822,63 @@ public final class MovementPredictionGameTest {
     }
 
     /**
-     * A proxy answers "is it on the ground", because vanilla told it.
+     * <b>A proxy is told about the ground; it does not read vanilla's copy of it.</b>
      *
-     * <p>{@code onGround} rides in every movement packet, so this is the server's answer rather than
-     * a guess about whether an interpolated position is resting on anything. Asserted separately
-     * because it comes from a different place than the velocity and would fail on its own — the
-     * block it is stored in is one a proxy never allocates by simulating.
+     * <p>{@code onGround} does ride in every movement packet, and taking it from there is what this
+     * used to do. The problem is <i>when</i>: {@code ServerLevel.tick()} runs {@code ChunkMap.tick()}
+     * — where vanilla broadcasts position, rotation and {@code onGround} — <b>before</b> it ticks the
+     * entities that the mode and the ground normal come out of. So vanilla's answer is one tick older
+     * than the two values it would be read beside, and a landing seen as "walking, not grounded" for
+     * a tick is a blend that pops.
+     *
+     * <p>All three now arrive on the mover's own channel, from one tick. The one that could not have
+     * come from anywhere else is the normal: before this, {@code SimulatedBackend} allocated the
+     * floor block by writing {@code grounded} into it, which defeated the "no floor state, assume
+     * straight up" fallback — so every proxy in the game reported a <b>zero vector</b> as the
+     * direction of the ground it was standing on, and {@code es_get_ground_normal} read it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aProxyAnswersGroundedFromWhatVanillaReplicated(GameTestHelper helper) {
+    public static void aProxyIsToldAboutTheGroundRatherThanReadingVanillas(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 3, 1));
         CharacterMovementComponent mover = entity.movement();
         mover.setRole(MovementRole.SIMULATED);
         mover.setBackend(SimulatedBackend.INSTANCE);
 
-        entity.setOnGround(false);
-        mover.tickMovement();
-        assertTrue(helper, "airborne", !mover.isGrounded());
+        // what the authority's tick produced when it landed: three facts, one tick
+        CharacterMovementComponent authority = new CharacterMovementComponent();
+        authority.settleState();
+        authority.state().modeId = MovementModes.WALKING;
+        authority.state().block(CharacterMoveBlock.TYPE).land(1f);
+        var schema = authority.stateSchema();
+        var wire = new com.lowdragmc.entitystudio.core.state.ESStateBytes();
+        schema.write(authority, schema.netMask(), wire);
 
-        entity.setOnGround(true);
+        // start it where a real proxy starts: nothing on this side ever runs a mode, so the only
+        // way the floor state can be anything but empty is that it arrived. Without this the test
+        // passes on whatever the entity simulated for itself before it became a proxy
+        mover.state().block(CharacterMoveBlock.TYPE).reset();
+        assertEq(helper, "a proxy that has been told nothing has no floor under it", 0f,
+                mover.groundNormal(new Vector3f()).y(), 1e-6f);
+
+        // vanilla still says airborne, because its packet was assembled a tick earlier
+        entity.setOnGround(false);
+        schema.read(mover, schema.netMask(),
+                com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(wire.toByteArray()));
         mover.tickMovement();
-        assertTrue(helper, "and standing on something once vanilla says so", mover.isGrounded());
+
+        assertTrue(helper, "grounded because it was told, not because vanilla had caught up yet",
+                mover.isGrounded());
+        assertEq(helper, "in the mode that came from the same tick", MovementModes.WALKING,
+                mover.modeId());
+        Vector3f normal = mover.groundNormal(new Vector3f());
+        assertEq(helper, "standing on a real direction rather than a zero vector", 1f, normal.y(),
+                0.02f);
+        assertEq(helper, "and the jump budget the landing refreshed", 0, mover.jumpCount());
+
+        // and it stays told: a later tick must not quietly overwrite it from the older source
+        mover.tickMovement();
+        assertTrue(helper, "which survives the next tick", mover.isGrounded());
         helper.succeed();
     }
 
@@ -860,7 +894,7 @@ public final class MovementPredictionGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAutonomousCopyIgnoresTheInterpolationTarget(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        entity.setMovementRole(MovementRole.AUTONOMOUS);
+        entity.movement().assumeRole(MovementRole.AUTONOMOUS);
         double startZ = entity.getZ();
 
         entity.lerpTo(entity.getX(), entity.getY(), startZ + 10.0, 0f, 0f, 3);
@@ -873,7 +907,7 @@ public final class MovementPredictionGameTest {
 
         // and it starts obeying again the moment it stops being the one deciding — immediately,
         // because a copy with a mover is placed where the server says rather than eased toward it
-        entity.setMovementRole(MovementRole.SIMULATED);
+        entity.movement().assumeRole(MovementRole.SIMULATED);
         entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 3);
         assertEq(helper, "a proxy takes the server's position at once",
                 1f, (float) (entity.getZ() - startZ), 1e-6f);
@@ -896,19 +930,19 @@ public final class MovementPredictionGameTest {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
 
         assertEq(helper, "nothing to catch up with yet", 0f,
-                (float) entity.visualOffset(1f).lengthSqr(), 1e-9f);
+                (float) entity.movement().visualOffset(1f).lengthSqr(), 1e-9f);
 
         double wasZ = entity.getZ();
         entity.setPos(entity.getX(), entity.getY(), wasZ + 0.5);
-        entity.noteVisualDisplacement(entity.getX(), entity.getY(), wasZ);
+        entity.movement().noteVisualDisplacement(entity, entity.getX(), entity.getY(), wasZ);
         assertEq(helper, "the drawn body stays where it was", -0.5f,
-                (float) entity.visualOffset(1f).z, 1e-6f);
+                (float) entity.movement().visualOffset(1f).z, 1e-6f);
 
         double faraway = entity.getZ();
         entity.setPos(entity.getX(), entity.getY(), faraway + 50.0);
-        entity.noteVisualDisplacement(entity.getX(), entity.getY(), faraway);
+        entity.movement().noteVisualDisplacement(entity, entity.getX(), entity.getY(), faraway);
         assertEq(helper, "a teleport is not smoothed, it is just where you now are", 0f,
-                (float) entity.visualOffset(1f).lengthSqr(), 1e-9f);
+                (float) entity.movement().visualOffset(1f).lengthSqr(), 1e-9f);
         helper.succeed();
     }
 
@@ -929,14 +963,12 @@ public final class MovementPredictionGameTest {
         assertEq(helper, "and it is the authority on a server", MovementRole.AUTHORITY,
                 entity.movementRole());
 
-        entity.tick();
-        assertTrue(helper, "and the mode it settled on is published for a client to read",
-                !entity.movementMode().isEmpty());
-        assertEq(helper, "which is the mode it is actually in", entity.movement().modeId(),
-                entity.movementMode());
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "and it settled on a real mode, which is what gets replicated",
+                !entity.movement().modeId().isEmpty());
         assertTrue(helper, "a mover with legs starts by finding the floor",
-                MovementModes.FALLING.equals(entity.movementMode())
-                        || MovementModes.WALKING.equals(entity.movementMode()));
+                MovementModes.FALLING.equals(entity.movement().modeId())
+                        || MovementModes.WALKING.equals(entity.movement().modeId()));
         helper.succeed();
     }
 }

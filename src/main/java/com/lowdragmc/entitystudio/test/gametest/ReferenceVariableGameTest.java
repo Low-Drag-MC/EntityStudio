@@ -16,7 +16,6 @@ import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -107,9 +106,7 @@ public final class ReferenceVariableGameTest {
     }
 
     private static CharacterMovementComponent moverAt(float speed) {
-        MovementProfiles.registerDefaults();
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.setSettings(MovementProfiles.create(MovementProfiles.HUMANOID));
         mover.state().velocity.set(0f, 0f, speed);
         return mover;
     }

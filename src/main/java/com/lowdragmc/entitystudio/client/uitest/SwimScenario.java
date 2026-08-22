@@ -109,7 +109,6 @@ public class SwimScenario implements UIScenario {
                     sc.put(SUBJECT_ID, spawned.getId());
                 });
 
-        EsUiTest.esCommand(s, "movement es:humanoid");
         s.ticks(10);
 
         // ---- water ----
@@ -129,6 +128,20 @@ public class SwimScenario implements UIScenario {
                     subject.getZ(), 90f, 0f);   // yaw 90 faces -X, straight at the subject
         }).settleMs(800);
 
+        // ⚠️ Every other mode assertion in this file is checkServer, so until this existed the
+        // client half of mode replication was never verified at all — and this round replaced how it
+        // travels (a SynchedEntityData string on StudioEntity became the component's own bytes in
+        // ESStateBlob) with nothing proving the replacement delivered.
+        //
+        // The client cannot have worked this out for itself: its copy is SIMULATED, and
+        // SimulatedBackend never runs the solver and never assigns a mode. The only way this reads
+        // "swimming" is that the mover's own state arrived.
+        s.check("and the client's copy was told about it", ctx -> {
+            var subject = EsUiTest.studioEntity(ctx);
+            var mover = subject == null ? null : subject.esMovement();
+            ctx.log("client mode = " + (mover == null ? "<no mover>" : mover.modeId()));
+            return mover != null && MovementModes.SWIMMING.equals(mover.modeId());
+        });
         s.group("real water reached the solver, and through a rule no mode knows about", g -> g
                         .checkServer("the mover is swimming", sc -> {
                             var mover = mover(sc);

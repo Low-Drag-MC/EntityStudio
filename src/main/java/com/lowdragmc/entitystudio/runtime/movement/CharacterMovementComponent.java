@@ -9,8 +9,6 @@ import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
-import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
@@ -73,53 +71,6 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
 
     public int jumpCount() {
         return state.block(CharacterMoveBlock.TYPE).jumpCount;
-    }
-
-    // ---- replicated state ----
-
-    /**
-     * Which mode a mover is in is the server's decision and the client cannot derive it.
-     *
-     * <p>Velocity is deliberately <b>not</b> here: vanilla's entity tracker already sends position
-     * every couple of ticks and the client already smooths it, so replicating a second copy would
-     * spend bandwidth to create a source of truth that can disagree with the first.
-     *
-     * <p><b>Nothing carries this payload yet.</b> {@code PrefabInstance.collectComponentState} has
-     * no production caller and a client-side {@code StudioEntity} has no movement component, so
-     * these two methods are today only exercised by tests. They are written and guarded anyway
-     * because the ordering they defend — replicated state arriving before anything asks for the
-     * mode table — is not something the eventual wiring would notice going wrong.
-     */
-    @Override
-    public boolean replicatesState() {
-        return true;
-    }
-
-    @Nullable
-    @Override
-    public CompoundTag serializeState() {
-        CompoundTag tag = new CompoundTag();
-        // asking for the table is what settles which mode a mover that has not ticked yet is in;
-        // without it a component serialised before its first tick would send "undecided"
-        modes();
-        tag.putString("mode", state.modeId);
-        tag.putBoolean("grounded", isGrounded());
-        return tag;
-    }
-
-    @Override
-    public void deserializeState(CompoundTag tag) {
-        // replicated state re-arrives every frame; assigning unconditionally is fine here because
-        // nothing downstream rebuilds on it, but the mode change still has to run its callbacks
-        String mode = tag.getString("mode");
-        if (!mode.isEmpty()) {
-            // an empty id means "undecided", never a real mode — taking it would leave this mover
-            // pointing at nothing, and a mover pointing at nothing simply stops, silently
-            state.modeId = mode;
-        }
-        if (tag.contains("grounded")) {
-            state.block(CharacterMoveBlock.TYPE).grounded = tag.getBoolean("grounded");
-        }
     }
 
     // ---- CharacterMovementView: the questions only a thing with legs has ----

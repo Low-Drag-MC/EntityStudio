@@ -33,14 +33,31 @@ public final class ESEntityTicker {
         if (!(entity instanceof IESEntity studio)) {
             return;
         }
-        if (studio.hasESContent() || ESEntityInstances.isTracked(entity)) {
-            ESEntityInstances.tick(entity);
+        if (!studio.hasESContent() && !ESEntityInstances.isTracked(entity)) {
+            return;
+        }
+        ESEntityInstances.Handle handle = ESEntityInstances.tick(entity);
+        // after the trees ran, so what is published is this tick's answer and not last tick's —
+        // which is what the movement mode used to cost when the entity published it before the pump.
+        // The handle is passed down rather than looked up again: this is the per-entity per-tick
+        // path, and the lookup is two map reads that the pump has already done.
+        if (handle == null) {
+            return;
+        }
+        if (entity.level().isClientSide) {
+            ESStateReceiver.apply(entity, handle);
+        } else {
+            ESStateSync.tick(entity, handle);
         }
     }
 
     /** Prefab instances are per-entity state; nothing else frees them when an entity despawns. */
     @SubscribeEvent
     public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        // before the sweep: the tick's changes are collected per entity and sent per player, so the
+        // sending happens once, here, after every entity has had its say
+        ESStateSync.flush(event.getLevel());
+        // the state cache lives on the handle now, so one sweep frees both
         ESEntityInstances.prune(event.getLevel());
     }
 
@@ -49,6 +66,7 @@ public final class ESEntityTicker {
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof net.minecraft.world.level.Level level) {
             ESEntityInstances.forget(level);
+            ESStateSync.forget(level);
         }
     }
 }

@@ -1,11 +1,8 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
-import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
-import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
@@ -31,15 +28,17 @@ import net.neoforged.neoforge.client.event.RenderLivingEvent;
  *
  * <p><b>Its real boundary is "hosts whose renderer extends {@code LivingEntityRenderer}"</b>, which
  * is not the same as "living entities" and is the tempting way to get it wrong. An Ender Dragon is a
- * {@code LivingEntity} drawn by a plain {@code EntityRenderer}, so it fires no event; so is this
- * mod's own {@code StudioEntity}. Mount on one of those and the tree is built, ticked, and never
- * drawn. Covering them takes a mixin on the render dispatcher, which would also supply the
- * cancellable point {@code REPLACE_RENDER} needs there.
+ * {@code LivingEntity} drawn by a plain {@code EntityRenderer}, so it fires no event. Mount on one
+ * of those and the tree is built, ticked, and never drawn. {@code StudioEntity} was in that position
+ * until its own renderer started calling {@link #drawMounts} — which is why that method is public,
+ * and it is the same code either way. Covering the rest takes a mixin on the render dispatcher,
+ * which would also supply the cancellable point {@code REPLACE_RENDER} needs there.
  *
  * <p>The trees themselves are neither created nor freed here — that happens on the entity tick
- * ({@code ESEntityInstances}), so a mount added to something nobody is looking at still builds.
- * Pose evaluation does stay on the frame (doc 16 §3.2), which is why {@code updateFrame} is called
- * from in here: an entity off screen keeps its tree and its state, but not a moving playhead.
+ * ({@code ESEntityInstances}), so a mount added to something nobody is looking at still builds and
+ * still runs. What does stay on the frame is <b>pose evaluation</b> (doc 16 §3.2), which is why
+ * {@code PrefabAnimators.updateSubtree} is called from in here: an entity off screen keeps its tree,
+ * its components and its movement, but not a moving playhead.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -89,49 +88,31 @@ public final class ESMountRenderer {
     }
 
     /**
-     * Gives one mounted tree its animation inputs.
+     * Draws every prefab attached to an entity — including the one that <b>is</b> the entity
+     * ({@link ESMount#BODY}).
      *
-     * <p>Per mount, not per entity: each carries its own blueprint with its own variable table, and
-     * the observed-velocity fallback needs its own window. The host is cached on the handle so the
-     * window survives between frames — rebuilt every frame it would never accumulate anything and
-     * would report a speed of zero for ever.
+     * <p>Public because {@code StudioEntity} is not a {@code LivingEntity}, so the
+     * {@code RenderLivingEvent} hooks above never fire for it and its own renderer has to call this.
+     * One path either way: a prefab hanging off a pig and a prefab that is a boss are drawn by the
+     * same code, which is the point.
      */
-    private static void feedAnimation(IESEntity studio, PrefabInstance instance, float partialTicks) {
-        AnimationBlueprintComponent blueprint =
-                instance.root().getComponentInParent(AnimationBlueprintComponent.class);
-        if (blueprint == null) {
-            return;   // a mount with no graph — a static prop — needs none of this
-        }
-        EntityAnimHost host = ESEntityInstances.animHost(studio.esSelf(), instance);
-        host.update(frameDelta());
-        if (blueprint.instance() != null) {
-            blueprint.instance().setHost(host);
-        }
-        AnimContext context = blueprint.animContext();
-        if (context != null) {
-            host.derive(context);
-        }
+    public static void drawMounts(IESEntity studio, PoseStack poseStack,
+                                  net.minecraft.client.renderer.MultiBufferSource bufferSource,
+                                  int packedLight, float partialTicks) {
+        drawMounts(studio, poseStack, bufferSource, packedLight, partialTicks, false);
     }
-
-    private static long lastFrameNanos;
 
     /**
-     * Seconds since the previous frame, for the observed-velocity window.
-     *
-     * <p>Wall clock rather than {@code partialTicks}, for the reason the entity path already
-     * records: animation runs on the render frame while gameplay runs on the tick, and a value that
-     * wraps 0 to 1 twenty times a second is not a duration.
+     * @param allowInstancing true only in the world pass. The batcher is flushed once a frame at
+     *                        AFTER_ENTITIES, and the living-entity hooks also fire outside that pass
+     *                        — the inventory doll most obviously — where a queued instance is never
+     *                        flushed and is then drawn on the next world flush against the GUI's
+     *                        matrix. An {@code EntityRenderer} is only ever the world pass, and it
+     *                        is where the instancing that makes 1510 entities one draw call lives.
      */
-    private static float frameDelta() {
-        long now = System.nanoTime();
-        float dt = lastFrameNanos == 0 ? 0f : (now - lastFrameNanos) / 1_000_000_000f;
-        lastFrameNanos = now;
-        return Math.min(dt, 0.25f);   // a stalled frame must not teleport anything
-    }
-
-    private static void drawMounts(IESEntity studio, PoseStack poseStack,
-                                   net.minecraft.client.renderer.MultiBufferSource bufferSource,
-                                   int packedLight, float partialTicks) {
+    public static void drawMounts(IESEntity studio, PoseStack poseStack,
+                                  net.minecraft.client.renderer.MultiBufferSource bufferSource,
+                                  int packedLight, float partialTicks, boolean allowInstancing) {
         ESEntityInstances.Handle handle = ESEntityInstances.handle(studio.esSelf());
         if (handle == null || handle.isEmpty()) {
             return;
@@ -164,11 +145,6 @@ public final class ESMountRenderer {
                 float scale = hostHeight / unitHeight;
                 poseStack.scale(scale, scale, scale);
             }
-            // Feed the graph before evaluating it. Without this a mounted blueprint ran against an
-            // empty AnimContext and a null host for ever: Speed never left its authored default,
-            // Grounded never changed, and every es_movement node returned zero — a locomotion
-            // blueprint on a mount played idle, permanently, with nothing logged.
-            feedAnimation(studio, instance, partialTicks);
             com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(instance.root(), partialTicks);
             // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
             // hook also fires outside that pass — the inventory doll, most obviously. An instance
@@ -176,7 +152,8 @@ public final class ESMountRenderer {
             // flush against the world camera using the GUI's 30x mirrored matrix. The editor's
             // preview passes false for exactly this reason.
             PrefabRenderWalk.render(instance.root(),
-                    new PrefabRenderContext(poseStack, bufferSource, packedLight, false));
+                    new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing));
+            handle.noteDrawn();
             poseStack.popPose();
         }
     }

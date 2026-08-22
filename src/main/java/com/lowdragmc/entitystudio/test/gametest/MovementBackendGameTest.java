@@ -12,13 +12,11 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementProfiles;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.movement.StandaloneBackend;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -77,10 +75,9 @@ public final class MovementBackendGameTest {
     }
 
     private static StudioEntity spawnMover(GameTestHelper helper, BlockPos at) {
-        MovementProfiles.registerDefaults();
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
-        entity.setMovementProfile(MovementProfiles.HUMANOID);
+        MoverPrefabs.give(entity);
         return entity;
     }
 
@@ -125,7 +122,7 @@ public final class MovementBackendGameTest {
         boolean hitWall = false;
         for (int i = 0; i < WARMUP; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
         int mark = backend.latestTick();
@@ -133,7 +130,7 @@ public final class MovementBackendGameTest {
 
         for (int i = WARMUP; i < WARMUP + AFTER; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
 
@@ -183,16 +180,16 @@ public final class MovementBackendGameTest {
         for (int i = 0; i < WARMUP; i++) {
             driveTick(plainMover, i);
             driveTick(correctedMover, i);
-            plain.tick();
-            corrected.tick();
+            ESGameTestHelpers.tick(plain);
+            ESGameTestHelpers.tick(corrected);
             hitWall |= plain.horizontalCollision || corrected.horizontalCollision;
         }
         int mark = backend.latestTick();
         for (int i = WARMUP; i < WARMUP + AFTER; i++) {
             driveTick(plainMover, i);
             driveTick(correctedMover, i);
-            plain.tick();
-            corrected.tick();
+            ESGameTestHelpers.tick(plain);
+            ESGameTestHelpers.tick(corrected);
             hitWall |= plain.horizontalCollision || corrected.horizontalCollision;
         }
 
@@ -235,8 +232,8 @@ public final class MovementBackendGameTest {
         for (int i = 0; i < WARMUP + AFTER; i++) {
             driveTick(a, i);
             driveTick(b, i);
-            standalone.tick();
-            replayed.tick();
+            ESGameTestHelpers.tick(standalone);
+            ESGameTestHelpers.tick(replayed);
             hitWall |= standalone.horizontalCollision || replayed.horizontalCollision;
         }
 
@@ -271,14 +268,14 @@ public final class MovementBackendGameTest {
         boolean hitWall = false;
         for (int i = 0; i < WARMUP; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
         int mark = backend.latestTick();
 
         for (int i = WARMUP; i < WARMUP + AFTER; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
         assertNeverHitTheWall(helper, hitWall);
@@ -345,13 +342,13 @@ public final class MovementBackendGameTest {
         boolean hitWall = false;
         for (int i = 0; i < WARMUP; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
         int mark = backend.latestTick();
         for (int i = WARMUP; i < WARMUP + AFTER; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
             hitWall |= entity.horizontalCollision;
         }
         assertNeverHitTheWall(helper, hitWall);
@@ -402,7 +399,7 @@ public final class MovementBackendGameTest {
 
         for (int i = 0; i < WARMUP; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         int newest = backend.latestTick();
 
@@ -445,12 +442,12 @@ public final class MovementBackendGameTest {
 
         for (int i = 0; i < WARMUP; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
         int mark = backend.latestTick();
         for (int i = WARMUP; i < WARMUP + AFTER; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         assertEq(helper, "nothing has been corrected yet", 0, mover.rollbackEpoch());
@@ -481,7 +478,7 @@ public final class MovementBackendGameTest {
 
         for (int i = 0; i < 30; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         assertTrue(helper, "a tick that aged out is refused", !backend.replayFrom(mover, entity, 3));
@@ -501,8 +498,8 @@ public final class MovementBackendGameTest {
      *
      * <p>Pinned by having the mode record the velocity it is shown and comparing it against the
      * snapshot's, which differs from both the pre-rollback and the post-replay velocity. Driven by a
-     * hand-built mover rather than the entity's own, because the table has to contain a mode that
-     * reports back and {@code setMovementProfile} does not let a test choose one.
+     * hand-built mover rather than one on a prefab, because the table has to contain a mode that
+     * reports back, and a mode table is built by a mover subclass rather than chosen per instance.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -583,7 +580,7 @@ public final class MovementBackendGameTest {
 
         for (int i = 0; i < 30; i++) {
             driveTick(mover, i);
-            entity.tick();
+            ESGameTestHelpers.tick(entity);
         }
 
         assertEq(helper, "the ring never grew past its size", 8, backend.recorded());
@@ -626,6 +623,50 @@ public final class MovementBackendGameTest {
         snapshot.restore(mover, entity);
         assertEq(helper, "the simulation's facing came back", 40f, mover.state().yaw, 1e-4f);
         assertEq(helper, "and so did the one the world draws", 40f, entity.getYRot(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An autonomous copy is not ticked by the tree; its input source owns its clock.</b>
+     *
+     * <p>The rule {@code MovementComponent.ticksItself} states. It matters because the order of
+     * "read the keys" and "simulate them" is part of the answer, and the tree pump runs inside
+     * {@code level.tickEntities()} where the order two entities tick in is whatever the iteration
+     * produced — so an autonomous mover run from there would consume this tick's input or last
+     * tick's depending on where the player sat in a list.
+     *
+     * <p><b>This was true by accident and is now true on purpose.</b> Nothing skipped an autonomous
+     * mover: what stopped it simulating twice was that {@code ESPossession.driveTick} was reaching it
+     * on the client and claiming the tick, because that table is static and single-player runs both
+     * sides in one JVM. Measured at 119 client claims against 119 server ones. Remove the branch this
+     * test guards and the client simulates every driven tick twice — once from the tree, once from
+     * {@code PossessionClient.predictAndSend} — which reads as prediction running away from the
+     * server rather than as a double tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAutonomousMoverIsNotTickedByItsTree(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
+        CharacterMovementComponent mover = entity.movement();
+        mover.setRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        mover.setBackend(new ReplayBackend());
+
+        // pushed hard, so "it did not move" cannot be confused with "there was nothing to do"
+        for (int i = 0; i < 10; i++) {
+            mover.addInputVector(0f, 0f, 1f);
+            ESGameTestHelpers.tick(entity);
+        }
+        assertEq(helper, "the tree left it alone", 0f, mover.horizontalSpeed(), 1e-4f);
+
+        // and the same mover, ticked by the thing that owns its clock, does move — otherwise this
+        // test would pass just as well against a mover that is broken
+        for (int i = 0; i < 10; i++) {
+            mover.addInputVector(0f, 0f, 1f);
+            mover.tickMovement();
+        }
+        assertTrue(helper, "but its own driver still moves it, got " + mover.horizontalSpeed(),
+                mover.horizontalSpeed() > 1f);
         helper.succeed();
     }
 }

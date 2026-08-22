@@ -101,7 +101,6 @@ public class PossessScenario implements UIScenario {
                     sc.put(SUBJECT_ID, spawned.getId());
                 });
 
-        EsUiTest.esCommand(s, "movement es:humanoid");
         s.settleMs(400).screenshot("80_before_possession");
 
         // ---- take the controls ----

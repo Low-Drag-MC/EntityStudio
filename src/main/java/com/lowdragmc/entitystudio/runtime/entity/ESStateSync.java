@@ -1,0 +1,399 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Gets each entity's component state to the clients watching it — <b>only what moved, and in one
+ * message per player per tick.</b>
+ *
+ * <h2>Three filters, each cutting a different thing</h2>
+ * <ol>
+ *   <li><b>Did any component of this entity declare a change?</b> One boolean per replicating
+ *       component. The alternative — encoding every component's state every tick and comparing the
+ *       bytes — is exact and needs no discipline, and it was <b>measured at 4.04 µs per entity per
+ *       tick</b>: 6.9 ms of server tick at seventeen hundred entities, 14% of the budget, to
+ *       discover that 99.98% of them had not changed.</li>
+ *   <li><b>Which fields of the ones that did?</b> Each is compared against
+ *       its {@code ESStateShadow}, so a component with forty fields that moves one sends one.
+ *       This is where the design departs from what it replaced, which sent every field of every
+ *       component of the entity whenever any of them changed — a movement mode change re-sent the
+ *       animation blueprint reference, the playback speed, the overlay list and the whole variable
+ *       table, eighty-nine bytes to say ten.</li>
+ *   <li><b>Who is watching?</b> {@code getPlayersWatching} is the chunk map's own {@code seenBy}
+ *       set — the same players vanilla's entity tracker sends to — so an entity nobody has loaded
+ *       costs one flag check.</li>
+ * </ol>
+ *
+ * <p>What the flag in step 1 costs is that forgetting one is silent, so a slice of entities is
+ * compared anyway each tick and a difference nobody declared is logged <b>by field name</b>. See
+ * {@link #AUDIT_PERIOD}. Note that the flag only ever costs latency: which fields are sent is
+ * measured, never declared, so a missing {@code markStateDirty} makes a change late rather than
+ * wrong, and a spurious one costs nothing at all.
+ *
+ * <h2>Why the sending is deferred to the end of the level tick</h2>
+ * A mod payload is dispatched by name — see {@link ESStatePayload} — so every packet spends
+ * twenty-nine bytes saying which channel it is before a byte of ours. Per-entity packets pay that
+ * per entity per watcher and can never reach the compression threshold. Collecting the tick's
+ * changes and sending one message per player pays it once.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID)
+public final class ESStateSync {
+
+    /**
+     * One entity in this many is fully re-compared each tick, whatever it declared.
+     *
+     * <p>The safety net under the dirty flag, and the whole reason a flag is affordable. Staggered by
+     * entity id against the tick, so every entity is audited eventually and no tick audits more than
+     * a fraction. At 64 the cost is 1.6% of what comparing everything would be, and a component that
+     * changes without saying so is found within a few seconds rather than never.
+     */
+    private static final int AUDIT_PERIOD = 64;
+
+    /**
+     * Reused for encoding, per thread.
+     *
+     * <p>Per thread rather than one static, because a single-player world runs the integrated server
+     * and its client in one process — and a scratch buffer shared between them is the kind of fault
+     * that only ever appears there.
+     */
+    private static final ThreadLocal<ESStateBytes> SCRATCH =
+            ThreadLocal.withInitial(() -> new ESStateBytes(64));
+
+    /** What has changed this tick and not been sent yet, per level. */
+    private static final Map<Level, Pending> PENDING = new ConcurrentHashMap<>();
+
+    private ESStateSync() {
+    }
+
+    /**
+     * This tick's messages for one level, back to back in one buffer.
+     *
+     * <p>Offsets rather than a {@code byte[]} per entity: the bodies are consumed synchronously in
+     * {@link #flush}, on the same thread that wrote them, so copying each one out would be an
+     * allocation per changed entity per tick to hand a value to the next statement. What cannot be
+     * avoided is the copy <i>per player</i> — {@code Connection.send} hands the packet to the netty
+     * event loop and it is encoded there, so a payload pointing into a buffer we reuse next tick is
+     * a race rather than a saving.
+     */
+    private static final class Pending {
+        private final ESStateBytes buffer = new ESStateBytes(256);
+        private final List<Entity> entities = new ArrayList<>();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList offsets =
+                new it.unimi.dsi.fastutil.ints.IntArrayList();
+        private final it.unimi.dsi.fastutil.ints.IntArrayList lengths =
+                new it.unimi.dsi.fastutil.ints.IntArrayList();
+
+        void clear() {
+            buffer.clear();
+            entities.clear();
+            offsets.clear();
+            lengths.clear();
+        }
+    }
+
+    /** Bodies for one player, and how many entities they describe. */
+    private static final class Outbox {
+        private final ESStateBytes bodies = new ESStateBytes(128);
+        private int count;
+    }
+
+    /**
+     * Works out what changed about {@code entity} and queues it. Called from the entity tick,
+     * server side.
+     */
+    public static void tick(Entity entity, ESEntityInstances.Handle handle) {
+        if (!(entity.level() instanceof ServerLevel level)) {
+            return;
+        }
+        List<ESComponent> slots = handle.replicating();
+        if (slots.isEmpty()) {
+            return;
+        }
+        boolean declared = handle.anyStateDirty();
+        // NOT "only when nothing was declared": an entity carrying a mover declares a change every
+        // tick, so tying the audit to a quiet entity would make it blind to every other component on
+        // every entity that moves — which is the common case and the one worth auditing
+        boolean audit = (entity.getId() + level.getGameTime()) % AUDIT_PERIOD == 0;
+        if (!declared && !audit) {
+            return;
+        }
+
+        long[] masks = handle.masks();
+        ESStateBytes scratch = SCRATCH.get();
+        boolean any = false;
+        for (int i = 0; i < slots.size(); i++) {
+            ESComponent component = slots.get(i);
+            boolean componentDeclared = component.isStateDirty();
+            if (!componentDeclared && !audit) {
+                masks[i] = 0L;
+                continue;
+            }
+            component.settleState();
+            ESStateSchema<ESComponent> schema = component.stateSchema();
+            long changed = schema.capture(component, schema.netMask(),
+                    component.stateShadow(schema), scratch);
+            masks[i] = changed;
+            component.clearStateDirty();
+            if (changed == 0L) {
+                continue;
+            }
+            any = true;
+            if (!componentDeclared) {
+                // nobody said anything changed and something did: a missing markStateDirty.
+                // Reported rather than merely fixed, because the same omission means every other
+                // change to that component is late by however long the audit takes to come round
+                EntityStudio.LOGGER.error("[es] {} on entity {} changed {} without declaring it — "
+                                + "something is missing a markStateDirty()", component.type(),
+                        entity.getId(), names(schema, changed));
+            }
+        }
+        if (!any) {
+            return;
+        }
+
+        Pending pending = PENDING.computeIfAbsent(level, key -> new Pending());
+        int start = pending.buffer.size();
+        pending.buffer.varInt(entity.getId());
+        // the shape the slot numbers below are numbered against — see ESEntityInstances.shapeHash
+        pending.buffer.i16(handle.shapeHash());
+        ESStateWire.write(slots, masks, false, pending.buffer);
+        pending.entities.add(entity);
+        pending.offsets.add(start);
+        pending.lengths.add(pending.buffer.size() - start);
+    }
+
+    /**
+     * Sends the tick's changes, one message per player. Called at the end of the level tick, before
+     * anything sweeps the handles.
+     */
+    public static void flush(Level level) {
+        Pending pending = PENDING.get(level);
+        if (pending == null || pending.entities.isEmpty()) {
+            return;
+        }
+        if (!(level instanceof ServerLevel serverLevel)) {
+            pending.clear();
+            return;
+        }
+        Map<ServerPlayer, Outbox> outboxes = new HashMap<>();
+        for (int i = 0; i < pending.entities.size(); i++) {
+            Entity entity = pending.entities.get(i);
+            for (ServerPlayer watcher : serverLevel.getChunkSource().chunkMap
+                    .getPlayersWatching(entity)) {
+                Outbox outbox = outboxes.computeIfAbsent(watcher, key -> new Outbox());
+                outbox.bodies.writeSlice(pending.buffer, pending.offsets.getInt(i),
+                        pending.lengths.getInt(i));
+                outbox.count++;
+            }
+        }
+        pending.clear();
+
+        ESStateBytes message = SCRATCH.get();
+        for (Map.Entry<ServerPlayer, Outbox> entry : outboxes.entrySet()) {
+            message.clear();
+            message.varInt(entry.getValue().count);
+            message.writeAll(entry.getValue().bodies);
+            PacketDistributor.sendToPlayer(entry.getKey(), new ESStatePayload(message.toByteArray()));
+        }
+    }
+
+    /** A level that unloaded takes its queue with it. */
+    public static void forget(Level level) {
+        PENDING.remove(level);
+    }
+
+    /**
+     * What would be sent about {@code entity} this tick, or null if nothing.
+     *
+     * <p>Exists for the tests, and deliberately so: "only the field that moved was sent" is a claim
+     * about the bytes, and a test that only checked the value on the far end would pass just as well
+     * against a channel that re-sent the whole entity every time — which is what this replaced.
+     */
+    public static byte @org.jetbrains.annotations.Nullable [] queued(Entity entity) {
+        Pending pending = PENDING.get(entity.level());
+        if (pending == null) {
+            return null;
+        }
+        for (int i = pending.entities.size() - 1; i >= 0; i--) {
+            if (pending.entities.get(i) == entity) {
+                ESStateBytes copy = new ESStateBytes(pending.lengths.getInt(i));
+                copy.writeSlice(pending.buffer, pending.offsets.getInt(i),
+                        pending.lengths.getInt(i));
+                return copy.toByteArray();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A player who just started watching gets everything outright.
+     *
+     * <p>Without this, everything decided before they arrived is invisible to them for as long as it
+     * stays decided — a boss that chose its blueprint on spawn would be drawn with the prefab's own
+     * for the rest of the fight. It is also what makes a delta channel possible at all: every
+     * recipient's first message describes the whole state, so every later one can describe only a
+     * difference.
+     *
+     * <p>{@code ServerEntity.addPairing} sends the spawn bundle and <i>then</i> fires this, so the
+     * entity always exists on the receiving side by the time this arrives.
+     */
+    @SubscribeEvent
+    public static void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer watcher) {
+            sendFull(watcher, event.getTarget());
+        }
+    }
+
+    /** Everything about one entity, with the schema fingerprints a stranger needs. */
+    static void sendFull(ServerPlayer watcher, Entity target) {
+        byte[] message = fullMessage(target);
+        if (message != null) {
+            PacketDistributor.sendToPlayer(watcher, new ESStatePayload(message));
+        }
+    }
+
+    /**
+     * The whole of one entity's replicated state, as the message a joining client is sent.
+     *
+     * <p>Separate from the sending so it can be asserted without a client: what a player who arrives
+     * <b>after</b> everything was decided receives is the half of the lifecycle that a
+     * change-driven channel cannot demonstrate, and it is the half nobody notices is broken until a
+     * boss is drawn with the wrong blueprint for a whole fight.
+     *
+     * @return null when there is nothing to say
+     */
+    public static byte @org.jetbrains.annotations.Nullable [] fullMessage(Entity target) {
+        ESEntityInstances.Handle handle = ESEntityInstances.handle(target);
+        if (handle == null) {
+            return null;
+        }
+        List<ESComponent> slots = handle.replicating();
+        if (slots.isEmpty()) {
+            return null;
+        }
+        long[] masks = new long[slots.size()];
+        boolean any = false;
+        for (int i = 0; i < slots.size(); i++) {
+            masks[i] = slots.get(i).stateSchema().netMask();
+            any |= masks[i] != 0L;
+        }
+        if (!any) {
+            return null;
+        }
+        ESStateBytes message = new ESStateBytes(128);
+        message.varInt(1);
+        message.varInt(target.getId());
+        message.i16(handle.shapeHash());
+        ESStateWire.write(slots, masks, true, message);
+        return message.toByteArray();
+    }
+
+    /**
+     * Everything these components persist, as the tag an entity's save data holds.
+     *
+     * <p><b>Same schema, different sink.</b> The wire is a positional byte stream because both ends
+     * run the same build; a save outlives the build that wrote it, so it is named — see
+     * {@link com.lowdragmc.entitystudio.core.state.ESStateValues}. What that buys is that a renamed
+     * or reordered field costs one value instead of the whole component, and that
+     * {@code /data get entity} shows what is in there.
+     *
+     * <p>The component's {@code type()} rides along per slot. A slot is still a position, because
+     * there is nothing else a component can be addressed by; the type is what stops a prefab that
+     * has since been re-authored from pouring one component's saved values into another.
+     */
+    public static CompoundTag capture(List<ESComponent> slots) {
+        CompoundTag out = new CompoundTag();
+        for (int i = 0; i < slots.size(); i++) {
+            ESComponent component = slots.get(i);
+            ESStateSchema<ESComponent> schema = component.stateSchema();
+            if (schema.saveMask() == 0L) {
+                continue;
+            }
+            component.settleState();
+            CompoundTag slot = new CompoundTag();
+            slot.putString(TYPE_KEY, component.type());
+            schema.save(component, schema.saveMask(), new ESStateNbt(slot));
+            out.put(String.valueOf(i), slot);
+        }
+        return out;
+    }
+
+    /**
+     * Puts a saved tag back.
+     *
+     * <p>Deliberately <b>not</b> recorded in the shadows: what was saved omits every field that does
+     * not persist, so calling it "already sent" would suppress the first send of everything left
+     * out. Everything is left dirty, and the next tick publishes the real thing.
+     *
+     * @return whether every slot in the tag found a component of the right type, so a caller
+     *         restoring onto a tree that is still being built knows to try again
+     */
+    public static boolean restore(List<ESComponent> slots, CompoundTag saved) {
+        if (saved.isEmpty()) {
+            return true;
+        }
+        boolean complete = true;
+        for (String key : saved.getAllKeys()) {
+            int index;
+            try {
+                index = Integer.parseInt(key);
+            } catch (NumberFormatException malformed) {
+                continue;
+            }
+            if (index < 0 || index >= slots.size()) {
+                complete = false;
+                continue;
+            }
+            ESComponent component = slots.get(index);
+            CompoundTag slot = saved.getCompound(key);
+            if (!component.type().equals(slot.getString(TYPE_KEY))) {
+                // the prefab was re-authored since this was written; those values belong to a
+                // component that is no longer here, and pouring them into this one would be worse
+                // than losing them
+                complete = false;
+                continue;
+            }
+            ESStateSchema<ESComponent> schema = component.stateSchema();
+            schema.load(component, schema.saveMask(), new ESStateNbt(slot));
+        }
+        for (int i = 0; i < slots.size(); i++) {
+            slots.get(i).markStateDirty();
+        }
+        return complete;
+    }
+
+    /** Where a slot records which component wrote it. */
+    private static final String TYPE_KEY = "t";
+
+    private static String names(ESStateSchema<ESComponent> schema, long mask) {
+        StringBuilder out = new StringBuilder();
+        long remaining = mask;
+        while (remaining != 0L) {
+            int index = Long.numberOfTrailingZeros(remaining);
+            remaining &= remaining - 1;
+            if (!out.isEmpty()) {
+                out.append(", ");
+            }
+            out.append(schema.field(index).name());
+        }
+        return out.toString();
+    }
+}

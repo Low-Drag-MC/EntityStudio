@@ -920,7 +920,8 @@ public final class AnimGraphInstance {
      * <p>Unreal's {@code BlueprintInitializeAnimation} caching {@code TryGetPawnOwner()} into a
      * variable, at the stage this project has reached: something outside decides which movement
      * component the graph is about, and the graph asks for it rather than assuming it belongs to the
-     * entity it is drawn on. Null means "nobody chose", and the reader falls back to the host.
+     * entity it is drawn on. <b>Null means there is no mover</b>, and the nodes that read it answer
+     * zero — there is nothing else for them to fall back to, deliberately.
      *
      * <p>{@code Object} for the same reason {@link #host} is: this layer may not name a type that
      * lives in {@code runtime}. The one reader casts.

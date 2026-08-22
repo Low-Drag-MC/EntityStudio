@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
@@ -28,7 +27,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider;
 import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -570,7 +568,7 @@ public final class EsFixtures {
 
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         var speed = blueprint.addVariable(VarType.FLOAT);
-        blueprint.renameVariable(speed, AnimContext.SPEED);
+        blueprint.renameVariable(speed, SPEED_VAR);
         NodeModel getSpeed = AbpVariableNodes.create(model, speed, new Vector2f(-320, 0), false);
         wire(model, walk, "pose", blend, "a");
         wire(model, run, "pose", blend, "b");
@@ -612,6 +610,7 @@ public final class EsFixtures {
 
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = findNode(event, EsEventNodes.Entry.class);
+        NodeModel readMovement = readMovementIntoVariables(event, entry);
 
         // speed = length(flatten(velocity))
         NodeModel getVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
@@ -631,13 +630,12 @@ public final class EsFixtures {
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(setSmoothed, "var", "SmoothedSpeed");
         ESGameTestHelpers.wire(event, smoothSpeed, "out", setSmoothed, "value");
-        ESGameTestHelpers.wire(event, entry, "next", setSmoothed, "trigger");
+        ESGameTestHelpers.wire(event, readMovement, "next", setSmoothed, "trigger");
 
-        // A blueprint-owned variable, NOT AnimContext.SPEED. Speed is a DERIVED slot: the client
-        // works it out from observed motion and the world scenario asserts the graph is reading
-        // that derivation rather than something replicated. A benchmark graph writing over it would
-        // make that assertion test the benchmark instead — and it would do so silently, because a
-        // smoothed speed looks entirely plausible next to a real one.
+        // A blueprint-owned variable, not the Speed the blend space reads. That one is written by
+        // readMovementIntoVariables straight from the mover; a second, smoothed number writing over
+        // it would make the world scenario's assertion test this graph instead — and silently,
+        // because a smoothed speed looks entirely plausible next to a real one.
         NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(60, 0));
         ESGameTestHelpers.setOption(setSpeed, "var", "BlendSpeed");
@@ -695,6 +693,67 @@ public final class EsFixtures {
         ESGameTestHelpers.wire(event, branch, "falseExec", setLeanAir, "trigger");
     }
 
+    /**
+     * The variable the walk↔run blend reads. A plain name, because there is no registry of blessed
+     * ones any more: what feeds it is the wiring below, in the graph, where an author can see it.
+     */
+    public static final String SPEED_VAR = "Speed";
+
+    /**
+     * <b>Where the graph's movement numbers come from</b>, and the reason the derived half of
+     * {@code AnimContext} could be deleted.
+     *
+     * <p>{@code es_get_owning_movement} once, feeding three readers — which is the pattern the node
+     * exists for: resolve the mover as a value, and every question after it is visibly about the
+     * same object. Before this, {@code Velocity} and {@code Grounded} were declared here, read by
+     * the graph below, and <b>written by nothing</b>: the "realistic" event graph was easing a
+     * length of the zero vector and branching on a constant false. It looked realistic and measured
+     * almost nothing.
+     *
+     * @return the last node in the exec chain, for the caller to continue from
+     */
+    private static NodeModel readMovementIntoVariables(CustomGraphModelImpl event, NodeModel entry) {
+        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+                new Vector2f(-1300, -260));
+
+        NodeModel velocity = ESGameTestHelpers.addNode(event, EsMovementNodes.GetVelocity.class,
+                new Vector2f(-1100, -320));
+        ESGameTestHelpers.wire(event, owning, "out", velocity, "target");
+        NodeModel setVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-900, -320));
+        ESGameTestHelpers.setOption(setVelocity, "var", "Velocity");
+        ESGameTestHelpers.wire(event, velocity, "out", setVelocity, "value");
+        ESGameTestHelpers.wire(event, entry, "next", setVelocity, "trigger");
+
+        NodeModel speed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+                new Vector2f(-1100, -240));
+        ESGameTestHelpers.wire(event, owning, "out", speed, "target");
+        NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-900, -240));
+        ESGameTestHelpers.setOption(setSpeed, "var", SPEED_VAR);
+        ESGameTestHelpers.wire(event, speed, "out", setSpeed, "value");
+        ESGameTestHelpers.wire(event, setVelocity, "next", setSpeed, "trigger");
+
+        NodeModel grounded = ESGameTestHelpers.addNode(event, EsMovementNodes.IsGrounded.class,
+                new Vector2f(-1100, -160));
+        ESGameTestHelpers.wire(event, owning, "out", grounded, "target");
+        NodeModel setGrounded = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-900, -160));
+        ESGameTestHelpers.setOption(setGrounded, "var", "Grounded");
+        ESGameTestHelpers.wire(event, grounded, "out", setGrounded, "value");
+        ESGameTestHelpers.wire(event, setSpeed, "next", setGrounded, "trigger");
+
+        NodeModel yaw = ESGameTestHelpers.addNode(event, EsMovementNodes.GetActorYaw.class,
+                new Vector2f(-1100, -80));
+        ESGameTestHelpers.wire(event, owning, "out", yaw, "target");
+        NodeModel setFacing = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
+                new Vector2f(-900, -80));
+        ESGameTestHelpers.setOption(setFacing, "var", "Facing");
+        ESGameTestHelpers.wire(event, yaw, "out", setFacing, "value");
+        ESGameTestHelpers.wire(event, setGrounded, "next", setFacing, "trigger");
+        return setFacing;
+    }
+
     private static void declare(AnimationBlueprint blueprint, VarType type, String name) {
         blueprint.renameVariable(blueprint.addVariable(type), name);
     }
@@ -706,7 +765,7 @@ public final class EsFixtures {
      * blueprint.
      *
      * <p>Which blueprint it plays is left for the server to say, so the spawn exercises replication
-     * tier 3 (doc 17 §3'.3) doing real work rather than restating what the asset already contained.
+     * component-state replication doing real work rather than restating what the asset contained.
      * It is also the authoring path a user takes: an import gives you a prefab with a clip on it, and
      * swapping that for a graph is an edit to the prefab.
      */
@@ -721,6 +780,15 @@ public final class EsFixtures {
             root.removeComponent(clip);
         }
         root.addComponent(blueprint);
+        // The subject moves, so its prefab carries a mover. That is the whole of "make it move
+        // properly" now — there is no `/es movement <profile>` and no field on the entity to install
+        // one into. Attaching this prefab is what gives the entity movement, exactly as attaching it
+        // is what gives the entity a body and an animation graph.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        // and the stand-in for an AI, at zero until /es walk asks for a speed. It is a component on
+        // the prefab because that is the only way anything drives a mover — there is no field on an
+        // entity that means "walk forward" any more.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
         return writePrefab("Subject", root);
     }
 
@@ -732,7 +800,15 @@ public final class EsFixtures {
      * the next scenario then spawned entities against a test-shaped tree.
      */
     public static String createPrefabFromFox() {
-        return writePrefab("PrefabTest", importFox("PrefabTest"));
+        ESObject root = importFox("PrefabTest");
+        // Driven by possession and by the prediction and swim scenarios, so it carries a mover —
+        // which is now the only way an entity has one.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        // and the stand-in for an AI, at zero until /es walk asks for a speed. It is a component on
+        // the prefab because that is the only way anything drives a mover — there is no field on an
+        // entity that means "walk forward" any more.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        return writePrefab("PrefabTest", root);
     }
 
     private static ESObject importFox(String name) {
@@ -751,11 +827,19 @@ public final class EsFixtures {
     }
 
     /** Writes an object tree into the prefab library through the provider, and returns its ref. */
+    /**
+     * Writes a prefab through <b>EntityStudio's own provider</b> — the one the editor's {@code +}
+     * button uses — and hands back the reference it produced.
+     *
+     * <p>It used to go through the first writable {@code FileResourceProvider} it could find, which
+     * is LDLib2's generic one, and that provider does not store a resource at the path that names
+     * it: it writes a small compound holding the real path, and its own resolver follows that. Every
+     * reference these fixtures produced therefore pointed at a <b>pointer</b>, which the client
+     * resolves and the server does not — so the scenarios were exercising a shape no user's prefab
+     * has, and "the server cannot read prefabs" looked like a product bug when it was a fixture one.
+     */
     public static String writePrefab(String name, ESObject root) {
-        IResourceProvider<PrefabFile> provider = EsUiTest.fileProvider(PrefabResource.INSTANCE);
-        if (provider == null) {
-            throw new IllegalStateException("no writable provider for prefabs");
-        }
+        IResourceProvider<PrefabFile> provider = prefabProvider();
         IResourcePath path = provider.createSubPath(name);
         provider.addResource(path, new PrefabFile(
                 new File(PrefabProvider.prefabsDir(), name + PrefabFile.EXTENSION)));
@@ -764,6 +848,22 @@ public final class EsFixtures {
             throw new IllegalStateException("could not write the prefab " + name);
         }
         return path.getPathWithType();
+    }
+
+    /** EntityStudio's prefab provider, the one rooted at the project's {@code prefabs/} folder. */
+    @SuppressWarnings("unchecked")
+    private static IResourceProvider<PrefabFile> prefabProvider() {
+        var instance = PrefabResource.INSTANCE.getResourceInstance();
+        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
+            for (var providers : byType.values()) {
+                for (var candidate : providers) {
+                    if (candidate instanceof PrefabProvider) {
+                        return (IResourceProvider<PrefabFile>) candidate;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("EntityStudio's prefab provider is not registered");
     }
 
     // ---- blend spaces ----

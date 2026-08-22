@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -10,19 +11,21 @@ import java.util.List;
  * <b>The way into EntityStudio for any Minecraft entity.</b>
  *
  * <p>An entity that implements this can carry EntityStudio prefabs — one, several, or none — and
- * the components on those prefabs drive its animation, its presentation, and (once movement lands)
- * its behaviour and its data. Every {@code Entity} implements it, via mixin, so the answer to "can
- * this thing wear our content" is always yes: a pig, a boat, an armour stand, the player.
+ * the components on those prefabs are what give it an animation graph, a presentation and a mover.
+ * Every {@code Entity} implements it, via mixin, so the answer to "can this thing wear our content"
+ * is always yes: a pig, a boat, an armour stand, the player.
  *
  * <p><b>This is an enhancement framework, not a replacement one.</b> A mount can be purely additive
  * (a pair of wings on an otherwise untouched pig), it can modify what the host does, or it can
  * replace the host's own rendering — and which of those is a per-mount decision, not a property of
  * this interface (see {@link ESMountPolicy}). Nothing here obliges an entity to give anything up.
  *
- * <p>The declaration side (which prefabs) lives in a replicated data attachment and exists on both
- * sides. The instantiated side ({@link #esInstance}) is the live object tree, and today only the
- * client builds one — the server has no assets to build it from (design doc 16 §4.1). A
- * server-side tree arrives with the movement component, which needs one.
+ * <p><b>Both sides have both halves.</b> The declaration (which prefabs) is a replicated data
+ * attachment; the instantiated tree ({@link #esInstance}) is built from it wherever the entity
+ * ticks. That is doc 17 §3': the tree is entity data, and a component's replicated state cannot be
+ * addressed if the two sides disagree about what is in it. What differs is the library behind
+ * {@code PrefabContext.forEntity} — the server's answers structure and refuses geometry
+ * ({@code ServerPrefabAssets}) — and what each side then does with a component.
  */
 public interface IESEntity {
 
@@ -79,9 +82,9 @@ public interface IESEntity {
     /**
      * The live object tree for one mount, or null while it has not been built.
      *
-     * <p>Null is ordinary, not an error: the tree is built from assets, and a client that does not
-     * have the prefab installed simply never gets one. It is also null for a moment after the mount
-     * arrives, and always null on a dedicated server.
+     * <p>Null is ordinary, not an error: the tree is built from a prefab, and a side that does not
+     * have that prefab installed never gets one. It is also null for a moment after the mount
+     * arrives — the tick that follows is what builds it.
      */
     @Nullable
     default PrefabInstance esInstance(String id) {
@@ -89,15 +92,24 @@ public interface IESEntity {
     }
 
     /**
-     * The mover driving this entity, or null when nothing is.
+     * The mover describing this entity's movement, or null when nothing attached to it has one.
      *
-     * <p>Null is the ordinary answer — a vanilla mob wearing a prefab is moved by its own AI, and
-     * that is a supported case rather than a degraded one. What reads this is the animation seam,
-     * which falls back to observing the entity's position when the answer is null.
+     * <p><b>It comes from an attached prefab, and there is no other way for an entity to have one.</b>
+     * A movement component is a component: something put it on a prefab and something attached that
+     * prefab here. No entity class holds a mover in a field — {@code StudioEntity} used to, which
+     * made "can this move" a question about which class you spawned rather than about what you
+     * attached, and left every other entity in the game permanently unable to.
+     *
+     * <p>Null is an ordinary answer, not a degraded one: a vanilla mob wearing a decorative prefab is
+     * moved by its own AI and has nothing here to report.
+     *
+     * <p><b>Not overridable.</b> The chain used to be "ask the entity, and if it says nothing ask
+     * somewhere else", and every fallback in it was a place the answer could quietly come from
+     * something other than what the author attached.
      */
     @Nullable
-    default com.lowdragmc.entitystudio.runtime.movement.MovementView esMovement() {
-        return null;
+    default MovementView esMovement() {
+        return ESEntityInstances.mover(esSelf());
     }
 
     /**

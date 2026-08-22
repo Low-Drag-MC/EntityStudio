@@ -93,8 +93,8 @@ public final class ESClientRuntime {
     @SubscribeEvent
     public static void onLevelTick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) {
-            StudioPrefabInstances.pruneRemoved();
-            StudioPrefabInstances.tickAll();
+            // the trees are ticked and swept by ESEntityTicker, on both sides — this used to be a
+            // second, client-only table doing the same job for one entity type
         }
     }
 }

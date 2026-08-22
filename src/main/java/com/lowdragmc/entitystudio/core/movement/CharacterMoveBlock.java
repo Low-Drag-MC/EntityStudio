@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.joml.Vector3f;
 
 /**
@@ -16,34 +17,57 @@ import org.joml.Vector3f;
  */
 public final class CharacterMoveBlock implements MoveStateBlock {
 
-    public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
-            MoveStateBlocks.register("es:character", CharacterMoveBlock::new);
-
     /**
-     * True while standing on something walkable.
+     * <b>Which of these a watcher is told, decided field by field.</b>
      *
-     * <p>Annotated, like the rest of this block: a rollback correction has to travel, and
-     * {@code MoveStateCodec} writes a block over its annotated fields rather than making every block
-     * author a codec. Annotations in {@code core} are metadata only — see {@code MoveSettings}.
+     * <p>Everything here travels in a rollback correction, because a replay has to reproduce all of
+     * it. Only some of it is any use to somebody watching from across the map, and the two lists are
+     * different for reasons worth writing down rather than rediscovering:
+     *
+     * <ul>
+     *   <li><b>{@code grounded} is sent even though vanilla already sends {@code onGround}.</b> Not
+     *       redundancy — timing. Vanilla broadcasts from {@code ChunkMap.tick()}, which
+     *       {@code ServerLevel.tick()} runs <i>before</i> the entity tick this state comes out of,
+     *       so its answer is one tick older than the mode and the normal it would be read beside.
+     *       A landing seen as "walking, not grounded" for one tick is a blend that pops.</li>
+     *   <li><b>{@code groundNormal} cannot be derived at all</b>, and an animation graph reads it
+     *       ({@code es_get_ground_normal}). Before this it was not merely missing on a watcher's
+     *       copy: {@code SimulatedBackend} allocates the block, which defeats the "no floor state,
+     *       assume straight up" fallback, so every proxy in the game reported a zero vector.</li>
+     *   <li><b>{@code airTicks} is not sent.</b> It is the one field here that changes <i>every
+     *       tick</i> while airborne, and a change-driven channel carrying a per-tick counter is a
+     *       message every tick. A watcher that wants it can count from {@code grounded}.</li>
+     *   <li><b>{@code jumpWasHeld} is not sent.</b> It is an edge detector for an input a watcher
+     *       does not have.</li>
+     * </ul>
      */
-    @Persisted
+    public static final ESStateSchema<CharacterMoveBlock> SCHEMA =
+            ESStateSchema.<CharacterMoveBlock>builder()
+                    .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)
+                    .unitVec3("groundNormal", ESStateField.NET, b -> b.groundNormal)
+                    .varInt("jumpCount", ESStateField.NET, b -> b.jumpCount, (b, v) -> b.jumpCount = v)
+                    .varInt("airTicks", 0, b -> b.airTicks, (b, v) -> b.airTicks = v)
+                    .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
+                    .build();
+
+    public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
+            MoveStateBlocks.register("es:character", CharacterMoveBlock::new, SCHEMA);
+
+    /** True while standing on something walkable. */
     public boolean grounded;
 
     /**
      * Contact normal of the floor found last tick; zero when not on one.
      *
-     * <p>Not {@code final}: reflection writes it when a correction arrives, and a final instance
-     * field cannot be assigned that way. Every other path still mutates it in place.
+     * <p>Not {@code final}: it is written in place by everything that touches it, including the
+     * decoder, so the vector object outlives any one value.
      */
-    @Persisted
     public Vector3f groundNormal = new Vector3f();
 
     /** Jumps used since last touching the ground — what a double jump counts. */
-    @Persisted
     public int jumpCount;
 
     /** Ticks since the mover left the ground. Coyote time and fall damage both want it. */
-    @Persisted
     public int airTicks;
 
     /**
@@ -54,7 +78,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      * Unreal keeps the same edge in {@code bPressedJump}/{@code StopJumping}. It lives in the
      * predicted state rather than on the component because a replay has to reproduce it.
      */
-    @Persisted
     public boolean jumpWasHeld;
 
     @Override

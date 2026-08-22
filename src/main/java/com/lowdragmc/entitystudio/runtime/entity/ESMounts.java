@@ -14,7 +14,7 @@ import java.util.List;
  * The set of prefabs one entity carries — the value stored in its data attachment.
  *
  * <p>Immutable, and replaced wholesale on every change. That is the same reasoning
- * {@code PrefabAttachment} records for its own set: a handful of entries re-sent whole is cheaper
+ * a handful of entries re-sent whole is cheaper
  * than making a general delta protocol correct, and it converges — a client that missed an
  * intermediate state still ends up with the right set.
  */

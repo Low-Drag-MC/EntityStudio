@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
-import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementView;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -38,17 +37,26 @@ public final class EsMovementNodes {
     /**
      * The mover this graph is about — what {@code es_get_owning_movement} publishes.
      *
-     * <p>Resolved in three steps, most specific first: the mover the graph was authored beside
-     * ({@code AnimationBlueprintComponent.bindMovementSource}), then the mover of the entity being
-     * animated, then an estimate recovered from where that entity is observed to be. The last of
-     * those is why a vanilla mob wearing a prefab still produces sensible numbers.
+     * <p><b>One step: the nearest mover above this graph in its own prefab tree</b>
+     * ({@code AnimationBlueprintComponent.bindMovementSource}). A prefab that wants movement numbers
+     * carries a movement component, exactly as it carries the blueprint that reads them.
+     *
+     * <p>It used to be three steps — the tree, then the host entity's mover, then an estimate
+     * differenced from where the entity was observed to be. The first two are the same object
+     * whenever both exist ({@code ESEntityInstances.mover} finds it on a tree), so the fallback only
+     * ever fired for a tree that has no mover — and answering that with a different object is a
+     * silent downgrade: the graph reads something, so nothing looks broken, and which mover it read
+     * depends on what happened to be attached. The estimate was redundant besides:
+     * {@link com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend} is handed the host's
+     * velocity, facing and contact by vanilla's own replication, so a mover mounted on a pig reports
+     * the pig first-hand instead of differencing its position.
      *
      * <p><b>Reached only through the node</b>, never as a pin's implicit default — see
      * {@link #target}. A graph that wants this asks for it.
      *
-     * <p>Null in the situations that have no entity at all: the node library previewing a pin with
-     * no run behind it, and an editor preview. Every node takes the null and answers zero, because
-     * an author dragging a node into a preview should see a number rather than a failure.
+     * <p>Null when there is no mover in the tree, which includes every editor preview. Every node
+     * takes the null and answers zero, because an author dragging a node into a preview should see a
+     * number rather than a failure.
      */
     @Nullable
     private static MovementView owning(EvalContext ctx) {
@@ -56,10 +64,7 @@ public final class EsMovementNodes {
         if (environment == null || environment.instance() == null) {
             return null;
         }
-        if (environment.instance().movementSource() instanceof MovementView authored) {
-            return authored;
-        }
-        return environment.instance().host() instanceof EntityAnimHost host ? host.view() : null;
+        return environment.instance().movementSource() instanceof MovementView mover ? mover : null;
     }
 
     /**
@@ -95,7 +100,7 @@ public final class EsMovementNodes {
     /** Velocity in blocks per second, world space — first-hand from the mover. */
     @NodeAttribute(name = "es_get_velocity", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetVelocity extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -112,7 +117,7 @@ public final class EsMovementNodes {
     /** Horizontal speed — what a locomotion blend space is normally driven by. */
     @NodeAttribute(name = "es_get_speed", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetSpeed extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -135,7 +140,7 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_get_max_speed", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetMaxSpeed extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -151,7 +156,7 @@ public final class EsMovementNodes {
 
     @NodeAttribute(name = "es_is_grounded", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsGrounded extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -167,7 +172,7 @@ public final class EsMovementNodes {
 
     @NodeAttribute(name = "es_is_falling", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsFalling extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -190,7 +195,7 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_is_swimming", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsSwimming extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -216,7 +221,7 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_is_movement_mode", group = GROUP, graphTypes = EsEventGraph.class)
     public static class IsMovementMode extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -237,7 +242,7 @@ public final class EsMovementNodes {
     /** Contact normal of the floor — what a foot-IK or a lean would align to. */
     @NodeAttribute(name = "es_get_ground_normal", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetGroundNormal extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -255,7 +260,7 @@ public final class EsMovementNodes {
     /** Where the body faces, in degrees. */
     @NodeAttribute(name = "es_get_actor_yaw", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetActorYaw extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -277,7 +282,7 @@ public final class EsMovementNodes {
      */
     @NodeAttribute(name = "es_get_control_yaw", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetControlYaw extends AnnotatedNode {
-        /** Leave unwired for the thing this graph animates. */
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
         @InputPort
         public MovementView target;
 
@@ -294,11 +299,10 @@ public final class EsMovementNodes {
     /**
      * The mover this graph is about, as a value.
      *
-     * <p>Unreal's {@code TryGetPawnOwner()} — the thing you cast and read properties off. Every node
-     * here already falls back to it when its target pin is unwired, so this exists for the cases
-     * where the <i>value</i> is wanted: comparing two movers, passing one into a subgraph, or
-     * feeding the same one to a row of nodes so the resolution happens once and is visibly the same
-     * mover in all of them.
+     * <p>Unreal's {@code TryGetPawnOwner()} — the thing you cast and read properties off. <b>The
+     * only way to reach it</b>: no pin above defaults to it, so a graph that wants to read its own
+     * movement wires this into the ones it wants, and the resolution happens once and is visibly the
+     * same mover in all of them.
      */
     @NodeAttribute(name = "es_get_owning_movement", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetOwningMovement extends AnnotatedNode {

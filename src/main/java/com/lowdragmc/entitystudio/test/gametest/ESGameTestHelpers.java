@@ -191,6 +191,80 @@ public final class ESGameTestHelpers {
      * hand-made tree, and a second copy of this would be a second thing to keep in step with the
      * clip names the fixtures compile against.
      */
+    /**
+     * One tick of an entity <b>and of the prefabs attached to it</b>.
+     *
+     * <p>In the world those are two things: {@code Entity.tick()}, and then {@code ESEntityTicker}
+     * pumping the trees on {@code EntityTickEvent.Post}. A test that drives an entity by hand only
+     * does the first, which used to be enough because the mover was a field on the entity and ticked
+     * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
+     * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
+     */
+    public static void tick(net.minecraft.world.entity.Entity entity) {
+        entity.tick();
+        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
+        // and publish what the components decided, which is the third thing ESEntityTicker does —
+        // a hand-driven tick that skips it is an entity whose state is never captured or saved
+        if (handle != null && !entity.level().isClientSide) {
+            com.lowdragmc.entitystudio.runtime.entity.ESStateSync.tick(entity, handle);
+        }
+    }
+
+    /**
+     * Attaches a prefab playing a real, compiled graph that declares {@code variables}.
+     *
+     * <p>The way an entity gets a blueprint in the world — a prefab carrying an
+     * {@code animation_blueprint} component — rather than a component conjured beside the entity. The
+     * difference matters for anything asserting that a value <i>arrived</i>: a component held by the
+     * test is one the framework never had to deliver anything to.
+     *
+     * <p>The IR is handed over live and the tree's library is swapped for {@link #clipLibrary()}
+     * afterwards, because a server tree's own resolver answers structure and refuses geometry (which
+     * is the point of {@code ServerPrefabAssets}) — so a graph would have no skeleton to bind to and
+     * no animator would ever be built.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent
+            giveBlueprintReading(net.minecraft.world.entity.Entity entity, String... variables) {
+        AnimGraph main = new AnimGraph(true);
+        CustomGraphModelImpl pose = main.graphModel;
+        NodeModel output = null;
+        for (var node : pose.getNodeModels()) {
+            if (node instanceof NodeModel model
+                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode) {
+                output = model;
+            }
+        }
+        NodeModel sequence = addNode(pose, com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode.class);
+        setOption(sequence, "clip", "a");
+        wire(pose, sequence, "pose", output, "result");
+
+        AnimationBlueprint blueprint = blueprint(main);
+        for (String name : variables) {
+            blueprint.renameVariable(blueprint.addVariable(
+                    com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT), name);
+        }
+        CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
+                AnimGraphFrontend.translate(blueprint));
+
+        var instance = MoverPrefabs.giveBody(entity, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+            fresh.setSkeletonRef("s");
+            root.addComponent(fresh);
+            return root;
+        });
+        // reached through the instantiated tree, not the template: instantiation copies a prefab
+        // through NBT, and a live-IR supplier is a Java reference that does not survive that
+        var component = instance.root().getComponent(
+                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        instance.root().setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
+                () -> true, false, entity, clipLibrary(), true));
+        component.setLiveIr(() -> ir);
+        component.resolveNow();
+        return component;
+    }
+
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary() {
         return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
             @Override

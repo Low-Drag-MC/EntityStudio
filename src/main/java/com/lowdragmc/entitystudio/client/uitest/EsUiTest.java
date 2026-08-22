@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESProject;
@@ -501,17 +500,38 @@ public final class EsUiTest {
         return null;
     }
 
+    /** The in-world subject's own tree — the {@link ESMount#BODY} prefab attached to it. */
     @Nullable
-    public static StudioPrefabInstances.Handle studioHandle(TestContext ctx) {
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance studioHandle(TestContext ctx) {
         StudioEntity entity = studioEntity(ctx);
-        return entity == null ? null : StudioPrefabInstances.peek(entity.getId());
+        return entity == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(
+                        entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
     }
 
     /** The blueprint component driving the in-world subject's tree, if it has one. */
     @Nullable
     public static AnimationBlueprintComponent studioBlueprint(TestContext ctx) {
-        var handle = studioHandle(ctx);
-        return handle == null ? null : handle.root().getComponentInParent(AnimationBlueprintComponent.class);
+        return blueprintOf(studioEntity(ctx));
+    }
+
+    /**
+     * The blueprint animating any entity's {@link ESMount#BODY} tree.
+     *
+     * <p>Keyed on {@code Entity} rather than on this mod's own type: what is being animated is
+     * routinely something we did not write, and a helper that only worked for {@code StudioEntity}
+     * is how a scenario ends up asserting about the test entity instead of about the framework.
+     */
+    @Nullable
+    public static AnimationBlueprintComponent blueprintOf(
+            @Nullable net.minecraft.world.entity.Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        var instance = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(
+                entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        return instance == null ? null
+                : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);
     }
 
     // ---- gestures ----

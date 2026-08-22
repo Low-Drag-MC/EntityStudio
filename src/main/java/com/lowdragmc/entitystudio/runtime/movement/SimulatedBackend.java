@@ -80,13 +80,13 @@ public final class SimulatedBackend implements MoveBackend {
         state.yaw = entity.getYRot();
         state.pitch = entity.getXRot();
 
-        // grounded comes from vanilla too: every movement packet carries it, so this is the server's
-        // answer rather than a guess about whether the interpolated position is resting on anything.
-        //
-        // block() rather than peek(): a proxy exists to be asked questions, and nothing on this side
-        // ever runs a mode that would have allocated the slot. Peeking would mean isGrounded() is
-        // false forever on every proxy — a wrong answer rather than a missing one.
-        state.block(CharacterMoveBlock.TYPE).grounded = entity.onGround();
+        // grounded is NOT taken from vanilla, and the reason is timing rather than trust.
+        // ServerLevel.tick() runs ChunkMap.tick() — which is where vanilla broadcasts position,
+        // rotation and onGround — BEFORE it ticks the entities that our own state comes out of. So
+        // entity.onGround() here is one tick older than the movement mode and the ground normal it
+        // would be read beside, and a landing seen as "walking, not grounded" for one tick is a
+        // blend that pops. The mover's own channel carries all three from the same tick; this line
+        // used to overwrite the one that arrived on it, which made the replicated copy dead bytes.
 
         // A proxy is not steered from here. Anything pushed in locally — a wind volume that also
         // runs on the client, a leftover from a possession that just ended — would otherwise sit in

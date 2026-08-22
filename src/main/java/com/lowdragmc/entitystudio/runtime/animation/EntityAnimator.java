@@ -17,7 +17,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
  * hundred playheads, not a hundred skeletons.
  *
  * <p>Deliberately free of Minecraft: it is handed a binding and a time step, and hands back a
- * pose. Deriving the context from an entity, and drawing the result, belong to the host.
+ * pose. Filling the context, and drawing the result, belong outside.
  */
 public final class EntityAnimator {
 
@@ -50,7 +50,7 @@ public final class EntityAnimator {
         return instance;
     }
 
-    /** The context this animator reads every frame — hosts write into it. */
+    /** What gameplay decided, read every frame. See {@link AnimContext} for who writes it. */
     public AnimContext context() {
         return context;
     }

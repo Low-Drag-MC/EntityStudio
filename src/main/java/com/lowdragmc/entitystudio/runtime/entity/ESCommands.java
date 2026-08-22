@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabAttachment;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -23,10 +22,7 @@ import java.util.Comparator;
  * runtime problems — entity transform semantics, tick versus render frame, the server having no
  * assets, replication — and wiring the player in at the same time would add input handling,
  * prediction and camera modes, so that the first failure could not be attributed to either half.
- *
- * <p>{@code attach}/{@code detach} exercise doc 17 §3'.3 tier 2: the server decides this entity now
- * carries a sword, and says so in a handful of bytes. Note that it does this <b>without resolving
- * any asset</b> — it stores three names, one of which happens to be a bone.
+
  */
 public final class ESCommands {
 
@@ -78,7 +74,7 @@ public final class ESCommands {
         }
         int count = 0;
         for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
-            IESEntity.of(entity).addESMount(new ESMount(id, prefab, policy, ""));
+            IESEntity.of(entity).addESMount(new ESMount(id, prefab, policy));
             count++;
         }
         final int mounted = count;
@@ -102,16 +98,26 @@ public final class ESCommands {
         return count;
     }
 
-    /** Gives the nearest subject a mover of the named kind — the whole of "make it move properly". */
-    private static int movement(CommandContext<CommandSourceStack> context) {
+    /**
+     * Walks the nearest subject forward at a fixed speed — the stand-in for an AI until there is one.
+     *
+     * <p>Writes a component on the entity's prefab, which is the only way anything drives a mover.
+     * It used to write a replicated tag on {@code StudioEntity} that the entity itself turned into
+     * intent, with a second, cruder implementation beside it for entities that had no mover at all.
+     */
+    private static int walk(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio entity nearby"));
+        var walker = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                .find(entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
+        if (walker == null) {
+            context.getSource().sendFailure(Component.literal(
+                    "nothing nearby carries a walk_forward component — it goes on the prefab"));
             return 0;
         }
-        String profile = StringArgumentType.getString(context, "profile");
-        entity.setMovementProfile(profile);
-        context.getSource().sendSuccess(() -> Component.literal("movement profile: " + profile), true);
+        float speed = FloatArgumentType.getFloat(context, "speed");
+        walker.setSpeed(speed);
+        context.getSource().sendSuccess(
+                () -> Component.literal("walking at " + speed + " on #" + entity.getId()), false);
         return 1;
     }
 
@@ -120,7 +126,8 @@ public final class ESCommands {
         StudioEntity entity = nearest(context.getSource());
         var movement = entity == null ? null : entity.movement();
         if (movement == null) {
-            context.getSource().sendFailure(Component.literal("no movement component — /es movement first"));
+            context.getSource().sendFailure(Component.literal("no movement component — attach a prefab "
+                    + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> MODIFY"));
             return 0;
         }
         movement.setJumpHeld(true);
@@ -141,7 +148,7 @@ public final class ESCommands {
         var target = net.minecraft.commands.arguments.EntityArgument.getEntity(context, "target");
         if (!com.lowdragmc.entitystudio.runtime.control.ESPossession.possess(driver, target)) {
             source.sendFailure(Component.literal(
-                    "cannot drive that — it needs a movement component (/es movement first)"));
+                    "cannot drive that — it needs a movement component on an attached prefab"));
             return 0;
         }
         source.sendSuccess(() -> Component.literal(
@@ -173,11 +180,6 @@ public final class ESCommands {
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
                                         .executes(context -> spawn(context,
                                                 StringArgumentType.getString(context, "blueprint"))))))
-                .then(Commands.literal("attach")
-                        .then(Commands.argument("id", StringArgumentType.string())
-                                .then(Commands.argument("parent", StringArgumentType.string())
-                                        .then(Commands.argument("prefab", StringArgumentType.string())
-                                                .executes(ESCommands::attach)))))
                 .then(Commands.literal("mount")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
@@ -191,26 +193,11 @@ public final class ESCommands {
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
                                         .executes(ESCommands::unmount))))
-                .then(Commands.literal("detach")
-                        .then(Commands.argument("id", StringArgumentType.string())
-                                .executes(ESCommands::detach)))
-                .then(Commands.literal("movement")
-                        // greedy, not word(): Brigadier's unquoted-string set is
-                        // [0-9A-Za-z_.+-] and does NOT include a colon, so `word()` parsed
-                        // "es:humanoid" as "es" and then failed on the rest — a command whose own
-                        // suggestion list offered a value it could not accept. Profile ids are
-                        // namespaced by design (they cross to the server as strings), so the
-                        // argument has to be one that can hold one.
-                        .then(Commands.argument("profile", StringArgumentType.greedyString())
-                                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                        com.lowdragmc.entitystudio.runtime.movement.MovementProfiles.ids(), b))
-                                .executes(ESCommands::movement)))
                 .then(Commands.literal("jump")
                         .executes(ESCommands::jump))
                 .then(Commands.literal("walk")
                         .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
-                                .executes(context -> setFloat(context, StudioEntity.WALK_SPEED,
-                                        FloatArgumentType.getFloat(context, "speed")))))
+                                .executes(ESCommands::walk)))
                 .then(Commands.literal("param")
                         .then(Commands.argument("name", StringArgumentType.string())
                                 .then(Commands.argument("value", FloatArgumentType.floatArg())
@@ -245,42 +232,17 @@ public final class ESCommands {
         var at = source.getPosition();
         var forward = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);
         entity.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
-        entity.setPrefabRef(StringArgumentType.getString(context, "prefab"));
         entity.setBlueprintOverride(blueprintRef);
         source.getLevel().addFreshEntity(entity);
+        // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
+        // attachment — set on an entity that is not in a level yet there is nothing to sync it to,
+        // so the client never hears about it and the server never builds the tree.
+        entity.setPrefabRef(StringArgumentType.getString(context, "prefab"));
         source.sendSuccess(() -> Component.literal("spawned studio_entity #" + entity.getId()), false);
         return 1;
     }
 
-    private static int attach(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
-            return 0;
-        }
-        String id = StringArgumentType.getString(context, "id");
-        String parent = StringArgumentType.getString(context, "parent");
-        String prefab = StringArgumentType.getString(context, "prefab");
-        entity.attach(PrefabAttachment.of(id, prefab, parent));
-        context.getSource().sendSuccess(
-                () -> Component.literal("attached " + prefab + " as '" + id + "' under " + parent), false);
-        return 1;
-    }
 
-    private static int detach(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
-            return 0;
-        }
-        String id = StringArgumentType.getString(context, "id");
-        if (!entity.detach(id)) {
-            context.getSource().sendFailure(Component.literal("no attachment '" + id + "'"));
-            return 0;
-        }
-        context.getSource().sendSuccess(() -> Component.literal("detached '" + id + "'"), false);
-        return 1;
-    }
 
     /**
      * Spawns a grid of subjects for the performance bench (doc 08 §6.1).
@@ -327,7 +289,11 @@ public final class ESCommands {
             context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
             return 0;
         }
-        entity.setAuthoredFloat(name, value);
+        if (!entity.setAnimVar(ctx -> ctx.setFloat(name, value))) {
+            context.getSource().sendFailure(Component.literal(
+                    "that subject is not playing an animation blueprint, so it has no variables"));
+            return 0;
+        }
         context.getSource().sendSuccess(
                 () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
         return 1;
@@ -341,7 +307,11 @@ public final class ESCommands {
         }
         String name = StringArgumentType.getString(context, "name");
         boolean value = BoolArgumentType.getBool(context, "value");
-        entity.setAuthoredBool(name, value);
+        if (!entity.setAnimVar(ctx -> ctx.setBool(name, value))) {
+            context.getSource().sendFailure(Component.literal(
+                    "that subject is not playing an animation blueprint, so it has no variables"));
+            return 0;
+        }
         context.getSource().sendSuccess(
                 () -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
         return 1;

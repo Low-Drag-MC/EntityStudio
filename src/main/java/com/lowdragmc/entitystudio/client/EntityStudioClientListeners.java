@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
 import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
@@ -25,6 +24,8 @@ public class EntityStudioClientListeners {
     /** Per-frame sampling for the performance bench; free when the profiler is not running. */
     @SubscribeEvent
     public static void onFrameRendered(RenderFrameEvent.Post event) {
-        StudioProfiler.onFrame(StudioPrefabInstances.activeCount());
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        StudioProfiler.onFrame(level == null ? 0
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.activeCount(level));
     }
 }

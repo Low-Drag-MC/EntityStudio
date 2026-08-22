@@ -1,26 +1,31 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlock;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
-import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
-import com.lowdragmc.lowdraglib2.utils.PersistedParser;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 /**
- * {@link MoveState} on the wire — <b>addressed by block id, never by index.</b>
+ * {@link MoveState} on the rollback wire — <b>the same schema a watcher's broadcast uses, asked for
+ * everything instead of only the public part.</b>
  *
- * <p>{@code MoveStateBlockType.index()} is an array position assigned at registration, so it depends
- * on which mods registered first. Two installations that agree on every block can disagree on every
- * index, and a correction encoded positionally would then hand one feature another feature's state:
- * a mover whose jump budget is somebody else's coyote timer, simulating as something else, with
- * nothing thrown and nothing logged. The type already says this in its own javadoc; this class is
- * where it is obeyed.
+ * <p>There used to be two encoders. This one walked the block registry into NBT so that a
+ * third-party block travelled without writing a codec; the component's {@code writeState} wrote two
+ * fields by hand for the broadcast. The duplication was not the worst of it: <b>a block registered
+ * by another mod worked perfectly in a correction and sent nothing at all to a watcher</b>, silently,
+ * because only one of the two walked the registry. Now {@link MoveState#schema()} is the single
+ * description and the two channels differ only in the mask they ask for —
+ * {@link ESStateSchema#allMask()} here, because a replay has to reproduce state nobody watching has
+ * any use for.
  *
- * <p>The blocks themselves are written by {@code PersistedParser} over their annotated fields, so a
- * third-party block travels without writing any codec — the same bargain the component layer makes.
- * That is also why {@code core} is allowed to name the annotation packages.
+ * <p>Bytes rather than a {@code CompoundTag}. A correction is sent on every disagreement, and the
+ * tag version boxed every float and allocated a named compound per block to say twenty bytes.
+ *
+ * <p><b>Absence is no longer a case.</b> Every field is written every time, and a block the sender
+ * never allocated writes its defaults — which is exactly what {@link MoveState#matches} already
+ * means by a missing slot, so a replay compares the same way it did. What that removes is the old
+ * rule "a block absent from the tag is cleared on the receiver", which existed because the tag could
+ * omit things and had to say what omission meant.
  *
  * <p>Position is <b>not</b> here. A correction carries one, but it belongs to the entity rather than
  * to the state, and putting it in would give {@link MoveState} the second source of truth it exists
@@ -28,65 +33,41 @@ import net.minecraft.nbt.CompoundTag;
  */
 public final class MoveStateCodec {
 
-    private static final String MODE = "mode";
-    private static final String VELOCITY = "vel";
-    private static final String YAW = "yaw";
-    private static final String PITCH = "pitch";
-    private static final String BLOCKS = "blocks";
-
     private MoveStateCodec() {
     }
 
-    public static CompoundTag write(MoveState state, HolderLookup.Provider provider) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString(MODE, state.modeId);
-        tag.putFloat(VELOCITY + "x", state.velocity.x);
-        tag.putFloat(VELOCITY + "y", state.velocity.y);
-        tag.putFloat(VELOCITY + "z", state.velocity.z);
-        tag.putFloat(YAW, state.yaw);
-        tag.putFloat(PITCH, state.pitch);
-
-        CompoundTag blocks = new CompoundTag();
-        for (int i = 0; i < MoveStateBlocks.count(); i++) {
-            MoveStateBlockType<?> type = MoveStateBlocks.byIndex(i);
-            MoveStateBlock block = state.peek(type);
-            if (block == null) {
-                continue;   // this mover never needed it; absence is the message
-            }
-            blocks.put(type.id(), PersistedParser.serializeNBT(block, provider));
-        }
-        if (!blocks.isEmpty()) {
-            tag.put(BLOCKS, blocks);
-        }
-        return tag;
+    public static byte[] write(MoveState state) {
+        ESStateSchema<MoveState> schema = MoveState.schema();
+        ESStateBytes out = new ESStateBytes(48);
+        // the shape, then the state. Both ends run the same build, but they do not necessarily load
+        // the same classes at the same moment — a block registers when its mode's class is first
+        // touched, and a correction decoded against a schema one field shorter would put a jump
+        // budget into a coyote timer with nothing thrown
+        out.varInt(schema.size());
+        out.i16(schema.digest(schema.size()));
+        schema.write(state, schema.allMask(), out);
+        return out.toByteArray();
     }
 
     /**
-     * Fills {@code into} from {@code tag}.
+     * Fills {@code into} from {@code bytes}.
      *
-     * <p>Blocks absent from the tag are <b>cleared</b>, not left alone: the sender did not have them,
-     * so a receiver that kept its own would be reconstructing a state the authority never occupied,
-     * and the very next replay would diverge from it.
+     * @return false when the sender described a shape this side does not share, in which case
+     *         nothing was written. Dropping a correction is safe — another follows on the next
+     *         disagreement — and decoding one field into another is not.
      */
-    public static void read(CompoundTag tag, MoveState into, HolderLookup.Provider provider) {
-        into.modeId = tag.getString(MODE);
-        into.velocity.set(tag.getFloat(VELOCITY + "x"), tag.getFloat(VELOCITY + "y"),
-                tag.getFloat(VELOCITY + "z"));
-        into.yaw = tag.getFloat(YAW);
-        into.pitch = tag.getFloat(PITCH);
-
-        CompoundTag blocks = tag.getCompound(BLOCKS);
-        for (int i = 0; i < MoveStateBlocks.count(); i++) {
-            MoveStateBlockType<?> type = MoveStateBlocks.byIndex(i);
-            if (blocks.contains(type.id())) {
-                PersistedParser.deserializeNBT(blocks.getCompound(type.id()),
-                        into.block(type), provider);
-            } else {
-                MoveStateBlock existing = into.peek(type);
-                if (existing != null) {
-                    existing.reset();
-                }
-            }
+    public static boolean read(byte[] bytes, MoveState into) {
+        ESStateSchema<MoveState> schema = MoveState.schema();
+        ESStateBytes in = ESStateBytes.reading(bytes);
+        int fields = in.varInt();
+        short digest = (short) in.i16();
+        if (fields != schema.size() || schema.digest(fields) != digest) {
+            EntityStudio.LOGGER.error("[es] a movement correction was written against {} fields "
+                    + "whose shape this side does not share — dropping it rather than decoding it "
+                    + "into the wrong ones", fields);
+            return false;
         }
+        schema.read(into, schema.allMask(), in);
+        return true;
     }
 }

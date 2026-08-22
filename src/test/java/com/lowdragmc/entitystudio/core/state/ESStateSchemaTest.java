@@ -1,0 +1,342 @@
+package com.lowdragmc.entitystudio.core.state;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Per-field replication: which fields moved, and only those on the wire.
+ *
+ * <p>The properties here are the ones that fail silently. A change that is not reported is a client
+ * that is quietly out of date about one value; a change that is reported when there was none is
+ * every entity in the world sending every tick for ever, and neither shows up as an exception.
+ */
+class ESStateSchemaTest {
+
+    /** Something with one of each kind, so the interactions between them are observable. */
+    private static final class Subject {
+        boolean flag;
+        int count;
+        float exact;
+        float rough;
+        String name = "";
+        final Vector3f normal = new Vector3f();
+        String opaque = "";
+    }
+
+    private static ESStateSchema<Subject> schema() {
+        return ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .varInt("count", ESStateField.NET, s -> s.count, (s, v) -> s.count = v)
+                .f32("exact", ESStateField.NET, s -> s.exact, (s, v) -> s.exact = v)
+                .f32q("rough", ESStateField.NET, 100f, s -> s.rough, (s, v) -> s.rough = v)
+                .utf("name", ESStateField.SAVE, s -> s.name, (s, v) -> s.name = v)
+                .unitVec3("normal", ESStateField.NET, s -> s.normal)
+                .custom("opaque", ESStateField.NET, (s, out) -> out.utf(s.opaque),
+                        (s, in) -> s.opaque = in.utf())
+                .build();
+    }
+
+    @Test
+    void everyFieldRoundTrips() {
+        ESStateSchema<Subject> schema = schema();
+        Subject sent = new Subject();
+        sent.flag = true;
+        sent.count = -9;
+        sent.exact = 1.2345f;
+        sent.rough = 0.37f;
+        sent.name = "boss";
+        sent.normal.set(0f, 1f, 0f);
+        sent.opaque = "table";
+
+        ESStateBytes wire = new ESStateBytes();
+        schema.write(sent, schema.allMask(), wire);
+
+        Subject got = new Subject();
+        schema.read(got, schema.allMask(), ESStateBytes.reading(wire.toByteArray()));
+        assertEquals(true, got.flag);
+        assertEquals(-9, got.count);
+        assertEquals(1.2345f, got.exact);
+        assertEquals(0.37f, got.rough, 0.005f);
+        assertEquals("boss", got.name);
+        assertEquals(1f, got.normal.y, 0.01f);
+        assertEquals("table", got.opaque);
+    }
+
+    /** Nothing has been published, so the first capture is everything — not "nothing changed". */
+    @Test
+    void aShadowStartsUnknownRatherThanAtTheDefaults() {
+        ESStateSchema<Subject> schema = schema();
+        ESStateShadow shadow = schema.newShadow();
+        assertEquals(schema.allMask(),
+                schema.capture(new Subject(), schema.allMask(), shadow, new ESStateBytes()),
+                "a subject at its defaults still has to be sent the first time");
+        assertEquals(0L, schema.capture(new Subject(), schema.allMask(), shadow, new ESStateBytes()),
+                "and not the second");
+    }
+
+    @Test
+    void onlyTheFieldsThatMovedAreReported() {
+        ESStateSchema<Subject> schema = schema();
+        Subject subject = new Subject();
+        ESStateShadow shadow = schema.newShadow();
+        ESStateBytes scratch = new ESStateBytes();
+        schema.capture(subject, schema.allMask(), shadow, scratch);
+
+        subject.count = 3;
+        subject.opaque = "changed";
+        long changed = schema.capture(subject, schema.allMask(), shadow, scratch);
+        assertEquals(2, Long.bitCount(changed));
+        assertEquals("count", schema.field(Long.numberOfTrailingZeros(changed)).name());
+        assertTrue(nameOf(schema, changed).contains("opaque"),
+                "a custom field is compared by the bytes it would send, not by identity");
+        assertFalse(nameOf(schema, changed).contains("flag"));
+    }
+
+    /**
+     * <b>A quantised field compares the value it would send.</b>
+     *
+     * <p>Otherwise noise below the quantum is traffic: a float that wobbles in its sixth decimal
+     * would report a change every tick and encode to the same bytes every time, which is a message
+     * per tick per entity to say nothing.
+     */
+    @Test
+    void aQuantisedFieldIgnoresChangeBelowItsQuantum() {
+        ESStateSchema<Subject> schema = schema();
+        Subject subject = new Subject();
+        ESStateShadow shadow = schema.newShadow();
+        ESStateBytes scratch = new ESStateBytes();
+        subject.rough = 0.5f;
+        schema.capture(subject, schema.allMask(), shadow, scratch);
+
+        subject.rough = 0.5001f;
+        assertEquals(0L, schema.capture(subject, schema.allMask(), shadow, scratch),
+                "below 1/100, so it is the same value on the wire");
+
+        subject.rough = 0.52f;
+        assertNotEquals(0L, schema.capture(subject, schema.allMask(), shadow, scratch));
+    }
+
+    /** The same for a direction: a normal that rotates by a thousandth of a degree is not news. */
+    @Test
+    void aDirectionIgnoresChangeBelowItsQuantum() {
+        ESStateSchema<Subject> schema = schema();
+        Subject subject = new Subject();
+        ESStateShadow shadow = schema.newShadow();
+        ESStateBytes scratch = new ESStateBytes();
+        subject.normal.set(0f, 1f, 0f);
+        schema.capture(subject, schema.allMask(), shadow, scratch);
+
+        subject.normal.set(0.0001f, 0.9999f, 0f);
+        assertEquals(0L, schema.capture(subject, schema.allMask(), shadow, scratch));
+
+        subject.normal.set(0.5f, 0.866f, 0f);
+        assertNotEquals(0L, schema.capture(subject, schema.allMask(), shadow, scratch));
+    }
+
+    /** A direction is three bytes, not twelve. */
+    @Test
+    void aDirectionCostsThreeBytes() {
+        ESStateSchema<Subject> schema = schema();
+        Subject subject = new Subject();
+        subject.normal.set(0f, 1f, 0f);
+        ESStateBytes only = new ESStateBytes();
+        schema.write(subject, 1L << indexOf(schema, "normal"), only);
+        assertEquals(3, only.size());
+    }
+
+    @Test
+    void theMasksSaySomethingDifferentFromEachOther() {
+        ESStateSchema<Subject> schema = schema();
+        assertEquals(0L, schema.netMask() & (1L << indexOf(schema, "name")),
+                "declared SAVE only");
+        assertEquals(0L, schema.saveMask() & (1L << indexOf(schema, "flag")),
+                "declared NET only");
+        assertEquals(schema.allMask(), schema.netMask() | schema.saveMask() | schema.allMask());
+    }
+
+    /** Appending never renumbers, so a mask captured against the shorter schema still means it. */
+    @Test
+    void theDigestCoversAPrefixSoAppendingStaysReadable() {
+        ESStateSchema<Subject> shorter = ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .build();
+        ESStateSchema<Subject> longer = ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .varInt("count", ESStateField.NET, s -> s.count, (s, v) -> s.count = v)
+                .build();
+        assertEquals(shorter.digest(1), longer.digest(1), "the field that existed hashes the same");
+        assertNotEquals(shorter.digest(1), longer.digest(2));
+
+        ESStateSchema<Subject> renamed = ESStateSchema.<Subject>builder()
+                .bool("banner", ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v)
+                .build();
+        assertNotEquals(shorter.digest(1), renamed.digest(1), "a rename is a different shape");
+    }
+
+    // ---- embedding, which is how a feature's own state joins its owner's ----
+
+    private static final class Inner {
+        int charge;
+        boolean secret;
+    }
+
+    private static final class Outer {
+        Inner inner;
+
+        Inner live() {
+            if (inner == null) {
+                inner = new Inner();
+            }
+            return inner;
+        }
+    }
+
+    private static final Inner DEFAULTS = new Inner();
+
+    private static ESStateSchema<Inner> innerSchema() {
+        return ESStateSchema.<Inner>builder()
+                .varInt("charge", ESStateField.NET, i -> i.charge, (i, v) -> i.charge = v)
+                .bool("secret", 0, i -> i.secret, (i, v) -> i.secret = v)
+                .build();
+    }
+
+    /**
+     * The folded schema keeps its own declarations, narrowed by the fold.
+     *
+     * <p>This is what makes a third-party {@code MoveStateBlock} replicate by declaring itself: its
+     * fields become the mover's fields, its {@code NET} flags decide what a watcher sees, and the
+     * fold decides the most a watcher could ever see.
+     */
+    @Test
+    void anEmbeddedSchemaKeepsItsOwnFlagsNarrowedByTheFold() {
+        ESStateSchema<Outer> outer = ESStateSchema.<Outer>builder()
+                .embed("inner", innerSchema(), ESStateField.NET,
+                        Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
+                .build();
+        assertEquals(2, outer.size());
+        assertEquals("inner.charge", outer.field(0).name());
+        assertEquals(1L, outer.netMask(), "only the field that declared NET, and only it");
+        assertEquals(3L, outer.allMask(), "but a replay still gets both");
+    }
+
+    /**
+     * <b>Peeking must not create.</b> Asking what a mover that never touched the ground is standing
+     * on should be answered with the defaults, not by giving it a floor.
+     */
+    @Test
+    void peekingAtAnAbsentSubObjectDoesNotCreateIt() {
+        ESStateSchema<Outer> outer = ESStateSchema.<Outer>builder()
+                .embed("inner", innerSchema(), ESStateField.NET | ESStateField.SAVE,
+                        Outer::live, o -> o.inner == null ? DEFAULTS : o.inner)
+                .build();
+        Outer empty = new Outer();
+        ESStateBytes wire = new ESStateBytes();
+        outer.write(empty, outer.allMask(), wire);
+        assertEquals(null, empty.inner, "writing did not give it one");
+
+        outer.capture(empty, outer.allMask(), outer.newShadow(), new ESStateBytes());
+        assertEquals(null, empty.inner, "and neither did comparing it");
+
+        Outer receiver = new Outer();
+        outer.read(receiver, outer.allMask(), ESStateBytes.reading(wire.toByteArray()));
+        assertTrue(receiver.inner != null, "but reading has to have somewhere to put the value");
+        assertEquals(0, receiver.inner.charge);
+    }
+
+    private static final class Middle {
+        Inner inner;
+
+        Inner live() {
+            if (inner == null) {
+                inner = new Inner();
+            }
+            return inner;
+        }
+    }
+
+    private static final class Top {
+        final Middle middle = new Middle();
+
+        Inner live() {
+            return middle.live();
+        }
+    }
+
+    /**
+     * <b>Two folds deep, which is the shape that actually ships.</b>
+     *
+     * <p>A mover's schema folds in {@code MoveState}'s, which has already folded in each block's, so
+     * every block field reaches its value through two projections. Those are composed rather than
+     * stacked — measured: stacking cost 40% of the publish path — and composing is exactly where the
+     * two accessors can be crossed over without any single-level test noticing. Reading a value
+     * through the pair proves they compose; the absent sub-object proves the right one was used.
+     */
+    @Test
+    void aTwiceFoldedSchemaComposesWithoutCreatingWhatItPeeksAt() {
+        ESStateSchema<Middle> middle = ESStateSchema.<Middle>builder()
+                .embed("inner", innerSchema(), ESStateField.NET | ESStateField.SAVE,
+                        Middle::live, m -> m.inner == null ? DEFAULTS : m.inner)
+                .build();
+        ESStateSchema<Top> top = ESStateSchema.<Top>builder()
+                .embed("middle", middle, ESStateField.NET | ESStateField.SAVE,
+                        t -> t.middle, t -> t.middle)
+                .build();
+        assertEquals("middle.inner.charge", top.field(0).name());
+
+        Top empty = new Top();
+        ESStateBytes wire = new ESStateBytes();
+        top.write(empty, top.allMask(), wire);
+        assertNull(empty.middle.inner, "writing two folds deep must not create the sub-object");
+        top.capture(empty, top.allMask(), top.newShadow(), new ESStateBytes());
+        assertNull(empty.middle.inner, "and neither must comparing it");
+
+        Top sender = new Top();
+        sender.live().charge = 5;
+        wire.clear();
+        top.write(sender, top.allMask(), wire);
+        Top receiver = new Top();
+        top.read(receiver, top.allMask(), ESStateBytes.reading(wire.toByteArray()));
+        assertNotNull(receiver.middle.inner, "but reading has to have somewhere to put the value");
+        assertEquals(5, receiver.middle.inner.charge, "and it is the value that was sent");
+    }
+
+    /** Sixty-four is the ceiling, and it says what to do instead. */
+    @Test
+    void aSchemaCannotGrowPastTheMask() {
+        ESStateSchema.Builder<Subject> builder = ESStateSchema.builder();
+        for (int i = 0; i < ESStateSchema.MAX_FIELDS; i++) {
+            builder.bool("f" + i, ESStateField.NET, s -> s.flag, (s, v) -> s.flag = v);
+        }
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> builder.bool("one too many", ESStateField.NET, s -> s.flag,
+                        (s, v) -> s.flag = v));
+        assertTrue(thrown.getMessage().contains("split the component"));
+    }
+
+    private static int indexOf(ESStateSchema<?> schema, String name) {
+        for (int i = 0; i < schema.size(); i++) {
+            if (schema.field(i).name().equals(name)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException(name);
+    }
+
+    private static String nameOf(ESStateSchema<?> schema, long mask) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < schema.size(); i++) {
+            if ((mask & (1L << i)) != 0) {
+                out.append(schema.field(i).name()).append(' ');
+            }
+        }
+        return out.toString();
+    }
+}

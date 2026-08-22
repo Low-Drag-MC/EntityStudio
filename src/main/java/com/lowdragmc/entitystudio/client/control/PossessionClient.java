@@ -247,11 +247,13 @@ public final class PossessionClient {
      * doing the same simulation; only who decides the answer changes.
      */
     private static void handOver(@Nullable Entity previous, @Nullable Entity next) {
-        if (previous instanceof StudioEntity was) {
-            was.setMovementRole(MovementRole.SIMULATED);
+        MovementComponent was = moverOf(previous);
+        if (was != null) {
+            was.assumeRole(MovementRole.SIMULATED);
         }
-        if (next instanceof StudioEntity now) {
-            now.setMovementRole(MovementRole.AUTONOMOUS);
+        MovementComponent now = moverOf(next);
+        if (now != null) {
+            now.assumeRole(MovementRole.AUTONOMOUS);
         }
     }
 
@@ -314,16 +316,20 @@ public final class PossessionClient {
         incomingCorrection = null;
 
         MovementComponent mover = moverOf(driving);
-        if (mover == null || !(mover.backend() instanceof ReplayBackend replay)
-                || !(driving instanceof StudioEntity subject)) {
+        if (mover == null || !(mover.backend() instanceof ReplayBackend replay)) {
             return;
         }
+        Entity subject = driving;
         MoveCorrection correction = MoveCorrection.read(tag);
         double wasX = subject.getX();
         double wasY = subject.getY();
         double wasZ = subject.getZ();
 
-        correction.into(CORRECTION_SNAPSHOT, mover, subject, subject.registryAccess());
+        if (!correction.into(CORRECTION_SNAPSHOT, mover, subject)) {
+            // the state was written against a shape this side does not share, so there is nothing
+            // safe to roll back to. Already logged by MoveStateCodec; the entity keeps predicting
+            return;
+        }
         if (!replay.correctAfter(mover, subject, correction.seq(), CORRECTION_SNAPSHOT)) {
             // the move it names has aged out of the ring, so there is nothing to replay onto it.
             // Taking the position anyway is still right — it is newer than anything here — but every
@@ -331,12 +337,19 @@ public final class PossessionClient {
             EntityStudio.LOGGER.debug("correction for move {} arrived after its history expired",
                     correction.seq());
         }
-        subject.noteVisualDisplacement(wasX, wasY, wasZ);
+        mover.noteVisualDisplacement(subject, wasX, wasY, wasZ);
     }
 
+    /**
+     * The mover of whatever is being driven — <b>any entity</b>.
+     *
+     * <p>It was {@code entity instanceof StudioEntity}, which made possession's client half work for
+     * exactly one class. A mover is a component on a prefab and there is one route to it.
+     */
     @Nullable
     private static MovementComponent moverOf(@Nullable Entity entity) {
-        return entity instanceof StudioEntity studio ? studio.movement() : null;
+        return entity == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity);
     }
 
     /**

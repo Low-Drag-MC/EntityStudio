@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -32,6 +34,61 @@ import org.joml.Vector3f;
  * number ({@code ReplayBackend}); a second copy of it here could only ever disagree with the first.
  */
 public final class MoveState {
+
+    private static ESStateSchema<MoveState> schema;
+    private static int schemaGeneration = -1;
+
+    /**
+     * <b>The one description of a mover's state on any wire.</b>
+     *
+     * <p>A rollback correction asks for {@link ESStateSchema#allMask()}; a broadcast to watchers
+     * asks for {@link ESStateSchema#netMask()}; both go through this. There used to be two encoders
+     * — {@code MoveStateCodec} walking the block registry into NBT for corrections, and a hand-
+     * written pair of {@code writeState}/{@code readState} on the component for the broadcast — and
+     * the consequence was not merely duplication: a block registered by another mod travelled
+     * perfectly in a correction and was <b>invisible</b> in the broadcast, silently, because only
+     * one of the two was written to walk the registry.
+     *
+     * <p>Velocity, yaw and pitch carry no {@code NET} flag on purpose. Vanilla's entity tracker
+     * already broadcasts {@code deltaMovement} and both rotations for anything with
+     * {@code trackDeltas}, at a byte for a rotation and a short per axis for a velocity, and
+     * {@code SimulatedBackend} reads them straight out of the entity. Sending them again would be
+     * paying for a second answer that can disagree with the first.
+     *
+     * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not by registration
+     * order, because the mask addresses them by position and two installations that agree on every
+     * block can still have loaded them in different orders.
+     */
+    public static synchronized ESStateSchema<MoveState> schema() {
+        int generation = ESStateSchema.generation();
+        if (schema == null || schemaGeneration != generation) {
+            var builder = ESStateSchema.<MoveState>builder()
+                    .vec3f("velocity", 0, state -> state.velocity)
+                    .f32("yaw", 0, state -> state.yaw, (state, value) -> state.yaw = value)
+                    .f32("pitch", 0, state -> state.pitch, (state, value) -> state.pitch = value)
+                    .utf("mode", ESStateField.NET, state -> state.modeId,
+                            (state, value) -> state.modeId = value);
+            for (MoveStateBlockType<?> type : MoveStateBlocks.sorted()) {
+                embed(builder, type);
+            }
+            schema = builder.build();
+            schemaGeneration = generation;
+        }
+        return schema;
+    }
+
+    private static <T extends MoveStateBlock> void embed(ESStateSchema.Builder<MoveState> builder,
+                                                         MoveStateBlockType<T> type) {
+        builder.embed(type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE,
+                state -> state.block(type),
+                state -> {
+                    T block = state.peek(type);
+                    // a mover that never needed this block answers with the block's defaults, which
+                    // is exactly what matches() already means by a null slot. Handing over a live
+                    // one instead would give it a floor it never stood on
+                    return block == null ? type.defaults() : block;
+                });
+    }
 
     /** Blocks per second, world space. */
     public final Vector3f velocity = new Vector3f();

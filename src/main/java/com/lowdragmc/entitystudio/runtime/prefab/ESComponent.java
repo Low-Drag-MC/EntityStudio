@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import net.minecraft.nbt.CompoundTag;
@@ -128,9 +131,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * first place — a row count derived from a mesh, a reference fixed up after a copy — and those
      * stay as methods rather than being contorted into annotations.
      *
-     * <p><b>Not the replicated state.</b> {@link #serializeState()} is a different payload with
-     * different rules and is written by hand on purpose: this one is a <i>format</i>, that one is a
-     * <i>protocol</i> (see {@link #serializeState()}).
+     * <p><b>Not the replicated state.</b> {@link #defineState} declares a different payload with
+     * different rules: this one is the asset — keyed, versionable, read by an editor — and that one
+     * is what a running world decided, which is sent as a difference and saved beside it.
      *
      * <p>Left overridable on purpose. Every component that ships here is annotation-driven, but
      * "declare the fields and stop" is meant to be the easy path, not the only one — a component
@@ -145,37 +148,145 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         deserializeNBT(ESRegistries.lookup(), tag);
     }
 
-    // ---- replicated state (design doc 17 §3'.3, D8) ----
+    // ---- replicated state ----
 
     /**
-     * Whether this component's live state should be replicated to clients.
+     * <b>Declares which of this component's values are sent to clients and which are saved.</b>
      *
-     * <p><b>Opt-in, and false by default.</b> Replicating every component's state by default is the
-     * standard route to a slow server: most components are entirely derivable on the client from
-     * the prefab plus the entity's own motion, and sending them buys a second source of truth that
-     * can disagree with the first. A component overrides this only when the server genuinely
-     * decides something a client cannot.
+     * <p>One line per value, and that line is the only place it appears — the accessor pair goes in
+     * the declaration, so there is no separate write, no separate read, and nothing to notice a
+     * change with. That is the whole point: the shape this replaces took four edits per value, which
+     * is why {@code FSavedMove_Character} is the part of Unreal nobody extends and why Mover 2.0
+     * exists. It is also Unreal's {@code GetLifetimeReplicatedProps} — <b>declared on the component,
+     * not on the thing that carries it</b>. The entity is an address and holds no copy.
+     *
+     * <p>Nothing is replicated by default, and that is not laziness: most components are entirely
+     * derivable on the client from the prefab plus the entity's own motion, and sending them buys a
+     * second source of truth that can disagree with the first.
+     * {@link ESStateField#NET} and {@link ESStateField#SAVE} are separate flags for the same reason
+     * Unreal has both {@code Replicated} and {@code SaveGame}: a movement mode is decided again on
+     * the first tick after a load, and a blueprint gameplay chose has to come back.
+     *
+     * <p>Call {@code super} first. Field order is the wire format and parents come first, so
+     * appending in a subclass never renumbers what the base declared.
+     *
+     * <p><b>Per class, not per instance.</b> This is called once for the whole class and cached, so
+     * it must not read instance state — two components of the same class always have the same shape,
+     * only different values.
      */
-    public boolean replicatesState() {
-        return false;
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
     }
 
     /**
-     * The state to replicate, when {@link #replicatesState()}. Null means "nothing changed".
+     * Last chance to settle a declared value before anything reads it.
      *
-     * <p><b>Written by hand, deliberately — annotations do not belong here.</b> This is a
-     * <i>protocol</i>, while {@link #serialize()} is a <i>format</i>, and the two disagree about the
-     * same fields: the asset omits an empty layer set (absent means "no overlay"), the wire must
-     * send it (absent would mean "unchanged", so taking a weapon away would say nothing). One set of
-     * field annotations cannot hold two meanings of absent. It is also called every frame, where
-     * reflecting over the class each time is the wrong cost model.
+     * <p>For state that is decided lazily rather than held: a mover's mode is filled in from its
+     * mode table the first time the table is consulted, so a mover asked to publish before it has
+     * ever ticked would otherwise send "undecided" — which is not a mode, and a receiver that took
+     * it would be pointing at nothing.
+     *
+     * <p>Called immediately before a capture or a write, on both the delta and the full paths, so
+     * whatever it settles is what gets compared as well as what gets sent. Keep it cheap and
+     * idempotent; it is not a tick.
      */
+    protected void beforeStateWrite() {
+    }
+
+    /** Public so the wire layer can call it — see {@link #beforeStateWrite}. */
+    public final void settleState() {
+        beforeStateWrite();
+    }
+
+    private record CachedSchema(int generation, ESStateSchema<ESComponent> schema) {
+    }
+
+    private static final java.util.Map<Class<?>, CachedSchema> SCHEMAS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * What this class replicates — built once per class from {@link #defineState}.
+     *
+     * <p>Held on the instance as well as in the per-class table, because this is asked for every
+     * replicating component of every changed entity every tick and a concurrent map probe is
+     * measurably more than the comparison it guards. The generation check is what keeps the copy
+     * honest; see {@link ESStateSchema#generation()}.
+     */
+    public final ESStateSchema<ESComponent> stateSchema() {
+        int generation = ESStateSchema.generation();
+        if (schema != null && schemaGeneration == generation) {
+            return schema;
+        }
+        CachedSchema cached = SCHEMAS.get(getClass());
+        if (cached == null || cached.generation() != generation) {
+            ESStateSchema.Builder<ESComponent> builder = ESStateSchema.builder();
+            defineState(builder);
+            cached = new CachedSchema(generation, builder.build());
+            SCHEMAS.put(getClass(), cached);
+        }
+        schema = cached.schema();
+        schemaGeneration = generation;
+        return schema;
+    }
+
+    /**
+     * What was last published, so that "this component changed" can become "these two fields did".
+     *
+     * <p>Server side only — a client never publishes, so it never allocates one. Thrown away and
+     * remade if the schema was rebuilt underneath it, which costs one full resend and is the correct
+     * answer to "the shape you were describing no longer exists".
+     */
+    public final ESStateShadow stateShadow(ESStateSchema<ESComponent> schema) {
+        int generation = ESStateSchema.generation();
+        if (stateShadow == null || shadowGeneration != generation) {
+            stateShadow = schema.newShadow();
+            shadowGeneration = generation;
+        }
+        return stateShadow;
+    }
+
+    /** Whether anything at all is sent about this component. */
+    public final boolean replicatesState() {
+        return stateSchema().netMask() != 0L;
+    }
+
+    /** Whether anything at all about this component is written to the entity's save data. */
+    public final boolean persistsState() {
+        return stateSchema().saveMask() != 0L;
+    }
+
+    /**
+     * <b>Something worth replicating changed.</b> Call this from whatever changed it.
+     *
+     * <p>Coarse on purpose — it says "look at me", not "field three". Which fields actually moved is
+     * then measured exactly, by comparing each against {@link #stateShadow}, so a forgotten
+     * {@code markStateDirty} costs latency rather than correctness and a spurious one costs nothing
+     * at all. What the flag buys is the per-tick cost: the alternative, comparing every field of
+     * every component every tick, is exact and was measured at <b>4 µs per entity per tick</b> —
+     * 6.9 ms of server tick at seventeen hundred entities, to discover that 99.98% had not changed.
+     *
+     * <p>Forgetting one is still silent, so it is audited rather than trusted: {@code ESStateSync}
+     * compares a small share of entities each tick whatever they declared, and names the field it
+     * found. See {@code ESStateSync.AUDIT_PERIOD}.
+     */
+    public final void markStateDirty() {
+        stateDirty = true;
+    }
+
+    /** Whether this component has declared a change since it was last collected. */
+    public final boolean isStateDirty() {
+        return stateDirty;
+    }
+
+    /** Called by the collector once the change has been captured. */
+    public final void clearStateDirty() {
+        stateDirty = false;
+    }
+
+    private boolean stateDirty = true;   // fresh components have never been sent
     @Nullable
-    public CompoundTag serializeState() {
-        return null;
-    }
-
-    /** Applies replicated state on the receiving side. */
-    public void deserializeState(CompoundTag tag) {
-    }
+    private ESStateShadow stateShadow;
+    private int shadowGeneration = -1;
+    @Nullable
+    private ESStateSchema<ESComponent> schema;
+    private int schemaGeneration = -1;
 }

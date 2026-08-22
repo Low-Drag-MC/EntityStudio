@@ -1,71 +1,66 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
- * The seam between gameplay and animation (design doc 16 §2).
+ * <b>What gameplay decides and the graph cannot work out for itself</b>, by name.
  *
- * <p>Everything an Animation Blueprint can read about the world arrives through here, and
- * <b>nothing else</b>. That single constraint is what lets the same blueprint run in the editor
- * preview, on every client watching an entity, and (for the montage case) on the server, without
- * any of them knowing where the values came from.
+ * <p>"Is rolling", "which weapon", "how charged" — decisions the server owns, that no amount of
+ * looking at an entity would reveal, replicated to whoever draws it. A blueprint variable is fed by
+ * whichever name matches; the graph cannot tell where a value came from, which is what keeps this
+ * from becoming a second way to author a variable.
  *
- * <p>Two kinds of value, deliberately kept apart:
+ * <p><b>Only that.</b> This used to carry a second kind alongside — {@code Speed},
+ * {@code Grounded}, {@code Direction} and friends, derived per frame from the entity by an
+ * {@code EntityAnimHost}. They are gone, and the deletion is the point rather than a tidy-up: a
+ * graph now asks for movement through the {@code es_movement} nodes, against a mover it names. What
+ * the derived half cost was that <i>we</i> chose, once, for everybody, which questions a blueprint
+ * was allowed to ask and what the answers were called — and it computed all of them for every
+ * entity whether or not any graph read them. It also quietly outranked the graph: a variable an
+ * author called {@code Speed} was overwritten every frame by our derivation, so the author's own
+ * wiring did nothing and nothing said so.
  *
- * <ul>
- *   <li><b>Derived</b> — speed, grounded, and friends. Computed locally from state every side
- *       already has. These are <b>never replicated</b>: sending them would cost bandwidth to
- *       transmit something the receiver could compute, and would introduce a second source of
- *       truth that can disagree with the entity it was derived from.</li>
- *   <li><b>Authored</b> — anything gameplay decides that the entity's own state cannot express
- *       ("is rolling"). The server owns these and they replicate.</li>
- * </ul>
- *
- * <p>A blueprint variable is fed by whichever kind carries its name; the blueprint cannot tell
- * them apart, which is what keeps "simple case" and "custom case" from becoming two code paths.
- *
- * <p>Pure data — no Minecraft types, so this stays testable and side-agnostic.
+ * <p>Data plus its own wire form, and nothing else — no side, no graph, no entity. The codec is
+ * here rather than beside it because the sort order in {@link #write} is what makes change
+ * detection work, and a codec that lived elsewhere could be given a different one.
  */
 public final class AnimContext {
-
-    /**
-     * The values a host can derive from an entity without anyone authoring anything.
-     *
-     * <p>Names are the contract: a blueprint variable called {@code Speed} is fed by
-     * {@link #SPEED} unless something authored writes over it.
-     */
-    public static final String SPEED = "Speed";
-    public static final String SPEED_FORWARD = "SpeedForward";
-    public static final String SPEED_RIGHT = "SpeedRight";
-    /** Movement direction relative to facing, in degrees, [-180, 180]. */
-    public static final String DIRECTION = "Direction";
-    public static final String VERTICAL_SPEED = "VerticalSpeed";
-    public static final String GROUNDED = "Grounded";
-    public static final String IN_WATER = "InWater";
-    public static final String FALLING = "Falling";
 
     private final Map<String, Float> floats = new HashMap<>();
     private final Map<String, Boolean> bools = new HashMap<>();
     private final Map<String, Integer> ints = new HashMap<>();
-    /** Fired once and consumed on the next apply — a trigger is an event, not a state. */
+
+    /**
+     * Bumped by every write, so a holder can tell whether anything changed without comparing maps.
+     *
+     * <p>A counter rather than a dirty flag because the reader is not the writer: the component that
+     * replicates this compares the number against what it last published, so it cannot be left
+     * standing by somebody who forgot to clear it.
+     */
+    private int version;
+
+    public int version() {
+        return version;
+    }
 
     // ---- writing
 
     public AnimContext setFloat(String name, float value) {
         floats.put(name, value);
+        version++;
         return this;
     }
 
     public AnimContext setBool(String name, boolean value) {
         bools.put(name, value);
+        version++;
         return this;
     }
 
     public AnimContext setInt(String name, int value) {
         ints.put(name, value);
+        version++;
         return this;
     }
 
@@ -91,21 +86,86 @@ public final class AnimContext {
     }
 
     public void clear() {
+        version++;
         floats.clear();
         bools.clear();
         ints.clear();
     }
 
-    /**
-     * Copies the authored (non-derived) values out of {@code other} into this context.
-     *
-     * <p>Used on the receiving end of replication: derived values are recomputed locally each
-     * frame, so only what actually travelled gets merged in.
-     */
+    /** Copies every value out of {@code other} into this context. */
     public void mergeAuthored(AnimContext other) {
+        version++;
         floats.putAll(other.floats);
         bools.putAll(other.bools);
         ints.putAll(other.ints);
+    }
+
+    // ---- the wire ----
+
+    /** Type tags, so one buffer can carry all three kinds. Values are the contract; do not renumber. */
+    private static final byte FLOAT = 0;
+    private static final byte BOOL = 1;
+    private static final byte INT = 2;
+
+    /**
+     * Writes every value, sorted by name.
+     *
+     * <p><b>Sorted, and that is load-bearing.</b> The bytes are compared against what was last sent
+     * to decide whether anything changed, so an unstable order would look like a change every tick
+     * and replicate a character's whole animation state twenty times a second for ever.
+     */
+    public void write(com.lowdragmc.entitystudio.core.state.ESStateOut buf) {
+        buf.varInt(floats.size() + bools.size() + ints.size());
+        writeSorted(buf, floats, FLOAT, (b, v) -> b.f32((Float) v));
+        writeSorted(buf, bools, BOOL, (b, v) -> b.bool((Boolean) v));
+        writeSorted(buf, ints, INT, (b, v) -> b.varInt((Integer) v));
+    }
+
+    private static void writeSorted(com.lowdragmc.entitystudio.core.state.ESStateOut buf,
+                                    Map<String, ?> values, byte tag,
+                                    java.util.function.BiConsumer<com.lowdragmc.entitystudio.core.state.ESStateOut, Object> write) {
+        if (values.isEmpty()) {
+            return;
+        }
+        java.util.List<String> names = new java.util.ArrayList<>(values.keySet());
+        java.util.Collections.sort(names);
+        for (String name : names) {
+            buf.utf(name);
+            buf.i8(tag);
+            write.accept(buf, values.get(name));
+        }
+    }
+
+    /** Merges what arrived. Additive: a name the sender did not mention keeps whatever it had. */
+    public void read(com.lowdragmc.entitystudio.core.state.ESStateIn buf) {
+        int count = buf.varInt();
+        for (int i = 0; i < count; i++) {
+            String name = buf.utf();
+            switch ((byte) buf.i8()) {
+                case FLOAT -> setFloat(name, buf.f32());
+                case BOOL -> setBool(name, buf.bool());
+                case INT -> setInt(name, buf.varInt());
+                default -> {
+                    return;   // an unknown tag means the rest of this slot cannot be parsed
+                }
+            }
+        }
+    }
+
+    /** Consumes a written block without applying it — for a reader whose graph is not up yet. */
+    public static void skip(com.lowdragmc.entitystudio.core.state.ESStateIn buf) {
+        int count = buf.varInt();
+        for (int i = 0; i < count; i++) {
+            buf.utf();
+            switch ((byte) buf.i8()) {
+                case FLOAT -> buf.f32();
+                case BOOL -> buf.bool();
+                case INT -> buf.varInt();
+                default -> {
+                    return;
+                }
+            }
+        }
     }
 
     // ---- applying

@@ -1,9 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.control.PossessionClient;
-import com.lowdragmc.entitystudio.client.runtime.StudioPrefabInstances;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
-import com.lowdragmc.entitystudio.runtime.animation.EntityAnimHost;
 import com.lowdragmc.entitystudio.runtime.control.ESPossession;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -109,7 +107,6 @@ public class PredictionScenario implements UIScenario {
                     sc.put(SUBJECT_ID, spawned.getId());
                 });
 
-        EsUiTest.esCommand(s, "movement es:humanoid");
         s.ticks(10);
 
         // ---- a mover on this side at all, which is what the rest of it rests on ----
@@ -165,16 +162,26 @@ public class PredictionScenario implements UIScenario {
                             ctx.log("client mover speed " + view.horizontalSpeed());
                             return view.horizontalSpeed() > 0.5f;
                         })
-                        .check("which is what the animation reads", ctx -> {
+                        .check("and that mover is a component on the prefab, where a graph finds it",
+                                ctx -> {
                             var driving = PossessionClient.driving();
-                            var host = new EntityAnimHost(driving);
-                            // movement() non-null is the whole difference: with it the graph reads
-                            // horizontalSpeed(), without it a quarter-second position window
-                            return host.movement() != null;
+                            var body = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                                    .instance(driving,
+                                            com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+                            var onTree = body == null ? null : body.root().getComponentInChildren(
+                                    com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class);
+                            // identity, and that is the whole assertion. An Animation Blueprint on
+                            // this tree resolves its mover by walking the same tree
+                            // (AnimationBlueprintComponent.bindGraphToTree), and that is now its ONLY
+                            // route — there is no fallback to the entity and no estimate behind it.
+                            // So if these two were ever different objects, the graph and the
+                            // prediction would be about different movers, silently.
+                            return onTree != null && onTree == com.lowdragmc.entitystudio.runtime
+                                    .entity.ESEntityInstances.mover(driving);
                         })
                         .check("and the body being driven is on screen", ctx -> {
-                            var handle = StudioPrefabInstances.of(
-                                    (StudioEntity) PossessionClient.driving());
+                            var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                                    .handle(PossessionClient.driving());
                             if (handle == null || handle.lastDrawnNanos() == 0) {
                                 return false;
                             }
@@ -196,7 +203,8 @@ public class PredictionScenario implements UIScenario {
         // reads as zero however badly the prediction was wrong
         s.repeat(15, g -> g.ticks(2).step("watch the drawn body catch up", ctx -> {
             var driving = (StudioEntity) PossessionClient.driving();
-            double outstanding = driving.visualOffset(1f).length();
+            var m = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(driving);
+            double outstanding = m == null ? 0.0 : m.visualOffset(1f).length();
             if (outstanding > (Double) ctx.get(WORST_OFFSET)) {
                 ctx.put(WORST_OFFSET, outstanding);
             }
@@ -349,7 +357,8 @@ public class PredictionScenario implements UIScenario {
         // at 0.7 a tick, so a single reading at the end is a reading of nothing
         s.repeat(8, g -> g.ticks(2).step("watch the proxy catch up", ctx -> {
             var proxy = EsUiTest.studioEntity(ctx);
-            double outstanding = proxy.visualOffset(1f).length();
+            var pm = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(proxy);
+            double outstanding = pm == null ? 0.0 : pm.visualOffset(1f).length();
             if (outstanding > (Double) ctx.get(WORST_PROXY)) {
                 ctx.put(WORST_PROXY, outstanding);
             }

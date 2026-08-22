@@ -281,6 +281,31 @@ public class ESObject {
      *                           in the world — what a drag in the Hierarchy means. When false the
      *                           local TRS is left alone, which is what a builder wants.
      */
+    /**
+     * How many times this tree's shape has changed — objects or components added or removed.
+     *
+     * <p>Kept on the <b>root</b> and reached by walking up, because what wants it is whoever holds
+     * the whole tree. {@code ESEntityInstances.Handle} caches the list of replicating components in
+     * slot order, and that cache is only correct while the shape is: a nested prefab expands on a
+     * tick ({@code PrefabInstanceComponent.updateTick}), long after the tree was instantiated, and a
+     * replicating component inside it would otherwise never be given a slot — silently, because
+     * everything else about it would work.
+     *
+     * <p>Bumped on mutation rather than polled, so reading it is one field access and the walk to
+     * the root only happens when something really changed.
+     */
+    private int structureEpoch;
+
+    public int structureEpoch() {
+        return structureEpoch;
+    }
+
+    private void bumpStructure() {
+        for (ESObject object = this; object != null; object = object.parent) {
+            object.structureEpoch++;
+        }
+    }
+
     public void setParent(@Nullable ESObject newParent, boolean keepWorldTransform) {
         if (newParent == this) {
             throw new IllegalArgumentException("an object cannot parent itself");
@@ -292,6 +317,7 @@ public class ESObject {
             return;
         }
         Matrix4f world = keepWorldTransform ? new Matrix4f(localToWorldMatrix()) : null;
+        ESObject wasUnder = parent;
         if (parent != null) {
             parent.children.remove(this);
             parent.invalidateSubtreeComponents();
@@ -301,6 +327,11 @@ public class ESObject {
             newParent.children.add(this);
         }
         invalidateSubtreeComponents();
+        // both trees changed shape: the one this left and the one it joined
+        if (wasUnder != null) {
+            wasUnder.bumpStructure();
+        }
+        bumpStructure();
         if (world != null) {
             // against the space this object's local TRS is actually expressed in, which for a
             // mount is the joint's basis and NOT the new parent's world — inverting the parent's
@@ -566,6 +597,7 @@ public class ESObject {
      * hand-edited saves converge on the same rule.
      */
     public <T extends ESComponent> T addComponent(T component) {
+        bumpStructure();
         for (ESComponent existing : components) {
             if (existing.getClass() == component.getClass()) {
                 EntityStudio.LOGGER.warn("Object '{}' already has a '{}' component — not added",
@@ -590,6 +622,7 @@ public class ESObject {
     }
 
     public void removeComponent(ESComponent component) {
+        bumpStructure();
         if (components.remove(component)) {
             invalidateSubtreeComponents();
             component.onDetach();
@@ -612,11 +645,46 @@ public class ESObject {
         return null;
     }
 
-    /** The nearest {@code type} on this object or an ancestor — Unity's GetComponentInParent. */
+    /**
+     * The nearest {@code type} on this object or an ancestor — Unity's GetComponentInParent.
+     *
+     * <p><b>Not interchangeable with {@link #getComponentInChildren}</b>, and the difference is
+     * load-bearing rather than incidental. This one answers "which one am I inside", which is what a
+     * component asking about its own surroundings means — an Animation Blueprint resolves the mover
+     * it is about this way. The other answers "what does this tree contain", which is what something
+     * holding the whole tree means — an entity finds its mover that way. On a one-object prefab they
+     * are the same component; on a deeper tree they are deliberately allowed to differ, because a
+     * graph on a child of a winged mount is about the wing and not about whatever else is in there.
+     */
     @Nullable
     public <T> T getComponentInParent(Class<T> type) {
         for (ESObject object = this; object != null; object = object.parent) {
             T found = object.getComponent(type);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The nearest {@code type} on this object or anywhere <b>below</b> it — Unity's
+     * GetComponentInChildren.
+     *
+     * <p>Depth first, in child order, so "the first one" is a property of the document rather than
+     * of how the search happens to run. The counterpart of {@link #getComponentInParent}, and the
+     * one an entity needs: an entity holds a tree and asks it what it contains, which is the
+     * opposite direction from a component asking what it is inside.
+     */
+    @SuppressWarnings("unchecked")
+    @Nullable
+    public <T> T getComponentInChildren(Class<T> type) {
+        T own = getComponent(type);
+        if (own != null) {
+            return own;
+        }
+        for (int i = 0; i < children.size(); i++) {
+            T found = children.get(i).getComponentInChildren(type);
             if (found != null) {
                 return found;
             }
