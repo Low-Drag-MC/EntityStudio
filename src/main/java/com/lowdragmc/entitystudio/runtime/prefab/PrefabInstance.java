@@ -16,10 +16,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PrefabInstance {
 
-    private final String prefabRef;
+    private final net.minecraft.resources.ResourceLocation prefabRef;
     private final ESObject root;
 
-    private PrefabInstance(String prefabRef, ESObject root) {
+    private PrefabInstance(net.minecraft.resources.ResourceLocation prefabRef, ESObject root) {
         this.prefabRef = prefabRef;
         this.root = root;
     }
@@ -33,7 +33,8 @@ public final class PrefabInstance {
      *                instance of the same prefab are not read from the same place.
      */
     @Nullable
-    public static PrefabInstance create(String prefabRef, PrefabContext context) {
+    public static PrefabInstance create(net.minecraft.resources.ResourceLocation prefabRef,
+                                        PrefabContext context) {
         ESObject root = context.assets().instantiate(prefabRef);
         if (root == null) {
             return null;
@@ -42,7 +43,7 @@ public final class PrefabInstance {
         return new PrefabInstance(prefabRef, root);
     }
 
-    public String prefabRef() {
+    public net.minecraft.resources.ResourceLocation prefabRef() {
         return prefabRef;
     }
 

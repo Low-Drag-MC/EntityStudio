@@ -148,7 +148,8 @@ public final class CharacterExample {
     private static final float SWIM_SPEED = 3.0f;
 
     /** What {@link #install} produced, and what it could not. */
-    public record Installed(String prefabRef, String blueprintRef, String locomotionSpaceRef,
+    public record Installed(net.minecraft.resources.ResourceLocation prefabRef,
+                            String blueprintRef, String locomotionSpaceRef,
                             String crouchSpaceRef, @Nullable String swimSpaceRef,
                             boolean twoDimensional, float bodyLookLeash,
                             List<String> missingClips) {
@@ -195,7 +196,7 @@ public final class CharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, bodyLookLeash));
+        var prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, bodyLookLeash));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
@@ -752,30 +753,18 @@ public final class CharacterExample {
      * resolves and the server does not. A reference produced that way points at a pointer, and the
      * failure is "the server cannot read prefabs".
      */
-    @SuppressWarnings("unchecked")
-    private static String writePrefab(String name, ESObject root) {
-        IResourceProvider<PrefabFile> provider = null;
-        var instance = PrefabResource.INSTANCE.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof PrefabProvider) {
-                        provider = (IResourceProvider<PrefabFile>) candidate;
-                    }
-                }
-            }
+    /** Straight to the file the id names — see {@code PrefabLoader}. */
+    private static net.minecraft.resources.ResourceLocation writePrefab(String name, ESObject root) {
+        String path = com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.nameFrom(name);
+        if (path == null) {
+            throw new IllegalStateException("'" + name + "' cannot name a prefab — "
+                    + com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.NAMING_RULE);
         }
-        if (provider == null) {
-            throw new IllegalStateException("EntityStudio's prefab provider is not registered");
+        var id = com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.defaultId(path);
+        if (!com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.write(id, root)) {
+            throw new IllegalStateException("could not write the prefab " + id);
         }
-        IResourcePath path = provider.createSubPath(name);
-        provider.addResource(path, new PrefabFile(
-                new File(PrefabProvider.prefabsDir(), name + PrefabFile.EXTENSION)));
-        PrefabFile written = provider.getResource(path);
-        if (written == null || !written.write(root)) {
-            throw new IllegalStateException("could not write the prefab " + name);
-        }
-        return path.getPathWithType();
+        return id;
     }
 
     @Nullable

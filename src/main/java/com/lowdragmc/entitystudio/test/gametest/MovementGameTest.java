@@ -698,7 +698,7 @@ public final class MovementGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             calls++;
             return null;
         }

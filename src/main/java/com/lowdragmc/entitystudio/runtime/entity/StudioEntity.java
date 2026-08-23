@@ -58,14 +58,16 @@ public class StudioEntity extends Entity implements IESEntity {
      * There is one mechanism now: prefabs are attached to entities, and this is the one that is the
      * entity.
      */
-    public String prefabRef() {
+    @org.jetbrains.annotations.Nullable
+    public net.minecraft.resources.ResourceLocation prefabRef() {
         ESMount body = esMounts().stream()
                 .filter(mount -> ESMount.BODY.equals(mount.id())).findFirst().orElse(null);
-        return body == null ? "" : body.prefab();
+        return body == null ? null : body.prefab();
     }
 
-    public void setPrefabRef(String prefabRef) {
-        if (prefabRef == null || prefabRef.isEmpty()) {
+    public void setPrefabRef(@org.jetbrains.annotations.Nullable
+                             net.minecraft.resources.ResourceLocation prefabRef) {
+        if (prefabRef == null) {
             removeESMount(ESMount.BODY);
         } else {
             addESMount(ESMount.body(prefabRef));

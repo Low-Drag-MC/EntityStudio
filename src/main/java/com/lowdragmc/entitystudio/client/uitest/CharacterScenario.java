@@ -80,7 +80,7 @@ public class CharacterScenario implements UIScenario {
         });
 
         s.group("it built what it says it built", g -> g
-                .check("a prefab", ctx -> !built(ctx).prefabRef().isEmpty())
+                .check("a prefab", ctx -> built(ctx).prefabRef() != null)
                 .check("a blueprint", ctx -> !built(ctx).blueprintRef().isEmpty())
                 .check("a locomotion blend space", ctx -> !built(ctx).locomotionSpaceRef().isEmpty())
                 .check("a crouch blend space", ctx -> !built(ctx).crouchSpaceRef().isEmpty())
@@ -108,7 +108,7 @@ public class CharacterScenario implements UIScenario {
                     var source = sc.player().createCommandSourceStack().withPermission(4)
                             .withSuppressedOutput();
                     sc.server().getCommands().performPrefixedCommand(source,
-                            "es spawn \"" + built(sc).prefabRef() + "\"");
+                            "es spawn " + built(sc).prefabRef());
                 })
                 .timeoutMs(20_000)
                 .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
@@ -234,7 +234,7 @@ public class CharacterScenario implements UIScenario {
                 })
                 .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " \"" + built(sc).prefabRef() + "\" REPLACE_RENDER"));
+                        "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " REPLACE_RENDER"));
 
         // Third person, and not for the screenshot. A prefab tree is advanced by
         // ESMountRenderer.drawMounts — the render frame, doc 16 3.2 — so a body nothing draws has a

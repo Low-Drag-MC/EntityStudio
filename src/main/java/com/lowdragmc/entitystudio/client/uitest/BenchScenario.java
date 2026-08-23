@@ -107,7 +107,7 @@ public class BenchScenario implements UIScenario {
             EsUiTest.esCommand(g, "clear");
             g.server("spawn " + count, sc -> sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es bench \"" + sc.<String>get(EsFixtures.SUBJECT_PREFAB) + "\" \""
+                    "es bench " + sc.get(EsFixtures.SUBJECT_PREFAB) + " \""
                             + sc.<String>get(EsFixtures.LOCOMOTION_ABP) + "\" " + count));
             // let every animator build and the frame rate settle before the window opens
             g.settleMs(2500).step("warm up", ctx -> {

@@ -13,6 +13,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+
+import java.io.File;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -55,7 +58,7 @@ public final class EditorAssetBridge {
     private static final class LibraryResolver implements PrefabAssets.Resolver {
 
         /** Parsed prefab trees, keyed by reference and invalidated by the file's timestamp. */
-        private final Map<String, CachedPrefab> prefabs = new HashMap<>();
+        private final Map<net.minecraft.resources.ResourceLocation, CachedPrefab> prefabs = new HashMap<>();
 
         private record CachedPrefab(long modified, ESObject tree) {
         }
@@ -144,22 +147,22 @@ public final class EditorAssetBridge {
          */
         @Nullable
         @Override
-        public ESObject prefabTemplate(String ref) {
-            ensureLibrary();
-            PrefabFile file = AssetLookup.findByRef(PrefabResource.INSTANCE, ref);
-            if (file == null) {
-                // an entity may name a prefab by the plain name of the source it was imported from
-                file = AssetLookup.findByRef(PrefabResource.INSTANCE, ref + PrefabFile.EXTENSION);
-            }
-            if (file == null) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+            // NOT through the resource panel any more: a prefab is a file named by an id, the same
+            // way a model or a texture is, and PrefabLoader owns that mapping for the editor, the
+            // client and the server alike. Going through the panel meant the editor's browser was
+            // the only thing that could find a prefab — which is why a client that had never opened
+            // the editor resolved nothing at all.
+            File file = PrefabLoader.fileFor(ref);
+            if (!file.isFile()) {
                 return null;
             }
-            long modified = file.file().lastModified();
+            long modified = file.lastModified();
             CachedPrefab cached = prefabs.get(ref);
             if (cached != null && cached.modified == modified) {
                 return cached.tree;
             }
-            ESObject tree = file.readTree();
+            ESObject tree = new PrefabFile(file).readTree();
             if (tree == null) {
                 return null;
             }

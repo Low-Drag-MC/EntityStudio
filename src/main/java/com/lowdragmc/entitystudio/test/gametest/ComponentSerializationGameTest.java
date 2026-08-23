@@ -162,10 +162,10 @@ public final class ComponentSerializationGameTest {
     public static void prefabInstanceCarriesItsReference(GameTestHelper helper) {
         registerTypes();
         PrefabInstanceComponent nested = new PrefabInstanceComponent();
-        nested.setPrefabRef("file(Sword.esprefab)");
+        nested.setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:sword"));
 
         PrefabInstanceComponent reloaded = (PrefabInstanceComponent) roundTrip(helper, nested);
-        assertEq(helper, "prefab", "file(Sword.esprefab)", reloaded.prefabRef());
+        assertEq(helper, "prefab", "estest:sword", reloaded.prefabRef());
         helper.succeed();
     }
 
@@ -188,7 +188,8 @@ public final class ComponentSerializationGameTest {
         renderer.setBones(new ESObject[]{bone});
         ESObject hand = new ESObject("Hand");
         bone.addChild(hand);
-        hand.addComponent(new PrefabInstanceComponent()).setPrefabRef("file(sword)");
+        hand.addComponent(new PrefabInstanceComponent())
+                .setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:sword"));
 
         ESObject reloaded = ESObject.deserialize(root.serialize());
         assertEq(helper, "tree shape", 1, reloaded.childObjects().size());
@@ -201,7 +202,7 @@ public final class ComponentSerializationGameTest {
 
         ESObject reloadedHand = reloaded.findByName("Hand");
         assertTrue(helper, "hand survived", reloadedHand != null);
-        assertEq(helper, "nested prefab", "file(sword)",
+        assertEq(helper, "nested prefab", "estest:sword",
                 reloadedHand.getComponent(PrefabInstanceComponent.class).prefabRef());
         helper.succeed();
     }
@@ -247,7 +248,8 @@ public final class ComponentSerializationGameTest {
     public static void unknownComponentTypesKeepTheirData(GameTestHelper helper) {
         registerTypes();
         ESObject object = new ESObject("o");
-        object.addComponent(new PrefabInstanceComponent()).setPrefabRef("known");
+        object.addComponent(new PrefabInstanceComponent())
+                .setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:known"));
         CompoundTag tag = object.serialize();
         CompoundTag unknown = new CompoundTag();
         unknown.putString("type", "from_a_mod_we_do_not_have");

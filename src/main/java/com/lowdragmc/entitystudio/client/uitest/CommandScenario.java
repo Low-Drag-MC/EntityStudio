@@ -26,9 +26,15 @@ import net.minecraft.world.level.GameType;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class CommandScenario implements UIScenario {
 
-    /** The reference form the editor writes, and the one the docs tell a user to type. */
-    private static final String PREFAB =
-            "file(./ldlib2/assets/entitystudio/prefabs/Character.esprefab)";
+    /**
+     * The id the docs tell a user to type — a {@link net.minecraft.resources.ResourceLocation},
+     * which is also what the command's own tab completion offers.
+     *
+     * <p>It used to be {@code file(./ldlib2/assets/entitystudio/prefabs/Character.esprefab)}: an
+     * absolute-ish filesystem path, produced by the editor's resource browser, typed by a human and
+     * sent over the network. See {@code PrefabLoader}.
+     */
+    private static final String PREFAB = "entitystudio:character";
     private static final String MOUNT = "body";
 
     @Override
@@ -63,7 +69,7 @@ public class CommandScenario implements UIScenario {
 
         s.group("the documented mount command works as typed", g -> {
             // through the dispatcher, with the exact string from the docs — quotes, path and all
-            EsUiTest.esCommand(g, "mount @s " + MOUNT + " \"" + PREFAB + "\" REPLACE_RENDER");
+            EsUiTest.esCommand(g, "mount @s " + MOUNT + " " + PREFAB + " REPLACE_RENDER");
             g.timeoutMs(15_000).waitUntil("the server built a tree for it", ctx -> {
                 var server = ctx.mc().getSingleplayerServer();
                 if (server == null || ctx.mc().player == null) {
@@ -103,7 +109,7 @@ public class CommandScenario implements UIScenario {
         });
 
         s.group("a reference that does not resolve is reported, not swallowed", g -> {
-            EsUiTest.esCommand(g, "mount @s bogus \"file(./nope/missing.esprefab)\" ADDITIVE");
+            EsUiTest.esCommand(g, "mount @s bogus entitystudio:nope_missing ADDITIVE");
             g.settleMs(600).checkServer("the mount is recorded — it is only two strings", sc ->
                     IESEntity.of(sc.player()).esMount("bogus") != null);
             g.checkServer("but no tree was built from it", sc ->

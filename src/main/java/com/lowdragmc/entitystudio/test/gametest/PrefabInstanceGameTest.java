@@ -40,6 +40,11 @@ public final class PrefabInstanceGameTest {
     private PrefabInstanceGameTest() {
     }
 
+    /** A prefab id for this test's in-memory library. */
+    private static net.minecraft.resources.ResourceLocation id(String path) {
+        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    }
+
     /** A component that opts into replication, to tell the two tiers apart. */
     public static final class StateProbe extends ESComponent {
         public String value = "";
@@ -73,7 +78,7 @@ public final class PrefabInstanceGameTest {
     }
 
     /** Answers prefab lookups from a map; everything else is absent, as a bare host would be. */
-    private record LibraryStub(Map<String, ESObject> library) implements PrefabAssets.Resolver {
+    private record LibraryStub(Map<net.minecraft.resources.ResourceLocation, ESObject> library) implements PrefabAssets.Resolver {
         @Nullable
         @Override
         public Mesh mesh(String ref) {
@@ -118,7 +123,7 @@ public final class PrefabInstanceGameTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             return library.get(ref);
         }
     }
@@ -131,10 +136,10 @@ public final class PrefabInstanceGameTest {
      */
     private static PrefabContext host;
 
-    private static Map<String, ESObject> installLibrary() {
+    private static Map<net.minecraft.resources.ResourceLocation, ESObject> installLibrary() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
-        Map<String, ESObject> library = new HashMap<>();
+        Map<net.minecraft.resources.ResourceLocation, ESObject> library = new HashMap<>();
         host = new PrefabContext(() -> true, false, null, new LibraryStub(library));
         return library;
     }
@@ -147,26 +152,26 @@ public final class PrefabInstanceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
-        Map<String, ESObject> library = installLibrary();
+        Map<net.minecraft.resources.ResourceLocation, ESObject> library = installLibrary();
         ESObject character = new ESObject("character");
         character.setUnitHeight(100f);                       // Khronos-Fox units
         // the sword hangs off the character in the character's own asset, which is how a nested
         // prefab is authored: an object carrying a prefab_instance component
         ESObject hand = new ESObject("hand.R");
-        hand.addComponent(new PrefabInstanceComponent()).setPrefabRef("sword");
+        hand.addComponent(new PrefabInstanceComponent()).setPrefabId(id("sword"));
         character.addChild(hand);
         ESObject sword = new ESObject("sword");
         sword.setUnitHeight(1f);                             // Mixamo units
         ESObject socket = new ESObject("socket");
-        socket.addComponent(new PrefabInstanceComponent()).setPrefabRef("gem");
+        socket.addComponent(new PrefabInstanceComponent()).setPrefabId(id("gem"));
         sword.addChild(socket);
         ESObject gem = new ESObject("gem");
         gem.setUnitHeight(2f);
-        library.put("character", character);
-        library.put("sword", sword);
-        library.put("gem", gem);
+        library.put(id("character"), character);
+        library.put(id("sword"), sword);
+        library.put(id("gem"), gem);
 
-        PrefabInstance instance = PrefabInstance.create("character", host);
+        PrefabInstance instance = PrefabInstance.create(id("character"), host);
         assertTrue(helper, "the character instantiated", instance != null);
         ESObject mount = instance.root().findByName("hand.R");
         assertTrue(helper, "the hand came across in the copy", mount != null);
@@ -190,15 +195,15 @@ public final class PrefabInstanceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void collectedStateOnlyContainsOptInComponents(GameTestHelper helper) {
-        Map<String, ESObject> library = installLibrary();
+        Map<net.minecraft.resources.ResourceLocation, ESObject> library = installLibrary();
         ESObject template = new ESObject("character");
         template.addComponent(new StateProbe()).value = "angry";
         ESObject silent = new ESObject("silent");
         silent.addComponent(new PrefabInstanceComponent());   // does not opt in
         template.addChild(silent);
-        library.put("character", template);
+        library.put(id("character"), template);
 
-        PrefabInstance instance = PrefabInstance.create("character", host);
+        PrefabInstance instance = PrefabInstance.create(id("character"), host);
         assertTrue(helper, "the character instantiated", instance != null);
 
         int[] slots = {0};

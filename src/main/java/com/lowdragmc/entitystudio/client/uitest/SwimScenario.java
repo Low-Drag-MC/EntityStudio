@@ -87,10 +87,10 @@ public class SwimScenario implements UIScenario {
         }).ticks(5);
 
         s.server("spawn the subject", sc -> {
-            String prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack()
                     .withPermission(4).withSuppressedOutput();
-            sc.server().getCommands().performPrefixedCommand(source, "es spawn \"" + prefab + "\"");
+            sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
         }).waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .server("and hold on to which one it is", sc -> {
                     StudioEntity spawned = null;

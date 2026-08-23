@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * One EntityStudio prefab carried by one entity — the unit {@link IESEntity} is a set of.
@@ -14,16 +15,21 @@ import net.minecraft.network.codec.StreamCodec;
  * character's own tree. This is a level up — a Minecraft entity, any entity, additionally wearing
  * some EntityStudio content.
  *
- * <p><b>Only strings travel.</b> The prefab is a reference the client resolves against its own
- * library; a server that has no assets installed still replicates the mount perfectly (design doc
- * 16 §4.1), and a client missing the asset draws nothing rather than failing.
+ * <p><b>Only a name travels.</b> The prefab is a {@link ResourceLocation} each side resolves
+ * against its own library; a server that has no assets installed still replicates the mount
+ * perfectly (design doc 16 §4.1), and a client missing the asset draws nothing rather than failing.
+ *
+ * <p>A {@code ResourceLocation} and not a string, and the difference is not cosmetic: what used to
+ * travel here was {@code file(./ldlib2/assets/entitystudio/prefabs/Character.esprefab)} — an
+ * <b>absolute filesystem path</b>, produced by the editor's resource browser, in a packet. It
+ * worked because single-player is one game directory. See {@code PrefabLoader}.
  *
  * @param id       stable name, and the key {@link IESEntity#removeESMount} takes. Two mounts with
  *                 one id are the same mount, so re-adding is an update rather than a duplicate.
- * @param prefab   reference to the prefab to instantiate
+ * @param prefab   which prefab to instantiate — see {@code PrefabLoader} for where it lives
  * @param policy   how much of the host this takes over
  */
-public record ESMount(String id, String prefab, ESMountPolicy policy) {
+public record ESMount(String id, ResourceLocation prefab, ESMountPolicy policy) {
 
     /**
      * The mount id for a prefab that <b>is</b> the entity rather than something hung on it.
@@ -36,13 +42,13 @@ public record ESMount(String id, String prefab, ESMountPolicy policy) {
     public static final String BODY = "body";
 
     /** The entity's own prefab: it draws the entity and it moves it. */
-    public static ESMount body(String prefab) {
+    public static ESMount body(ResourceLocation prefab) {
         return new ESMount(BODY, prefab, ESMountPolicy.MODIFY);
     }
 
     public static final Codec<ESMount> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(ESMount::id),
-            Codec.STRING.fieldOf("prefab").forGetter(ESMount::prefab),
+            ResourceLocation.CODEC.fieldOf("prefab").forGetter(ESMount::prefab),
             // by name, so adding a policy or reordering the enum cannot silently repoint saved data
             Codec.STRING.optionalFieldOf("policy", ESMountPolicy.ADDITIVE.name())
                     .xmap(ESMount::policyOf, ESMountPolicy::name).forGetter(ESMount::policy)
@@ -50,7 +56,7 @@ public record ESMount(String id, String prefab, ESMountPolicy policy) {
 
     public static final StreamCodec<ByteBuf, ESMount> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, ESMount::id,
-            ByteBufCodecs.STRING_UTF8, ESMount::prefab,
+            ResourceLocation.STREAM_CODEC, ESMount::prefab,
             ByteBufCodecs.STRING_UTF8.map(ESMount::policyOf, ESMountPolicy::name), ESMount::policy,
             ESMount::new);
 
@@ -58,11 +64,16 @@ public record ESMount(String id, String prefab, ESMountPolicy policy) {
         if (id == null || id.isEmpty()) {
             throw new IllegalArgumentException("an ESMount needs an id — it is how it is removed again");
         }
-        prefab = prefab == null ? "" : prefab;
+        if (prefab == null) {
+            // there is no empty ResourceLocation, and a mount naming no prefab is not a degraded
+            // mount — it is one that could never do anything. It used to be allowed as "" and the
+            // symptom was a tree that never built, which reads as a missing asset
+            throw new IllegalArgumentException("an ESMount needs a prefab to instantiate");
+        }
         policy = policy == null ? ESMountPolicy.ADDITIVE : policy;
     }
 
-    public static ESMount of(String id, String prefab) {
+    public static ESMount of(String id, ResourceLocation prefab) {
         return new ESMount(id, prefab, ESMountPolicy.ADDITIVE);
     }
 

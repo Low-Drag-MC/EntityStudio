@@ -74,9 +74,18 @@ public final class PrefabAssets {
         @Nullable
         CompoundTag blueprintEventGraph(String ref);
 
-        /** The shared template tree of a prefab. Callers copy it; they never mutate it. */
+        /**
+         * The shared template tree of a prefab. Callers copy it; they never mutate it.
+         *
+         * <p><b>A {@link net.minecraft.resources.ResourceLocation} while everything above is still a
+         * string</b>, and the inconsistency is deliberate rather than half-finished: a prefab is
+         * named from outside — by a mount on an entity, by a command, over the network — so its name
+         * is part of a contract other things have to be able to write down. The rest are named from
+         * <i>inside</i> a prefab by the importer that produced them, and their turn comes with the
+         * layout question that goes with it ({@code cache/<uuid>/mesh_0} has no obvious id yet).
+         */
         @Nullable
-        ESObject prefabTemplate(String ref);
+        ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref);
 
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
@@ -85,7 +94,7 @@ public final class PrefabAssets {
 
         /** A fresh copy of the named prefab, so it has its own mutable state. */
         @Nullable
-        default ESObject instantiate(String ref) {
+        default ESObject instantiate(net.minecraft.resources.ResourceLocation ref) {
             ESObject template = prefabTemplate(ref);
             return template == null ? null : template.deepCopy();
         }
@@ -137,7 +146,7 @@ public final class PrefabAssets {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             return null;
         }
     };
@@ -231,8 +240,10 @@ public final class PrefabAssets {
 
             @Nullable
             @Override
-            public ESObject prefabTemplate(String ref) {
-                return isBlank(ref) ? null : inner.prefabTemplate(ref);
+            public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+                // no blank filter: a ResourceLocation has no empty value, which is one of the
+                // reasons for having made it one
+                return ref == null ? null : inner.prefabTemplate(ref);
             }
 
             @Override

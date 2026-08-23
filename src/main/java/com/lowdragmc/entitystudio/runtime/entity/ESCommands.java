@@ -60,12 +60,13 @@ public final class ESCommands {
      *
      * <p>Takes an entity selector rather than finding the nearest {@code StudioEntity}, because the
      * whole point of {@link IESEntity} is that the host does not have to be one of ours. The server
-     * resolves no asset here: it stores two strings and a policy name.
+     * resolves no asset here: it stores an id, a mount name and a policy.
      */
     private static int mount(CommandContext<CommandSourceStack> context, ESMountPolicy policy)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
-        String prefab = StringArgumentType.getString(context, "prefab");
+        net.minecraft.resources.ResourceLocation prefab =
+                net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
         // validated before the loop: ESMount's constructor throws on an empty id, and doing that
         // halfway through a multi-target selector would leave some entities mutated and replicated
         // and report only "an unexpected error occurred"
@@ -80,18 +81,32 @@ public final class ESCommands {
         final int mounted = count;
         context.getSource().sendSuccess(() -> Component.literal(
                 "mounted '" + prefab + "' as '" + id + "' (" + policy + ") on " + mounted + " entities"), true);
-        // Said here rather than left to be discovered: a mount is two strings on an attachment, so
-        // it is accepted whatever the reference says, and a prefab the server cannot open produces
+        // Said here rather than left to be discovered: a mount is a name on an attachment, so it
+        // is accepted whatever the id says, and a prefab the server cannot open produces
         // an entity that looks mounted and shows nothing. That is indistinguishable from the model
         // being invisible for some other reason, which is a long afternoon.
         if (com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.server().prefabTemplate(prefab) == null) {
             context.getSource().sendFailure(Component.literal(
-                    "...but the server cannot read that prefab. Check the path — it is relative to "
-                    + "the game directory, so the form an editor writes is "
-                    + "file(./ldlib2/assets/entitystudio/prefabs/<name>.esprefab). "
-                    + "Run '/es status' once it is mounted to see what built."));
+                    "...but the server cannot read that prefab. It looked in "
+                    + com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(prefab)
+                    + ". Run '/es status' once it is mounted to see what built."));
         }
         return count;
+    }
+
+    /**
+     * Every prefab installed on this side, offered as you type.
+     *
+     * <p>Worth the ten lines: the whole reason a prefab is named by a {@link
+     * net.minecraft.resources.ResourceLocation} is that it is a name rather than a path, and a name
+     * you have to remember exactly is barely better than a path. Brigadier gives this away once the
+     * argument type is right.
+     */
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions>
+            suggestPrefabs(CommandContext<CommandSourceStack> context,
+                           com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        return net.minecraft.commands.SharedSuggestionProvider.suggestResource(
+                com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.list(), builder);
     }
 
     private static int unmount(CommandContext<CommandSourceStack> context)
@@ -158,7 +173,8 @@ public final class ESCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("es").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("spawn")
-                        .then(Commands.argument("prefab", StringArgumentType.string())
+                        .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                .suggests(ESCommands::suggestPrefabs)
                                 .executes(context -> spawn(context, ""))
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
                                         .executes(context -> spawn(context,
@@ -166,7 +182,8 @@ public final class ESCommands {
                 .then(Commands.literal("mount")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
-                                        .then(Commands.argument("prefab", StringArgumentType.string())
+                                        .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                                .suggests(ESCommands::suggestPrefabs)
                                                 .executes(context -> mount(context, ESMountPolicy.ADDITIVE))
                                                 .then(Commands.argument("policy", StringArgumentType.word())
                                                         .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
@@ -192,7 +209,8 @@ public final class ESCommands {
                                 .then(Commands.argument("value", BoolArgumentType.bool())
                                         .executes(ESCommands::setFlag))))
                 .then(Commands.literal("bench")
-                        .then(Commands.argument("prefab", StringArgumentType.string())
+                        .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                .suggests(ESCommands::suggestPrefabs)
                                 .then(Commands.argument("blueprint", StringArgumentType.string())
                                         .then(Commands.argument("count",
                                                         com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 4096))
@@ -231,7 +249,7 @@ public final class ESCommands {
         // AFTER it is in the world. The prefab is a mount now, and a mount is a synced data
         // attachment — set on an entity that is not in a level yet there is nothing to sync it to,
         // so the client never hears about it and the server never builds the tree.
-        entity.setPrefabRef(StringArgumentType.getString(context, "prefab"));
+        entity.setPrefabRef(net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab"));
         source.sendSuccess(() -> Component.literal("spawned studio_entity #" + entity.getId()), false);
         return 1;
     }
@@ -248,7 +266,8 @@ public final class ESCommands {
     private static int bench(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
         int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "count");
-        String prefabRef = StringArgumentType.getString(context, "prefab");
+        net.minecraft.resources.ResourceLocation prefabRef =
+                net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
         String blueprintRef = StringArgumentType.getString(context, "blueprint");
         var at = source.getPosition();
         var facing = net.minecraft.world.phys.Vec3.directionFromRotation(0f, source.getRotation().y);

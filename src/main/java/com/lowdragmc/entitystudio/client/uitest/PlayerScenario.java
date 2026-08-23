@@ -92,10 +92,10 @@ public class PlayerScenario implements UIScenario {
                 }));
 
         s.server("mount the prefab on the player", sc -> {
-            String prefab = sc.get(EsFixtures.PLAYER_PREFAB);
+            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
             sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " \"" + prefab + "\" MODIFY");
+                    "es mount @s " + MOUNT + " " + prefab + " MODIFY");
         });
 
         s.group("the client takes the controls", g -> g

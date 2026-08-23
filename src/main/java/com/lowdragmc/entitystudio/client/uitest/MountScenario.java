@@ -66,10 +66,10 @@ public class MountScenario implements UIScenario {
                 .check("and has no tree", ctx -> ESEntityInstances.handle(pig(ctx)) == null));
 
         s.server("mount the prefab on the pig", sc -> {
-            String prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source,
-                    "es mount @e[type=minecraft:pig,limit=1] wings \"" + prefab + "\"");
+                    "es mount @e[type=minecraft:pig,limit=1] wings " + prefab);
         }).waitUntil("the mount replicates to the client", ctx -> {
             Entity pig = pig(ctx);
             return pig != null && IESEntity.of(pig).hasESContent();
@@ -79,7 +79,7 @@ public class MountScenario implements UIScenario {
                 .check("the mount arrived with its reference intact", ctx -> {
                     var mount = IESEntity.of(pig(ctx)).esMount("wings");
                     ctx.log("mount=" + (mount == null ? null : mount.prefab()));
-                    return mount != null && !mount.prefab().isEmpty();
+                    return mount != null;
                 })
                 .check("and an instance exists for it", ctx ->
                         IESEntity.of(pig(ctx)).esInstance("wings") != null)
@@ -166,14 +166,14 @@ public class MountScenario implements UIScenario {
      */
     private void assertTicksWhileOffScreen(ScenarioBuilder s) {
         s.server("summon a second pig behind the camera and mount on it", sc -> {
-            String prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             // far enough to be out of frame whichever way the camera ended up pointing, and far
             // enough that distanceToSqr tells the two pigs apart
             sc.server().getCommands().performPrefixedCommand(source,
                     "summon minecraft:pig ~40 ~ ~40 {NoAI:1b,Silent:1b,Tags:[\"es_offscreen\"]}");
             sc.server().getCommands().performPrefixedCommand(source,
-                    "es mount @e[tag=es_offscreen,limit=1] hidden \"" + prefab + "\"");
+                    "es mount @e[tag=es_offscreen,limit=1] hidden " + prefab);
         }).settleMs(1200);
 
         s.group("an entity the renderer has never seen still gets its tree", g -> g

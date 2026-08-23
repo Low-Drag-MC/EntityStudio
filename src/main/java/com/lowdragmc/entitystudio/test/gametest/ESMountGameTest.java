@@ -37,6 +37,11 @@ public final class ESMountGameTest {
     private ESMountGameTest() {
     }
 
+    /** A prefab id for a test — none of these are installed; only the reference is under test. */
+    private static net.minecraft.resources.ResourceLocation id(String path) {
+        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    }
+
     private static Pig spawnPig(GameTestHelper helper) {
         return helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
     }
@@ -49,13 +54,13 @@ public final class ESMountGameTest {
         IESEntity studio = IESEntity.of(pig);
         assertTrue(helper, "a fresh pig carries nothing", !studio.hasESContent());
 
-        studio.addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
+        studio.addESMount(ESMount.of("wings", id("wings")));
 
         assertTrue(helper, "the pig now carries something", studio.hasESContent());
         assertEq(helper, "one mount", 1, studio.esMounts().size());
         ESMount mount = studio.esMount("wings");
         assertTrue(helper, "addressable by id", mount != null);
-        assertEq(helper, "prefab reference", "file(Wings.esprefab)", mount.prefab());
+        assertEq(helper, "prefab reference", id("wings"), mount.prefab());
         assertEq(helper, "default policy is the harmless one", ESMountPolicy.ADDITIVE, mount.policy());
         helper.succeed();
     }
@@ -66,11 +71,11 @@ public final class ESMountGameTest {
     public static void remountingTheSameIdReplacesIt(GameTestHelper helper) {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
-        studio.addESMount(ESMount.of("wings", "file(Small.esprefab)"));
-        studio.addESMount(ESMount.of("wings", "file(Large.esprefab)"));
+        studio.addESMount(ESMount.of("wings", id("small")));
+        studio.addESMount(ESMount.of("wings", id("large")));
 
         assertEq(helper, "still one mount", 1, studio.esMounts().size());
-        assertEq(helper, "and it is the new one", "file(Large.esprefab)",
+        assertEq(helper, "and it is the new one", id("large"),
                 studio.esMount("wings").prefab());
 
         assertTrue(helper, "removing it reports that it was there", studio.removeESMount("wings"));
@@ -86,14 +91,14 @@ public final class ESMountGameTest {
     public static void oneEntityCarriesSeveralPrefabs(GameTestHelper helper) {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
-        studio.addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
-        studio.addESMount(new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.MODIFY));
-        studio.addESMount(ESMount.of("aura", "file(Aura.esprefab)"));
+        studio.addESMount(ESMount.of("wings", id("wings")));
+        studio.addESMount(new ESMount("crown", id("crown"), ESMountPolicy.MODIFY));
+        studio.addESMount(ESMount.of("aura", id("aura")));
 
         assertEq(helper, "three mounts", 3, studio.esMounts().size());
         assertEq(helper, "each keeps its own policy", ESMountPolicy.MODIFY,
                 studio.esMount("crown").policy());
-        assertEq(helper, "and its own reference", "file(Aura.esprefab)",
+        assertEq(helper, "and its own reference", id("aura"),
                 studio.esMount("aura").prefab());
         helper.succeed();
     }
@@ -118,7 +123,7 @@ public final class ESMountGameTest {
         PrefabAssets.installServer(counting);
         try {
             Pig pig = spawnPig(helper);
-            IESEntity.of(pig).addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
+            IESEntity.of(pig).addESMount(ESMount.of("wings", id("wings")));
             for (int i = 0; i < 20; i++) {
                 // the tree pump directly: EntityTickEvent.Post fires from tickNonPassenger, which a
                 // hand-driven entity.tick() never reaches — the previous version of this test called
@@ -147,7 +152,7 @@ public final class ESMountGameTest {
                 pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         double before = speed == null ? 0 : speed.getValue();
 
-        IESEntity.of(pig).addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
+        IESEntity.of(pig).addESMount(ESMount.of("wings", id("wings")));
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.tick(pig);
         }
@@ -189,7 +194,7 @@ public final class ESMountGameTest {
                 !pig.hasData(ESAttachments.MOUNTS));
 
         // and once something IS mounted, it is of course there
-        studio.addESMount(ESMount.of("wings", "file(Wings.esprefab)"));
+        studio.addESMount(ESMount.of("wings", id("wings")));
         assertTrue(helper, "mounting does store it", pig.hasData(ESAttachments.MOUNTS));
         helper.succeed();
     }
@@ -199,10 +204,10 @@ public final class ESMountGameTest {
     @PrefixGameTestTemplate(false)
     public static void duplicateIdsCollapseOnDecode(GameTestHelper helper) {
         ESMounts decoded = new ESMounts(List.of(
-                ESMount.of("wings", "file(A.esprefab)"),
-                ESMount.of("wings", "file(B.esprefab)")));
+                ESMount.of("wings", id("a")),
+                ESMount.of("wings", id("b"))));
         assertEq(helper, "one entry survives", 1, decoded.mounts().size());
-        assertEq(helper, "the last one wins, as with()", "file(B.esprefab)",
+        assertEq(helper, "the last one wins, as with()", id("b"),
                 decoded.find("wings").prefab());
         helper.succeed();
     }
@@ -212,8 +217,8 @@ public final class ESMountGameTest {
     @PrefixGameTestTemplate(false)
     public static void theMountSetRoundTripsThroughItsCodec(GameTestHelper helper) {
         ESMounts mounts = new ESMounts(List.of(
-                ESMount.of("wings", "file(Wings.esprefab)"),
-                new ESMount("crown", "file(Crown.esprefab)", ESMountPolicy.REPLACE_RENDER)));
+                ESMount.of("wings", id("wings")),
+                new ESMount("crown", id("crown"), ESMountPolicy.REPLACE_RENDER)));
 
         var encoded = ESMounts.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, mounts)
                 .getOrThrow();
@@ -281,7 +286,7 @@ public final class ESMountGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             templates++;
             return null;
         }

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
@@ -96,8 +97,18 @@ public final class SourceCache {
      * reproduce exactly — see {@link PrefabFile#VERSION}.
      */
     private static void ensureDefaultPrefab(SourceModel source) {
-        String base = source.fileName().replaceAll("\\.(gltf|glb)$", "");
-        File target = new File(PrefabProvider.prefabsDir(), base + PrefabFile.EXTENSION);
+        String raw = source.fileName().replaceAll("\\.(gltf|glb)$", "");
+        String base = PrefabLoader.nameFrom(raw);
+        if (base == null) {
+            // said once and skipped, rather than transliterated into a name the author would not
+            // recognise or be able to search for. The model still imports; what is not written is
+            // the free default prefab, which the author can make and name themselves
+            EntityStudio.LOGGER.warn("[studio] no default prefab for '{}' — {}",
+                    raw, PrefabLoader.NAMING_RULE);
+            return;
+        }
+        var id = PrefabLoader.defaultId(base);
+        File target = PrefabLoader.fileFor(id);
         var prefab = new PrefabFile(target);
         boolean outdated = target.isFile() && prefab.version() < PrefabFile.VERSION;
         if (target.isFile() && !outdated) {
@@ -111,7 +122,7 @@ public final class SourceCache {
             return;   // nothing renderable in this source; not an error
         }
         modelRoot.setParent(null, false);
-        if (prefab.write(modelRoot)) {
+        if (PrefabLoader.write(id, modelRoot)) {
             EntityStudio.LOGGER.info("[studio] {} default prefab {}",
                     outdated ? "regenerated outdated" : "generated", target.getName());
         }

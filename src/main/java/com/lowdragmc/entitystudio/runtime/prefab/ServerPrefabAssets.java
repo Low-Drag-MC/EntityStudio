@@ -31,21 +31,19 @@ import java.util.Map;
  * here, and it is why {@link #clip} is called out below rather than lumped in with the rest.
  *
  * <p><b>Prefab files have to be present.</b> Nothing here reads the editor's library — {@code
- * runtime} may not — so a reference resolves by the path it was saved with. On an integrated server
- * that is the same file the editor wrote. A dedicated server needs those files shipped to it, which
- * is a distribution question this class cannot answer; an unresolved reference degrades to an
- * entity with no tree, which is the same thing a client without the asset already does.
+ * runtime} may not — so an id resolves through {@link PrefabLoader}, the same mapping the client
+ * and the editor use. On an integrated server that is the same file the editor wrote. A dedicated
+ * server needs those files shipped to it, which is a distribution question this class cannot
+ * answer; an unresolved id degrades to an entity with no tree, which is the same thing a client
+ * without the asset already does.
  */
 public final class ServerPrefabAssets implements PrefabAssets.Resolver {
-
-    /** The serialized form of a file-backed reference, as written into a {@code .esprefab}. */
-    private static final String FILE_PREFIX = "file(";
 
     private record Cached(long modified, ESObject tree) {
     }
 
-    /** Parsed trees, keyed by reference and invalidated by the file's timestamp. */
-    private final Map<String, Cached> prefabs = new HashMap<>();
+    /** Parsed trees, keyed by id and invalidated by the file's timestamp. */
+    private final Map<net.minecraft.resources.ResourceLocation, Cached> prefabs = new HashMap<>();
 
     /**
      * The template tree of a prefab.
@@ -56,9 +54,9 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
      */
     @Nullable
     @Override
-    public synchronized ESObject prefabTemplate(String ref) {
-        File file = fileFor(ref);
-        if (file == null || !file.isFile()) {
+    public synchronized ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        File file = PrefabLoader.fileFor(ref);
+        if (!file.isFile()) {
             return null;
         }
         long modified = file.lastModified();
@@ -72,29 +70,6 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         }
         prefabs.put(ref, new Cached(modified, tree));
         return tree;
-    }
-
-    /**
-     * The path a reference names, or null when it is not one this side can open.
-     *
-     * <p>Only the {@code file(...)} form, which is what an import writes. A reference in any other
-     * form belongs to a provider the server does not have, and answering "no" is right.
-     */
-    @Nullable
-    private static File fileFor(String ref) {
-        if (!ref.startsWith(FILE_PREFIX) || !ref.endsWith(")")) {
-            return null;
-        }
-        String path = ref.substring(FILE_PREFIX.length(), ref.length() - 1);
-        if (path.isEmpty()) {
-            return null;
-        }
-        try {
-            return new File(path);
-        } catch (Exception e) {
-            EntityStudio.LOGGER.warn("unreadable prefab reference '{}'", ref);
-            return null;
-        }
     }
 
     /** Drops every parsed tree. For a server shutting down, so one world does not feed the next. */

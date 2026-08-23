@@ -45,7 +45,7 @@ public class PrefabAssetScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
-        s.settleMs(800).step("build a prefab from the fox", ctx -> ctx.log(EsFixtures.createPrefabFromFox()))
+        s.settleMs(800).step("build a prefab from the fox", ctx -> ctx.log(EsFixtures.createPrefabFromFox().toString()))
                 .check("the prefab shows up as a library resource", ctx -> {
                     var refs = AssetLookup.listRefs(PrefabResource.INSTANCE);
                     ctx.log("prefabs in the library = " + refs.size());

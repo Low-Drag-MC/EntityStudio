@@ -27,7 +27,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PrefabInstanceTest {
 
-    private final Map<String, ESObject> library = new HashMap<>();
+    private final Map<net.minecraft.resources.ResourceLocation, ESObject> library = new HashMap<>();
+
+    /** A prefab id for this test's in-memory library. */
+    private static net.minecraft.resources.ResourceLocation id(String path) {
+        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    }
 
     /**
      * The host these instances run in, carrying this test's own library.
@@ -50,10 +55,10 @@ class PrefabInstanceTest {
     void instantiatingIsADeepCopy() {
         ESObject template = new ESObject("character");
         template.addChild(new ESObject("body"));
-        library.put("character", template);
+        library.put(id("character"), template);
 
-        PrefabInstance a = PrefabInstance.create("character", host);
-        PrefabInstance b = PrefabInstance.create("character", host);
+        PrefabInstance a = PrefabInstance.create(id("character"), host);
+        PrefabInstance b = PrefabInstance.create(id("character"), host);
         assertNotNull(a);
         assertNotNull(b);
         assertTrue(a.root() != template && b.root() != a.root());
@@ -65,7 +70,7 @@ class PrefabInstanceTest {
 
     @Test
     void missingPrefabDoesNotThrow() {
-        assertNull(PrefabInstance.create("nothing-here", host));
+        assertNull(PrefabInstance.create(id("nothing_here"), host));
     }
 
 
@@ -151,7 +156,7 @@ class PrefabInstanceTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             return library.get(ref);
         }
     }

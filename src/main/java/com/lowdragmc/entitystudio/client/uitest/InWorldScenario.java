@@ -62,11 +62,11 @@ public class InWorldScenario implements UIScenario {
         // Spawn and freeze in ONE step: the server applies them in order within a tick, and any gap
         // at all lets the subject fall out of frame before it can be held.
         s.server("spawn the subject and hold it in the air", sc -> {
-            String prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             String blueprint = sc.get(EsFixtures.LOCOMOTION_ABP);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source,
-                    "es spawn \"" + prefab + "\" \"" + blueprint + "\"");
+                    "es spawn " + prefab + " \"" + blueprint + "\"");
             sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
         }).waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
 
@@ -77,7 +77,7 @@ public class InWorldScenario implements UIScenario {
                     StudioEntity entity = EsUiTest.studioEntity(ctx);
                     ctx.log("prefab=" + (entity == null ? null : entity.prefabRef())
                             + " blueprint override=" + (entity == null ? null : entity.blueprintOverride()));
-                    return entity != null && !entity.prefabRef().isEmpty();
+                    return entity != null && entity.prefabRef() != null;
                 })
                 .check("and the blueprint override replicated as component state", ctx -> {
                     StudioEntity entity = EsUiTest.studioEntity(ctx);

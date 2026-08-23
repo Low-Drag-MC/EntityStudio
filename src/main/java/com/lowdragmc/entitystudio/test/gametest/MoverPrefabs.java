@@ -33,7 +33,8 @@ import java.util.function.Consumer;
 public final class MoverPrefabs {
 
     /** The reference the mover prefab is served under. */
-    public static final String REF = "file(TestMover.esprefab)";
+    public static final net.minecraft.resources.ResourceLocation REF =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "mover");
     /** The mount id it is attached with. */
     public static final String MOUNT = "body";
 
@@ -121,7 +122,8 @@ public final class MoverPrefabs {
     }
 
     /** The reference the nested prefab is served under. */
-    public static final String NESTED_REF = "file(TestNested.esprefab)";
+    public static final net.minecraft.resources.ResourceLocation NESTED_REF =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "nested");
 
     /**
      * Attaches a prefab that <b>contains another prefab</b>, each with a mover.
@@ -141,13 +143,13 @@ public final class MoverPrefabs {
     private record NestingResolver() implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             if (REF.equals(ref)) {
                 ESObject root = new ESObject("Outer");
                 root.addComponent(new CharacterMovementComponent());
                 ESObject socket = new ESObject("socket");
                 socket.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent())
-                        .setPrefabRef(NESTED_REF);
+                        .setPrefabId(NESTED_REF);
                 root.addChild(socket);
                 return root;
             }
@@ -210,7 +212,7 @@ public final class MoverPrefabs {
             implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             return REF.equals(ref) ? build.get() : null;
         }
 
@@ -254,7 +256,7 @@ public final class MoverPrefabs {
     private record MoverResolver(Consumer<CharacterMovementComponent> tune) implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(String ref) {
+        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             if (!REF.equals(ref)) {
                 return null;
             }

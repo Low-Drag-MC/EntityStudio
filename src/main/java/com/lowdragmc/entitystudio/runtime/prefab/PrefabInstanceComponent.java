@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -19,9 +20,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public class PrefabInstanceComponent extends ESComponent {
 
+    /**
+     * Which prefab, as a {@link ResourceLocation} in text form.
+     *
+     * <p>Text rather than a {@code ResourceLocation} field because that is what LDLib2's configurator
+     * can edit out of the box, and text rather than the {@code AssetRef} picker this used to be
+     * because prefabs are no longer a resource-panel resource — they are files named by an id, the
+     * same way a model or a texture is. An unparseable value resolves to nothing, which is what a
+     * missing prefab already did.
+     */
     @Configurable(name = "entitystudio.prefab_instance.prefab")
-    @ESAssetRef(InspectorFields.AssetKind.PREFAB)
-    private AssetRef prefab = AssetRef.EMPTY;
+    private String prefab = "";
 
     @Nullable
     private ESObject expanded;
@@ -34,12 +43,18 @@ public class PrefabInstanceComponent extends ESComponent {
         return "prefab_instance";
     }
 
-    public String prefabRef() {
-        return prefab.ref();
+    /** The id this names, or null when it is unset or not a legal one. */
+    @Nullable
+    public ResourceLocation prefabId() {
+        return prefab.isEmpty() ? null : ResourceLocation.tryParse(prefab);
     }
 
-    public void setPrefabRef(String prefabRef) {
-        setPrefab(AssetRef.of(prefabRef));
+    public String prefabRef() {
+        return prefab;
+    }
+
+    public void setPrefabId(@Nullable ResourceLocation id) {
+        setPrefab(id == null ? "" : id.toString());
     }
 
     /**
@@ -54,8 +69,8 @@ public class PrefabInstanceComponent extends ESComponent {
      * be one {@code resolve()} compares.
      */
     @ConfigSetter(field = "prefab")
-    public void setPrefab(AssetRef value) {
-        AssetRef next = value == null ? AssetRef.EMPTY : value;
+    public void setPrefab(String value) {
+        String next = value == null ? "" : value;
         if (next.equals(this.prefab)) {
             return;
         }
@@ -88,21 +103,22 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     private void resolve() {
-        if (prefab.ref().equals(expandedFor) && (expanded != null || prefab.isEmpty())) {
+        ResourceLocation id = prefabId();
+        if (prefab.equals(expandedFor) && (expanded != null || id == null)) {
             return;
         }
         // a referenced prefab may not have been scanned yet (the library refreshes on a timer), so
         // retry — but on a cooldown, or a missing asset re-reads the folder every frame
-        if (prefab.ref().equals(expandedFor) && --retryCooldown > 0) {
+        if (prefab.equals(expandedFor) && --retryCooldown > 0) {
             return;
         }
         retryCooldown = 60;
-        expandedFor = prefab.ref();
+        expandedFor = prefab;
         detachExpanded();
-        if (prefab.isEmpty() || owner == null) {
+        if (id == null || owner == null) {
             return;
         }
-        ESObject content = assets().instantiate(prefab.ref());
+        ESObject content = assets().instantiate(id);
         if (content == null) {
             return;
         }

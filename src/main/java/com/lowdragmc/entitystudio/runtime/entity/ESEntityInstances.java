@@ -43,7 +43,8 @@ public final class ESEntityInstances {
     public static final class Handle {
         private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
         /** mount id -> the prefab reference its tree was built from. */
-        private final Map<String, String> builtFrom = new LinkedHashMap<>();
+        private final Map<String, net.minecraft.resources.ResourceLocation> builtFrom =
+                new LinkedHashMap<>();
         /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
         private final Map<String, Integer> retries = new LinkedHashMap<>();
 
@@ -281,7 +282,7 @@ public final class ESEntityInstances {
             retries.keySet().removeIf(id -> mounts.find(id) == null);
 
             for (ESMount mount : mounts.mounts()) {
-                String had = builtFrom.get(mount.id());
+                net.minecraft.resources.ResourceLocation had = builtFrom.get(mount.id());
                 if (had != null && had.equals(mount.prefab())) {
                     continue;   // already built from exactly this reference
                 }
@@ -289,10 +290,6 @@ public final class ESEntityInstances {
                     instances.remove(mount.id());   // repointed at a different prefab
                     retries.remove(mount.id());
                     changed = true;
-                }
-                if (mount.prefab().isEmpty()) {
-                    builtFrom.put(mount.id(), mount.prefab());
-                    continue;
                 }
                 // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
                 // replicated state cannot be addressed if the two sides disagree about what is in

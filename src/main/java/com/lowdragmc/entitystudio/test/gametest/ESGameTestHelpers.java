@@ -289,7 +289,7 @@ public final class ESGameTestHelpers {
             }
 
             @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(String ref) {
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
                 return null;
             }
         };

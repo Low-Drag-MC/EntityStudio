@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -39,6 +40,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -818,7 +820,7 @@ public final class EsFixtures {
      * It is also the authoring path a user takes: an import gives you a prefab with a clip on it, and
      * swapping that for a graph is an edit to the prefab.
      */
-    public static String createSubjectPrefab() {
+    public static ResourceLocation createSubjectPrefab() {
         ESObject root = importFox("Subject");
         AnimationComponent clip = root.getComponent(AnimationComponent.class);
         AnimationBlueprintComponent blueprint = new AnimationBlueprintComponent();
@@ -856,7 +858,7 @@ public final class EsFixtures {
      * on a rig. The character prefab that gets drawn is a different asset with the same two
      * components on it.
      */
-    public static String createPlayerPrefab() {
+    public static ResourceLocation createPlayerPrefab() {
         ESObject root = new ESObject("PlayerControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
@@ -870,7 +872,7 @@ public final class EsFixtures {
      * (doc 17 Q2) and this filesystem is case-insensitive: writing "Fox" replaced the real one, and
      * the next scenario then spawned entities against a test-shaped tree.
      */
-    public static String createPrefabFromFox() {
+    public static ResourceLocation createPrefabFromFox() {
         ESObject root = importFox("PrefabTest");
         // Driven by possession and by the prediction and swim scenarios, so it carries a mover —
         // which is now the only way an entity has one.
@@ -897,44 +899,27 @@ public final class EsFixtures {
         return root;
     }
 
-    /** Writes an object tree into the prefab library through the provider, and returns its ref. */
     /**
-     * Writes a prefab through <b>EntityStudio's own provider</b> — the one the editor's {@code +}
-     * button uses — and hands back the reference it produced.
+     * Writes a prefab into the library and hands back the id it now has.
      *
-     * <p>It used to go through the first writable {@code FileResourceProvider} it could find, which
-     * is LDLib2's generic one, and that provider does not store a resource at the path that names
-     * it: it writes a small compound holding the real path, and its own resolver follows that. Every
-     * reference these fixtures produced therefore pointed at a <b>pointer</b>, which the client
-     * resolves and the server does not — so the scenarios were exercising a shape no user's prefab
-     * has, and "the server cannot read prefabs" looked like a product bug when it was a fixture one.
+     * <p>Straight to the file the id names. It used to go through the editor's resource provider,
+     * which is a browser rather than a store, and before that through LDLib2's generic file
+     * provider — which does not put a resource at the path that names it but writes a small compound
+     * holding the real path and follows that on read. Every reference these fixtures produced
+     * therefore pointed at a <b>pointer</b>, which the client resolves and the server does not, so
+     * the scenarios exercised a shape no author's prefab has.
      */
-    public static String writePrefab(String name, ESObject root) {
-        IResourceProvider<PrefabFile> provider = prefabProvider();
-        IResourcePath path = provider.createSubPath(name);
-        provider.addResource(path, new PrefabFile(
-                new File(PrefabProvider.prefabsDir(), name + PrefabFile.EXTENSION)));
-        PrefabFile written = provider.getResource(path);
-        if (written == null || !written.write(root)) {
-            throw new IllegalStateException("could not write the prefab " + name);
+    public static ResourceLocation writePrefab(String name, ESObject root) {
+        String path = PrefabLoader.nameFrom(name);
+        if (path == null) {
+            throw new IllegalStateException("'" + name + "' cannot name a prefab — "
+                    + PrefabLoader.NAMING_RULE);
         }
-        return path.getPathWithType();
-    }
-
-    /** EntityStudio's prefab provider, the one rooted at the project's {@code prefabs/} folder. */
-    @SuppressWarnings("unchecked")
-    private static IResourceProvider<PrefabFile> prefabProvider() {
-        var instance = PrefabResource.INSTANCE.getResourceInstance();
-        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : byType.values()) {
-                for (var candidate : providers) {
-                    if (candidate instanceof PrefabProvider) {
-                        return (IResourceProvider<PrefabFile>) candidate;
-                    }
-                }
-            }
+        ResourceLocation id = PrefabLoader.defaultId(path);
+        if (!PrefabLoader.write(id, root)) {
+            throw new IllegalStateException("could not write the prefab " + id);
         }
-        throw new IllegalStateException("EntityStudio's prefab provider is not registered");
+        return id;
     }
 
     // ---- blend spaces ----
