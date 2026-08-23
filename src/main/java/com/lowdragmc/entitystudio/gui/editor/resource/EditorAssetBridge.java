@@ -60,39 +60,65 @@ public final class EditorAssetBridge {
         private record CachedPrefab(long modified, ESObject tree) {
         }
 
+        /**
+         * <b>Builds the library if nothing has yet, before answering anything.</b>
+         *
+         * <p>{@code SourceCache.init} is what attaches the cache providers and the prefab provider,
+         * and its only caller was {@code SourceModelResource.buildBuiltin} — which runs when that
+         * resource's lazy instance is first touched, which happens when the <b>editor</b> opens its
+         * Resources panel. So a client that never opened the editor had a resolver installed and a
+         * library with nothing in it: {@code /es mount} was accepted, the server built the tree from
+         * the file, and the client resolved nothing and drew nothing.
+         *
+         * <p>Reported as "it only works after I open the editor", which is a sentence about a
+         * workflow and was a missing initialisation. Here rather than at client setup because it is
+         * where the need actually is — an install-time call would build five resource instances on
+         * every client, including ones that never see an EntityStudio entity — and because
+         * {@code init} is idempotent and a boolean after the first call.
+         */
+        private static void ensureLibrary() {
+            com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.init();
+        }
+
         @Nullable
         @Override
         public Mesh mesh(String ref) {
+            ensureLibrary();
             return AssetLookup.findByRef(MeshResource.INSTANCE, ref);
         }
 
         @Nullable
         @Override
         public MaterialData material(String ref) {
+            ensureLibrary();
             return AssetLookup.findByRef(MaterialResource.INSTANCE, ref);
         }
 
         @Nullable
         @Override
         public Clip clip(String ref) {
+            ensureLibrary();
             return AssetLookup.findByRef(ClipResource.INSTANCE, ref);
         }
 
         @Nullable
         @Override
         public Skeleton skeleton(String ref) {
+            ensureLibrary();
             return AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
         }
 
         @Nullable
         @Override
         public BlendSpace blendSpace(String ref) {
+            ensureLibrary();
             return AssetLookup.findByRef(BlendSpaceResource.INSTANCE, ref);
         }
 
         @Nullable
         @Override
         public CompoundTag blueprintIr(String ref) {
+            ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
             return asset != null && asset.get(AnimationBlueprintResource.IR_TAG) instanceof CompoundTag ir
                     ? ir : null;
@@ -101,6 +127,7 @@ public final class EditorAssetBridge {
         @Nullable
         @Override
         public CompoundTag blueprintEventGraph(String ref) {
+            ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
             return asset != null
                     && asset.get(com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
@@ -118,6 +145,7 @@ public final class EditorAssetBridge {
         @Nullable
         @Override
         public ESObject prefabTemplate(String ref) {
+            ensureLibrary();
             PrefabFile file = AssetLookup.findByRef(PrefabResource.INSTANCE, ref);
             if (file == null) {
                 // an entity may name a prefab by the plain name of the source it was imported from
@@ -141,6 +169,7 @@ public final class EditorAssetBridge {
 
         @Override
         public String displayName(String ref) {
+            ensureLibrary();
             return AssetLookup.displayName(ref);
         }
     }

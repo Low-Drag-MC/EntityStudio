@@ -80,6 +80,17 @@ public final class ESCommands {
         final int mounted = count;
         context.getSource().sendSuccess(() -> Component.literal(
                 "mounted '" + prefab + "' as '" + id + "' (" + policy + ") on " + mounted + " entities"), true);
+        // Said here rather than left to be discovered: a mount is two strings on an attachment, so
+        // it is accepted whatever the reference says, and a prefab the server cannot open produces
+        // an entity that looks mounted and shows nothing. That is indistinguishable from the model
+        // being invisible for some other reason, which is a long afternoon.
+        if (com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.server().prefabTemplate(prefab) == null) {
+            context.getSource().sendFailure(Component.literal(
+                    "...but the server cannot read that prefab. Check the path — it is relative to "
+                    + "the game directory, so the form an editor writes is "
+                    + "file(./ldlib2/assets/entitystudio/prefabs/<name>.esprefab). "
+                    + "Run '/es status' once it is mounted to see what built."));
+        }
         return count;
     }
 
@@ -192,6 +203,11 @@ public final class ESCommands {
                                         .suggest(java.util.List.of("jump", "sneak", "sprint", "descend"), b))
                                 .then(Commands.argument("down", BoolArgumentType.bool())
                                         .executes(ESCommands::hold))))
+                .then(Commands.literal("status")
+                        .executes(context -> status(context, context.getSource().getEntity()))
+                        .then(Commands.argument("target", net.minecraft.commands.arguments.EntityArgument.entity())
+                                .executes(context -> status(context,
+                                        net.minecraft.commands.arguments.EntityArgument.getEntity(context, "target")))))
                 .then(Commands.literal("gravity")
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setGravity)))
@@ -339,6 +355,82 @@ public final class ESCommands {
                 () -> Component.literal(name + (down ? " held" : " released") + " on #"
                         + entity.getId()), true);
         return 1;
+    }
+
+    /**
+     * <b>What EntityStudio thinks is attached to an entity, and which parts of it actually built.</b>
+     *
+     * <p>The command that was missing. Everything about a mount is quiet when it goes wrong: the
+     * attachment is two strings and takes whatever it is given, an unresolvable prefab produces no
+     * tree, a tree with no renderer draws nothing, and a first-person camera draws no player model
+     * at all. Every one of those looks the same from in front of the screen — nothing happened —
+     * and the only way to tell them apart was to read the log.
+     *
+     * <p>Runs on the server and reports the <b>server's</b> answer, which is the half a player
+     * cannot see. A tree here and nothing on screen means the client's side of it: no project
+     * loaded, or a renderer the server does not evaluate.
+     */
+    private static int status(CommandContext<CommandSourceStack> context,
+                              @org.jetbrains.annotations.Nullable net.minecraft.world.entity.Entity entity) {
+        CommandSourceStack source = context.getSource();
+        if (entity == null) {
+            source.sendFailure(Component.literal("no entity to report on"));
+            return 0;
+        }
+        if (!(entity instanceof IESEntity studio)) {
+            source.sendFailure(Component.literal("that is not an entity EntityStudio can reach"));
+            return 0;
+        }
+        var mounts = studio.esMounts();
+        source.sendSuccess(() -> Component.literal("#" + entity.getId() + " "
+                + net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
+                + " — " + mounts.size() + " mount(s)"), false);
+        if (mounts.isEmpty()) {
+            source.sendSuccess(() -> Component.literal("  nothing mounted. /es mount <targets> <id> "
+                    + "\"<prefab>\" [ADDITIVE|MODIFY|REPLACE_RENDER]"), false);
+            return 1;
+        }
+        for (ESMount mount : mounts) {
+            var instance = ESEntityInstances.instance(entity, mount.id());
+            StringBuilder line = new StringBuilder("  '" + mount.id() + "' " + mount.policy()
+                    + " -> " + mount.prefab());
+            if (instance == null) {
+                line.append("\n      NO TREE — the server could not read that prefab, or it has "
+                        + "not ticked yet");
+            } else {
+                line.append("\n      tree: ").append(countObjects(instance.root()))
+                        .append(" objects, ").append(countComponents(instance.root()))
+                        .append(" components");
+                var mover = instance.root().getComponentInChildren(
+                        com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class);
+                line.append("\n      mover: ").append(mover == null ? "none"
+                        : mover.type() + " (" + mover.modeId() + ", "
+                                + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
+                var input = instance.root().getComponentInChildren(
+                        com.lowdragmc.entitystudio.runtime.control.InputProducerComponent.class);
+                line.append(", producer: ").append(input == null ? "none" : input.type());
+                if (mount.policy().drivesHost() && mover != null) {
+                    line.append("\n      driving this entity: ")
+                            .append(com.lowdragmc.entitystudio.runtime.movement.DrivenEntities
+                                    .isDriven(entity));
+                }
+            }
+            String text = line.toString();
+            source.sendSuccess(() -> Component.literal(text), false);
+        }
+        return mounts.size();
+    }
+
+    private static int countObjects(com.lowdragmc.entitystudio.runtime.prefab.ESObject root) {
+        int[] count = {0};
+        root.forEachInSubtree(object -> count[0]++);
+        return count[0];
+    }
+
+    private static int countComponents(com.lowdragmc.entitystudio.runtime.prefab.ESObject root) {
+        int[] count = {0};
+        root.forEachInSubtree(object -> count[0] += object.components().size());
+        return count[0];
     }
 
     private static int setGravity(CommandContext<CommandSourceStack> context) {
