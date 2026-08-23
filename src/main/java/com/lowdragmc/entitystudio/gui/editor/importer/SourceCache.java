@@ -60,11 +60,10 @@ public final class SourceCache {
             attach(MeshResource.INSTANCE, "mesh");
             attach(MaterialResource.INSTANCE, "material");
             attach(ClipResource.INSTANCE, "animation");
-            // prefabs are files in the library too, just not derived from a source
-            var prefabs = com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource.INSTANCE
-                    .getResourceInstance();
-            prefabs.addBuiltinProvider(
-                    new com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider(prefabs));
+            // prefabs are deliberately NOT here: they are not a browsable resource but the editor's
+            // document, opened through File > Open and named by a ResourceLocation (PrefabLoader).
+            // They were a resource because the project used to be something else, and the cost was
+            // that only the editor's browser could find one — see EditorAssetBridge.
         }
     }
 

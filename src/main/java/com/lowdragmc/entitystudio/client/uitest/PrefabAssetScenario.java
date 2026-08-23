@@ -2,11 +2,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
+import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -20,12 +20,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Prefabs as library resources, and bones as ordinary objects in them (design doc 17).
+ * <b>A prefab is the editor's document</b>, and bones are ordinary objects in it (design doc 17).
  *
- * <p>Everything goes through the real paths: the provider scans the folder, the create flow writes
- * the file, opening routes through {@code onEdit}, and the tree comes back through the same
- * serialization an entity will use. A scenario that wrote the file itself would prove nothing about
- * any of that.
+ * <p>Everything goes through the real paths: the file is written where the loader looks, opened the
+ * way {@code File &gt; Open} opens it, and the tree comes back through the same serialization an
+ * entity will use. A scenario that wrote the file itself would prove nothing about any of that.
+ *
+ * <p>It used to open a prefab through the resource panel's {@code onEdit}, because a prefab used to
+ * be a browsable resource beside the meshes while the editor's <i>project</i> was a separate
+ * {@code .esproj} holding a second copy of the same tree. Saving wrote the copy and the game read
+ * the original. There is one thing now, and this scenario is what says so.
  *
  * <p>The assertion this exists for is the wrist-weapon case: parent an object under a bone and it
  * rides that bone. That is the whole reason bones are objects rather than a private array inside the
@@ -35,6 +39,9 @@ import java.util.List;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class PrefabAssetScenario implements UIScenario {
 
+    /** Where the scenario stashes the id it wrote. */
+    private static final String PREFAB = "es.prefab_asset_id";
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "prefab").guiScale(2).scenarioTimeoutMs(180_000);
@@ -42,30 +49,40 @@ public class PrefabAssetScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        EsUiTest.openEditorWithProject(s);
+        // NOT openEditorWithProject: this scenario opens a prefab as its project, and
+        // Editor.loadProject prompts ("open in a new editor window?") when one is already open —
+        // so an empty project loaded first would leave the fox prefab sitting behind a dialog, and
+        // every check below would read the empty tree. That is exactly what happened the first time.
+        EsUiTest.openEditor(s);
         EsUiTest.reimportSources(s);
 
-        s.settleMs(800).step("build a prefab from the fox", ctx -> ctx.log(EsFixtures.createPrefabFromFox().toString()))
-                .check("the prefab shows up as a library resource", ctx -> {
-                    var refs = AssetLookup.listRefs(PrefabResource.INSTANCE);
-                    ctx.log("prefabs in the library = " + refs.size());
-                    return !refs.isEmpty();
+        s.settleMs(800).step("write a prefab built from the fox", ctx ->
+                        ctx.put(PREFAB, EsFixtures.createPrefabFromFox()))
+                .check("it landed where the loader looks", ctx -> {
+                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    var file = PrefabLoader.fileFor(id);
+                    ctx.log(id + " -> " + file);
+                    return file.isFile();
                 })
-                .check("and resolves by reference like any other asset", ctx -> {
-                    var refs = AssetLookup.listRefs(PrefabResource.INSTANCE);
-                    return !refs.isEmpty() && AssetLookup.findByRef(PrefabResource.INSTANCE,
-                            refs.getFirst().getKey()) != null;
-                });
+                // the id is the contract: a mount, a command and a nested reference all name a
+                // prefab this way, and every one of them resolves through this list
+                .check("and it is listed by id", ctx ->
+                        PrefabLoader.list().contains(ctx.get(PREFAB)));
 
-        s.settleMs(1200).step("open it through the container's edit flow", ctx -> {
-            var refs = AssetLookup.listRefs(PrefabResource.INSTANCE);
-            ctx.require("there is a prefab to open", !refs.isEmpty());
-            var provider = EsUiTest.fileProvider(PrefabResource.INSTANCE);
-            ctx.require("there is a prefab provider", provider != null);
-            var container = PrefabResource.INSTANCE.createResourceProviderContainer(provider);
-            container.setEditor(EsUiTest.editor(ctx));
-            container.editResource(IResourcePath.parse(refs.getFirst().getKey()));
-        }).waitUntil("the prefab tree is in the editor", ctx -> EsUiTest.editor(ctx).prefabRoot() != null);
+        s.settleMs(1200).step("open it the way File > Open does", ctx -> {
+            var file = PrefabLoader.fileFor(ctx.get(PREFAB));
+            try {
+                EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+            } catch (Exception e) {
+                ctx.require("the prefab opened: " + e, false);
+            }
+        }).settleMs(600)
+                // NOT "prefabRoot() != null" — an open project always has a root, so that would be
+                // true for the empty one too and would wait for nothing
+                .waitUntil("the prefab's own tree is in the editor", ctx -> {
+                    ESObject root = EsUiTest.editor(ctx).prefabRoot();
+                    return root != null && !root.childObjects().isEmpty();
+                });
 
         s.group("what came back out of the file", g -> g
                 .check("its components came back", ctx -> EsUiTest.countComponents(root(ctx)) > 0)
@@ -146,10 +163,8 @@ public class PrefabAssetScenario implements UIScenario {
                             && EsUiTest.editor(ctx).sceneView.adapter.proxyFor(marker) != null;
                 })
                 .check("and the edit is in the file, not just in memory", ctx -> {
-                    var refs = AssetLookup.listRefs(PrefabResource.INSTANCE);
-                    var prefab = refs.isEmpty() ? null
-                            : AssetLookup.findByRef(PrefabResource.INSTANCE, refs.getFirst().getKey());
-                    ESObject reread = prefab == null ? null : prefab.readTree();
+                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ctx.log("re-read prefab children = "
                             + (reread == null ? -1 : reread.childObjects().size()));
                     return reread != null && reread.childObjects().stream()

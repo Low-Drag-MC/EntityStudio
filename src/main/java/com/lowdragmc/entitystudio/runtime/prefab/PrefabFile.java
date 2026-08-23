@@ -60,19 +60,7 @@ public record PrefabFile(File file) {
     @Nullable
     public ESObject readTree() {
         try {
-            CompoundTag tag = NbtIo.read(file.toPath());
-            if (tag == null || !tag.contains(ROOT_KEY)) {
-                return null;
-            }
-            int version = tag.getInt(VERSION_KEY);
-            if (version > VERSION) {
-                // written by a newer build: refuse rather than silently loading a tree whose
-                // unknown keys we would drop on the next save
-                EntityStudio.LOGGER.error("Prefab {} is version {} but this build understands {}",
-                        file, version, VERSION);
-                return null;
-            }
-            return ESObject.deserialize(tag.getCompound(ROOT_KEY));
+            return fromTag(NbtIo.read(file.toPath()));
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read prefab {}", file, e);
             return null;
@@ -85,14 +73,44 @@ public record PrefabFile(File file) {
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                 throw new java.io.IOException("cannot create " + parent);
             }
-            CompoundTag tag = new CompoundTag();
-            tag.putInt(VERSION_KEY, VERSION);
-            tag.put(ROOT_KEY, root.serialize());
-            NbtIo.write(tag, file.toPath());
+            NbtIo.write(toTag(root), file.toPath());
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);
             return false;
         }
+    }
+
+    /**
+     * <b>The whole of the {@code .esprefab} format, in one place.</b>
+     *
+     * <p>Static and separate from the file IO because two things produce this shape: the runtime
+     * writer above, and the editor, whose <i>document</i> is a prefab ({@code ESPrefabProject}).
+     * A project would otherwise be serialized in LDLib2's {@code {meta, data}} envelope, which would
+     * make {@code .esprefab} mean one thing when the editor wrote it and another when an import did
+     * — and the failure would not be an exception, it would be a prefab that draws nothing.
+     */
+    public static CompoundTag toTag(ESObject root) {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt(VERSION_KEY, VERSION);
+        tag.put(ROOT_KEY, root.serialize());
+        return tag;
+    }
+
+    /** The inverse. Null for a tag that is not a prefab, or is from a build newer than this one. */
+    @Nullable
+    public static ESObject fromTag(@Nullable CompoundTag tag) {
+        if (tag == null || !tag.contains(ROOT_KEY)) {
+            return null;
+        }
+        int version = tag.getInt(VERSION_KEY);
+        if (version > VERSION) {
+            // written by a newer build: refuse rather than silently loading a tree whose unknown
+            // keys we would drop on the next save
+            EntityStudio.LOGGER.error("A prefab is version {} but this build understands {}",
+                    version, VERSION);
+            return null;
+        }
+        return ESObject.deserialize(tag.getCompound(ROOT_KEY));
     }
 }

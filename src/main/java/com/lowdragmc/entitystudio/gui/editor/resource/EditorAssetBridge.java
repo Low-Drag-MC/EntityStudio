@@ -192,8 +192,6 @@ public final class EditorAssetBridge {
                     AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
             case BLEND_SPACE -> new AssetRefConfigurator<>(name, getter, setter,
                     BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
-            case PREFAB -> new AssetRefConfigurator<>(name, getter, setter,
-                    PrefabResource.INSTANCE, PrefabFile.class, ref -> Icons.MODEL);
         };
     }
 

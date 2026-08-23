@@ -69,8 +69,40 @@ public final class PrefabLoader {
 
     /** The file an id names, whether or not it exists. */
     public static File fileFor(ResourceLocation id) {
-        return new File(assetsRoot(),
-                id.getNamespace() + "/" + FOLDER + "/" + id.getPath() + PrefabFile.EXTENSION);
+        return new File(folderFor(id.getNamespace()), id.getPath() + PrefabFile.EXTENSION);
+    }
+
+    /** The folder one namespace's prefabs live in. Where a save dialog should open. */
+    public static File folderFor(String namespace) {
+        return new File(assetsRoot(), namespace + "/" + FOLDER);
+    }
+
+    /**
+     * The id a file under a prefab folder would have, or null when it is not one.
+     *
+     * <p>The inverse of {@link #fileFor}, for the editor: what a save dialog hands back is a file
+     * the author picked, and what everything downstream needs is an id. Doing that arithmetic in the
+     * one place that owns the mapping is what stops the two drifting apart — and answering
+     * <b>null</b> is how the editor knows to refuse a name, rather than writing a file nothing can
+     * ever load.
+     */
+    @Nullable
+    public static ResourceLocation idFor(File file) {
+        String root = assetsRoot().getAbsolutePath().replace('\\', '/');
+        String path = file.getAbsolutePath().replace('\\', '/');
+        if (!path.startsWith(root + "/") || !path.endsWith(PrefabFile.EXTENSION)) {
+            return null;
+        }
+        String relative = path.substring(root.length() + 1,
+                path.length() - PrefabFile.EXTENSION.length());
+        int folder = relative.indexOf('/' + FOLDER + '/');
+        if (folder < 0) {
+            return null;
+        }
+        String namespace = relative.substring(0, folder);
+        String id = relative.substring(folder + FOLDER.length() + 2);
+        return ResourceLocation.isValidNamespace(namespace) && ResourceLocation.isValidPath(id)
+                ? ResourceLocation.fromNamespaceAndPath(namespace, id) : null;
     }
 
     /**

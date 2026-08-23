@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.gui.editor.view.AnimationTransportView;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
@@ -39,21 +41,16 @@ public class ESEditor extends Editor {
      *  {@link InspectorRefresh}: multiple editor instances overwrite each other). */
     @Nullable
     private static java.lang.ref.WeakReference<ESEditor> current;
-    /** Root of the prefab currently being edited; null when no project is open. */
-    @Nullable
-    private ESObject currentPrefabRoot;
-    /** The prefab those panels are currently editing, if any (design doc 17). */
-    @Nullable
-    private com.lowdragmc.entitystudio.runtime.prefab.PrefabFile openedPrefab;
 
     @Nullable
     public static ESEditor current() {
         return current == null ? null : current.get();
     }
 
+    /** The tree being edited, or null when no prefab is open. */
     @Nullable
     public ESObject prefabRoot() {
-        return currentPrefabRoot;
+        return getCurrentProject() instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
     }
 
     public ESEditor() {
@@ -98,7 +95,7 @@ public class ESEditor extends Editor {
     @Override
     protected void initMenus() {
         super.initMenus();
-        fileMenu.addProjectProvider(ESProject.TYPE);
+        fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         // NOTE: no import menu — importing IS resource management: the Source Model panel's
         // create menu is the single entry point (copies the glb into sources/, parses into
         // cache/<uuid>/, exposes sub-resources read-only per type).
@@ -113,52 +110,82 @@ public class ESEditor extends Editor {
     protected void loadNewProject(IProject project, @Nullable File projectFile) {
         super.loadNewProject(project, projectFile);
         lastSelected = null;
-        currentPrefabRoot = null;
-        if (project instanceof ESProject esProject) {
-            currentPrefabRoot = esProject.getPrefabRoot();
-            sceneView.showPrefab(esProject.getPrefabRoot());
-            hierarchyView.showPrefab(esProject.getPrefabRoot());
-        }
-        transportView.setTarget(null);
-    }
-
-    /**
-     * Shows a prefab in the Hierarchy and Scene — "opening" a prefab, in the sense design doc 17
-     * settled on: a prefab is a document holding an object tree, and these panels already are that
-     * document's editor.
-     *
-     * <p>One at a time, like Unity's prefab mode. Editing two simultaneously would need two of
-     * every panel, which is a cost with no demand behind it yet.
-     */
-    public void openPrefab(com.lowdragmc.entitystudio.runtime.prefab.PrefabFile prefab, ESObject root) {
-        openedPrefab = prefab;
-        lastSelected = null;
         // the panel is still showing an object of the tree being replaced, wired to a proxy that is
         // about to be evicted — edits made in it would land on a tree nothing reads any more
         inspectorView.clear();
-        currentPrefabRoot = root;
-        if (getCurrentProject() instanceof ESProject esProject) {
-            esProject.setPrefabRoot(root);
-        }
+        ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
         sceneView.showPrefab(root);
         hierarchyView.showPrefab(root);
         transportView.setTarget(null);
     }
 
-    /** Writes the open prefab back to its file. */
+    /**
+     * Writes the open prefab back to its file.
+     *
+     * <p>Kept as a named method because the tests drive it, but it is now the ordinary project save
+     * — {@code File → Save} does exactly this, and there is nothing prefab-specific left in it.
+     */
     public boolean savePrefab() {
-        if (openedPrefab == null || currentPrefabRoot == null) {
+        if (getCurrentProject() == null || getCurrentProjectFile() == null) {
             return false;
         }
-        return openedPrefab.write(currentPrefabRoot);
+        saveProject(null, false);
+        return true;
+    }
+
+    /**
+     * The save dialog, with the one rule a prefab name has to obey.
+     *
+     * <p>Overridden rather than left to {@code ProjectType.saveProjectToFile} because LDLib2's
+     * {@code saveAsProject} swallows the exception ({@code catch (Exception ignored)}), so a refusal
+     * there is a dialog that closes and a file that never appears. The author needs to be told
+     * <b>which</b> rule they broke, at the moment they broke it, and put back in the dialog.
+     */
+    @Override
+    public void saveAsProject(@Nullable File defaultSaveFile, @Nullable Runnable onFinish) {
+        if (!(getCurrentProject() instanceof ESPrefabProject)) {
+            super.saveAsProject(defaultSaveFile, onFinish);
+            return;
+        }
+        var type = ESPrefabProject.TYPE;
+        File root = type.getRootSavePath(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
+        File initial = defaultSaveFile != null ? defaultSaveFile
+                : type.getDefaultSaveFile(getCurrentProject(), com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir());
+        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showFileDialog(
+                "ldlib.gui.editor.tips.save_as", root, false, initial,
+                com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.suffixFilter(PrefabFile.EXTENSION),
+                file -> {
+                    if (file == null || file.isDirectory()) {
+                        if (onFinish != null) {
+                            onFinish.run();
+                        }
+                        return;
+                    }
+                    File target = file.getName().endsWith(PrefabFile.EXTENSION) ? file
+                            : new File(file.getParentFile(), file.getName() + PrefabFile.EXTENSION);
+                    if (PrefabLoader.idFor(target) == null) {
+                        com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog.showNotification(
+                                "entitystudio.prefab.bad_name",
+                                PrefabLoader.NAMING_RULE,
+                                () -> saveAsProject(initial, onFinish)).show(getModularUI());
+                        return;
+                    }
+                    try {
+                        type.saveProjectToFile(getCurrentProject(), target);
+                        currentProjectFile = target;
+                    } catch (Exception e) {
+                        EntityStudio.LOGGER.error("could not save the prefab {}", target, e);
+                    }
+                    if (onFinish != null) {
+                        onFinish.run();
+                    }
+                }).show(getModularUI());
     }
 
     @Override
     protected void closeCurrentProject() {
         super.closeCurrentProject();
         lastSelected = null;
-        currentPrefabRoot = null;
-        openedPrefab = null;
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         transportView.setTarget(null);

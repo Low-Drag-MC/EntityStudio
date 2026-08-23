@@ -19,7 +19,7 @@ public final class InspectorFields {
 
     /** Which library a reference field points into. */
     public enum AssetKind {
-        MESH, MATERIAL, CLIP, SKELETON, BLUEPRINT, BLEND_SPACE, PREFAB
+        MESH, MATERIAL, CLIP, SKELETON, BLUEPRINT, BLEND_SPACE
     }
 
     public interface Factory {

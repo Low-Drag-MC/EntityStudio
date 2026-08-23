@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.gui.editor.ESProject;
+import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
@@ -84,11 +84,11 @@ public final class EsUiTest {
     }
 
     public static void loadProject(ScenarioBuilder s) {
-        s.settleMs(400).step("load an empty project",
-                ctx -> editor(ctx).loadProject(new ESProject(), null));
+        s.settleMs(400).step("open an empty prefab",
+                ctx -> editor(ctx).loadProject(new ESPrefabProject(), null));
     }
 
-    /** Opens the editor on an empty project — how all but the smoke scenario start. */
+    /** Opens the editor on an empty prefab — how all but the smoke scenario start. */
     public static void openEditorWithProject(ScenarioBuilder s) {
         openEditor(s);
         loadProject(s);
@@ -373,6 +373,20 @@ public final class EsUiTest {
      * descends.
      */
     private static boolean separateAndCollapse(SplittableWindow window, View collapse, View keep) {
+        // Already there: the two are docked in the SAME container, so the Scene is a tab behind the
+        // subject rather than half the window, and the subject already has all of it. Nothing to
+        // push.
+        //
+        // ⚠️ This is what the default layout looks like — ESEditor puts the Scene in
+        // centerWindow.getLeftTop() and a document editor is placed into the same container. Before
+        // this branch existed, eight scenarios only passed because a layout file left behind by an
+        // earlier run happened to have the panes split apart. That file is per project type
+        // (EditorLayoutStore keys on ProjectType.name), is not in the repository, and is written
+        // when the editor closes — so a fresh clone, a CI machine, or a rename of the project type
+        // would all have failed here, on a layout assumption nothing had ever stated.
+        if (collapse.getViewContainer() != null && collapse.getViewContainer() == keep.getViewContainer()) {
+            return true;
+        }
         var first = window.getFirst();
         var second = window.getSecond();
         if (first == null || second == null || window.getSplitView() == null) {

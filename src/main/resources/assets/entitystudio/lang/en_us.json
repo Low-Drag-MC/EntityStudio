@@ -1,5 +1,5 @@
 {
-  "es_project": "EntityStudio Project",
+  "es_prefab": "Prefab",
   "es_source": "Source Model",
   "es_skeleton": "Skeleton",
   "es_mesh": "Mesh",
@@ -102,6 +102,7 @@
   "entitystudio.renderer.root_bone": "Root Bone",
   "entitystudio.animation.root_bone": "Root Bone",
   "entitystudio.prefab_instance.prefab": "Prefab",
+  "entitystudio.prefab_instance.prefab.tips": "Which prefab to expand here, as a ResourceLocation - entitystudio:sword resolves to <assets>/entitystudio/prefabs/sword.esprefab.",
   "entitystudio.animation.clip": "Clip",
   "animation_blueprint": "Animation Blueprint",
   "entitystudio.view.abp": "Animation Blueprint",
@@ -186,6 +187,7 @@
   "es.import.extract_root_motion.tips": "Lift the root joint's horizontal travel and yaw out of each clip into a root motion curve. What happens to it afterwards is the blueprint's Root Motion Mode.",
   "es.movement.maintain_last_orientation": "Finish Turns",
   "es.movement.maintain_last_orientation.tips": "Releasing the stick mid-turn lets the body finish turning instead of stopping at whatever angle it had reached. Unreal's bMaintainLastInputOrientation.",
+  "entitystudio.prefab.bad_name": "That name cannot be a prefab",
   "es.movement.turn_body": "Movement Turns The Body",
   "es.movement.turn_body.tips": "Off means something else owns the facing - a turret, a command, a cutscene. The body still moves; it just never turns itself.",
   "es.movement.body_look_leash": "Body/Look Leash",

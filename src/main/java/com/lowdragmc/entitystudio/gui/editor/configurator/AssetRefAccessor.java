@@ -37,11 +37,14 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
     @Override
     public Configurator create(String name, Supplier<AssetRef> supplier, Consumer<AssetRef> consumer,
                                boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
-        // An unannotated field still gets a working row, it just offers everything — a missing
-        // @ESAssetRef should be an annoyance, not a component that cannot be edited at all.
+        // An unannotated field still gets a working row rather than a component that cannot be
+        // edited at all. MESH is the stand-in and it is arbitrary — the annotation is what makes the
+        // row right, and this only decides which library an unannotated field browses. It used to be
+        // PREFAB, which stopped meaning anything when prefabs became the editor's document rather
+        // than a browsable resource.
         InspectorFields.AssetKind kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
                 ? field.getAnnotation(ESAssetRef.class).value()
-                : InspectorFields.AssetKind.PREFAB;
+                : InspectorFields.AssetKind.MESH;
         return InspectorFields.assetRef(name, kind,
                 () -> supplier.get() == null ? "" : supplier.get().ref(),
                 ref -> consumer.accept(AssetRef.of(ref)));
