@@ -81,17 +81,32 @@ public final class ESTextureCache {
         }
     }
 
-    /** Searches every source cache's textures folder (cache/<uuid>/textures/). */
+    /**
+     * Searches every source cache's textures folder ({@code cache/<uuid>/textures/}).
+     *
+     * <p><b>Through the same naming rule the importer wrote with.</b> A material stores the
+     * texture's name as it was in the model file; the file on disk is that name made
+     * filesystem-safe. Asking for the raw name worked only where the two happened to coincide —
+     * which for an uppercase name is "on Windows but not on Linux", and for a non-ASCII one is
+     * nowhere. The symptom is an untextured model, which reads as a shader or material problem.
+     *
+     * <p>The raw name is still tried, because a cache written before this is still on somebody's
+     * disk and the file in it may legitimately be named that way.
+     */
     @Nullable
     private static File findTexture(String fileName) {
         File cacheRoot = new File(LDLib2.getAssetsDir(), "entitystudio/cache");
         File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
         if (uuidDirs == null) return null;
+        String safe = com.lowdragmc.entitystudio.core.io.AssetNames.fileSafe(fileName);
         for (File uuidDir : uuidDirs) {
             File texturesDir = new File(uuidDir, "textures");
-            for (String candidate : new String[]{fileName, fileName + ".png", fileName + ".jpg"}) {
-                File file = new File(texturesDir, candidate);
-                if (file.isFile()) return file;
+            for (String stem : safe.equals(fileName) ? new String[]{safe}
+                    : new String[]{safe, fileName}) {
+                for (String candidate : new String[]{stem, stem + ".png", stem + ".jpg"}) {
+                    File file = new File(texturesDir, candidate);
+                    if (file.isFile()) return file;
+                }
             }
         }
         return null;

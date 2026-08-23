@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider;
@@ -188,7 +189,12 @@ public final class SourceCache {
             File texturesDir = new File(dir, "textures");
             for (var texture : result.textures()) {
                 if (!texturesDir.isDirectory() && !texturesDir.mkdirs()) continue;
-                String name = texture.name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+                // The same rule every other asset name goes through. It used to be a lowercasing
+                // ASCII allowlist while the LOOKUP used the raw name — so a texture called
+                // "Merlin" was written as "merlin.png" and asked for as "Merlin.png", which a
+                // case-insensitive filesystem forgives and Linux does not, and a non-ASCII name
+                // was destroyed on the way out and unfindable on the way back.
+                String name = AssetNames.fileSafe(texture.name());
                 if (!name.endsWith(".png") && !name.endsWith(".jpg")) {
                     name += texture.mimeType().contains("jpeg") ? ".jpg" : ".png";
                 }

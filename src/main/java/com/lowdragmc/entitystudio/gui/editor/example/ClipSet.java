@@ -96,11 +96,6 @@ public record ClipSet(
         return walkBack != null && strafeLeft != null && strafeRight != null;
     }
 
-    /** Whether it has anything for being in water. */
-    public boolean hasSwim() {
-        return swimIdle != null && swimForward != null;
-    }
-
     /** Whether there is a landing to play, or whether the air state hands straight back to ground. */
     public boolean hasLanding() {
         return jumpLand != null;

@@ -352,11 +352,6 @@ public abstract class MovementComponent extends ESComponent
         commandedFlags = MoveFlags.with(commandedFlags, flag, on);
     }
 
-    /** Whether anything is being held down over the top of the input — for a test to see it. */
-    public int commandedFlags() {
-        return commandedFlags;
-    }
-
     // There is deliberately no stopBeingDriven(). It existed for possession's release, and with
     // that gone the queue's whole life is the tree's: a prefab taken off takes the mover with it.
     // A driver merely going quiet is NOT the same event and must not clear it — ServerPrediction

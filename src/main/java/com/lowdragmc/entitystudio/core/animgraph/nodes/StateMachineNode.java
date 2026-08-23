@@ -92,11 +92,6 @@ public final class StateMachineNode extends AnimNode {
         return index >= 0 && index < sm.states.length ? sm.states[index].name() : "";
     }
 
-    /** Whether a blend between two states is under way — see {@link #activeStateName}. */
-    public boolean isBlending(AnimGraphInstance instance) {
-        return state(instance).inTransition;
-    }
-
     @Override
     protected void visitChildren(Consumer<AnimNode> visitor) {
         for (CompiledState state : sm.states) {

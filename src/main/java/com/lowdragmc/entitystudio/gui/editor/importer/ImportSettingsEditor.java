@@ -85,10 +85,12 @@ public final class ImportSettingsEditor {
     }
 
     /**
-     * Applies a change: writes the source back into the library and re-imports it.
+     * Re-imports {@code updated}, on the assumption the caller has already stored it.
      *
-     * <p>Order matters. The cache's freshness test compares the stored settings hash, so the record
-     * has to be the new one before {@code ensureParsed} is asked whether anything changed.
+     * <p>It does <b>not</b> write the source back — the caller owns the provider it came from, and
+     * a helper here would have to guess which. Order matters and the caller has to get it right:
+     * the cache's freshness test compares the stored settings hash, so the library must already
+     * hold the new record before this asks whether anything changed.
      */
     public static void apply(SourceModel updated) {
         EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(),

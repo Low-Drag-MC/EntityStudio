@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.gui.editor.importer;
+package com.lowdragmc.entitystudio.core.io;
 
 import java.util.Locale;
 import java.util.Set;

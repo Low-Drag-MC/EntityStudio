@@ -865,7 +865,7 @@ public final class GltfImporter implements ModelImporter {
         }
 
         String uniqueName(String rawBase) {
-            String base = AssetNames.fileSafe(rawBase);
+            String base = com.lowdragmc.entitystudio.core.io.AssetNames.fileSafe(rawBase);
             if (base.isBlank()) base = "asset";
             Integer seen = usedNames.get(base);
             if (seen == null) {
