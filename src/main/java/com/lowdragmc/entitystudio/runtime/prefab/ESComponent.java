@@ -144,8 +144,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return serializeNBT(ESRegistries.lookup());
     }
 
+    /**
+     * Reads this component's values back.
+     *
+     * <p>Under {@link InspectorRefresh#whileLoading()}, because a {@code @ConfigSetter} runs on this
+     * path as well as on the inspector's, and several of them ask the editor to rebuild its panel.
+     * Reading a value out of NBT is not somebody editing it — see that method for what it cost.
+     */
     public void deserialize(CompoundTag tag) {
-        deserializeNBT(ESRegistries.lookup(), tag);
+        try (var ignored = InspectorRefresh.whileLoading()) {
+            deserializeNBT(ESRegistries.lookup(), tag);
+        }
     }
 
     // ---- replicated state ----

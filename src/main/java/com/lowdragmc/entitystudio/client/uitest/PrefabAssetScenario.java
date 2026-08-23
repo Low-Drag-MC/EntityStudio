@@ -171,8 +171,53 @@ public class PrefabAssetScenario implements UIScenario {
                             .anyMatch(child -> "Marker".equals(child.name()));
                 }));
 
+        // ---- editing a prefab and then mounting it, with the editor still open ----
+        //
+        // The sequence a person actually performs, and the one that crashed the game: open a prefab,
+        // select something so the Inspector has a subject, save, and mount it. Instantiating on the
+        // client tick deserialised each component, a @ConfigSetter asked the editor to rebuild its
+        // panel, and Inspector.clear() ran from inside ClientLevel.tickEntities.
+        //
+        // Every scenario before this one closes the editor before touching the world, which is why
+        // nothing had ever been in this state at all.
+        //
+        // ⚠️ This is NOT the regression test for that crash, and saying so matters: with the fix
+        // reverted, this scenario still passes. The rebuild happens — it simply does not always
+        // blow up, because the out-of-bounds is in LDLib2's element registry and depends on state
+        // this run does not reach. What pins the fix is InspectorRefreshTest, which asserts the
+        // rebuild does not happen at all and IS mutation-verified. This is the smoke test for the
+        // state nothing else enters.
+        s.group("mounting while the editor is open and something is selected", g -> {
+            g.step("select an object, so the Inspector has a subject", ctx -> {
+                ESObject bone = root(ctx).childObjects().isEmpty() ? root(ctx)
+                        : root(ctx).childObjects().getFirst();
+                EsUiTest.editor(ctx).onObjectSelected(bone);
+                ctx.log("selected " + bone.name());
+            });
+            g.server("mount the prefab we just edited on the player", sc ->
+                    sc.server().getCommands().performPrefixedCommand(
+                            sc.player().createCommandSourceStack().withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es mount @s " + MOUNT + " " + sc.get(PREFAB) + " ADDITIVE"));
+            g.settleMs(1500)
+                    .check("the client built the tree and the game is still running", ctx -> {
+                        var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity
+                                .of(ctx.mc().player).esInstance(MOUNT);
+                        ctx.log("client instance = " + instance);
+                        return instance != null;
+                    })
+                    .checkServer("and so did the server", sc ->
+                            com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                                    .instance(sc.player(), MOUNT) != null);
+        });
+
+        s.teardownServer("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s " + MOUNT));
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
+
+    private static final String MOUNT = "edited";
 
     /** Records a set reference; an empty one is unset, which is neither a path nor a name. */
     private static void collect(List<String> into, String ref) {

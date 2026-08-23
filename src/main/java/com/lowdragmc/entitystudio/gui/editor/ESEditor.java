@@ -65,9 +65,14 @@ public class ESEditor extends Editor {
         this.bottomWindow.getLeftTop().addView(transportView);
         hierarchyView.setEditor(this);
         // configurators that change the inspector's SHAPE (mesh slots, component add/remove)
-        // request a rebuild of the current selection instead of waiting for a re-select
+        // request a rebuild of the current selection instead of waiting for a re-select.
+        //
+        // The handler is a process-wide static, so it outlives the editor that installed it: open a
+        // second one and the first is still what every component in the game is talking to, holding
+        // it alive and rebuilding a panel nobody is looking at. Answering only while this is the
+        // current editor is the whole guard.
         InspectorRefresh.setHandler(() -> {
-            if (lastSelected != null) {
+            if (lastSelected != null && current() == this) {
                 onObjectSelected(lastSelected);
             }
         });
