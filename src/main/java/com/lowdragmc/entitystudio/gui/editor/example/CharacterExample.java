@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -153,33 +154,7 @@ public final class CharacterExample {
                             List<String> missingClips) {
     }
 
-    /**
-     * <b>How far the body may lag the camera, decided by what the character can animate.</b>
-     *
-     * <p>The one number that turns the same prefab into either of the two schemes people actually
-     * mean by "third person", and it is derived rather than typed because the right answer follows
-     * from the clip set:
-     *
-     * <ul>
-     *   <li><b>0 with strafes</b> — the body is welded to the camera, so the angle between facing
-     *       and travel becomes the full strafe axis and the 2D blend space above is reachable.
-     *       This is vanilla Minecraft's third person as most people describe it, and every
-     *       shooter's.</li>
-     *   <li><b>180 without</b> — the body turns to face wherever it is going, so a forward walk
-     *       cycle is always the correct clip. Press A and the character turns and runs left; press S
-     *       and it turns around and runs at the camera.</li>
-     * </ul>
-     *
-     * <p><b>Vanilla's own 50 is deliberately not the fallback</b>, and that is worth stating because
-     * it looks like the safe middle. With a one-dimensional clip set it is the <i>worst</i> of the
-     * three: the body is allowed to sit up to 50° away from the direction of travel, and there is no
-     * clip for a body walking 50° off its own facing — so the legs slide. 50 is only right once the
-     * set covers those angles, either with clips or with something that warps them, and neither
-     * exists here. Real vanilla gets away with it because a Minecraft player is a box.
-     */
-    private static float leashFor(boolean twoDimensional) {
-        return twoDimensional ? 0f : 180f;
-    }
+
 
     /**
      * Builds the whole example on {@code sourceName} and writes it into the project.
@@ -187,13 +162,21 @@ public final class CharacterExample {
      * @param sourceName the source model's display name, as it appears in the Resources panel
      * @param clips      which clip plays which role — see {@link ClipSet}
      * @param name       what to call the assets; {@code "Character"} gives {@code Character.esprefab}
+     * @param bodyLookLeash how far the body may lag the camera, in degrees — the one number that
+     *                      decides third-person feel, and an <b>authoring decision</b> rather than
+     *                      anything derivable. See {@link MoveSettings#bodyLookLeash} for what the
+     *                      values mean. It is a parameter and not a rule about the clip set: what
+     *                      clips exist decides what the blend space <i>can</i> be, and the author
+     *                      decides how the character should <i>feel</i>. Those are two questions and
+     *                      an earlier version of this method answered the second with the first
      * @throws IllegalStateException when the source is not in the library at all. A <i>clip</i> that
      *                               is missing is not fatal: it is reported in
      *                               {@link Installed#missingClips} and the state that wanted it falls
      *                               back, because an example that refuses to build on a model with
      *                               one animation short is an example nobody can try
      */
-    public static Installed install(String sourceName, ClipSet clips, String name) {
+    public static Installed install(String sourceName, ClipSet clips, String name,
+                                    float bodyLookLeash) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
         Clips resolved = new Clips(source.uuid(), clips);
@@ -212,15 +195,14 @@ public final class CharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        float leash = leashFor(twoDimensional);
-        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, leash));
+        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, bodyLookLeash));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
                     + "back to a clip that does exist", name, resolved.missing);
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef,
-                twoDimensional, leash, List.copyOf(resolved.missing));
+                twoDimensional, bodyLookLeash, List.copyOf(resolved.missing));
     }
 
     // ---- clips ----
@@ -715,9 +697,9 @@ public final class CharacterExample {
         // the prefab because that is the only way anything gets either — there is no field on an
         // entity meaning "can walk" and none meaning "is a player".
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // The one setting that decides third-person feel — see leashFor, which is where the choice
-        // and its reasoning live. It is inert on a copy of this prefab that nobody is steering, so
-        // the same file spawned as an NPC faces where it walks whatever this says.
+        // Whatever the caller asked for. It is authored data on the prefab from here on — an author
+        // changes it in the Inspector like any other setting, and it is inert on a copy nobody is
+        // steering, so the same file spawned as an NPC faces where it walks whatever this says.
         mover.settings().bodyLookLeash = bodyLookLeash;
         root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());

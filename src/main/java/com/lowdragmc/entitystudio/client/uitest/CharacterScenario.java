@@ -61,7 +61,13 @@ public class CharacterScenario implements UIScenario {
         EsUiTest.reimportSources(s);
 
         s.settleMs(1500).step("build the example character", ctx -> {
-            CharacterExample.Installed built = CharacterExample.install(SOURCE, ClipSet.MC_MAN, NAME);
+            // 180 = the body is free to face wherever it is going. An authoring decision, made
+            // here because this is where this character is authored: mc_man has no sideways clips,
+            // so a body held part-way to the camera would have its legs pointing somewhere it is
+            // not going. An author who adds strafe clips drags this to 0 in the Inspector; nothing
+            // in the framework infers it, and an earlier version of this line did.
+            CharacterExample.Installed built =
+                    CharacterExample.install(SOURCE, ClipSet.MC_MAN, NAME, 180f);
             ctx.put(BUILT, built);
             ctx.log("prefab " + built.prefabRef());
             ctx.log("blueprint " + built.blueprintRef());
@@ -83,13 +89,12 @@ public class CharacterScenario implements UIScenario {
                 // the kind of thing that ships
                 .check("and it is honest about the locomotion being one-dimensional",
                         ctx -> !built(ctx).twoDimensional())
-                // and the feel that follows from it. A one-dimensional set only has a clip for a
-                // body walking along its own facing, so the body has to be free to get there:
-                // anything less leaves the legs pointing somewhere the character is not going, and
-                // vanilla's own 50 is the worst of the three rather than the safe middle. Asserted
-                // because it is one constant away from being silently wrong in a way that reads as
-                // an animation bug.
-                .check("so the body is free to face wherever it is going", ctx -> {
+                // and that what was asked for is what got written onto the prefab. The leash is
+                // authored, so the only thing worth asserting is that the authoring arrived — a
+                // value that silently reverted to the framework default would read as an animation
+                // bug (legs pointing somewhere the character is not going) rather than as a lost
+                // setting.
+                .check("and the feel it was authored with reached the prefab", ctx -> {
                     ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
                     return built(ctx).bodyLookLeash() == 180f;
                 }));
