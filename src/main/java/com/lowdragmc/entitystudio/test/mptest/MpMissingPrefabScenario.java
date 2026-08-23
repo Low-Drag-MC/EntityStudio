@@ -1,19 +1,15 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
-import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.GameType;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -47,13 +43,6 @@ import org.joml.Vector3f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpMissingPrefabScenario implements MPScenario {
 
-    private static final String DRIVER = "A";
-    private static final String WATCHER = "B";
-    private static final String DRIVER_NAME = MPRoles.usernameFor(DRIVER);
-
-    private static final double X = 8.5;
-    private static final double Y = -60.0;
-    private static final double Z = 8.5;
     private static final int STRAFE_MS = 1500;
 
     private static final String SERVER_YAW = "es.mp.absent.server_yaw";
@@ -61,7 +50,7 @@ public class MpMissingPrefabScenario implements MPScenario {
 
     @Override
     public void configure(MPScenarioOptions options) {
-        options.clients(DRIVER, WATCHER)
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "movement", "replication", "assets")
                 .scenarioTimeoutMs(300_000);
     }
@@ -75,66 +64,54 @@ public class MpMissingPrefabScenario implements MPScenario {
         // ...and then take it away from exactly one of them. Deleting rather than never writing it,
         // because the run directory survives between runs and "never written" would silently become
         // "left over from last time" the first time this scenario is reordered.
-        s.client(WATCHER, "the watcher loses the prefab from its library", b -> b
+        s.client(EsMpStage.WATCHER, "the watcher loses the prefab from its library", b -> b
                 .step("delete it", ctx -> {
                     boolean had = EsMpFixtures.uninstall(EsMpFixtures.STRAFE_LOCKED);
                     ctx.check("it was there to delete, so this really is the missing-asset case", had);
                     ctx.check("and now it is not", !EsMpFixtures.has(EsMpFixtures.STRAFE_LOCKED));
                 }));
 
-        s.server("stand them on the ground", sc -> {
-            var level = sc.server().overworld();
-            for (ServerPlayer player : sc.players()) {
-                player.setGameMode(GameType.SURVIVAL);
-            }
-            place(sc.player(DRIVER), level, X, Z);
-            place(sc.player(WATCHER), level, X, Z - 6);
-        });
+        s.server("stand them on the ground", sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
         s.server("mount the prefab on the driver", sc -> {
-            place(sc.player(DRIVER), sc.server().overworld(), X, Z);
-            command(sc, "es mount " + DRIVER_NAME + " " + EsMpFixtures.MOUNT + " "
-                    + EsMpFixtures.STRAFE_LOCKED + " MODIFY");
+            EsMpStage.resetDriver(sc);
+            EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "MODIFY");
         });
         s.serverWaitUntil("the server, which does have the asset, builds its tree",
-                sc -> serverMover(sc) != null);
+                sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(DRIVER, "the driver, which also has it, takes the controls", b -> b
+        s.client(EsMpStage.DRIVER, "the driver, which also has it, takes the controls", b -> b
                 .timeoutMs(20_000)
                 .waitUntil("the tree builds here",
-                        ctx -> com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient.ownMover(ctx) != null)
+                        ctx -> EsMpClient.ownMover(ctx) != null)
                 .settleMs(STRAFE_MS)
-                .step("hold A", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::holdLeft));
+                .step("hold A", EsMpClient::holdLeft));
 
         s.fetch(SERVER_YAW, "the body angle the server holds", Double.class,
-                sc -> serverMover(sc) == null ? Double.NaN : (double) serverMover(sc).yaw());
+                sc -> EsMpStage.driverDouble(sc, MovementComponent::yaw));
         s.fetch(SERVER_TRAVEL_YAW, "which way the server has the driver travelling", Double.class,
                 MpMissingPrefabScenario::serverTravelYaw);
 
-        s.client(WATCHER, "the watcher, which does not have it, copes", b -> {
+        s.client(EsMpStage.WATCHER, "the watcher, which does not have it, copes", b -> {
             // The separation that makes this diagnosable. The mount is entity data and replicates
             // whether or not this side can resolve it; only the TREE needs the file. If this check
             // ever fails the fault is in replication and has nothing to do with assets, and the two
             // would otherwise present identically as "the watcher sees nothing".
             b.timeoutMs(20_000).waitUntil("the mount attachment still arrives", ctx ->
-                    com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                            .mountCount(ctx, DRIVER_NAME) > 0);
+                    EsMpClient.mountCount(ctx, EsMpStage.DRIVER_NAME) > 0);
 
             b.check("but no tree is built from it", ctx -> {
-                boolean built = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .hasInstance(ctx, DRIVER_NAME, EsMpFixtures.MOUNT);
+                boolean built = EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, EsMpFixtures.MOUNT);
                 ctx.log("the watcher's tree for the driver: " + (built ? "built" : "absent"));
                 return !built;
             });
             b.check("and therefore no mover", ctx ->
-                    com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                            .moverOf(ctx, DRIVER_NAME) == null);
+                    EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME) == null);
 
             // The three things that must hold whatever the asset situation is.
             b.check("the driver is still there and still moving on this screen", ctx -> {
-                double speed = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .observedSpeed(ctx, DRIVER_NAME);
+                double speed = EsMpClient.observedSpeed(ctx, EsMpStage.DRIVER_NAME);
                 ctx.log("the watcher sees the driver moving at about " + speed + " b/s");
                 return speed > 0.5;
             });
@@ -146,8 +123,7 @@ public class MpMissingPrefabScenario implements MPScenario {
             b.step("price the missing asset", ctx -> {
                 double server = ctx.get(SERVER_YAW);
                 double travel = ctx.get(SERVER_TRAVEL_YAW);
-                float drawn = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .drawnBodyYaw(ctx, DRIVER_NAME);
+                float drawn = EsMpClient.drawnBodyYaw(ctx, EsMpStage.DRIVER_NAME);
                 float off = Mth.wrapDegrees((float) (server - drawn));
                 ctx.log("the server has the body at " + server + " and the travel at " + travel
                         + "; with no prefab this client draws it at " + drawn
@@ -155,52 +131,30 @@ public class MpMissingPrefabScenario implements MPScenario {
                 ctx.attach("bodyAngleErrorDegrees", String.valueOf(Math.abs(off)));
             });
 
-            b.step("look at the driver", ctx -> com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                    .lookAt(ctx, DRIVER_NAME));
+            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
             b.settleMs(300).screenshot("30_watcher_without_the_prefab");
         });
 
-        s.client(DRIVER, "the driver lets go", b -> b
-                .step("release", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::release));
+        s.client(EsMpStage.DRIVER, "the driver lets go", b -> b
+                .step("release", EsMpClient::release));
 
-        s.server("unmount", sc -> command(sc,
-                "es unmount " + DRIVER_NAME + " " + EsMpFixtures.MOUNT));
+        s.server("unmount", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
 
         // Put the library back, so this scenario cannot decide what the next one is testing.
         s.teardownAllClients("restore the library", b -> b
                 .step("rewrite the fixtures", ctx -> EsMpFixtures.install()));
         s.teardownServer("hand the players back to vanilla", sc -> {
-            command(sc, "es unmount " + DRIVER_NAME + " " + EsMpFixtures.MOUNT);
-            for (ServerPlayer player : sc.players()) {
-                player.setGameMode(GameType.CREATIVE);
-            }
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            EsMpStage.creative(sc);
         });
     }
 
-    @Nullable
-    private static MovementComponent serverMover(ServerContext sc) {
-        return ESEntityInstances.drivingMover(sc.player(DRIVER));
-    }
-
     private static double serverTravelYaw(ServerContext sc) {
-        MovementComponent mover = serverMover(sc);
+        MovementComponent mover = EsMpStage.driverMover(sc);
         if (mover == null) {
             return Double.NaN;
         }
         Vector3f velocity = mover.velocity(new Vector3f());
         return Orientation.yawOf(velocity.x, velocity.z);
-    }
-
-    private static void place(ServerPlayer player, net.minecraft.server.level.ServerLevel level,
-                              double x, double z) {
-        player.teleportTo(level, x, Y, z, 0f, 0f);
-        player.connection.teleport(x, Y, z, 0f, 0f);
-        player.setDeltaMovement(0, 0, 0);
-    }
-
-    private static void command(ServerContext sc, String command) {
-        sc.server().getCommands().performPrefixedCommand(
-                sc.server().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                command);
     }
 }

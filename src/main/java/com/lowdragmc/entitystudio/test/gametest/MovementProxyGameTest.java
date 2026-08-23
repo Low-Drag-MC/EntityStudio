@@ -372,7 +372,7 @@ public final class MovementProxyGameTest {
 
         entity.lerpTo(entity.getX(), entity.getY(), startZ + 10.0, 0f, 0f, 3);
         for (int i = 0; i < 5; i++) {
-            entity.clientLerpStep();
+            entity.movement().clientLerpStep(entity);
         }
 
         assertEq(helper, "a stale target must not drag an autonomous body",
@@ -384,7 +384,7 @@ public final class MovementProxyGameTest {
         entity.lerpTo(entity.getX(), entity.getY(), startZ + 1.0, 0f, 0f, 3);
         assertEq(helper, "a proxy takes the server's position at once",
                 1f, (float) (entity.getZ() - startZ), 1e-6f);
-        entity.clientLerpStep();
+        entity.movement().clientLerpStep(entity);
         assertEq(helper, "and the interpolation does not then drag it somewhere else",
                 1f, (float) (entity.getZ() - startZ), 1e-6f);
         helper.succeed();

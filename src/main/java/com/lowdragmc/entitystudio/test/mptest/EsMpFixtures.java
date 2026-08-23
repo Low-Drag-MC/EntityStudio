@@ -54,9 +54,6 @@ public final class EsMpFixtures {
     /** Free: the body always turns to face where it is travelling, so pressing A turns the body. */
     public static final ResourceLocation STRAFE_FREE = PrefabLoader.defaultId("mp_strafe_free");
 
-    /** A prefab id that is deliberately never written anywhere — see {@code MpMissingPrefabScenario}. */
-    public static final ResourceLocation ABSENT = PrefabLoader.defaultId("mp_absent");
-
     /** The mount id the scenarios attach under. */
     public static final String MOUNT = "control";
 

@@ -6,23 +6,27 @@ import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 
 /**
- * <b>A key, held down, for as long as it is installed.</b>
+ * <b>A movement key, held down, for as long as it is installed.</b>
  *
  * <p>{@code Input#tick} is where vanilla samples the keyboard, so replacing {@code player.input}
- * with one of these is the only way a test presses anything: the harness's own
+ * with one of these is the only way a test presses anything that moves a body: the harness's own
  * {@code KeyState} covers the keys the <i>UI</i> reads, and movement keys are not among them —
  * {@code LocalPlayer.aiStep} reads this object, not the key mapping.
  *
- * <p>Four scenarios had grown their own private copy of the same eight-line class, differing only
- * in which fields were true. Extracting it is not tidiness for its own sake: the multi-process
- * scenarios need a version that is reachable from a class the <b>dedicated server</b> also loads,
- * and a copy nested inside each scenario cannot be. Here it is a plain client class named only
- * from inside step bodies, which is the shape the dist rule asks for.
+ * <p>Four scenarios had grown a private copy of the same eight-line class. Extracting it is not
+ * tidiness for its own sake: the multi-process scenarios need a version reachable from a class the
+ * <b>dedicated server</b> also loads, and a copy nested inside each scenario cannot be. Here it is a
+ * plain client class named only from inside step bodies, which is the shape the dist rule asks for.
  *
- * <p>⚠️ Both {@code forwardImpulse}/{@code leftImpulse} <b>and</b> the {@code up}/{@code left}
- * booleans have to be set. The impulses are what {@code aiStep} turns into movement; the booleans
- * are what sprint detection and the "is anything held" checks read, and a version that set only the
- * impulses walks without ever being able to sprint.
+ * <p>⚠️ Both the impulses <b>and</b> the {@code up}/{@code left} booleans have to be set. The
+ * impulses are what {@code aiStep} turns into movement; the booleans are what sprint detection and
+ * the "is anything held" checks read, and a version that set only the impulses walks without ever
+ * being able to sprint.
+ *
+ * <p>⚠️ <b>Only the keys something presses live here.</b> One of the four copies this replaced was a
+ * {@code HeldJump} that no scenario ever used, and the first version of this class faithfully
+ * carried it forward as {@code jump()} — extracting dead code preserves it. Add a key when a
+ * scenario holds it.
  */
 public final class HeldKeys {
 
@@ -31,45 +35,39 @@ public final class HeldKeys {
 
     /** W. */
     public static Input forward() {
-        return new Held(1f, 0f, false, false);
+        return new Held(1f, 0f);
     }
 
     /** A — the key that makes the body angle and the look angle two different numbers. */
     public static Input left() {
-        return new Held(0f, 1f, false, false);
+        return new Held(0f, 1f);
     }
 
-    /** Space. */
-    public static Input jump() {
-        return new Held(0f, 0f, true, false);
-    }
-
-    /** Hands the keyboard back to the person at the machine. */
+    /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */
     public static void release(LocalPlayer player) {
         player.input = new KeyboardInput(Minecraft.getInstance().options);
     }
 
-    private record Axes(float forward, float strafe, boolean jumping, boolean sneaking) {
-    }
-
     private static final class Held extends Input {
 
-        private final Axes axes;
+        private final float forward;
+        private final float strafe;
 
-        private Held(float forward, float strafe, boolean jumping, boolean sneaking) {
-            this.axes = new Axes(forward, strafe, jumping, sneaking);
+        private Held(float forward, float strafe) {
+            this.forward = forward;
+            this.strafe = strafe;
         }
 
         @Override
         public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
-            up = axes.forward() > 0f;
-            down = axes.forward() < 0f;
-            left = axes.strafe() > 0f;
-            right = axes.strafe() < 0f;
-            forwardImpulse = axes.forward();
-            leftImpulse = axes.strafe();
-            jumping = axes.jumping();
-            shiftKeyDown = axes.sneaking();
+            up = forward > 0f;
+            down = forward < 0f;
+            left = strafe > 0f;
+            right = strafe < 0f;
+            forwardImpulse = forward;
+            leftImpulse = strafe;
+            jumping = false;
+            shiftKeyDown = false;
         }
     }
 }

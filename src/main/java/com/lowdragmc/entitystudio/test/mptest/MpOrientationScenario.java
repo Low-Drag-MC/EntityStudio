@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
-import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
@@ -64,18 +63,6 @@ import org.joml.Vector3f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpOrientationScenario implements MPScenario {
 
-    /** The role that wears the prefab and presses the keys. */
-    private static final String DRIVER = "A";
-    /** The role that only watches — where every orientation assertion is made. */
-    private static final String WATCHER = "B";
-    /** What the watcher calls the driver. */
-    private static final String DRIVER_NAME = MPRoles.usernameFor(DRIVER);
-
-    /** Where the driver stands. On the superflat surface (grass top at y = -61), clear of spawn. */
-    private static final double X = 8.5;
-    private static final double Y = -60.0;
-    private static final double Z = 8.5;
-
     /** How long the strafe key is held. Long enough to reach a steady direction, not a long walk. */
     private static final int STRAFE_MS = 1500;
 
@@ -86,7 +73,7 @@ public class MpOrientationScenario implements MPScenario {
 
     @Override
     public void configure(MPScenarioOptions options) {
-        options.clients(DRIVER, WATCHER)
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
                 .tags("entitystudio", "movement", "orientation", "replication")
                 .scenarioTimeoutMs(300_000);
     }
@@ -108,32 +95,21 @@ public class MpOrientationScenario implements MPScenario {
                             EsMpFixtures.has(EsMpFixtures.STRAFE_LOCKED));
                 }));
 
-        s.server("stand the driver on the ground facing +Z, the watcher off to the side", sc -> {
-            var level = sc.server().overworld();
-            for (ServerPlayer player : sc.players()) {
-                // Survival, on the ground, not flying: creative flight is a separate vanilla
-                // integrator and one of the things isControlledCamera gates, so a flying driver
-                // would be measuring the wrong thing whichever way the result came out.
-                player.setGameMode(GameType.SURVIVAL);
-            }
-            place(sc.player(DRIVER), level, X, Z);
-            // Six blocks away: inside the driver's tracking range, so the mount attachment and the
-            // state deltas are genuinely sent, and far enough back for a screenshot of a whole body.
-            place(sc.player(WATCHER), level, X, Z - 6);
-        });
+        // Six blocks behind: inside the driver's tracking range, so the mount attachment and the
+        // state deltas are genuinely sent, and far enough back for a shot of a whole body.
+        s.server("stand the driver facing +Z, the watcher behind them",
+                sc -> EsMpStage.stand(sc, 0, -6, 0f));
         s.serverSettle(20);
 
         run(s, "welded to the camera", EsMpFixtures.STRAFE_LOCKED, "10_locked");
         run(s, "free to face where it goes", EsMpFixtures.STRAFE_FREE, "20_free");
 
         s.teardownAllClients("give the keyboard and the camera back", b -> b
-                .step("release", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::release)
-                .step("first person", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::firstPerson));
+                .step("release", EsMpClient::release)
+                .step("first person", EsMpClient::firstPerson));
         s.teardownServer("take the mount off whatever happened above", sc -> {
-            unmount(sc);
-            for (ServerPlayer player : sc.players()) {
-                player.setGameMode(GameType.CREATIVE);
-            }
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            EsMpStage.creative(sc);
         });
     }
 
@@ -147,19 +123,19 @@ public class MpOrientationScenario implements MPScenario {
      */
     private static void run(MPScenarioBuilder s, String what, ResourceLocation prefab, String shot) {
         s.server("mount " + prefab.getPath() + " on the driver (" + what + ")", sc -> {
-            place(sc.player(DRIVER), sc.server().overworld(), X, Z);
-            command(sc, "es mount " + DRIVER_NAME + " " + EsMpFixtures.MOUNT + " " + prefab + " MODIFY");
+            EsMpStage.resetDriver(sc);
+            EsMpStage.mount(sc, EsMpFixtures.MOUNT, prefab, "MODIFY");
         });
         s.serverWaitUntil("the server built the driver's tree and has a mover for them",
-                sc -> serverMover(sc) != null);
+                sc -> EsMpStage.driverMover(sc) != null);
 
-        s.client(DRIVER, "the driver takes the controls", b -> b
+        s.client(EsMpStage.DRIVER, "the driver takes the controls", b -> b
                 .timeoutMs(20_000)
                 .waitUntil("the mount arrives and builds a tree",
-                        ctx -> com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient.ownMover(ctx) != null)
+                        ctx -> EsMpClient.ownMover(ctx) != null)
                 .timeoutMs(15_000)
                 .waitUntil("and this copy starts predicting", ctx -> {
-                    var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient.ownMover(ctx);
+                    var mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
                 }));
 
@@ -168,37 +144,35 @@ public class MpOrientationScenario implements MPScenario {
         // driver exists because a mount attachment was replicated to a player watching the chunk,
         // and its tree exists because its own library had the prefab. Both are one-process no-ops
         // solo, and both are load-bearing here.
-        s.client(WATCHER, "the watcher builds its own copy of the driver's tree", b -> b
+        s.client(EsMpStage.WATCHER, "the watcher builds its own copy of the driver's tree", b -> b
                 .timeoutMs(25_000)
                 .waitUntil("the mount reaches the watcher", ctx ->
-                        com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                                .moverOf(ctx, DRIVER_NAME) != null)
+                        EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME) != null)
                 .check("and this copy is not the one predicting", ctx -> {
-                    var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                            .moverOf(ctx, DRIVER_NAME);
+                    var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                     ctx.log("the watcher's copy of the driver's mover is "
                             + (mover == null ? "absent" : mover.role().name()));
                     return mover != null && mover.role() != MovementRole.AUTONOMOUS;
                 }));
 
-        s.client(DRIVER, "the driver holds the strafe key", b -> b
+        s.client(EsMpStage.DRIVER, "the driver holds the strafe key", b -> b
                 // Behind the body, or the driver's own screenshot below is a picture of grass: MC
                 // draws no local player in first person, and neither does ESMountRenderer.
-                .step("get behind the body",
-                        com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::thirdPerson)
+                .step("get behind the body", EsMpClient::thirdPerson)
                 .settleMs(STRAFE_MS)
-                .step("hold A", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::holdLeft));
+                .step("hold A", EsMpClient::holdLeft));
 
         // Sampled on the server at a known point in the scenario rather than whenever a client step
         // happens to fire — see MPScenarioBuilder.fetch.
         s.fetch(SERVER_YAW, "the body angle the server holds", Double.class,
-                sc -> doubleOf(serverMover(sc), MovementComponent::yaw));
+                sc -> EsMpStage.driverDouble(sc, MovementComponent::yaw));
         s.fetch(SERVER_SPEED, "how fast the server thinks the driver is going", Double.class,
-                sc -> doubleOf(serverMover(sc), MovementComponent::horizontalSpeed));
+                sc -> EsMpStage.driverDouble(sc, MovementComponent::horizontalSpeed));
         s.fetch(SERVER_TRAVEL_YAW, "which way the server has the driver travelling", Double.class,
                 MpOrientationScenario::serverTravelYaw);
 
-        s.client(WATCHER, "the watcher answers for where the driver points (" + what + ")", b -> {
+        s.client(EsMpStage.WATCHER,
+                "the watcher answers for where the driver points (" + what + ")", b -> {
             b.check("the driver is really strafing, or nothing below measures anything", ctx -> {
                 double speed = ctx.get(SERVER_SPEED);
                 ctx.log("the server has the driver moving at " + speed + " b/s");
@@ -210,8 +184,7 @@ public class MpOrientationScenario implements MPScenario {
             // separately, and under a leash of 0 the body angle is NOT the travel direction —
             // deriving it the vanilla way would give an answer ninety degrees out.
             b.check("this copy holds the same body angle as the server", ctx -> {
-                var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .moverOf(ctx, DRIVER_NAME);
+                var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                 if (mover == null) {
                     return false;
                 }
@@ -226,10 +199,8 @@ public class MpOrientationScenario implements MPScenario {
             // picture wrong — precisely the failure this milestone exists to make impossible, and
             // one that is invisible from the machine doing the driving.
             b.check("and the angle it is drawn at is the angle the mover holds", ctx -> {
-                var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .moverOf(ctx, DRIVER_NAME);
-                float drawn = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .drawnBodyYaw(ctx, DRIVER_NAME);
+                var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                float drawn = EsMpClient.drawnBodyYaw(ctx, EsMpStage.DRIVER_NAME);
                 if (mover == null || Float.isNaN(drawn)) {
                     return false;
                 }
@@ -242,8 +213,7 @@ public class MpOrientationScenario implements MPScenario {
             // turned to face its travel.
             boolean locked = prefab.equals(EsMpFixtures.STRAFE_LOCKED);
             b.check("the direction is what this leash means", ctx -> {
-                var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                        .moverOf(ctx, DRIVER_NAME);
+                var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                 if (mover == null) {
                     return false;
                 }
@@ -256,66 +226,38 @@ public class MpOrientationScenario implements MPScenario {
                         : Math.abs(direction) < 20f;
             });
 
-            b.step("look at the driver", ctx -> com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient
-                    .lookAt(ctx, DRIVER_NAME));
+            b.step("look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME));
             b.settleMs(300).screenshot(shot + "_watcher_sees_driver");
         });
 
         // The same moment from the driver's own screen. Two pictures of one instant: what the person
         // pressing the key sees, and what everybody else sees. Under a leash of 0 they disagree
         // about which way the body points, and that disagreement is the feature.
-        s.client(DRIVER, "and the same moment from the driver's own screen", b -> b
+        s.client(EsMpStage.DRIVER, "and the same moment from the driver's own screen", b -> b
                 .screenshot(shot + "_driver_own_view")
-                .step("release", com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient::release)
+                .step("release", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("and comes to a stop", ctx -> {
-                    var mover = com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient.ownMover(ctx);
+                    var mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.horizontalSpeed() < 0.5f;
                 }));
 
-        s.server("unmount, so the next run starts from vanilla", MpOrientationScenario::unmount);
-        s.serverWaitUntil("the server let go of the driver", sc -> serverMover(sc) == null);
+        s.server("unmount, so the next run starts from vanilla",
+                sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
+        s.serverWaitUntil("the server let go of the driver",
+                sc -> EsMpStage.driverMover(sc) == null);
     }
 
     // ---- the server's own view ----
 
-    @Nullable
-    private static MovementComponent serverMover(ServerContext sc) {
-        return ESEntityInstances.drivingMover(sc.player(DRIVER));
-    }
-
-    /** NaN rather than 0 when there is no mover: a missing reading must not read as a valid one. */
-    private static double doubleOf(@Nullable MovementComponent mover,
-                                   java.util.function.ToDoubleFunction<MovementComponent> of) {
-        return mover == null ? Double.NaN : of.applyAsDouble(mover);
-    }
 
     /** Which way the driver is actually travelling on the server, as a yaw. */
     private static double serverTravelYaw(ServerContext sc) {
-        MovementComponent mover = serverMover(sc);
+        MovementComponent mover = EsMpStage.driverMover(sc);
         if (mover == null) {
             return Double.NaN;
         }
         Vector3f velocity = mover.velocity(new Vector3f());
         return Orientation.yawOf(velocity.x, velocity.z);
-    }
-
-    private static void place(ServerPlayer player, net.minecraft.server.level.ServerLevel level,
-                              double x, double z) {
-        player.teleportTo(level, x, Y, z, 0f, 0f);
-        // and again through the connection, or the client is never told and keeps walking from
-        // wherever it thought it was
-        player.connection.teleport(x, Y, z, 0f, 0f);
-        player.setDeltaMovement(0, 0, 0);
-    }
-
-    private static void unmount(ServerContext sc) {
-        command(sc, "es unmount " + DRIVER_NAME + " " + EsMpFixtures.MOUNT);
-    }
-
-    private static void command(ServerContext sc, String command) {
-        sc.server().getCommands().performPrefixedCommand(
-                sc.server().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                command);
     }
 }

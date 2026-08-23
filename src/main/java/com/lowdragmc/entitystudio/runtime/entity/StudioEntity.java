@@ -74,24 +74,16 @@ public class StudioEntity extends Entity implements IESEntity {
         }
     }
 
-    // ---- client-side smoothing ----
+    // ---- client-side smoothing: NOT HERE ANY MORE ----
     //
-    // ⚠️ NONE OF IT LIVES HERE ANY MORE. Taking a replicated position is `EntityMixin.lerpTo` and
-    // spending it is `ESEntityTicker.smoothProxy`, both of which apply to every entity rather than
-    // to this class. Keeping a copy here was not merely redundant — it was the reason the generic
-    // path was never written, and a player wearing a character prefab therefore had a mover that no
-    // watching client ever told where the server said it was. See EntityMixin for what that cost.
+    // Taking a replicated position is `EntityMixin.lerpTo` and `LivingEntityMixin.lerpTo`; spending
+    // it is `ESEntityTicker.smoothProxy`. All three apply to every entity rather than to this class.
     //
-    // What is left below is exercised without a client by the proxy GameTests, which is why it is
-    // public: the caller is behind an isClientSide guard and a GameTest server never takes it.
-
-    /** One step of the interpolation, for tests that have no client to drive the ticker. */
-    public void clientLerpStep() {
-        CharacterMovementComponent mover = movement();
-        if (mover != null) {
-            mover.clientLerpStep(this);
-        }
-    }
+    // ⚠️ Keeping a copy here was not merely redundant — it was the reason the generic path was never
+    // written. A mover is a component on a prefab, so a *player* wearing a character is the ordinary
+    // case, and on every watching client that player's mover was never told where the server said it
+    // was: `drift` stopped guessing, `SimulatedBackend` zeroed the velocity, and a third party saw an
+    // idle animation slide past at running speed with nothing logged. See EntityMixin.
 
     // ---- server-side behaviour
 

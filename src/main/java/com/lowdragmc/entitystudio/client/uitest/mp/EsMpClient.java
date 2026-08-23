@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest.mp;
 
+import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -26,7 +28,6 @@ import org.jetbrains.annotations.Nullable;
  * it lives.
  */
 public final class EsMpClient {
-
     private EsMpClient() {
     }
 
@@ -188,11 +189,6 @@ public final class EsMpClient {
         return Math.hypot(delta.x, delta.z) * 20.0;   // blocks per tick -> blocks per second
     }
 
-    /** Whether this client is drawing the given entity's tree at all — a screenshot's precondition. */
-    public static boolean hasTree(Entity entity) {
-        return ESEntityInstances.handle(entity) != null;
-    }
-
     /**
      * Whether this client has actually <b>drawn</b> {@code username}'s tree in the last
      * {@code withinMs}.
@@ -239,7 +235,7 @@ public final class EsMpClient {
     public static float graphFloat(TestContext ctx, String username, String variable) {
         Player player = playerNamed(ctx, username);
         var blueprint = player == null ? null
-                : com.lowdragmc.entitystudio.client.uitest.EsUiTest.blueprintOf(player);
+                : EsUiTest.blueprintOf(player);
         var instance = blueprint == null ? null : blueprint.instance();
         if (instance == null) {
             return -1f;
@@ -260,7 +256,7 @@ public final class EsMpClient {
     public static double poseFingerprint(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         var renderer = player == null ? null : ESEntityInstances.find(player,
-                com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+                SkinnedMeshRendererComponent.class);
         var matrices = renderer == null ? null : renderer.boneMatrices();
         if (matrices == null || matrices.length == 0) {
             return Double.NaN;
@@ -300,6 +296,6 @@ public final class EsMpClient {
     public static boolean hasSkinnedMesh(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         return player != null && ESEntityInstances.find(player,
-                com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class) != null;
+                SkinnedMeshRendererComponent.class) != null;
     }
 }

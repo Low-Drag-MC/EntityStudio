@@ -170,23 +170,30 @@ tasks.matching { it.name == 'runClient2' }.configureEach {
 // The dedicated server is seeded too, and that is not redundant: it resolves the .esprefab through
 // PrefabLoader against its OWN game directory. Skipping it is how you get an entity with no tree on
 // the authoritative side, which is the failure `es_mp_missing_prefab` measures on purpose.
+// One real Copy task per run directory rather than one task doing three copies by hand: the library
+// is ~80 MB and this would otherwise re-copy 240 MB of unchanged glb and cache on every single
+// invocation. A Copy task is up-to-date when nothing changed, and a missing source is simply an
+// empty input rather than an error — which is what makes the "no library on this machine" case fall
+// out for free instead of needing a guard.
+def mpAssetSource = project.file('runs/client/ldlib2')
+def mpAssetSeeds = ['mpServer', 'mpClientA', 'mpClientB'].collect { run ->
+    tasks.register("syncMpAssets${run.capitalize()}", Copy) {
+        group = 'entitystudio'
+        description = "Seeds runs/${run} with the dev client asset library."
+        from mpAssetSource
+        into project.file("runs/${run}/ldlib2")
+    }
+}
+
 tasks.register('syncMpAssets') {
     group = 'entitystudio'
     description = 'Copies the dev client asset library into each multi-process run directory.'
+    dependsOn mpAssetSeeds
     doLast {
-        File source = project.file('runs/client/ldlib2')
-        if (!source.isDirectory()) {
-            logger.lifecycle("[es] no asset library at ${source} - multi-process scenarios that " +
-                    "need one (es_mp_character) will say so; the rest author their own.")
-            return
+        if (!mpAssetSource.isDirectory()) {
+            logger.lifecycle("[es] no asset library at ${mpAssetSource} — multi-process scenarios " +
+                    "that need one (es_mp_character) will say so; the rest author their own.")
         }
-        ['mpServer', 'mpClientA', 'mpClientB'].each { run ->
-            copy {
-                from source
-                into project.file("runs/${run}/ldlib2")
-            }
-        }
-        logger.lifecycle("[es] seeded runs/mpServer, runs/mpClientA and runs/mpClientB from ${source}")
     }
 }
 
