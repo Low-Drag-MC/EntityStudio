@@ -109,6 +109,20 @@ public final class EsUiTest {
     }
 
     /**
+     * Sources authored already facing the way Minecraft calls forward, so the import must
+     * <b>not</b> flip them.
+     *
+     * <p>A per-file fact, and the reason {@code rotateY180} is a per-source setting with an
+     * inspector row rather than a pipeline constant: most exports need the flip, this one does not,
+     * and nothing in the file says which. A user picks the source in the Resources panel and turns
+     * the row off; a fixture that adopts a folder full of files without a user has to say it here.
+     *
+     * <p>Getting it wrong is quiet — the character simply faces backwards, which reads as a bug in
+     * the renderer or the mover rather than as an import setting.
+     */
+    private static final Set<String> AUTHORED_FACING_FORWARD = Set.of("mc_man.glb");
+
+    /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not
      * know about yet — the "someone handed me their project folder" case, and how fixtures get in
      * without going through the file dialog.
@@ -130,6 +144,10 @@ public final class EsUiTest {
                 continue;
             }
             SourceModel source = SourceModel.create(file.getName());
+            if (AUTHORED_FACING_FORWARD.contains(file.getName())) {
+                source = new SourceModel(source.fileName(), source.uuid(),
+                        source.settings().facingAuthoredForward());
+            }
             SourceCache.ensureParsed(source);
             provider.addResource(provider.createSubPath(file.getName().replaceAll("\\.(gltf|glb)$", "")), source);
             EntityStudio.LOGGER.info("[uitest] adopted unregistered source {}", file.getName());

@@ -336,12 +336,28 @@ public final class EsMovementNodes {
     }
 
     /**
-     * The mover this graph is about, as a value.
+     * The mover this graph is about, as a value, <b>and whether there is one</b>.
      *
      * <p>Unreal's {@code TryGetPawnOwner()} — the thing you cast and read properties off. <b>The
      * only way to reach it</b>: no pin above defaults to it, so a graph that wants to read its own
      * movement wires this into the ones it wants, and the resolution happens once and is visibly the
      * same mover in all of them.
+     *
+     * <p><b>{@code found} is not a convenience.</b> There are two ordinary situations with no mover
+     * — the editor's preview, where the graph runs against a rig and no entity at all, and any
+     * prefab that simply has no movement component — and in both, every reader above returns its
+     * zero. A graph that writes those zeros into its variables every update is a graph whose
+     * preview says "speed 0, not grounded" for ever, no matter what the author types into the
+     * preview panel: the values are overwritten a frame later. Branch on this and the writes stop,
+     * and the authored defaults stand.
+     *
+     * <p>That is exactly Unreal's arrangement, and it is worth spelling out because it looks like
+     * Persona must be suppressing something. It is not: {@code UAnimInstance::UpdateAnimation} calls
+     * {@code BlueprintUpdateAnimation} unconditionally, preview included. What makes preview values
+     * editable there is that the preview's owner is an {@code AAnimationEditorPreviewActor}, which
+     * extends {@code AActor} and <b>not</b> {@code APawn} — so {@code TryGetPawnOwner()} returns
+     * null and the {@code Cast to Character} every template opens with fails, and the whole update
+     * is skipped. Epic ships no switch for this; the guard is the pattern.
      */
     @NodeAttribute(name = "es_get_owning_movement", group = GROUP, graphTypes = EsEventGraph.class)
     public static class GetOwningMovement extends AnnotatedNode {
@@ -349,9 +365,15 @@ public final class EsMovementNodes {
         @OutputPort
         public MovementView out;
 
+        /** Whether {@link #out} is anything. False in the editor preview and on a prefab with no mover. */
+        @OutputPort
+        public boolean found;
+
         @Override
         public void evaluate(EvalContext ctx) {
-            ctx.setOutput("out", owning(ctx));
+            MovementView view = owning(ctx);
+            ctx.setOutput("out", view);
+            ctx.setOutput("found", view != null);
         }
     }
 }

@@ -173,5 +173,17 @@
   "es.node.vec.length": "Vector Length",
   "es.node.vec.normalize": "Normalize",
   "es.node.call": "Call Function",
-  "es.node.port.scale": "Scale"
+  "es.node.port.scale": "Scale",
+  "es.import.scale": "Scale",
+  "es.import.scale.tips": "1 glTF metre becomes this many blocks. Baked into the root joints and into static geometry, so changing it re-imports.",
+  "es.import.rotate_y180": "Face Forward",
+  "es.import.rotate_y180.tips": "Turn the model 180 degrees at the root so its front is the way Minecraft calls forward. Most exports need this, which is why it is on. Turn it OFF for a model that was already authored facing that way, or it comes in back to front. There is no way to tell from the file - look at it.",
+  "es.import.import_animations": "Import Animations",
+  "es.import.import_animations.tips": "Off leaves the clips out of the cache entirely.",
+  "es.import.default_loop": "Clips Loop",
+  "es.import.default_loop.tips": "What a clip's loop flag starts as. A Sequence Player can override it per node.",
+  "es.import.extract_root_motion": "Extract Root Motion",
+  "es.import.extract_root_motion.tips": "Lift the root joint's horizontal travel and yaw out of each clip into a root motion curve. What happens to it afterwards is the blueprint's Root Motion Mode.",
+  "es.movement.maintain_last_orientation": "Finish Turns",
+  "es.movement.maintain_last_orientation.tips": "Releasing the stick mid-turn lets the body finish turning instead of stopping at whatever angle it had reached. Unreal's bMaintainLastInputOrientation."
 }

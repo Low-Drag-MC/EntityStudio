@@ -1,0 +1,98 @@
+package com.lowdragmc.entitystudio.gui.editor.importer;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * <b>The import settings of one source model, as inspector rows.</b>
+ *
+ * <p>They were reachable in every way but the one that matters: persisted per source, hashed into
+ * the cache's freshness check ({@code SourceCache.ensureParsed} re-imports when the hash changes),
+ * used by the importer — and never shown. So {@code rotateY180} was a knob that existed to answer a
+ * per-model question and could only be answered one way, and a model authored facing the other way
+ * came in backwards with nothing to do about it but rotate the prefab afterwards. That workaround
+ * is worse than it looks: an import writes a default prefab, and anything that rebuilds one from
+ * the source ({@code CharacterExample}) throws the rotation away again.
+ *
+ * <p><b>Changing one re-imports.</b> That is not a courtesy either — the derived cache is what the
+ * setting produced, so a setting the cache does not match is a lie that survives until the file
+ * changes. The re-import is the expensive part and it is why these are rows rather than live
+ * sliders: each edit costs a parse of the whole model.
+ */
+public final class ImportSettingsEditor {
+
+    private ImportSettingsEditor() {
+    }
+
+    /**
+     * Rows for {@code settings}, handing a whole new record to {@code onChange} after each edit.
+     *
+     * <p>A record, so every row rebuilds the value rather than mutating it — which is what lets the
+     * caller treat "the settings changed" as one event with one re-import, instead of five.
+     */
+    public static IConfigurable of(Supplier<ImportSettings> settings,
+                                   Consumer<ImportSettings> onChange) {
+        return IConfigurable.create(group -> {
+            group.addConfigurator(number("es.import.scale", 0.01f, 100f,
+                    () -> settings.get().scale(),
+                    value -> onChange.accept(with(settings.get(), value, null, null, null, null))));
+            group.addConfigurator(bool("es.import.rotate_y180",
+                    () -> settings.get().rotateY180(),
+                    value -> onChange.accept(with(settings.get(), null, value, null, null, null))));
+            group.addConfigurator(bool("es.import.import_animations",
+                    () -> settings.get().importAnimations(),
+                    value -> onChange.accept(with(settings.get(), null, null, value, null, null))));
+            group.addConfigurator(bool("es.import.default_loop",
+                    () -> settings.get().defaultLoop(),
+                    value -> onChange.accept(with(settings.get(), null, null, null, value, null))));
+            group.addConfigurator(bool("es.import.extract_root_motion",
+                    () -> settings.get().extractRootMotion(),
+                    value -> onChange.accept(with(settings.get(), null, null, null, null, value))));
+        });
+    }
+
+    /** {@code settings} with the one non-null field replaced. */
+    private static ImportSettings with(ImportSettings settings, Float scale, Boolean rotate,
+                                       Boolean animations, Boolean loop, Boolean rootMotion) {
+        return new ImportSettings(
+                scale == null ? settings.scale() : scale,
+                rotate == null ? settings.rotateY180() : rotate,
+                animations == null ? settings.importAnimations() : animations,
+                loop == null ? settings.defaultLoop() : loop,
+                rootMotion == null ? settings.extractRootMotion() : rootMotion);
+    }
+
+    private static BooleanConfigurator bool(String key, Supplier<Boolean> get,
+                                            Consumer<Boolean> set) {
+        var row = new BooleanConfigurator(key, get, set, get.get(), true);
+        row.setTips(key + ".tips");
+        return row;
+    }
+
+    private static NumberConfigurator number(String key, float min, float max,
+                                             Supplier<Float> get, Consumer<Float> set) {
+        var row = new NumberConfigurator(key, get::get, value -> set.accept(value.floatValue()),
+                get.get(), true);
+        row.setRange(min, max);
+        row.setTips(key + ".tips");
+        return row;
+    }
+
+    /**
+     * Applies a change: writes the source back into the library and re-imports it.
+     *
+     * <p>Order matters. The cache's freshness test compares the stored settings hash, so the record
+     * has to be the new one before {@code ensureParsed} is asked whether anything changed.
+     */
+    public static void apply(SourceModel updated) {
+        EntityStudio.LOGGER.info("[es] re-importing {} with {}", updated.fileName(),
+                updated.settings());
+        SourceCache.ensureParsed(updated);
+    }
+}

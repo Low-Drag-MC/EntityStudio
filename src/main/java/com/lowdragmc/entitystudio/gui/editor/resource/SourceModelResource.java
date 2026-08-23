@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -111,6 +112,51 @@ public class SourceModelResource extends Resource<SourceModel> {
         return SourceModel.create("missing.glb");
     }
 
+    /**
+     * Shows the selected source's <b>import settings</b> in the editor's inspector, and re-imports
+     * when one changes.
+     *
+     * <p>The settings were persisted, hashed into the cache's freshness check and read by the
+     * importer, and had no UI at all — so {@code rotateY180}, which exists precisely to answer a
+     * per-model question ("does this thing face the way Minecraft thinks forward is"), could only be
+     * answered one way. A model authored the other way round came in backwards with nothing to do
+     * but rotate the prefab afterwards, and that is lost the moment anything rebuilds the prefab
+     * from the source.
+     *
+     * <p>Writing the resource back is what makes it stick, and {@code ensureParsed} then sees a
+     * settings hash the cache does not match and re-imports. Both are needed: the record alone is a
+     * setting the derived data disagrees with.
+     */
+    private static void inspectImportSettings(ResourceProviderContainer<SourceModel> container,
+                                              IResourceProvider<SourceModel> provider,
+                                              @Nullable IResourcePath path) {
+        var editor = container.getEditor();
+        if (editor == null) {
+            return;   // headless (uitest fixtures build the library without a panel)
+        }
+        if (path == null) {
+            editor.inspectorView.clear();
+            return;
+        }
+        SourceModel selected = provider.getResource(path);
+        if (selected == null) {
+            editor.inspectorView.clear();
+            return;
+        }
+        // Held in a one-element array rather than read back through the provider each time: an edit
+        // replaces the record, and the rows have to see the one they just produced rather than the
+        // one still on disk if a write is refused.
+        SourceModel[] current = {selected};
+        editor.inspectorView.clear();
+        editor.inspectorView.inspect(ImportSettingsEditor.of(
+                () -> current[0].settings(),
+                settings -> {
+                    current[0] = new SourceModel(current[0].fileName(), current[0].uuid(), settings);
+                    provider.addResource(path, current[0]);
+                    ImportSettingsEditor.apply(current[0]);
+                }));
+    }
+
     /** A parsed sub-resource kind inside a source cache: folder, panel icon, file suffix, decoder. */
     private record SubResourceKind(String folder, IGuiTexture icon, String suffix,
                                    Function<CompoundTag, Object> reader) {
@@ -183,6 +229,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                     subSelection.clearTile();
                 }
                 super.selectResource(resourcePath, notify);
+                inspectImportSettings(this, provider, resourcePath);
             }
 
             @Override

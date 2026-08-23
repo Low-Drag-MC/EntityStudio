@@ -337,13 +337,26 @@ public final class EsFixtures {
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(new AnimationBlueprint()));
     }
 
-    /** A blueprint with a real model, a real clip and two variables — the end-to-end fixture. */
+    /**
+     * A blueprint with a real model, a real clip and two variables — the end-to-end fixture.
+     *
+     * <p><b>The clip is named, and it is one that travels.</b> This used to take "whichever clip
+     * the library lists first", which is scan order over cache folders named by a random uuid —
+     * so which animation the scenario ran on changed whenever a source was re-registered.
+     * {@code es_abp_full} asserts that root motion <i>moves</i> the preview, and the day the first
+     * clip came out as {@code A_TPose} that assertion failed on a clip which by definition does not
+     * travel. The failure named the feature and the cause was the fixture.
+     *
+     * <p>It is also the preview source's <b>own</b> animation now. Before, a Mannequin clip was
+     * being bound to an amy rig by joint name, which happens to resolve and is not a thing any
+     * author would do.
+     */
     public static void createAndOpenFullBlueprint(TestContext ctx) {
         AnimGraph main = new AnimGraph(true);
         var model = main.graphModel;
         NodeModel output = findNode(model, OutputPoseEditorNode.class);
         NodeModel sequence = ESGameTestHelpers.addNode(model, SequencePlayerEditorNode.class);
-        String clip = EsUiTest.firstRef(ClipResource.INSTANCE, null);
+        String clip = travellingClip();
         if (clip != null) {
             ESGameTestHelpers.setOption(sequence, "clip", clip);
         }
@@ -756,6 +769,42 @@ public final class EsFixtures {
 
     private static void declare(AnimationBlueprint blueprint, VarType type, String name) {
         blueprint.renameVariable(blueprint.addVariable(type), name);
+    }
+
+    /**
+     * A clip whose root motion actually goes somewhere, preferring amy's own.
+     *
+     * <p>Checked rather than assumed: the extraction is an import-time step and a clip that was
+     * imported with it off carries a null track. Falling back to a scan means this keeps working on
+     * a library that does not have amy at all, and returning null when nothing travels lets the
+     * scenario fail saying "no clip in this library travels" rather than "root motion is broken".
+     */
+    @Nullable
+    private static String travellingClip() {
+        String preferred = clipRef("Armature_mixamo.com_Layer0");
+        if (preferred != null && travels(preferred)) {
+            return preferred;
+        }
+        for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+            if (travels(entry.getKey())) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /** Whether this clip's extracted root motion covers any ground at all. */
+    private static boolean travels(String ref) {
+        var clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+        var motion = clip == null ? null : clip.rootMotion();
+        if (motion == null) {
+            return false;
+        }
+        // the whole cycle's displacement, start to end — a walk that returns to where it began
+        // would be a walk with no travel to drive anything with
+        var travelled = motion.samplePosition(clip.duration(), new org.joml.Vector3f())
+                .sub(motion.samplePosition(0f, new org.joml.Vector3f()));
+        return travelled.length() > 0.05f;
     }
 
     // ---- prefabs ----

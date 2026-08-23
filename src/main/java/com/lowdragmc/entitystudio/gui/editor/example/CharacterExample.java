@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNo
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
@@ -354,7 +355,10 @@ public final class CharacterExample {
         declare(blueprint, VarType.FLOAT, SPEED);
         declare(blueprint, VarType.VECTOR, VELOCITY);
         declare(blueprint, VarType.FLOAT, VERTICAL_SPEED);
-        declare(blueprint, VarType.BOOL, GROUNDED);
+        // true, not false. This is the value the preview and any un-driven instance runs on once
+        // the guard above stops the Event Graph writing, and "not grounded" sends the state machine
+        // straight to the airborne state — a character that has never moved, falling for ever.
+        declare(blueprint, VarType.BOOL, GROUNDED).setDefaultValue(1f);
         declare(blueprint, VarType.BOOL, FALLING);
         declare(blueprint, VarType.BOOL, CROUCHING);
         declare(blueprint, VarType.BOOL, SPRINTING);
@@ -379,10 +383,23 @@ public final class CharacterExample {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
         NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class,
-                new Vector2f(-1400, 0));
+                new Vector2f(-1600, 0));
+
+        // <b>Nothing is written when there is no mover to read.</b> This is the branch every Unreal
+        // ABP template opens with — {@code Cast to Character → if invalid, return} — and it is not
+        // politeness: the editor preview runs the Event Graph (so does Persona,
+        // {@code UAnimInstance::UpdateAnimation} calls {@code BlueprintUpdateAnimation}
+        // unconditionally), and there is no entity behind it. Without the guard every reader
+        // returns its zero, those zeros are written into the variables every frame, and the preview
+        // is permanently "speed 0, not grounded" — which the state machine reads as airborne, and
+        // which makes the preview value panel look broken because anything typed in is overwritten
+        // a frame later.
+        NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
+        wire(event, mover, "found", guard, "cond");
+        wire(event, entry, "next", guard, "in");
 
         NodeModel velocity = read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
-        NodeModel last = set(event, entry, "next", VELOCITY, velocity, "out", -820, -320);
+        NodeModel last = set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
         last = setFrom(event, last, mover, EsMovementNodes.GetSpeed.class, SPEED, -1100, -240);
         last = setFrom(event, last, mover, EsMovementNodes.IsGrounded.class, GROUNDED, -1100, -160);
         last = setFrom(event, last, mover, EsMovementNodes.IsFalling.class, FALLING, -1100, -80);
@@ -453,8 +470,11 @@ public final class CharacterExample {
         return node;
     }
 
-    private static void declare(AnimationBlueprint blueprint, VarType type, String name) {
-        blueprint.renameVariable(blueprint.addVariable(type), name);
+    private static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable declare(
+            AnimationBlueprint blueprint, VarType type, String name) {
+        var variable = blueprint.addVariable(type);
+        blueprint.renameVariable(variable, name);
+        return variable;
     }
 
     // ---- the state machine ----
