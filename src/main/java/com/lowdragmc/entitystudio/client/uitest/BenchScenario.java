@@ -47,18 +47,25 @@ public class BenchScenario implements UIScenario {
                         ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createSubjectPrefab()))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
+        // What one subject is made of, so the per-entity numbers below mean something. Asked of the
+        // RESOLVER by reference rather than of the component: a component resolves through its
+        // tree's PrefabContext, and a tree instantiated here for measurement is not on an entity, so
+        // it has none and every mesh() came back null. This line reported "0 submeshes, 0 vertices"
+        // for every run since contexts arrived — a benchmark whose subject is nothing.
         s.step("report what one subject costs to draw", ctx -> {
-            var tree = PrefabAssets.of(true).instantiate(ctx.get(EsFixtures.SUBJECT_PREFAB));
+            var resolver = PrefabAssets.of(true);
+            var tree = resolver.instantiate(ctx.get(EsFixtures.SUBJECT_PREFAB));
             if (tree == null) {
+                ctx.log("subject: the prefab did not resolve");
                 return;
             }
             int[] totals = new int[2];
             tree.forEachInSubtree(object -> {
                 MeshRendererBase renderer = object.getComponent(MeshRendererBase.class);
-                if (renderer == null) {
+                if (renderer == null || renderer.meshName().isEmpty()) {
                     return;
                 }
-                var mesh = renderer.mesh();   // resolves on demand
+                var mesh = resolver.mesh(renderer.meshName());
                 if (mesh != null) {
                     for (int i = 0; i < mesh.submeshCount(); i++) {
                         totals[0] += mesh.submesh(i).vertexCount();
@@ -66,6 +73,8 @@ public class BenchScenario implements UIScenario {
                     }
                 }
             });
+            ctx.require("the bench subject has no geometry — it would measure nothing",
+                    totals[1] > 0);
             ctx.log("subject: " + totals[1] + " submeshes, " + totals[0] + " vertices");
         });
 

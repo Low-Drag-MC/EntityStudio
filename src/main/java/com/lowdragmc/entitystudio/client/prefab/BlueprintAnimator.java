@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 
 import java.util.Map;
@@ -53,7 +54,11 @@ public final class BlueprintAnimator implements IPrefabAnimator<AnimationBluepri
             baseline.epoch = component.timelineEpoch();
         }
         if (!running) {
-            component.advance(0f);   // still maintains the layer links and re-poses
+            // still maintains the layer links and re-poses, and still costs what a pose costs —
+            // so it is measured too, or a scene full of paused subjects reads as free
+            StudioProfiler.beginEval();
+            component.advance(0f);
+            StudioProfiler.endEval();
             return;
         }
         long now = System.nanoTime();
@@ -62,6 +67,13 @@ public final class BlueprintAnimator implements IPrefabAnimator<AnimationBluepri
         // a stalled frame (asset load, window drag) must not teleport every playhead. Clamped here
         // and not in advance(), because "the display hitched" is a fact about this clock — a fixed
         // simulation tick coming from somewhere else has no business being altered
+        // Measured here because this is where pose evaluation happens. The counter existed and had
+        // no caller: it used to be taken inside the renderer, and when advancing the graph moved out
+        // of drawing into its own per-frame object the instrumentation did not follow. So es_bench
+        // reported eval=0.000ms for every tier, and "92% of the cost is evaluation" stopped being
+        // something anything checked.
+        StudioProfiler.beginEval();
         component.advance(Math.min(seconds, MAX_FRAME_SECONDS));
+        StudioProfiler.endEval();
     }
 }

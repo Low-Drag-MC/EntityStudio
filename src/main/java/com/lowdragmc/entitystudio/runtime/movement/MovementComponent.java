@@ -722,8 +722,11 @@ public abstract class MovementComponent extends ESComponent
             return;   // a test holding an autonomous mover with no connection behind it
         }
         int seq = backend instanceof ReplayBackend replay ? replay.latestTick() : -1;
-        if (seq < 0) {
-            return;   // the backend recorded nothing, so there is no move to name
+        if (seq < 0 || intent == null) {
+            // nothing recorded, or nothing on this tree produces input — either way there is no
+            // request to name and none to send. A predicting copy with no producer is a copy
+            // nobody is driving, which is what the server's silence timeout is for.
+            return;
         }
         if (uplink == null) {
             uplink = new MoveUplink();
@@ -801,9 +804,18 @@ public abstract class MovementComponent extends ESComponent
      * orientation policy runs once at the end rather than once per producer — see
      * {@link OrientationPolicy}.
      */
+    @Nullable
     protected MoveIntent gatherInput() {
-        intentBuilder.reset(state.yaw, state.pitch);
         List<InputProducerComponent> found = producers();
+        if (found.isEmpty()) {
+            // Nothing to ask, so nothing is built. Worth the branch: this is every mover in the
+            // world that nobody steers, and building a request for it would mint a record per
+            // mover per tick — at the thousand-entity scale es_bench measures, twenty thousand a
+            // second describing an empty request. Null is also the honest answer to "what did the
+            // producers ask for" when there are none.
+            return null;
+        }
+        intentBuilder.reset(state.yaw, state.pitch);
         for (int i = 0; i < found.size(); i++) {
             found.get(i).produceInput(nextSeq, intentBuilder);
         }
@@ -827,9 +839,10 @@ public abstract class MovementComponent extends ESComponent
      * <p>The request is still returned and still numbered when untouched, because a predicting
      * client must keep sending: silence upstream is what tells the server the driver has gone.
      */
+    @Nullable
     private MoveIntent gatherAndApply() {
         MoveIntent intent = gatherInput();
-        if (intentBuilder.touched()) {
+        if (intent != null && intentBuilder.touched()) {
             intent.applyTo(this);
         }
         // after, and OR-ed: see commandedFlags. A producer is authoritative for the bits it
