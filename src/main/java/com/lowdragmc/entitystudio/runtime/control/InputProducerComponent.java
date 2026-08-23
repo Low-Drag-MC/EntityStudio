@@ -48,7 +48,7 @@ public abstract class InputProducerComponent extends ESComponent {
      * the body's own facing, so a producer that only wants "forward" need not say where forward is.
      *
      * <p>The <b>orientation is not this method's job</b> by default: the mover applies
-     * {@code MoveSettings.rotationMode} to whatever was gathered, after every producer has run. A
+     * {@code MoveSettings}' orientation policy to whatever was gathered, after every producer has run. A
      * producer that genuinely wants to override the facing — an AI turning to look at its target —
      * calls {@link MoveIntentBuilder#orientTo} and that survives, because the policy only fills in
      * what nothing decided.

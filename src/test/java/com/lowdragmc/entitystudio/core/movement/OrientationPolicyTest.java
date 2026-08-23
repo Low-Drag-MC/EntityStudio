@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class OrientationPolicyTest {
 
-    private static MoveSettings settings(RotationMode mode, boolean maintain) {
+    private static MoveSettings settings(boolean turnBody, boolean maintain) {
         MoveSettings settings = new MoveSettings();
-        settings.rotationMode = mode;
+        settings.turnBody = turnBody;
         settings.maintainLastOrientation = maintain;
         return settings;
     }
@@ -32,16 +32,16 @@ class OrientationPolicyTest {
         return out;
     }
 
-    /** {@link RotationMode#NONE}: something else owns the facing, so nothing is asked for. */
+    /** {@code turnBody = false}: something else owns the facing, so nothing is asked for. */
     @Test
-    void noneNeverAsksForAFacing() {
+    void aBodyThatDoesNotTurnNeverAsksForAFacing() {
         MoveIntentBuilder out = asking(30f, 1f, 0f);
-        new OrientationPolicy().apply(out, settings(RotationMode.NONE, true));
+        new OrientationPolicy().apply(out, settings(false, true));
         assertFalse(MoveFlags.has(out.flags(), MoveFlags.ORIENT));
     }
 
     /**
-     * {@link RotationMode#TO_MOVEMENT} points the body along the push, in world terms.
+     * The policy points the body along the push, in world terms.
      *
      * <p>The expectations come from Minecraft's convention rather than from reading the
      * implementation back: yaw 0 looks down +Z and yaw grows clockwise, so pushing "left" while
@@ -50,7 +50,7 @@ class OrientationPolicyTest {
     @Test
     void toMovementFacesThePush() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_MOVEMENT, true);
+        MoveSettings settings = settings(true, true);
 
         MoveIntentBuilder forward = asking(0f, 1f, 0f);
         policy.apply(forward, settings);
@@ -77,7 +77,7 @@ class OrientationPolicyTest {
     @Test
     void releasingTheStickKeepsTheLastDirectionAsked() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_MOVEMENT, true);
+        MoveSettings settings = settings(true, true);
 
         MoveIntentBuilder pressed = asking(0f, -1f, 0f);
         policy.apply(pressed, settings);
@@ -94,7 +94,7 @@ class OrientationPolicyTest {
     @Test
     void withoutTheSettingReleasingTheStickDropsTheFacing() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_MOVEMENT, false);
+        MoveSettings settings = settings(true, false);
 
         policy.apply(asking(0f, -1f, 0f), settings);
         MoveIntentBuilder released = asking(0f, 0f, 0f);
@@ -103,25 +103,32 @@ class OrientationPolicyTest {
     }
 
     /**
-     * {@link RotationMode#TO_CONTROL} turns the body every tick, pressed or not.
+     * <b>Facing the camera is not this class's job any more.</b>
      *
-     * <p>Deliberately unlike the {@code MoverExamplesCharacter} snippet this class transcribes,
-     * which gates both modes on having input. The engine behaviour that matters is
-     * {@code UCharacterMovementComponent::PhysicsRotation}, where {@code bUseControllerDesiredRotation}
-     * has no such gate and only {@code bOrientRotationToMovement} bails out on zero acceleration —
-     * a strafing shooter whose body sprang back when the stick centred would be unusable.
+     * <p>Unreal's {@code bUseControllerDesiredRotation} used to be a second branch in here, and it is
+     * gone: it is {@link MoveSettings#bodyLookLeash} at zero, applied in the solver
+     * ({@code MovementUtils.leashToLook}). Keeping both would be two mechanisms deciding one angle,
+     * and the one that ran second would win silently.
+     *
+     * <p>What this asserts is the seam: however tight the leash, the policy still asks for the
+     * <i>movement</i> direction, and the constraint is applied to that afterwards. A policy that
+     * quietly started answering with the look direction would make the leash unobservable.
      */
     @Test
-    void toControlFacesTheCameraWhetherOrNotAnythingIsPressed() {
+    void thePolicyAsksForTheMovementDirectionHoweverTightTheLeash() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_CONTROL, true);
+        MoveSettings settings = settings(true, true);
+        settings.bodyLookLeash = 0f;
 
-        MoveIntentBuilder standing = new MoveIntentBuilder();
-        standing.reset(0f, 0f);
-        standing.look(75f, 0f);
-        policy.apply(standing, settings);
-        assertTrue(MoveFlags.has(standing.flags(), MoveFlags.ORIENT));
-        assertEquals(75f, orientation(standing), 1e-3f);
+        MoveIntentBuilder strafing = new MoveIntentBuilder();
+        strafing.reset(0f, 0f);
+        strafing.look(75f, 0f);
+        strafing.move(0f, 1f);   // pushing left, while looking somewhere else entirely
+        policy.apply(strafing, settings);
+
+        assertTrue(MoveFlags.has(strafing.flags(), MoveFlags.ORIENT));
+        assertEquals(-15f, orientation(strafing), 1e-3f,
+                "left of a look direction of 75 is 75 - 90; the leash is applied later, not here");
     }
 
     /**
@@ -134,7 +141,7 @@ class OrientationPolicyTest {
     @Test
     void aProducersOwnDecisionSurvivesThePolicy() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_MOVEMENT, true);
+        MoveSettings settings = settings(true, true);
 
         MoveIntentBuilder aimed = asking(0f, 1f, 0f);
         aimed.orientTo(123f);
@@ -152,7 +159,7 @@ class OrientationPolicyTest {
     @Test
     void forgettingDropsTheHeldDirection() {
         OrientationPolicy policy = new OrientationPolicy();
-        MoveSettings settings = settings(RotationMode.TO_MOVEMENT, true);
+        MoveSettings settings = settings(true, true);
 
         policy.apply(asking(0f, -1f, 0f), settings);
         policy.forget();

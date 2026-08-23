@@ -10,6 +10,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -88,16 +89,30 @@ class MovementComponentNbtTest {
                 "the authored threshold should have swum in it");
     }
 
-    /** The shared block travels as a sub-configurable, with no hand-written copy in between. */
+    /**
+     * The shared block travels as a sub-configurable, with no hand-written copy in between.
+     *
+     * <p><b>The leash is checked separately from the speed and on purpose.</b> Its default is 50 and
+     * a strafing character is authored with 0, so a field that silently failed to persist would come
+     * back as the default — which is a plausible, playable, entirely wrong character: the body
+     * refuses to lock to the camera, the strafe axis stays at zero, and the sideways half of the 2D
+     * blend space the same prefab shipped with is never sampled. Nothing would throw, and the bug
+     * report would be about the blend space.
+     */
     @Test
     void theSharedSettingsSurviveTheRoundTrip() {
         CharacterMovementComponent authored = new CharacterMovementComponent();
         authored.settings().maxWalkSpeed = 9.5f;
+        authored.settings().bodyLookLeash = 0f;
+        authored.settings().turnBody = false;
 
         CharacterMovementComponent loaded = new CharacterMovementComponent();
         loaded.deserialize(authored.serialize());
 
         assertEquals(9.5f, loaded.settings().maxWalkSpeed, 1e-4f);
+        assertEquals(0f, loaded.settings().bodyLookLeash, 1e-4f,
+                "a strafing character's leash must survive, or it silently becomes vanilla's 50");
+        assertFalse(loaded.settings().turnBody);
     }
 
     /**

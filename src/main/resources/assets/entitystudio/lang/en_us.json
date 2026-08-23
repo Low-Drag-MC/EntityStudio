@@ -185,5 +185,9 @@
   "es.import.extract_root_motion": "Extract Root Motion",
   "es.import.extract_root_motion.tips": "Lift the root joint's horizontal travel and yaw out of each clip into a root motion curve. What happens to it afterwards is the blueprint's Root Motion Mode.",
   "es.movement.maintain_last_orientation": "Finish Turns",
-  "es.movement.maintain_last_orientation.tips": "Releasing the stick mid-turn lets the body finish turning instead of stopping at whatever angle it had reached. Unreal's bMaintainLastInputOrientation."
+  "es.movement.maintain_last_orientation.tips": "Releasing the stick mid-turn lets the body finish turning instead of stopping at whatever angle it had reached. Unreal's bMaintainLastInputOrientation.",
+  "es.movement.turn_body": "Movement Turns The Body",
+  "es.movement.turn_body.tips": "Off means something else owns the facing - a turret, a command, a cutscene. The body still moves; it just never turns itself.",
+  "es.movement.body_look_leash": "Body/Look Leash",
+  "es.movement.body_look_leash.tips": "How far the body may lag behind where the camera is looking, in degrees. The body always aims at the direction it is travelling; this is the leash. 0 welds it to the camera, so the angle between facing and travel becomes a full strafe axis for a 2D locomotion blend space. 50 is vanilla Minecraft, exactly. 180 frees it to face wherever it is going, for a dragon or a third-person action character. It has no effect on anything without a camera, so an AI faces where it walks whatever this says."
 }

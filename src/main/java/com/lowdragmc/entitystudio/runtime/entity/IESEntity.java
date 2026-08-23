@@ -1,9 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 import java.util.List;
 
@@ -110,6 +114,54 @@ public interface IESEntity {
     @Nullable
     default MovementView esMovement() {
         return ESEntityInstances.mover(esSelf());
+    }
+
+    /**
+     * <b>Which way this body is pointing — not where it is looking.</b>
+     *
+     * <p>The question with three different answers depending on what the entity is, given once:
+     * a mover's if it has one, {@code yBodyRot} for a living entity, and {@code yRot} for anything
+     * else, which is the only angle those carry. Callers that had to work that out themselves got it
+     * wrong in the obvious direction — {@code getYRot()} reads perfectly and is the <i>look</i>
+     * direction, so the mount on a mob's back swung a quarter turn every time the mob glanced
+     * sideways.
+     *
+     * <p>The mover comes first because it is the one that is <i>replicated</i>. Vanilla broadcasts
+     * no body angle at all: every client re-derives {@code yBodyRot} locally from the direction it
+     * has watched the entity travel, which is a good guess for a cow and exactly the wrong answer
+     * for a body deliberately facing somewhere other than its travel direction. A driven entity's
+     * {@code yBodyRot} does agree with this — the mover writes it there every tick, and
+     * {@code LivingEntityMixin} stops vanilla writing over it — so the two are consistent; this is
+     * simply the one that is true first.
+     */
+    default float esBodyYaw() {
+        MovementView mover = esMovement();
+        if (mover != null) {
+            return mover.yaw();
+        }
+        Entity self = esSelf();
+        return self instanceof LivingEntity living ? living.yBodyRot : self.getYRot();
+    }
+
+    /**
+     * This body's full orientation, including the roll no Minecraft entity can hold.
+     *
+     * <p>Level unless a mover says otherwise, because two of the three angles have nowhere else to
+     * come from — see {@code MovementView.roll()}.
+     *
+     * @param partialTicks where between the last tick and this one to draw. Pass 1 to ask about
+     *                     <i>now</i> rather than about a frame
+     */
+    default Quaternionf esOrientation(float partialTicks, Quaternionf dest) {
+        MovementView mover = esMovement();
+        if (mover != null) {
+            return mover.renderOrientation(partialTicks, dest);
+        }
+        Entity self = esSelf();
+        float yaw = self instanceof LivingEntity living
+                ? Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot)
+                : Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
+        return Orientation.toQuaternion(yaw, 0f, 0f, dest);
     }
 
     /**

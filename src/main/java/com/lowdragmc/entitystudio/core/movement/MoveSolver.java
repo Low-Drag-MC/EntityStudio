@@ -97,6 +97,15 @@ public final class MoveSolver {
             state.yaw = MovementUtils.wrapDegrees(state.yaw + scratch.proposed.angularYaw * consumed);
             state.pitch = MovementUtils.wrapDegrees(
                     state.pitch + scratch.proposed.angularPitch * consumed);
+            state.roll = MovementUtils.wrapDegrees(
+                    state.roll + scratch.proposed.angularRoll * consumed);
+
+            // and then the constraint, after the rate has had its say. A turn rate governs the
+            // approach to a target; the leash governs where the body is allowed to be at all, and a
+            // player spinning the camera can put it outside the window faster than any rate could
+            // bring it back. Vanilla clamps after its own easing for the same reason —
+            // MovementUtils.leashToLook transcribes that clamp.
+            state.yaw = MovementUtils.leashToLook(state.yaw, scratch.slice, settings);
 
             if (staying) {
                 return;   // the mode consumed the whole slice, or asked for one this mover lacks

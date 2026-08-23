@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -35,6 +36,7 @@ import java.util.Objects;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -184,8 +186,17 @@ public abstract class MovementComponent extends ESComponent
             // Seeded, not defaulted to zero. The facing is simulation state from here on, and a
             // mover installed on something already pointing somewhere would otherwise turn it to
             // due north on its first tick, having decided the body was facing 0 all along.
-            state.yaw = target.yaw();
-            state.pitch = target.pitch();
+            //
+            // From the BODY, not from the look: on a living entity those are two different angles
+            // and the one being seeded here is the body's. Reading yaw() instead gave a mover its
+            // host's head direction as a starting facing, which is wrong by however far the head
+            // happened to be turned at the moment the prefab was attached.
+            state.yaw = target.bodyYaw();
+            state.pitch = 0f;
+            state.roll = 0f;
+            renderYawO = state.yaw;
+            renderPitchO = state.pitch;
+            renderRollO = state.roll;
         }
     }
 
@@ -436,6 +447,41 @@ public abstract class MovementComponent extends ESComponent
     }
 
     @Override
+    public float roll() {
+        return state.roll;
+    }
+
+    @Override
+    public Quaternionf orientation(Quaternionf dest) {
+        return state.orientation(dest);
+    }
+
+    /**
+     * Last tick's orientation, so a frame between two ticks can be drawn part way through the turn.
+     *
+     * <p>Vanilla's {@code yBodyRotO} for the one axis it has. These are captured at the top of
+     * {@link #tickMovement}, before the backend runs, which is the same moment
+     * {@code LivingEntity.tick} captures its own.
+     */
+    private float renderYawO;
+    private float renderPitchO;
+    private float renderRollO;
+
+    @Override
+    public Quaternionf renderOrientation(float partialTicks, Quaternionf dest) {
+        return Orientation.toQuaternion(
+                net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw),
+                net.minecraft.util.Mth.rotLerp(partialTicks, renderPitchO, state.pitch),
+                net.minecraft.util.Mth.rotLerp(partialTicks, renderRollO, state.roll),
+                dest);
+    }
+
+    @Override
+    public float renderYaw(float partialTicks) {
+        return net.minecraft.util.Mth.rotLerp(partialTicks, renderYawO, state.yaw);
+    }
+
+    @Override
     public float maxSpeed() {
         var mode = modes().get(state.modeId);
         return mode == null ? settings.maxWalkSpeed : mode.maxSpeed(state, settings);
@@ -539,22 +585,21 @@ public abstract class MovementComponent extends ESComponent
         controlPitch = 0f;
     }
 
+    /**
+     * The body's own facing, which is the state's and not the entity's.
+     *
+     * <p>It used to read the target's {@code yaw()}, which on a living entity is where the
+     * <b>head</b> is pointing — so an unsteered mover reported an aim offset of however far its
+     * host's head happened to be turned, against a body angle taken from somewhere else entirely.
+     * Reading the state makes {@link #controlYaw()}'s documented fallback exactly true: with nothing
+     * steering, {@code controlYaw − yaw} is zero.
+     */
     private float bodyYaw() {
-        IMovementTarget moved = target();
-        if (moved != null) {
-            return moved.yaw();
-        }
-        Entity entity = hostEntity();
-        return entity == null ? 0f : entity.getYRot();
+        return state.yaw;
     }
 
     private float bodyPitch() {
-        IMovementTarget moved = target();
-        if (moved != null) {
-            return moved.pitch();
-        }
-        Entity entity = hostEntity();
-        return entity == null ? 0f : entity.getXRot();
+        return state.pitch;
     }
 
     /** Stops accepting intent — a stun, a cutscene, a dead pawn. Existing velocity still applies. */
@@ -584,6 +629,10 @@ public abstract class MovementComponent extends ESComponent
         input.flags = pendingFlags;
         input.controlYaw = controlYaw();
         input.controlPitch = controlPitch();
+        // and whether that is a controller's look or the body's own facing standing in for one. The
+        // solver cannot tell from the number — every angle is a legal look direction — and the
+        // difference decides whether the body-to-look leash applies at all. See MoveFlags.LOOK.
+        input.set(MoveFlags.LOOK, controlRotationSet);
         input.orientationYaw = pendingOrientationYaw;
         input.set(MoveFlags.ORIENT, pendingHasOrientation);
 
@@ -935,10 +984,17 @@ public abstract class MovementComponent extends ESComponent
             setTarget(new EntityMovementTarget(entity), owner().context().drivesHost());
         }
         adoptProxyRoleIfNotOurs(entity);
+        // last tick's orientation, kept so the drawing can sweep to this tick's rather than snap to
+        // it. Vanilla does the same with yBodyRotO — which covers the yaw and only the yaw, and a
+        // body that banks needs all three.
+        renderYawO = state.yaw;
+        renderPitchO = state.pitch;
+        renderRollO = state.roll;
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
         backend.tick(this, entity);
+        applyOrientation();
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
         }
@@ -1255,25 +1311,56 @@ public abstract class MovementComponent extends ESComponent
      */
     void solve(MoveInput input, MoveExecutor executor) {
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
-        if (target == null) {
+        // and nothing else. Putting the facing onto the body used to happen here, which meant a
+        // replay did it once per replayed tick and a proxy — whose backend never calls this — never
+        // did it at all, so a body whose orientation arrived over the wire was drawn facing wherever
+        // vanilla last guessed. It happens once, after the backend, in applyOrientation().
+    }
+
+    /**
+     * <b>Puts the simulated orientation onto the body.</b> Once per tick, whatever drove it.
+     *
+     * <p>Here rather than inside {@link #solve} because not every role solves: a proxy is told its
+     * orientation over the wire and a replay solves a dozen times for one real tick. What every role
+     * has in common is that at the end of its tick, {@link MoveState} holds the answer and the
+     * world does not yet.
+     *
+     * <h2>The body and the look are two angles, and only sometimes the same one</h2>
+     *
+     * <p>With something steering they are Unreal's Pawn rotation and Controller rotation: the body
+     * runs where the stick points, the head looks where the camera does, and the difference is what
+     * an aim offset is made of. Minecraft keeps both — {@code yBodyRot} beside {@code yRot} — so
+     * this maps onto vanilla rather than inventing anything, and it keeps {@code yRot} meaning what
+     * every vanilla system reads it as (ray casts, aggro, {@code getLookAngle}, the camera).
+     *
+     * <p>With nothing steering there is one answer and both get it, which is what an AI mob or a
+     * {@code studio_entity} has always done.
+     *
+     * <h2>Two things it must not do</h2>
+     *
+     * <ul>
+     *   <li><b>Turn a host it does not own.</b> An {@code ADDITIVE} mount says in as many words that
+     *       nothing about the host changes; its mover reads the pig and reports it, and a pig turned
+     *       by both its own AI and a decorative pair of wings is the two-authorities failure that
+     *       does not throw.</li>
+     *   <li><b>Overwrite a look that arrived from the network.</b> A simulated proxy is told where
+     *       its subject is looking by vanilla's own rotation packet, on its own schedule; writing
+     *       the body angle over it would delete the aim offset on every copy except the one being
+     *       played.</li>
+     * </ul>
+     */
+    private void applyOrientation() {
+        if (target == null || !ownsTarget) {
             return;
         }
-        // <b>The body and the look are two angles, and only sometimes the same one.</b>
-        //
-        // With something steering, they are Unreal's Pawn rotation and Controller rotation: the body
-        // runs where the stick points, the head looks where the camera does, and the difference is
-        // what an aim offset is made of. Minecraft keeps both — yBodyRot beside yHeadRot — so this
-        // maps onto vanilla rather than inventing anything, and it keeps yRot meaning what every
-        // vanilla system reads it as (ray casts, aggro, getLookAngle).
-        //
-        // With nothing steering there is only one answer and both get it, which is what an AI mob or
-        // a StudioEntity has always done.
+        target.setBodyOrientation(state.yaw, state.pitch, state.roll);
+        if (role == MovementRole.SIMULATED) {
+            return;
+        }
         if (controlRotationSet) {
-            target.setRotation(input.controlYaw, input.controlPitch);
-            target.setBodyRotation(state.yaw);
+            target.setLookRotation(controlYaw, controlPitch);
         } else {
-            target.setRotation(state.yaw, state.pitch);
-            target.setBodyRotation(state.yaw);
+            target.setLookRotation(state.yaw, state.pitch);
         }
     }
 

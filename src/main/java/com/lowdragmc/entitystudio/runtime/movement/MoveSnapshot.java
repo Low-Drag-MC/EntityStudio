@@ -85,11 +85,18 @@ public final class MoveSnapshot {
         }
         mover.state().copyFrom(state);
         entity.setPos(x, y, z);
-        // and the facing with it. It lives in the state rather than here, but the entity carries its
-        // own copy — a replay that resumed the right position facing the wrong way would turn back
-        // toward its target from somewhere the original run never was
-        entity.setYRot(state.yaw);
-        entity.setXRot(state.pitch);
+        // and the orientation with it — but only into the state, which is where it lives.
+        //
+        // This used to write it onto the entity as well, on the argument that the world draws the
+        // entity's copy. It does not any more: there is exactly one writer of a body angle now
+        // ({@code MovementComponent.applyOrientation}, once per tick, after the backend has run),
+        // and a rollback is inside that tick. So the copy on the entity is re-established by the
+        // same line that establishes it every other tick, and nothing here has to know whether the
+        // host has a body angle to write, whether this mover owns it, or whether the look direction
+        // belongs to a camera that must not be yanked sideways by a correction.
+        //
+        // Nothing reads the entity's angles between here and there: the solver takes its facing from
+        // the state, and {@code Entity.move} does not care which way a body points.
         entity.walkDist = walkDist;
         entity.moveDist = moveDist;
         entity.flyDist = flyDist;

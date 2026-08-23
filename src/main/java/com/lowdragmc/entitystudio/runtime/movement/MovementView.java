@@ -45,10 +45,40 @@ public interface MovementView {
      * ({@code MoveState.yaw}), and because the aim offset is the difference between this and
      * {@link #controlYaw()} — a reader that had to fetch one from the view and the other from the
      * entity would be one refactor away from comparing two different ticks.
+     *
+     * <p><b>Not {@code entity.getYRot()}.</b> That is where the entity is <i>looking</i>. On a
+     * living entity the body angle is {@code yBodyRot}, and a mover writes this into it every tick —
+     * so the two agree, and the one to ask is whichever you have to hand.
      */
     float yaw();
 
+    /** Body pitch, degrees, positive nose-down. Level for anything that walks. */
     float pitch();
+
+    /**
+     * Body roll, degrees, positive banking right-side-down.
+     *
+     * <p><b>The axis Minecraft does not have.</b> Nothing on an {@code Entity} can hold it, so this
+     * is the only place a banked body exists — {@link #renderOrientation} is how a renderer gets it
+     * and {@code IESEntity.esOrientation} is how anything else does.
+     */
+    float roll();
+
+    /** The three angles as one rotation — see {@code core/movement/Orientation} for the convention. */
+    org.joml.Quaternionf orientation(org.joml.Quaternionf dest);
+
+    /**
+     * The orientation part way between last tick's and this one's, for drawing.
+     *
+     * <p>Vanilla's {@code Mth.rotLerp(partialTicks, yBodyRotO, yBodyRot)} generalised to three
+     * angles. Here rather than left to each renderer because "which two values do I interpolate
+     * between" is exactly the question a renderer gets wrong once and then draws a body that snaps
+     * every tick — and because two of the three have no {@code …O} field on the entity to reach for.
+     */
+    org.joml.Quaternionf renderOrientation(float partialTicks, org.joml.Quaternionf dest);
+
+    /** The interpolated body yaw on its own, for callers that only turn about one axis. */
+    float renderYaw(float partialTicks);
 
     /**
      * Where whatever is steering this is looking — <b>not</b> where the body faces.

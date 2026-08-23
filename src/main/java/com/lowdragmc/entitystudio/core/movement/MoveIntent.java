@@ -135,7 +135,14 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      * worth reasoning about.
      */
     public void applyTo(MoveTarget mover) {
-        mover.setControlRotation(yaw(), pitch());
+        if (has(MoveFlags.LOOK)) {
+            // Only when somebody was actually looking. The yaw travels either way — it is the frame
+            // forward/strafe were measured in and the push cannot be reconstructed without it — but
+            // latching it as a control rotation when it is merely the body's own facing makes every
+            // mover in the world report itself as steered, which turns the body-to-look leash into
+            // "may not turn away from where you already are".
+            mover.setControlRotation(yaw(), pitch());
+        }
         mover.setOrientationIntent(orientationYaw(), has(MoveFlags.ORIENT));
         mover.setIntentFlag(MoveFlags.JUMP, has(MoveFlags.JUMP));
         mover.setIntentFlag(MoveFlags.SPRINT, has(MoveFlags.SPRINT));

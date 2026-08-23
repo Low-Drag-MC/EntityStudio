@@ -367,31 +367,42 @@ public final class MovementGameTest {
     }
 
     /**
-     * Nothing has steered this mover, so its control rotation is its own facing.
+     * <b>Nothing has steered this mover, so its aim offset is zero.</b>
      *
-     * <p>{@code controlYaw} used to be the raw field, and nothing calls {@code setControlRotation}
-     * until a controller exists — so every mover in the game reported a control yaw of 0°. An
-     * animation graph computing an aim offset as {@code controlYaw - actorYaw} therefore read the
-     * entity's whole facing as head turn: a mover facing south twisted 180°. Nothing consumed it
-     * yet, which is exactly how it would have shipped.
+     * <p>That is the property, and it is asserted as a <i>difference</i> rather than as a pair of
+     * numbers, because the difference is the only thing anything downstream reads: an animation
+     * graph computes the aim offset as {@code es_get_control_yaw − es_get_actor_yaw}, and an
+     * unsteered body is not looking anywhere other than where it points.
+     *
+     * <p>Two versions of this have been wrong in opposite directions. {@code controlYaw} was once the
+     * raw field, so every mover in the game reported 0° and a body facing south read as 180° of head
+     * turn. The fix made it fall back to the <i>entity's</i> {@code yRot} — which is a third
+     * quantity again: on a living entity that is the head, and even on a plain one it is whatever
+     * somebody last set by hand rather than what the mover has simulated. So the fallback is the
+     * mover's own facing, and the pair that has to agree is the pair the graph subtracts.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anUnsteeredMoverLooksWhereItFaces(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
-        entity.setYRot(120f);
         CharacterMovementComponent movement = entity.movement();
+        movement.settings().turnBody = false;
+        movement.state().yaw = 120f;
+        ESGameTestHelpers.tick(entity);
 
         assertTrue(helper, "nothing has steered it yet", !movement.hasControlRotation());
         assertEq(helper, "so the control yaw is the body's own", 120f, movement.controlYaw(), 1e-3f);
-
         assertEq(helper, "which makes the aim offset the graph computes zero, not 120 degrees",
-                0f, movement.controlYaw() - entity.getYRot(), 1e-3f);
+                0f, movement.controlYaw() - movement.yaw(), 1e-3f);
+        assertEq(helper, "and with nothing steering, the look really is the body",
+                120f, entity.getYRot(), 1e-3f);
 
         movement.setControlRotation(150f, 10f);
         assertTrue(helper, "and a controller takes over once there is one",
                 movement.hasControlRotation());
         assertEq(helper, "reporting what it set", 150f, movement.controlYaw(), 1e-3f);
+        assertEq(helper, "which is now genuinely an offset from the body",
+                30f, movement.controlYaw() - movement.yaw(), 1e-3f);
         helper.succeed();
     }
 
@@ -564,7 +575,6 @@ public final class MovementGameTest {
     public static void theFacingTheSolverDecidedOnReachesTheEntity(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
         CharacterMovementComponent mover = entity.movement();
-        mover.settings().rotationMode = com.lowdragmc.entitystudio.core.movement.RotationMode.TO_MOVEMENT;
         mover.settings().turnRate = -1f;   // snap, so one tick is the whole answer
 
         mover.addInputVector(1f, 0f, 0f);   // due east

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.phys.Vec3;
@@ -54,5 +55,42 @@ public abstract class LivingEntityMixin {
         }
         calculateEntityAnimation(self instanceof FlyingAnimal);
         callback.cancel();
+    }
+
+    /**
+     * <b>A driven body's facing is its mover's, whatever vanilla just decided.</b>
+     *
+     * <p>{@code LivingEntity.tick()} ends by working out a body angle from the direction the entity
+     * has travelled since last tick and easing {@code yBodyRot} toward it
+     * ({@code tickHeadTurn}, 21.1 lines 2496–2525). That rule and ours are answering the same
+     * question, and while they usually agree — a body walking forwards faces forwards — they
+     * disagree by exactly the interesting amount: a strafing character, a body held to the camera, a
+     * turn that has not finished. Two writers, no exception, and the loser is whoever ran first.
+     *
+     * <p><b>Which is why this is a re-assert and not a cancel.</b> On both clients and for every
+     * mob on the server, our mover already runs after this method returns — {@code EntityTickEvent}
+     * fires at the call site in {@code tickNonPassenger} — so we win by ordering and this injection
+     * is a no-op that writes the value that is already there. The case it exists for is the
+     * <b>server's player</b>: {@code ServerPlayer.tick()} does not call {@code super.tick()}; the
+     * {@code LivingEntity} chain runs from {@code doTick()}, which the connection tick calls
+     * <i>after</i> the level tick our mover ran in. So on the server, and only there, vanilla ran
+     * second and the server's own record of which way a player's body pointed was vanilla's guess —
+     * while every client had the mover's answer. That is a disagreement about a replicated value,
+     * discovered by reading rather than by a symptom, because nothing on the server reads
+     * {@code yBodyRot} today.
+     *
+     * <p>Cancelling {@code tickHeadTurn} instead would also work and costs more: it is
+     * {@code protected} and {@code Mob} overrides it (its {@code BodyRotationControl} is where a
+     * mob's body angle comes from), so it would take two injections to cover what one re-assert
+     * covers, and it would drop the {@code animStep} negation that makes a vanilla model's legs
+     * swing backwards when it walks backwards.
+     */
+    @Inject(method = "tick", at = @At("TAIL"))
+    private void entitystudio$moverOwnsTheBodyAngle(CallbackInfo callback) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        MovementView mover = DrivenEntities.drivingMover(self);
+        if (mover != null) {
+            self.yBodyRot = mover.yaw();
+        }
     }
 }

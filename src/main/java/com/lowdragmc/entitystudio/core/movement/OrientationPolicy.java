@@ -3,32 +3,32 @@ package com.lowdragmc.entitystudio.core.movement;
 /**
  * Turns "what was asked for" into "which way the body should face", once per gather.
  *
- * <p>This is {@code AMoverExamplesCharacter::ProduceInput}'s orientation block, and it is a
- * transcription rather than an interpretation:
+ * <p>This is {@code AMoverExamplesCharacter::ProduceInput}'s orientation block:
  *
  * <pre>{@code
  * CharacterInputs.OrientationIntent = FVector::ZeroVector;
  * if (bHasAffirmativeMoveInput) {
- *     if (bOrientRotationToMovement) OrientationIntent = GetMoveInput().GetSafeNormal();
- *     else                           OrientationIntent = ControlRotation.Vector().GetSafeNormal();
+ *     OrientationIntent = GetMoveInput().GetSafeNormal();
  *     LastAffirmativeMoveInput = OrientationIntent;
  * } else if (bMaintainLastInputOrientation) {
  *     OrientationIntent = LastAffirmativeMoveInput;
  * }
  * }</pre>
  *
+ * <p><b>What is left of it after the leash arrived.</b> Epic's snippet has a second branch — face
+ * the control rotation instead, when {@code bOrientRotationToMovement} is off — and that branch is
+ * gone from here, because it is not a separate behaviour: it is
+ * {@link MoveSettings#bodyLookLeash} at zero. Keeping both would be two mechanisms deciding one
+ * angle, and the one that ran second would win silently.
+ *
+ * <p>So the whole of this class is now the memory Epic's has and a pure function cannot: <b>do not
+ * spring back when the stick is released mid-turn</b>.
+ *
  * <p><b>Runs on the input side, and its answer is recorded.</b> That is what lets it remember
- * something: a replay replays saved {@link MoveIntent}s and never re-runs this, so the memory below
+ * anything: a replay replays saved {@link MoveIntent}s and never re-runs this, so the memory below
  * cannot desynchronise the two ends. Putting the same rule inside the solver would make replay
  * depend on state the snapshot does not carry, and the symptom — a body corrected a few degrees
  * every time anything else caused a rollback — points at the network rather than at here.
- *
- * <p><b>{@code TO_CONTROL} is not gated on having input</b>, unlike the Epic snippet above. That
- * snippet is one example character; the engine behaviour it corresponds to is
- * {@code UCharacterMovementComponent::PhysicsRotation}, where {@code bUseControllerDesiredRotation}
- * turns the body every tick and only {@code bOrientRotationToMovement} bails out on
- * {@code Acceleration.SizeSquared() < KINDA_SMALL_NUMBER}. A strafing shooter whose body sprang back
- * the moment the stick centred would be unusable, which is the whole reason that asymmetry exists.
  */
 public final class OrientationPolicy {
 
@@ -45,26 +45,18 @@ public final class OrientationPolicy {
     /**
      * Writes the orientation into {@code out}, given what the producers put there.
      *
-     * @param settings the authored policy — {@link MoveSettings#rotationMode} and
+     * @param settings the authored policy — {@link MoveSettings#turnBody} and
      *                 {@link MoveSettings#maintainLastOrientation}
      */
     public void apply(MoveIntentBuilder out, MoveSettings settings) {
         if (out.orientationDecided()) {
             return;   // a producer had a specific opinion; the prefab's policy is the default, not a veto
         }
-        if (settings.rotationMode == RotationMode.NONE) {
+        if (!settings.turnBody) {
             out.orientToNothing();
             return;
         }
-        boolean affirmative = out.forward() != 0f || out.strafe() != 0f;
-        if (settings.rotationMode == RotationMode.TO_CONTROL) {
-            lastAffirmative = out.yaw();
-            hasLastAffirmative = true;
-            out.orientTo(out.yaw());
-            return;
-        }
-        // TO_MOVEMENT
-        if (affirmative) {
+        if (out.forward() != 0f || out.strafe() != 0f) {
             lastAffirmative = pushYaw(out);
             hasLastAffirmative = true;
             out.orientTo(lastAffirmative);
@@ -86,7 +78,7 @@ public final class OrientationPolicy {
     /**
      * The world yaw the analogue push points along.
      *
-     * <p>The same relation {@code MoveIntent.worldPush} builds and {@code MovementUtils.desiredYaw}
+     * <p>The same relation {@code MoveIntent.worldPush} builds and {@link Orientation#yawOf}
      * inverts: Minecraft's yaw 0 looks down +Z, so a direction {@code (x, z)} is
      * {@code atan2(-x, z)}. {@link StrictMath} for the same reason those two use it.
      */
@@ -96,6 +88,6 @@ public final class OrientationPolicy {
         float cos = (float) StrictMath.cos(radians);
         float x = out.strafe() * cos - out.forward() * sin;
         float z = out.forward() * cos + out.strafe() * sin;
-        return (float) StrictMath.toDegrees(StrictMath.atan2(-x, z));
+        return Orientation.yawOf(x, z);
     }
 }

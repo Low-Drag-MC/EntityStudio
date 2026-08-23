@@ -32,6 +32,18 @@ public final class DrivenEntities {
     }
 
     public static boolean isDriven(Entity entity) {
-        return !entity.isPassenger() && ESEntityInstances.drivingMover(entity) != null;
+        return drivingMover(entity) != null;
+    }
+
+    /**
+     * The mover in charge of this body, or null.
+     *
+     * <p>The same predicate as {@link #isDriven}, answering with the thing rather than with a
+     * boolean, for the callers that then have to go and find it — asking twice is two lookups and,
+     * worse, two chances for the two answers to be about different objects.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static MovementComponent drivingMover(Entity entity) {
+        return entity.isPassenger() ? null : ESEntityInstances.drivingMover(entity);
     }
 }

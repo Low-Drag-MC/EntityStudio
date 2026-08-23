@@ -598,31 +598,47 @@ public final class MovementBackendGameTest {
     }
 
     /**
-     * <b>A rollback puts the facing back, on the entity as well as in the state.</b>
+     * <b>A rollback puts the whole orientation back, and the tick it happens inside puts it on the
+     * body.</b>
      *
-     * <p>The facing lives in {@link MoveState}, so restoring the state restores it — but the entity
-     * carries its own copy of the same number and the world draws that one. A replay resumed from
-     * the right position facing the wrong way turns back toward its target from an angle the
-     * original run never passed through, so it takes a different path there and every tick after it
-     * disagrees. Nothing throws; the two ends simply arrive somewhere else.
+     * <p>All three angles, because an orientation restored in one axis is not an orientation: a
+     * replay resumed from the right position facing the wrong way turns back toward its target from
+     * an angle the original run never passed through, takes a different path there, and disagrees on
+     * every tick after. Nothing throws; the two ends simply arrive somewhere else.
+     *
+     * <p>The snapshot restores the <b>state</b> and deliberately does not touch the entity. That is
+     * the change worth asserting: there is one writer of a body angle now — {@code applyOrientation},
+     * once per tick, after the backend has run — and a rollback happens inside that tick, so the
+     * world's copy is re-established by the same line that establishes it every other tick. Two
+     * writers is exactly the fault this whole area was fixing.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRollbackPutsTheFacingBackOnBothCopies(GameTestHelper helper) {
         StudioEntity entity = spawnMover(helper, new BlockPos(2, 2, 2));
         CharacterMovementComponent mover = entity.movement();
+        mover.settings().turnBody = false;   // nothing must turn it back on its own
 
-        entity.setYRot(40f);
         mover.state().yaw = 40f;
+        mover.state().pitch = 5f;
+        mover.state().roll = -12f;
         MoveSnapshot snapshot = new MoveSnapshot();
         snapshot.capture(mover, entity);
 
-        entity.setYRot(-130f);
         mover.state().yaw = -130f;
+        mover.state().pitch = 0f;
+        mover.state().roll = 0f;
 
         snapshot.restore(mover, entity);
         assertEq(helper, "the simulation's facing came back", 40f, mover.state().yaw, 1e-4f);
-        assertEq(helper, "and so did the one the world draws", 40f, entity.getYRot(), 1e-4f);
+        assertEq(helper, "and its pitch", 5f, mover.state().pitch, 1e-4f);
+        assertEq(helper, "and its roll — the axis the entity has nowhere to keep",
+                -12f, mover.state().roll, 1e-4f);
+
+        // and the tick the rollback lives inside is what puts it on the world
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "which the world is then drawn at", 40f,
+                com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(entity).esBodyYaw(), 1e-4f);
         helper.succeed();
     }
 }

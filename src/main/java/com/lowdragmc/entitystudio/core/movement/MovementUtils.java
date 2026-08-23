@@ -126,36 +126,71 @@ public final class MovementUtils {
      * toward" and "already facing it" the same case, so every caller has one code path and none of
      * them can forget to check.
      *
-     * <p><b>{@link StrictMath}</b>, because both ends of a prediction compute this from the same
-     * recorded move and have to reach the same float. {@code Math.atan2} is permitted a one-ulp
-     * error that may differ between JVMs and platforms; a yaw that differs in the last bit is a body
-     * that turns imperceptibly differently on the two machines and is then corrected for it, once a
-     * tick, forever.
+     * <p>The direction the intent points is {@link Orientation#yawOf}, which is the inverse of the
+     * relation {@code MoveIntent.worldPush} applies at the other end and is written in
+     * {@link StrictMath} for the reason recorded there.
      */
     public static float desiredYaw(MoveState state, MoveInput input, MoveSettings settings) {
-        // What the producer asked for beats what the prefab was authored with, and this ordering is
-        // the whole of Mover's model: OrientationIntent is an INPUT, so a producer that wants to hold
-        // the last affirmative direction through a key release (bMaintainLastInputOrientation) can,
-        // and the memory that makes that possible stays outside the solver where a replay cannot see
-        // it. The settings below remain the answer for every mover nobody is producing input for —
-        // an AI walker, an editor preview, a test that pushes a vector in by hand.
+        if (!settings.turnBody) {
+            return state.yaw;   // something else owns the facing
+        }
+        // What the producer asked for beats what the mover would work out for itself, and this
+        // ordering is the whole of Mover's model: OrientationIntent is an INPUT, so a producer that
+        // wants to hold the last affirmative direction through a key release
+        // (bMaintainLastInputOrientation) can, and the memory that makes that possible stays outside
+        // the solver where a replay cannot see it. The fallback below is the answer for every mover
+        // nobody is producing input for — an AI walker, an editor preview, a test pushing a vector
+        // in by hand.
+        float target;
         if (input.hasOrientation()) {
-            return input.orientationYaw;
+            target = input.orientationYaw;
+        } else if (input.intent.x != 0f || input.intent.z != 0f) {
+            target = Orientation.yawOf(input.intent.x, input.intent.z);
+        } else {
+            target = state.yaw;   // standing still: keep facing wherever it ended up
         }
-        switch (settings.rotationMode) {
-            case TO_CONTROL:
-                return input.controlYaw;
-            case TO_MOVEMENT:
-                if (input.intent.x == 0f && input.intent.z == 0f) {
-                    return state.yaw;   // standing still: keep facing wherever it ended up
-                }
-                // Minecraft's convention: yaw 0 looks down +Z and 90 looks down −X, so a direction
-                // (x, z) is atan2(−x, z). The same relation MoveIntent.worldPush inverts
-                return (float) StrictMath.toDegrees(StrictMath.atan2(-input.intent.x, input.intent.z));
-            case NONE:
-            default:
-                return state.yaw;
+        // and never further from the look direction than the leash allows, so the body turns toward
+        // something it is allowed to reach rather than toward something it will be yanked back from
+        return leashToLook(target, input, settings);
+    }
+
+    /**
+     * Pulls {@code yaw} back to within {@link MoveSettings#bodyLookLeash} of where the controller is
+     * looking.
+     *
+     * <p><b>This is {@code LivingEntity.tickHeadTurn}'s second half, term for term:</b>
+     *
+     * <pre>{@code
+     * float f1 = Mth.wrapDegrees(this.getYRot() - this.yBodyRot);
+     * float f2 = this.getMaxHeadRotationRelativeToBody();
+     * if (Math.abs(f1) > f2) {
+     *     this.yBodyRot = this.yBodyRot + (f1 - (float)Mth.sign((double)f1) * f2);
+     * }
+     * }</pre>
+     *
+     * <p>Vanilla is neither "face where you are going" nor "face where you are looking" — it is the
+     * first, leashed to the second. Making the leash angle the authored knob is what collapses three
+     * behaviours into one number: see {@link MoveSettings#bodyLookLeash}.
+     *
+     * <p><b>A constraint, not a rate.</b> It is applied to the result of the turn rather than only to
+     * the target, because a rate-limited approach to a legal target can still be sitting outside the
+     * window right now — which is exactly what a player spinning the camera does. Vanilla clamps
+     * after its own easing for the same reason.
+     *
+     * <p>Inert with {@link MoveFlags#LOOK} clear: nothing is looking, so there is nothing to be
+     * leashed to. That is how one set of settings works for a prefab worn by a player and the same
+     * prefab spawned as a mob.
+     */
+    public static float leashToLook(float yaw, MoveInput input, MoveSettings settings) {
+        if (!settings.turnBody || !input.hasLook()) {
+            return yaw;
         }
+        float max = Math.max(0f, settings.bodyLookLeash);
+        float off = wrapDegrees(input.controlYaw - yaw);
+        if (Math.abs(off) <= max) {
+            return yaw;
+        }
+        return wrapDegrees(yaw + off - Math.signum(off) * max);
     }
 
     /**

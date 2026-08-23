@@ -12,6 +12,16 @@ import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
  * <p>It extends {@link MoveExecutor} because "attempt this displacement and tell me what you hit" is
  * the one thing the solver needs from the world, and whatever owns the position is what can answer
  * it.
+ *
+ * <h2>Two rotations, and why they are not one</h2>
+ *
+ * <p>A body <b>looks</b> somewhere and <b>points</b> somewhere, and they are only the same while
+ * nothing is steering. Unreal keeps them on different objects — {@code AActor}'s rotation is the
+ * body, {@code AController::ControlRotation} is the camera — and Minecraft keeps them on the same
+ * object under confusingly similar names: {@code yRot} is the <i>look</i> (and is what every vanilla
+ * system means by facing: ray casts, aggro, {@code getLookAngle}, the camera), while
+ * {@code yBodyRot} is the body. So this interface has one setter for each, and the mover decides
+ * which of them it is entitled to write.
  */
 public interface IMovementTarget extends MoveExecutor {
 
@@ -21,30 +31,47 @@ public interface IMovementTarget extends MoveExecutor {
 
     double z();
 
+    /** Where this is <b>looking</b>, in Minecraft's terms — {@code yRot}. */
     float yaw();
 
+    /** Where this is <b>looking</b>, in Minecraft's terms — {@code xRot}. */
     float pitch();
 
     /**
-     * Where this is <b>looking</b>. On a Minecraft entity that is {@code yRot}/{@code xRot}, which is
-     * what every vanilla system means by "which way is it facing": ray casts, mob aggro,
-     * {@code getLookAngle}, the camera.
+     * Which way the <b>body</b> points, as this target currently has it.
+     *
+     * <p>Read rather than written, and it exists for the mover that is only <i>watching</i>: a
+     * prefab mounted on a pig must report the pig's real facing to the animation graph on it, and
+     * asking {@link #yaw()} would answer with where the pig is looking, which is a different angle
+     * the moment its head turns.
      */
-    void setRotation(float yaw, float pitch);
+    default float bodyYaw() {
+        return yaw();
+    }
 
     /**
-     * Where the <b>body</b> points, when that is a different question.
+     * Points this where the controller is looking. On a Minecraft entity that is
+     * {@code yRot}/{@code xRot}.
      *
-     * <p>It is a different question exactly when something is steering: a third-person character
-     * runs where the stick points while the camera looks somewhere else, and the angle between the
-     * two is what an aim offset is made of. Minecraft already has both — {@code LivingEntity} keeps
-     * {@code yBodyRot} beside {@code yHeadRot} and turns one toward the other in
-     * {@code tickHeadTurn} — so this maps onto vanilla's own concept rather than inventing one.
-     *
-     * <p>Default no-op, because a plain {@code Entity} has no body/head distinction to express and a
-     * target that is not an entity at all has neither.
+     * <p>Only called by a mover that is <i>deciding</i> the look — never on a copy that is being
+     * told where its subject is looking by the network, and never on a host somebody else is
+     * driving.
      */
-    default void setBodyRotation(float yaw) {
+    void setLookRotation(float yaw, float pitch);
+
+    /**
+     * Points the <b>body</b>, in full.
+     *
+     * <p>Three angles because that is what an orientation is (see
+     * {@link com.lowdragmc.entitystudio.core.movement.Orientation}), and a Minecraft entity can hold
+     * at most one of them: {@code yBodyRot}. Pitch and roll are therefore <b>dropped</b> by the
+     * entity implementation and live on the mover, which is where our own renderers read them from.
+     * Said in the signature rather than left to each caller to remember, so that the day a dragon
+     * banks, the thing that has to change is the renderer and not this contract.
+     *
+     * <p>Default no-op: a target that is not an entity has no body to point.
+     */
+    default void setBodyOrientation(float yaw, float pitch, float roll) {
     }
 
     /** Position without a sweep — teleports and server corrections, never ordinary movement. */

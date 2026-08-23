@@ -18,6 +18,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import org.joml.Quaternionf;
 
 /**
  * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
@@ -118,21 +119,28 @@ public final class ESMountRenderer {
             return;
         }
         Entity entity = studio.esSelf();
+        // one per call rather than one per mount: an entity wearing four prefabs faces one way
+        Quaternionf orientation = new Quaternionf();
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             if (instance == null) {
                 continue;
             }
             poseStack.pushPose();
-            // The model is authored +Z forward in a Y-up frame, so it is turned to face the host.
-            // BODY yaw, not look yaw: a living entity's head turns freely while yBodyRot follows at
-            // a limited rate, so the plain yaw made a mount swing a full 90 degrees while the host
-            // it hangs on barely moved. LivingEntityRenderer uses yBodyRot for the same reason.
-            // Non-living hosts have no body rotation and keep the plain yaw.
-            float yaw = entity instanceof LivingEntity living
-                    ? Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot)
-                    : Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
-            poseStack.mulPose(Axis.YP.rotationDegrees(180f - yaw));
+            // The whole orientation, not just the yaw — a body that banks has to be drawn banked,
+            // and there is no field on a Minecraft entity to read that from, which is why the answer
+            // comes from the entity's mover when it has one (IESEntity.esOrientation) and falls back
+            // to the vanilla body angle when it does not.
+            //
+            // BODY, not look: a living entity's head turns freely while its body follows at a
+            // limited rate, so reading yRot made a mount swing a full quarter turn while the host it
+            // hangs on barely moved. LivingEntityRenderer uses yBodyRot for the same reason.
+            //
+            // The extra half turn is the MODEL's convention rather than the orientation's: Minecraft
+            // models face −Z, so a body facing yaw is drawn at 180 − yaw. Applied after the
+            // orientation, in model space, exactly where LivingEntityRenderer.setupRotations puts it.
+            poseStack.mulPose(studio.esOrientation(partialTicks, orientation));
+            poseStack.mulPose(Axis.YP.rotationDegrees(180f));
             // glTF carries no unit convention, so normalise against the extent measured at import.
             // The STANDING height, not getBbHeight(): the latter is whatever the current pose is,
             // so a mount shrank to 83% when its host crouched, 33% swimming, 11% asleep.

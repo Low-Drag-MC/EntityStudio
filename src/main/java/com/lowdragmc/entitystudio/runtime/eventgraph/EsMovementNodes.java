@@ -314,6 +314,53 @@ public final class EsMovementNodes {
     }
 
     /**
+     * How far the body is pitched, in degrees, positive nose-down.
+     *
+     * <p>Not the look pitch: this is the <b>body</b>, which is level for anything that walks and is
+     * the thing a diving or climbing creature tilts. The aim offset an upper body plays is the
+     * difference between this and {@link GetControlPitch}.
+     */
+    @NodeAttribute(name = "es_get_actor_pitch", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetActorPitch extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.pitch());
+        }
+    }
+
+    /**
+     * How far the body is banked, in degrees, positive right-side-down.
+     *
+     * <p><b>The axis a Minecraft entity does not have.</b> There is no {@code zRot}, so this is
+     * readable from a mover and nowhere else — which is exactly why it is worth a node: a graph that
+     * wants to blend a banked pose has no other way to ask, and the alternative (deriving it from
+     * velocity) is a guess that lags the turn it is describing.
+     */
+    @NodeAttribute(name = "es_get_actor_roll", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetActorRoll extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.roll());
+        }
+    }
+
+    /**
      * Where the controller is looking, in degrees.
      *
      * <p>Its difference from {@link GetActorYaw} is the aim offset, and the reason the two are
@@ -332,6 +379,23 @@ public final class EsMovementNodes {
         public void evaluate(EvalContext ctx) {
             MovementView view = target(ctx, target);
             ctx.setOutput("out", view == null ? 0f : view.controlYaw());
+        }
+    }
+
+    /** Where the controller is looking, vertically — the other half of an aim offset. */
+    @NodeAttribute(name = "es_get_control_pitch", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetControlPitch extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MovementView view = target(ctx, target);
+            ctx.setOutput("out", view == null ? 0f : view.controlPitch());
         }
     }
 

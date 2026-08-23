@@ -49,11 +49,25 @@ public final class MoveState {
      * perfectly in a correction and was <b>invisible</b> in the broadcast, silently, because only
      * one of the two was written to walk the registry.
      *
-     * <p>Velocity, yaw and pitch carry no {@code NET} flag on purpose. Vanilla's entity tracker
-     * already broadcasts {@code deltaMovement} and both rotations for anything with
-     * {@code trackDeltas}, at a byte for a rotation and a short per axis for a velocity, and
-     * {@code SimulatedBackend} reads them straight out of the entity. Sending them again would be
-     * paying for a second answer that can disagree with the first.
+     * <p><b>Velocity carries no {@code NET} flag and the orientation does.</b> That asymmetry is the
+     * point. Vanilla's entity tracker already broadcasts {@code deltaMovement} for anything with
+     * {@code trackDeltas} and {@code SimulatedBackend} reads it straight out of the entity, so
+     * sending it again would be paying for a second answer that can disagree with the first.
+     *
+     * <p>The orientation has no such donor. Vanilla broadcasts {@code yRot} — <b>where an entity is
+     * looking</b>, which is a different quantity from where its body points, and the one every
+     * vanilla system means by "facing" (ray casts, aggro, {@code getLookAngle}). The body angle is
+     * {@code yBodyRot}, it is <b>not replicated at all</b>, and each client re-derives it locally
+     * from the direction it observes the entity travelling in. That is fine for a cow and useless
+     * here: the whole reason this field exists is that the body may deliberately point somewhere
+     * other than the travel direction, and a receiver re-deriving it would reconstruct precisely the
+     * behaviour we are replacing. So it travels, and both ends agree by being told rather than by
+     * both guessing well. Pitch and roll travel with it, because an orientation replicated in one
+     * axis is not an orientation.
+     *
+     * <p>{@code SAVE} for the same reason: a dragon that logs out banked and rolls back to level on
+     * load has lost simulation state, and vanilla will not restore it — it rebuilds {@code yBodyRot}
+     * from the head angle.
      *
      * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not by registration
      * order, because the mask addresses them by position and two installations that agree on every
@@ -62,10 +76,14 @@ public final class MoveState {
     public static synchronized ESStateSchema<MoveState> schema() {
         int generation = ESStateSchema.generation();
         if (schema == null || schemaGeneration != generation) {
+            int orientation = ESStateField.NET | ESStateField.SAVE;
             var builder = ESStateSchema.<MoveState>builder()
                     .vec3f("velocity", 0, state -> state.velocity)
-                    .f32("yaw", 0, state -> state.yaw, (state, value) -> state.yaw = value)
-                    .f32("pitch", 0, state -> state.pitch, (state, value) -> state.pitch = value)
+                    .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
+                    .f32("pitch", orientation, state -> state.pitch,
+                            (state, value) -> state.pitch = value)
+                    .f32("roll", orientation, state -> state.roll,
+                            (state, value) -> state.roll = value)
                     .utf("mode", ESStateField.NET, state -> state.modeId,
                             (state, value) -> state.modeId = value);
             for (MoveStateBlockType<?> type : MoveStateBlocks.sorted()) {
@@ -112,15 +130,32 @@ public final class MoveState {
     public float yaw;
 
     /**
-     * Body pitch, degrees. Written by nothing today.
+     * Body pitch, degrees, positive nose-down — {@link Orientation}'s convention, which is
+     * {@code Entity.getXRot}'s.
      *
-     * <p>Present because leaving it out means the wire format changes the day something flies:
-     * {@code MoveStateCodec} is what a correction is made of, and it costs four bytes to not have
-     * that problem — the same trade {@link MoveInput#tick} records. Nothing in Minecraft pitches a
-     * walking body, so no mode proposes an angular pitch and this stays at whatever the entity was
-     * spawned with.
+     * <p>Written by nothing today: nothing in Minecraft pitches a walking body, so no mode proposes
+     * an angular pitch and this stays wherever the mover was seeded. Present because leaving it out
+     * means the wire format changes the day something flies — {@code MoveStateCodec} is what a
+     * correction is made of, and it costs four bytes to not have that problem, the same trade
+     * {@link MoveInput#tick} records.
      */
     public float pitch;
+
+    /**
+     * Body roll, degrees, positive banking <b>right side down</b> — see {@link Orientation}.
+     *
+     * <p><b>The axis Minecraft does not have.</b> An {@code Entity} carries two angles and there is
+     * no third to write this into, so this field is the only place a banked body exists: our own
+     * renderers read it from here and a vanilla-rendered body cannot show it at all. That makes the
+     * entity's pair a <i>projection</i> of the orientation rather than the orientation, which is
+     * worth saying out loud because it is the thing that would otherwise be discovered late.
+     *
+     * <p>Also written by nothing today, and here anyway. The alternative to carrying it now is
+     * carrying it later, and "later" means changing {@link #schema()} — which is the shape a
+     * correction is encoded against and the shape every watching client decodes. Doing that once,
+     * before anything depends on it, costs four bytes; doing it afterwards costs a protocol break.
+     */
+    public float roll;
 
     /**
      * The mode currently simulating this mover, by registry id.
@@ -192,6 +227,7 @@ public final class MoveState {
         modeId = other.modeId;
         yaw = other.yaw;
         pitch = other.pitch;
+        roll = other.roll;
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
@@ -224,6 +260,14 @@ public final class MoveState {
         return (float) Math.sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
     }
 
+    /**
+     * The three angles as one rotation — see {@link Orientation} for what they mean and in what
+     * order they compose.
+     */
+    public org.joml.Quaternionf orientation(org.joml.Quaternionf dest) {
+        return Orientation.toQuaternion(yaw, pitch, roll, dest);
+    }
+
     public void stop() {
         velocity.zero();
     }
@@ -237,7 +281,7 @@ public final class MoveState {
      */
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
-                || yaw != other.yaw || pitch != other.pitch) {
+                || yaw != other.yaw || pitch != other.pitch || roll != other.roll) {
             return false;
         }
         int width = Math.max(blocks.length, other.blocks.length);

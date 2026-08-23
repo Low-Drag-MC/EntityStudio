@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
-import com.lowdragmc.entitystudio.core.movement.RotationMode;
+
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -162,7 +162,7 @@ public final class InputProducerGameTest {
         }
         // the facing must not follow the push, or the two contributions rotate into each other and
         // the axis test below stops distinguishing them
-        mover.settings().rotationMode = RotationMode.NONE;
+        mover.settings().turnBody = false;
 
         // after the attach, which ticks the tree once to build it — those calls are real and
         // counting them here would measure the fixture rather than the tick under test
@@ -299,7 +299,10 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        mover.settings().rotationMode = RotationMode.TO_MOVEMENT;
+        // free the body from the look direction, so this measures the release rule and nothing else.
+        // At the default leash of 50 a turn of 180 away from a camera that is not turning with it is
+        // not a thing the body is allowed to do, which is correct and is a different test.
+        mover.settings().bodyLookLeash = 180f;
         mover.settings().maintainLastOrientation = true;
         mover.settings().turnRate = 200f;   // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;

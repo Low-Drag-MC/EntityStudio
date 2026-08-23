@@ -51,7 +51,7 @@ public final class HeadlessAccessors {
                 .streamCodec(ByteBufCodecs.VECTOR3F)
                 .copyMark(Vector3f::new)
                 .build());
-        // enums, for MoveSettings.rotationMode and whatever follows it. The same instance the game
+        // enums, for whatever a settings struct declares. The same instance the game
         // registers (AccessorRegistries.init line 247), not a stand-in
         AccessorRegistries.registerAccessor(new EnumAccessor());
         ESAccessors.registerAll();

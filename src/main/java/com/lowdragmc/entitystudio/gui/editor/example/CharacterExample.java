@@ -183,7 +183,7 @@ public final class CharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef));
+        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, twoDimensional));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
@@ -663,7 +663,8 @@ public final class CharacterExample {
      * swapped for an {@code animation_blueprint} carrying the same rig. One pose source per object
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
-    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef) {
+    private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
+                                        boolean twoDimensional) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -683,7 +684,21 @@ public final class CharacterExample {
         // and what makes it move, and what makes a person able to move it. Both are components on
         // the prefab because that is the only way anything gets either — there is no field on an
         // entity meaning "can walk" and none meaning "is a player".
-        root.addComponent(new CharacterMovementComponent());
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        // <b>The one setting that decides third-person feel, set from what the character can
+        // actually animate.</b> The body always aims where it is going; this is how far it may get
+        // from where the camera is looking.
+        //
+        // With strafe clips, zero: the body is welded to the camera and the angle between facing and
+        // travel becomes the full strafe axis, which is the only thing that makes the 2D locomotion
+        // blend space above reachable at all. Without them, vanilla's 50 — the body leans into the
+        // turn a little and then follows, which is what a Minecraft player has in their hands, and
+        // sideways travel never leaves the forward row that is all this character has clips for.
+        //
+        // Either way it is inert on a copy of this prefab that nobody is steering, so the same file
+        // spawned as an NPC faces where it walks. See MoveSettings.bodyLookLeash.
+        mover.settings().bodyLookLeash = twoDimensional ? 0f : 50f;
+        root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());
         return root;
     }

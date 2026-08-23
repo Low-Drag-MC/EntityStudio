@@ -81,12 +81,23 @@ public final class SimulatedBackend implements MoveBackend {
                 (float) (replicated.y * TICKS_PER_SECOND),
                 (float) (replicated.z * TICKS_PER_SECOND));
 
-        // and the facing, which vanilla replicates in the same packet as the position. A proxy is
-        // told it rather than computing it, so the state it reports to an animation graph is the
-        // server's answer — the difference between it and the control rotation is what an aim offset
-        // is made of, and both halves have to come from the same tick to mean anything
-        state.yaw = entity.getYRot();
-        state.pitch = entity.getXRot();
+        IMovementTarget target = mover.target();
+        if (target != null && !mover.ownsTarget()) {
+            // Watching a body somebody else moves — a prefab mounted on a pig. Its angles are the
+            // truth and this mover's job is to report them, so that an animation graph on those
+            // wings reads the pig first-hand instead of differencing its position.
+            //
+            // bodyYaw(), NOT yaw(): on a living entity those are two different angles and the one
+            // being reported is the body's. This line used to read getYRot() — the head — and write
+            // it into the body facing, and then getXRot() into the body PITCH, which on a player is
+            // the camera. A mount on a host looking at the sky reported a body pitched 90 degrees.
+            state.yaw = target.bodyYaw();
+        }
+        // A mover that owns its body has its orientation replicated on our own channel (MoveState's
+        // yaw/pitch/roll carry NET), because vanilla broadcasts no body angle at all — every client
+        // re-derives yBodyRot from the direction it observes the entity travelling in. Overwriting
+        // the value that arrived with a locally-guessed one is what would make a strafing character
+        // face the wrong way on every screen except its own.
 
         // grounded is NOT taken from vanilla, and the reason is timing rather than trust.
         // ServerLevel.tick() runs ChunkMap.tick() — which is where vanilla broadcasts position,

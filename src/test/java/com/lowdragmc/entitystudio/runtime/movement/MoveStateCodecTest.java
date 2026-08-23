@@ -76,25 +76,56 @@ class MoveStateCodecTest {
                 "a watcher is genuinely told less than a replay needs");
     }
 
-    /** Velocity and facing are in a correction, and deliberately not in a broadcast. */
+    /**
+     * <b>Velocity is not broadcast and the orientation is</b>, and the asymmetry is the point.
+     *
+     * <p>Vanilla already sends {@code deltaMovement} for anything with {@code trackDeltas} and
+     * {@code SimulatedBackend} reads it straight off the entity, so sending it again would be a
+     * second answer that can disagree with the first.
+     *
+     * <p>The body's orientation has no such donor. What vanilla broadcasts is {@code yRot}, which is
+     * where the entity is <b>looking</b>; the body angle is {@code yBodyRot} and it is not
+     * replicated at all — each client re-derives it from the direction it watches the entity travel
+     * in. That is the very behaviour this project replaces, so a receiver re-deriving it would
+     * reconstruct exactly what we are trying not to do: a strafing character facing its travel
+     * direction on every screen except its own. Roll has no home on an entity in any form.
+     *
+     * <p>Both halves are asserted, because a mutation that flipped either one would look reasonable
+     * on its own and cost a whole quantity.
+     */
     @Test
-    void velocityAndFacingTravelInACorrectionOnly() {
+    void theOrientationIsBroadcastAndTheVelocityIsNot() {
         MoveState sent = walking();
+        sent.roll = -31.5f;
         MoveState received = new MoveState();
         MoveStateCodec.read(MoveStateCodec.write(sent), received);
         assertTrue(received.velocity.equals(sent.velocity, 0f));
         assertEquals(sent.yaw, received.yaw, 0f);
         assertEquals(sent.pitch, received.pitch, 0f);
+        assertEquals(sent.roll, received.roll, 0f, "the axis nothing else in the game carries");
 
         var schema = MoveState.schema();
+        int found = 0;
         for (int i = 0; i < schema.size(); i++) {
             String name = schema.field(i).name();
-            if (name.equals("velocity") || name.equals("yaw") || name.equals("pitch")) {
-                assertEquals(0L, schema.netMask() & (1L << i),
-                        name + " is already broadcast by vanilla's entity tracker; replicating it "
-                                + "again would be a second source of truth");
+            boolean net = (schema.netMask() & (1L << i)) != 0;
+            switch (name) {
+                case "velocity" -> {
+                    found++;
+                    assertTrue(!net, "vanilla's entity tracker already broadcasts deltaMovement; "
+                            + "replicating it again would be a second source of truth");
+                }
+                case "yaw", "pitch", "roll" -> {
+                    found++;
+                    assertTrue(net, name + " is the BODY's, and vanilla broadcasts no body angle — "
+                            + "a watcher that is not told it has to guess, and guessing is what this "
+                            + "replaces");
+                }
+                default -> {
+                }
             }
         }
+        assertEquals(4, found, "the schema must still contain the four fields this is about");
     }
 
     /** A mover that never needed a block is told the block's defaults, not somebody else's state. */

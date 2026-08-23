@@ -95,7 +95,12 @@ public final class EntityMovementTarget implements IMovementTarget {
     }
 
     @Override
-    public void setRotation(float yaw, float pitch) {
+    public float bodyYaw() {
+        return entity instanceof LivingEntity living ? living.yBodyRot : entity.getYRot();
+    }
+
+    @Override
+    public void setLookRotation(float yaw, float pitch) {
         entity.setYRot(yaw);
         entity.setXRot(pitch);
         if (entity instanceof LivingEntity living) {
@@ -109,17 +114,29 @@ public final class EntityMovementTarget implements IMovementTarget {
     /**
      * Turns the body without turning the head.
      *
-     * <p>Vanilla's own pair, used the way vanilla uses it — {@code yBodyRotO} is written alongside so
-     * the renderer interpolates from where the body was rather than sweeping through the whole turn
-     * on the frame after a correction. {@code LivingEntity.tickHeadTurn} would otherwise drag the
-     * body toward the head at its own rate, which is a second thing deciding the same angle.
+     * <p><b>Pitch and roll are dropped here, and that is the honest thing to do.</b> A
+     * {@code LivingEntity} has exactly one field for a body angle — {@code yBodyRot} — and a plain
+     * {@code Entity} has none at all. The full orientation stays on the mover, where it is
+     * replicated and where our own renderers read it; what lands here is the part vanilla can
+     * express. Writing pitch into {@code xRot} instead would look like a generalisation and would
+     * be a corruption: {@code xRot} is where the entity is <i>looking</i>, which is what a ray cast
+     * and the camera use.
+     *
+     * <p>{@code yBodyRotO} is deliberately <b>not</b> written alongside. It is captured at the top
+     * of {@code LivingEntity.tick} and its whole job is to be last tick's value for the renderer to
+     * interpolate from; overwriting it here would mean the body snapped to every new angle instead
+     * of sweeping to it.
+     *
+     * <p>On a plain {@code Entity} this does nothing. Its one pair of angles means "where it is
+     * looking", and while nothing is steering, the mover writes the same value there through
+     * {@link #setLookRotation} anyway — so an unsteered {@code studio_entity} points where it walks,
+     * exactly as before, and a steered one keeps a look direction that means what vanilla thinks it
+     * means.
      */
     @Override
-    public void setBodyRotation(float yaw) {
+    public void setBodyOrientation(float yaw, float pitch, float roll) {
         if (entity instanceof LivingEntity living) {
             living.yBodyRot = yaw;
-        } else {
-            entity.setYRot(yaw);
         }
     }
 

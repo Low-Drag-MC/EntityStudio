@@ -42,7 +42,13 @@ public final class MoveInput {
      */
     public final Vector3f intent = new Vector3f();
 
-    /** Where the controller is looking. Deliberately separate from the body's facing. */
+    /**
+     * Where the controller is looking. Deliberately separate from the body's facing.
+     *
+     * <p>Only meaningful when {@link MoveFlags#LOOK} is set. Without it this holds the body's own
+     * facing, so that an aim offset comes out at zero rather than at whatever a mover was spawned
+     * pointing at — see {@link #hasLook()}.
+     */
     public float controlYaw;
     public float controlPitch;
 
@@ -60,8 +66,8 @@ public final class MoveInput {
      * replays the {@code MoveIntent}s it saved, never re-runs the producer, so the producer may hold
      * whatever state it likes as long as what it emits is self-contained.
      *
-     * <p>With the bit clear, {@code MovementUtils.desiredYaw} falls back to
-     * {@code MoveSettings.rotationMode} — which is what every mover with no producer does.
+     * <p>With the bit clear, {@code MovementUtils.desiredYaw} works the direction out from the
+     * intent itself — which is what every mover with no producer does.
      */
     public float orientationYaw;
 
@@ -71,6 +77,14 @@ public final class MoveInput {
     /** Whether {@link #orientationYaw} means anything this tick. */
     public boolean hasOrientation() {
         return has(MoveFlags.ORIENT);
+    }
+
+    /**
+     * Whether {@link #controlYaw} is somebody's look direction rather than the body's own facing —
+     * see {@link MoveFlags#LOOK}.
+     */
+    public boolean hasLook() {
+        return has(MoveFlags.LOOK);
     }
 
     public boolean has(int flag) {

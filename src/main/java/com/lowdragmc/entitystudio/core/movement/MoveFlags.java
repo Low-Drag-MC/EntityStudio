@@ -30,6 +30,23 @@ public final class MoveFlags {
      */
     public static final int ORIENT = 1 << 4;
 
+    /**
+     * "Something is actually looking somewhere" — {@code MoveInput.controlYaw} is a controller's
+     * direction rather than a stand-in for the body's own.
+     *
+     * <p><b>A flag rather than a null, because the field has no empty value.</b> The control
+     * rotation falls back to the body's facing when nothing is steering, deliberately — an aim
+     * offset computed as {@code controlYaw − bodyYaw} then comes out at zero, which is the truth for
+     * an unsteered mover. But {@link MoveSettings#bodyLookLeash} has to tell the two cases apart:
+     * leashing a body to its own facing would forbid it from turning at all, so an AI walker with no
+     * controller would be pinned wherever it was spawned. Every angle is a legal angle, so the only
+     * way to say "there isn't one" is a bit beside it.
+     *
+     * <p>In the input rather than read off the component so that a replay reaches the same answer:
+     * whether somebody was steering is a fact about the tick being replayed, not about now.
+     */
+    public static final int LOOK = 1 << 5;
+
     /** First bit a third-party movement mode may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 16;
 
