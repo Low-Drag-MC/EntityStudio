@@ -82,7 +82,17 @@ public class CharacterScenario implements UIScenario {
                 // ignored, because a silent fallback to 1D on a model that HAS strafes is exactly
                 // the kind of thing that ships
                 .check("and it is honest about the locomotion being one-dimensional",
-                        ctx -> !built(ctx).twoDimensional()));
+                        ctx -> !built(ctx).twoDimensional())
+                // and the feel that follows from it. A one-dimensional set only has a clip for a
+                // body walking along its own facing, so the body has to be free to get there:
+                // anything less leaves the legs pointing somewhere the character is not going, and
+                // vanilla's own 50 is the worst of the three rather than the safe middle. Asserted
+                // because it is one constant away from being silently wrong in a way that reads as
+                // an animation bug.
+                .check("so the body is free to face wherever it is going", ctx -> {
+                    ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
+                    return built(ctx).bodyLookLeash() == 180f;
+                }));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 

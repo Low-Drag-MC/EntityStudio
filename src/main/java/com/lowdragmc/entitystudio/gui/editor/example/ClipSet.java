@@ -45,7 +45,9 @@ public record ClipSet(
      * <p>Two gaps, both real, both handled rather than papered over:
      * <ul>
      *   <li><b>No strafe or backward set</b>, so the locomotion is one-dimensional and the body
-     *       always faces where it is going. That is also what vanilla Minecraft looks like.</li>
+     *       always faces where it is going — press A and the character turns and runs left rather
+     *       than side-stepping. See {@code CharacterExample.leashFor} for why that, rather than
+     *       vanilla's own half-measure, is the right fallback for a set with no sideways clips.</li>
      *   <li><b>No landing clip.</b> {@code jumpLand} is null and the state machine leaves the
      *       landing state out entirely rather than playing an idle for a fifth of a second and
      *       calling it a landing — a state that animates nothing is worse than no state, because

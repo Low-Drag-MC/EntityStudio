@@ -149,7 +149,36 @@ public final class CharacterExample {
     /** What {@link #install} produced, and what it could not. */
     public record Installed(String prefabRef, String blueprintRef, String locomotionSpaceRef,
                             String crouchSpaceRef, @Nullable String swimSpaceRef,
-                            boolean twoDimensional, List<String> missingClips) {
+                            boolean twoDimensional, float bodyLookLeash,
+                            List<String> missingClips) {
+    }
+
+    /**
+     * <b>How far the body may lag the camera, decided by what the character can animate.</b>
+     *
+     * <p>The one number that turns the same prefab into either of the two schemes people actually
+     * mean by "third person", and it is derived rather than typed because the right answer follows
+     * from the clip set:
+     *
+     * <ul>
+     *   <li><b>0 with strafes</b> — the body is welded to the camera, so the angle between facing
+     *       and travel becomes the full strafe axis and the 2D blend space above is reachable.
+     *       This is vanilla Minecraft's third person as most people describe it, and every
+     *       shooter's.</li>
+     *   <li><b>180 without</b> — the body turns to face wherever it is going, so a forward walk
+     *       cycle is always the correct clip. Press A and the character turns and runs left; press S
+     *       and it turns around and runs at the camera.</li>
+     * </ul>
+     *
+     * <p><b>Vanilla's own 50 is deliberately not the fallback</b>, and that is worth stating because
+     * it looks like the safe middle. With a one-dimensional clip set it is the <i>worst</i> of the
+     * three: the body is allowed to sit up to 50° away from the direction of travel, and there is no
+     * clip for a body walking 50° off its own facing — so the legs slide. 50 is only right once the
+     * set covers those angles, either with clips or with something that warps them, and neither
+     * exists here. Real vanilla gets away with it because a Minecraft player is a box.
+     */
+    private static float leashFor(boolean twoDimensional) {
+        return twoDimensional ? 0f : 180f;
     }
 
     /**
@@ -183,14 +212,15 @@ public final class CharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, twoDimensional));
+        float leash = leashFor(twoDimensional);
+        String prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, leash));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
                     + "back to a clip that does exist", name, resolved.missing);
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef,
-                twoDimensional, List.copyOf(resolved.missing));
+                twoDimensional, leash, List.copyOf(resolved.missing));
     }
 
     // ---- clips ----
@@ -664,7 +694,7 @@ public final class CharacterExample {
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        boolean twoDimensional) {
+                                        float bodyLookLeash) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -685,19 +715,10 @@ public final class CharacterExample {
         // the prefab because that is the only way anything gets either — there is no field on an
         // entity meaning "can walk" and none meaning "is a player".
         CharacterMovementComponent mover = new CharacterMovementComponent();
-        // <b>The one setting that decides third-person feel, set from what the character can
-        // actually animate.</b> The body always aims where it is going; this is how far it may get
-        // from where the camera is looking.
-        //
-        // With strafe clips, zero: the body is welded to the camera and the angle between facing and
-        // travel becomes the full strafe axis, which is the only thing that makes the 2D locomotion
-        // blend space above reachable at all. Without them, vanilla's 50 — the body leans into the
-        // turn a little and then follows, which is what a Minecraft player has in their hands, and
-        // sideways travel never leaves the forward row that is all this character has clips for.
-        //
-        // Either way it is inert on a copy of this prefab that nobody is steering, so the same file
-        // spawned as an NPC faces where it walks. See MoveSettings.bodyLookLeash.
-        mover.settings().bodyLookLeash = twoDimensional ? 0f : 50f;
+        // The one setting that decides third-person feel — see leashFor, which is where the choice
+        // and its reasoning live. It is inert on a copy of this prefab that nobody is steering, so
+        // the same file spawned as an NPC faces where it walks whatever this says.
+        mover.settings().bodyLookLeash = bodyLookLeash;
         root.addComponent(mover);
         root.addComponent(new PlayerInputComponent());
         return root;
