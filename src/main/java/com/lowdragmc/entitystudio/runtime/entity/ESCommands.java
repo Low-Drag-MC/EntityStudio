@@ -409,6 +409,16 @@ public final class ESCommands {
                 var input = instance.root().getComponentInChildren(
                         com.lowdragmc.entitystudio.runtime.control.InputProducerComponent.class);
                 line.append(", producer: ").append(input == null ? "none" : input.type());
+                if (mover != null) {
+                    // the three numbers this whole area is about, side by side: where the body
+                    // points, where whatever is steering is looking, and how far apart they are
+                    // allowed to be. Reading them one at a time from three places is how somebody
+                    // ends up comparing two different ticks.
+                    line.append("\n      facing: ").append(String.format(
+                            "body %.1f, look %.1f, leash %.0f "
+                                    + "(0 = locked to the camera, 180 = free to face the travel)",
+                            mover.yaw(), mover.controlYaw(), mover.settings().bodyLookLeash));
+                }
                 if (mount.policy().drivesHost() && mover != null) {
                     line.append("\n      driving this entity: ")
                             .append(com.lowdragmc.entitystudio.runtime.movement.DrivenEntities
