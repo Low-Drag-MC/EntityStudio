@@ -46,8 +46,31 @@ public final class ESEntityTicker {
         }
         if (entity.level().isClientSide) {
             ESStateReceiver.apply(entity, handle);
+            smoothProxy(entity);
         } else {
             ESStateSync.tick(entity, handle);
+        }
+    }
+
+    /**
+     * One step of a watching client's interpolation, for <b>any</b> entity carrying a mover.
+     *
+     * <p>The other half of the fix described on {@code EntityMixin}: a replicated position arriving
+     * is useless if nothing consumes it. This lived on {@code StudioEntity.tick} and so ran for our
+     * own entity class alone, which stopped being the only thing that can carry a mover the moment
+     * movement became a component on a prefab.
+     *
+     * <p>The autonomous copy is skipped because it is not being told anything — it simulates, and
+     * corrections reach it on their own channel naming the move they refer to.
+     */
+    private static void smoothProxy(Entity entity) {
+        var mover = ESEntityInstances.drivingMover(entity);
+        if (mover == null) {
+            return;
+        }
+        mover.decayVisualOffset();
+        if (mover.role() != com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS) {
+            mover.clientLerpStep(entity);
         }
     }
 

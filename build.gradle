@@ -115,6 +115,23 @@ runs {
 //   ./gradlew runClient -PldTest=es_blend_space          (a single one; also tag:abp | regex:...)
 apply from: rootProject.file('gradle/ldlib2-uitest.gradle')
 
+// LDLib2's multi-process harness: a real dedicated server plus one client per role, over localhost.
+// It adds the runMpServer / runMpClientA / runMpClientB run configs, so it has to come after the
+// `runs { }` block above.
+//
+//   ./gradlew runMpTest -PldMpTest=group:entitystudio
+//
+// This is where the half of the network model an integrated server cannot reach gets tested: what a
+// THIRD party sees. Everything in the solo suite runs against one process where the client and the
+// server share a heap, a game directory and an asset library — so replication that is really the two
+// halves reading the same object passes there and fails on a real connection, and orientation, the
+// corrections and the prefab's own distribution are all in that category.
+//
+// ⚠️ Each of the three processes gets its own `runs/<name>` directory, which starts EMPTY: no
+// asset library, no prefabs, no editor layout. The scenarios therefore author what they need in
+// every process (EsMpFixtures) instead of leaning on this machine's library — see that class.
+apply from: rootProject.file('gradle/ldlib2-mptest.gradle')
+
 // The second client needs the first one's asset library, and this is the part of the two-client
 // setup that is a design consequence rather than a build detail.
 //
@@ -136,6 +153,45 @@ tasks.register('syncClient2Assets', Copy) {
 
 tasks.matching { it.name == 'runClient2' }.configureEach {
     dependsOn 'syncClient2Assets'
+}
+
+// The same problem again, three times over: runMpServer / runMpClientA / runMpClientB each get their
+// own empty runs/<name> directory.
+//
+// Most of the multi-process scenarios need nothing from here — they author their prefabs in code, in
+// every process, precisely so they run on a fresh clone (see EsMpFixtures). This task exists for the
+// one that cannot: `es_mp_character` mounts a real character with geometry and an animation graph,
+// and geometry comes from a .glb that is not in the repository. It is a picture of the thing
+// working, and a picture needs the model.
+//
+// ⚠️ So `es_mp_character` is machine-dependent by construction, exactly as the whole solo UI suite
+// already is. It says so when the library is not there rather than passing quietly.
+//
+// The dedicated server is seeded too, and that is not redundant: it resolves the .esprefab through
+// PrefabLoader against its OWN game directory. Skipping it is how you get an entity with no tree on
+// the authoritative side, which is the failure `es_mp_missing_prefab` measures on purpose.
+tasks.register('syncMpAssets') {
+    group = 'entitystudio'
+    description = 'Copies the dev client asset library into each multi-process run directory.'
+    doLast {
+        File source = project.file('runs/client/ldlib2')
+        if (!source.isDirectory()) {
+            logger.lifecycle("[es] no asset library at ${source} - multi-process scenarios that " +
+                    "need one (es_mp_character) will say so; the rest author their own.")
+            return
+        }
+        ['mpServer', 'mpClientA', 'mpClientB'].each { run ->
+            copy {
+                from source
+                into project.file("runs/${run}/ldlib2")
+            }
+        }
+        logger.lifecycle("[es] seeded runs/mpServer, runs/mpClientA and runs/mpClientB from ${source}")
+    }
+}
+
+tasks.matching { it.name == 'runMpTest' }.configureEach {
+    dependsOn 'syncMpAssets'
 }
 
 // Lets you type at the dedicated server. NeoGradle runs it as a plain JavaExec, and Gradle's default

@@ -74,58 +74,18 @@ public class StudioEntity extends Entity implements IESEntity {
         }
     }
 
-    /**
-     * The client's half of the tick.
-     *
-     * <p>An autonomous copy computed its position itself this tick and is driven from the client
-     * tick instead, so that reading the keys and simulating them happen in a fixed order. A
-     * simulated copy did not compute anything, so all that is left is spending the visual offset and
-     * stepping the rotation toward what was replicated.
-     *
-     * <p>Nothing here reads a movement mode any more: the mover is told its mode by its own
-     * replicated state, which arrives as bytes addressed at the component rather than as a string on
-     * this class.
-     */
-    private void clientMovementTick() {
-        CharacterMovementComponent mover = movement();
-        if (mover == null) {
-            return;
-        }
-        mover.decayVisualOffset();
-        if (mover.role() != MovementRole.AUTONOMOUS) {
-            clientLerpStep();
-        }
-    }
-
     // ---- client-side smoothing ----
+    //
+    // ⚠️ NONE OF IT LIVES HERE ANY MORE. Taking a replicated position is `EntityMixin.lerpTo` and
+    // spending it is `ESEntityTicker.smoothProxy`, both of which apply to every entity rather than
+    // to this class. Keeping a copy here was not merely redundant — it was the reason the generic
+    // path was never written, and a player wearing a character prefab therefore had a mover that no
+    // watching client ever told where the server said it was. See EntityMixin for what that cost.
+    //
+    // What is left below is exercised without a client by the proxy GameTests, which is why it is
+    // public: the caller is behind an isClientSide guard and a GameTest server never takes it.
 
-    /**
-     * Hands a replicated position to the mover, which owns the smoothing.
-     *
-     * <p>Everything this used to do itself — the lerp target, the visual offset, the decision not to
-     * take a position at all while this copy is autonomous — lives on {@link MovementComponent} now.
-     * It is a movement concern: it exists because a mover's answer and the server's differ.
-     *
-     * <p>Falls through to vanilla when there is no mover, which snaps. That is the same rule as
-     * everything else here — no mover, no movement — and scenery that the server never moves cannot
-     * tell the difference.
-     */
-    @Override
-    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps) {
-        CharacterMovementComponent mover = movement();
-        if (mover != null) {
-            // the mover decides, and refusing is one of its answers — vanilla gets no say either way
-            mover.absorbReplicatedPosition(this, x, y, z, yRot, steps);
-            return;
-        }
-        super.lerpTo(x, y, z, yRot, xRot, steps);
-    }
-
-    /**
-     * One step of the interpolation. Public so it can be exercised without a client: the caller in
-     * {@link #tick()} is behind an {@code isClientSide} guard, and a GameTest server never takes
-     * that branch.
-     */
+    /** One step of the interpolation, for tests that have no client to drive the ticker. */
     public void clientLerpStep() {
         CharacterMovementComponent mover = movement();
         if (mover != null) {
@@ -165,7 +125,6 @@ public class StudioEntity extends Entity implements IESEntity {
     public void tick() {
         super.tick();
         if (level().isClientSide) {
-            clientMovementTick();
             return;
         }
         applyPendingToTree();

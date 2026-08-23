@@ -85,6 +85,31 @@ public abstract class LivingEntityMixin {
      * covers, and it would drop the {@code animStep} negation that makes a vanilla model's legs
      * swing backwards when it walks backwards.
      */
+    /**
+     * The replicated position goes to the mover, on a <b>living</b> entity too.
+     *
+     * <p>{@code EntityMixin} carries the same injection and it is not enough on its own:
+     * {@code LivingEntity.lerpTo} overrides {@code Entity.lerpTo} and does <b>not</b> call
+     * {@code super}, so an injection on the base class never runs for a mob or a player — which is
+     * every entity anybody actually wears a character prefab on. It is the identical trap
+     * {@code EntityMixin}'s own javadoc records for {@code Entity.tick}, met a second time.
+     *
+     * <p>What it costs when it is missing is on {@code EntityMixin}: the proxy is never told where
+     * the server says it is, {@code drift} stops guessing, {@code SimulatedBackend} zeroes the
+     * velocity, and every third party watches an idle animation slide past at walking speed.
+     */
+    @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$moverTakesTheReplicatedPosition(
+            double x, double y, double z, float yRot, float xRot, int steps, CallbackInfo callback) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(self);
+        if (mover != null) {
+            // the mover decides, and refusing is one of its answers - vanilla gets no say either way
+            mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);
+            callback.cancel();
+        }
+    }
+
     @Inject(method = "tick", at = @At("TAIL"))
     private void entitystudio$moverOwnsTheBodyAngle(CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;

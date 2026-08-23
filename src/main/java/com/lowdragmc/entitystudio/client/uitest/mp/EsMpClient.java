@@ -1,0 +1,305 @@
+package com.lowdragmc.entitystudio.client.uitest.mp;
+
+import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
+ *
+ * <p>The dist rule: {@code define()} runs in the <b>dedicated-server</b> process too, so a scenario
+ * class must stay loadable there, and a method or field descriptor naming a client-only type is
+ * resolved when the class links. {@code TestContext} itself is fine — LDLib2's own harness passes it
+ * through erased {@code Consumer}s that every dist loads — but {@code LocalPlayer},
+ * {@code ClientLevel} and {@code Input} are not, and a scenario that mentions any of them in a
+ * helper signature crashes a live {@code runMpTest} rather than failing a check.
+ *
+ * <p>So they are all in here, in a package the dedicated server never has a reason to load, named
+ * only from inside step bodies. This is the same structural split the rest of the project uses in
+ * place of {@code @OnlyIn}: a class is client-side or it is not, and which one is a fact about where
+ * it lives.
+ */
+public final class EsMpClient {
+
+    private EsMpClient() {
+    }
+
+    // ---- who is who ----
+
+    /**
+     * A player this client holds, by username.
+     *
+     * <p>By name and not by "the one that is not me": a run with three clients in it makes that
+     * ambiguous, and a test that is right by luck stops being right the moment a role is added.
+     */
+    @Nullable
+    public static Player playerNamed(TestContext ctx, String username) {
+        var level = ctx.mc().level;
+        if (level == null) {
+            return null;
+        }
+        for (var player : level.players()) {
+            if (username.equals(player.getGameProfile().getName())) {
+                return player;
+            }
+        }
+        return null;
+    }
+
+    // ---- the three copies of a mover ----
+
+    /** This client's own player's mover — the driving client asking about itself. */
+    @Nullable
+    public static MovementComponent ownMover(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player == null ? null : ESEntityInstances.drivingMover(player);
+    }
+
+    /** The mover on this client's copy of somebody else — a watching client asking about them. */
+    @Nullable
+    public static MovementComponent moverOf(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        return player == null ? null : ESEntityInstances.drivingMover(player);
+    }
+
+    /**
+     * The angle this client would <b>draw</b> {@code username} at, or NaN if it does not have them.
+     *
+     * <p>{@code yBodyRot} rather than the mover's own number on purpose: this is what
+     * {@code LivingEntityRenderer} turns the model by, and the whole point of the orientation
+     * milestone is that the two cannot drift apart. Asking the mover twice would prove nothing.
+     */
+    public static float drawnBodyYaw(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        return player == null ? Float.NaN : player.yBodyRot;
+    }
+
+    // ---- the keyboard ----
+
+    /** Holds A — the key that makes the body angle and the look angle two different numbers. */
+    public static void holdLeft(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            player.input = HeldKeys.left();
+        }
+    }
+
+    /** Holds W. */
+    public static void holdForward(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            player.input = HeldKeys.forward();
+        }
+    }
+
+    /** Gives the keyboard back. Safe to call when nothing was held. */
+    public static void release(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.release(player);
+        }
+    }
+
+    // ---- the camera ----
+
+    /**
+     * Turns this client's player to look at another one, so a screenshot is of the subject rather
+     * than of the sky.
+     *
+     * <p>Set on the client only, and not sent: this is a camera for a picture. Teleporting the
+     * viewer through the server to get the same effect would put a position correction in the middle
+     * of a scenario measuring positions.
+     */
+    public static void lookAt(TestContext ctx, String username) {
+        LocalPlayer viewer = ctx.mc().player;
+        Player target = playerNamed(ctx, username);
+        if (viewer == null || target == null) {
+            return;
+        }
+        double dx = target.getX() - viewer.getX();
+        double dy = (target.getY() + target.getEyeHeight()) - (viewer.getY() + viewer.getEyeHeight());
+        double dz = target.getZ() - viewer.getZ();
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        viewer.setYRot((float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0));
+        viewer.setXRot((float) -Math.toDegrees(Math.atan2(dy, flat)));
+        viewer.setYHeadRot(viewer.getYRot());
+        viewer.yBodyRot = viewer.getYRot();
+    }
+
+    /**
+     * Puts this client behind its own body.
+     *
+     * <p>Not a nicety. Minecraft does not draw the local player at all in first person, and neither
+     * does {@code ESMountRenderer} — {@code PrefabAnimators.updateSubtree} is only reached from
+     * {@code drawMounts}, so a first-person driver's own tree does not even advance. A screenshot
+     * taken from a driving client in first person is a picture of the ground with a hand in it, and
+     * it goes into the report looking like evidence.
+     */
+    public static void thirdPerson(TestContext ctx) {
+        ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+    }
+
+    public static void firstPerson(TestContext ctx) {
+        ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+    }
+
+    // ---- the mount, separately from the tree built out of it ----
+
+    /**
+     * How many prefabs {@code username} <b>declares</b>, as this client was told.
+     *
+     * <p>Deliberately separate from {@link #hasInstance}: a mount is entity data and replicates
+     * whether or not this side can resolve the prefab it names, so "the attachment arrived" and "a
+     * tree was built" are two different questions with two different fixes. Asked together they are
+     * indistinguishable — both present as the watcher seeing nothing.
+     */
+    public static int mountCount(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        return player == null ? -1 : IESEntity.of(player).esMounts().size();
+    }
+
+    /** Whether this client actually built a tree for one of {@code username}'s mounts. */
+    public static boolean hasInstance(TestContext ctx, String username, String mountId) {
+        Player player = playerNamed(ctx, username);
+        return player != null && ESEntityInstances.instance(player, mountId) != null;
+    }
+
+    /**
+     * How fast this client sees {@code username} moving, taken from the entity rather than from a
+     * mover.
+     *
+     * <p>The only speed available when there is no tree — and the point of asking it that way is
+     * that it stays available: an entity whose prefab this client does not have is still tracked,
+     * still interpolated and still drawn, which is the half of the degradation contract that is easy
+     * to assume and worth checking.
+     */
+    public static double observedSpeed(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        if (player == null) {
+            return -1;
+        }
+        var delta = player.getDeltaMovement();
+        return Math.hypot(delta.x, delta.z) * 20.0;   // blocks per tick -> blocks per second
+    }
+
+    /** Whether this client is drawing the given entity's tree at all — a screenshot's precondition. */
+    public static boolean hasTree(Entity entity) {
+        return ESEntityInstances.handle(entity) != null;
+    }
+
+    /**
+     * Whether this client has actually <b>drawn</b> {@code username}'s tree in the last
+     * {@code withinMs}.
+     *
+     * <p>The one thing only the renderer can answer, and the only honest precondition for a
+     * screenshot. Everything else a scenario can ask — the position, the mover's angle, the pose the
+     * graph computed — is equally true of an entity nobody is looking at, so a check built on any of
+     * it passes over a picture of an empty field.
+     */
+    public static boolean drawnRecently(TestContext ctx, String username, long withinMs) {
+        Player player = playerNamed(ctx, username);
+        var handle = player == null ? null : ESEntityInstances.handle(player);
+        if (handle == null || handle.lastDrawnNanos() == 0) {
+            return false;
+        }
+        return (System.nanoTime() - handle.lastDrawnNanos()) / 1_000_000L <= withinMs;
+    }
+
+    /**
+     * How far this client's own player is from {@code username}, or NaN if it does not have them.
+     *
+     * <p>Worth logging next to any screenshot of somebody else: "the check passed and the picture is
+     * empty" is otherwise a puzzle, and the answer is nearly always that the subject walked out of
+     * frame while the checks were running.
+     */
+    public static double distanceTo(TestContext ctx, String username) {
+        LocalPlayer viewer = ctx.mc().player;
+        Player target = playerNamed(ctx, username);
+        return viewer == null || target == null ? Double.NaN : viewer.distanceTo(target);
+    }
+
+    // ---- the animation graph, on somebody else's copy ----
+
+    /**
+     * A variable of {@code username}'s Animation Blueprint, <b>as this client evaluated it</b>, or
+     * -1 when there is no graph.
+     *
+     * <p>"There is a model on the other screen" and "the graph is running on the other screen" are
+     * different claims, and the first is easy to mistake for the second: a rig with no graph draws
+     * perfectly happily in its bind pose. This is the first half of telling them apart — the Event
+     * Graph writes {@code Speed} from the mover, so a non-zero value here means this client resolved
+     * the blueprint, compiled it, ran it, and read its <i>own</i> {@code SIMULATED} mover to do so.
+     */
+    public static float graphFloat(TestContext ctx, String username, String variable) {
+        Player player = playerNamed(ctx, username);
+        var blueprint = player == null ? null
+                : com.lowdragmc.entitystudio.client.uitest.EsUiTest.blueprintOf(player);
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null) {
+            return -1f;
+        }
+        int slot = instance.paramIndex(variable);
+        return slot < 0 ? -1f : instance.getParam(slot);
+    }
+
+    /**
+     * A fingerprint of the pose {@code username} is currently drawn in, or NaN when there is none.
+     *
+     * <p>The second half, and the one that cannot be faked by a variable being written: these are
+     * the skinning matrices the shader is about to be handed. Two samples a moment apart that are
+     * <b>equal</b> mean a body standing in one pose — which is exactly what "there is a model but no
+     * animation" looks like, and what every other check in a scenario like this will happily pass
+     * over.
+     */
+    public static double poseFingerprint(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        var renderer = player == null ? null : ESEntityInstances.find(player,
+                com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+        var matrices = renderer == null ? null : renderer.boneMatrices();
+        if (matrices == null || matrices.length == 0) {
+            return Double.NaN;
+        }
+        double sum = 0;
+        for (var matrix : matrices) {
+            // the translation column is enough and is what actually moves; summing the whole matrix
+            // would drown a swinging arm in a hundred unchanged rotation terms
+            sum += matrix.m30() * 1.0 + matrix.m31() * 3.0 + matrix.m32() * 7.0;
+        }
+        return sum;
+    }
+
+    /**
+     * Everything between "the server says it is moving" and "the graph says it is moving", in one
+     * line, for when those two disagree.
+     *
+     * <p>The chain is: vanilla broadcasts a motion packet -> {@code Entity.getDeltaMovement} ->
+     * {@code SimulatedBackend} scales it into {@code MoveState.velocity} -> the Event Graph reads
+     * the mover -> the blend space reads the variable. Four hand-offs, each of which reads as
+     * "standing still" when it fails, so a scenario that only prints the last one has to guess.
+     */
+    public static String velocityChain(TestContext ctx, String username, String variable) {
+        Player player = playerNamed(ctx, username);
+        if (player == null) {
+            return "no such player";
+        }
+        var delta = player.getDeltaMovement();
+        MovementComponent mover = ESEntityInstances.drivingMover(player);
+        return "deltaMovement=" + delta + " (" + (Math.hypot(delta.x, delta.z) * 20) + " b/s)"
+                + ", mover=" + (mover == null ? "none" : mover.horizontalSpeed() + " role="
+                        + mover.role())
+                + ", graph " + variable + "=" + graphFloat(ctx, username, variable);
+    }
+
+    /** Whether this client's copy of {@code username} carries something that draws geometry. */
+    public static boolean hasSkinnedMesh(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        return player != null && ESEntityInstances.find(player,
+                com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class) != null;
+    }
+}
