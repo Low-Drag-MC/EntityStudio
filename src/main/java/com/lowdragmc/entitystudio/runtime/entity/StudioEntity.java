@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -58,15 +59,14 @@ public class StudioEntity extends Entity implements IESEntity {
      * There is one mechanism now: prefabs are attached to entities, and this is the one that is the
      * entity.
      */
-    @org.jetbrains.annotations.Nullable
-    public net.minecraft.resources.ResourceLocation prefabRef() {
+    @Nullable
+    public ResourceLocation prefabRef() {
         ESMount body = esMounts().stream()
                 .filter(mount -> ESMount.BODY.equals(mount.id())).findFirst().orElse(null);
         return body == null ? null : body.prefab();
     }
 
-    public void setPrefabRef(@org.jetbrains.annotations.Nullable
-                             net.minecraft.resources.ResourceLocation prefabRef) {
+    public void setPrefabRef(@Nullable ResourceLocation prefabRef) {
         if (prefabRef == null) {
             removeESMount(ESMount.BODY);
         } else {

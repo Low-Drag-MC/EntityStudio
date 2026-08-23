@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -41,8 +42,8 @@ public final class PrefabInstanceGameTest {
     }
 
     /** A prefab id for this test's in-memory library. */
-    private static net.minecraft.resources.ResourceLocation id(String path) {
-        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("estest", path);
     }
 
     /** A component that opts into replication, to tell the two tiers apart. */
@@ -78,7 +79,7 @@ public final class PrefabInstanceGameTest {
     }
 
     /** Answers prefab lookups from a map; everything else is absent, as a bare host would be. */
-    private record LibraryStub(Map<net.minecraft.resources.ResourceLocation, ESObject> library) implements PrefabAssets.Resolver {
+    private record LibraryStub(Map<ResourceLocation, ESObject> library) implements PrefabAssets.Resolver {
         @Nullable
         @Override
         public Mesh mesh(String ref) {
@@ -123,7 +124,7 @@ public final class PrefabInstanceGameTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public ESObject prefabTemplate(ResourceLocation ref) {
             return library.get(ref);
         }
     }
@@ -136,10 +137,10 @@ public final class PrefabInstanceGameTest {
      */
     private static PrefabContext host;
 
-    private static Map<net.minecraft.resources.ResourceLocation, ESObject> installLibrary() {
+    private static Map<ResourceLocation, ESObject> installLibrary() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
-        Map<net.minecraft.resources.ResourceLocation, ESObject> library = new HashMap<>();
+        Map<ResourceLocation, ESObject> library = new HashMap<>();
         host = new PrefabContext(() -> true, false, null, new LibraryStub(library));
         return library;
     }
@@ -152,7 +153,7 @@ public final class PrefabInstanceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aNestedPrefabIsRescaledIntoItsHostUnits(GameTestHelper helper) {
-        Map<net.minecraft.resources.ResourceLocation, ESObject> library = installLibrary();
+        Map<ResourceLocation, ESObject> library = installLibrary();
         ESObject character = new ESObject("character");
         character.setUnitHeight(100f);                       // Khronos-Fox units
         // the sword hangs off the character in the character's own asset, which is how a nested
@@ -195,7 +196,7 @@ public final class PrefabInstanceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void collectedStateOnlyContainsOptInComponents(GameTestHelper helper) {
-        Map<net.minecraft.resources.ResourceLocation, ESObject> library = installLibrary();
+        Map<ResourceLocation, ESObject> library = installLibrary();
         ESObject template = new ESObject("character");
         template.addComponent(new StateProbe()).value = "angry";
         ESObject silent = new ESObject("silent");

@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.core.BlockPos;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -87,7 +88,7 @@ public class SwimScenario implements UIScenario {
         }).ticks(5);
 
         s.server("spawn the subject", sc -> {
-            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack()
                     .withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);

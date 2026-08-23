@@ -1,15 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
@@ -65,7 +65,7 @@ public final class ESCommands {
     private static int mount(CommandContext<CommandSourceStack> context, ESMountPolicy policy)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
-        net.minecraft.resources.ResourceLocation prefab =
+        ResourceLocation prefab =
                 net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
         // validated before the loop: ESMount's constructor throws on an empty id, and doing that
         // halfway through a multi-target selector would leave some entities mutated and replicated
@@ -88,7 +88,7 @@ public final class ESCommands {
         if (com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.server().prefabTemplate(prefab) == null) {
             context.getSource().sendFailure(Component.literal(
                     "...but the server cannot read that prefab. It looked in "
-                    + com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.fileFor(prefab)
+                    + PrefabLoader.fileFor(prefab)
                     + ". Run '/es status' once it is mounted to see what built."));
         }
         return count;
@@ -98,7 +98,7 @@ public final class ESCommands {
      * Every prefab installed on this side, offered as you type.
      *
      * <p>Worth the ten lines: the whole reason a prefab is named by a {@link
-     * net.minecraft.resources.ResourceLocation} is that it is a name rather than a path, and a name
+     * ResourceLocation} is that it is a name rather than a path, and a name
      * you have to remember exactly is barely better than a path. Brigadier gives this away once the
      * argument type is right.
      */
@@ -106,7 +106,7 @@ public final class ESCommands {
             suggestPrefabs(CommandContext<CommandSourceStack> context,
                            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
         return net.minecraft.commands.SharedSuggestionProvider.suggestResource(
-                com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.list(), builder);
+                PrefabLoader.list(), builder);
     }
 
     private static int unmount(CommandContext<CommandSourceStack> context)
@@ -266,7 +266,7 @@ public final class ESCommands {
     private static int bench(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
         int count = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "count");
-        net.minecraft.resources.ResourceLocation prefabRef =
+        ResourceLocation prefabRef =
                 net.minecraft.commands.arguments.ResourceLocationArgument.getId(context, "prefab");
         String blueprintRef = StringArgumentType.getString(context, "blueprint");
         var at = source.getPosition();
@@ -380,7 +380,7 @@ public final class ESCommands {
      * <b>What EntityStudio thinks is attached to an entity, and which parts of it actually built.</b>
      *
      * <p>The command that was missing. Everything about a mount is quiet when it goes wrong: the
-     * attachment is two strings and takes whatever it is given, an unresolvable prefab produces no
+     * attachment is a name and takes whatever it is given, an unresolvable prefab produces no
      * tree, a tree with no renderer draws nothing, and a first-person camera draws no player model
      * at all. Every one of those looks the same from in front of the screen — nothing happened —
      * and the only way to tell them apart was to read the log.

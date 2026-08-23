@@ -24,11 +24,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider;
-import com.lowdragmc.entitystudio.gui.editor.resource.PrefabResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -44,7 +41,6 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 

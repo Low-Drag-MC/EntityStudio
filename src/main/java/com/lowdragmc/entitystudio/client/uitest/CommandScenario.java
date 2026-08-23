@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -15,7 +16,7 @@ import net.minecraft.world.level.GameType;
  * <p>Every other scenario reaches past the command layer: it calls a fixture, or it drives a
  * component directly. So the one thing nobody had checked was whether the strings a user is told to
  * type actually work — and the answer was no, in a way the commands themselves hid. {@code /es
- * mount} takes two strings and an enum, stores them on an attachment, and reports success; a prefab
+ * mount} takes an id, a mount name and an enum, stores them on an attachment, and reports success; a prefab
  * reference the server cannot open is accepted exactly as readily as one it can, and what the player
  * sees afterwards is nothing either way.
  *
@@ -27,7 +28,7 @@ import net.minecraft.world.level.GameType;
 public class CommandScenario implements UIScenario {
 
     /**
-     * The id the docs tell a user to type — a {@link net.minecraft.resources.ResourceLocation},
+     * The id the docs tell a user to type — a {@link ResourceLocation},
      * which is also what the command's own tab completion offers.
      *
      * <p>It used to be {@code file(./ldlib2/assets/entitystudio/prefabs/Character.esprefab)}: an
@@ -110,7 +111,7 @@ public class CommandScenario implements UIScenario {
 
         s.group("a reference that does not resolve is reported, not swallowed", g -> {
             EsUiTest.esCommand(g, "mount @s bogus entitystudio:nope_missing ADDITIVE");
-            g.settleMs(600).checkServer("the mount is recorded — it is only two strings", sc ->
+            g.settleMs(600).checkServer("the mount is recorded — it is only a name", sc ->
                     IESEntity.of(sc.player()).esMount("bogus") != null);
             g.checkServer("but no tree was built from it", sc ->
                     ESEntityInstances.instance(sc.player(), "bogus") == null);

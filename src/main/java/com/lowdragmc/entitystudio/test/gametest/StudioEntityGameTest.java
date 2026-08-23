@@ -49,10 +49,10 @@ public final class StudioEntityGameTest {
     @PrefixGameTestTemplate(false)
     public static void assetReferencesReplicateAsStrings(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        entity.setPrefabRef(net.minecraft.resources.ResourceLocation.parse("estest:prefab_ref"));
+        entity.setPrefabRef(ResourceLocation.parse("estest:prefab_ref"));
         entity.setBlueprintOverride("abp-ref");
 
-        assertEq(helper, "prefab reference survived", net.minecraft.resources.ResourceLocation.parse("estest:prefab_ref"),
+        assertEq(helper, "prefab reference survived", ResourceLocation.parse("estest:prefab_ref"),
                 entity.prefabRef());
         assertEq(helper, "blueprint override survived", "abp-ref", entity.blueprintOverride());
         helper.succeed();

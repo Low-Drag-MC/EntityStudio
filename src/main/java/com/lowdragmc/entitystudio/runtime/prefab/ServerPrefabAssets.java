@@ -1,17 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * What the server side may know about assets: <b>the tree, and nothing that only exists to be
@@ -39,11 +36,8 @@ import java.util.Map;
  */
 public final class ServerPrefabAssets implements PrefabAssets.Resolver {
 
-    private record Cached(long modified, ESObject tree) {
-    }
-
-    /** Parsed trees, keyed by id and invalidated by the file's timestamp. */
-    private final Map<net.minecraft.resources.ResourceLocation, Cached> prefabs = new HashMap<>();
+    /** Parsed trees, this side's own — see {@link PrefabLoader.Cache}. */
+    private final PrefabLoader.Cache prefabs = new PrefabLoader.Cache();
 
     /**
      * The template tree of a prefab.
@@ -54,26 +48,12 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
      */
     @Nullable
     @Override
-    public synchronized ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
-        File file = PrefabLoader.fileFor(ref);
-        if (!file.isFile()) {
-            return null;
-        }
-        long modified = file.lastModified();
-        Cached cached = prefabs.get(ref);
-        if (cached != null && cached.modified() == modified) {
-            return cached.tree();
-        }
-        ESObject tree = new PrefabFile(file).readTree();
-        if (tree == null) {
-            return null;
-        }
-        prefabs.put(ref, new Cached(modified, tree));
-        return tree;
+    public ESObject prefabTemplate(ResourceLocation ref) {
+        return prefabs.template(ref);
     }
 
     /** Drops every parsed tree. For a server shutting down, so one world does not feed the next. */
-    public synchronized void clear() {
+    public void clear() {
         prefabs.clear();
     }
 

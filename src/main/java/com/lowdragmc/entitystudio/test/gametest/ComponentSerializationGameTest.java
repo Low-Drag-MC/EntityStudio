@@ -13,6 +13,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -162,7 +163,7 @@ public final class ComponentSerializationGameTest {
     public static void prefabInstanceCarriesItsReference(GameTestHelper helper) {
         registerTypes();
         PrefabInstanceComponent nested = new PrefabInstanceComponent();
-        nested.setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:sword"));
+        nested.setPrefabId(ResourceLocation.parse("estest:sword"));
 
         PrefabInstanceComponent reloaded = (PrefabInstanceComponent) roundTrip(helper, nested);
         assertEq(helper, "prefab", "estest:sword", reloaded.prefabRef());
@@ -189,7 +190,7 @@ public final class ComponentSerializationGameTest {
         ESObject hand = new ESObject("Hand");
         bone.addChild(hand);
         hand.addComponent(new PrefabInstanceComponent())
-                .setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:sword"));
+                .setPrefabId(ResourceLocation.parse("estest:sword"));
 
         ESObject reloaded = ESObject.deserialize(root.serialize());
         assertEq(helper, "tree shape", 1, reloaded.childObjects().size());
@@ -249,7 +250,7 @@ public final class ComponentSerializationGameTest {
         registerTypes();
         ESObject object = new ESObject("o");
         object.addComponent(new PrefabInstanceComponent())
-                .setPrefabId(net.minecraft.resources.ResourceLocation.parse("estest:known"));
+                .setPrefabId(ResourceLocation.parse("estest:known"));
         CompoundTag tag = object.serialize();
         CompoundTag unknown = new CompoundTag();
         unknown.putString("type", "from_a_mod_we_do_not_have");

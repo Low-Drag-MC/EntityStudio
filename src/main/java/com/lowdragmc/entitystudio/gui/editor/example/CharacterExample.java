@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNo
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -44,6 +45,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -148,7 +150,7 @@ public final class CharacterExample {
     private static final float SWIM_SPEED = 3.0f;
 
     /** What {@link #install} produced, and what it could not. */
-    public record Installed(net.minecraft.resources.ResourceLocation prefabRef,
+    public record Installed(ResourceLocation prefabRef,
                             String blueprintRef, String locomotionSpaceRef,
                             String crouchSpaceRef, @Nullable String swimSpaceRef,
                             boolean twoDimensional, float bodyLookLeash,
@@ -754,14 +756,14 @@ public final class CharacterExample {
      * failure is "the server cannot read prefabs".
      */
     /** Straight to the file the id names — see {@code PrefabLoader}. */
-    private static net.minecraft.resources.ResourceLocation writePrefab(String name, ESObject root) {
-        String path = com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.nameFrom(name);
+    private static ResourceLocation writePrefab(String name, ESObject root) {
+        String path = PrefabLoader.nameFrom(name);
         if (path == null) {
             throw new IllegalStateException("'" + name + "' cannot name a prefab — "
-                    + com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.NAMING_RULE);
+                    + PrefabLoader.NAMING_RULE);
         }
-        var id = com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.defaultId(path);
-        if (!com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader.write(id, root)) {
+        var id = PrefabLoader.defaultId(path);
+        if (!PrefabLoader.write(id, root)) {
             throw new IllegalStateException("could not write the prefab " + id);
         }
         return id;

@@ -21,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -698,7 +699,7 @@ public final class MovementGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
             calls++;
             return null;
         }

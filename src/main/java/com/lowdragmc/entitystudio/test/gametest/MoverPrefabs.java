@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,8 +34,8 @@ import java.util.function.Consumer;
 public final class MoverPrefabs {
 
     /** The reference the mover prefab is served under. */
-    public static final net.minecraft.resources.ResourceLocation REF =
-            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "mover");
+    public static final ResourceLocation REF =
+            ResourceLocation.fromNamespaceAndPath("estest", "mover");
     /** The mount id it is attached with. */
     public static final String MOUNT = "body";
 
@@ -122,8 +123,8 @@ public final class MoverPrefabs {
     }
 
     /** The reference the nested prefab is served under. */
-    public static final net.minecraft.resources.ResourceLocation NESTED_REF =
-            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", "nested");
+    public static final ResourceLocation NESTED_REF =
+            ResourceLocation.fromNamespaceAndPath("estest", "nested");
 
     /**
      * Attaches a prefab that <b>contains another prefab</b>, each with a mover.
@@ -143,7 +144,7 @@ public final class MoverPrefabs {
     private record NestingResolver() implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public ESObject prefabTemplate(ResourceLocation ref) {
             if (REF.equals(ref)) {
                 ESObject root = new ESObject("Outer");
                 root.addComponent(new CharacterMovementComponent());
@@ -212,7 +213,7 @@ public final class MoverPrefabs {
             implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public ESObject prefabTemplate(ResourceLocation ref) {
             return REF.equals(ref) ? build.get() : null;
         }
 
@@ -256,7 +257,7 @@ public final class MoverPrefabs {
     private record MoverResolver(Consumer<CharacterMovementComponent> tune) implements PrefabAssets.Resolver {
 
         @Override
-        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public ESObject prefabTemplate(ResourceLocation ref) {
             if (!REF.equals(ref)) {
                 return null;
             }

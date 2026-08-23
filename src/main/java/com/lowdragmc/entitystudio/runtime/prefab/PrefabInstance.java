@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 
@@ -16,10 +17,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PrefabInstance {
 
-    private final net.minecraft.resources.ResourceLocation prefabRef;
+    private final ResourceLocation prefabRef;
     private final ESObject root;
 
-    private PrefabInstance(net.minecraft.resources.ResourceLocation prefabRef, ESObject root) {
+    private PrefabInstance(ResourceLocation prefabRef, ESObject root) {
         this.prefabRef = prefabRef;
         this.root = root;
     }
@@ -33,7 +34,7 @@ public final class PrefabInstance {
      *                instance of the same prefab are not read from the same place.
      */
     @Nullable
-    public static PrefabInstance create(net.minecraft.resources.ResourceLocation prefabRef,
+    public static PrefabInstance create(ResourceLocation prefabRef,
                                         PrefabContext context) {
         ESObject root = context.assets().instantiate(prefabRef);
         if (root == null) {
@@ -43,7 +44,7 @@ public final class PrefabInstance {
         return new PrefabInstance(prefabRef, root);
     }
 
-    public net.minecraft.resources.ResourceLocation prefabRef() {
+    public ResourceLocation prefabRef() {
         return prefabRef;
     }
 

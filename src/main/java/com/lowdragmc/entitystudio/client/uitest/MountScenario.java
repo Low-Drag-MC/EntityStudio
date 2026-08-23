@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
@@ -66,7 +67,7 @@ public class MountScenario implements UIScenario {
                 .check("and has no tree", ctx -> ESEntityInstances.handle(pig(ctx)) == null));
 
         s.server("mount the prefab on the pig", sc -> {
-            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source,
                     "es mount @e[type=minecraft:pig,limit=1] wings " + prefab);
@@ -166,7 +167,7 @@ public class MountScenario implements UIScenario {
      */
     private void assertTicksWhileOffScreen(ScenarioBuilder s) {
         s.server("summon a second pig behind the camera and mount on it", sc -> {
-            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             // far enough to be out of frame whichever way the camera ended up pointing, and far
             // enough that distanceToSqr tells the two pigs apart

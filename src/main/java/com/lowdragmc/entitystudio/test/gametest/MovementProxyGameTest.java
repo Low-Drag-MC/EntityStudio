@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -189,9 +190,9 @@ public final class MovementProxyGameTest {
         var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
         var context = new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
-                () -> true, false, pig, new TemplateOnly(net.minecraft.resources.ResourceLocation.parse("estest:wings"), template));
+                () -> true, false, pig, new TemplateOnly(ResourceLocation.parse("estest:wings"), template));
         var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.create(
-                net.minecraft.resources.ResourceLocation.parse("estest:wings"), context);
+                ResourceLocation.parse("estest:wings"), context);
         assertTrue(helper, "the mounted tree was built", instance != null);
 
         double startZ = pig.getZ();
@@ -216,7 +217,7 @@ public final class MovementProxyGameTest {
     }
 
     /** A library with exactly one prefab in it and no assets at all. */
-    private record TemplateOnly(net.minecraft.resources.ResourceLocation ref,
+    private record TemplateOnly(ResourceLocation ref,
                                 com.lowdragmc.entitystudio.runtime.prefab.ESObject template)
             implements com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver {
         @Override
@@ -255,7 +256,7 @@ public final class MovementProxyGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation r) {
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation r) {
             return ref.equals(r) ? template : null;
         }
     }

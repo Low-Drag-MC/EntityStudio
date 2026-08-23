@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 
 
@@ -62,7 +63,7 @@ public class InWorldScenario implements UIScenario {
         // Spawn and freeze in ONE step: the server applies them in order within a tick, and any gap
         // at all lets the subject fall out of frame before it can be held.
         s.server("spawn the subject and hold it in the air", sc -> {
-            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
+            ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
             String blueprint = sc.get(EsFixtures.LOCOMOTION_ABP);
             var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source,

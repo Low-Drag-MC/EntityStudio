@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,11 +28,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PrefabInstanceTest {
 
-    private final Map<net.minecraft.resources.ResourceLocation, ESObject> library = new HashMap<>();
+    private final Map<ResourceLocation, ESObject> library = new HashMap<>();
 
     /** A prefab id for this test's in-memory library. */
-    private static net.minecraft.resources.ResourceLocation id(String path) {
-        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("estest", path);
     }
 
     /**
@@ -156,7 +157,7 @@ class PrefabInstanceTest {
 
         @Nullable
         @Override
-        public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public ESObject prefabTemplate(ResourceLocation ref) {
             return library.get(ref);
         }
     }

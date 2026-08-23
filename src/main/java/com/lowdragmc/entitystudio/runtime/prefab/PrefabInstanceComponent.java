@@ -130,6 +130,20 @@ public class PrefabInstanceComponent extends ESComponent {
     }
 
     /**
+     * The unit height of the prefab this component lives in — the nearest ancestor that declares
+     * one, not the outermost root: nest twice and the outermost root is a different asset in a
+     * different unit space. See {@link #matchUnitScale} for what it is for.
+     */
+    private float enclosingUnitHeight() {
+        for (ESObject object = owner; object != null; object = object.parent()) {
+            if (object.unitHeight() > 0f) {
+                return object.unitHeight();
+            }
+        }
+        return 0f;
+    }
+
+    /**
      * Rescales the nested prefab into the host's units.
      *
      * <p>glTF has no unit convention, so two prefabs from two sources are routinely authored at
@@ -143,20 +157,6 @@ public class PrefabInstanceComponent extends ESComponent {
      * conversion. Unknown on either side (0) means the asset never recorded one, and guessing would
      * be worse than leaving it alone.
      */
-    /**
-     * The unit height of the prefab this component lives in — the nearest ancestor that declares
-     * one, not the outermost root: nest twice and the outermost root is a different asset in a
-     * different unit space.
-     */
-    private float enclosingUnitHeight() {
-        for (ESObject object = owner; object != null; object = object.parent()) {
-            if (object.unitHeight() > 0f) {
-                return object.unitHeight();
-            }
-        }
-        return 0f;
-    }
-
     private void matchUnitScale(ESObject content) {
         if (owner == null) {
             return;

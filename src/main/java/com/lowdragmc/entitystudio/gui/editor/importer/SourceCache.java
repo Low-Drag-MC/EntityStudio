@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.PrefabProvider;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
@@ -27,7 +26,6 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The derived-resource cache — Unity Library/ analog. Each {@link SourceModel} parses into

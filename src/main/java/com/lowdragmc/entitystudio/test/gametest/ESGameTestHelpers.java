@@ -31,6 +31,7 @@ import net.minecraft.nbt.CompoundTag;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Programmatic graph construction + full-pipeline helpers for animgraph GameTests
@@ -289,7 +290,7 @@ public final class ESGameTestHelpers {
             }
 
             @Override
-            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
                 return null;
             }
         };

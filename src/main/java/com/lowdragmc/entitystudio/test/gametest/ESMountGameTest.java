@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -38,8 +39,8 @@ public final class ESMountGameTest {
     }
 
     /** A prefab id for a test — none of these are installed; only the reference is under test. */
-    private static net.minecraft.resources.ResourceLocation id(String path) {
-        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("estest", path);
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("estest", path);
     }
 
     private static Pig spawnPig(GameTestHelper helper) {
@@ -286,7 +287,7 @@ public final class ESMountGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
+        public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(ResourceLocation ref) {
             templates++;
             return null;
         }

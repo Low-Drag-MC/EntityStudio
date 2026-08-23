@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -43,7 +44,7 @@ public final class ESEntityInstances {
     public static final class Handle {
         private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
         /** mount id -> the prefab reference its tree was built from. */
-        private final Map<String, net.minecraft.resources.ResourceLocation> builtFrom =
+        private final Map<String, ResourceLocation> builtFrom =
                 new LinkedHashMap<>();
         /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
         private final Map<String, Integer> retries = new LinkedHashMap<>();
@@ -282,7 +283,7 @@ public final class ESEntityInstances {
             retries.keySet().removeIf(id -> mounts.find(id) == null);
 
             for (ESMount mount : mounts.mounts()) {
-                net.minecraft.resources.ResourceLocation had = builtFrom.get(mount.id());
+                ResourceLocation had = builtFrom.get(mount.id());
                 if (had != null && had.equals(mount.prefab())) {
                     continue;   // already built from exactly this reference
                 }

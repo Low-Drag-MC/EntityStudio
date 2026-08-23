@@ -74,36 +74,50 @@ public final class PrefabLoader {
     }
 
     /**
-     * The id a file under the prefab folder would have, or null when it is not one.
+     * A resolver's parsed prefabs, invalidated by the file's timestamp.
      *
-     * <p>The inverse of {@link #fileFor}, for the editor: what it has is a file the author picked in
-     * a save dialog, and what everything downstream needs is the id. Doing that arithmetic at the
-     * one place that owns the mapping is what stops the two drifting apart.
+     * <p><b>An instance per resolver, not one static table.</b> The two sides of a single-player
+     * game each hold one, which is the same arrangement they had before this class existed — a
+     * shared table would put trees reachable from both sides behind one map, and the rule that keeps
+     * a template safe ("callers copy it; they never mutate it") is a comment rather than a
+     * structure. What is shared is the <i>code</i>, which is the part that was duplicated: the
+     * client's copy and the server's were the same dozen lines, and a fix to one would have been a
+     * fix to one.
+     *
+     * <p>⚠️ {@code lastModified} is second-granular on some filesystems, so two saves inside one
+     * second can leave the second one unseen until something else moves the timestamp. Worth knowing
+     * before spending an afternoon on "my edit did not take".
      */
-    @Nullable
-    public static ResourceLocation idFor(File file) {
-        String root = assetsRoot().getAbsolutePath().replace('\\', '/');
-        String path = file.getAbsolutePath().replace('\\', '/');
-        if (!path.startsWith(root + "/") || !path.endsWith(PrefabFile.EXTENSION)) {
-            return null;
-        }
-        String relative = path.substring(root.length() + 1,
-                path.length() - PrefabFile.EXTENSION.length());
-        int folder = relative.indexOf('/' + FOLDER + '/');
-        if (folder < 0) {
-            return null;
-        }
-        String namespace = relative.substring(0, folder);
-        String id = relative.substring(folder + FOLDER.length() + 2);
-        return ResourceLocation.isValidNamespace(namespace) && ResourceLocation.isValidPath(id)
-                ? ResourceLocation.fromNamespaceAndPath(namespace, id) : null;
-    }
+    public static final class Cache {
 
-    /** Reads the tree an id names, or null when this side does not have it. Never throws. */
-    @Nullable
-    public static ESObject read(ResourceLocation id) {
-        File file = fileFor(id);
-        return file.isFile() ? new PrefabFile(file).readTree() : null;
+        private record Entry(long modified, ESObject tree) {
+        }
+
+        private final java.util.Map<ResourceLocation, Entry> parsed = new java.util.HashMap<>();
+
+        /** The template for {@code id}, parsed at most once per version of the file. */
+        @Nullable
+        public synchronized ESObject template(ResourceLocation id) {
+            File file = fileFor(id);
+            if (!file.isFile()) {
+                return null;
+            }
+            long modified = file.lastModified();
+            Entry known = parsed.get(id);
+            if (known != null && known.modified() == modified) {
+                return known.tree();
+            }
+            ESObject tree = new PrefabFile(file).readTree();
+            if (tree != null) {
+                parsed.put(id, new Entry(modified, tree));
+            }
+            return tree;
+        }
+
+        /** Drops everything. For a server shutting down, so one world does not feed the next. */
+        public synchronized void clear() {
+            parsed.clear();
+        }
     }
 
     /**

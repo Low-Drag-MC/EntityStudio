@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
@@ -92,7 +93,7 @@ public class PlayerScenario implements UIScenario {
                 }));
 
         s.server("mount the prefab on the player", sc -> {
-            net.minecraft.resources.ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
+            ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
             sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es mount @s " + MOUNT + " " + prefab + " MODIFY");
