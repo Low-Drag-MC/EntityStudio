@@ -13,8 +13,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.client.player.Input;
-import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
@@ -257,7 +255,7 @@ public class CharacterScenario implements UIScenario {
             g.settleMs(2000).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = new HeldForward();
+                    player.input = HeldKeys.forward();
                 }
             });
             g.check("the player walked", ctx -> {
@@ -290,8 +288,8 @@ public class CharacterScenario implements UIScenario {
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            if (player != null && !(player.input instanceof KeyboardInput)) {
-                player.input = new KeyboardInput(ctx.mc().options);
+            if (player != null) {
+                HeldKeys.release(player);
             }
         });
         s.teardownServer("take the character off and clean up", sc -> {
@@ -303,22 +301,7 @@ public class CharacterScenario implements UIScenario {
         });
     }
 
-    /** W, and nothing else. {@code tick} is where vanilla samples the keyboard. */
-    private static final class HeldForward extends Input {
-        @Override
-        public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
-            up = true;
-            down = false;
-            left = false;
-            right = false;
-            forwardImpulse = 1f;
-            leftImpulse = 0f;
-            jumping = false;
-            shiftKeyDown = false;
-        }
-    }
-
-    // ---- reading the subject ----
+        // ---- reading the subject ----
 
     private static CharacterExample.Installed built(TestContext ctx) {
         return ctx.get(BUILT);

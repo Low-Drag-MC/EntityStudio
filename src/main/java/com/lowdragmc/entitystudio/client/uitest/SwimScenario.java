@@ -10,8 +10,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.core.BlockPos;
-import net.minecraft.client.player.Input;
-import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -245,8 +243,8 @@ public class SwimScenario implements UIScenario {
 
         s.teardown("restore the keyboard", ctx -> {
             var player = ctx.mc().player;
-            if (player != null && !(player.input instanceof KeyboardInput)) {
-                player.input = new KeyboardInput(ctx.mc().options);
+            if (player != null) {
+                HeldKeys.release(player);
             }
         });
         s.teardownServer("put the world back", sc -> {
@@ -306,22 +304,7 @@ public class SwimScenario implements UIScenario {
         sc.log("restored " + map.size() + " blocks");
     }
 
-    /** Space, and nothing else. {@code tick} is where vanilla samples the keyboard. */
-    private static final class HeldJump extends Input {
-        @Override
-        public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
-            up = false;
-            down = false;
-            left = false;
-            right = false;
-            forwardImpulse = 0f;
-            leftImpulse = 0f;
-            jumping = true;
-            shiftKeyDown = false;
-        }
-    }
-
-    /** By id, not by type: the world may hold other subjects, and this one is ours. */
+        /** By id, not by type: the world may hold other subjects, and this one is ours. */
     private static StudioEntity subject(ServerContext sc) {
         int id = sc.get(SUBJECT_ID);
         if (sc.level().getEntity(id) instanceof StudioEntity studio) {

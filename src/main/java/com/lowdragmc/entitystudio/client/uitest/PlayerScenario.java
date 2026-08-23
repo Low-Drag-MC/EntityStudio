@@ -11,8 +11,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.client.player.Input;
-import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -126,7 +124,7 @@ public class PlayerScenario implements UIScenario {
             g.settleMs(WALK_MS).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = new HeldForward();
+                    player.input = HeldKeys.forward();
                 }
             });
             g.step("measure the walk", ctx -> {
@@ -249,7 +247,7 @@ public class PlayerScenario implements UIScenario {
             g.step("release everything", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = new KeyboardInput(ctx.mc().options);
+                    HeldKeys.release(player);
                 }
             });
             g.timeoutMs(10_000).waitUntil("the speed comes back down", ctx -> {
@@ -274,8 +272,8 @@ public class PlayerScenario implements UIScenario {
 
         s.teardown("give the keyboard and the camera back", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            if (player != null && !(player.input instanceof KeyboardInput)) {
-                player.input = new KeyboardInput(ctx.mc().options);
+            if (player != null) {
+                HeldKeys.release(player);
             }
             ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
         });
@@ -309,7 +307,7 @@ public class PlayerScenario implements UIScenario {
             g.step("stop, and set the leash to " + leash + " on this client", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = new KeyboardInput(ctx.mc().options);
+                    HeldKeys.release(player);
                 }
                 MovementComponent mover = clientMover(ctx);
                 if (mover != null) {
@@ -334,7 +332,7 @@ public class PlayerScenario implements UIScenario {
             g.settleMs(STRAFE_MS).step("hold A", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = new HeldLeft();
+                    player.input = HeldKeys.left();
                 }
             });
             g.step("measure which way it is going and which way it is pointing", ctx -> {
@@ -412,37 +410,7 @@ public class PlayerScenario implements UIScenario {
         });
     }
 
-    /** A, and nothing else — the key that makes the body and the look two different angles. */
-    private static final class HeldLeft extends Input {
-        @Override
-        public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
-            up = false;
-            down = false;
-            left = true;
-            right = false;
-            forwardImpulse = 0f;
-            leftImpulse = 1f;
-            jumping = false;
-            shiftKeyDown = false;
-        }
-    }
-
-    /** W, and nothing else. {@code tick} is where vanilla samples the keyboard. */
-    private static final class HeldForward extends Input {
-        @Override
-        public void tick(boolean isSneaking, float sneakingSpeedMultiplier) {
-            up = true;
-            down = false;
-            left = false;
-            right = false;
-            forwardImpulse = 1f;
-            leftImpulse = 0f;
-            jumping = false;
-            shiftKeyDown = false;
-        }
-    }
-
-    @Nullable
+            @Nullable
     private static MovementComponent clientMover(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         return player == null ? null : ESEntityInstances.drivingMover(player);
