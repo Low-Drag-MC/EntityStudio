@@ -17,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The group's own rules, with no world and no Minecraft.
  *
- * <p>{@code MoveSolverLayeredTest} covers what the solver does with the result; this covers what the
- * group produces and — the reason the type exists at all — that it <b>survives being copied</b>.
+ * <p>Duration, mixing and copying. The two rules that decide <i>which</i> of several moves is heard
+ * and <i>what</i> one leaves behind have a file each — {@link LayeredMovePriorityTest} and
+ * {@link FinishVelocityTest} — because both are order-dependent in ways that want exhausting rather
+ * than sampling.
  */
 class LayeredMoveTest {
 

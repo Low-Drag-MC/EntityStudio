@@ -53,11 +53,36 @@ public abstract class LayeredMove {
     /** How this move's contribution combines with the mode's. */
     public MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
 
+    /**
+     * Which of two <b>overriding</b> moves wins. Higher takes it; 0 is the default.
+     *
+     * <p>Unreal's {@code FLayeredMoveBase::Priority}, a {@code uint8} there. Only overrides consult
+     * it — an additive move is skipped whenever any override is present, however important it
+     * thinks it is, because "add to the answer" and "be the answer" are not on the same scale.
+     *
+     * <p>⚠️ <b>Ties go to the move that has been running LONGER</b>, not to the newest. That is
+     * Unreal's rule ({@code UMovementMixer::CheckPriority} compares {@code StartSimTimeMs} and takes
+     * the smaller) and it is the opposite of what a running-total implementation does by accident.
+     * The reasoning is the same one that makes {@link LayeredMoveGroup#add} refuse rather than evict:
+     * a move that is already running is one whose effect is already on somebody's screen, and
+     * interrupting it needs to be asked for — with a priority — rather than won by arriving second.
+     */
+    public int priority;
+
     /** Seconds this move lasts; {@code 0} = one tick, negative = until cancelled. */
     public float duration;
 
     /** Seconds of simulation this move has been ticked for. Part of the state, so it rolls back. */
     public float elapsed;
+
+    /**
+     * What velocity this move leaves behind on the tick it ends — see {@link FinishVelocity}.
+     *
+     * <p>Default {@code MAINTAIN}: the body keeps whatever the move was producing and the mode takes
+     * it from there. That is Unreal's default too, and it is the right one for a shove; a montage's
+     * root motion usually wants {@code finish.stop()}.
+     */
+    public final FinishVelocity finish = new FinishVelocity();
 
     public abstract LayeredMoveType<?> type();
 
@@ -120,16 +145,31 @@ public abstract class LayeredMove {
     /** Copies the shared fields — for a subclass's {@link #copy} to call. */
     protected final <T extends LayeredMove> T copyBase(T into) {
         into.mixMode = mixMode;
+        into.priority = priority;
         into.duration = duration;
         into.elapsed = elapsed;
+        into.finish.copyFrom(finish);
         return into;
     }
 
-    /** Writes the shared fields — for a subclass's {@link #write} to call first. */
+    /**
+     * Writes the shared fields — for a subclass's {@link #write} to call first.
+     *
+     * <p>{@link #finish} is behind a presence bit rather than always written. The common move is a
+     * knockback, which has none, and this goes out on a channel that resends whenever any byte
+     * changes — so seventeen bytes of zeros per move per correction is a real cost for a field
+     * almost nothing sets. The bit costs one.
+     */
     protected final void writeBase(ESStateOut out) {
         out.varInt(mixMode.ordinal());
+        out.varInt(priority);
         out.f32(duration);
         out.f32(elapsed);
+        boolean hasFinish = !finish.isDefault();
+        out.bool(hasFinish);
+        if (hasFinish) {
+            finish.write(out);
+        }
     }
 
     protected final void readBase(ESStateIn in) {
@@ -140,7 +180,14 @@ public abstract class LayeredMove {
         // packet decode
         mixMode = ordinal >= 0 && ordinal < values.length ? values[ordinal]
                 : MoveMixMode.ADDITIVE_VELOCITY;
+        priority = in.varInt();
         duration = in.f32();
         elapsed = in.f32();
+        // reset first: read may land on an object that already carried settings, and "the sender
+        // had none" has to actually clear them rather than leave the previous ones standing
+        finish.maintain();
+        if (in.bool()) {
+            finish.read(in);
+        }
     }
 }

@@ -101,16 +101,27 @@ public final class LayeredMoveGroup {
      *
      * <p>Finished moves are dropped <b>before</b> generating, so a move whose duration expired last
      * tick contributes nothing this one, and {@code elapsed} is advanced <b>after</b>, so a
-     * zero-duration move gets exactly the one tick it asked for.
+     * zero-duration move gets exactly the one tick it asked for. Dropping is also where a finished
+     * move's {@link FinishVelocity} is collected — see {@link #applyFinishVelocity}.
      *
      * @return the mix mode of the combination, or null when nothing contributed
      */
     public MoveMixMode generate(MoveState state, MoveInput input, MoveEnv env,
                                 MoveSettings settings, ProposedMove out) {
-        moves.removeIf(LayeredMove::isFinished);
+        moves.removeIf(move -> {
+            if (!move.isFinished()) {
+                return false;
+            }
+            gatherFinishVelocity(move);
+            return true;
+        });
         if (moves.isEmpty()) {
             return null;
         }
+        // Unreal keeps these two on the mixer itself and clears them with ResetMixerState; ours are
+        // per-round locals in all but name, cleared here for the same reason.
+        highestPriority = Integer.MIN_VALUE;
+        longestRunning = Float.NEGATIVE_INFINITY;
         MoveMixMode combined = null;
         for (int i = 0; i < moves.size(); i++) {
             LayeredMove move = moves.get(i);
@@ -120,7 +131,7 @@ public final class LayeredMoveGroup {
             if (!contributed) {
                 continue;
             }
-            combined = mix(move.mixMode, combined, out);
+            combined = mix(move, combined, out);
         }
         return combined;
     }
@@ -138,12 +149,11 @@ public final class LayeredMoveGroup {
      * moves, which is the property that matters and the one a running-total implementation quietly
      * lacks.
      *
-     * <p>⚠️ <b>Override versus override is last-one-wins here, and Unreal breaks the tie by an
-     * explicit {@code Priority} field.</b> Not copied, because nothing in this project has two
-     * overrides at once to have an opinion about; when something does, the answer is a priority on
-     * {@link LayeredMove} rather than a different mixing rule.
+     * <p><b>Override versus override is {@link LayeredMove#priority}</b>, and ties go to the move
+     * that has been running longer — see {@link #winsOverride}.
      */
-    private MoveMixMode mix(MoveMixMode mode, MoveMixMode combined, ProposedMove out) {
+    private MoveMixMode mix(LayeredMove move, MoveMixMode combined, ProposedMove out) {
+        MoveMixMode mode = move.mixMode;
         boolean alreadyOverridden = combined != null && combined.overridesVelocity();
         if (mode == MoveMixMode.ADDITIVE_VELOCITY) {
             if (alreadyOverridden) {
@@ -160,6 +170,9 @@ public final class LayeredMoveGroup {
             return combined == null ? mode : combined;
         }
 
+        if (!winsOverride(move)) {
+            return combined;
+        }
         out.velocity.set(scratch.velocity);
         if (mode.overridesEverything()) {
             out.angularYaw = scratch.angularYaw;
@@ -172,14 +185,147 @@ public final class LayeredMoveGroup {
         return mode;
     }
 
+    /**
+     * Whether this overriding move beats the overriding move that has won the round so far.
+     *
+     * <p>{@code UMovementMixer::CheckPriority}, term for term: a strictly higher priority takes it
+     * outright, and an equal priority takes it only by having started earlier.
+     *
+     * <p>⚠️ <b>Unreal compares an absolute {@code StartSimTimeMs}; we compare {@link
+     * LayeredMove#elapsed}, which is the same order read backwards</b> — every active move is ticked
+     * by this same group every tick, so "has been running longer" and "started earlier" cannot
+     * disagree. Doing it that way is not a shortcut: the solver is a pure function with no clock in
+     * it, so an absolute start time would have to be a second replicated field carrying information
+     * {@code elapsed} already carries.
+     *
+     * <p>The result is <b>independent of the order the moves were queued in</b>, which is the
+     * property worth having and the reason both branches update the running answer rather than
+     * short-circuiting on the first override seen.
+     */
+    private boolean winsOverride(LayeredMove move) {
+        if (move.priority > highestPriority) {
+            highestPriority = move.priority;
+            longestRunning = move.elapsed;
+            return true;
+        }
+        if (move.priority == highestPriority && move.elapsed > longestRunning) {
+            longestRunning = move.elapsed;
+            return true;
+        }
+        return false;
+    }
+
+    // ---- mixing scratch for one round. Not state: cleared at the top of every generate ----
+
+    private int highestPriority;
+    private float longestRunning;
+
+    // ---- what a move that just ended asked to leave behind ----
+    //
+    // Transient by construction: gathered while dropping finished moves at the top of `generate`
+    // and consumed by `applyFinishVelocity` later in the same solver step. It never crosses a tick
+    // boundary, which is why it is not part of the replicated state and why a rollback has nothing
+    // to restore — see `copyFrom`.
+
+    private boolean applyResidual;
+    private final org.joml.Vector3f residual = new org.joml.Vector3f();
+    private float residualClamp = -1f;
+    private boolean residualOverridden;
+    private boolean clampOverridden;
+
+    /**
+     * Collects one finished move's {@link FinishVelocity} — <b>Unreal's
+     * {@code GatherResidualVelocitySettings}, transcribed</b>.
+     *
+     * <p>The combination rules mirror the mixing ones, and for the same reason: a move that
+     * <i>overrode</i> the velocity while it ran gets to say what is left when it stops, and one that
+     * merely added to it does not get to overrule that. Two overriding moves finishing on the same
+     * tick is the one case with no good answer; Unreal logs and takes the last, so we do.
+     */
+    private void gatherFinishVelocity(LayeredMove move) {
+        FinishVelocity finish = move.finish;
+        switch (finish.mode) {
+            case MAINTAIN -> {
+                // nothing: the velocity the move was producing is the answer, and the mode inherits it
+            }
+            case SET -> {
+                if (move.mixMode.overridesVelocity()) {
+                    residual.set(finish.velocity);
+                    residualOverridden = true;
+                } else if (!residualOverridden) {
+                    residual.add(finish.velocity);
+                }
+                applyResidual = true;
+            }
+            case CLAMP -> {
+                if (move.mixMode.overridesVelocity()) {
+                    residualClamp = finish.clamp;
+                    clampOverridden = true;
+                } else if (!clampOverridden) {
+                    // "no way to really add clamping", as Unreal's own comment puts it, so the
+                    // tighter of the two wins
+                    residualClamp = residualClamp < 0f ? finish.clamp
+                            : Math.min(residualClamp, finish.clamp);
+                }
+            }
+        }
+    }
+
+    /**
+     * Applies what the moves that ended this tick asked to leave behind, and forgets it.
+     *
+     * <p><b>After the mode has had its say, and unconditionally.</b> Both halves matter. The tick a
+     * move ends on is usually a tick where the group contributes nothing at all — the move was
+     * dropped before generating — so gating this on "was there a layered contribution" would make
+     * the feature fire only in the rare case where another move happened to still be running.
+     * Unreal applies it in the same place, in {@code MovementModeStateMachine} just before the
+     * combined move is executed.
+     *
+     * <p>{@code delta} is rewritten alongside the velocity for the reason {@code MoveSolver.merge}
+     * gives: {@code simulate} sweeps the delta and then assigns the velocity to the state, so a body
+     * that moved by one number and reported the other is a body whose animation and displacement
+     * disagree.
+     */
+    public void applyFinishVelocity(ProposedMove out, float dt) {
+        if (applyResidual || residualClamp >= 0f) {
+            if (applyResidual) {
+                out.velocity.set(residual);
+            }
+            if (residualClamp >= 0f) {
+                float speed = out.velocity.length();
+                if (speed > residualClamp) {
+                    out.velocity.mul(residualClamp / speed);
+                }
+            }
+            out.delta.set(out.velocity).mul(dt);
+        }
+        resetResidual();
+    }
+
+    private void resetResidual() {
+        applyResidual = false;
+        residual.zero();
+        residualClamp = -1f;
+        residualOverridden = false;
+        clampOverridden = false;
+    }
+
     // ---- state ----
 
-    /** Replaces the contents with an independent copy of {@code other}'s. See {@link LayeredMove#copy}. */
+    /**
+     * Replaces the contents with an independent copy of {@code other}'s. See {@link LayeredMove#copy}.
+     *
+     * <p>The pending residual is cleared rather than copied, and that is not an oversight: it is
+     * produced and consumed inside one {@code MoveSolver.step}, so at any moment a snapshot could be
+     * taken there is none. Copying it would be copying a value that is always empty; leaving a stale
+     * one behind would apply a dead move's parting velocity to a state that never ran it.
+     */
     public void copyFrom(LayeredMoveGroup other) {
         moves.clear();
         for (int i = 0; i < other.moves.size(); i++) {
             moves.add(other.moves.get(i).copy());
         }
+        resetResidual();
     }
 
     /**
@@ -279,7 +425,14 @@ public final class LayeredMoveGroup {
             LayeredMove move = moves.get(i);
             out.append(i == 0 ? "" : ", ").append(move.type().id())
                     .append('(').append(move.mixMode).append(' ')
-                    .append(String.format("%.2f/%.2f", move.elapsed, move.duration)).append(')');
+                    .append(String.format("%.2f/%.2f", move.elapsed, move.duration));
+            if (move.priority != 0) {
+                out.append(" p").append(move.priority);
+            }
+            if (!move.finish.isDefault()) {
+                out.append(' ').append(move.finish);
+            }
+            out.append(')');
         }
         return out.append(']').toString();
     }

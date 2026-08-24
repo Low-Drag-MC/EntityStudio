@@ -99,6 +99,13 @@ public final class MoveSolver {
             if (mix != null) {
                 merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt);
             }
+            // And what a move that ENDED this tick asked to leave behind — after the merge, and
+            // ⚠️ unconditionally, because the tick a move ends on is a tick where `mix` is usually
+            // null: the move was dropped before generating, so the group contributed nothing.
+            // Gating this on `mix != null` would make finish velocity fire only in the rare case
+            // where some other move happened to still be running. Unreal applies it in the same
+            // place, MovementModeStateMachine, just before executing the combined move.
+            state.layered.applyFinishVelocity(scratch.proposed, scratch.slice.dt);
 
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
