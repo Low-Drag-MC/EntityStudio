@@ -10,11 +10,30 @@ package com.lowdragmc.entitystudio.core.movement;
  *
  * <p>Mutable and reused for the same reason {@link MoveInput} is — one of these per entity per tick
  * is a lot of garbage at a thousand entities.
+ *
+ * <p><b>Facts, not policy.</b> Everything here is something the world says about the body; what to
+ * do about it belongs to a mode or a {@link MoveTransition}. "There is a ladder here" is a fact and
+ * lives here; "a ladder means climb" is a rule and lives on the table.
  */
 public final class MoveEnv {
 
+    /** Vanilla's gravity, blocks/s². 0.08 per tick squared. */
+    public static final float VANILLA_GRAVITY = 0.08f * 20f * 20f;
+
     /** Downward acceleration, blocks/s². Positive. Comes from the entity's own gravity attribute. */
-    public float gravity = 0.08f * 20f * 20f;
+    public float gravity = VANILLA_GRAVITY;
+
+    /**
+     * Downward acceleration <b>while already moving downward</b>, blocks/s². Slow falling.
+     *
+     * <p>A second number rather than a flag on {@link #gravity} because that is exactly the shape
+     * vanilla has: {@code LivingEntity.travel} opens with {@code d0 = getGravity()} and then
+     * {@code if (falling && hasEffect(SLOW_FALLING)) d0 = min(d0, 0.01)} — the effect is a cap that
+     * only applies on the way down, so a levitating jump still rises at full speed and the descent
+     * that follows is the slow one. Equal to {@link #gravity} unless something lowers it, so a mode
+     * that has never heard of the effect gets it right by asking {@link #gravityFor(float)}.
+     */
+    public float descentGravity = VANILLA_GRAVITY;
 
     /**
      * Horizontal drag of whatever the mover is standing on, as vanilla's 0..1 slipperiness.
@@ -36,35 +55,131 @@ public final class MoveEnv {
     /** True when the mover is against something climbable (ladder, vine, scaffolding). */
     public boolean climbable;
 
-    /** Speed the mover is allowed to reach on the ground, from its attributes. Blocks/s. */
-    public float maxSpeed = 4.3f;
+    /**
+     * True when the climbable the mover is inside is a <b>scaffold</b>.
+     *
+     * <p>Beside {@link #climbable} rather than folded into it because vanilla gives the two kinds
+     * different answers to the same key: {@code handleOnClimbable} holds a crouching body still on a
+     * ladder or a vine and lets it descend on scaffolding
+     * ({@code d2 < 0 && !getInBlockState().isScaffolding(this) && isSuppressingSlidingDownLadder()}).
+     * That difference is the whole reason people build with scaffolding, so it is a fact worth
+     * sampling rather than one to approximate.
+     */
+    public boolean scaffolding;
+
+    /**
+     * The world says this body is <b>flying under its own power with gravity switched off</b> —
+     * a creative-mode player's {@code abilities.flying}.
+     *
+     * <p>Sampled rather than decided here, and that is the division the rest of this class keeps:
+     * whether a player may fly, whether they have asked to, and the double-tap that toggles it are
+     * all vanilla's, replicated by vanilla ({@code ServerboundPlayerAbilitiesPacket}) and persisted
+     * by vanilla. Re-implementing the toggle would give the same body two answers about whether it
+     * is flying, and the loser would be whichever one a given system happened to read.
+     */
+    public boolean flying;
+
+    /**
+     * The world says this body is <b>gliding</b> — vanilla's fall-flying flag, i.e. an open elytra.
+     *
+     * <p>Same division as {@link #flying}: starting a glide, the durability tick and the flag's
+     * replication are all vanilla's ({@code LivingEntity.updateFallFlying}, shared flag 7), because
+     * cancelling {@code travel} does not stop any of them. What is ours is the physics, which is
+     * exactly the part {@code travel} was doing.
+     */
+    public boolean gliding;
+
+    /** True while something is holding the body up regardless of gravity — levitation. */
+    public boolean levitating;
+
+    /**
+     * The vertical speed {@link #levitating} pulls toward, blocks/s. Signed; negative sinks.
+     *
+     * <p>A value beside a flag rather than a sentinel, because every speed is a legal one — the same
+     * reason {@link MoveFlags#LOOK} is a bit rather than an impossible angle. Vanilla's is
+     * {@code 0.05 × (amplifier + 1)} per tick, and amplifier 255 wraps to a strong <i>downward</i>
+     * pull, which is a real potion and the reason this is not an unsigned magnitude.
+     */
+    public float levitationSpeed;
+
+    /**
+     * Multiplier the body's own <b>movement-speed attribute</b> applies. 1 is unmodified.
+     *
+     * <p>This is where a potion of Swiftness, a potion of Slowness, soul speed and a mob's speed
+     * modifier land. A <i>ratio</i> against the entity's own base value rather than the raw
+     * attribute, which is what makes one number work for a player (base 0.1) and a zombie (base
+     * 0.23) without the authored walk speed on the prefab meaning something different for each.
+     *
+     * <p>⚠️ It replaced a field called {@code maxSpeed} that held the raw attribute and that
+     * <b>nothing read</b> — sampled every tick, converted to blocks per second, and dropped, exactly
+     * as {@link #climbable} was. The visible consequence was that potions did nothing at all to a
+     * body an EntityStudio mover was driving.
+     */
+    public float speedFactor = 1f;
 
     /** Multiplier the world applies to horizontal speed (soul sand, honey). 1 is neutral. */
     public float blockSpeedFactor = 1f;
 
+    /**
+     * Multiplier on how fast this body swims, from effects and attributes. 1 is neutral.
+     *
+     * <p>Dolphin's grace and the water-movement-efficiency attribute, which in vanilla work by
+     * <i>lowering the water's drag</i> rather than by raising a speed — and a lower drag on an
+     * exponential approach is a higher terminal speed, which is the part a player notices.
+     * {@code SwimmingMode} models the fluid as an approach to a target speed rather than as vanilla's
+     * drag chain, so the honest translation is a factor on the target: see
+     * {@code MoveEnvSampler.sampleSwimFactor} for the conversion.
+     */
+    public float swimSpeedFactor = 1f;
+
     public void reset() {
-        gravity = 0.08f * 20f * 20f;
+        gravity = VANILLA_GRAVITY;
+        descentGravity = VANILLA_GRAVITY;
         groundFriction = 0.6f;
         stepHeight = 0f;
         fluidHeight = 0f;
         inLava = false;
         climbable = false;
-        maxSpeed = 4.3f;
+        scaffolding = false;
+        flying = false;
+        gliding = false;
+        levitating = false;
+        levitationSpeed = 0f;
+        speedFactor = 1f;
         blockSpeedFactor = 1f;
+        swimSpeedFactor = 1f;
     }
 
     public boolean inFluid() {
         return fluidHeight > 0f;
     }
 
+    /**
+     * The gravity that applies to a body currently moving at {@code velocityY}.
+     *
+     * <p>Every mode that pulls a body down asks this rather than reading {@link #gravity}, so slow
+     * falling reaches a mode written before the effect existed. Vanilla's own test is
+     * {@code getDeltaMovement().y <= 0}, evaluated once at the top of {@code travel}.
+     */
+    public float gravityFor(float velocityY) {
+        return velocityY <= 0f ? descentGravity : gravity;
+    }
+
     public void copyFrom(MoveEnv other) {
         gravity = other.gravity;
+        descentGravity = other.descentGravity;
         groundFriction = other.groundFriction;
         stepHeight = other.stepHeight;
         fluidHeight = other.fluidHeight;
         inLava = other.inLava;
         climbable = other.climbable;
-        maxSpeed = other.maxSpeed;
+        scaffolding = other.scaffolding;
+        flying = other.flying;
+        gliding = other.gliding;
+        levitating = other.levitating;
+        levitationSpeed = other.levitationSpeed;
+        speedFactor = other.speedFactor;
         blockSpeedFactor = other.blockSpeedFactor;
+        swimSpeedFactor = other.swimSpeedFactor;
     }
 }

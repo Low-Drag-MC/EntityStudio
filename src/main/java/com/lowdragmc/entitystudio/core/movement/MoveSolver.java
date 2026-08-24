@@ -140,11 +140,20 @@ public final class MoveSolver {
     /**
      * The first table-level rule that wants a different mode, or null.
      *
-     * <p>A rule naming the mode already running is not a transition, and a rule naming one this
-     * mover does not have is ignored rather than fatal — the same degradation the mode table gives,
-     * and what lets one rule be shared by movers with different tables. Both are also what stops the
-     * loop above spinning: without them a rule that keeps saying "swim" while swimming would burn
-     * the change budget every tick.
+     * <p><b>A satisfied rule ends the scan, even when the mover is already in the mode it names.</b>
+     * That is what makes the order rules are added an order of <i>priority</i> rather than a
+     * tie-break for the one tick they disagree on. Without it, "you are flying" would be checked,
+     * found true, found redundant — and then "you are in deep water" would be checked next and put a
+     * creative-mode player into a swim. The failure only appears once two rules can hold at once,
+     * which is why one rule survived without it.
+     *
+     * <p>A rule naming a mode this mover does not have is still <b>skipped rather than obeyed or
+     * fatal</b>, and that asymmetry is deliberate: one rule is meant to be shared by movers with
+     * different tables, so a landlocked mover carrying "deep water means swim" must fall through to
+     * whatever else it does know how to do, not be silenced by a rule it cannot act on.
+     *
+     * <p>Both are also what stop the loop above spinning: without them a rule that keeps saying
+     * "swim" while swimming would burn the change budget every tick.
      */
     private static String transitionTo(MoveState state, MoveInput input, MoveEnv env,
                                        MoveSettings settings, ModeTable modes) {
@@ -152,10 +161,14 @@ public final class MoveSolver {
         for (int i = 0; i < transitions.size(); i++) {   // indexed: no iterator, twenty times a second
             MoveTransition transition = transitions.get(i);
             String next = transition.evaluate(state, input, env, settings);
-            if (next != null && !next.equals(state.modeId) && modes.has(next)) {
-                transition.onTrigger(state, state.modeId, next);
-                return next;
+            if (next == null || !modes.has(next)) {
+                continue;
             }
+            if (next.equals(state.modeId)) {
+                return null;   // already there, and nothing below may talk us out of it
+            }
+            transition.onTrigger(state, state.modeId, next);
+            return next;
         }
         return null;
     }

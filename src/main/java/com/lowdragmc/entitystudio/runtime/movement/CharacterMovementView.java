@@ -39,6 +39,21 @@ public interface CharacterMovementView extends MovementView {
     boolean isSwimming();
 
     /**
+     * Free flight with gravity switched off — a creative-mode player.
+     *
+     * <p>Distinct from {@link #isGliding()}, which is the elytra: one cannot fall and the other is
+     * a controlled fall, and an animation graph wants a different pose for each. Unreal draws the
+     * same line, with {@code IsFlying()} on the movement interface and gliding left to a mode.
+     */
+    boolean isFlying();
+
+    /** Gliding on a wing — trading height for speed, and still subject to the ground. */
+    boolean isGliding();
+
+    /** Hauling itself up a ladder, a vine or a scaffold. */
+    boolean isClimbing();
+
+    /**
      * Crouching — the <b>stance</b>, not the key.
      *
      * <p>Unreal splits the same pair: {@code bWantsToCrouch} is in the compressed input flags and

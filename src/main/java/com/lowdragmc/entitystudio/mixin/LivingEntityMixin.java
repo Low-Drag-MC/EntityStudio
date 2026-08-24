@@ -37,11 +37,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <h2>What this gives up</h2>
  *
- * <p>Everything else in {@code travel}, for driven bodies only: <b>elytra flight</b>, levitation,
- * slow-falling, dolphin's grace, the water-movement-efficiency attribute, and the block-slipperiness
- * curve. Those are vanilla movement features and this is a movement replacement — a mode that wants
- * them implements them, which is what {@code SwimmingMode} already did for water. Said out loud
- * because "elytra stopped working" is otherwise a bug report with no obvious cause.
+ * <p>Everything else in {@code travel}, for driven bodies only — and this list used to be long.
+ * <b>Elytra flight, creative flight, ladders, levitation, slow-falling, dolphin's grace, the
+ * water-movement-efficiency attribute and the movement-speed attribute have all been reimplemented</b>
+ * as modes and {@code MoveEnv} facts (README §6.8), so what is left is the block-slipperiness curve
+ * (which {@code WalkingMode} models as a grip term rather than transcribing) and anything that
+ * writes {@code deltaMovement} from the side.
+ *
+ * <p>⚠️ <b>That last one is not nothing.</b> A driven body overwrites {@code deltaMovement} from its
+ * own velocity every tick, so an outside push is lost unless something converts it into a layered
+ * move — which is what {@code ESKnockback} does for knockback and what nothing yet does for
+ * <b>firework rockets</b>, flowing water, bubble columns or entity shoving. Said out loud because
+ * "rockets stopped working" is otherwise a bug report with no obvious cause.
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin {

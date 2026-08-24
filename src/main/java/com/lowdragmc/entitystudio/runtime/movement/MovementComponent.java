@@ -1075,6 +1075,8 @@ public abstract class MovementComponent extends ESComponent
         applyOrientation();
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
+            clearFallDistanceIfTheModeSaysSo(entity);
+
         }
         if (pulsedFlags != 0) {
             // a one-shot press has now been simulated; nothing else will take it back
@@ -1088,6 +1090,31 @@ public abstract class MovementComponent extends ESComponent
         // schema works out what actually moved; the alternative, a hand-written comparison of the
         // replicated fields, is the duplicate that was there before and grows with every field.
         markStateDirty();
+    }
+
+    /**
+     * The half of {@link MovementMode#clearsFallDistance} that is allowed to touch the world.
+     *
+     * <p>Fall distance is the entity's, written by {@code Entity.move} — the one piece of vanilla
+     * this project deliberately keeps — so a mode cannot clear it without reaching out of the pure
+     * half of the tick. It states the property instead and this reads it, once, after the
+     * simulation. Vanilla does the same work in three unrelated places: {@code resetFallDistance()}
+     * in {@code handleOnClimbable}, another in {@code Player.travel}'s flight branch, and
+     * {@code checkSlowFallDistance()} at the top of the elytra branch.
+     *
+     * <p><b>Only for a body this mover owns.</b> A prefab mounted on a pig to watch it must not
+     * decide whether the pig takes fall damage.
+     *
+     * <p>Idempotent, which is what makes it safe under replay: a correction re-runs these ticks and
+     * clearing an already-cleared counter costs nothing. Reaching for the sliding-down-a-ladder case
+     * without it is the bug — thirty blocks of ladder is thirty blocks of fall damage on the step
+     * off the bottom.
+     */
+    private void clearFallDistanceIfTheModeSaysSo(Entity entity) {
+        MovementMode mode = modes().get(state.modeId);
+        if (mode != null && mode.clearsFallDistance(state)) {
+            entity.resetFallDistance();
+        }
     }
 
     /**

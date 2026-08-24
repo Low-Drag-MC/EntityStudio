@@ -32,6 +32,16 @@ public class FallingMode implements MovementMode {
     @ConfigNumber(range = {0, 200}, wheel = 1)
     protected float terminalVelocity = 78.4f;
 
+    /**
+     * How hard levitation pulls the body toward its target speed, per second.
+     *
+     * <p>Vanilla's {@code 0.2} per tick, from {@code LivingEntity.travel}'s levitation branch. Not
+     * authored: it is a transcription of somebody else's number, and an author who wants a different
+     * feel has {@link MoveEnv#levitationSpeed} — changing the approach rate would only make our
+     * potion behave unlike everybody else's.
+     */
+    private static final float LEVITATION_PULL = 4f;
+
     @Override
     public String id() {
         return MovementModes.FALLING;
@@ -53,7 +63,9 @@ public class FallingMode implements MovementMode {
         // Air control is a fraction of ground acceleration, and braking in the air is the SAME
         // fraction — a mover that decelerated in the air at full ground braking would stop dead
         // mid-jump, which reads as hitting an invisible wall.
-        float speed = settings.maxWalkSpeed * env.blockSpeedFactor;
+        // the same ceiling walking steers toward, attribute and all — otherwise a body under a
+        // potion of Swiftness decelerates the moment it leaves the ground
+        float speed = settings.maxWalkSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
         MovementUtils.accelerateHorizontal(out.velocity, out.delta, settings.acceleration * airControl,
                 settings.braking * airControl, settings.stopThreshold, input.dt);
@@ -65,8 +77,17 @@ public class FallingMode implements MovementMode {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (MovementUtils.jumpPressed(input, legs) && legs.jumpCount < settings.maxJumps) {
             out.velocity.y = settings.jumpVelocity;
+        } else if (env.levitating) {
+            // Levitation REPLACES gravity rather than fighting it — vanilla's is an `else if` on the
+            // same chain, so a levitating body neither falls nor accelerates past the effect's own
+            // speed. Approach rather than assignment, so stepping into the effect at terminal
+            // velocity slows down over a moment instead of reversing on one tick.
+            out.velocity.y += (env.levitationSpeed - out.velocity.y)
+                    * Math.min(1f, LEVITATION_PULL * input.dt);
         } else {
-            out.velocity.y -= env.gravity * input.dt;
+            // gravityFor, not gravity: slow falling is a cap that only applies on the way down, and
+            // asking for it here is what gives every mode the effect without knowing it exists
+            out.velocity.y -= env.gravityFor(out.velocity.y) * input.dt;
             if (out.velocity.y < -terminalVelocity) {
                 out.velocity.y = -terminalVelocity;
             }

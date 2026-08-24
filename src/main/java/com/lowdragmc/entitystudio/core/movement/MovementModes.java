@@ -17,6 +17,12 @@ public final class MovementModes {
     public static final String WALKING = "es:walking";
     public static final String FALLING = "es:falling";
     public static final String SWIMMING = "es:swimming";
+    /** On a ladder, a vine or a scaffold. */
+    public static final String CLIMBING = "es:climbing";
+    /** Free flight with gravity switched off — a creative-mode player. */
+    public static final String FLYING = "es:flying";
+    /** Gliding on an elytra. */
+    public static final String GLIDING = "es:gliding";
 
     private MovementModes() {
     }

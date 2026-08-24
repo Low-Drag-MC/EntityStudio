@@ -210,6 +210,67 @@ public final class EsMovementNodes {
     }
 
     /**
+     * Free flight with gravity switched off — a creative-mode player.
+     *
+     * <p>Not the elytra: see {@link IsGliding}. One cannot fall and the other is a controlled fall,
+     * and they want different poses.
+     */
+    @NodeAttribute(name = "es_is_flying", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsFlying extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isFlying());
+        }
+    }
+
+    /** Gliding on a wing — an open elytra, trading height for speed. */
+    @NodeAttribute(name = "es_is_gliding", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsGliding extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isGliding());
+        }
+    }
+
+    /**
+     * Hauling itself up a ladder, a vine or a scaffold.
+     *
+     * <p>Asks the <b>mode</b>, not the world: a body standing in a ladder block with no climbing
+     * mode on its table answers no, which is the truth about what it is doing.
+     */
+    @NodeAttribute(name = "es_is_climbing", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class IsClimbing extends AnnotatedNode {
+        /** Which mover to read. Unwired means nothing to read — see {@link #target}. */
+        @InputPort
+        public MovementView target;
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            CharacterMovementView view = legs(ctx, target);
+            ctx.setOutput("out", view != null && view.isClimbing());
+        }
+    }
+
+    /**
      * Crouching — the stance, not the key.
      *
      * <p>⚠️ True underwater too, exactly as vanilla's {@code isShiftKeyDown()} is. Rank swimming

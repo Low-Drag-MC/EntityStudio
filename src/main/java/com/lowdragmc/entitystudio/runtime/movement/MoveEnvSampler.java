@@ -3,12 +3,20 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 
@@ -18,11 +26,36 @@ import net.minecraft.world.phys.AABB;
  * <p>The whole of the world's influence on movement passes through here, which is what makes the
  * solver a pure function and therefore replayable. It is also the only place that has to know
  * Minecraft's shape, so a change to how friction is looked up is a change to one method.
+ *
+ * <p><b>Facts only.</b> Nothing here decides anything: it reports that the body is on a ladder, that
+ * a creative player has flight switched on, that an elytra is open — and the rules about what those
+ * mean live on the mode table, where a third party can replace them.
  */
 public final class MoveEnvSampler {
 
     private MoveEnvSampler() {
     }
+
+    /**
+     * Vanilla's own id for the transient ×1.3 it hangs on the speed attribute while sprinting —
+     * {@code LivingEntity.SPRINTING_MODIFIER_ID}, which is private.
+     *
+     * <p>Named here rather than approximated because {@link #sampleSpeedFactor} has to take it back
+     * out: the walking mode already has a sprint multiplier of its own, so leaving vanilla's in
+     * would make a sprint 1.69× instead of 1.3× and would do it only for entities that have an
+     * attribute map.
+     */
+    private static final ResourceLocation SPRINTING_MODIFIER =
+            ResourceLocation.withDefaultNamespace("sprinting");
+
+    /**
+     * Vanilla's gravity cap while slow-falling, blocks/s². {@code Math.min(d0, 0.01)} per tick.
+     */
+    private static final float SLOW_FALLING_GRAVITY = 0.01f * 20f * 20f;
+
+    /** Per-tick water drag with nothing helping, and with dolphin's grace — vanilla's f4. */
+    private static final float WATER_RETENTION = 0.8f;
+    private static final float DOLPHIN_RETENTION = 0.96F;
 
     /**
      * Fluid depth, read from the world rather than from the entity's own per-tick cache.
@@ -78,6 +111,108 @@ public final class MoveEnvSampler {
         env.inLava = lava > 0.0;
     }
 
+    /**
+     * Which climbable, if any — and whether crouching on it holds or lowers.
+     *
+     * <p>The block at the entity's own position, which is what {@code LivingEntity.onClimbable}
+     * tests: standing beside a ladder is not climbing, standing inside its block is. Ladders,
+     * vines and anything else in {@code BlockTags.CLIMBABLE} answer the first question; only
+     * scaffolding answers the second, which is the whole reason it is worth telling them apart.
+     */
+    private static void sampleClimbable(Entity entity, MoveEnv env) {
+        if (entity instanceof LivingEntity living) {
+            // through the entity, so NeoForge's ladder hook and the trapdoor-as-ladder rule apply
+            env.climbable = living.onClimbable();
+        }
+        BlockState at = entity.level().getBlockState(entity.blockPosition());
+        // scaffolding and ladders are climbable for anything, not just living entities
+        if (!env.climbable) {
+            env.climbable = at.is(Blocks.SCAFFOLDING) || at.is(BlockTags.CLIMBABLE);
+        }
+        env.scaffolding = env.climbable && at.is(Blocks.SCAFFOLDING);
+    }
+
+    /**
+     * The two effects that change how a body falls, and the one that changes how fast it walks.
+     *
+     * <p>Slow falling is a <b>cap on the way down</b> and not a gravity multiplier — vanilla
+     * evaluates {@code getDeltaMovement().y <= 0} once at the top of {@code travel} and clamps
+     * {@code d0} — so it lands in {@link MoveEnv#descentGravity} rather than in the gravity itself.
+     * Levitation <b>replaces</b> gravity, which is why it travels as a target speed with a flag
+     * beside it rather than as another acceleration.
+     */
+    private static void sampleEffects(LivingEntity living, MoveEnv env) {
+        if (living.hasEffect(MobEffects.SLOW_FALLING)) {
+            env.descentGravity = Math.min(env.gravity, SLOW_FALLING_GRAVITY);
+        }
+        MobEffectInstance levitation = living.getEffect(MobEffects.LEVITATION);
+        if (levitation != null) {
+            env.levitating = true;
+            // vanilla's 0.05 × (amplifier + 1) per tick. The multiply by 20 makes it blocks/s, and
+            // amplifier 255 stays negative through the byte wrap exactly as it does in vanilla
+            env.levitationSpeed = 0.05f * (levitation.getAmplifier() + 1) * 20f;
+        }
+    }
+
+    /**
+     * How much the body's own speed attribute changes its walk, as a ratio against its own base.
+     *
+     * <p>A ratio, not the raw value, because the authored walk speed on a prefab is the character's
+     * design speed and the attribute is the world's opinion of it. Taking the attribute directly
+     * would mean the same prefab walks at 4.3 on a player (base 0.1) and at 9.9 on a zombie (base
+     * 0.23) with no potion anywhere in sight.
+     *
+     * <p>⚠️ Vanilla's own sprint modifier is divided back out, because {@code WalkingMode} has a
+     * sprint multiplier of its own and two of them is 1.69×. It is an {@code ADD_MULTIPLIED_TOTAL}
+     * of 0.3 applied last, so dividing by {@code 1 + amount} is exact rather than approximate.
+     */
+    private static void sampleSpeedFactor(LivingEntity living, MoveEnv env) {
+        AttributeInstance speed = living.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null) {
+            return;
+        }
+        double base = speed.getBaseValue();
+        if (base <= 1e-6) {
+            return;
+        }
+        double value = speed.getValue();
+        AttributeModifier sprinting = speed.getModifier(SPRINTING_MODIFIER);
+        if (sprinting != null && 1.0 + sprinting.amount() > 1e-6) {
+            value /= 1.0 + sprinting.amount();
+        }
+        env.speedFactor = (float) (value / base);
+    }
+
+    /**
+     * What dolphin's grace and the water-efficiency attribute are worth as a speed multiplier.
+     *
+     * <p>Vanilla expresses both as a <b>lower drag</b>: {@code f4} starts at 0.8, dolphin's grace
+     * pins it to 0.96, and the attribute interpolates it toward 0.546. A drag chain's terminal speed
+     * is {@code push / (1 − retention)}, so the honest translation into {@code SwimmingMode}'s
+     * target-speed model is the ratio of the two terminal speeds — {@code (1 − 0.8) / (1 − f4)},
+     * which is 1 with nothing helping and 5 under dolphin's grace. That 5× is the effect players
+     * know it by; a multiplier derived any other way would be a number somebody made up.
+     */
+    private static void sampleSwimFactor(LivingEntity living, MoveEnv env) {
+        float retention = living.isSprinting() ? 0.9f : WATER_RETENTION;
+        // getAttribute rather than getAttributeValue: the latter goes through AttributeSupplier,
+        // which throws for a type that does not declare the attribute at all, and a sampler that
+        // can throw is a sampler that can kill an entity's tick
+        AttributeInstance water = living.getAttribute(Attributes.WATER_MOVEMENT_EFFICIENCY);
+        float efficiency = water == null ? 0f : (float) water.getValue();
+        if (!living.onGround()) {
+            efficiency *= 0.5f;
+        }
+        if (efficiency > 0f) {
+            retention += (0.54600006F - retention) * efficiency;
+        }
+        if (living.hasEffect(MobEffects.DOLPHINS_GRACE)) {
+            retention = DOLPHIN_RETENTION;
+        }
+        float shed = 1f - retention;
+        env.swimSpeedFactor = shed <= 1e-4f ? 1f : (1f - WATER_RETENTION) / shed;
+    }
+
     public static void sample(Entity entity, MoveEnv env, MoveSettings settings) {
         env.reset();
 
@@ -87,37 +222,41 @@ public final class MoveEnvSampler {
         env.groundFriction = state.getBlock().getFriction();
         // getBlockSpeedFactor is protected; the block below already tells us what we need, and
         // vanilla applies its own factor inside move() anyway — this is only for the target speed
-        env.blockSpeedFactor = state.is(net.minecraft.world.level.block.Blocks.SOUL_SAND) ? 0.4f
-                : state.is(net.minecraft.world.level.block.Blocks.HONEY_BLOCK) ? 0.4f : 1f;
+        env.blockSpeedFactor = state.is(Blocks.SOUL_SAND) ? 0.4f
+                : state.is(Blocks.HONEY_BLOCK) ? 0.4f : 1f;
 
         sampleFluid(entity, env);
 
         env.stepHeight = entity.maxUpStep();
 
-        // Attributes exist on LivingEntity only. A plain Entity has none — no gravity attribute, no
-        // movement speed — so the authored settings are the whole answer for it, which is why they
-        // are the fallback rather than a hard-coded number.
+        // Attributes and effects exist on LivingEntity only. A plain Entity has none — no gravity
+        // attribute, no movement speed, no potions — so the authored settings are the whole answer
+        // for it, which is why they are the fallback rather than a hard-coded number.
         if (entity instanceof LivingEntity living) {
             env.gravity = (float) (living.getGravity() * 20.0 * 20.0);
-            var speed = living.getAttribute(Attributes.MOVEMENT_SPEED);
-            if (speed != null) {
-                env.maxSpeed = (float) speed.getValue() * 20f;
-            }
-            env.climbable = living.onClimbable();
+            env.descentGravity = env.gravity;
+            sampleSpeedFactor(living, env);
+            sampleEffects(living, env);
+            sampleSwimFactor(living, env);
+            // vanilla's shared flag 7, which vanilla itself starts, sustains and clears — cancelling
+            // travel never touched any of that, so this is a fact to read rather than one to own
+            env.gliding = living.isFallFlying();
         } else {
             // gravity keeps whatever reset() put there, which is vanilla's. It used to be spelled
             // "0 when terminalVelocity is 0", which quietly made a falling mode's speed cap double
             // as a gravity switch — two meanings for one number, and the second one invisible.
             // Turning gravity off is isNoGravity(), just below.
-            env.maxSpeed = settings.maxWalkSpeed;
+            env.speedFactor = 1f;
+        }
+        if (entity instanceof Player player) {
+            // The double tap that toggles this, the packet that replicates it and the landing that
+            // clears it are all vanilla's, and all outside travel. See MoveEnv.flying.
+            env.flying = player.getAbilities().flying;
         }
         if (entity.isNoGravity()) {
             env.gravity = 0f;
+            env.descentGravity = 0f;
         }
-        // scaffolding and ladders are climbable for anything, not just living entities
-        if (!env.climbable) {
-            var at = entity.level().getBlockState(entity.blockPosition());
-            env.climbable = at.is(Blocks.SCAFFOLDING) || at.is(net.minecraft.tags.BlockTags.CLIMBABLE);
-        }
+        sampleClimbable(entity, env);
     }
 }

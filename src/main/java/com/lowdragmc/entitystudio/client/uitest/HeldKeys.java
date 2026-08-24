@@ -43,6 +43,22 @@ public final class HeldKeys {
         return new Held(0f, 1f);
     }
 
+    /**
+     * Space, held.
+     *
+     * <p>Not a jump: it is the key that climbs a ladder and the one that gains height in creative
+     * flight, and in both of those {@code MoveFlags.JUMP} means "keep going up" rather than "leave
+     * the ground once". A scenario that wanted either had no way to say so.
+     */
+    public static Input jump() {
+        return new Held(0f, 0f, true, false);
+    }
+
+    /** W and space together — walking forward while gaining height. */
+    public static Input forwardAndJump() {
+        return new Held(1f, 0f, true, false);
+    }
+
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */
     public static void release(LocalPlayer player) {
         player.input = new KeyboardInput(Minecraft.getInstance().options);
@@ -52,10 +68,19 @@ public final class HeldKeys {
 
         private final float forward;
         private final float strafe;
+        /** Named for the key rather than the field it drives — {@code Input.up} is already W. */
+        private final boolean jumpHeld;
+        private final boolean sneakHeld;
 
         private Held(float forward, float strafe) {
+            this(forward, strafe, false, false);
+        }
+
+        private Held(float forward, float strafe, boolean jumpHeld, boolean sneakHeld) {
             this.forward = forward;
             this.strafe = strafe;
+            this.jumpHeld = jumpHeld;
+            this.sneakHeld = sneakHeld;
         }
 
         @Override
@@ -66,8 +91,8 @@ public final class HeldKeys {
             right = strafe < 0f;
             forwardImpulse = forward;
             leftImpulse = strafe;
-            jumping = false;
-            shiftKeyDown = false;
+            jumping = jumpHeld;
+            shiftKeyDown = sneakHeld;
         }
     }
 }

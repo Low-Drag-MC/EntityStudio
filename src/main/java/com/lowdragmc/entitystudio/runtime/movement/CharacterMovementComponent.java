@@ -5,10 +5,17 @@ import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.FlyingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.GlidingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterClimbableTransition;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
+import com.lowdragmc.entitystudio.core.movement.transitions.EnterGlideTransition;
+import com.lowdragmc.entitystudio.core.movement.transitions.LevitationTransition;
 
 /**
  * <b>Something with legs, a floor, and modes.</b> The level a walking creature is.
@@ -33,17 +40,19 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     }
 
     /**
-     * Walking, falling and swimming — what having legs, a floor and a world with water means.
+     * <b>Everything a vanilla player can do with its legs</b> — walk, fall, swim, climb, fly and
+     * glide.
      *
      * <p>Override, call {@code super}, and add. Replacing an id is also allowed — a dragon can make
-     * {@code es:falling} mean gliding without any of its callers knowing. A fresh instance per
-     * mover, not a shared singleton, so the numbers on them are this creature's.
+     * {@code es:gliding} mean something of its own without any of its callers knowing. A fresh
+     * instance per mover, not a shared singleton, so the numbers on them are this creature's.
      *
-     * <p>The one rule is a <b>transition</b> rather than a line in each mode, which is what makes
-     * the paragraph above true: a subclass that replaces {@code es:falling} with a glide inherits
-     * "deep water means swim" without knowing the rule exists, and so does one that adds a fourth
-     * mode. Written into walking and falling instead, it would apply to exactly the two modes that
-     * happened to be here today.
+     * <p>The rules are <b>transitions</b> rather than lines in each mode, which is what makes the
+     * paragraph above true: a subclass that replaces {@code es:falling} inherits "deep water means
+     * swim" without knowing the rule exists, and so does a mode written next year. Written into
+     * walking and falling instead, each rule would apply to exactly the modes that happened to be
+     * here on the day it was written — and there are five rules now, so that would be thirty places
+     * to keep in step.
      */
     @Override
     protected ModeTable buildModes(ModeTable table) {
@@ -51,7 +60,20 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
                 .put(new WalkingMode())
                 .put(new FallingMode())
                 .put(new SwimmingMode())
+                .put(new ClimbingMode())
+                .put(new FlyingMode())
+                .put(new GlidingMode())
+                // ⚠️ ORDER IS PRIORITY, and it is vanilla's. LivingEntity.travel branches on water,
+                // then lava, then an open elytra, then everything else — and inside that last branch
+                // the climbable clamp runs first and levitation overwrites it — while creative
+                // flight sits above the lot by turning off isAffectedByFluids and clearing the
+                // fall-flying flag on its way past. Five rules in one order says here what vanilla
+                // says in five places.
+                .transition(new EnterFlightTransition())
                 .transition(new EnterFluidTransition())
+                .transition(new EnterGlideTransition())
+                .transition(new LevitationTransition())
+                .transition(new EnterClimbableTransition())
                 .starting(MovementModes.FALLING);   // start airborne; the first tick finds the floor
     }
 
@@ -97,6 +119,31 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     public boolean isSwimming() {
         var mode = modes().get(state.modeId);
         return mode != null && mode.isSwimming();
+    }
+
+    @Override
+    public boolean isFlying() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isFlying();
+    }
+
+    @Override
+    public boolean isGliding() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isGliding();
+    }
+
+    /**
+     * Asked of the <b>mode</b>, not of {@code MoveEnv.climbable}.
+     *
+     * <p>The same reason {@link #isSwimming()} is: a mover whose table replaces {@code es:climbing}
+     * with something of its own still answers yes, and a mover with no climbing mode at all answers
+     * no even while standing in a ladder — which is the truth, because it is not climbing it.</p>
+     */
+    @Override
+    public boolean isClimbing() {
+        var mode = modes().get(state.modeId);
+        return mode != null && mode.isClimbing();
     }
 
     /**

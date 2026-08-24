@@ -1,0 +1,123 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Creative flight, against the speeds a creative player already has in their hands.
+ *
+ * <p>The toggle is not tested here and cannot be: it is vanilla's, in {@code LocalPlayer.aiStep},
+ * and this mode only ever reads the flag it sets. What is tested is the physics that
+ * {@code Player.travel} used to do and that cancelling {@code travel} took away.
+ */
+class FlyingModeTest {
+
+    private static MoveEnv flying() {
+        MoveEnv env = new MoveEnv();
+        env.flying = true;
+        return env;
+    }
+
+    private static MoveInput forward() {
+        MoveInput input = new MoveInput();
+        input.intent.set(0f, 0f, 1f);
+        return input;
+    }
+
+    /**
+     * <b>Gravity is off.</b> The first thing anybody notices about creative flight, and the thing
+     * that stopped working when {@code travel} was cancelled.
+     */
+    @Test
+    void aFlyingBodyHoldsItsHeight() {
+        MoveState state = Worlds.in(MovementModes.FLYING);
+
+        Vector3f moved = Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(),
+                Worlds.NOWHERE, 100);
+
+        assertEquals(0f, moved.y, 0.05f, "five seconds of hovering should go nowhere, got " + moved.y);
+    }
+
+    /** 10.9 blocks a second, and 21.8 sprinting — vanilla's, to within a tenth. */
+    @Test
+    void levelFlightReachesVanillasSpeed() {
+        MoveState cruise = Worlds.in(MovementModes.FLYING);
+        Worlds.run(cruise, forward(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
+
+        MoveState sprint = Worlds.in(MovementModes.FLYING);
+        MoveInput fast = forward().set(MoveFlags.SPRINT, true);
+        Worlds.run(sprint, fast, flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
+
+        assertEquals(10.9f, cruise.horizontalSpeed(), 0.1f);
+        assertEquals(21.8f, sprint.horizontalSpeed(), 0.2f);
+    }
+
+    /**
+     * Jump climbs and shift dives, at 7.5 blocks a second.
+     *
+     * <p>{@code DESCEND} and not {@code SNEAK}: they come off the same key and they are two
+     * different requests, and vanilla agrees — {@code Player.updatePlayerPose} refuses to crouch a
+     * flying player at all, while {@code LocalPlayer.aiStep} counts the same key as −1 on the
+     * flight axis.
+     */
+    @Test
+    void jumpAndDescendAreUpAndDown() {
+        MoveState up = Worlds.in(MovementModes.FLYING);
+        Worlds.run(up, new MoveInput().set(MoveFlags.JUMP, true), flying(),
+                Worlds.characterTable(), Worlds.NOWHERE, 60);
+
+        MoveState down = Worlds.in(MovementModes.FLYING);
+        Worlds.run(down, new MoveInput().set(MoveFlags.DESCEND, true), flying(),
+                Worlds.characterTable(), Worlds.NOWHERE, 60);
+
+        assertEquals(7.5f, up.velocity.y, 0.1f);
+        assertEquals(-7.5f, down.velocity.y, 0.1f);
+    }
+
+    /**
+     * Turning it off drops the body — into walking if it was resting, into a fall if it was not.
+     *
+     * <p>Both branches, because routing every exit through one of them is how a body ends up
+     * standing on thin air for a tick or falling through the floor it was resting on.
+     */
+    @Test
+    void losingThePermissionHandsBackToTheRightMode() {
+        MoveState airborne = Worlds.in(MovementModes.FLYING);
+        Worlds.run(airborne, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
+                Worlds.NOWHERE, 1);
+        assertEquals(MovementModes.FALLING, airborne.modeId);
+
+        MoveState resting = Worlds.in(MovementModes.FLYING);
+        Worlds.run(resting, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
+                Worlds.FLOOR, 1);
+        assertEquals(MovementModes.WALKING, resting.modeId);
+    }
+
+    /**
+     * Flight tells the world to forget the fall.
+     *
+     * <p>{@code Player.travel} calls {@code resetFallDistance()} every tick it flies. Without it,
+     * flying up two hundred blocks and switching flight off at the top is a fall that has already
+     * been counted twice — once on the way up, which is nonsense, and once on the way down.
+     */
+    @Test
+    void flightClearsTheFallAccumulator() {
+        assertTrue(Worlds.characterTable().get(MovementModes.FLYING)
+                .clearsFallDistance(new MoveState()));
+    }
+
+    /** Taking off with a jump already spent does not leave the body unable to jump on landing. */
+    @Test
+    void takingOffRefreshesTheJumpBudget() {
+        MoveState state = Worlds.in(MovementModes.FALLING);
+        state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
+
+        Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 1);
+
+        assertEquals(MovementModes.FLYING, state.modeId);
+        assertEquals(0, state.block(CharacterMoveBlock.TYPE).jumpCount);
+    }
+}

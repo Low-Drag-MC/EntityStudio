@@ -111,7 +111,11 @@ public class SwimmingMode implements MovementMode {
         MovementUtils.clampIntent(input.intent, out.delta);
 
         float thickness = env.inLava ? lavaFactor : 1f;
-        float speed = swimSpeed * thickness * env.blockSpeedFactor;
+        // swimSpeedFactor is horizontal only, which is where vanilla puts it: the drag chain it
+        // stands in for is `multiply(f4, 0.8, f4)` — dolphin's grace and the water-efficiency
+        // attribute change f4 and leave the vertical 0.8 alone, so a blessed swimmer is fast across
+        // the ocean and no faster at surfacing.
+        float speed = swimSpeed * thickness * env.blockSpeedFactor * Math.max(0f, env.swimSpeedFactor);
 
         // DESCEND, not SNEAK. They come off the same key on a keyboard and they are still two
         // different requests: one asks the body to crouch, the other asks it to sink. Since

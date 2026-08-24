@@ -67,7 +67,12 @@ public class WalkingMode implements MovementMode {
         } else if (stance.crouching) {
             speed *= sneakMultiplier;
         }
-        speed *= env.blockSpeedFactor;
+        // The block underfoot, and the body's own attribute. speedFactor is where a potion of
+        // Swiftness lands — vanilla scales the same walk by the same attribute, and before it was
+        // read the attribute was sampled every tick and thrown away, so potions did nothing at all
+        // to a driven body. It is a ratio against the entity's own base, so the sprint multiplier
+        // above is not counted twice (see MoveEnvSampler).
+        speed *= env.blockSpeedFactor * Math.max(0f, env.speedFactor);
 
         // Friction scales how hard the mover can push against the ground, which is what makes ice
         // feel like ice: the same intent still asks for the same speed, but reaching it takes far

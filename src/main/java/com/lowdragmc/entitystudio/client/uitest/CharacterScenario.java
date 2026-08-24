@@ -46,6 +46,8 @@ public class CharacterScenario implements UIScenario {
     private static final String BUILT = "es.character_built";
     private static final String START_Z = "es.character_start_z";
     private static final String PLAYER_START = "es.character_player_start";
+    private static final String PLAYER_START_Y = "es.character_player_start_y";
+    private static final String SHAFT_AT = "es.character_shaft_at";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -95,7 +97,14 @@ public class CharacterScenario implements UIScenario {
                 .check("and the feel it was authored with reached the prefab", ctx -> {
                     ctx.log("body/look leash " + built(ctx).bodyLookLeash() + " degrees");
                     return built(ctx).bodyLookLeash() == 180f;
-                }));
+                })
+                // the three states the vanilla-behaviour round added. Two of them this source can
+                // fill; the third it cannot, and saying so is the point of the record having the
+                // fields at all - see ClipSet.MC_MAN
+                .check("a creative-flight blend space", ctx -> built(ctx).flySpaceRef() != null)
+                .check("and a climbing state", ctx -> built(ctx).climbState())
+                .check("and it is honest that this model has no elytra pose",
+                        ctx -> !built(ctx).glideState()));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -157,7 +166,10 @@ public class CharacterScenario implements UIScenario {
             });
             g.check("it stayed on the ground", ctx ->
                     CharacterExample.GROUND.equals(activeState(ctx)));
-            g.check("and it actually travelled", ctx -> {
+            // ⚠️ A settle, because the wait above exits the moment the SPEED crosses 1.5 — which is
+            // about four ticks in, and four ticks of accelerating is less than a block. Measured
+            // 0.9375 against a threshold of 1.0: a race that passes most of the time.
+            g.settleMs(600).check("and it actually travelled", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
                 double moved = entity == null ? 0
                         : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
@@ -284,6 +296,162 @@ public class CharacterScenario implements UIScenario {
             g.screenshot("65_character_worn");
         });
 
+        // ---- and the two states this round added, on the body a person is actually wearing ----
+
+        s.group("a ladder is climbed, and the graph plays the climb", g -> {
+            // ⚠️ STOP FIRST, and settle. The walk above leaves W held, and a predicting client runs
+            // ahead of the server by most of a block at walking pace — so a shaft built at
+            // `player.blockPosition()` on the server is built where the server thinks the player is
+            // and the client is already past it. Measured: server z 14.99, client z 15.90, and a
+            // climb state that never arrived because the client was standing in fresh air.
+            // ⚠️ The settle belongs to the STOP, not to the build. A scenario's settle runs after
+            // its own step body, so `settleMs(1500).server(build)` builds first and waits
+            // afterwards — which is the shaft going up around where the server thought the player
+            // was while the client was still most of a block ahead of it. Measured: a vine column
+            // standing on its own with the character beside it.
+            g.settleMs(1500).step("stop walking", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.step("note where the client thinks it is", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(SHAFT_AT, player == null ? null : player.blockPosition());
+            });
+            g.settleMs(500).server("grow a vine wall beside the player", sc -> {
+                var player = sc.player();
+                var level = player.level();
+                // ⚠️ The CLIENT's block, handed over through the scenario context, not
+                // player.blockPosition() on the server. A driven player does not report its
+                // position upstream at all — LocalPlayerMixin cancels sendPosition, deliberately —
+                // so the server's copy is wherever re-simulating the input stream put it.
+                var base = (net.minecraft.core.BlockPos) sc.get(SHAFT_AT);
+                for (int y = 0; y < 8; y++) {
+                    for (int x = -1; x <= 1; x++) {
+                        var at = base.offset(x, y, 0);
+                        // ⚠️ A VINE NEEDS A WALL. Left hanging in the air it fails canSurvive and
+                        // is gone by the time the client looks — placed, rendered for a moment, and
+                        // then air, which reads as "the block update never arrived".
+                        level.setBlock(at.north(), net.minecraft.world.level.block.Blocks.STONE
+                                .defaultBlockState(), 2);
+                        // ⚠️ And a vine rather than a ladder, which is not decoration either: a
+                        // ladder has a real collision plate three sixteenths thick against its
+                        // wall, and a body that stopped walking anywhere in the near fifth of the
+                        // block is standing inside it. Entity.move then refuses every axis, so the
+                        // mode is right, the velocity is right (a full 4 blocks a second upward)
+                        // and the position never moves — measured, 0.2 blocks of climb in a second.
+                        // Vine is declared noCollission, so it can be climbed from wherever the
+                        // body happened to stop.
+                        level.setBlock(at, net.minecraft.world.level.block.Blocks.VINE
+                                .defaultBlockState()
+                                .setValue(net.minecraft.world.level.block.VineBlock.NORTH, true), 2);
+                    }
+                }
+            });
+            g.check("the client really is standing in it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.log("client " + player.blockPosition() + " -> "
+                        + player.level().getBlockState(player.blockPosition()));
+                return player.onClimbable();
+            });
+            g.step("hold space", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(PLAYER_START_Y, player == null ? Double.NaN : player.getY());
+                if (player != null) {
+                    // ⚠️ Face the wall, or the screenshot is a picture of the wall. The camera in
+                    // THIRD_PERSON_BACK sits behind the player, and behind a player facing away
+                    // from a stone wall is inside it — every check passed and the capture was a
+                    // solid green rectangle. 180 is north, which is where the vines are.
+                    player.setYRot(180f);
+                    player.setXRot(0f);
+                    player.input = HeldKeys.jump();
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("the graph enters the climb state", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instance = blueprint == null ? null : blueprint.instance();
+                return instance != null && CharacterExample.CLIMB.equals(instance.activeStateName());
+            });
+            g.check("and says it is climbing", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && graphBoolOf(blueprint, CharacterExample.CLIMBING);
+            });
+            // The clip's play rate, which is what makes one animation cover hauling up, hanging
+            // still and sliding down. Hauling up is a rate near 1; a rate stuck at 0 is the shape
+            // of "the variable never got written".
+            g.settleMs(1000).check("with the clip running forward at about walking pace", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                float rate = graphFloatOf(blueprint, CharacterExample.CLIMB_RATE);
+                ctx.log("climb rate " + rate);
+                return rate > 0.4f;
+            });
+            g.check("and it is actually going up", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double climbed = player.getY() - ctx.<Double>get(PLAYER_START_Y);
+                ctx.log("climbed " + climbed);
+                return climbed > 1.0;
+            });
+            g.screenshot("66_character_climbing");
+        });
+
+        s.group("creative flight has its own state", g -> {
+            g.step("let go of the ladder", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.server("clear the vines and switch flight on", sc -> {
+                var player = sc.player();
+                var level = player.level();
+                var base = player.blockPosition();
+                for (int y = -12; y < 12; y++) {
+                    for (int x = -2; x <= 2; x++) {
+                        for (int z = -2; z <= 2; z++) {
+                            level.setBlock(base.offset(x, y, z),
+                                    net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),
+                                    2);
+                        }
+                    }
+                }
+                player.setGameMode(GameType.CREATIVE);
+                // No teleport needed: the shaft has just gone, so the player is falling — and
+                // LocalPlayer.aiStep only takes flight back off a player who is standing on
+                // something, which is why double-tapping space in game jumps at the same time.
+                player.getAbilities().flying = true;
+                player.onUpdateAbilities();
+            });
+            g.settleMs(1000).step("hold W", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    player.input = HeldKeys.forward();
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("the graph enters the flight state", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instance = blueprint == null ? null : blueprint.instance();
+                return instance != null && CharacterExample.FLY.equals(instance.activeStateName());
+            });
+            g.check("and says it is flying", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && graphBoolOf(blueprint, CharacterExample.FLYING);
+            });
+            // and fast: creative flight is more than twice a sprint, which is what the far sample
+            // of the flight blend space is laid out for
+            g.settleMs(1500).check("far faster than it walks", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                float speed = graphFloatOf(blueprint, CharacterExample.SPEED);
+                ctx.log("flight speed " + speed);
+                return speed > 8f;
+            });
+            g.screenshot("67_character_flying");
+            g.server("stop flying", sc -> {
+                sc.player().getAbilities().flying = false;
+                sc.player().onUpdateAbilities();
+            });
+        });
+
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> {
@@ -340,6 +508,12 @@ public class CharacterScenario implements UIScenario {
 
     private static boolean graphBool(TestContext ctx, String variable) {
         return graphFloat(ctx, variable) > 0.5f;
+    }
+
+    /** The same for a blueprint held directly — the player's own copy, which is not the subject. */
+    private static boolean graphBoolOf(@Nullable AnimationBlueprintComponent blueprint,
+                                       String variable) {
+        return graphFloatOf(blueprint, variable) > 0.5f;
     }
 
     private static MovementComponent mover(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {

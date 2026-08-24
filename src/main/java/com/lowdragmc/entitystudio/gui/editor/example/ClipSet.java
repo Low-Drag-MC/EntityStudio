@@ -29,6 +29,10 @@ public record ClipSet(
         @Nullable String jumpLand,
         @Nullable String swimIdle,
         @Nullable String swimForward,
+        @Nullable String climb,
+        @Nullable String flyIdle,
+        @Nullable String flyForward,
+        @Nullable String glide,
         @Nullable String walkBack,
         @Nullable String strafeLeft,
         @Nullable String strafeRight,
@@ -42,7 +46,7 @@ public record ClipSet(
      * "attaching a weapon is dragging it under {@code hand.R}": the socket is a joint, so a sword
      * prefab parented there needs no new concept.
      *
-     * <p>Two gaps, both real, both handled rather than papered over:
+     * <p>Three gaps, all real, all handled rather than papered over:
      * <ul>
      *   <li><b>No strafe or backward set</b>, so the locomotion is one-dimensional: the only clip
      *       there is describes a body walking along its own facing. What a character <i>does</i>
@@ -53,17 +57,32 @@ public record ClipSet(
      *       landing state out entirely rather than playing an idle for a fifth of a second and
      *       calling it a landing — a state that animates nothing is worse than no state, because
      *       it looks like the transition is broken.</li>
+     *   <li><b>No glide clip.</b> Minecraft's own player has no elytra <i>animation</i> either —
+     *       the pose is built in the renderer — so there was nothing for this model's author to
+     *       export. {@code GlidingMode} still flies the body, and the state machine leaves the
+     *       glide state out, so a body on an elytra plays the airborne loop while it flies. That is
+     *       visibly wrong and visibly honest, which beats playing the creative-flight pose and
+     *       calling it a glide.</li>
      * </ul>
      *
      * <p>{@code 跳} is the take-off (0.33s, once) and {@code 掉落} is the airborne loop, which is
-     * exactly the two-part split the state machine wants. The remaining clips — {@code 攀爬},
-     * {@code 死亡}, {@code 创造fly} — are not locomotion and are left for an author to use.
+     * exactly the two-part split the state machine wants. {@code 创造idle} and {@code 创造fly} are
+     * the hover and the forward pose of creative flight, which is exactly the two-sample blend space
+     * {@code FlyingMode} wants.
+     *
+     * <p>⚠️ <b>{@code 攀爬} is used for climbing and {@code 攀爬跳跃} is not used at all.</b> Their
+     * names read as "climb" and "climb-jump" and their files are within 3% of the same size, which
+     * is not enough to tell which is the steady haul and which is the lunge. Guessing is exactly the
+     * mistake this project has made before — deriving what an author wanted from what an exporter
+     * happened to name — so the one whose name says "climb" is the one that plays, and swapping
+     * them is a one-word edit on the line below. {@code T} and {@code 死亡} are not locomotion.
      */
     public static final ClipSet MC_MAN = new ClipSet(
             "站立", "走路", "跑步", "跑步",
             "下蹲", "蹲走",
             "跳", "掉落", null,
             "浮起水面", "浮起水面",
+            "攀爬", "创造idle", "创造fly", null,
             null, null, null, null);
 
     /**
@@ -78,6 +97,7 @@ public record ClipSet(
             "Crouch_Idle_Loop", "Crouch_Fwd_Loop",
             "Jump_Start", "Jump_Loop", "Jump_Land",
             "Swim_Idle_Loop", "Swim_Fwd_Loop",
+            null, null, null, null,
             null, null, null, null);
 
     /**
@@ -92,6 +112,7 @@ public record ClipSet(
             "Crouching_Idle", "Crouching_A",
             "Jump_Start", "Jump_Idle", "Jump_Land",
             null, null,
+            null, null, null, null,
             "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", null);
 
     /** Whether this set can describe moving in a direction other than the one it faces. */
@@ -102,5 +123,27 @@ public record ClipSet(
     /** Whether there is a landing to play, or whether the air state hands straight back to ground. */
     public boolean hasLanding() {
         return jumpLand != null;
+    }
+
+    /**
+     * Whether there is a ladder pose, so the state machine gets a climbing state.
+     *
+     * <p>One clip and not two: the climb is played at a rate proportional to how fast the body is
+     * actually going up, so hanging still freezes it and sliding down runs it backwards. That is one
+     * animation doing the work of three, and it is what the {@code playRate} pin on a sequence
+     * player is for.
+     */
+    public boolean hasClimb() {
+        return climb != null;
+    }
+
+    /** Whether there is a hover and a forward pose, so creative flight gets a blend space. */
+    public boolean hasFlight() {
+        return flyIdle != null && flyForward != null;
+    }
+
+    /** Whether there is an elytra pose. Minecraft's own model has none — see {@link #MC_MAN}. */
+    public boolean hasGlide() {
+        return glide != null;
     }
 }

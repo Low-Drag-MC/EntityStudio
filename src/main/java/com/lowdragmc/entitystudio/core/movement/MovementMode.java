@@ -69,13 +69,42 @@ public interface MovementMode {
         return false;
     }
 
+    /** Free flight with gravity switched off — a creative-mode player, not an elytra. */
     default boolean isFlying() {
+        return false;
+    }
+
+    /** Hauling itself up something — a ladder, a vine, a scaffold. */
+    default boolean isClimbing() {
+        return false;
+    }
+
+    /** Trading height for speed on a wing. Distinct from {@link #isFlying()}, which cannot fall. */
+    default boolean isGliding() {
         return false;
     }
 
     /** Ceiling for this mode, so a normalised play rate has something to divide by. */
     default float maxSpeed(MoveState state, MoveSettings settings) {
         return settings.maxWalkSpeed;
+    }
+
+    /**
+     * Whether being in this mode means the world's fall-damage accumulator should be forgotten.
+     *
+     * <p><b>A question rather than a call, because the solver may not touch the world.</b> Fall
+     * distance lives on the entity — it is written by {@code Entity.move}, which is the one piece of
+     * vanilla this project deliberately keeps — so a mode that wanted to clear it would have to
+     * reach out of the pure half of the tick. Instead the mode states the property and
+     * {@code MovementComponent} acts on it, once, after the simulation. The same shape as
+     * {@link #isGrounded()}: a fact about the mode that somebody else consumes.
+     *
+     * <p>Takes the state because vanilla's own answer is not constant: climbing and creative flight
+     * clear it unconditionally ({@code handleOnClimbable}, {@code Player.travel}), while a glide
+     * clears it only while descending gently ({@code checkSlowFallDistance}).
+     */
+    default boolean clearsFallDistance(MoveState state) {
+        return false;
     }
 
     /**

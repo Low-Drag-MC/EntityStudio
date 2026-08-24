@@ -78,9 +78,12 @@ import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.wir
  * Blend spaces          Locomotion   speed [× direction, when the set has strafes]
  *                       Crouch       speed
  *                       Swim         speed                      (when the set has swimming)
+ *                       Fly          speed                      (when the set has creative flight)
  *
  * Event Graph           mover ─┬─ Speed, Velocity, VerticalSpeed
- *                              ├─ Grounded, Falling, Crouching, Sprinting, Swimming
+ *                              ├─ Grounded, Falling, Crouching, Sprinting
+ *                              ├─ Swimming, Flying, Gliding, Climbing
+ *                              ├─ VerticalSpeed → ClimbRate (the climb clip's play rate)
  *                              └─ Facing → Direction (the strafe axis)
  *
  * Main Anim Graph       [State Machine: Locomotion] → Output Pose
@@ -90,10 +93,12 @@ import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.wir
  *             │   ╲── JumpStart ── InAir ── Land ──┐
  *             │        (a jump)   (any fall)       │
  *             └────────────────────────────────────┘
- *           Ground/Crouch/InAir → Swim → Ground
+ *
+ *   any of the above  →  Fly → Swim → Glide → Climb   (in that priority order)
+ *   each of those     →  Ground when it ends on the floor, InAir when it ends in the air
  * </pre>
  *
- * <h2>Two things that are easy to get wrong and are not visible afterwards</h2>
+ * <h2>Three things that are easy to get wrong and are not visible afterwards</h2>
  *
  * <ol>
  *   <li><b>Root motion is set to {@code IGNORE_ROOT_MOTION}.</b> The default is Unreal's —
@@ -103,7 +108,15 @@ import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.wir
  *   <li><b>Transition order is priority order.</b> {@code Ground → InAir} ("we left the ground") and
  *       {@code Ground → JumpStart} ("we left the ground going up") are both true on the tick a jump
  *       starts, and the first satisfied one wins — so the jump has to be declared first or the
- *       take-off animation never plays and nothing says why.</li>
+ *       take-off animation never plays and nothing says why. The four mode states are declared
+ *       before both of them, and in the order the mode table uses, because "we left the ground" is
+ *       true the instant a creative player takes off as well.</li>
+ *   <li><b>Every optional state is genuinely optional.</b> Swim, Fly, Climb and Glide each appear
+ *       only when the {@link ClipSet} names clips for them and the source really has them. A state
+ *       fed a substitute clip is worse than a missing state, because it looks like the transition
+ *       fired and the animation is wrong rather than like an animation nobody exported. Minecraft's
+ *       own character model has no elytra clip, so the example ships without a Glide state — and
+ *       {@link Installed#glideState} says so rather than leaving it to be discovered.</li>
  * </ol>
  */
 public final class CharacterExample {
@@ -121,6 +134,11 @@ public final class CharacterExample {
     public static final String CROUCHING = "Crouching";
     public static final String SPRINTING = "Sprinting";
     public static final String SWIMMING = "Swimming";
+    public static final String FLYING = "Flying";
+    public static final String GLIDING = "Gliding";
+    public static final String CLIMBING = "Climbing";
+    /** Vertical speed as a fraction of a normal climb — the climb clip's play rate. */
+    public static final String CLIMB_RATE = "ClimbRate";
     public static final String FACING = "Facing";
     public static final String DIRECTION = "Direction";
 
@@ -132,6 +150,9 @@ public final class CharacterExample {
     public static final String IN_AIR = "InAir";
     public static final String LAND = "Land";
     public static final String SWIM = "Swim";
+    public static final String FLY = "Fly";
+    public static final String GLIDE = "Glide";
+    public static final String CLIMB = "Climb";
 
     /**
      * The speeds the locomotion blend space is laid out over, in blocks per second.
@@ -147,11 +168,34 @@ public final class CharacterExample {
     private static final float CROUCH_SPEED = 1.3f;
     private static final float SWIM_SPEED = 3.0f;
 
+    /**
+     * Where the forward pose sits on the creative-flight blend space, blocks per second.
+     *
+     * <p>{@code FlyingMode.flySpeed}, deliberately <b>not</b> the sprint-flight speed: a blend space
+     * whose far sample is twice the speed anything usually travels at spends its whole life halfway
+     * between the hover and the pose, which is the fault the walk/run samples above are laid out to
+     * avoid. Sprint-flight simply clamps to the far sample, which is the pose it should be in.
+     */
+    private static final float FLY_SPEED = 10.9f;
+
+    /**
+     * The speed a ladder is actually climbed at, blocks per second — the divisor for
+     * {@link #CLIMB_RATE}.
+     *
+     * <p>Not {@code ClimbingMode.climbUpSpeed}. That number is assigned <i>after</i> the
+     * displacement it causes, so a tick of gravity comes off it before the body ever travels at it:
+     * 4 becomes about 2.4. Dividing by the number in the mode would play the climb at 60% speed for
+     * ever, which reads as a character hauling itself up in slow motion.
+     */
+    private static final float CLIMB_PLAY_SPEED = 2.4f;
+
     /** What {@link #install} produced, and what it could not. */
     public record Installed(ResourceLocation prefabRef,
                             String blueprintRef, String locomotionSpaceRef,
                             String crouchSpaceRef, @Nullable String swimSpaceRef,
-                            boolean twoDimensional, float bodyLookLeash,
+                            @Nullable String flySpaceRef,
+                            boolean twoDimensional, boolean climbState, boolean glideState,
+                            float bodyLookLeash,
                             List<String> missingClips) {
     }
 
@@ -190,9 +234,13 @@ public final class CharacterExample {
                 name + "Crouch");
         String swimRef = resolved.hasAll(clips.swimIdle(), clips.swimForward())
                 ? writeBlendSpace(swimSpace(name, resolved, sourceRef), name + "Swim") : null;
+        String flyRef = clips.hasFlight() && resolved.hasAll(clips.flyIdle(), clips.flyForward())
+                ? writeBlendSpace(flySpace(name, resolved, sourceRef), name + "Fly") : null;
+        boolean climbState = clips.hasClimb() && resolved.has(clips.climb());
+        boolean glideState = clips.hasGlide() && resolved.has(clips.glide());
 
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, resolved, locomotionRef, crouchRef,
-                swimRef, twoDimensional);
+                swimRef, flyRef, twoDimensional);
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
@@ -202,8 +250,9 @@ public final class CharacterExample {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
                     + "back to a clip that does exist", name, resolved.missing);
         }
-        return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef,
-                twoDimensional, bodyLookLeash, List.copyOf(resolved.missing));
+        return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
+                twoDimensional, climbState, glideState, bodyLookLeash,
+                List.copyOf(resolved.missing));
     }
 
     // ---- clips ----
@@ -254,18 +303,34 @@ public final class CharacterExample {
             return or(set.idle(), set.idle());
         }
 
-        /** Whether this source really carries the named clip. */
+        /**
+         * Whether this source really carries the named clip — <b>and says so when it does not.</b>
+         *
+         * <p>Recording the miss is the difference between "this character has no swim state because
+         * the set does not describe one" and "…because the model was exported without the clip the
+         * set names". Both end with the state left out; only the second is a mistake, and it used to
+         * be indistinguishable because {@code missing} was filled in exclusively by {@link #or},
+         * which the optional states never reach.
+         */
         boolean has(@Nullable String name) {
-            return name != null && byName.containsKey(name);
+            if (name == null) {
+                return false;
+            }
+            if (byName.containsKey(name)) {
+                return true;
+            }
+            if (!missing.contains(name)) {
+                missing.add(name);
+            }
+            return false;
         }
 
         boolean hasAll(String... names) {
+            boolean all = true;
             for (String candidate : names) {
-                if (candidate == null || !byName.containsKey(candidate)) {
-                    return false;
-                }
+                all &= has(candidate);   // every one of them, so every miss is reported
             }
-            return true;
+            return all;
         }
     }
 
@@ -352,11 +417,27 @@ public final class CharacterExample {
                         SWIM_SPEED, 0f)), previewSource);
     }
 
+    /**
+     * Hovering to flying forward, over speed — creative flight.
+     *
+     * <p>The same two-sample shape as the swim space, and for the same reason: there are exactly two
+     * poses, one for standing still in the air and one for moving through it, and the whole of the
+     * animation is the cross-fade between them.
+     */
+    private static BlendSpace flySpace(String name, Clips clips, String previewSource) {
+        var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, 0.15f);
+        return new BlendSpace(name + "Fly", speed, null, List.of(
+                new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
+                new BlendSpace.Sample(clips.or(clips.set.flyForward(), clips.set.idle()),
+                        FLY_SPEED, 0f)), previewSource);
+    }
+
     // ---- the blueprint ----
 
     private static AnimationBlueprint buildBlueprint(String sourceRef, Clips clips,
                                                      String locomotionRef, String crouchRef,
                                                      @Nullable String swimRef,
+                                                     @Nullable String flyRef,
                                                      boolean twoDimensional) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
@@ -376,12 +457,20 @@ public final class CharacterExample {
         declare(blueprint, VarType.BOOL, CROUCHING);
         declare(blueprint, VarType.BOOL, SPRINTING);
         declare(blueprint, VarType.BOOL, SWIMMING);
+        declare(blueprint, VarType.BOOL, FLYING);
+        declare(blueprint, VarType.BOOL, GLIDING);
+        declare(blueprint, VarType.BOOL, CLIMBING);
+        // 1, not 0. Same argument as GROUNDED above: with no mover to read, the guard stops the
+        // Event Graph writing and this is the value the preview runs on — and a climb clip whose
+        // play rate is frozen at zero looks exactly like a broken state rather than like a hanging
+        // character, because in the preview there is no ladder for it to be hanging on.
+        declare(blueprint, VarType.FLOAT, CLIMB_RATE).setDefaultValue(1f);
         declare(blueprint, VarType.FLOAT, FACING);
         declare(blueprint, VarType.FLOAT, DIRECTION);
         blueprint.refreshVariableTypedNodes();
 
         buildEventGraph(blueprint);
-        buildMainGraph(main, clips, locomotionRef, crouchRef, swimRef, twoDimensional);
+        buildMainGraph(main, clips, locomotionRef, crouchRef, swimRef, flyRef, twoDimensional);
         return blueprint;
     }
 
@@ -419,42 +508,60 @@ public final class CharacterExample {
         last = setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);
         last = setFrom(event, last, mover, EsMovementNodes.IsSprinting.class, SPRINTING, -1100, 80);
         last = setFrom(event, last, mover, EsMovementNodes.IsSwimming.class, SWIMMING, -1100, 160);
-        last = setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 240);
+        // the three modes vanilla has and a walk cycle cannot describe. Asked of the mode rather
+        // than of the world, so a character whose table renames one still answers — see
+        // EsMovementNodes.IsClimbing.
+        last = setFrom(event, last, mover, EsMovementNodes.IsFlying.class, FLYING, -1100, 240);
+        last = setFrom(event, last, mover, EsMovementNodes.IsGliding.class, GLIDING, -1100, 320);
+        last = setFrom(event, last, mover, EsMovementNodes.IsClimbing.class, CLIMBING, -1100, 400);
+        last = setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 480);
 
         // vertical speed: the Y of the velocity we already read, so a jump can be told from a fall
         NodeModel breakVelocity = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class,
-                new Vector2f(-820, 340));
+                new Vector2f(-820, 580));
         wire(event, velocity, "out", breakVelocity, "in");
-        last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 340);
+        last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 580);
+
+        // and the same number as a play rate for the climb clip. One animation covers hauling up,
+        // hanging still and sliding down, because the rate is signed and a frozen playhead is a
+        // pose: the clip runs forward at 1 on a normal climb, stops dead while a crouching body
+        // holds on, and runs backwards on the way down. Dividing here rather than in the state's
+        // own graph keeps every derived number in one place, which is what the Event Graph is for.
+        NodeModel climbRate = addNode(event,
+                com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode.class,
+                new Vector2f(-520, 680));
+        wire(event, breakVelocity, "y", climbRate, "a");
+        setInputConstant(climbRate, "b", CLIMB_PLAY_SPEED);
+        last = set(event, last, "next", CLIMB_RATE, climbRate, "out", -220, 680);
 
         // direction: the angle between where the body faces and where it is actually going, which is
         // the strafe axis. Written whether or not the blend space uses it, because it costs four
         // nodes and its absence is what makes somebody think 2D locomotion is a bigger change than
         // swapping the blend space.
-        NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 460));
-        NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 520));
-        NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 490));
+        NodeModel facingSin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-820, 800));
+        NodeModel facingCos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-820, 860));
+        NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 830));
         setOption(getFacing, "var", FACING);
         wire(event, getFacing, "out", facingSin, "degrees");
         wire(event, getFacing, "out", facingCos, "degrees");
         NodeModel makeFacing = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
-                new Vector2f(-620, 460));
+                new Vector2f(-620, 800));
         wire(event, facingSin, "out", makeFacing, "x");
         wire(event, facingCos, "out", makeFacing, "z");
         NodeModel flat = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
-                new Vector2f(-620, 600));
+                new Vector2f(-620, 940));
         wire(event, velocity, "out", flat, "in");
         NodeModel between = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class,
-                new Vector2f(-420, 520));
+                new Vector2f(-420, 860));
         wire(event, makeFacing, "out", between, "from");
         wire(event, flat, "out", between, "to");
-        NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 520));
+        NodeModel wrapped = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-220, 860));
         wire(event, between, "out", wrapped, "degrees");
-        set(event, last, "next", DIRECTION, wrapped, "out", 60, 520);
+        set(event, last, "next", DIRECTION, wrapped, "out", 60, 860);
     }
 
     /** A {@code Set Variable} fed by a movement reader, appended to the execution chain. */
@@ -492,9 +599,22 @@ public final class CharacterExample {
 
     // ---- the state machine ----
 
+    /**
+     * A state that stands for a movement mode, and the variable that says it is running.
+     *
+     * <p>The list of these <b>is</b> the priority order, and it is the same order as
+     * {@code CharacterMovementComponent.buildModes} declares its transitions in: flight beats water,
+     * water beats an open elytra, and a ladder is last. Writing it once and deriving every rule from
+     * it is what stops the graph and the solver drifting apart — the failure that would produce is a
+     * character swimming while a creative-mode player flies, which is a bug in the animation only
+     * and therefore looks like a rendering fault.
+     */
+    private record ModeState(NodeModel node, String variable) {
+    }
+
     private static void buildMainGraph(AnimGraph main, Clips clips, String locomotionRef,
                                        String crouchRef, @Nullable String swimRef,
-                                       boolean twoDimensional) {
+                                       @Nullable String flyRef, boolean twoDimensional) {
         CustomGraphModelImpl model = main.graphModel;
         AnimStateMachineGraph machine = new AnimStateMachineGraph(true);
         model.addLocalSubgraph(machine.graphModel);
@@ -519,12 +639,55 @@ public final class CharacterExample {
                 : null;
         NodeModel swim = swimRef == null ? null
                 : blendSpaceState(sm, SWIM, swimRef, false, -460, 260);
+        NodeModel fly = flyRef == null ? null
+                : blendSpaceState(sm, FLY, flyRef, false, -460, -260);
+        // Climbing is one clip played at a signed rate, not a blend space: see CLIMB_RATE.
+        NodeModel climb = clips.set.hasClimb() && clips.has(clips.set.climb())
+                ? clipState(sm, CLIMB, clips.or(clips.set.climb(), clips.set.idle()), true,
+                        -460, 520, CLIMB_RATE)
+                : null;
+        NodeModel glide = clips.set.hasGlide() && clips.has(clips.set.glide())
+                ? clipState(sm, GLIDE, clips.or(clips.set.glide(), clips.set.jumpLoop()), true,
+                        820, -260)
+                : null;
 
         wire(sm, require(sm, EntryEditorNode.class), "out", ground, "in");
 
-        // ⚠️ ORDER IS PRIORITY. Everything below leaves Ground, and on the tick a jump starts both
-        // "we left the ground" and "we left the ground going up" are true. Declared the other way
-        // round, the take-off clip is simply never reached and nothing reports it.
+        // The four modes an ordinary locomotion state can be pre-empted by, most important first.
+        List<ModeState> overrides = new ArrayList<>();
+        if (fly != null) {
+            overrides.add(new ModeState(fly, FLYING));
+        }
+        if (swim != null) {
+            overrides.add(new ModeState(swim, SWIMMING));
+        }
+        if (glide != null) {
+            overrides.add(new ModeState(glide, GLIDING));
+        }
+        if (climb != null) {
+            overrides.add(new ModeState(climb, CLIMBING));
+        }
+
+        // ⚠️ ORDER IS PRIORITY, and these go FIRST — before the jump and the fall. On the tick a
+        // creative player takes off, "we left the ground" is true as well, and declared the other
+        // way round the character would spend the whole flight in the airborne loop.
+        List<NodeModel> ordinary = new ArrayList<>(List.of(ground, crouch, jumpStart, inAir));
+        if (land != null) {
+            ordinary.add(land);
+        }
+        for (NodeModel from : ordinary) {
+            enterOverrides(sm, from, overrides, overrides.size());
+        }
+        // and each override state may itself be pre-empted, but only by one above it: a swimmer can
+        // start flying, a glider that hits water swims, and a climber can be interrupted by any of
+        // the three. Nothing pre-empts flight, which is what being first means.
+        for (int i = 0; i < overrides.size(); i++) {
+            enterOverrides(sm, overrides.get(i).node(), overrides, i);
+        }
+
+        // ⚠️ ORDER IS PRIORITY here too. Both "we left the ground" and "we left the ground going up"
+        // are true on the tick a jump starts; declared the other way round, the take-off clip is
+        // simply never reached and nothing reports it.
         boolBranch(sm, ground, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
         boolBranch(sm, crouch, jumpStart, GROUNDED, false, VERTICAL_SPEED, 0.1f, 0.05f);
         boolRule(sm, ground, inAir, GROUNDED, false, 0.15f);
@@ -545,11 +708,25 @@ public final class CharacterExample {
             boolRule(sm, inAir, ground, GROUNDED, true, 0.2f);
         }
 
-        if (swim != null) {
-            boolRule(sm, ground, swim, SWIMMING, true, 0.2f);
-            boolRule(sm, crouch, swim, SWIMMING, true, 0.2f);
-            boolRule(sm, inAir, swim, SWIMMING, true, 0.2f);
-            boolRule(sm, swim, ground, SWIMMING, false, 0.2f);
+        // Coming back out. Two rules rather than one, because where an override ends decides which
+        // state it belongs in: stop flying in mid-air and the answer is the airborne loop, stop
+        // flying on the ground and it is the walk. Routed through Ground either way, the character
+        // would stand up for one tick in the middle of a fall — a pop that reads as the blend being
+        // broken rather than as a missing rule.
+        for (ModeState override : overrides) {
+            boolPair(sm, override.node(), ground, override.variable(), false, GROUNDED, true, 0.2f);
+            boolPair(sm, override.node(), inAir, override.variable(), false, GROUNDED, false, 0.2f);
+        }
+    }
+
+    /** Adds {@code from → override} for the first {@code count} overrides, in priority order. */
+    private static void enterOverrides(AnimStateMachineGraphModel sm, NodeModel from,
+                                       List<ModeState> overrides, int count) {
+        for (int i = 0; i < count; i++) {
+            ModeState override = overrides.get(i);
+            if (override.node() != from) {
+                boolRule(sm, from, override.node(), override.variable(), true, 0.2f);
+            }
         }
     }
 
@@ -581,6 +758,19 @@ public final class CharacterExample {
     /** A state whose body plays one clip. */
     private static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
                                        boolean loop, float x, float y) {
+        return clipState(sm, name, clipRef, loop, x, y, null);
+    }
+
+    /**
+     * A state whose body plays one clip, optionally at a rate a variable decides.
+     *
+     * <p>The rate is the whole of the climb: one animation, played forward while the body hauls
+     * itself up, frozen while it hangs on and backwards while it slides down. A blend space cannot
+     * express that — it interpolates <i>poses</i>, and what is wanted here is the same pose sequence
+     * at a different speed and sign.
+     */
+    private static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
+                                       boolean loop, float x, float y, @Nullable String rateVar) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
         NodeModel state = sm.createNodeWithType(StateNodeModel.class, name, new Vector2f(x, y), null,
@@ -593,6 +783,12 @@ public final class CharacterExample {
         // Stated rather than left at "UseClip": whether a jump loop is flagged looping in the source
         // file is the exporter's business, and a take-off that loops is a character that never lands.
         setOption(player, "loop", loop ? "Loop" : "Once");
+        if (rateVar != null) {
+            NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class,
+                    new Vector2f(-560, -40));
+            setOption(rate, "var", rateVar);
+            wire(inner, rate, "out", player, "playRate");
+        }
         wire(inner, player, "pose", require(inner, OutputPoseEditorNode.class), "result");
         return state;
     }
@@ -605,6 +801,19 @@ public final class CharacterExample {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         wire(rule, readBool(rule, variable, wanted, -260, 0), "out", result, "in");
+        setOption(result, "duration", duration);
+    }
+
+    /** {@code from → to} when two booleans both say so. */
+    private static void boolPair(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                                 String first, boolean wantedFirst,
+                                 String second, boolean wantedSecond, float duration) {
+        CustomGraphModelImpl rule = ruleFor(sm, from, to);
+        NodeModel result = require(rule, RuleResultEditorNode.class);
+        NodeModel and = addNode(rule, ExprEditorNodes.And.class, new Vector2f(-160, 40));
+        wire(rule, readBool(rule, first, wantedFirst, -360, -40), "out", and, "a");
+        wire(rule, readBool(rule, second, wantedSecond, -360, 120), "out", and, "b");
+        wire(rule, and, "out", result, "in");
         setOption(result, "duration", duration);
     }
 
