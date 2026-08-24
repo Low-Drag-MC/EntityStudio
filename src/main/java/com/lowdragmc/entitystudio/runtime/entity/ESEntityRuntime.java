@@ -92,7 +92,7 @@ public final class ESEntityRuntime {
         T observer = null;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
             T found = entry.getValue().root().getComponentInChildren(type);
-            if (found == null) {
+            if (found == null || (found instanceof ESComponent component && !component.isActive())) {
                 continue;
             }
             ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
@@ -133,6 +133,14 @@ public final class ESEntityRuntime {
      * before the mover has ever ticked. {@code MovementComponent.ownsTarget()} says the same thing
      * afterwards, and a gate that used it would let vanilla move the body for the one tick before
      * the first simulation.
+     *
+     * <p>⚠️ <b>A switched-off mover is not in charge</b>, and saying so here is the whole of what
+     * makes {@code enabled} safe. Everything that suppresses vanilla asks this one question —
+     * {@code travel}, {@code lerpTo}, the body angle, the keyboard — so a mover that has stopped
+     * running while still being named here would leave a body that vanilla will not move and nothing
+     * else is moving: frozen, in the middle of the world, with no error anywhere. Answering null
+     * hands it straight back. See {@code entitystudio-suppression-cost}: this is the same shape as
+     * the four times a broad suppression took a small invisible thing with it.
      */
     @Nullable
     public MovementComponent drivingMover() {
@@ -146,7 +154,7 @@ public final class ESEntityRuntime {
                 continue;
             }
             MovementComponent found = entry.getValue().root().getComponentInChildren(MovementComponent.class);
-            if (found != null) {
+            if (found != null && found.isActive()) {
                 return found;
             }
         }
@@ -287,7 +295,7 @@ public final class ESEntityRuntime {
         PrefabInstance instance = instances.remove(mountId);
         builtFrom.remove(mountId);
         if (instance != null) {
-            instance.setEntity(null);
+            instance.destroy();
         }
     }
 

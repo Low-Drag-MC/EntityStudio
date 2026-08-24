@@ -304,7 +304,7 @@ class ESObjectTest {
         ESObject child = new ESObject("child");
         root.addChild(child);
         root.setVisible(false);
-        assertFalse(child.isEffectivelyVisible());
+        assertFalse(child.isVisibleInTree());
         assertTrue(child.isVisible(), "its own flag is untouched");
     }
 

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -33,6 +34,30 @@ import java.util.UUID;
 public abstract class ESComponent implements IConfigurable, IPersistedSerializable {
     @Nullable
     protected ESObject owner;
+
+    /**
+     * <b>Whether this component runs</b> — Unity's {@code Behaviour.enabled}, Unreal's
+     * {@code bIsActive}. Saved, and the first row of every component's inspector.
+     *
+     * <p>Declared here rather than repeated per component, which is also why it lands first: LDLib2
+     * walks superclass fields before subclass ones for both the inspector and NBT, so the switch is
+     * at the top of the panel exactly as it is in Unity and Unreal, for free.
+     */
+    @Configurable(name = "es.component.enabled", tips = "es.component.enabled.tips")
+    private boolean enabled = true;
+
+    /**
+     * Whether {@link #onEnable()} has been delivered and {@link #onDisable()} has not.
+     *
+     * <p>Not the same question as {@link #isActive()}, and the difference is the whole reason it is
+     * a field. {@code isActive()} is what is true <i>now</i>; this is what the component has been
+     * <i>told</i>. They differ for exactly as long as it takes to deliver the notification, and
+     * comparing them is how a transition is detected at all.
+     */
+    private boolean notifiedActive;
+
+    /** Whether {@link #onLoaded()} has run. Once ever, not once per activation. */
+    private boolean loaded;
 
     /** Stable registry key used for serialization dispatch (see {@link ESComponents}). */
     public abstract String type();
@@ -84,11 +109,131 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return tree == null ? PrefabAssets.NONE : tree.assets();
     }
 
-    /** Called once the component is on an object; the owner is set by then. */
+    // ---- the switch ----
+
+    /** This component's own flag, ignoring whether its object is running. */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
+     * <b>Is this component actually running.</b> Its own flag, its object's, every ancestor's, and
+     * whether the tree is owned by anything.
+     *
+     * <p>A pure function of those flags — it does not wait for a tick to say so. That matters for
+     * the callers that have to decide something before the first simulation: {@code drivingMover}
+     * asks this to decide whether vanilla or a mover moves a body, and an answer that only became
+     * true one tick later would be one tick of nothing moving the body at all.
+     */
+    public final boolean isActive() {
+        return enabled && owner != null && owner.isActiveInTree();
+    }
+
+    /** Turns this component on or off, delivering {@link #onEnable} or {@link #onDisable} now. */
+    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter(field = "enabled")
+    public void setEnabled(boolean enabled) {
+        if (this.enabled == enabled) {
+            return;
+        }
+        this.enabled = enabled;
+        setTreeActive(owner != null && owner.isActiveInTree());
+    }
+
+    /**
+     * Delivers a change of {@link #isActive()}, given what the owning object has worked out about
+     * itself and its ancestors. Called by {@link ESObject}; nothing else should.
+     *
+     * <p>The owner's half is passed in rather than asked for, because the caller is normally walking
+     * a subtree and already knows it — asking would be a walk back up to the root per component.
+     */
+    final void setTreeActive(boolean ownerActive) {
+        boolean active = ownerActive && enabled;
+        if (active == notifiedActive) {
+            return;
+        }
+        notifiedActive = active;
+        if (active) {
+            if (!loaded) {
+                loaded = true;
+                onLoaded();
+            }
+            onEnable();
+        } else {
+            onDisable();
+        }
+    }
+
+    // ---- lifecycle ----
+
+    /**
+     * Called once the component is on an object.
+     *
+     * <p>⚠️ <b>The owner is all it is promised.</b> At this moment the object may have no parent, no
+     * children and no tree: deserialization attaches a component before it attaches the object's
+     * children, and the whole tree is adopted later still. A component that looks around here finds
+     * half a document and no library, and the failure is silent — it resolves nothing and carries on.
+     * Use {@link #onLoaded()} for anything that needs the tree.
+     */
     public void onAttach() {
     }
 
     public void onDetach() {
+    }
+
+    /**
+     * <b>The tree is whole, owned, and about to run</b> — Unity's {@code Awake}, Unreal's
+     * {@code InitializeComponent}. Called once, immediately before the first {@link #onEnable()}.
+     *
+     * <p>The moment {@link #onAttach()} cannot offer: every object of the tree exists, the parent
+     * chain is complete, and {@code tree()} answers — so a component may resolve references, look up
+     * a sibling, or ask which side it is on.
+     *
+     * <p>It is a structural moment rather than a tick, so it happens the instant a
+     * {@link PrefabInstance} takes ownership. A component that is disabled at that point waits: like
+     * {@code Awake}, this arrives on the first activation and never fires for something that is
+     * never switched on.
+     */
+    public void onLoaded() {
+    }
+
+    /**
+     * <b>This component has started running.</b> Its flag, its object's, and every ancestor's are on,
+     * and the tree has an owner.
+     *
+     * <p>Fires on every activation, not just the first — including one caused entirely by an
+     * ancestor, which the component itself has no way to notice.
+     */
+    public void onEnable() {
+    }
+
+    /**
+     * <b>This component has stopped running</b> — switched off, its object or an ancestor switched
+     * off, detached from the tree, removed, or its tree destroyed.
+     *
+     * <p><b>Where a component lets go.</b> Anything it was holding on the rest of the tree's behalf
+     * belongs here: {@code PoseSourceComponent} hands the bones back their own transforms, because a
+     * rig still bound to a pose nobody is evaluating freezes mid-stride and nothing says why.
+     *
+     * <p>Always paired with an {@link #onEnable()} that came before it, and always delivered before
+     * the component can no longer reach what it needs to release — before {@link #onDetach()},
+     * before {@link #onDestroy()}, before the owner is cleared.
+     */
+    public void onDisable() {
+    }
+
+    /**
+     * <b>The tree this component was part of is gone.</b> An entity despawned, a mount was removed,
+     * a level unloaded, a document was closed.
+     *
+     * <p>The last call a component ever gets, and until {@code PrefabInstance.destroy()} existed
+     * there was no such call at all — a tree was dropped by removing a map entry, so a component
+     * whose entity despawned was simply never spoken to again and whatever it had bound stayed bound.
+     *
+     * <p>{@link #onDisable()} has already run by the time this arrives, so releasing belongs there
+     * and this is for what only makes sense once: closing a handle, dropping a cache keyed on this
+     * instance.
+     */
+    public void onDestroy() {
     }
 
     /**

@@ -135,6 +135,30 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         driven = new ESObject[0];
     }
 
+    /**
+     * <b>Stopped running means stopped driving.</b>
+     *
+     * <p>A bone bound to a pose nobody is evaluating does not fall back to its reference pose — it
+     * freezes at whatever that pose last held, and nothing says why. So switching this component
+     * off, switching off the object it is on or any ancestor, unmounting the prefab or despawning
+     * the entity all have to hand the bones back, and all of them arrive here.
+     *
+     * <p>Re-enabling needs no counterpart: {@link #bindBones()} runs whenever the pose is rebuilt,
+     * which is the next evaluation.
+     */
+    @Override
+    public void onDisable() {
+        releaseBones();
+    }
+
+    /**
+     * Also on detach, and the two are not the same event.
+     *
+     * <p>{@link #onDisable()} covers a component that was running. A hand-built tree that nobody has
+     * adopted never runs — {@code isActive()} needs an owner — yet {@link #bindBones()} works there
+     * perfectly well, so a component removed from one would keep its rig hostage. The release is
+     * idempotent, which is what makes covering both honest rather than defensive.
+     */
     @Override
     public void onDetach() {
         releaseBones();

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -169,6 +170,66 @@ public class PrefabAssetScenario implements UIScenario {
                             + (reread == null ? -1 : reread.childObjects().size()));
                     return reread != null && reread.childObjects().stream()
                             .anyMatch(child -> "Marker".equals(child.name()));
+                }));
+
+        // ---- the Hierarchy's eye is this session's, and the object's switches are the asset's ----
+        //
+        // These were one flag. Turning an object off in the Hierarchy to look at what was behind it
+        // wrote that into the .esprefab AND hid it in the game, for everyone, until somebody worked
+        // out why. Three questions — is it running, is it drawn, can I see it while I work — wearing
+        // one boolean.
+        //
+        // ⚠️ Asserted on the SAVED BYTES, never on a screenshot. "Nothing is drawn" is what a
+        // correct hide and a broken viewport look like from the outside, and this project has been
+        // green over an empty field twice already.
+        s.group("hiding something to look behind it is not editing it", g -> g
+                .settleMs(300)
+                // the actual button, not the thing it is supposed to call: a rewire back to
+                // setVisible would satisfy any test that called EditorVisibility itself
+                .click("#es_eye_Marker")
+                .check("the eye hid it for this session", ctx -> {
+                    ESObject marker = root(ctx).findByName("Marker");
+                    return marker != null && EditorVisibility.isHidden(marker);
+                })
+                .check("without touching the object's own switches", ctx -> {
+                    ESObject marker = root(ctx).findByName("Marker");
+                    ctx.log("marker visible=" + (marker != null && marker.isVisible())
+                            + " enabled=" + (marker != null && marker.isEnabled()));
+                    return marker != null && marker.isVisible() && marker.isEnabled();
+                })
+                .step("save with it hidden", ctx ->
+                        ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab()))
+                .check("and the file says nothing about it — the eye never reached the asset", ctx -> {
+                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
+                    ESObject marker = reread == null ? null : reread.findByName("Marker");
+                    ctx.log("on disk: visible=" + (marker != null && marker.isVisible())
+                            + " enabled=" + (marker != null && marker.isEnabled()));
+                    return marker != null && marker.isVisible() && marker.isEnabled();
+                })
+                // and the other direction: the asset's own switches DO reach the file, or the split
+                // would be "the eye does nothing" rather than "the eye is separate"
+                .step("switch the object itself off and save", ctx -> {
+                    ESObject marker = root(ctx).findByName("Marker");
+                    marker.setVisible(false);
+                    marker.setEnabled(false);
+                    ctx.check("saving wrote the file", EsUiTest.editor(ctx).savePrefab());
+                })
+                .check("that IS in the file", ctx -> {
+                    var id = ctx.<net.minecraft.resources.ResourceLocation>get(PREFAB);
+                    ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
+                    ESObject marker = reread == null ? null : reread.findByName("Marker");
+                    ctx.log("on disk after switching it off: visible="
+                            + (marker != null && marker.isVisible())
+                            + " enabled=" + (marker != null && marker.isEnabled()));
+                    return marker != null && !marker.isVisible() && !marker.isEnabled();
+                })
+                .step("put it back", ctx -> {
+                    ESObject marker = root(ctx).findByName("Marker");
+                    marker.setVisible(true);
+                    marker.setEnabled(true);
+                    EditorVisibility.setHidden(marker, false);
+                    EsUiTest.editor(ctx).savePrefab();
                 }));
 
         // ---- editing a prefab and then mounting it, with the editor still open ----

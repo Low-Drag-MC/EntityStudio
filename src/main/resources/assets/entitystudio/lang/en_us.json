@@ -254,6 +254,12 @@
   "es.movement.glide_steering.tips": "How fast the velocity swings toward where the body is looking, without changing its magnitude. This is why an elytra turns like an aircraft and not like a walker.",
   "es.movement.turn_rate": "Turn Rate",
   "es.movement.turn_rate.tips": "How fast the body may turn toward where it is trying to face, in degrees per second. NEGATIVE snaps instantly, which is Unreal's convention and the limiting case of a rate rather than a separate switch. 500 lands a 180 degree turn in a little over a third of a second. The Body/Look Leash outranks it: a rate governs the approach to a target, the leash governs where the body is allowed to be at all, so the leash is applied afterwards and snaps.",
+  "es.component.enabled": "Enabled",
+  "es.component.enabled.tips": "Whether this component runs at all - its tick, its per-frame animation and its drawing. Off is not the same as invisible: an invisible thing is still happening and comes back where it would have been, while a disabled one stopped. Turning off a movement component hands the entity back to vanilla rather than leaving it standing still.",
+  "es.object.enabled": "Enabled",
+  "es.object.enabled.tips": "Whether this object and everything under it runs - tick, animation and drawing. Saved with the prefab.",
+  "es.object.visible": "Visible",
+  "es.object.visible.tips": "Whether this object and everything under it is drawn. It still ticks and still moves whatever it moves. Saved with the prefab - the Hierarchy eye is separate and is not.",
   "es.movement.pushed_by_the_world": "Pushed By The World",
   "es.movement.pushed_by_the_world.tips": "Whether knockback, explosions, fireworks, currents, bubble columns and other entities can shove this body. On, because a mover nobody has configured should behave like a Minecraft entity. Turn it off for something that is not a physical object in the world's sense: a lift, a cutscene rig, a boss that decides for itself where it stands. How MUCH a body is pushed already has an owner - vanilla's knockback-resistance attributes, applied before the push ever reaches us."
 }

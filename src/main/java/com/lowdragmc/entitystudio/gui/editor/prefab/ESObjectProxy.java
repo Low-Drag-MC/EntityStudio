@@ -183,7 +183,8 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
         if (adapter == null) {
             return;   // the root draws the whole tree; a child proxy draws nothing
         }
-        PrefabRenderWalk.render(data, new PrefabRenderContext(poseStack, bufferSource, LightTexture.FULL_BRIGHT, false));
+        PrefabRenderWalk.render(data, new PrefabRenderContext(poseStack, bufferSource,
+                LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
     }
 
     @Override

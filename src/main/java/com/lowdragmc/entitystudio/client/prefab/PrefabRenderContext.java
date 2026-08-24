@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Predicate;
 
 /**
  * Everything a renderer component needs from its host for one frame.
@@ -24,7 +28,25 @@ import net.minecraft.client.renderer.MultiBufferSource;
  *                        flushes the queue once per frame after the entity pass; the editor's
  *                        preview draws inside a GUI with its own buffers and never reaches that
  *                        flush, so it must draw immediately.
+ * @param hiddenInEditor  objects the editor is hiding <b>for this session</b>, or null in the world.
+ *                        <p>The Hierarchy's eye toggle, which used to write {@code ESObject.visible}
+ *                        — so hiding something to see behind it went into the {@code .esprefab} and
+ *                        hid it in the game as well. It arrives as a predicate rather than as a set
+ *                        because {@code client/prefab} must not know the editor exists
+ *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}), and
+ *                        because the answer is a question the editor gets to define.
  */
 public record PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
-                                  int packedLight, boolean allowInstancing) {
+                                  int packedLight, boolean allowInstancing,
+                                  @Nullable Predicate<ESObject> hiddenInEditor) {
+
+    /** The world's context: no editor, so nothing is hidden by one. */
+    public PrefabRenderContext(PoseStack poseStack, MultiBufferSource bufferSource,
+                               int packedLight, boolean allowInstancing) {
+        this(poseStack, bufferSource, packedLight, allowInstancing, null);
+    }
+
+    public boolean isHiddenInEditor(ESObject object) {
+        return hiddenInEditor != null && hiddenInEditor.test(object);
+    }
 }

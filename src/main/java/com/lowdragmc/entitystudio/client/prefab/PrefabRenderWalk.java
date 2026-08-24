@@ -13,8 +13,19 @@ import java.util.List;
  * sword mounted on a hand and a body mesh are the same case and the renderer has no idea which is
  * which.
  *
- * <p>Invisible subtrees are pruned rather than skipped per object: hiding a parent hides what is
- * under it, and testing every descendant's ancestry instead would be quadratic.
+ * <p><b>Three separate reasons not to draw something</b>, and this is the only place all three meet:
+ *
+ * <ul>
+ *   <li>it is switched <b>off</b> ({@code enabled}) — it is not happening at all;</li>
+ *   <li>it is switched to <b>invisible</b> ({@code visible}) — it is happening, unseen;</li>
+ *   <li>the <b>editor</b> is hiding it for this session, which is nobody else's business and is not
+ *       in the asset ({@link PrefabRenderContext#hiddenInEditor}).</li>
+ * </ul>
+ *
+ * <p>All three prune the whole subtree rather than being tested per object: hiding a parent hides
+ * what is under it, and testing every descendant's ancestry instead would be quadratic. It is also
+ * why the flags are read raw rather than through {@code isActiveInTree()} — descending is what
+ * checks the ancestors.
  *
  * <p>The components themselves have no draw method — {@link PrefabDrawers} maps a component type to
  * the object that draws it, the same way vanilla maps an entity type to a renderer. A type with no
@@ -29,12 +40,17 @@ public final class PrefabRenderWalk {
     public static void render(ESObject object, PrefabRenderContext context) {
         // a rig is mostly bones, and a bone carries nothing to draw: skipping the branch is one
         // check, walking it is a call per joint per entity per frame
-        if (!object.isVisible() || !object.hasComponentsInSubtree()) {
+        if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
+            return;
+        }
+        if (context.isHiddenInEditor(object)) {
             return;
         }
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            PrefabDrawers.draw(components.get(i), context);
+            if (components.get(i).isEnabled()) {
+                PrefabDrawers.draw(components.get(i), context);
+            }
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {

@@ -33,9 +33,9 @@ class PrefabNbtContractTest {
     void keySetIsStable() {
         ESObject object = new ESObject("body");
         CompoundTag tag = object.serialize();
-        assertEquals(Set.of("name", "uuid", "visible", "t", "r", "s", "components", "children"),
+        assertEquals(Set.of("name", "uuid", "enabled", "visible", "t", "r", "s", "components", "children"),
                 tag.getAllKeys(),
-                "the base key set is what every saved prefab already on disk contains");
+                "the base key set every saved prefab contains — nothing missing, nothing extra");
     }
 
     /** Optional keys are written only when set, so old files stay byte-identical after a re-save. */
@@ -50,12 +50,14 @@ class PrefabNbtContractTest {
     }
 
 
-    /** An absent {@code visible} key (files written before the eye toggle existed) means visible. */
+    /** An absent switch means on, for both: a tree written without them was running and drawn. */
     @Test
-    void absentVisibleMeansVisible() {
+    void absentSwitchesMeanOn() {
         CompoundTag tag = new ESObject("o").serialize();
         tag.remove("visible");
+        tag.remove("enabled");
         assertTrue(ESObject.deserialize(tag).isVisible());
+        assertTrue(ESObject.deserialize(tag).isEnabled());
     }
 
 

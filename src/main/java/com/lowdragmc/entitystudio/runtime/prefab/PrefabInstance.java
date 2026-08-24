@@ -283,6 +283,30 @@ public final class PrefabInstance {
         root.tickSubtree();
     }
 
+    /**
+     * <b>This tree is finished with.</b> Every component is told it has stopped running and then
+     * that it is gone, in that order.
+     *
+     * <p>Called by whoever owned it: {@code ESEntityRuntime} when a mount is removed or repointed,
+     * {@code ESLevelRuntime} when the entity despawns or the level unloads, the editor when a
+     * document is closed.
+     *
+     * <p><b>There was no such call.</b> A tree used to be dropped by removing a map entry, which
+     * told nothing in it anything — so a {@code PoseSourceComponent} on a despawned entity left
+     * every bone it had bound pointing at a pose that would never be evaluated again. A map entry
+     * disappearing is not a lifecycle.
+     *
+     * <p>Idempotent: detaching a tree that is already detached is a comparison, and the second round
+     * of {@code onDestroy} is what a caller that cannot be sure needs.
+     */
+    public void destroy() {
+        entity = null;
+        // detach first, which is what delivers onDisable — a component releases while it can still
+        // reach what it is holding
+        root.attachToTree(null);
+        root.destroySubtree();
+    }
+
     @Override
     public String toString() {
         return "PrefabInstance(" + (prefabRef == null ? "<built>" : prefabRef) + ")";

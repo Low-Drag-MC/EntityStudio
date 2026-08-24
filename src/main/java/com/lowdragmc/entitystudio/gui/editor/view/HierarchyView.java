@@ -124,7 +124,13 @@ public class HierarchyView extends View {
                     }).setOverflowVisible(false).addEventListener(UIEvents.TICK, e -> {
                         // name edits in the inspector + visibility state reflect live
                         label.setText(Component.literal(node.getKey().name()));
-                        label.getTextStyle().textColor(node.getKey().isEffectivelyVisible()
+                        // greyed for any of the three reasons it is not on screen, because a row
+                        // that reads normal while the object is switched off is the whole problem
+                        boolean showing = node.getKey().isEnabledInTree()
+                                && node.getKey().isVisibleInTree()
+                                && !com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility
+                                        .isHiddenInTree(node.getKey());
+                        label.getTextStyle().textColor(showing
                                 ? ColorPattern.WHITE.color : ColorPattern.LIGHT_GRAY.color);
                     });
                     return container.addChildren(icon, label);
@@ -135,18 +141,28 @@ public class HierarchyView extends View {
                     }
                 })
                 .setOnNodeUICreated((node, nodeUI) -> {
+                    // the eye is THIS SESSION's, not the asset's — see EditorVisibility. The
+                    // object's own saved switches are rows in the inspector, where a change that
+                    // ends up in the .esprefab is a change you meant to make
+                    java.util.function.BooleanSupplier shown =
+                            () -> !com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility
+                                    .isHidden(node.getKey());
                     var eyeButton = new Button().noText().setOnClick(e -> {
-                        node.getKey().setVisible(!node.getKey().isVisible());
+                        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.toggle(node.getKey());
                     }).buttonStyle(style -> {
-                        style.baseTexture(DynamicTexture.of(() -> node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF));
-                        style.hoverTexture(DynamicTexture.of(() -> (node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF)
+                        style.baseTexture(DynamicTexture.of(() -> shown.getAsBoolean() ? Icons.EYE : Icons.EYE_OFF));
+                        style.hoverTexture(DynamicTexture.of(() -> (shown.getAsBoolean() ? Icons.EYE : Icons.EYE_OFF)
                                 .copy().setColor(ColorPattern.LIGHT_GRAY.color)));
-                        style.pressedTexture(DynamicTexture.of(() -> (node.getKey().isVisible() ? Icons.EYE : Icons.EYE_OFF)
+                        style.pressedTexture(DynamicTexture.of(() -> (shown.getAsBoolean() ? Icons.EYE : Icons.EYE_OFF)
                                 .copy().setColor(ColorPattern.LIGHT_GRAY.color)));
                     }).layout(layout -> {
                         layout.width(7);
                         layout.height(7);
                     });
+                    // addressable, so a UI test can press the ACTUAL button rather than call what
+                    // it is supposed to be wired to — which would pass just as happily if somebody
+                    // rewired it back to the saved flag
+                    eyeButton.setId("es_eye_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
                     nodeUI.addChildAt(eyeButton, 0);
                     // drop a Source Model on a row -> instantiate under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {

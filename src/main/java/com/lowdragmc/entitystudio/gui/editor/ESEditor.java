@@ -134,6 +134,12 @@ public class ESEditor extends Editor {
         // the panel is still showing an object of the tree being replaced, wired to a proxy that is
         // about to be evicted — edits made in it would land on a tree nothing reads any more
         inspectorView.clear();
+        // the tree that was open is finished with: its components are told, and the session's
+        // eye toggles are about objects that no longer exist
+        if (documentTree != null) {
+            documentTree.destroy();
+        }
+        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.clear();
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
         // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
         // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
@@ -215,7 +221,11 @@ public class ESEditor extends Editor {
     protected void closeCurrentProject() {
         super.closeCurrentProject();
         lastSelected = null;
+        if (documentTree != null) {
+            documentTree.destroy();
+        }
         documentTree = null;
+        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.clear();
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         transportView.setTarget(null);

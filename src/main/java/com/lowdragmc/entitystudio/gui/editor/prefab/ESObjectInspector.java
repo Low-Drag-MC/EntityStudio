@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -50,6 +51,14 @@ public class ESObjectInspector implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         father.addConfigurators(new StringConfigurator("name",
                 object::name, object::setName, "Object", true));
+        // The object's two saved switches, above the transform, where Unity and Unreal both put
+        // them. NOT the Hierarchy's eye — that one is this session's and writes EditorVisibility;
+        // these two go into the .esprefab, which is why they are here rather than on a row you can
+        // hit while looking for something behind a mesh.
+        father.addConfigurators(new BooleanConfigurator("es.object.enabled",
+                object::isEnabled, object::setEnabled, true, true));
+        father.addConfigurators(new BooleanConfigurator("es.object.visible",
+                object::isVisible, object::setVisible, true, true));
         if (proxy != null) {
             proxy.transform().buildConfigurator(father);   // local TRS (Transform is IConfigurable)
         }

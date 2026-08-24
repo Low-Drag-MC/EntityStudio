@@ -51,14 +51,19 @@ public final class PrefabAnimators {
      * <p>Prunes on {@code hasComponentsInSubtree} for the same reason the render walk does: a rig is
      * mostly bones, and a bone carries nothing — for 1744 entities the old traversal was visiting
      * 43,600 objects to run nothing.
+     *
+     * <p>A disabled object does not animate, which is the difference between switching something off
+     * and hiding it: a hidden thing is still moving, and comes back where it would have been.
      */
     public static void updateSubtree(ESObject object, float partialTicks) {
-        if (!object.hasComponentsInSubtree()) {
+        if (!object.isEnabled() || !object.hasComponentsInSubtree()) {
             return;
         }
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            update(components.get(i), partialTicks);
+            if (components.get(i).isEnabled()) {
+                update(components.get(i), partialTicks);
+            }
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {

@@ -363,7 +363,9 @@ public class AnimPreviewPanel extends UIElement {
         // advance, then draw — the same order the entity renderer uses, and the reason the preview
         // is as smooth as the viewport rather than as coarse as the tick
         com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(root, partialTicks);
-        PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers, LightTexture.FULL_BRIGHT, false));
+        PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
+                LightTexture.FULL_BRIGHT, false,
+                com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility::isHidden));
         buffers.endBatch();
     }
 }
