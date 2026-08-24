@@ -1007,11 +1007,10 @@ public abstract class MovementComponent extends ESComponent
     /**
      * Producers at or below this mover's object, cached against the tree's shape.
      *
-     * <p><b>At or below</b>, which is the inverse of how a producer used to find its mover
-     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. A
-     * nested prefab's content is skipped: it is another asset, with its own mover if it wants one,
-     * and a sword prefab hanging off {@code hand.R} must not end up steering the character holding
-     * it.
+     * <p><b>At or below</b>, which is the inverse of how a producer finds its mover
+     * ({@code getComponentInParent}) and therefore the same relation seen from the other end. That a
+     * nested prefab is skipped is no longer stated here: it is the tree search's rule now, for every
+     * search, which is why this method is a cache and no longer a walk.
      *
      * <p>Cached because this runs every tick on every driven mover and the walk is over objects, not
      * components. Invalidated by {@code structureEpoch}, which every path that attaches, detaches or
@@ -1025,33 +1024,12 @@ public abstract class MovementComponent extends ESComponent
         }
         int epoch = root.structureEpoch();
         if (epoch != producersEpoch) {
-            producers = collectProducers(root);
+            List<InputProducerComponent> found =
+                    root.getComponentsInChildren(InputProducerComponent.class, new ArrayList<>());
+            producers = found.isEmpty() ? List.of() : found;
             producersEpoch = epoch;
         }
         return producers;
-    }
-
-    private static List<InputProducerComponent> collectProducers(ESObject root) {
-        List<InputProducerComponent> found = new ArrayList<>();
-        collectProducers(root, found, true);
-        return found.isEmpty() ? List.of() : found;
-    }
-
-    private static void collectProducers(ESObject object, List<InputProducerComponent> out,
-                                         boolean isRoot) {
-        if (!isRoot && object.isPrefabBoundary()) {
-            return;
-        }
-        List<ESComponent> components = object.components();
-        for (int i = 0; i < components.size(); i++) {
-            if (components.get(i) instanceof InputProducerComponent producer) {
-                out.add(producer);
-            }
-        }
-        List<ESObject> children = object.childObjects();
-        for (int i = 0; i < children.size(); i++) {
-            collectProducers(children.get(i), out, false);
-        }
     }
 
     private List<InputProducerComponent> producers = List.of();

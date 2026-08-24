@@ -264,6 +264,86 @@ class ESObjectTest {
         assertNull(nested.findPoseSource());
     }
 
+    /**
+     * <b>A nested prefab's content is a different asset, in both directions.</b>
+     *
+     * <p>The rule used to be decided per call site: the pose search honoured boundaries, a mover's
+     * producer walk honoured them, {@code getComponentInChildren} did not. So whether the sword you
+     * are holding could steer you depended on which method the caller reached for — four call sites,
+     * three answers, and no decision anywhere.
+     *
+     * <p>The example is the one that makes it concrete. Hang a sword prefab off {@code hand.R}; the
+     * sword carries a mover of its own, because it is a prefab and prefabs may. Ask the character
+     * what moves it and the honest answer is "nothing here" — <b>not</b> the sword's.
+     */
+    @Test
+    void aSearchDownStopsAtANestedPrefab() {
+        ESObject character = new ESObject("character");
+        ESObject hand = new ESObject("hand.R");
+        character.addChild(hand);
+        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
+        hand.addChild(sword);
+        Marker inTheSword = sword.addComponent(new Marker());
+        ESObject gem = new ESObject("gem");
+        sword.addChild(gem);
+        Marker deeperStill = gem.addComponent(new Marker());
+
+        assertNull(character.getComponentInChildren(Marker.class),
+                "the character carries none of its own, and the sword's are the sword's");
+        assertSame(inTheSword, sword.getComponentInChildren(Marker.class),
+                "asked from inside, the nested root is its own");
+        assertSame(deeperStill, gem.getComponentInChildren(Marker.class));
+    }
+
+    /** The plural obeys the same rule, or the two would disagree about the same tree. */
+    @Test
+    void thePluralSearchStopsThereToo() {
+        ESObject character = new ESObject("character");
+        Marker mine = character.addComponent(new Marker());
+        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
+        character.addChild(sword);
+        sword.addComponent(new Marker());
+
+        var found = character.getComponentsInChildren(Marker.class, new java.util.ArrayList<Marker>());
+
+        assertEquals(1, found.size(), "one, and it is this asset's");
+        assertSame(mine, found.getFirst());
+    }
+
+    /**
+     * <b>And up.</b> A component inside a nested prefab is about that prefab, so it must not reach
+     * past its own root and find the host's — which is the same statement as the one above, seen
+     * from the object that would have been wrong.
+     */
+    @Test
+    void aSearchUpStopsAtItsOwnPrefabRoot() {
+        ESObject character = new ESObject("character");
+        Marker theHosts = character.addComponent(new Marker());
+        ESObject hand = new ESObject("hand.R");
+        character.addChild(hand);
+        ESObject sword = new ESObject("sword").setPrefabBoundary(true);
+        hand.addChild(sword);
+        ESObject gem = new ESObject("gem");
+        sword.addChild(gem);
+
+        assertNull(gem.getComponentInParent(Marker.class),
+                "it is inside the sword, and the sword has none");
+        assertSame(theHosts, hand.getComponentInParent(Marker.class),
+                "the mount point itself is the character's, so it does find one");
+
+        Marker theSwords = sword.addComponent(new Marker());
+        assertSame(theSwords, gem.getComponentInParent(Marker.class),
+                "and when the sword does carry one, that is the one it gets");
+    }
+
+    /** A component to look for, carrying nothing. */
+    static final class Marker extends ESComponent {
+        @Override
+        public String type() {
+            return "marker";
+        }
+    }
+
     @Test
     void deepCopyIsIndependentAndReIdentified() {
         ESComponents.register("fake_pose", () -> new FakePose(twoJointSkeleton()));

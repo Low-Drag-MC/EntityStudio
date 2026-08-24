@@ -721,15 +721,21 @@ public class ESObject {
     }
 
     /**
-     * The nearest {@code type} on this object or an ancestor — Unity's GetComponentInParent.
+     * The nearest {@code type} on this object or an ancestor — Unity's GetComponentInParent,
+     * <b>stopping at a prefab boundary</b>.
      *
      * <p><b>Not interchangeable with {@link #getComponentInChildren}</b>, and the difference is
      * load-bearing rather than incidental. This one answers "which one am I inside", which is what a
      * component asking about its own surroundings means — an Animation Blueprint resolves the mover
-     * it is about this way. The other answers "what does this tree contain", which is what something
-     * holding the whole tree means — an entity finds its mover that way. On a one-object prefab they
-     * are the same component; on a deeper tree they are deliberately allowed to differ, because a
-     * graph on a child of a winged mount is about the wing and not about whatever else is in there.
+     * it is about this way. The other answers "what does this asset contain", which is what
+     * something holding a tree means. On a one-object prefab they are the same component; on a
+     * deeper tree they are deliberately allowed to differ, because a graph on a child of a winged
+     * mount is about the wing and not about whatever else is in there.
+     *
+     * <p>⚠️ <b>The boundary is checked after the object, not before</b>, and the asymmetry with the
+     * downward search is not one. A nested prefab's root belongs to the nested prefab: from inside
+     * it is yours, from outside it is not. So searching up includes it and searching down does not
+     * enter it. See {@link #isPrefabBoundary()}.
      */
     @Nullable
     public <T> T getComponentInParent(Class<T> type) {
@@ -738,28 +744,48 @@ public class ESObject {
             if (found != null) {
                 return found;
             }
+            if (object.prefabBoundary) {
+                return null;   // another asset: what it needs, it brings (isPrefabBoundary)
+            }
         }
         return null;
     }
 
     /**
      * The nearest {@code type} on this object or anywhere <b>below</b> it — Unity's
-     * GetComponentInChildren.
+     * GetComponentInChildren, <b>stopping at a prefab boundary</b>.
      *
      * <p>Depth first, in child order, so "the first one" is a property of the document rather than
-     * of how the search happens to run. The counterpart of {@link #getComponentInParent}, and the
-     * one an entity needs: an entity holds a tree and asks it what it contains, which is the
-     * opposite direction from a component asking what it is inside.
+     * of how the search happens to run.
+     *
+     * <p><b>The boundary rule is why this is one method and not four.</b> It used to be decided per
+     * call site — this search ignored boundaries, {@code findPoseSource} honoured them, a mover's
+     * producer walk honoured them, the replication walk ignored them. That is not four decisions but
+     * none: whether a sword hanging off {@code hand.R} may end up steering the character holding it
+     * depended on which method somebody reached for. It may not, and now that is said once.
+     *
+     * <p>The one search that genuinely wants everything is replication, because a nested prefab's
+     * components are saved and sent like any other and a slot number that skipped them would mean
+     * different things on the two sides. It says so in its own name
+     * ({@code ESEntityRuntime.collectSlots}) rather than by using a search that forgot to ask.
      */
-    @SuppressWarnings("unchecked")
     @Nullable
     public <T> T getComponentInChildren(Class<T> type) {
+        // a rig is mostly bones, and a bone carries nothing: skipping the branch is one boolean,
+        // walking it is a call and a type test per joint
+        if (!hasComponentsInSubtree()) {
+            return null;
+        }
         T own = getComponent(type);
         if (own != null) {
             return own;
         }
         for (int i = 0; i < children.size(); i++) {
-            T found = children.get(i).getComponentInChildren(type);
+            ESObject child = children.get(i);
+            if (child.prefabBoundary) {
+                continue;   // another asset's content, whatever is in it
+            }
+            T found = child.getComponentInChildren(type);
             if (found != null) {
                 return found;
             }
@@ -768,24 +794,44 @@ public class ESObject {
     }
 
     /**
+     * Every {@code type} on this object or below it, appended to {@code out} — the plural of
+     * {@link #getComponentInChildren}, same order and same boundary rule.
+     *
+     * <p>Takes the list rather than returning one because its caller keeps the result across ticks
+     * and would otherwise allocate one per mover per tick.
+     */
+    public <T> List<T> getComponentsInChildren(Class<T> type, List<T> out) {
+        if (!hasComponentsInSubtree()) {
+            return out;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            if (type.isInstance(components.get(i))) {
+                out.add(type.cast(components.get(i)));
+            }
+        }
+        for (int i = 0; i < children.size(); i++) {
+            ESObject child = children.get(i);
+            if (!child.prefabBoundary) {
+                child.getComponentsInChildren(type, out);
+            }
+        }
+        return out;
+    }
+
+    /**
      * The pose driving this object: its own animation component, or the nearest ancestor's.
      *
      * <p>Ancestor lookup rather than "the prefab root's" answers doc 17 Q3 without inventing
-     * anything: a mount-and-rider prefab is two subtrees with a pose source each, and every
-     * renderer under one of them resolves to the right skeleton.
+     * anything: a mount-and-rider prefab is two subtrees with a pose source each, and every renderer
+     * under one of them resolves to the right skeleton.
+     *
+     * <p>Kept as a name — "which pose drives me" deserves a word — but no longer as a separate walk.
+     * It was the only search that honoured prefab boundaries; now they all do, and this is what it
+     * always meant.
      */
     @Nullable
     public IPoseSource findPoseSource() {
-        for (ESObject object = this; object != null; object = object.parent) {
-            IPoseSource found = object.getComponent(IPoseSource.class);
-            if (found != null) {
-                return found;
-            }
-            if (object.prefabBoundary) {
-                return null;   // another prefab's content: its rig is its own (see isPrefabBoundary)
-            }
-        }
-        return null;
+        return getComponentInParent(IPoseSource.class);
     }
 
     // ---- copying ----
