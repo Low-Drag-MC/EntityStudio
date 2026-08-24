@@ -27,7 +27,7 @@ import org.joml.Vector3f;
  *
  * <p>{@link #velocity} is in blocks per second, like everything in {@code core.movement} and unlike
  * {@code Entity.getDeltaMovement}, which is per tick. Converting at the boundary is
- * {@code ESKnockback}'s job.
+ * {@code MovementComponent.absorbExternalPush}'s job, and it is the only place it happens.
  */
 public final class LinearVelocityMove extends LayeredMove {
 

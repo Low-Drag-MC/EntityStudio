@@ -28,18 +28,17 @@ import net.minecraft.server.level.ServerPlayer;
  * </ul>
  *
  * <p>The driver is <b>walking</b> when it is hit, on purpose. A stationary body moved by a shove
- * proves the shove arrived; a walking one also proves the shove <i>replaced</i> the walk rather than
- * being averaged into it, which is what {@code OVERRIDE_VELOCITY} means and what vanilla's own
- * formula does when it halves the existing velocity.
+ * proves the shove arrived; a walking one also proves the shove <i>overcame</i> the walk rather than
+ * being averaged into it — vanilla's own formula halves the existing velocity before subtracting the
+ * push, and what reaches the mover is the whole of that difference.
  *
  * <h2>⚠️ What the first half does NOT prove</h2>
  *
- * <p>Measured, by mutating {@code ESKnockback} back to writing the velocity straight in: the
+ * <p>Measured, by mutating the knockback bridge back to writing the velocity straight in: the
  * knockback half of this scenario <b>still passes</b> — client and server 0.0 apart. That is not a
  * weak test, it is a true fact about the case: a <i>server-side, instantaneous</i> shove is carried
  * by the correction's velocity whatever produced it, because the server does not replay and the
- * client restores the post-shove velocity wholesale. Only the structural check ("it became a layered
- * move") tells the two shapes apart there.
+ * client restores the post-shove velocity wholesale.
  *
  * <p>So the second half exists, and it is the discriminating one: a shove <b>with a duration</b>,
  * which the client has to keep applying between corrections. A velocity written in once is a single
@@ -107,11 +106,21 @@ public class MpKnockbackScenario implements MPScenario {
             // pushed backwards: the driver is walking +Z, so a shove from +Z fights the walk and the
             // two cannot be confused for one another
             driver.knockback(1.6, 0.0, 1.0);
-            sc.check("the shove became a layered move on the server",
-                    EsMpStage.driverMover(sc) != null
-                            && EsMpStage.driverMover(sc).state().layered.size() > 0);
         });
-        s.serverSettle(6);
+        // ⚠️ One tick before looking, and the sanity check is the VELOCITY rather than the layered
+        // move that carried it. Vanilla writes a shove into deltaMovement and the mover notices on
+        // its next tick (MovementComponent.absorbExternalPush) — so at the instant knockback returns
+        // there is nothing queued yet, and one tick later the move has already been spent and
+        // dropped, because a shove lasts exactly one tick. There is no moment at which counting the
+        // group says anything; what the shove leaves behind is the velocity, and that is what the
+        // rest of this scenario is about anyway.
+        s.serverSettle(1);
+        s.server("the shove reached the server's solver", sc -> {
+            MovementComponent mover = EsMpStage.driverMover(sc);
+            sc.check("it is now travelling backwards, against the walk it was doing",
+                    mover != null && mover.state().velocity.z < -1f);
+        });
+        s.serverSettle(5);
 
         // ⚠️ Everything comes to rest BEFORE the comparison. The first version of this scenario
         // fetched the server's position six ticks after the hit and then asked a still-walking

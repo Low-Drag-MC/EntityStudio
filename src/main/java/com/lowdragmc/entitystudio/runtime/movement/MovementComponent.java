@@ -1084,7 +1084,9 @@ public abstract class MovementComponent extends ESComponent
         double wasX = entity.getX();
         double wasY = entity.getY();
         double wasZ = entity.getZ();
+        absorbExternalPush(entity);
         backend.tick(this, entity);
+        rememberOurOwnVelocity(entity);
         applyOrientation();
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
@@ -1103,6 +1105,126 @@ public abstract class MovementComponent extends ESComponent
         // schema works out what actually moved; the alternative, a hand-written comparison of the
         // replicated fields, is the duplicate that was there before and grows with every field.
         markStateDirty();
+    }
+
+    /**
+     * <b>Whether the world may shove this body.</b> Fireworks, explosions, currents, other entities.
+     *
+     * <p>On, because a mover nobody has configured should behave like a Minecraft entity — the same
+     * default {@link MoveSettings} takes for its speeds. Off is for a body that is <i>not</i> a
+     * physical object in the world's sense: a lift, a cutscene rig, a boss that decides for itself
+     * where it stands. It is the whole of the switch, deliberately, rather than a scale: "how much
+     * is this pushed" already has an owner in vanilla ({@code KNOCKBACK_RESISTANCE} and
+     * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, both applied before the push ever reaches us), and a
+     * second scale on top of those would be two answers to one question.
+     */
+    @Configurable(name = "es.movement.pushed_by_the_world")
+    protected boolean pushedByTheWorld = true;
+
+    /** Whether the world may shove this body — see {@link #pushedByTheWorld}. */
+    public boolean isPushedByTheWorld() {
+        return pushedByTheWorld;
+    }
+
+    public void setPushedByTheWorld(boolean pushed) {
+        this.pushedByTheWorld = pushed;
+    }
+
+    /**
+     * What {@code deltaMovement} held when this mover last finished with it — blocks per tick.
+     *
+     * <p>Not state and not replicated: it is a record of what <i>we</i> wrote, used to tell our own
+     * writes from everybody else's, and a copy restored by a rollback would be a record of a tick
+     * that no longer happened.
+     */
+    private final Vector3f ourLastVelocity = new Vector3f();
+    private boolean haveWrittenVelocity;
+
+    /**
+     * Below this, a difference is noise rather than a shove. Blocks per tick.
+     *
+     * <p>{@code LivingEntity.aiStep} zeroes any component of {@code deltaMovement} under 0.003 —
+     * "cull the last millimetre" — which shows up here as a difference we did not make. Its largest
+     * possible magnitude is 0.003√3 ≈ 0.0052, so this sits just above it. Everything real is orders
+     * of magnitude larger: the gentlest thing on the list is a water current at about 0.014.
+     */
+    private static final float PUSH_EPSILON = 0.006f;
+
+    /**
+     * <b>Anything that wrote {@code deltaMovement} since our last tick was pushing this body.</b>
+     *
+     * <p>{@code EntityMovementTarget.sweep} assigns {@code deltaMovement} from the mover's own
+     * velocity every single tick, so a shove written from outside is overwritten before it can
+     * displace anything. That is not a knockback bug; it is every push in the game:
+     *
+     * <ul>
+     *   <li>{@code LivingEntity.knockback} — measured, before any of this existed: the identical
+     *       hit moved an ordinary pig 6.61 blocks and a driven one <b>0.00</b></li>
+     *   <li>{@code FireworkRocketEntity} boosting an elytra</li>
+     *   <li>{@code Explosion}, and {@code Entity.push} — one entity shoving another</li>
+     *   <li>{@code updateFluidHeightAndDoFluidPushing} — water and lava currents</li>
+     *   <li>{@code onInsideBubbleColumn} / {@code onAboveBubbleCol}</li>
+     *   <li>honey, slime, beds, pumpkins — every block that bounces or grabs</li>
+     * </ul>
+     *
+     * <p><b>The difference is the push, whether the source assigned or added.</b> Somebody who added
+     * {@code Z} leaves a difference of {@code Z}; somebody who assigned {@code X} over the {@code Y}
+     * we left leaves {@code X − Y}, and adding that to our velocity of {@code Y × 20} gives
+     * {@code X × 20} — which is what they asked for. One rule covers both, which is why this
+     * replaces the hand-written bridge that knockback used to need.
+     *
+     * <p><b>It becomes a layered move rather than going into the velocity</b>, for the reason the
+     * whole layered-move mechanism exists: a replayed tick is reproduced from a snapshot, a
+     * {@code MoveInput} and the world, and a velocity written in from the side is in none of them.
+     * Additive and one tick long — a push adds to whatever the mode decided, and it is an event
+     * rather than a force applied over time.
+     *
+     * <p><b>{@link MovementRole#AUTHORITY} only</b>, and that one condition covers three separate
+     * reasons:
+     *
+     * <ul>
+     *   <li>A <b>proxy</b> takes its velocity <i>from</i> {@code deltaMovement}
+     *       ({@code SimulatedBackend}), so it would read every one of its own readings as a push.</li>
+     *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was
+     *       shoved. It does not need its own check: {@link #adoptProxyRoleIfNotOurs}, one line
+     *       above the call site, has already demoted any mover that does not own what it is
+     *       attached to. ⚠️ There <i>was</i> an {@code ownsTarget} term here as well and mutation
+     *       testing found it dead — neither half could be removed without the other still passing
+     *       every test, which is the shape of one condition written twice.</li>
+     *   <li>A <b>predicting client</b> does not guess. It could — a current or a rocket is computed
+     *       identically on both sides — but a guess the server has not made yet is a guess the next
+     *       correction has to undo, and starting with the round trip is the version whose failure
+     *       mode is "late" rather than "twitchy". The two conditions above are indistinguishable on
+     *       a server; this is the one that makes them different, and it is what
+     *       {@code aPredictingCopyDoesNotGuessAtPushes} pins.</li>
+     * </ul>
+     */
+    private void absorbExternalPush(Entity entity) {
+        if (!pushedByTheWorld || role != MovementRole.AUTHORITY) {
+            haveWrittenVelocity = false;   // whatever it holds now is not ours to compare against
+            return;
+        }
+        if (!haveWrittenVelocity) {
+            return;   // no baseline yet: the first tick would read the body's whole existing motion
+        }
+        Vec3 now = entity.getDeltaMovement();
+        float dx = (float) now.x - ourLastVelocity.x;
+        float dy = (float) now.y - ourLastVelocity.y;
+        float dz = (float) now.z - ourLastVelocity.z;
+        if (dx * dx + dy * dy + dz * dz < PUSH_EPSILON * PUSH_EPSILON) {
+            return;
+        }
+        // per tick out there, per second in here
+        queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f,
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
+    }
+
+    /** The other half of {@link #absorbExternalPush}: what we leave is what we compare against. */
+    private void rememberOurOwnVelocity(Entity entity) {
+        Vec3 left = entity.getDeltaMovement();
+        ourLastVelocity.set((float) left.x, (float) left.y, (float) left.z);
+        haveWrittenVelocity = true;
     }
 
     /**

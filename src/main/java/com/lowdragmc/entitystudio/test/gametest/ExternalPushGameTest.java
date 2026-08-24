@@ -1,0 +1,298 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>Every way the world shoves a body, reaching a body an EntityStudio mover is driving.</b>
+ *
+ * <p>{@code EntityMovementTarget.sweep} assigns {@code deltaMovement} from the mover's own velocity
+ * every tick, so anything written there from outside was overwritten before it could displace
+ * anything. That was not a knockback bug — knockback was merely the one that got noticed, and it got
+ * a hand-written bridge of its own. The full list, read out of the 21.1 sources rather than guessed:
+ * {@code LivingEntity.knockback}, {@code FireworkRocketEntity}, {@code Explosion},
+ * {@code Entity.push}, {@code updateFluidHeightAndDoFluidPushing}, {@code onInsideBubbleColumn},
+ * and every block that bounces or grabs.
+ *
+ * <p><b>They share one mechanism</b> — {@code MovementComponent.absorbExternalPush} — so what these
+ * tests are really about is that the mechanism is <i>general</i>: three unrelated sources, none of
+ * which the mover knows anything about, all landing as a layered move. The knockback case stayed
+ * where it was ({@code MovementGameTest}), because its assertion is a comparison against a plain pig
+ * and it is now that mechanism's best regression test.
+ *
+ * <p>⚠️ <b>Every one of these compares against a control that is driven too.</b> "The pig moved" is
+ * also true of a pig that walked, fell, or was nudged by the one beside it; the only assertion worth
+ * making is that the pig which was pushed went somewhere the identical pig which was not did not.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ExternalPushGameTest {
+
+    private ExternalPushGameTest() {
+    }
+
+    /**
+     * Two driven pigs, far enough apart not to shove each other, both settled and at rest.
+     *
+     * <p>⚠️ <b>Same lane.</b> Both start at z=1 with the whole of the test area's floor ahead of
+     * them, because a control parked somewhere the subject's push would not have worked either
+     * proves nothing — and "the control did not move" passes just as happily when the reason is a
+     * wall. Measured: a control at z=5 could not be shoved at all, which made the exemption test
+     * pass for the wrong reason and then fail for the right one.
+     */
+    private static Pig[] twoDrivenPigs(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pushed = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig control = helper.spawn(EntityType.PIG, new BlockPos(5, 2, 1));
+        MoverPrefabs.give(pushed);
+        MoverPrefabs.give(control);
+        // ⚠️ Settle first. absorbExternalPush has no baseline until the mover has finished one tick,
+        // and deliberately so: without that guard the first tick would read the body's entire
+        // existing motion as a push.
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pushed);
+            ESGameTestHelpers.tick(control);
+        }
+        return new Pig[]{pushed, control};
+    }
+
+    private static void tickBoth(Pig[] pigs, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            ESGameTestHelpers.tick(pigs[0]);
+            ESGameTestHelpers.tick(pigs[1]);
+        }
+    }
+
+    /**
+     * <b>One entity shoving another.</b> {@code Entity.push} — the most ordinary push in the game,
+     * and the one that happens thousands of times a second in a crowded room.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void oneEntityShovingAnotherReachesADrivenBody(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        double startZ = pigs[0].getZ();
+        double controlZ = pigs[1].getZ();
+
+        pigs[0].push(0.0, 0.0, 0.5);
+        tickBoth(pigs, 10);
+
+        double shoved = pigs[0].getZ() - startZ;
+        double drifted = Math.abs(pigs[1].getZ() - controlZ);
+        assertTrue(helper, "the shove displaced it (" + shoved + ")", shoved > 0.5);
+        assertTrue(helper, "and the control did not move (" + drifted + ")", drifted < 0.1);
+        helper.succeed();
+    }
+
+    /**
+     * <b>An explosion.</b> Adds to {@code deltaMovement} from outside the entity's own tick, exactly
+     * as a firework rocket assigns to it — one rule covers both, which is the point of the channel.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExplosionReachesADrivenBody(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        double startZ = pigs[0].getZ();
+        double controlZ = pigs[1].getZ();
+
+        // written the way an explosion writes it, rather than by detonating one: a real blast would
+        // also damage, set fire and break the floor, and none of that is what is under test
+        pigs[0].setDeltaMovement(pigs[0].getDeltaMovement().add(0.0, 0.0, 0.6));
+        tickBoth(pigs, 10);
+
+        double blown = pigs[0].getZ() - startZ;
+        assertTrue(helper, "the blast displaced it (" + blown + ")", blown > 0.5);
+        assertTrue(helper, "and the control did not move",
+                Math.abs(pigs[1].getZ() - controlZ) < 0.1);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A push as gentle as a water current still gets through.</b>
+     *
+     * <p>The channel is a <i>subtraction</i>, so it needs a floor below which a difference is noise:
+     * {@code LivingEntity.aiStep} zeroes any component of {@code deltaMovement} under 0.003 every
+     * single tick, and that is a difference nobody made. The floor therefore has to sit above 0.003
+     * and below the gentlest real push — {@code updateFluidHeightAndDoFluidPushing} adds about 0.014
+     * per tick for flowing water, which is the tightest gap on the list.
+     *
+     * <p>Applied as a push of exactly that size rather than by building a river: the number is what
+     * is under test, and a flowing-water fixture would be testing Minecraft's fluid spread instead —
+     * measured, it also carried the subject nowhere in sixty ticks, so it would have been a test of
+     * the fixture.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPushAsGentleAsACurrentIsNotMistakenForNoise(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        double startZ = pigs[0].getZ();
+
+        // held for a while, as a current is: one tick of 0.014 displaces a centimetre and a half
+        for (int i = 0; i < 40; i++) {
+            pigs[0].push(0.0, 0.0, 0.014);
+            tickBoth(pigs, 1);
+        }
+
+        double carried = pigs[0].getZ() - startZ;
+        assertTrue(helper, "the gentlest push on the list got through (" + carried + ")",
+                carried > 0.3);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A body shoved while it is running ends up running <i>and</i> shoved.</b>
+     *
+     * <p>The push is folded in as {@link com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode#ADDITIVE_VELOCITY}
+     * rather than as an override, and this is the only situation where those two differ: an override
+     * discards whatever the movement mode proposed for that tick, so a character shoved sideways
+     * mid-stride would stop dead and slide. Additive is right for <i>every</i> source precisely
+     * because what is absorbed is a difference — somebody who assigned a velocity has already had
+     * the old one subtracted out of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aShoveDoesNotCancelTheStride(GameTestHelper helper) {
+        Pig[] pigs = twoDrivenPigs(helper);
+        CharacterMovementComponent runner = com.lowdragmc.entitystudio.runtime.entity
+                .ESEntityInstances.mover(pigs[0]) instanceof CharacterMovementComponent m ? m : null;
+        assertTrue(helper, "the runner has a mover", runner != null);
+
+        double startX = pigs[0].getX();
+        double startZ = pigs[0].getZ();
+        // ⚠️ Shoved on EVERY tick, not once. A single shove costs an override exactly one tick of
+        // stride, which is 0.2 blocks and hides inside any threshold worth writing — the first
+        // version of this test asserted the right thing and could not tell the two apart.
+        for (int i = 0; i < 12; i++) {
+            runner.addInputVector(0f, 0f, 1f);   // running along +Z the whole time
+            pigs[0].push(0.15, 0.0, 0.0);        // and shoved sideways, along +X
+            tickBoth(pigs, 1);
+        }
+
+        double forward = pigs[0].getZ() - startZ;
+        double sideways = pigs[0].getX() - startX;
+        assertTrue(helper, "it was shoved sideways (" + sideways + ")", sideways > 0.3);
+        assertTrue(helper, "and it kept running forward (" + forward + ")", forward > 0.8);
+        helper.succeed();
+    }
+
+    /**
+     * <b>And a body the author said is not pushed by the world is not pushed by the world.</b>
+     *
+     * <p>The switch exists for the things that are not physical objects in the world's sense — a
+     * lift, a cutscene rig, a boss that decides for itself where it stands. Asserted against the
+     * same shove that moves an ordinary one in the first test, so this cannot pass by the shove
+     * having been too small.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyTheAuthorExemptedIsNotPushed(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig immovable = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig ordinary = helper.spawn(EntityType.PIG, new BlockPos(5, 2, 1));
+        CharacterMovementComponent exempt = MoverPrefabs.give(immovable,
+                mover -> mover.setPushedByTheWorld(false));
+        MoverPrefabs.give(ordinary);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(immovable);
+            ESGameTestHelpers.tick(ordinary);
+        }
+        double immovableZ = immovable.getZ();
+        double ordinaryZ = ordinary.getZ();
+
+        immovable.push(0.0, 0.0, 0.5);
+        ordinary.push(0.0, 0.0, 0.5);
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(immovable);
+            ESGameTestHelpers.tick(ordinary);
+        }
+
+        assertEq(helper, "nothing was queued", 0, exempt.state().layered.size());
+        assertTrue(helper, "and it did not move (" + (immovable.getZ() - immovableZ) + ")",
+                Math.abs(immovable.getZ() - immovableZ) < 0.1);
+        assertTrue(helper, "while the identical shove moved the one that is",
+                ordinary.getZ() - ordinaryZ > 0.5);
+        helper.succeed();
+    }
+
+    /**
+     * A mover that only <b>watches</b> its host must not decide the host was shoved.
+     *
+     * <p>Wings on a pig read the pig's velocity so the animation graph on them has something real to
+     * blend; the pig is moved by its own AI and by vanilla. A watcher that absorbed pushes would be
+     * queueing layered moves describing shoves it is not applying — and on the tick the mount gains
+     * {@code CONTROL} those would all come true at once.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverThatOnlyWatchesAbsorbsNothing(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        pig.setNoAi(true);
+        CharacterMovementComponent watcher = MoverPrefabs.give(pig,
+                com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.NONE, mover -> {
+                });
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        pig.push(0.0, 0.0, 0.5);
+        for (int i = 0; i < 5; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        assertTrue(helper, "it really is only watching", !watcher.ownsTarget());
+        // and the mechanism by which it is protected, stated rather than implied: a mover that does
+        // not own what it is attached to is demoted to a proxy on the tick before the absorb runs
+        assertEq(helper, "which makes it a proxy",
+                com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED, watcher.role());
+        assertEq(helper, "so it queued nothing", 0, watcher.state().layered.size());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A copy that is predicting does not guess at pushes.</b>
+     *
+     * <p>It could — a current or a firework is computed identically on both sides — and the reason
+     * it does not is a choice rather than a limitation: a guess the server has not made yet is a
+     * guess the next correction has to undo, so the version that ships first is the one whose
+     * failure mode is "the push arrives a round trip late" rather than "the body twitches whenever
+     * the two ends disagree".
+     *
+     * <p>⚠️ <b>This is the only test that can tell the two halves of that guard apart.</b> On a
+     * server, "does not own its target" and "is not the authority" are the same set of movers —
+     * mutation testing found each half individually removable — and they diverge for exactly one
+     * copy: the one driving its own body from a client. A GameTest cannot make a {@code LocalPlayer},
+     * but it can make a mover autonomous, which is the half of that copy this condition reads.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPredictingCopyDoesNotGuessAtPushes(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        pig.setNoAi(true);
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+
+        pig.push(0.0, 0.0, 0.5);
+        for (int i = 0; i < 5; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        assertEq(helper, "it owns the body it is driving", true, mover.ownsTarget());
+        assertEq(helper, "and still queued nothing, because the server has not said so",
+                0, mover.state().layered.size());
+        helper.succeed();
+    }
+}

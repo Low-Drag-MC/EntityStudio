@@ -213,7 +213,15 @@ public final class OrientationGameTest {
     @PrefixGameTestTemplate(false)
     public static void anUndrivenBodyKeepsVanillasFacing(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        LivingEntity pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        var pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        // ⚠️ No AI, and it is the assertion that needs it rather than the subject. Vanilla's own
+        // tickHeadTurn eases yBodyRot toward the direction of travel, so a pig that its random goal
+        // selection happens to send walking during these five ticks fails a test about something
+        // else entirely — observed three times, always while changing unrelated code, always
+        // landing on a different angle. tickHeadTurn still runs; there is simply nothing for it to
+        // turn toward. Our own re-assert would still be caught, because it writes the MOVER's yaw
+        // and a fresh mover's is zero.
+        pig.setNoAi(true);
         pig.yBodyRot = 77f;
         pig.setYRot(77f);
         pig.setYHeadRot(77f);

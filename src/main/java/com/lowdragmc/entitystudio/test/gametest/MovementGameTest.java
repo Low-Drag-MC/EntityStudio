@@ -14,7 +14,6 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.ESKnockback;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
@@ -754,26 +753,42 @@ public final class MovementGameTest {
     }
 
     /**
-     * A hit that knockback resistance fully absorbs moves nothing.
+     * <b>A hit that does nothing does nothing</b> — the noise floor of the push channel.
      *
-     * <p>The edge the bridge needs a guard for: vanilla skips its assignment when {@code strength}
-     * has been reduced to zero, but the method still <b>falls through to its end</b>, so the TAIL
-     * injection fires anyway. Without the guard the formula would run — and the formula <i>halves</i>
-     * the existing velocity, so full knockback resistance would read as a body being braked by every
-     * attack that failed to move it.
+     * <p>Vanilla skips its assignment entirely when {@code strength} has been reduced to zero by
+     * knockback resistance, so there is no difference for {@code absorbExternalPush} to find and no
+     * move to queue. Worth asserting because the mechanism is a <i>subtraction</i>: anything that
+     * makes it fire on nothing would make every driven body in the game twitch, continuously, and
+     * the first place anyone would look is the animation.
+     *
+     * <p>It also pins the epsilon from below. {@code LivingEntity.aiStep} culls components of
+     * {@code deltaMovement} under 0.003 every tick, which is a difference we did not make.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aFullyResistedHitDoesNotBrakeTheBody(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        CharacterMovementComponent mover = MoverPrefabs.give(pig);
-        mover.setVelocity(0f, 0f, 6f);
+        // side by side rather than before-and-after: the subject is braking the whole time, so
+        // "the speed did not change" is false even when nothing happened. A control that is doing
+        // the identical thing minus the hit is the only comparison that means anything.
+        Pig hit = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig control = helper.spawn(EntityType.PIG, new BlockPos(4, 2, 1));
+        CharacterMovementComponent hitMover = MoverPrefabs.give(hit);
+        CharacterMovementComponent controlMover = MoverPrefabs.give(control);
+        ESGameTestHelpers.tick(hit);
+        ESGameTestHelpers.tick(control);
+        hitMover.setVelocity(0f, 0f, 6f);
+        controlMover.setVelocity(0f, 0f, 6f);
 
-        ESKnockback.apply(pig, mover, 0.0, 0.0, -1.0);
+        hit.knockback(0.0, 0.0, -1.0);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(hit);
+            ESGameTestHelpers.tick(control);
+        }
 
-        assertEq(helper, "no move was queued", 0, mover.state().layered.size());
-        assertEq(helper, "and the velocity is untouched", 6f, mover.horizontalSpeed(), 1e-4f);
+        assertEq(helper, "no move was queued", 0, hitMover.state().layered.size());
+        assertEq(helper, "and it is doing exactly what the one nobody hit is doing",
+                controlMover.horizontalSpeed(), hitMover.horizontalSpeed(), 1e-4f);
         helper.succeed();
     }
 
