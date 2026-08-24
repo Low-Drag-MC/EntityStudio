@@ -14,7 +14,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import net.minecraft.core.BlockPos;
@@ -207,8 +207,7 @@ public final class MovementNodesGameTest {
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
                 com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
 
-        root.setContext(new PrefabContext(() -> true, true, host,
-                ESGameTestHelpers.clipLibrary()));
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).host(host).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef("s");
         component.setLiveIr(() -> ir);
@@ -226,7 +225,7 @@ public final class MovementNodesGameTest {
      * <b>A graph reads the mover it was authored beside.</b>
      *
      * <p>The hole this whole change exists to close. The tree is not running on anything — its
-     * {@code PrefabContext} host is null — so the only thing that can produce a non-zero speed is the
+     * the tree's host is null — so the only thing that can produce a non-zero speed is the
      * mover sitting next to the blueprint on the same object. Before this, the node's only route to a
      * mover was {@code host.entity().esMovement()}, so the answer was zero and a prefab carrying its
      * own movement component was computing into the void.
@@ -289,7 +288,7 @@ public final class MovementNodesGameTest {
      * <b>And what it would have said, which is the reason the rule is worth having.</b>
      *
      * <p>An unticked mover is not silent and it is not obviously broken — it is <i>plausible</i>.
-     * This is the editor's own shape: a tree with a {@code PrefabContext} whose host is null, ticked
+     * This is the editor's own shape: a tree whose host is null, ticked
      * every tick because the viewport's transport is playing. The tick fills in the table's starting
      * mode — {@code es:falling}, "start airborne; the first tick finds the floor" — and then returns
      * without simulating anything, because there is no body. The legged state that would report a
@@ -309,7 +308,7 @@ public final class MovementNodesGameTest {
         ESObject root = new ESObject();
         CharacterMovementComponent mover = new CharacterMovementComponent();
         root.addComponent(mover);
-        root.setContext(new PrefabContext(() -> true, true, null, ESGameTestHelpers.clipLibrary()));
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
 
         root.tickSubtree();   // what the editor's Play Scene does, and all it does
 
@@ -338,8 +337,7 @@ public final class MovementNodesGameTest {
         ESObject hostless = new ESObject();
         CharacterMovementComponent inTheEditor = new CharacterMovementComponent();
         hostless.addComponent(inTheEditor);
-        hostless.setContext(new PrefabContext(() -> true, true, null,
-                ESGameTestHelpers.clipLibrary()));
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(hostless);
         hostless.tickSubtree();
 
         assertTrue(helper, "a mover on an entity has a body", onAnEntity.hasBody());

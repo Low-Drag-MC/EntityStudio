@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import net.minecraft.client.renderer.LightTexture;
@@ -54,7 +54,7 @@ public class AnimPreviewPanel extends UIElement {
     private final Scene scene;
     /** Root of the preview's private object tree; null until a preview source resolves. */
     @Nullable
-    private ESObject previewRoot;
+    private PrefabInstance previewTree;
     @Nullable
     private AnimationBlueprintComponent driver;
     /** The source ref the current tree was built from, so we rebuild only when it changes. */
@@ -155,7 +155,7 @@ public class AnimPreviewPanel extends UIElement {
 
         Label subject = new Label();
         subject.bindDataSource(SupplierDataSource.of(() -> Component.literal(
-                previewRoot == null ? "-" : AssetLookup.displayName(blueprint.previewSource()))));
+                previewTree == null ? "-" : AssetLookup.displayName(blueprint.previewSource()))));
         subject.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         subject.layout(l -> l.flex(1));
         row.addChildren(play, stop, inPlace, subject);
@@ -170,7 +170,7 @@ public class AnimPreviewPanel extends UIElement {
             builtFrom = source;
             rebuildPreview(source);
         }
-        ESObject root = previewRoot;
+        ESObject root = previewTree == null ? null : previewTree.root();
         if (root != null) {
             // NOTE: the tree is advanced per FRAME, in drawPreview — not here. This callback is the
             // UI tick (20 Hz), and evaluating the pose at 20 Hz while the viewport redraws at the
@@ -237,7 +237,7 @@ public class AnimPreviewPanel extends UIElement {
     private java.util.function.Consumer<AnimationBlueprintComponent> onDriverBuilt;
 
     private void rebuildPreview(String sourceRef) {
-        previewRoot = null;
+        previewTree = null;
         driver = null;
         if (sourceRef.isEmpty()) {
             return;
@@ -247,9 +247,11 @@ public class AnimPreviewPanel extends UIElement {
             return;
         }
         ESObject root = new ESObject("Preview");
-        // its own host: this viewport has its own transport, so it must not follow the Scene's
-        // play state, and it wants the editor's bone objects for camera framing and selection
-        root.setContext(PrefabContext.forEditor(() -> true));
+        // its own owner: this viewport has its own transport, so it must not follow the Scene's
+        // play state, and it wants the editor's bone objects for camera framing and selection.
+        // Adopted BEFORE the model is built into it — a child inherits the tree from its parent, so
+        // objects added to an unowned root would resolve nothing until something re-adopted them
+        PrefabInstance tree = PrefabInstance.forEditor(() -> true).adopt(root);
         // the same instantiation the Hierarchy uses when you drag a Source Model in: one object per
         // cached mesh, one per joint, and the components already wired to each other
         ESObject modelRoot = PrefabBuilder.instantiate(root, source);
@@ -280,7 +282,7 @@ public class AnimPreviewPanel extends UIElement {
         // the Event Graph is not in the IR — without this the preview would follow pose-graph
         // edits instantly and Event Graph edits never
         component.setLiveEventGraph(this::serializeLiveEventGraph);
-        previewRoot = root;
+        previewTree = tree;
         driver = component;
         framesPending = 3;
         lastObjectCount = -1;
@@ -352,7 +354,7 @@ public class AnimPreviewPanel extends UIElement {
             // ground reference first, so the model's own translucent passes sort over it
             PreviewGrid.draw(poseStack, buffers, scene.getCenter(), scene.getZoom());
         }
-        ESObject root = previewRoot;
+        ESObject root = previewTree == null ? null : previewTree.root();
         if (root == null) {
             buffers.endBatch();
             return;

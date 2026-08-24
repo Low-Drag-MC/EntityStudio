@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -12,6 +11,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Both movement channels, wired to the side that handles each.
@@ -108,12 +108,12 @@ public final class MoveNetwork {
     /**
      * The mover on a prefab that was attached with a policy that drives this entity.
      *
-     * <p>Not {@code ESEntityInstances.mover}, which falls back to an observing mover when there is
+     * <p>Not {@code ESLevelRuntime.mover}, which falls back to an observing mover when there is
      * no driving one — the right answer for "what is this entity's movement like" and the wrong one
      * here. A pair of wings on a player must not be the thing a keyboard steers.
      */
     @Nullable
     private static MovementComponent drivingMover(@Nullable Entity entity) {
-        return entity == null ? null : ESEntityInstances.drivingMover(entity);
+        return entity == null ? null : ESEntityRuntime.drivingMover(entity);
     }
 }

@@ -220,7 +220,7 @@ public abstract class MovementComponent extends ESComponent
      * its prefab changing — and when they do, nothing rebuilds the tree.
      *
      * <p>⚠️ <b>The failure this exists to prevent is the worst one in this codebase.</b> Ownership
-     * used to be read once and frozen at the first tick while {@code ESEntityInstances.drivingMover}
+     * used to be read once and frozen at the first tick while {@code ESEntityRuntime.drivingMover}
      * read the mount's flags live. Clearing {@code CONTROL} therefore stopped {@code DrivenEntities}
      * suppressing vanilla movement while this mover went on owning the body — <b>two things moving
      * one entity</b>, which throws nothing, logs nothing, and presents as a body travelling at twice
@@ -232,7 +232,7 @@ public abstract class MovementComponent extends ESComponent
      * it ran again.
      */
     private void refreshOwnership(Entity entity) {
-        boolean may = owner() != null && owner().context().controlsHost();
+        boolean may = tree() != null && tree().controlsHost();
         if (may == ownsTarget) {
             return;
         }
@@ -1069,7 +1069,7 @@ public abstract class MovementComponent extends ESComponent
             // only read it comes from how the prefab was attached — a mount without
             // ESMountFlags.CONTROL says "nothing about the host changes", so wings on a pig observe
             // the pig while the prefab that IS the boss drives it.
-            setTarget(new EntityMovementTarget(entity), owner().context().controlsHost());
+            setTarget(new EntityMovementTarget(entity), tree() != null && tree().controlsHost());
             ownershipFollowsMount = true;
         } else if (ownershipFollowsMount) {
             refreshOwnership(entity);
@@ -1607,7 +1607,7 @@ public abstract class MovementComponent extends ESComponent
     /**
      * The entity being moved.
      *
-     * <p><b>The tree's context is the answer</b> — {@code PrefabContext} is the mechanism for "the
+     * <p><b>The tree's owner is the answer</b> — {@code PrefabInstance} is the mechanism for "the
      * tree knows what it is running in", and it is the same on both sides, since the server holds
      * trees too (doc 17 §3'). No entity class holds a mover in a field any more.
      *
@@ -1621,7 +1621,7 @@ public abstract class MovementComponent extends ESComponent
         if (target instanceof EntityMovementTarget entityTarget) {
             return entityTarget.entity();
         }
-        return owner() == null ? null : owner().context().hostEntity();
+        return tree() == null ? null : tree().host();
     }
 
     // ---- inspector and NBT for the modes ----

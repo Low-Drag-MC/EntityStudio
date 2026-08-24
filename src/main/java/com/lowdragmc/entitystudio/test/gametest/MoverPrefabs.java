@@ -70,8 +70,8 @@ public final class MoverPrefabs {
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         // the tree is built by the entity tick; a test that wants the mover in the same breath as
         // asking for it should not have to know that
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
-        return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity)
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity)
                 instanceof CharacterMovementComponent character ? character : null;
     }
 
@@ -95,8 +95,8 @@ public final class MoverPrefabs {
         install(mover -> {
         });
         IESEntity.of(entity).addESMount(new ESMount("wings", REF, ESMountFlags.ADDITIVE));
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
-        return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity)
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity)
                 instanceof CharacterMovementComponent character ? character : null;
     }
 
@@ -108,7 +108,7 @@ public final class MoverPrefabs {
      * an entity class that turns it into intent itself.
      */
     public static void walk(Entity entity, float speed) {
-        var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.find(entity,
+        var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(entity,
                 com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
         if (walker == null) {
             throw new IllegalStateException("this entity carries no walk_forward component");
@@ -130,8 +130,8 @@ public final class MoverPrefabs {
             Entity entity, java.util.function.Supplier<ESObject> build) {
         PrefabAssets.installServer(new BuiltResolver(build));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
-        return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(entity, MOUNT);
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
 
     /** The reference the nested prefab is served under. */
@@ -148,8 +148,8 @@ public final class MoverPrefabs {
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveNesting(Entity entity) {
         PrefabAssets.installServer(new NestingResolver());
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
-        return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(entity, MOUNT);
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
 
     /** An outer prefab carrying a mover and a socket that expands into a second one. */

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import org.jetbrains.annotations.Nullable;
 
@@ -28,17 +29,32 @@ public class PrefabSceneAdapter {
     private final SceneEditor sceneEditor;
     /** Identity-keyed: two objects with the same name and transform are still two objects. */
     private final Map<ESObject, ESObjectProxy> proxies = new IdentityHashMap<>();
+    /**
+     * The document being edited — <b>a tree with an owner</b>, the same shape an entity's mount has.
+     *
+     * <p>It used to be a bare {@code ESObject} with an environment stapled to it from the side,
+     * which is why a component in the editor could report a movement mode while having no host to
+     * be in: nothing owned the tree, so nothing could be asked whether it was in a world.
+     */
     @Nullable
-    private ESObject root;
+    private PrefabInstance tree;
     @Nullable
     private ESObjectProxy rootProxy;
+
+    /** The tree's root, or null when nothing is open. Derived — never a second field to keep in step. */
+    @Nullable
+    private ESObject root() {
+        return tree == null ? null : tree.root();
+    }
 
     public PrefabSceneAdapter(SceneEditor sceneEditor) {
         this.sceneEditor = sceneEditor;
     }
 
     /** Points the scene at a prefab tree, replacing whatever was there. Null clears. */
-    public void show(@Nullable ESObject newRoot) {
+    public void show(@Nullable PrefabInstance newTree) {
+        ESObject newRoot = newTree == null ? null : newTree.root();
+        this.tree = newTree;
         // clear EVERYTHING (Photon clearScene approach): targeted removal kept missing objects
         // registered through side paths, leaving the old model rendering into the next project
         for (var sceneObject : new ArrayList<>(sceneEditor.getAllSceneObjects())) {
@@ -46,7 +62,6 @@ public class PrefabSceneAdapter {
         }
         sceneEditor.setTransformGizmoTarget(null);
         proxies.clear();
-        root = newRoot;
         rootProxy = null;
         if (newRoot == null) {
             return;
@@ -61,6 +76,7 @@ public class PrefabSceneAdapter {
     /** The proxy for an object, creating it (and its ancestors' links) if the mirror lags behind. */
     @Nullable
     public ESObjectProxy proxyFor(ESObject object) {
+        ESObject root = root();
         if (root == null || !object.isDescendantOf(root)) {
             return null;
         }
@@ -77,6 +93,7 @@ public class PrefabSceneAdapter {
      * removed ones, and restores sibling order so the gizmo and the Hierarchy agree.
      */
     public void syncStructure() {
+        ESObject root = root();
         if (root == null || rootProxy == null) {
             return;
         }
@@ -123,7 +140,7 @@ public class PrefabSceneAdapter {
     // ---- per-frame, driven by the root proxy ----
 
     void updateFrame(float partialTicks) {
-        ESObject current = root;
+        ESObject current = root();
         if (current == null) {
             return;
         }
@@ -134,9 +151,8 @@ public class PrefabSceneAdapter {
     }
 
     void updateTick() {
-        ESObject current = root;
-        if (current != null) {
-            current.tickSubtree();
+        if (tree != null) {
+            tree.updateTick();
         }
     }
 }

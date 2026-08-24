@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -27,6 +26,7 @@ import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The pull: a mover asks its tree what to do, immediately before it does it.</b>
@@ -119,8 +119,8 @@ public final class InputProducerGameTest {
     @PrefixGameTestTemplate(false)
     public static void aProducerReachesTheSameTickItWasSampledIn(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
-        PlayerInputComponent keys = ESEntityInstances.find(entity, PlayerInputComponent.class);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;
@@ -155,7 +155,7 @@ public final class InputProducerGameTest {
             root.addChild(child);
             return root;
         });
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;
@@ -200,7 +200,7 @@ public final class InputProducerGameTest {
             root.addChild(nested);
             return root;
         });
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;
@@ -234,7 +234,7 @@ public final class InputProducerGameTest {
             root.addComponent(new CharacterMovementComponent());
             return root;
         });
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null || mover.owner() == null) {
             helper.fail("the tree did not build");
             return;
@@ -293,8 +293,8 @@ public final class InputProducerGameTest {
     @PrefixGameTestTemplate(false)
     public static void releasingTheStickMidTurnLetsTheBodyFinishTurning(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
-        PlayerInputComponent keys = ESEntityInstances.find(entity, PlayerInputComponent.class);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;
@@ -338,8 +338,8 @@ public final class InputProducerGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPredictingMoverIsTickedByItsTreeExactlyOnce(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
-        PlayerInputComponent keys = ESEntityInstances.find(entity, PlayerInputComponent.class);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;

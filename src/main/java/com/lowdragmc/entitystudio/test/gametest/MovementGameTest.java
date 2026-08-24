@@ -344,7 +344,7 @@ public final class MovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoverMountedOnSomebodyElseReportsThatEntityFirstHand(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.observe(pig);
         assertTrue(helper, "the pig carries a mover that observes it", mover != null);
         assertTrue(helper, "which must not be allowed to move it", !mover.ownsTarget());
@@ -724,8 +724,8 @@ public final class MovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDrivenBodyIsKnockedBackLikeAnyOther(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig plain = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        Pig driven = helper.spawn(EntityType.PIG, new BlockPos(3, 2, 1));
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig driven = ESGameTestHelpers.pig(helper, new BlockPos(3, 2, 1));
         MoverPrefabs.give(driven);
 
         plain.setDeltaMovement(0, 0, 0);
@@ -771,8 +771,8 @@ public final class MovementGameTest {
         // side by side rather than before-and-after: the subject is braking the whole time, so
         // "the speed did not change" is false even when nothing happened. A control that is doing
         // the identical thing minus the hit is the only comparison that means anything.
-        Pig hit = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        Pig control = helper.spawn(EntityType.PIG, new BlockPos(4, 2, 1));
+        Pig hit = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig control = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
         CharacterMovementComponent hitMover = MoverPrefabs.give(hit);
         CharacterMovementComponent controlMover = MoverPrefabs.give(control);
         ESGameTestHelpers.tick(hit);

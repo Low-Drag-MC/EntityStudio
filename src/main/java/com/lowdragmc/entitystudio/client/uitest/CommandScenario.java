@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -9,6 +8,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The commands, run the way a person runs them.</b>
@@ -77,14 +77,14 @@ public class CommandScenario implements UIScenario {
                     return false;
                 }
                 var mirror = server.getPlayerList().getPlayer(ctx.mc().player.getUUID());
-                return mirror != null && ESEntityInstances.instance(mirror, MOUNT) != null;
+                return mirror != null && ESEntityRuntime.instance(mirror, MOUNT) != null;
             });
             g.checkServer("with the components the prefab carries", sc -> {
-                var instance = ESEntityInstances.instance(sc.player(), MOUNT);
+                var instance = ESEntityRuntime.instance(sc.player(), MOUNT);
                 if (instance == null) {
                     return false;
                 }
-                var mover = ESEntityInstances.drivingMover(sc.player());
+                var mover = ESEntityRuntime.drivingMover(sc.player());
                 sc.log("server tree built, driving mover = " + (mover == null ? "none"
                         : mover.type()));
                 return mover != null;
@@ -94,9 +94,9 @@ public class CommandScenario implements UIScenario {
             // library for it.
             g.timeoutMs(15_000).waitUntil("and the client built one too, with no editor opened",
                     ctx -> ctx.mc().player != null
-                            && ESEntityInstances.instance(ctx.mc().player, MOUNT) != null);
+                            && ESEntityRuntime.instance(ctx.mc().player, MOUNT) != null);
             g.check("with its renderers, so there is something to draw", ctx -> {
-                var instance = ESEntityInstances.instance(ctx.mc().player, MOUNT);
+                var instance = ESEntityRuntime.instance(ctx.mc().player, MOUNT);
                 if (instance == null) {
                     return false;
                 }
@@ -114,7 +114,7 @@ public class CommandScenario implements UIScenario {
             g.settleMs(600).checkServer("the mount is recorded — it is only a name", sc ->
                     IESEntity.of(sc.player()).esMount("bogus") != null);
             g.checkServer("but no tree was built from it", sc ->
-                    ESEntityInstances.instance(sc.player(), "bogus") == null);
+                    ESEntityRuntime.instance(sc.player(), "bogus") == null);
             g.server("take it off again", sc -> sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es unmount @s bogus"));
@@ -123,14 +123,14 @@ public class CommandScenario implements UIScenario {
         s.group("status reports what actually built", g -> {
             EsUiTest.esCommand(g, "status");
             g.checkServer("and it ran without throwing on a real mount", sc ->
-                    ESEntityInstances.instance(sc.player(), MOUNT) != null);
+                    ESEntityRuntime.instance(sc.player(), MOUNT) != null);
         });
 
         s.group("unmount gives the player back", g -> {
             EsUiTest.esCommand(g, "unmount @s " + MOUNT);
             g.timeoutMs(15_000).waitUntil("the tree is gone",
                     ctx -> ctx.mc().player != null
-                            && ESEntityInstances.instance(ctx.mc().player, MOUNT) == null);
+                            && ESEntityRuntime.instance(ctx.mc().player, MOUNT) == null);
         });
 
         s.teardownServer("clean up", sc -> {

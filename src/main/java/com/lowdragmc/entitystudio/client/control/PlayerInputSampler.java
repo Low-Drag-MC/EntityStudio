@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.control;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import net.minecraft.client.Minecraft;
@@ -15,6 +14,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * The one object in this project that touches a keyboard.
@@ -52,7 +52,7 @@ public final class PlayerInputSampler {
         if (!(event.getEntity() instanceof LocalPlayer player)) {
             return;
         }
-        PlayerInputComponent keys = ESEntityInstances.find(player, PlayerInputComponent.class);
+        PlayerInputComponent keys = ESEntityRuntime.find(player, PlayerInputComponent.class);
         if (keys == null) {
             return;
         }
@@ -87,7 +87,7 @@ public final class PlayerInputSampler {
     public static void onClientTick(ClientTickEvent.Post event) {
         LocalPlayer player = Minecraft.getInstance().player;
         MovementComponent driving = player == null ? null
-                : ESEntityInstances.drivingMover(player);
+                : ESEntityRuntime.drivingMover(player);
         if (driving == predicting) {
             return;
         }

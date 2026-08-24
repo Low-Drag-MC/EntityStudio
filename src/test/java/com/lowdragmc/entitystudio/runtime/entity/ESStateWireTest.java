@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>Everything here is true of an ordered list of components, with no tree, no entity and no
  * server — which is why {@code ESStateWire} takes exactly that. Where the order comes from is
- * {@code ESEntityInstances.Handle}, and it is one loop; what this class has to get right is the
+ * {@code ESEntityRuntime}, and it is one loop; what this class has to get right is the
  * framing and the masking, and both fail silently when they are wrong.
  */
 class ESStateWireTest {

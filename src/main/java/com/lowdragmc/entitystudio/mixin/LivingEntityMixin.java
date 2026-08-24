@@ -107,7 +107,7 @@ public abstract class LivingEntityMixin {
     private void entitystudio$moverTakesTheReplicatedPosition(
             double x, double y, double z, float yRot, float xRot, int steps, CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
-        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(self);
+        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(self);
         if (mover != null) {
             // the mover decides, and refusing is one of its answers - vanilla gets no say either way
             mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
@@ -11,6 +10,7 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.ToDoubleFunction;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * The bit of world every multi-process scenario sets up, and the two roles they all cast.
@@ -126,7 +126,7 @@ public final class EsMpStage {
     /** The mover the dedicated server holds for the driver, or null when it has none. */
     @Nullable
     public static MovementComponent driverMover(ServerContext sc) {
-        return ESEntityInstances.drivingMover(sc.player(DRIVER));
+        return ESEntityRuntime.drivingMover(sc.player(DRIVER));
     }
 
     /**

@@ -17,17 +17,17 @@ import java.util.Arrays;
  * a mount arrives in the pairing bundle and its prefab is instantiated by the entity tick that
  * follows, a nested prefab expands — and during that window the server's slot 0 and this side's slot
  * 0 can be different components. Each message therefore carries the shape its slot numbers were
- * numbered against ({@code ESEntityInstances.Handle.shapeHash}); a mismatch is <b>held, not
+ * numbered against ({@code ESEntityRuntime.shapeHash}); a mismatch is <b>held, not
  * applied</b>, because decoding it would interpret one component's field mask against another
  * component's schema and there would be nothing to see afterwards but wrong values.
  *
- * <p>Held messages are replayed straight after {@code ESEntityInstances.tick} in the same client
+ * <p>Held messages are replayed straight after {@code ESLevelRuntime.tick} in the same client
  * tick, so the ordinary case — a client joining, a mount arriving — costs no latency and no round
  * trip. Only when a message still cannot be applied after that does this copy ask the server for
  * the whole state again; that request is the price of sending differences rather than whole states,
  * and it is only ever paid when something genuinely went wrong. See {@link ESStateResyncPayload}.
  *
- * <p>Held on {@code ESEntityInstances.Handle} rather than in a table of its own — that is already
+ * <p>Held on {@code ESEntityRuntime} rather than in a table of its own — that is already
  * the per-entity per-level record, and it is swept when the entity goes.
  */
 public final class ESStateReceiver {
@@ -57,7 +57,7 @@ public final class ESStateReceiver {
                 // fires the event that sends the first state, and the stream is ordered
                 continue;
             }
-            ESEntityInstances.Handle handle = ESEntityInstances.handleForIncomingState(entity);
+            ESEntityRuntime handle = ESLevelRuntime.forIncomingState(entity);
             if (handle.hasPendingMessages() || !applyOne(handle, in, start, end)) {
                 // either something older is still waiting — and a difference is only meaningful
                 // after the ones before it — or this side is not describing the same tree yet
@@ -70,7 +70,7 @@ public final class ESStateReceiver {
      * Applies whatever is queued for this entity. Called from the entity tick, client side, and
      * <b>after</b> the trees have been brought up to date.
      */
-    public static void apply(Entity entity, ESEntityInstances.Handle handle) {
+    public static void apply(Entity entity, ESEntityRuntime handle) {
         boolean stuck = drain(handle);
         // a component that was refusing broadcasts and has stopped — see ESComponent.acceptsState —
         // missed everything decided while it refused, and nothing will mention it again
@@ -92,7 +92,7 @@ public final class ESStateReceiver {
      *
      * @return true when at least one message could not be applied, so this copy is behind
      */
-    public static boolean drain(ESEntityInstances.Handle handle) {
+    public static boolean drain(ESEntityRuntime handle) {
         byte[] message;
         boolean stuck = false;
         while ((message = handle.pollMessage()) != null) {
@@ -109,7 +109,7 @@ public final class ESStateReceiver {
      *
      * @return false when it was not applied at all — either the shape disagrees or a slot is missing
      */
-    private static boolean applyOne(ESEntityInstances.Handle handle, ESStateBytes in, int start,
+    private static boolean applyOne(ESEntityRuntime handle, ESStateBytes in, int start,
                                     int end) {
         in.readerIndex(start);
         short shape = (short) in.i16();

@@ -1,49 +1,192 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.BooleanSupplier;
 
 /**
- * One live instance of a prefab — what an entity <b>is</b> (design doc 17 §2, D1).
+ * One live tree, and everything about where it is living — what an entity <b>is</b> one of
+ * (design doc 17 §2, D1).
  *
  * <p>Instantiating is a deep copy: the tree carries per-instance mutable state (playheads, resolved
  * bindings, poses), while everything it references — meshes, materials, skeletons, blueprints — is
  * shared (doc 17 §6).
  *
- * <p>On top of the copied baseline it reconciles opt-in component state, idempotently and driven by
- * the whole desired set rather than by a stream of edits, so a client that joined late or missed a
- * packet converges on the same tree as everyone else.
+ * <h2>This is the object that owns the tree</h2>
+ *
+ * <p>Unreal puts an actor's data on the {@code AActor} and gives every component a <b>cached direct
+ * pointer</b> back to it ({@code UActorComponent::OwnerPrivate}, checked in debug builds against the
+ * answer a walk would give); Unity does the same with {@code Component.gameObject} and
+ * {@code GameObject.scene}. Neither smears tree-wide data across the nodes, and neither walks up to
+ * find it. This class is that slot, and {@link ESObject#tree()} is that pointer.
+ *
+ * <p>It absorbed what used to be a separate {@code PrefabContext}. The two were always one-to-one
+ * and the context never changed after construction, so the second object bought nothing but a
+ * question — "which of these two is the tree?" — and one genuinely bad answer: a tree could carry a
+ * context while having no owner at all, which is what an editor document was.
+ *
+ * <h2>Where it sits</h2>
+ *
+ * <pre>
+ * ESLevelRuntime    per level      — every entity that carries anything
+ * ESEntityRuntime   per entity     — the N trees mounted on it, and the only channel between them
+ * PrefabInstance    per mount      — this class: one tree plus its environment
+ * ESObject          per node
+ * ESComponent       per behaviour
+ * </pre>
+ *
+ * <p><b>Trees on one entity are not isolated from each other</b> — a pair of wings must be able to
+ * read the boss's mover. That is {@link #entity()}, and it is the <i>only</i> route: a component
+ * asking {@code owner().getComponentInChildren} is asking about its own asset and stops at a nested
+ * prefab's boundary, while a component asking {@code tree().entity().find} is asking about the whole
+ * entity. Two different questions, two different calls, neither one an accident of iteration.
  */
 public final class PrefabInstance {
 
+    /**
+     * The asset this was instantiated from, or null for a tree that was <b>built</b> rather than
+     * instantiated — an importer's output, a test fixture, an editor document that has never been
+     * saved. Null is not a degraded state; it means "no library entry describes this".
+     */
+    @Nullable
     private final ResourceLocation prefabRef;
     private final ESObject root;
 
-    private PrefabInstance(ResourceLocation prefabRef, ESObject root) {
+    // ---- environment: fixed at construction, because a tree does not move between hosts ----
+
+    @Nullable
+    private final Entity host;
+    private final PrefabAssets.Resolver assets;
+    private final BooleanSupplier playGate;
+    private final BooleanSupplier controls;
+    private final boolean editor;
+
+    /**
+     * The entity-level owner, when this tree is mounted on one. Set by {@link ESEntityRuntime} as it
+     * builds the tree, and null for an editor document or a test fixture — both of which are a tree
+     * that is not one of several.
+     */
+    @Nullable
+    private ESEntityRuntime entity;
+
+    private PrefabInstance(@Nullable ResourceLocation prefabRef, ESObject root, Builder env) {
         this.prefabRef = prefabRef;
         this.root = root;
+        this.host = env.host;
+        this.assets = env.assets;
+        this.playGate = env.playGate;
+        this.controls = env.controls;
+        this.editor = env.editor;
+        root.attachToTree(this);
+    }
+
+    // ---- construction ----
+
+    /**
+     * A tree that will run on {@code host}.
+     *
+     * @param controls whether the components in this tree may <b>write to</b> the host rather than
+     *                 only read it. Comes from the mount's {@code ESMountFlags.CONTROL}, because
+     *                 which prefab is in charge of an entity is a property of how it was attached.
+     *
+     *                 <p>⚠️ <b>A supplier, not a boolean, and that is load-bearing.</b> It used to be
+     *                 read once and frozen into the tree, while everything else asked the mount's
+     *                 flags live — so changing a mount's flags without changing its prefab left the
+     *                 two disagreeing. The tree is only rebuilt when the <i>prefab</i> changes, so
+     *                 nothing ever refreshed the frozen copy, and the result was the worst failure
+     *                 this codebase has had: a mover that still owned the body while the vanilla
+     *                 suppression had stopped, which is <b>two things moving one entity</b> — no
+     *                 throw, no log, just a body travelling at twice the speed it animates at.
+     *                 Confirmed with a GameTest before it was fixed; that test is
+     *                 {@code ESMountGameTest}.
+     */
+    public static Builder forEntity(Entity host, BooleanSupplier controls) {
+        // the side comes from the entity's own level, which is the only place it can honestly come
+        // from: the same entity id exists on both sides of a single-player game, in one process,
+        // and the two want different libraries
+        Builder builder = new Builder(PrefabAssets.of(host.level().isClientSide));
+        builder.host = host;
+        builder.controls = controls;
+        return builder;
+    }
+
+    /** The editor's tree: its own transport, its own affordances, and the client's library. */
+    public static Builder forEditor(BooleanSupplier playGate) {
+        Builder builder = new Builder(PrefabAssets.of(true));
+        builder.playGate = playGate;
+        builder.editor = true;
+        return builder;
     }
 
     /**
-     * Instantiates the named prefab, or returns null when it does not resolve.
+     * A tree with an explicit library and nothing else — importers and tests.
      *
-     * @param context the host this instance runs in — {@link PrefabContext#forEntity} for an
-     *                entity. It also decides which library the template is read from, which is why
-     *                it is required rather than settable afterwards: a server instance and a client
-     *                instance of the same prefab are not read from the same place.
+     * <p>There is no zero-argument form on purpose. A tree with no library resolves nothing, and
+     * the one thing worse than saying so is defaulting to a global one: the same component classes
+     * run in the editor, on a client entity and on a server entity in one process, and a global
+     * resolver hands the integrated server the client's meshes.
      */
-    @Nullable
-    public static PrefabInstance create(ResourceLocation prefabRef,
-                                        PrefabContext context) {
-        ESObject root = context.assets().instantiate(prefabRef);
-        if (root == null) {
-            return null;
-        }
-        root.setContext(context);
-        return new PrefabInstance(prefabRef, root);
+    public static Builder in(PrefabAssets.Resolver assets) {
+        return new Builder(assets);
     }
 
+    /** Collects the environment, then either instantiates a prefab or adopts a built tree. */
+    public static final class Builder {
+        private final PrefabAssets.Resolver assets;
+        @Nullable
+        private Entity host;
+        private BooleanSupplier playGate = () -> true;
+        private BooleanSupplier controls = () -> false;
+        private boolean editor;
+
+        private Builder(PrefabAssets.Resolver assets) {
+            this.assets = assets;
+        }
+
+        public Builder host(@Nullable Entity host) {
+            this.host = host;
+            return this;
+        }
+
+        public Builder controlledBy(BooleanSupplier controls) {
+            this.controls = controls;
+            return this;
+        }
+
+        /** Marks this an editor tree — bone objects, inspector refreshes, the transport. */
+        public Builder editor(boolean editor) {
+            this.editor = editor;
+            return this;
+        }
+
+        public Builder playGate(BooleanSupplier playGate) {
+            this.playGate = playGate;
+            return this;
+        }
+
+        /** Deep-copies the named prefab out of this environment's library, or null if it is absent. */
+        @Nullable
+        public PrefabInstance instantiate(ResourceLocation ref) {
+            ESObject copied = assets.instantiate(ref);
+            return copied == null ? null : new PrefabInstance(ref, copied, this);
+        }
+
+        /** Takes ownership of a tree that already exists — an import, a document, a fixture. */
+        public PrefabInstance adopt(ESObject root) {
+            return adopt(null, root);
+        }
+
+        public PrefabInstance adopt(@Nullable ResourceLocation ref, ESObject root) {
+            return new PrefabInstance(ref, root, this);
+        }
+    }
+
+    // ---- identity ----
+
+    @Nullable
     public ResourceLocation prefabRef() {
         return prefabRef;
     }
@@ -57,6 +200,79 @@ public final class PrefabInstance {
         return root.unitHeight();
     }
 
+    // ---- environment ----
+
+    /**
+     * The entity this tree is running on, or null when there is not one.
+     *
+     * <p>Null is ordinary: the editor previews a tree with no entity anywhere. A component that
+     * needs an entity has to cope with not having one rather than assume.
+     */
+    @Nullable
+    public Entity host() {
+        return host;
+    }
+
+    /**
+     * The library this tree may ask about assets.
+     *
+     * <p>Never null and never global. A server tree gets a resolver that answers structure and
+     * refuses geometry; a client tree gets the whole library; a tree nobody placed gets nothing.
+     */
+    public PrefabAssets.Resolver assets() {
+        return assets;
+    }
+
+    /** Whether animation should advance this frame. */
+    public boolean isPlaying() {
+        return playGate.getAsBoolean();
+    }
+
+    /**
+     * Whether this tree is being edited, as opposed to being run.
+     *
+     * <p>Editor-only work hangs off this: bone objects mirrored from the pose so they can be
+     * selected and gizmo-dragged (design doc 17 §5), inspector refresh requests, and the transport.
+     * An entity in the world pays for none of it.
+     */
+    public boolean isEditor() {
+        return editor;
+    }
+
+    /**
+     * Whether this tree's components may write to {@link #host()} — asked <b>every time</b>,
+     * because a mount's flags can change without its prefab changing.
+     *
+     * <p>The one question a movement component asks before deciding whether it is a driver or an
+     * observer. Two prefabs on the same entity can disagree about where it should be; this is what
+     * says which of them gets to act on that.
+     */
+    public boolean controlsHost() {
+        return host != null && controls.getAsBoolean();
+    }
+
+    // ---- the other trees on the same entity ----
+
+    /**
+     * The entity-level owner, or null when this tree is not mounted on one.
+     *
+     * <p><b>The only route from one mount to another.</b> An entity may carry several prefabs and
+     * they are deliberately not isolated — wings on a boss read the boss's mover — but "what else is
+     * on this entity" is a different question from "what is in this asset", so it is a different
+     * call. See the class javadoc.
+     */
+    @Nullable
+    public ESEntityRuntime entity() {
+        return entity;
+    }
+
+    /** Set by {@link ESEntityRuntime} when it builds this tree; nothing else may call it. */
+    public void setEntity(@Nullable ESEntityRuntime entity) {
+        this.entity = entity;
+    }
+
+    // ---- lifecycle ----
+
     /**
      * Advances every component by one tick. <b>Both sides run this.</b>
      *
@@ -67,4 +283,8 @@ public final class PrefabInstance {
         root.tickSubtree();
     }
 
+    @Override
+    public String toString() {
+        return "PrefabInstance(" + (prefabRef == null ? "<built>" : prefabRef) + ")";
+    }
 }

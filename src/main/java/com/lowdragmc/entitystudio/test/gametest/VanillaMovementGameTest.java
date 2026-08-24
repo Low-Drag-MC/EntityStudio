@@ -326,8 +326,8 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPotionOfSwiftnessSpeedsUpADrivenBody(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig plain = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        Pig hasted = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 4));
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig hasted = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 4));
         CharacterMovementComponent plainMover = MoverPrefabs.give(plain);
         CharacterMovementComponent hastedMover = MoverPrefabs.give(hasted);
         hasted.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 400, 0));
@@ -360,7 +360,7 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void vanillasSprintModifierIsNotCountedTwice(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
         pig.setSprinting(true);
 
@@ -388,7 +388,7 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void levitationLiftsADrivenBody(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
         pig.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 400, 0));
 

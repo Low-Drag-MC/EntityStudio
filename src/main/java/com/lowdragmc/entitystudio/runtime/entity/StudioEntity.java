@@ -102,7 +102,7 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     @Nullable
     public CharacterMovementComponent movement() {
-        return ESEntityInstances.mover(this) instanceof CharacterMovementComponent character
+        return ESEntityRuntime.mover(this) instanceof CharacterMovementComponent character
                 ? character : null;
     }
 
@@ -164,7 +164,7 @@ public class StudioEntity extends Entity implements IESEntity {
      * which is the whole problem the component-owned form exists to remove.
      *
      * <p>Restored on the tick after load rather than here: the trees are built by
-     * {@link ESEntityInstances}, and a blob applied before there is anything to apply it to would
+     * {@link ESLevelRuntime}, and a blob applied before there is anything to apply it to would
      * address slots that do not exist yet. {@link ESStateSync#restore} is idempotent and retried.
      */
     @Override
@@ -174,7 +174,7 @@ public class StudioEntity extends Entity implements IESEntity {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-        ESEntityInstances.Handle handle = ESEntityInstances.handle(this);
+        ESEntityRuntime handle = ESEntityRuntime.of(this);
         CompoundTag saved = handle == null ? new CompoundTag()
                 : ESStateSync.capture(handle.replicating());
         if (!saved.isEmpty()) {
@@ -199,14 +199,14 @@ public class StudioEntity extends Entity implements IESEntity {
      */
     private void applyPendingToTree() {
         if (pendingBlueprint != null) {
-            AnimationBlueprintComponent blueprint = ESEntityInstances.find(
+            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
                     this, AnimationBlueprintComponent.class);
             if (blueprint != null) {
                 blueprint.setBlueprintRef(pendingBlueprint);
                 pendingBlueprint = null;
             }
         }
-        ESEntityInstances.Handle handle = ESEntityInstances.handle(this);
+        ESEntityRuntime handle = ESEntityRuntime.of(this);
         if (!savedState.isEmpty() && handle != null
                 && ESStateSync.restore(handle.replicating(), savedState)) {
             savedState = new CompoundTag();
@@ -224,7 +224,7 @@ public class StudioEntity extends Entity implements IESEntity {
         if (blueprintRef == null || blueprintRef.isEmpty()) {
             return;
         }
-        AnimationBlueprintComponent blueprint = ESEntityInstances.find(
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
                 this, AnimationBlueprintComponent.class);
         if (blueprint != null) {
             blueprint.setBlueprintRef(blueprintRef);
@@ -235,7 +235,7 @@ public class StudioEntity extends Entity implements IESEntity {
 
     /** Which blueprint the body is playing, or empty. */
     public String blueprintOverride() {
-        AnimationBlueprintComponent blueprint = ESEntityInstances.find(
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
                 this, AnimationBlueprintComponent.class);
         if (blueprint != null && !blueprint.blueprintRef().isEmpty()) {
             return blueprint.blueprintRef();
@@ -253,7 +253,7 @@ public class StudioEntity extends Entity implements IESEntity {
      * @return false when this entity is not playing a graph, so a command can say so
      */
     public boolean setAnimVar(java.util.function.Consumer<AnimContext> edit) {
-        AnimationBlueprintComponent blueprint = ESEntityInstances.find(
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
                 this, AnimationBlueprintComponent.class);
         AnimContext context = blueprint == null ? null : blueprint.animContext();
         if (context == null) {

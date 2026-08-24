@@ -178,6 +178,34 @@ public final class ESGameTestHelpers {
      * clip names the fixtures compile against.
      */
     /**
+     * A pig with <b>no goals</b> — the standard movement subject and the standard control.
+     *
+     * <p>⚠️ <b>Never {@code helper.spawn(EntityType.PIG, …)} directly in a movement test.</b> A pig
+     * out of the box strolls, panics and jumps, and every one of those writes {@code deltaMovement}
+     * from outside the solver. Since the external-push channel landed
+     * ({@code MovementComponent.absorbExternalPush}) that write is <i>absorbed into the mover</i> as
+     * an additive layered move — so an idle pig does not merely add noise to a measurement, it
+     * accelerates the thing being measured. Observed as three different intermittent failures over
+     * twenty runs: a control that moved 3.63 blocks where the note said 6.61, a walk of 6.67 against
+     * an authored 4.317, and two side-by-side pigs 4.8 blocks apart when the whole assertion was
+     * that they are identical.
+     *
+     * <p>⚠️ <b>Goals, not {@code setNoAi(true)}.</b> {@code Mob.isEffectiveAi()} is
+     * {@code super.isEffectiveAi() && !isNoAi()} (Mob.java:1421) and {@code LivingEntity.aiStep}
+     * gates {@code travel()} on it — so a no-AI pig never applies {@code deltaMovement} at all. That
+     * is harmless for a pig our mover moves (the mover writes through {@code Entity.move} directly)
+     * and <b>wrong</b> for a plain vanilla control, which then cannot be knocked back and reads a
+     * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
+     * which is correct for both.
+     */
+    public static net.minecraft.world.entity.animal.Pig pig(GameTestHelper helper,
+                                                            net.minecraft.core.BlockPos at) {
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
+        pig.goalSelector.removeAllGoals(goal -> true);
+        return pig;
+    }
+
+    /**
      * One tick of an entity <b>and of the prefabs attached to it</b>.
      *
      * <p>In the world those are two things: {@code Entity.tick()}, and then {@code ESEntityTicker}
@@ -188,7 +216,7 @@ public final class ESGameTestHelpers {
      */
     public static void tick(net.minecraft.world.entity.Entity entity) {
         entity.tick();
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
+        var handle = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         // and publish what the components decided, which is the third thing ESEntityTicker does —
         // a hand-driven tick that skips it is an entity whose state is never captured or saved
         if (handle != null && !entity.level().isClientSide) {
@@ -244,8 +272,8 @@ public final class ESGameTestHelpers {
         // through NBT, and a live-IR supplier is a Java reference that does not survive that
         var component = instance.root().getComponent(
                 com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
-        instance.root().setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
-                () -> true, false, entity, clipLibrary(), () -> true));
+        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(clipLibrary())
+                .host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.resolveNow();
         return component;

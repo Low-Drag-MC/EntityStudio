@@ -51,8 +51,8 @@ public final class ExternalPushGameTest {
      */
     private static Pig[] twoDrivenPigs(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pushed = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        Pig control = helper.spawn(EntityType.PIG, new BlockPos(5, 2, 1));
+        Pig pushed = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig control = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 1));
         MoverPrefabs.give(pushed);
         MoverPrefabs.give(control);
         // ⚠️ Settle first. absorbExternalPush has no baseline until the mover has finished one tick,
@@ -163,7 +163,7 @@ public final class ExternalPushGameTest {
     public static void aShoveDoesNotCancelTheStride(GameTestHelper helper) {
         Pig[] pigs = twoDrivenPigs(helper);
         CharacterMovementComponent runner = com.lowdragmc.entitystudio.runtime.entity
-                .ESEntityInstances.mover(pigs[0]) instanceof CharacterMovementComponent m ? m : null;
+                .ESEntityRuntime.mover(pigs[0]) instanceof CharacterMovementComponent m ? m : null;
         assertTrue(helper, "the runner has a mover", runner != null);
 
         double startX = pigs[0].getX();
@@ -196,8 +196,8 @@ public final class ExternalPushGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyTheAuthorExemptedIsNotPushed(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig immovable = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
-        Pig ordinary = helper.spawn(EntityType.PIG, new BlockPos(5, 2, 1));
+        Pig immovable = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig ordinary = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 1));
         CharacterMovementComponent exempt = MoverPrefabs.give(immovable,
                 mover -> mover.setPushedByTheWorld(false));
         MoverPrefabs.give(ordinary);
@@ -235,7 +235,7 @@ public final class ExternalPushGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoverThatOnlyWatchesAbsorbsNothing(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         pig.setNoAi(true);
         CharacterMovementComponent watcher = MoverPrefabs.give(pig,
                 com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.NONE, mover -> {
@@ -277,7 +277,7 @@ public final class ExternalPushGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPredictingCopyDoesNotGuessAtPushes(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         pig.setNoAi(true);
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
         for (int i = 0; i < 3; i++) {

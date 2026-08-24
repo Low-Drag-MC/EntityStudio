@@ -129,7 +129,7 @@ public class InWorldScenario implements UIScenario {
                     if (!(entity instanceof StudioEntity)) {
                         continue;
                     }
-                    var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.find(
+                    var walker = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
                             entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
                     sc.log("server walk speed = " + (walker == null ? "no component" : walker.speed()));
                     if (walker == null || walker.speed() < 3.9f) {
@@ -277,7 +277,7 @@ public class InWorldScenario implements UIScenario {
         // Lifecycle: a prefab instance is per-entity client state and nothing else frees it.
         s.group("despawning frees the client state", g -> {
             g.step("count the live trees before clearing", ctx -> ctx.put(TREES_BEFORE,
-                    com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                    com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime
                             .activeCount(ctx.mc().level)));
             EsUiTest.esCommand(g, "clear");
             g.waitUntil("the entity is gone", ctx -> EsUiTest.studioEntity(ctx) == null)
@@ -291,7 +291,7 @@ public class InWorldScenario implements UIScenario {
                     // one of them is supposed to prove. Waited for, because the sweep is on the
                     // level tick and so lands a tick after the entity stops existing.
                     .waitUntil("removing the entity frees its prefab instance", ctx -> {
-                        int live = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                        int live = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime
                                 .activeCount(ctx.mc().level);
                         int before = ctx.<Integer>get(TREES_BEFORE);
                         ctx.log("prefab instances " + before + " -> " + live);

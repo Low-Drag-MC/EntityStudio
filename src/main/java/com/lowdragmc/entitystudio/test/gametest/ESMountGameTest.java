@@ -44,7 +44,7 @@ public final class ESMountGameTest {
     }
 
     private static Pig spawnPig(GameTestHelper helper) {
-        return helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        return ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
     }
 
     /** The declaration survives, round-trips, and is addressable by id. */
@@ -129,7 +129,7 @@ public final class ESMountGameTest {
                 // the tree pump directly: EntityTickEvent.Post fires from tickNonPassenger, which a
                 // hand-driven entity.tick() never reaches — the previous version of this test called
                 // pig.tick() and asserted a count of zero, which it would have got either way
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
+                com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
             }
             assertTrue(helper, "the server asked for the tree, got " + counting.templates,
                     counting.templates > 0);
@@ -238,8 +238,8 @@ public final class ESMountGameTest {
      * <b>Changing a mount's flags takes effect, and it does so without rebuilding the tree.</b>
      *
      * <p>⚠️ The regression this pins is the worst failure this codebase can produce, and it was
-     * live: ownership was read once and frozen into {@code PrefabContext} at the mover's first tick,
-     * while {@code ESEntityInstances.drivingMover} read the mount's flags every time. Since
+     * live: ownership was read once and frozen into the tree at the mover's first tick,
+     * while {@code ESEntityRuntime.drivingMover} read the mount's flags every time. Since
      * {@code sync} rebuilds a tree only when the <b>prefab</b> changes, clearing {@code CONTROL}
      * left the two permanently disagreeing — {@code DrivenEntities} stopped suppressing vanilla
      * movement while the mover went on owning the body, so <b>two things moved one entity</b>. That
@@ -257,39 +257,39 @@ public final class ESMountGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void changingTheFlagsTakesEffectWithoutRebuildingTheTree(GameTestHelper helper) {
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var mover = MoverPrefabs.give(pig);
         assertTrue(helper, "with CONTROL the mover owns the pig", mover.ownsTarget());
         assertTrue(helper, "and is the one driving it",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) != null);
-        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
+        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                 .instance(pig, MoverPrefabs.MOUNT);
 
         // same id, same prefab, CONTROL cleared
         IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF,
                 ESMountFlags.ADDITIVE));
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
 
         assertTrue(helper, "clearing CONTROL makes the mover let go of the body",
                 !mover.ownsTarget());
         assertTrue(helper, "and nothing is driving the pig any more",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) == null);
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) == null);
         assertTrue(helper, "the tree was NOT rebuilt — a flag is not a new prefab",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                         .instance(pig, MoverPrefabs.MOUNT) == tree);
 
         // and back again, which is the half a naive fix gets wrong
         IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF,
                 ESMountFlags.CONTROL_ONLY));
-        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
 
         assertTrue(helper, "setting CONTROL again takes the body back", mover.ownsTarget());
         assertTrue(helper, "and it is the driver once more",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) != null);
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(pig) != null);
         assertTrue(helper, "with a backend that can actually move something",
                 mover.backend() != com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend.INSTANCE);
         assertTrue(helper, "and still the same tree",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                         .instance(pig, MoverPrefabs.MOUNT) == tree);
         helper.succeed();
     }
@@ -309,7 +309,7 @@ public final class ESMountGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void skinReplacesTheLookAndLeavesTheBehaviourAlone(GameTestHelper helper) {
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var mover = MoverPrefabs.give(pig, ESMountFlags.SKIN, tuned -> {
         });
 
@@ -320,7 +320,7 @@ public final class ESMountGameTest {
         assertTrue(helper, "so vanilla is still moving it",
                 !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(pig));
         assertTrue(helper, "and the mover is still there to be read from",
-                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(pig) == mover);
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(pig) == mover);
         helper.succeed();
     }
 
@@ -334,7 +334,7 @@ public final class ESMountGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void logicDrivesABodyWithoutBeingDrawn(GameTestHelper helper) {
-        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var mover = MoverPrefabs.give(pig, ESMountFlags.LOGIC, tuned -> {
         });
 

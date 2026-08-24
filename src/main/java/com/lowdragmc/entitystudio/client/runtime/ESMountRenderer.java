@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.runtime;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -19,6 +18,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Quaternionf;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
@@ -36,7 +36,7 @@ import org.joml.Quaternionf;
  * which would also supply the cancellable point {@code HIDE_HOST_RENDER} needs there.
  *
  * <p>The trees themselves are neither created nor freed here — that happens on the entity tick
- * ({@code ESEntityInstances}), so a mount added to something nobody is looking at still builds and
+ * ({@code ESLevelRuntime}), so a mount added to something nobody is looking at still builds and
  * still runs. What does stay on the frame is <b>pose evaluation</b> (doc 16 §3.2), which is why
  * {@code PrefabAnimators.updateSubtree} is called from in here: an entity off screen keeps its tree,
  * its components and its movement, but not a moving playhead.
@@ -121,7 +121,7 @@ public final class ESMountRenderer {
     public static void drawMounts(IESEntity studio, PoseStack poseStack,
                                   net.minecraft.client.renderer.MultiBufferSource bufferSource,
                                   int packedLight, float partialTicks, boolean allowInstancing) {
-        ESEntityInstances.Handle handle = ESEntityInstances.handle(studio.esSelf());
+        ESEntityRuntime handle = ESEntityRuntime.of(studio.esSelf());
         if (handle == null || handle.isEmpty()) {
             return;
         }

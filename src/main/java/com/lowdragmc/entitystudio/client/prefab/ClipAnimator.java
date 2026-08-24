@@ -32,7 +32,8 @@ public final class ClipAnimator implements IPrefabAnimator<AnimationComponent> {
             return;
         }
         long[] baseline = baselines.computeIfAbsent(component, key -> new long[1]);
-        if (!component.isPlaying() || !owner.context().isPlaying()) {
+        var tree = owner.tree();
+        if (!component.isPlaying() || tree == null || !tree.isPlaying()) {
             baseline[0] = 0;   // drop it, or un-pausing charges the playhead for the whole pause
             return;
         }

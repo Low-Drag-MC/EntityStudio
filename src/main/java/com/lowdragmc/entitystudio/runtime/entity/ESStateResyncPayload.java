@@ -20,7 +20,7 @@ import net.minecraft.resources.ResourceLocation;
  * the queue on the handle covers it and this is never sent at all, because the message is applied
  * after the same tick's tree build rather than on arrival.
  *
- * <p>Rate limited per entity on the asking side ({@code ESEntityInstances.Handle.requestResync}) and
+ * <p>Rate limited per entity on the asking side ({@code ESEntityRuntime.requestResync}) and
  * answered only for entities the asker is actually tracking, so a client that lies about it learns
  * nothing it could not already see.
  */

@@ -1,0 +1,524 @@
+package com.lowdragmc.entitystudio.runtime.entity;
+
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>One entity's trees.</b> The layer between a level and a single prefab tree.
+ *
+ * <p>An entity may carry several prefabs at once — a boss, and a pair of wings, and a status
+ * effect's aura — and <b>they are not isolated from one another</b>. The wings have to read the
+ * boss's mover to blend at its real speed. This class is that channel, and it is the only one:
+ *
+ * <pre>
+ * owner().getComponentInChildren(T)   "what is in MY asset"    — one tree, stops at a nested prefab
+ * tree().entity().find(T)             "what is on this ENTITY" — every mount, CONTROL first
+ * tree().host()                       the Minecraft entity itself
+ * </pre>
+ *
+ * <p>Those are three different questions and they now have three different calls. They used to have
+ * one — a static that walked every object of every tree and answered whichever it met first, so
+ * "the mover of this entity" and "the mover of this asset" were the same query with different luck.
+ *
+ * <p><b>Driven by the tick, never by the draw.</b> An earlier version of this was client-only and
+ * reached only from a renderer, which meant an entity that had never been on screen had no tree, no
+ * components and no animation state at all — and one that walked out of view stopped advancing, so
+ * its playheads and state machines silently froze until it came back.
+ *
+ * <p>Off to the side rather than on the entity, because {@code Entity} is a class we do not own and
+ * a field on it would exist for every entity in the world to serve the few that carry anything.
+ */
+public final class ESEntityRuntime {
+
+    /**
+     * How many unapplied messages one entity may hold before the oldest is dropped.
+     *
+     * <p>The queue exists to bridge the gap between a message arriving and this side's tree being
+     * built, which is a tick or two. Anything longer is a tree that is not coming — an asset this
+     * side does not have — and holding a growing pile of deltas for it would be a leak that looks
+     * like a memory bug rather than the missing prefab it is.
+     */
+    private static final int MAX_INBOX = 8;
+
+    /** Ticks between one entity's requests for its whole state, so a stuck copy is not a flood. */
+    private static final int RESYNC_COOLDOWN_TICKS = 20;
+
+    /** A prefab this side does not have is a permanent condition; retrying every tick re-reads the library. */
+    private static final int RETRY_TICKS = 60;
+
+    private final Entity entity;
+    /** mount id -> its live tree, in mount order. */
+    private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
+    /** mount id -> the prefab reference its tree was built from, so a repointed mount is noticed. */
+    private final Map<String, ResourceLocation> builtFrom = new LinkedHashMap<>();
+    /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
+    private final Map<String, Integer> retries = new LinkedHashMap<>();
+
+    ESEntityRuntime(Entity entity) {
+        this.entity = entity;
+    }
+
+    public Entity entity() {
+        return entity;
+    }
+
+    // ---- lookups across every mount ----
+
+    /**
+     * A component of {@code type} on any of this entity's trees, <b>driving trees first</b>.
+     *
+     * <p>Two prefabs on one entity can both carry the same kind of component, and the one attached
+     * with {@code ESMountFlags.CONTROL} is the one describing the entity rather than describing
+     * itself. Within a rank it is mount order, so the answer is a property of what was attached
+     * rather than of iteration.
+     *
+     * <p>Each tree is asked about itself, so this is O(mounts) rather than O(objects) — the walk it
+     * replaced visited every bone of every tree on a miss, every tick, from four separate callers.
+     */
+    @Nullable
+    public <T> T find(Class<T> type) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        T observer = null;
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            T found = entry.getValue().root().getComponentInChildren(type);
+            if (found == null) {
+                continue;
+            }
+            ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
+            if (mount != null && mount.controls()) {
+                return found;
+            }
+            if (observer == null) {
+                observer = found;
+            }
+        }
+        return observer;
+    }
+
+    /**
+     * The mover describing this entity's movement, or null when nothing attached to it has one.
+     *
+     * <p><b>The only route to an entity's mover.</b> A movement component lives on a prefab, like
+     * every other component; an entity has one because something attached a prefab that carries one.
+     * There is no field on any entity class holding a mover — there was, on {@code StudioEntity},
+     * and it made "which entity types can move" a question about our class hierarchy instead of a
+     * question about what somebody attached.
+     */
+    @Nullable
+    public MovementComponent mover() {
+        return find(MovementComponent.class);
+    }
+
+    /**
+     * The mover that is <b>in charge of</b> this entity, or null when nothing is.
+     *
+     * <p>Different question from {@link #mover}, and the difference is the point. That one answers
+     * "what is this entity's movement like" and falls back to an observing mover when there is no
+     * driving one, because a pair of wings on a pig can describe the pig perfectly well. This one
+     * answers "what may be steered", which nothing observing ever is — a keyboard must not end up
+     * driving a wing.
+     *
+     * <p>Decided from the <b>mount flags</b> rather than from the mover, so the answer is available
+     * before the mover has ever ticked. {@code MovementComponent.ownsTarget()} says the same thing
+     * afterwards, and a gate that used it would let vanilla move the body for the one tick before
+     * the first simulation.
+     */
+    @Nullable
+    public MovementComponent drivingMover() {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts == null) {
+            return null;
+        }
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            ESMount mount = mounts.find(entry.getKey());
+            if (mount == null || !mount.controls()) {
+                continue;
+            }
+            MovementComponent found = entry.getValue().root().getComponentInChildren(MovementComponent.class);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    public PrefabInstance instance(String mountId) {
+        return instances.get(mountId);
+    }
+
+    public boolean isEmpty() {
+        return instances.isEmpty();
+    }
+
+    /** Every live tree, in mount order — what a renderer walks. */
+    public List<PrefabInstance> all() {
+        return new ArrayList<>(instances.values());
+    }
+
+    // ---- static conveniences: most callers hold an entity, not a runtime ----
+
+    /** This entity's runtime, or null when it carries nothing. */
+    @Nullable
+    public static ESEntityRuntime of(Entity entity) {
+        return ESLevelRuntime.of(entity.level()).find(entity.getId());
+    }
+
+    @Nullable
+    public static <T> T find(Entity entity, Class<T> type) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.find(type);
+    }
+
+    @Nullable
+    public static MovementComponent mover(Entity entity) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.mover();
+    }
+
+    @Nullable
+    public static MovementComponent drivingMover(Entity entity) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.drivingMover();
+    }
+
+    @Nullable
+    public static PrefabInstance instance(Entity entity, String mountId) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.instance(mountId);
+    }
+
+    // ---- keeping the trees in step with what the entity declares ----
+
+    /**
+     * Brings the trees in line with what the entity currently declares, then ticks them.
+     *
+     * <p>Both halves are here because they have to happen in this order and on the same schedule: a
+     * mount that arrived this tick should be running by the end of it.
+     */
+    void sync(ESMounts mounts) {
+        int before = instances.size();
+        boolean changed = removeMountsThatAreGone(mounts);
+
+        for (ESMount mount : mounts.mounts()) {
+            ResourceLocation had = builtFrom.get(mount.id());
+            if (had != null && had.equals(mount.prefab())) {
+                continue;   // already built from exactly this reference
+            }
+            if (had != null) {
+                release(mount.id());   // repointed at a different prefab
+                retries.remove(mount.id());
+                changed = true;
+            }
+            // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
+            // replicated state cannot be addressed if the two sides disagree about what is in it.
+            // What differs is the library behind PrefabInstance.forEntity — the server's answers
+            // structure and refuses geometry (ServerPrefabAssets) — and what each side then does
+            // with a component, which is declared where that side lives.
+            Integer wait = retries.get(mount.id());
+            if (wait != null && wait > 0) {
+                retries.put(mount.id(), wait - 1);
+                continue;
+            }
+            PrefabInstance built = PrefabInstance
+                    .forEntity(entity, () -> controls(mount.id()))
+                    .instantiate(mount.prefab());
+            if (built == null) {
+                retries.put(mount.id(), RETRY_TICKS);
+                continue;
+            }
+            retries.remove(mount.id());
+            builtFrom.put(mount.id(), mount.prefab());
+            built.setEntity(this);
+            instances.put(mount.id(), built);
+            changed = true;
+        }
+        if (changed || instances.size() != before) {
+            rebuildSlots(mounts);
+        }
+
+        for (PrefabInstance instance : instances.values()) {
+            instance.updateTick();
+        }
+
+        // AFTER the pump, and that is the whole point: a nested prefab expands inside
+        // PrefabInstanceComponent.updateTick, so a tree gains objects — and possibly replicating
+        // components — on a tick long after it was instantiated. Rebuilding only when the set of
+        // trees changed would leave those components without a slot for ever, silently.
+        int shape = 0;
+        for (PrefabInstance instance : instances.values()) {
+            shape += instance.root().structureEpoch();
+        }
+        if (shape != builtShape) {
+            builtShape = shape;
+            rebuildSlots(mounts);
+        }
+        if (resyncCooldown > 0) {
+            resyncCooldown--;
+        }
+    }
+
+    private boolean removeMountsThatAreGone(ESMounts mounts) {
+        boolean changed = false;
+        for (String id : new ArrayList<>(instances.keySet())) {
+            if (mounts.find(id) == null) {
+                release(id);
+                changed = true;
+            }
+        }
+        builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
+        retries.keySet().removeIf(id -> mounts.find(id) == null);
+        return changed;
+    }
+
+    /** Drops one tree, telling it first. Every removal path goes through here. */
+    private void release(String mountId) {
+        PrefabInstance instance = instances.remove(mountId);
+        builtFrom.remove(mountId);
+        if (instance != null) {
+            instance.setEntity(null);
+        }
+    }
+
+    /** Everything this entity was carrying, dropped — despawn, or the level going away. */
+    void releaseAll() {
+        for (String id : new ArrayList<>(instances.keySet())) {
+            release(id);
+        }
+        retries.clear();
+        replicating = List.of();
+        builtShape = -1;
+    }
+
+    /**
+     * Whether the mount named {@code id} currently lets its tree write to the entity.
+     *
+     * <p>Read live, every time a component asks — which is why {@link PrefabInstance} takes a
+     * supplier. Flags can change on a mount without its prefab changing, and {@link #sync} rebuilds
+     * a tree only when the <b>prefab</b> changes, so anything that froze this at build time would go
+     * on answering with the flags the mount had when it was first seen. See
+     * {@code MovementComponent.refreshOwnership} for what that cost.
+     */
+    private boolean controls(String mountId) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        ESMount mount = mounts == null ? null : mounts.find(mountId);
+        return mount != null && mount.controls();
+    }
+
+    // ---- replication slots: entity-wide, because a slot number spans every mount ----
+
+    /**
+     * The replicating components of every tree, in slot order — rebuilt only when a tree is.
+     *
+     * <p>The trees are dozens of objects and two of them replicate anything, so deriving this every
+     * tick was <b>2.26 µs per entity</b> — 3.9 ms of server tick at seventeen hundred entities,
+     * spent walking bones to discover the same two components. The set only changes when a mount is
+     * added, removed or repointed, which is exactly when {@link #sync} rebuilds a tree.
+     *
+     * <p>Built in mount order, which is what makes it the slot order too: this list <i>is</i> the
+     * addressing scheme {@code ESStateBlob} writes against. It spans every mount on purpose — a slot
+     * number addresses a component of the <b>entity</b>, not of one of its trees.
+     */
+    private List<ESComponent> replicating = List.of();
+
+    /** The summed {@link ESObject#structureEpoch()} the slot list was built against. */
+    private int builtShape = -1;
+
+    /**
+     * A fingerprint of the slot list's component types, in slot order.
+     *
+     * <p><b>Two sides that disagree about the tree must not exchange deltas.</b> A slot is a
+     * position, and the two sides are allowed to differ for a tick — a mount arrives, a nested
+     * prefab expands — during which the server's slot 0 and the client's slot 0 can be different
+     * components. The frame length stops that from corrupting the slots <i>after</i> it; nothing
+     * stopped the mask being interpreted against the wrong schema and one component's bytes being
+     * decoded into another's. A full snapshot carries a per-slot schema digest and is safe; a delta
+     * carries this instead, which is two bytes for the whole entity.
+     *
+     * <p>Built from {@code type()} rather than from a counter, because it has to mean the same thing
+     * on both sides: a counter of local mutations does not (the server retries a prefab the client
+     * already has, and the two diverge for ever).
+     */
+    private short shapeHash;
+
+    /**
+     * One field mask per slot, reused every tick — server side.
+     *
+     * <p>Sized with the slot list rather than allocated per publish, because "which fields changed"
+     * is computed for every entity that declared a change, every tick it declares one.
+     */
+    private long[] masks = new long[0];
+
+    public short shapeHash() {
+        return shapeHash;
+    }
+
+    public List<ESComponent> replicating() {
+        return replicating;
+    }
+
+    /** Scratch parallel to {@link #replicating()}. The caller fills it and reads it back. */
+    public long[] masks() {
+        return masks;
+    }
+
+    /**
+     * Whether any component on any of these trees has declared a change.
+     *
+     * <p>Walked straight over the slot list with a plain loop: no mount lookup, no attachment read,
+     * no visitor, no allocation. This runs for every entity carrying anything every server tick, and
+     * resolving the mount list and looking each instance up by id instead measured at <b>3 µs per
+     * entity</b>, which is most of what the change detection was supposed to save.
+     */
+    public boolean anyStateDirty() {
+        for (int i = 0; i < replicating.size(); i++) {
+            if (replicating.get(i).isStateDirty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Re-derives the slot list. Called only when the set of trees changed. */
+    private void rebuildSlots(ESMounts mounts) {
+        List<ESComponent> slots = new ArrayList<>(2);
+        for (ESMount mount : mounts.mounts()) {
+            PrefabInstance instance = instances.get(mount.id());
+            if (instance != null) {
+                collectSlots(instance.root(), slots);
+            }
+        }
+        replicating = slots.isEmpty() ? List.of() : slots;
+        if (masks.length != replicating.size()) {
+            masks = new long[replicating.size()];
+        }
+        int rolling = 17;
+        for (int i = 0; i < replicating.size(); i++) {
+            rolling = rolling * 31 + replicating.get(i).type().hashCode();
+        }
+        shapeHash = (short) (rolling ^ (rolling >>> 16));
+    }
+
+    /**
+     * Every replicating component of a whole tree, <b>including nested prefabs' content</b>.
+     *
+     * <p>Deliberately not the boundary-respecting search: a nested prefab's components are entity
+     * data too, they are saved and sent like any other, and a slot number that skipped them would
+     * mean different things on the two sides the moment one expanded.
+     */
+    private static void collectSlots(ESObject object, List<ESComponent> into) {
+        List<ESComponent> components = object.components();
+        for (int i = 0; i < components.size(); i++) {
+            if (components.get(i).replicatesState()) {
+                into.add(components.get(i));
+            }
+        }
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            collectSlots(children.get(i), into);
+        }
+    }
+
+    // ---- incoming state, client side ----
+
+    /**
+     * Messages that arrived for this entity and have not been applied yet — client side.
+     *
+     * <p><b>Held rather than applied on arrival, and that is what stops a delta channel needing a
+     * round trip on every join.</b> Packets are handled before the entity tick, and the tree a
+     * message addresses is built <i>by</i> the entity tick, so applying on arrival would find no
+     * slots for anything that was told about in the same tick it appeared. Applied straight after
+     * {@link #sync} instead, which is the same client tick — no latency, and the queue is normally
+     * one entry long.
+     *
+     * <p>In order, because a delta is only meaningful after the ones before it. TCP guarantees they
+     * arrive that way; this is only about not reordering them ourselves.
+     */
+    @Nullable
+    private ArrayDeque<byte[]> inbox;
+
+    /** Ticks before this copy may ask the server for its whole state again. */
+    private int resyncCooldown;
+
+    /**
+     * The slot count this copy last asked about.
+     *
+     * <p>Asking again with the same tree would get the same answer and fail the same way — an entity
+     * whose prefab this client does not have would otherwise ask for ever, three times a minute, and
+     * never be able to use the reply. A tree that has since grown is a different question and worth
+     * asking again.
+     */
+    private int resyncedShape = -1;
+
+    public void receive(byte[] message) {
+        if (inbox == null) {
+            inbox = new ArrayDeque<>(2);
+        }
+        if (inbox.size() >= MAX_INBOX) {
+            // further behind than any transient tree mismatch explains. Dropping the oldest keeps
+            // the newest, and the slot that could not be applied will ask for a resync
+            inbox.pollFirst();
+        }
+        inbox.addLast(message);
+    }
+
+    public byte @Nullable [] pollMessage() {
+        return inbox == null ? null : inbox.pollFirst();
+    }
+
+    public boolean hasPendingMessages() {
+        return inbox != null && !inbox.isEmpty();
+    }
+
+    /**
+     * Lets the next request through even though the tree has not changed.
+     *
+     * <p>The once-per-shape rule exists to stop an entity whose prefab this side does not have from
+     * asking for ever. A component that has just stopped refusing broadcasts is the other case: the
+     * tree is fine and the reply is genuinely useful.
+     */
+    public void forgetResyncedShape() {
+        resyncedShape = -1;
+    }
+
+    /** Whether this copy may ask for a full snapshot now, starting the cooldown if it may. */
+    public boolean requestResync() {
+        if (resyncCooldown > 0 || resyncedShape == replicating.size()) {
+            return false;
+        }
+        resyncedShape = replicating.size();
+        resyncCooldown = RESYNC_COOLDOWN_TICKS;
+        return true;
+    }
+
+    // ---- drawing ----
+
+    /**
+     * When any of these trees was last <b>drawn</b>, on {@code System.nanoTime()}'s clock; 0 if
+     * never.
+     *
+     * <p>The one thing a test can ask that only the renderer can answer. Everything else — the
+     * position, the velocity, the pose the graph computed — is true of an entity nobody is looking
+     * at, so a check built on any of it passes over a screenshot of an empty field.
+     */
+    private long lastDrawnNanos;
+
+    public void noteDrawn() {
+        lastDrawnNanos = System.nanoTime();
+    }
+
+    public long lastDrawnNanos() {
+        return lastDrawnNanos;
+    }
+}

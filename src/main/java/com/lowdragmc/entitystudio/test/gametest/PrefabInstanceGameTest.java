@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstanceComponent;
 import net.minecraft.gametest.framework.GameTest;
@@ -130,18 +129,18 @@ public final class PrefabInstanceGameTest {
     }
 
     /**
-     * A host carrying this test's own library.
+     * The environment these trees are built in, carrying this test's own library.
      *
      * <p>Nothing is installed globally: the resolver travels with the tree, so a test cannot leave
      * its stub behind for the next one. That is what the install/restore pair here used to be for.
      */
-    private static PrefabContext host;
+    private static PrefabInstance.Builder home;
 
     private static Map<ResourceLocation, ESObject> installLibrary() {
         ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
         ESComponents.register("state_probe", StateProbe::new);
         Map<ResourceLocation, ESObject> library = new HashMap<>();
-        host = new PrefabContext(() -> true, false, null, new LibraryStub(library));
+        home = PrefabInstance.in(new LibraryStub(library));
         return library;
     }
 
@@ -172,11 +171,11 @@ public final class PrefabInstanceGameTest {
         library.put(id("sword"), sword);
         library.put(id("gem"), gem);
 
-        PrefabInstance instance = PrefabInstance.create(id("character"), host);
+        PrefabInstance instance = home.instantiate(id("character"));
         assertTrue(helper, "the character instantiated", instance != null);
         ESObject mount = instance.root().findByName("hand.R");
         assertTrue(helper, "the hand came across in the copy", mount != null);
-        mount.updateTick();
+        mount.tickSubtree();
 
         ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the sword expanded", expandedSword != null);
@@ -184,7 +183,7 @@ public final class PrefabInstanceGameTest {
                 100f, expandedSword.localScale().x, 1e-4f);
 
         ESObject nestedSocket = expandedSword.childObjects().getFirst();
-        nestedSocket.updateTick();
+        nestedSocket.tickSubtree();
         ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the gem expanded", expandedGem != null);
         assertEq(helper, "the gem converts against the sword it nests in, not the outermost root",
@@ -204,7 +203,7 @@ public final class PrefabInstanceGameTest {
         template.addChild(silent);
         library.put(id("character"), template);
 
-        PrefabInstance instance = PrefabInstance.create(id("character"), host);
+        PrefabInstance instance = home.instantiate(id("character"));
         assertTrue(helper, "the character instantiated", instance != null);
 
         int[] slots = {0};

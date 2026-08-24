@@ -134,7 +134,7 @@ public final class ESCommands {
      */
     private static int walk(CommandContext<CommandSourceStack> context) {
         StudioEntity entity = nearest(context.getSource());
-        var walker = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+        var walker = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                 .find(entity, com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.class);
         if (walker == null) {
             context.getSource().sendFailure(Component.literal(
@@ -350,7 +350,7 @@ public final class ESCommands {
             context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
             return 0;
         }
-        var mover = ESEntityInstances.mover(entity);
+        var mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             context.getSource().sendFailure(Component.literal("no movement component — attach a "
                     + "prefab that carries one"));
@@ -411,7 +411,7 @@ public final class ESCommands {
             return 1;
         }
         for (ESMount mount : mounts) {
-            var instance = ESEntityInstances.instance(entity, mount.id());
+            var instance = ESEntityRuntime.instance(entity, mount.id());
             StringBuilder line = new StringBuilder("  '" + mount.id() + "' "
                     + ESMountFlags.describe(mount.flags()) + " -> " + mount.prefab());
             if (instance == null) {

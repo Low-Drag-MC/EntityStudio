@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.uitest.mp;
 
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -11,6 +10,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>Everything a multi-process scenario needs from a client, behind one class name.</b>
@@ -59,14 +59,14 @@ public final class EsMpClient {
     @Nullable
     public static MovementComponent ownMover(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null ? null : ESEntityInstances.drivingMover(player);
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
     /** The mover on this client's copy of somebody else — a watching client asking about them. */
     @Nullable
     public static MovementComponent moverOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        return player == null ? null : ESEntityInstances.drivingMover(player);
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
     /**
@@ -168,7 +168,7 @@ public final class EsMpClient {
     /** Whether this client actually built a tree for one of {@code username}'s mounts. */
     public static boolean hasInstance(TestContext ctx, String username, String mountId) {
         Player player = playerNamed(ctx, username);
-        return player != null && ESEntityInstances.instance(player, mountId) != null;
+        return player != null && ESEntityRuntime.instance(player, mountId) != null;
     }
 
     /**
@@ -200,7 +200,7 @@ public final class EsMpClient {
      */
     public static boolean drawnRecently(TestContext ctx, String username, long withinMs) {
         Player player = playerNamed(ctx, username);
-        var handle = player == null ? null : ESEntityInstances.handle(player);
+        var handle = player == null ? null : ESEntityRuntime.of(player);
         if (handle == null || handle.lastDrawnNanos() == 0) {
             return false;
         }
@@ -255,7 +255,7 @@ public final class EsMpClient {
      */
     public static double poseFingerprint(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        var renderer = player == null ? null : ESEntityInstances.find(player,
+        var renderer = player == null ? null : ESEntityRuntime.find(player,
                 SkinnedMeshRendererComponent.class);
         var matrices = renderer == null ? null : renderer.boneMatrices();
         if (matrices == null || matrices.length == 0) {
@@ -285,7 +285,7 @@ public final class EsMpClient {
             return "no such player";
         }
         var delta = player.getDeltaMovement();
-        MovementComponent mover = ESEntityInstances.drivingMover(player);
+        MovementComponent mover = ESEntityRuntime.drivingMover(player);
         return "deltaMovement=" + delta + " (" + (Math.hypot(delta.x, delta.z) * 20) + " b/s)"
                 + ", mover=" + (mover == null ? "none" : mover.horizontalSpeed() + " role="
                         + mover.role())
@@ -295,7 +295,7 @@ public final class EsMpClient {
     /** Whether this client's copy of {@code username} carries something that draws geometry. */
     public static boolean hasSkinnedMesh(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
-        return player != null && ESEntityInstances.find(player,
+        return player != null && ESEntityRuntime.find(player,
                 SkinnedMeshRendererComponent.class) != null;
     }
 }

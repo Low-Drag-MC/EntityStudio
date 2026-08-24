@@ -14,7 +14,7 @@ import net.minecraft.resources.ResourceLocation;
  *
  * <p><b>It neither builds nor ticks anything.</b> It used to do both, and that is what made an
  * entity nobody had looked at have no tree, no components and no animation state at all. The trees
- * belong to the entity tick ({@code ESEntityInstances}); this reads them.
+ * belong to the entity tick ({@code ESLevelRuntime}); this reads them.
  *
  * <p>What gets drawn, how many meshes, and which of them are skinned are properties of the tree, not
  * of this class — and it is the same tree the editor edits. It exists at all only because
@@ -45,7 +45,7 @@ public class StudioEntityRenderer extends EntityRenderer<StudioEntity> {
         // The only thing this renderer still does itself. Everything else — which prefabs, the
         // facing, the fit to the entity's height — is the same for a prefab that IS this entity and
         // a prefab hung on a pig, so it is the same code.
-        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity);
+        var mover = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity);
         var offset = mover == null ? net.minecraft.world.phys.Vec3.ZERO
                 : mover.visualOffset(partialTicks);
         if (offset.lengthSqr() > 1e-12) {

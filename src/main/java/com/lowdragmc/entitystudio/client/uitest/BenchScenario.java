@@ -49,7 +49,7 @@ public class BenchScenario implements UIScenario {
 
         // What one subject is made of, so the per-entity numbers below mean something. Asked of the
         // RESOLVER by reference rather than of the component: a component resolves through its
-        // tree's PrefabContext, and a tree instantiated here for measurement is not on an entity, so
+        // tree's owner, and a tree instantiated here for measurement is not on an entity, so
         // it has none and every mesh() came back null. This line reported "0 submeshes, 0 vertices"
         // for every run since contexts arrived — a benchmark whose subject is nothing.
         s.step("report what one subject costs to draw", ctx -> {

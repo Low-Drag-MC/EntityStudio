@@ -658,8 +658,8 @@ public final class EventGraphGameTest {
             // the library travels with the tree, so the host has to be set before anything resolves.
             // A root with no context resolves nothing at all, which is the honest answer for a tree
             // nobody has placed — this test used to lean on a global resolver for it.
-            root.setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
-                    () -> true, true, null, fixedAssets()));
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(fixedAssets())
+                    .editor(true).adopt(root);
             var component = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
             component.setSkeletonRef("s");
             component.setLiveIr(() -> irTag);

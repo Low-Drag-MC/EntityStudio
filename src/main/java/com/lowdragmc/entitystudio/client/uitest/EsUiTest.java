@@ -537,7 +537,7 @@ public final class EsUiTest {
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance studioHandle(TestContext ctx) {
         StudioEntity entity = studioEntity(ctx);
         return entity == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
                         entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
     }
 
@@ -560,7 +560,7 @@ public final class EsUiTest {
         if (entity == null) {
             return null;
         }
-        var instance = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(
+        var instance = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(
                 entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
         return instance == null ? null
                 : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);

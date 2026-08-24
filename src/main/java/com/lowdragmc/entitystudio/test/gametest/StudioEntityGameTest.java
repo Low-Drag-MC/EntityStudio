@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -19,6 +18,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 
 /**
  * The server half of the in-world runtime (design doc 16 §4).
@@ -156,7 +157,7 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
 
-        int slots = ESEntityInstances.handle(entity).replicating().size();
+        int slots = ESEntityRuntime.of(entity).replicating().size();
         assertTrue(helper, "there is more than one component to confuse, got " + slots, slots >= 2);
 
         // let it settle: whatever was new on the first ticks has been published by now
@@ -176,7 +177,7 @@ public final class StudioEntityGameTest {
         var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
         assertEq(helper, "addressed to this entity", entity.getId(), in.varInt());
         assertEq(helper, "and stamped with the tree its slot numbers mean something against",
-                (int) ESEntityInstances.handle(entity).shapeHash(), (int) (short) in.i16());
+                (int) ESEntityRuntime.of(entity).shapeHash(), (int) (short) in.i16());
         int header = in.varInt();
         assertEq(helper, "exactly one component is in the message", 1, header >>> 1);
         assertEq(helper, "and it is sent as a difference, not a snapshot", 0, header & 1);
@@ -222,11 +223,11 @@ public final class StudioEntityGameTest {
         var in = com.lowdragmc.entitystudio.core.state.ESStateBytes.reading(message);
         assertEq(helper, "one entity", 1, in.varInt());
         assertEq(helper, "this one", entity.getId(), in.varInt());
-        assertEq(helper, "stamped with the tree", (int) ESEntityInstances.handle(entity).shapeHash(),
+        assertEq(helper, "stamped with the tree", (int) ESEntityRuntime.of(entity).shapeHash(),
                 (int) (short) in.i16());
         int header = in.varInt();
         assertEq(helper, "carrying every replicating component",
-                ESEntityInstances.handle(entity).replicating().size(), header >>> 1);
+                ESEntityRuntime.of(entity).replicating().size(), header >>> 1);
         assertTrue(helper, "and marked as a snapshot, so it carries its shape fingerprints too",
                 (header & 1) != 0);
 
@@ -234,7 +235,7 @@ public final class StudioEntityGameTest {
         StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(fresh, "Charge");
         ESGameTestHelpers.tick(fresh);
-        var handle = ESEntityInstances.handleForIncomingState(fresh);
+        var handle = ESLevelRuntime.forIncomingState(fresh);
         handle.receive(java.util.Arrays.copyOfRange(message, 1 + varIntLength(entity.getId()),
                 message.length));
         assertTrue(helper, "the snapshot applied", !ESStateReceiver.drain(handle));
@@ -277,7 +278,7 @@ public final class StudioEntityGameTest {
         StudioEntity other = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         AnimationBlueprintComponent copy = ESGameTestHelpers.giveBlueprintReading(other, "Charge");
         ESGameTestHelpers.tick(other);
-        var handle = ESEntityInstances.handleForIncomingState(other);
+        var handle = ESLevelRuntime.forIncomingState(other);
 
         byte[] wrongShape = body.clone();
         wrongShape[0] = (byte) (wrongShape[0] + 1);
@@ -314,13 +315,13 @@ public final class StudioEntityGameTest {
         probe.value = "before";
         var extra = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("probe");
         extra.addComponent(probe);
-        ESEntityInstances.instance(entity, MoverPrefabs.MOUNT).root().addChild(extra);
+        ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT).root().addChild(extra);
         for (int i = 0; i < 6; i++) {
             ESGameTestHelpers.tick(entity);
             ESStateSync.flush(entity.level());
         }
         assertTrue(helper, "the probe took a slot",
-                ESEntityInstances.handle(entity).replicating().contains(probe));
+                ESEntityRuntime.of(entity).replicating().contains(probe));
 
         // changed behind the framework's back: no markStateDirty, which is the bug being simulated
         probe.value = "after";
@@ -389,7 +390,7 @@ public final class StudioEntityGameTest {
         ESGameTestHelpers.giveBlueprintReading(entity, "Charge");
         ESGameTestHelpers.tick(entity);
 
-        ESEntityInstances.Handle handle = ESEntityInstances.handle(entity);
+        ESEntityRuntime handle = ESEntityRuntime.of(entity);
         assertTrue(helper, "the first failure asks", handle.requestResync());
         assertTrue(helper, "the next one does not — the reply is still in flight",
                 !handle.requestResync());
@@ -416,7 +417,7 @@ public final class StudioEntityGameTest {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         MoverPrefabs.giveNesting(entity);
 
-        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.handle(entity);
+        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
         assertTrue(helper, "the tree exists", handle != null);
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);

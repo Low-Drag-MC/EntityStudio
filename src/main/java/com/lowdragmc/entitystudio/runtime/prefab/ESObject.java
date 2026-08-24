@@ -114,9 +114,23 @@ public class ESObject {
      */
     private int subtreeComponents = -1;
 
-    /** Root-only: the host this tree runs in. Read through {@link #context()}, which walks up. */
+    /**
+     * The tree this object belongs to — <b>a cached direct pointer, not a walk</b>.
+     *
+     * <p>Unreal's {@code UActorComponent::OwnerPrivate} exactly: every member of a tree holds the
+     * owner rather than deriving it, because deriving it is a walk up a chain that is asked for on
+     * every asset resolution of every component. Unreal keeps the cache honest with a debug-build
+     * assertion against the walked answer ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())});
+     * ours is {@code PrefabInstanceTreeTest}, which walks a whole tree checking every node — because
+     * a missed maintenance path here is silent, and silence is what this project keeps paying for.
+     *
+     * <p>Null means <b>nobody owns this tree</b>: a subtree that has been detached, a tree part-way
+     * through {@link #deepCopy()}, an object built by hand and not yet adopted. Components resolve
+     * nothing in that state, which is the honest answer — there is no side, so there is no library
+     * they could correctly be asked about.
+     */
     @Nullable
-    private PrefabContext context;
+    private PrefabInstance tree;
 
     public ESObject() {
         this("Object");
@@ -230,21 +244,32 @@ public class ESObject {
         this.unitHeight = unitHeight;
     }
 
-    // ---- host ----
+    // ---- the tree this belongs to ----
 
-    /** The host of this tree — the root's, since only a root carries one. Never null. */
-    public PrefabContext context() {
-        for (ESObject object = this; object != null; object = object.parent) {
-            if (object.context != null) {
-                return object.context;
-            }
-        }
-        return PrefabContext.DETACHED;
+    /** The tree that owns this object, or null when nothing does. One field read. */
+    @Nullable
+    public PrefabInstance tree() {
+        return tree;
     }
 
-    /** Sets the host. Call on the root; children inherit it by lookup. */
-    public void setContext(@Nullable PrefabContext context) {
-        this.context = context;
+    /**
+     * Adopts this whole subtree into {@code owner}. Called by {@link PrefabInstance}'s constructor
+     * and by {@link #setParent}; nothing else should.
+     *
+     * <p>The early return is not an optimisation, it is the invariant stated as code: every node of
+     * a tree holds the same pointer, so an object that already holds this one has a subtree that
+     * does too. It is also what keeps deserialization free — a tree is built bottom-up out of
+     * objects whose owner is null, and null-to-null costs one comparison per {@code addChild}
+     * instead of a walk.
+     */
+    void attachToTree(@Nullable PrefabInstance owner) {
+        if (tree == owner) {
+            return;
+        }
+        tree = owner;
+        for (int i = 0; i < children.size(); i++) {
+            children.get(i).attachToTree(owner);
+        }
     }
 
     // ---- hierarchy ----
@@ -293,7 +318,7 @@ public class ESObject {
      * How many times this tree's shape has changed — objects or components added or removed.
      *
      * <p>Kept on the <b>root</b> and reached by walking up, because what wants it is whoever holds
-     * the whole tree. {@code ESEntityInstances.Handle} caches the list of replicating components in
+     * the whole tree. {@code ESEntityRuntime} caches the list of replicating components in
      * slot order, and that cache is only correct while the shape is: a nested prefab expands on a
      * tick ({@code PrefabInstanceComponent.updateTick}), long after the tree was instantiated, and a
      * replicating component inside it would otherwise never be given a slot — silently, because
@@ -334,6 +359,11 @@ public class ESObject {
         if (newParent != null) {
             newParent.children.add(this);
         }
+        // this subtree just changed owner — including to nobody, when it was detached. Doing it
+        // here rather than at the call sites is the whole point: reparenting is the one operation
+        // that can move a hundred objects between trees, and a path that forgot to say so would
+        // leave them resolving assets against a library they are no longer in
+        attachToTree(newParent == null ? null : newParent.tree);
         invalidateSubtreeComponents();
         // both trees changed shape: the one this left and the one it joined
         if (wasUnder != null) {
@@ -719,15 +749,6 @@ public class ESObject {
             }
         }
         return null;
-    }
-
-    // ---- lifecycle ----
-
-
-    public void updateTick() {
-        for (int i = 0; i < components.size(); i++) {
-            components.get(i).updateTick();
-        }
     }
 
     // ---- copying ----

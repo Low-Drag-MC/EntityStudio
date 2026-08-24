@@ -207,7 +207,7 @@ public class PrefabAssetScenario implements UIScenario {
                         return instance != null;
                     })
                     .checkServer("and so did the server", sc ->
-                            com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                            com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
                                     .instance(sc.player(), MOUNT) != null);
         });
 

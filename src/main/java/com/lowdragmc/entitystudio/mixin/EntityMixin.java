@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.mixin;
 
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.world.entity.Entity;
@@ -8,6 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * Makes every entity an {@link IESEntity}, and gives every entity the proxy-smoothing path.
@@ -67,7 +67,7 @@ public abstract class EntityMixin implements IESEntity {
     private void entitystudio$moverTakesTheReplicatedPosition(
             double x, double y, double z, float yRot, float xRot, int steps, CallbackInfo callback) {
         Entity self = (Entity) (Object) this;
-        MovementComponent mover = ESEntityInstances.drivingMover(self);
+        MovementComponent mover = ESEntityRuntime.drivingMover(self);
         if (mover != null) {
             mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);
             callback.cancel();

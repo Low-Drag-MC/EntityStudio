@@ -77,9 +77,6 @@ public final class ESStateSync {
     private static final ThreadLocal<ESStateBytes> SCRATCH =
             ThreadLocal.withInitial(() -> new ESStateBytes(64));
 
-    /** What has changed this tick and not been sent yet, per level. */
-    private static final Map<Level, Pending> PENDING = new ConcurrentHashMap<>();
-
     private ESStateSync() {
     }
 
@@ -93,7 +90,7 @@ public final class ESStateSync {
      * event loop and it is encoded there, so a payload pointing into a buffer we reuse next tick is
      * a race rather than a saving.
      */
-    private static final class Pending {
+    static final class Pending {
         private final ESStateBytes buffer = new ESStateBytes(256);
         private final List<Entity> entities = new ArrayList<>();
         private final it.unimi.dsi.fastutil.ints.IntArrayList offsets =
@@ -157,7 +154,7 @@ public final class ESStateSync {
      * Works out what changed about {@code entity} and queues it. Called from the entity tick,
      * server side.
      */
-    public static void tick(Entity entity, ESEntityInstances.Handle handle) {
+    public static void tick(Entity entity, ESEntityRuntime handle) {
         if (!(entity.level() instanceof ServerLevel level)) {
             return;
         }
@@ -207,10 +204,10 @@ public final class ESStateSync {
             return;
         }
 
-        Pending pending = PENDING.computeIfAbsent(level, key -> new Pending());
+        Pending pending = ESLevelRuntime.of(level).pending();
         int start = pending.buffer.size();
         pending.buffer.varInt(entity.getId());
-        // the shape the slot numbers below are numbered against — see ESEntityInstances.shapeHash
+        // the shape the slot numbers below are numbered against — see ESEntityRuntime.shapeHash
         pending.buffer.i16(handle.shapeHash());
         ESStateWire.write(slots, masks, false, pending.buffer);
         pending.entities.add(entity);
@@ -223,7 +220,7 @@ public final class ESStateSync {
      * anything sweeps the handles.
      */
     public static void flush(Level level) {
-        Pending pending = PENDING.get(level);
+        Pending pending = ESLevelRuntime.of(level).pendingOrNull();
         if (pending == null || pending.entities.isEmpty()) {
             return;
         }
@@ -252,11 +249,6 @@ public final class ESStateSync {
         }
     }
 
-    /** A level that unloaded takes its queue with it. */
-    public static void forget(Level level) {
-        PENDING.remove(level);
-    }
-
     /**
      * What would be sent about {@code entity} this tick, or null if nothing.
      *
@@ -265,7 +257,7 @@ public final class ESStateSync {
      * against a channel that re-sent the whole entity every time — which is what this replaced.
      */
     public static byte @org.jetbrains.annotations.Nullable [] queued(Entity entity) {
-        Pending pending = PENDING.get(entity.level());
+        Pending pending = ESLevelRuntime.of(entity.level()).pendingOrNull();
         if (pending == null) {
             return null;
         }
@@ -318,7 +310,7 @@ public final class ESStateSync {
      * @return null when there is nothing to say
      */
     public static byte @org.jetbrains.annotations.Nullable [] fullMessage(Entity target) {
-        ESEntityInstances.Handle handle = ESEntityInstances.handle(target);
+        ESEntityRuntime handle = ESEntityRuntime.of(target);
         if (handle == null) {
             return null;
         }

@@ -23,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * whole library, the server deliberately has a subset (no meshes, no materials). A single static
  * resolver cannot express that, which is why there is no way to ask this class for an asset without
  * saying which side is asking. Callers reach a resolver through the tree they are in
- * ({@link PrefabContext#assets()}), so the answer travels with the tree — exactly the argument
- * {@link PrefabContext} already makes about the editor's play gate.
+ * ({@link PrefabInstance#assets()}), so the answer travels with the tree — exactly the argument
+ * {@link PrefabInstance} already makes about the editor's play gate.
  *
  * <p>Unresolved is not an error — a prefab may reference an asset this side does not have, and the
  * right answer is to degrade (bind pose, no mesh) rather than to throw.

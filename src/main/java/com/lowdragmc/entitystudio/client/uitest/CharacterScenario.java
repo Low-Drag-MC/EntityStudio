@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -16,6 +15,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The example character, end to end: built, spawned, walked, crouched, jumped, and worn.</b>
@@ -557,7 +557,7 @@ public class CharacterScenario implements UIScenario {
     private static MovementComponent mover(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
         for (var entity : sc.level().getEntities().getAll()) {
             if (entity instanceof StudioEntity) {
-                MovementComponent found = ESEntityInstances.mover(entity);
+                MovementComponent found = ESEntityRuntime.mover(entity);
                 if (found != null) {
                     return found;
                 }
@@ -569,7 +569,7 @@ public class CharacterScenario implements UIScenario {
     @Nullable
     private static MovementComponent playerMover(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null ? null : ESEntityInstances.drivingMover(player);
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
     /**

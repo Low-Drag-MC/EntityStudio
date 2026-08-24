@@ -43,7 +43,7 @@ public final class EsMovementNodes {
      *
      * <p>It used to be three steps — the tree, then the host entity's mover, then an estimate
      * differenced from where the entity was observed to be. The first two are the same object
-     * whenever both exist ({@code ESEntityInstances.mover} finds it on a tree), so the fallback only
+     * whenever both exist ({@code ESLevelRuntime.mover} finds it on a tree), so the fallback only
      * ever fired for a tree that has no mover — and answering that with a different object is a
      * silent downgrade: the graph reads something, so nothing looks broken, and which mover it read
      * depends on what happened to be attached. The estimate was redundant besides:

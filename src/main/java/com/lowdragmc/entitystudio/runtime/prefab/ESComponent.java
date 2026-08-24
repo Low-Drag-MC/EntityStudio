@@ -52,19 +52,36 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * The tree this component is part of, or null when it is not in one.
+     *
+     * <p>Everything about where this component is running hangs off it: the asset library, the host
+     * entity, the play gate, whether it may write to the host — and, through
+     * {@link PrefabInstance#entity()}, the <b>other</b> trees mounted on the same entity, which is
+     * how wings on a boss read the boss's mover.
+     *
+     * <p>Null is ordinary and must be handled rather than assumed away: a component that has been
+     * detached, or one on a tree that was built and not yet adopted, is genuinely nowhere.
+     */
+    @Nullable
+    protected PrefabInstance tree() {
+        return owner == null ? null : owner.tree();
+    }
+
+    /**
      * The asset library <b>of the side this component's tree is on</b>.
      *
      * <p>Never a global: the same class runs in the editor, on a client entity and on a server
      * entity in one process, and the three have different libraries — the server's deliberately
      * answers structure and refuses geometry. The answer travels with the tree
-     * ({@link PrefabContext#assets()}), so a component gets the right one by asking rather than by
+     * ({@link PrefabInstance#assets()}), so a component gets the right one by asking rather than by
      * being on the right side.
      *
-     * <p>A component with no owner resolves nothing, which is the honest answer: it is not in a
-     * tree, so there is no host whose library it could mean.
+     * <p>A component with no tree resolves nothing, which is the honest answer: it is not anywhere,
+     * so there is no library it could mean.
      */
     protected PrefabAssets.Resolver assets() {
-        return owner == null ? PrefabAssets.NONE : owner.context().assets();
+        PrefabInstance tree = tree();
+        return tree == null ? PrefabAssets.NONE : tree.assets();
     }
 
     /** Called once the component is on an object; the owner is set by then. */

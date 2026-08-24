@@ -181,18 +181,18 @@ public final class MovementProxyGameTest {
     public static void aMountedMoverWatchesItsHostRatherThanPushingIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
-        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(1, 2, 1));
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
 
         // Through the real path, not by setting a flag: a prefab whose root carries a mover, built
-        // against a context whose host entity is the pig. Nothing here tells the mover it is a
+        // in an environment whose host entity is the pig. Nothing here tells the mover it is a
         // passenger — it has to work that out from having been given a host rather than a target,
         // which is the only signal the prefab pump can give it.
         var template = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("wings");
         template.addComponent(new CharacterMovementComponent());
-        var context = new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
-                () -> true, false, pig, new TemplateOnly(ResourceLocation.parse("estest:wings"), template));
-        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.create(
-                ResourceLocation.parse("estest:wings"), context);
+        var instance = com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
+                .in(new TemplateOnly(ResourceLocation.parse("estest:wings"), template))
+                .host(pig)
+                .instantiate(ResourceLocation.parse("estest:wings"));
         assertTrue(helper, "the mounted tree was built", instance != null);
 
         double startZ = pig.getZ();

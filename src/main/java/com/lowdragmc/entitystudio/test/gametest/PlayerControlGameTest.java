@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -27,6 +26,7 @@ import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>The server simulating a body from what a client asked for, and vanilla staying out of it.</b>
@@ -81,7 +81,7 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void vanillaDoesNotIntegrateABodyWeDrive(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        LivingEntity undriven = helper.spawn(EntityType.PIG, new BlockPos(1, 4, 1));
+        LivingEntity undriven = ESGameTestHelpers.pig(helper, new BlockPos(1, 4, 1));
         undriven.setDeltaMovement(Vec3.ZERO);
         undriven.setNoGravity(false);
         assertTrue(helper, "a pig nobody drives is not driven", !DrivenEntities.isDriven(undriven));
@@ -89,7 +89,7 @@ public final class PlayerControlGameTest {
         assertTrue(helper, "and vanilla pulls it down, got " + undriven.getDeltaMovement().y,
                 undriven.getDeltaMovement().y < -1e-4);
 
-        LivingEntity driven = helper.spawn(EntityType.PIG, new BlockPos(3, 4, 1));
+        LivingEntity driven = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 1));
         MoverPrefabs.give(driven);
         driven.setDeltaMovement(Vec3.ZERO);
         assertTrue(helper, "the second pig is driven", DrivenEntities.isDriven(driven));
@@ -112,10 +112,10 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void anObservingPrefabDoesNotTakeMovementOver(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        LivingEntity pig = helper.spawn(EntityType.PIG, new BlockPos(1, 4, 1));
+        LivingEntity pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 4, 1));
         MoverPrefabs.observe(pig);
 
-        assertTrue(helper, "it has a mover", ESEntityInstances.mover(pig) != null);
+        assertTrue(helper, "it has a mover", ESEntityRuntime.mover(pig) != null);
         assertTrue(helper, "but nothing that drives it", !DrivenEntities.isDriven(pig));
 
         pig.setDeltaMovement(Vec3.ZERO);
@@ -131,7 +131,7 @@ public final class PlayerControlGameTest {
     public static void aPassengerIsLeftToItsVehicle(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity vehicle = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        LivingEntity rider = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        LivingEntity rider = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         MoverPrefabs.give(rider);
         assertTrue(helper, "driven while standing", DrivenEntities.isDriven(rider));
 
@@ -152,7 +152,7 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void theServerSimulatesWhatTheClientAskedFor(GameTestHelper helper) {
         StudioEntity entity = drivable(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;
@@ -184,7 +184,7 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBurstIsSpentAtABoundedRate(GameTestHelper helper) {
         StudioEntity entity = drivable(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;
@@ -221,7 +221,7 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void onlyADisagreementProducesACorrection(GameTestHelper helper) {
         StudioEntity entity = drivable(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;
@@ -255,7 +255,7 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDriverWhoGoesQuietHasTheirBodyStopped(GameTestHelper helper) {
         StudioEntity entity = drivable(helper);
-        MovementComponent mover = ESEntityInstances.mover(entity);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
         if (mover == null) {
             helper.fail("the tree did not build");
             return;

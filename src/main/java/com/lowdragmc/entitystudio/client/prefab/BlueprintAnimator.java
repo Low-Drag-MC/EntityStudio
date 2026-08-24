@@ -45,7 +45,8 @@ public final class BlueprintAnimator implements IPrefabAnimator<AnimationBluepri
         if (owner == null) {
             return;
         }
-        boolean running = component.isPlaying() && owner.context().isPlaying();
+        var tree = owner.tree();
+        boolean running = component.isPlaying() && tree != null && tree.isPlaying();
         Baseline baseline = baselines.computeIfAbsent(component, key -> new Baseline());
         if (!running || baseline.epoch != component.timelineEpoch()) {
             // paused, or the timeline jumped: drop the baseline so the next call charges nothing for

@@ -28,7 +28,7 @@ import java.util.List;
  * attachment; the instantiated tree ({@link #esInstance}) is built from it wherever the entity
  * ticks. That is doc 17 §3': the tree is entity data, and a component's replicated state cannot be
  * addressed if the two sides disagree about what is in it. What differs is the library behind
- * {@code PrefabContext.forEntity} — the server's answers structure and refuses geometry
+ * {@code PrefabInstance.forEntity} — the server's answers structure and refuses geometry
  * ({@code ServerPrefabAssets}) — and what each side then does with a component.
  */
 public interface IESEntity {
@@ -92,7 +92,7 @@ public interface IESEntity {
      */
     @Nullable
     default PrefabInstance esInstance(String id) {
-        return ESEntityInstances.instance(esSelf(), id);
+        return ESEntityRuntime.instance(esSelf(), id);
     }
 
     /**
@@ -113,7 +113,7 @@ public interface IESEntity {
      */
     @Nullable
     default MovementView esMovement() {
-        return ESEntityInstances.mover(esSelf());
+        return ESEntityRuntime.mover(esSelf());
     }
 
     /**

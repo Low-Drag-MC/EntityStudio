@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -18,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>A player moved by EntityStudio instead of by vanilla.</b>
@@ -87,7 +87,7 @@ public class PlayerScenario implements UIScenario {
         s.group("vanilla owns the player until something says otherwise", g -> g
                 .check("no mover, nothing driving", ctx -> {
                     LocalPlayer player = ctx.mc().player;
-                    return player != null && ESEntityInstances.drivingMover(player) == null;
+                    return player != null && ESEntityRuntime.drivingMover(player) == null;
                 }));
 
         s.server("mount the prefab on the player", sc -> {
@@ -395,7 +395,7 @@ public class PlayerScenario implements UIScenario {
                 }
                 ServerPlayer mirror = server.getPlayerList().getPlayer(player.getUUID());
                 MovementComponent theirs = mirror == null ? null
-                        : ESEntityInstances.drivingMover(mirror);
+                        : ESEntityRuntime.drivingMover(mirror);
                 if (theirs == null) {
                     return false;
                 }
@@ -413,11 +413,11 @@ public class PlayerScenario implements UIScenario {
             @Nullable
     private static MovementComponent clientMover(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null ? null : ESEntityInstances.drivingMover(player);
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
     }
 
     @Nullable
     private static MovementComponent serverMover(ServerContext sc) {
-        return ESEntityInstances.drivingMover(sc.player());
+        return ESEntityRuntime.drivingMover(sc.player());
     }
 }

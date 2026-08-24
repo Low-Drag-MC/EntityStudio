@@ -33,22 +33,22 @@ public final class ESEntityTicker {
         if (!(entity instanceof IESEntity studio)) {
             return;
         }
-        if (!studio.hasESContent() && !ESEntityInstances.isTracked(entity)) {
+        if (!studio.hasESContent() && !ESLevelRuntime.isTracked(entity)) {
             return;
         }
-        ESEntityInstances.Handle handle = ESEntityInstances.tick(entity);
+        ESEntityRuntime runtime = ESLevelRuntime.tick(entity);
         // after the trees ran, so what is published is this tick's answer and not last tick's —
         // which is what the movement mode used to cost when the entity published it before the pump.
-        // The handle is passed down rather than looked up again: this is the per-entity per-tick
+        // The runtime is passed down rather than looked up again: this is the per-entity per-tick
         // path, and the lookup is two map reads that the pump has already done.
-        if (handle == null) {
+        if (runtime == null) {
             return;
         }
         if (entity.level().isClientSide) {
-            ESStateReceiver.apply(entity, handle);
+            ESStateReceiver.apply(entity, runtime);
             smoothProxy(entity);
         } else {
-            ESStateSync.tick(entity, handle);
+            ESStateSync.tick(entity, runtime);
         }
     }
 
@@ -64,7 +64,7 @@ public final class ESEntityTicker {
      * corrections reach it on their own channel naming the move they refer to.
      */
     private static void smoothProxy(Entity entity) {
-        var mover = ESEntityInstances.drivingMover(entity);
+        var mover = ESEntityRuntime.drivingMover(entity);
         if (mover == null) {
             return;
         }
@@ -80,16 +80,21 @@ public final class ESEntityTicker {
         // before the sweep: the tick's changes are collected per entity and sent per player, so the
         // sending happens once, here, after every entity has had its say
         ESStateSync.flush(event.getLevel());
-        // the state cache lives on the handle now, so one sweep frees both
-        ESEntityInstances.prune(event.getLevel());
+        // the state cache lives on the entity runtime, so one sweep frees both
+        ESLevelRuntime.prune(event.getLevel());
     }
 
-    /** A level that unloaded takes its whole table with it — ids mean nothing once it is gone. */
+    /**
+     * A level that unloaded takes everything with it — ids mean nothing once it is gone.
+     *
+     * <p>One call, not two. The trees and the outbound state queue used to be separate per-level
+     * tables that had to be forgotten in step by agreement; they are one object now, so there is no
+     * longer a second one to forget.
+     */
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof net.minecraft.world.level.Level level) {
-            ESEntityInstances.forget(level);
-            ESStateSync.forget(level);
+            ESLevelRuntime.unload(level);
         }
     }
 }

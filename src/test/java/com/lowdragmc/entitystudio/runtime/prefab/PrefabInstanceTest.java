@@ -36,14 +36,13 @@ class PrefabInstanceTest {
     }
 
     /**
-     * The host these instances run in, carrying this test's own library.
+     * The environment these trees are built in, carrying this test's own library.
      *
      * <p>Not installed globally. A resolver that travels with the tree is the whole point of
-     * {@link PrefabContext#assets()}, and it means a test cannot leak its stub into the next one —
+     * {@link PrefabInstance#assets()}, and it means a test cannot leak its stub into the next one —
      * which the install/restore pair this replaced existed to paper over.
      */
-    private final PrefabContext host =
-            new PrefabContext(() -> true, false, null, new LibraryStub());
+    private final PrefabInstance.Builder home = PrefabInstance.in(new LibraryStub());
 
     @BeforeEach
     void setUp() {
@@ -58,8 +57,8 @@ class PrefabInstanceTest {
         template.addChild(new ESObject("body"));
         library.put(id("character"), template);
 
-        PrefabInstance a = PrefabInstance.create(id("character"), host);
-        PrefabInstance b = PrefabInstance.create(id("character"), host);
+        PrefabInstance a = home.instantiate(id("character"));
+        PrefabInstance b = home.instantiate(id("character"));
         assertNotNull(a);
         assertNotNull(b);
         assertTrue(a.root() != template && b.root() != a.root());
@@ -71,7 +70,7 @@ class PrefabInstanceTest {
 
     @Test
     void missingPrefabDoesNotThrow() {
-        assertNull(PrefabInstance.create(id("nothing_here"), host));
+        assertNull(home.instantiate(id("nothing_here")));
     }
 
 

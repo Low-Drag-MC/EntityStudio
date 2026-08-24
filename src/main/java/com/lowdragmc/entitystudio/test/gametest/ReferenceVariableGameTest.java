@@ -19,7 +19,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
@@ -123,7 +123,7 @@ public final class ReferenceVariableGameTest {
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
 
         ESObject root = new ESObject();
-        root.setContext(new PrefabContext(() -> true, true, null, ESGameTestHelpers.clipLibrary()));
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef("s");
         component.setLiveIr(() -> ir);

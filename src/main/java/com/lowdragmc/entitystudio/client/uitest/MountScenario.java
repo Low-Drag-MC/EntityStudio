@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -15,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 
 /**
  * <b>A vanilla pig wearing EntityStudio content.</b>
@@ -64,7 +64,7 @@ public class MountScenario implements UIScenario {
         s.group("a pig with nothing on it is untouched", g -> g
                 .check("it carries no EntityStudio content", ctx ->
                         !IESEntity.of(pig(ctx)).hasESContent())
-                .check("and has no tree", ctx -> ESEntityInstances.handle(pig(ctx)) == null));
+                .check("and has no tree", ctx -> ESEntityRuntime.of(pig(ctx)) == null));
 
         s.server("mount the prefab on the pig", sc -> {
             ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
@@ -85,7 +85,7 @@ public class MountScenario implements UIScenario {
                 .check("and an instance exists for it", ctx ->
                         IESEntity.of(pig(ctx)).esInstance("wings") != null)
                 .check("built on the tick, so it exists whether or not it was drawn", ctx -> {
-                    ESEntityInstances.Handle handle = ESEntityInstances.handle(pig(ctx));
+                    ESEntityRuntime handle = ESEntityRuntime.of(pig(ctx));
                     return handle != null && !handle.isEmpty();
                 }));
         framePig(s);
@@ -127,7 +127,7 @@ public class MountScenario implements UIScenario {
         s.group("removing the mount takes the tree with it", g -> g
                 .check("no content is declared", ctx -> !IESEntity.of(pig(ctx)).hasESContent())
                 .check("and no tree is left behind", ctx ->
-                        ESEntityInstances.handle(pig(ctx)) == null))
+                        ESEntityRuntime.of(pig(ctx)) == null))
                 .screenshot("71_pig_unmounted");
     }
 

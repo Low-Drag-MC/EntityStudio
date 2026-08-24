@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -47,7 +48,22 @@ public class ESEditor extends Editor {
         return current == null ? null : current.get();
     }
 
-    /** The tree being edited, or null when no prefab is open. */
+    /**
+     * The open document as a live tree, or null when no prefab is open.
+     *
+     * <p>The editor's counterpart of a mount on an entity: the same {@link PrefabInstance} an
+     * entity's tree is, with the editor's library and the editor's transport instead of a host.
+     * Built once in {@link #loadNewProject} — a tree has exactly one owner.
+     */
+    @Nullable
+    private PrefabInstance documentTree;
+
+    @Nullable
+    public PrefabInstance documentTree() {
+        return documentTree;
+    }
+
+    /** The root of the tree being edited, or null when no prefab is open. */
     @Nullable
     public ESObject prefabRoot() {
         return getCurrentProject() instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
@@ -119,7 +135,15 @@ public class ESEditor extends Editor {
         // about to be evicted — edits made in it would land on a tree nothing reads any more
         inspectorView.clear();
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
-        sceneView.showPrefab(root);
+        // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
+        // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
+        // take it from whichever view adopted it first, and the loser's components would go on
+        // resolving against a library nothing else was using.
+        documentTree = root == null ? null
+                : com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
+                        .forEditor(ESPlayback::isPlaying)
+                        .adopt(ESPrefabProject.idOf(projectFile), root);
+        sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(root);
         transportView.setTarget(null);
     }
@@ -191,6 +215,7 @@ public class ESEditor extends Editor {
     protected void closeCurrentProject() {
         super.closeCurrentProject();
         lastSelected = null;
+        documentTree = null;
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         transportView.setTarget(null);

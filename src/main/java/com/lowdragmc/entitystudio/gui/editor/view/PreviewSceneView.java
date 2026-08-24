@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 import com.lowdragmc.entitystudio.gui.editor.ESPlayback;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -27,10 +27,6 @@ public class PreviewSceneView extends View {
     public final SceneEditor sceneEditor = new SceneEditor();
     public final TrackedDummyWorld level = new TrackedDummyWorld();
     public final PrefabSceneAdapter adapter = new PrefabSceneAdapter(sceneEditor);
-
-    /** The editor's host: animation advances only while the transport says it should. */
-    private static final PrefabContext EDITOR_CONTEXT =
-            PrefabContext.forEditor(ESPlayback::isPlaying);
 
     public PreviewSceneView() {
         super("entitystudio.view.preview", Icons.MESH);
@@ -62,11 +58,14 @@ public class PreviewSceneView extends View {
                 level.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList());
     }
 
-    /** Attaches a prefab root to the scene (replacing the previous one); null clears. */
-    public void showPrefab(@Nullable ESObject root) {
-        if (root != null) {
-            root.setContext(EDITOR_CONTEXT);
-        }
-        adapter.show(root);
+    /**
+     * Attaches the document's tree to the scene (replacing the previous one); null clears.
+     *
+     * <p>Takes the tree rather than its root, and does not build one: a tree has exactly one owner,
+     * so if each view adopted the root it was handed, the second would silently take it from the
+     * first. {@code ESEditor} builds it once.
+     */
+    public void showPrefab(@Nullable PrefabInstance tree) {
+        adapter.show(tree);
     }
 }

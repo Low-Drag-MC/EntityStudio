@@ -55,7 +55,7 @@ public final class ESMountFlags {
     /**
      * This prefab's components may <b>write to</b> the host entity: today, move it.
      *
-     * <p>Also what makes this mount's mover the one {@code ESEntityInstances.drivingMover} answers
+     * <p>Also what makes this mount's mover the one {@code ESEntityRuntime.drivingMover} answers
      * with, and therefore what {@code DrivenEntities} uses to decide whether vanilla movement is
      * suppressed. Two prefabs on one entity can both carry a mover; this says which of them is
      * describing the entity rather than describing itself.
