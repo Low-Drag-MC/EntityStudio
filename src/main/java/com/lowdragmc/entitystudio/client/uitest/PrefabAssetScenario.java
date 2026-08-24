@@ -132,8 +132,8 @@ public class PrefabAssetScenario implements UIScenario {
                 .check("and the animation is driving it", ctx -> {
                     ESObject bone = midBone(ctx);
                     ctx.log("a mid-rig bone = " + (bone == null ? null : bone.name())
-                            + ", driven = " + (bone != null && bone.isDrivenByPose()));
-                    return bone != null && bone.isDrivenByPose();
+                            + ", driven = " + (bone != null && bone.transform().isDrivenByPose()));
+                    return bone != null && bone.transform().isDrivenByPose();
                 })
                 // the wrist-weapon case, which is the entire point of the revised D3
                 .check("an object parented under a bone rides it", ctx -> {
@@ -143,8 +143,8 @@ public class PrefabAssetScenario implements UIScenario {
                     }
                     ESObject probe = new ESObject("Probe");
                     bone.addChild(probe);
-                    Vector3f boneWorld = new Vector3f(bone.worldPosition());
-                    boolean rides = probe.worldPosition().distance(boneWorld) < 1e-4f;
+                    Vector3f boneWorld = new Vector3f(bone.transform().worldPosition());
+                    boolean rides = probe.transform().worldPosition().distance(boneWorld) < 1e-4f;
                     probe.setParent(null, false);
                     return rides && boneWorld.lengthSquared() > 1e-6f;
                 }))

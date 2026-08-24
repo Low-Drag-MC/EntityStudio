@@ -17,7 +17,7 @@ public final class MeshDrawer implements IPrefabDrawer<MeshRendererComponent> {
     public void draw(MeshRendererComponent component, PrefabRenderContext context) {
         var owner = component.owner();
         if (owner != null && component.mesh() != null) {
-            MeshDrawing.draw(context, component, owner.localToWorldMatrix(), null);
+            MeshDrawing.draw(context, component, owner.transform().localToWorld(), null);
         }
     }
 }

@@ -165,7 +165,7 @@ public class PrefabInstanceComponent extends ESComponent {
         float nestedUnit = content.unitHeight();
         if (hostUnit > 1e-4f && nestedUnit > 1e-4f) {
             float ratio = hostUnit / nestedUnit;
-            content.localScale().mul(ratio);
+            content.transform().localScale().mul(ratio);
         }
     }
 

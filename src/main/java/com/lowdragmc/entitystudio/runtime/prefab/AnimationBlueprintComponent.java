@@ -486,11 +486,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 || !current.instance().consumeRootMotion(rootMotionDelta)) {
             return;
         }
-        Quaternionf rotation = new Quaternionf(owner.localRotation());
+        Quaternionf rotation = new Quaternionf(owner.transform().localRotation());
         Vector3f step = new Vector3f(rootMotionDelta[0], 0f, rootMotionDelta[2]).rotate(rotation);
-        owner.localPosition().add(step);   // the accessor is the live vector, by contract
+        owner.transform().localPosition().add(step);   // the accessor is the live vector, by contract
         if (rootMotionDelta[3] != 0f) {
-            owner.setLocalRotation(rotation.rotateY(rootMotionDelta[3]));
+            owner.transform().localRotation(rotation.rotateY(rootMotionDelta[3]));
         }
     }
 

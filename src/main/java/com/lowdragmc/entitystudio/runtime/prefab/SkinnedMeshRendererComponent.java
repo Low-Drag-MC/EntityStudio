@@ -154,7 +154,10 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
             if (resolved[i] == null) {
                 boneWorld[i].identity();
             } else {
-                boneWorld[i].set(resolved[i].localToWorldMatrix());
+                // ⚠️ Copied out, not aliased. localToWorld() hands back the transform's own scratch
+                // matrix, so the NEXT bone's call rewrites it — an array of aliases would be 256
+                // references to whatever the last joint happened to be
+                boneWorld[i].set(resolved[i].transform().localToWorld());
                 any = true;
             }
         }

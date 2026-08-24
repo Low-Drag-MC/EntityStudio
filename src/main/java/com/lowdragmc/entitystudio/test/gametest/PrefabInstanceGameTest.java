@@ -180,14 +180,14 @@ public final class PrefabInstanceGameTest {
         ESObject expandedSword = mount.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the sword expanded", expandedSword != null);
         assertEq(helper, "host units per nested unit — inverted, the mount is a sub-pixel speck",
-                100f, expandedSword.localScale().x, 1e-4f);
+                100f, expandedSword.transform().localScale().x, 1e-4f);
 
         ESObject nestedSocket = expandedSword.childObjects().getFirst();
         nestedSocket.tickSubtree();
         ESObject expandedGem = nestedSocket.getComponent(PrefabInstanceComponent.class).expanded();
         assertTrue(helper, "the gem expanded", expandedGem != null);
         assertEq(helper, "the gem converts against the sword it nests in, not the outermost root",
-                0.5f, expandedGem.localScale().x, 1e-4f);
+                0.5f, expandedGem.transform().localScale().x, 1e-4f);
         helper.succeed();
     }
 

@@ -47,12 +47,12 @@ class ESObjectTest {
     @Test
     void worldMatrixComposesThroughParents() {
         ESObject root = new ESObject("root");
-        root.setLocalPosition(1, 0, 0);
+        root.transform().localPosition(1, 0, 0);
         ESObject child = new ESObject("child");
-        child.setLocalPosition(0, 2, 0);
+        child.transform().localPosition(0, 2, 0);
         root.addChild(child);
 
-        Vector3f world = child.worldPosition();
+        Vector3f world = child.transform().worldPosition();
         assertEquals(1f, world.x, 1e-5f);
         assertEquals(2f, world.y, 1e-5f);
     }
@@ -61,13 +61,13 @@ class ESObjectTest {
     @Test
     void worldMatrixHonoursScaleAndInverts() {
         ESObject root = new ESObject("root");
-        root.setLocalScale(2, 2, 2);
+        root.transform().localScale(2, 2, 2);
         ESObject child = new ESObject("child");
-        child.setLocalPosition(0, 3, 0);
+        child.transform().localPosition(0, 3, 0);
         root.addChild(child);
 
-        assertEquals(6f, child.worldPosition().y, 1e-5f);
-        Matrix4f identity = new Matrix4f(child.localToWorldMatrix()).mul(child.worldToLocalMatrix());
+        assertEquals(6f, child.transform().worldPosition().y, 1e-5f);
+        Matrix4f identity = new Matrix4f(child.transform().localToWorld()).mul(child.transform().worldToLocal());
         assertTrue(identity.equals(new Matrix4f(), 1e-4f), "world x inverse should be identity");
     }
 
@@ -81,36 +81,36 @@ class ESObjectTest {
     @Test
     void transformAccessorsAreLiveAndMatricesFollow() {
         ESObject object = new ESObject("o");
-        object.localPosition().set(5, 6, 7);
-        assertEquals(5f, object.localToWorldMatrix().m30(), 1e-5f);
-        object.setLocalPosition(1, 1, 1);
-        assertEquals(1f, object.localToWorldMatrix().m30(), 1e-5f);
+        object.transform().localPosition().set(5, 6, 7);
+        assertEquals(5f, object.transform().localToWorld().m30(), 1e-5f);
+        object.transform().localPosition(1, 1, 1);
+        assertEquals(1f, object.transform().localToWorld().m30(), 1e-5f);
     }
 
     @Test
     void reparentKeepingWorldTransformDoesNotMoveTheObject() {
         ESObject root = new ESObject("root");
-        root.setLocalPosition(10, 0, 0);
+        root.transform().localPosition(10, 0, 0);
         ESObject child = new ESObject("child");
-        child.setLocalPosition(1, 0, 0);
+        child.transform().localPosition(1, 0, 0);
 
-        Vector3f before = child.worldPosition();
+        Vector3f before = child.transform().worldPosition();
         child.setParent(root, true);
-        Vector3f after = child.worldPosition();
+        Vector3f after = child.transform().worldPosition();
         assertTrue(before.equals(after, 1e-4f), before + " != " + after);
-        assertEquals(-9f, child.localPosition().x, 1e-4f);
+        assertEquals(-9f, child.transform().localPosition().x, 1e-4f);
     }
 
     @Test
     void reparentWithoutKeepingWorldLeavesTheLocalTrsAlone() {
         ESObject root = new ESObject("root");
-        root.setLocalPosition(10, 0, 0);
+        root.transform().localPosition(10, 0, 0);
         ESObject child = new ESObject("child");
-        child.setLocalPosition(1, 0, 0);
+        child.transform().localPosition(1, 0, 0);
         root.addChild(child);   // keepWorldTransform = false
 
-        assertEquals(1f, child.localPosition().x, 1e-5f);
-        assertEquals(11f, child.worldPosition().x, 1e-5f);
+        assertEquals(1f, child.transform().localPosition().x, 1e-5f);
+        assertEquals(11f, child.transform().worldPosition().x, 1e-5f);
     }
 
     @Test
@@ -133,19 +133,19 @@ class ESObjectTest {
         ESObject root = new ESObject("root");
         // the rig root's OWN transform is the first factor, so it must not be identity here or two
         // thirds of the expression go unverified
-        root.setLocalPosition(10, 0, 0);
-        root.setLocalScale(2, 2, 2);
+        root.transform().localPosition(10, 0, 0);
+        root.transform().localScale(2, 2, 2);
         Skeleton skeleton = twoJointSkeleton();
         FakePose pose = root.addComponent(new FakePose(skeleton));
         ESObject hand = new ESObject("hand");
         root.addChild(hand);
-        hand.bindToJoint(pose, 1);
+        hand.transform().bindToJoint(pose, 1);
         pose.moveJoint(1, 0f, 4f, 0f);
 
-        assertEquals(10f, hand.worldPosition().x, 1e-5f, "the rig root's own translation");
-        assertEquals(8f, hand.worldPosition().y, 1e-5f, "its scale applies to the joint's height");
+        assertEquals(10f, hand.transform().worldPosition().x, 1e-5f, "the rig root's own translation");
+        assertEquals(8f, hand.transform().worldPosition().y, 1e-5f, "its scale applies to the joint's height");
         pose.moveJoint(1, 0f, 9f, 0f);
-        assertEquals(18f, hand.worldPosition().y, 1e-5f, "and it tracks the joint");
+        assertEquals(18f, hand.transform().worldPosition().y, 1e-5f, "and it tracks the joint");
     }
 
     /**
@@ -159,18 +159,18 @@ class ESObjectTest {
         FakePose pose = root.addComponent(new FakePose(skeleton));
         ESObject hand = new ESObject("hand");
         root.addChild(hand);
-        hand.bindToJoint(pose, 1);
+        hand.transform().bindToJoint(pose, 1);
         ESObject sword = new ESObject("sword");
-        sword.setLocalPosition(0, 0, 1);
+        sword.transform().localPosition(0, 0, 1);
         hand.addChild(sword);
 
         pose.moveJoint(1, 0f, 4f, 0f);
-        Vector3f world = sword.worldPosition();
+        Vector3f world = sword.transform().worldPosition();
         assertEquals(4f, world.y, 1e-5f, "the hand's height");
         assertEquals(1f, world.z, 1e-5f, "plus the sword's own offset");
 
         pose.moveJoint(1, 0f, 9f, 0f);
-        assertEquals(9f, sword.worldPosition().y, 1e-5f);
+        assertEquals(9f, sword.transform().worldPosition().y, 1e-5f);
     }
 
     /**
@@ -184,18 +184,18 @@ class ESObjectTest {
         FakePose pose = root.addComponent(new FakePose(skeleton));
         pose.moveJoint(1, 0f, 4f, 0f);
         ESObject hand = new ESObject("hand");
-        hand.setLocalPosition(0, 1, 0);
+        hand.transform().localPosition(0, 1, 0);
         root.addChild(hand);
 
-        assertFalse(hand.isDrivenByPose());
-        assertEquals(1f, hand.worldPosition().y, 1e-5f, "its own TRS, not the pose");
+        assertFalse(hand.transform().isDrivenByPose());
+        assertEquals(1f, hand.transform().worldPosition().y, 1e-5f, "its own TRS, not the pose");
 
-        hand.bindToJoint(pose, 1);
-        assertTrue(hand.isDrivenByPose());
-        assertEquals(4f, hand.worldPosition().y, 1e-5f);
+        hand.transform().bindToJoint(pose, 1);
+        assertTrue(hand.transform().isDrivenByPose());
+        assertEquals(4f, hand.transform().worldPosition().y, 1e-5f);
 
-        hand.bindToJoint(null, -1);
-        assertEquals(1f, hand.worldPosition().y, 1e-5f, "released, it is its own object again");
+        hand.transform().bindToJoint(null, -1);
+        assertEquals(1f, hand.transform().worldPosition().y, 1e-5f, "released, it is its own object again");
     }
 
     /**
@@ -224,20 +224,20 @@ class ESObjectTest {
         FakePose pose = root.addComponent(new FakePose(skeleton));
         ESObject hand = new ESObject("hand");
         root.addChild(hand);
-        hand.bindToJoint(pose, 1);
+        hand.transform().bindToJoint(pose, 1);
         pose.moveJoint(1, 0f, 4f, 0f);
 
         ESObject sword = new ESObject("sword");
-        sword.setLocalPosition(0, 0, 1);
+        sword.transform().localPosition(0, 0, 1);
         root.addChild(sword);
 
-        Vector3f before = sword.worldPosition();
+        Vector3f before = sword.transform().worldPosition();
         sword.setParent(hand, true);
-        assertTrue(before.equals(sword.worldPosition(), 1e-4f),
-                before + " != " + sword.worldPosition());
+        assertTrue(before.equals(sword.transform().worldPosition(), 1e-4f),
+                before + " != " + sword.transform().worldPosition());
         // and from now on it rides the hand
         pose.moveJoint(1, 0f, 9f, 0f);
-        assertEquals(5f, sword.worldPosition().y, 1e-4f);
+        assertEquals(5f, sword.transform().worldPosition().y, 1e-4f);
     }
 
     /**
@@ -271,7 +271,7 @@ class ESObjectTest {
         root.setUnitHeight(2.5f);
         root.addComponent(new FakePose(twoJointSkeleton()));
         ESObject child = new ESObject("child");
-        child.setLocalPosition(1, 2, 3);
+        child.transform().localPosition(1, 2, 3);
         root.addChild(child);
 
         ESObject copy = root.deepCopy();
@@ -281,8 +281,8 @@ class ESObjectTest {
         assertEquals(1, copy.childObjects().size());
         assertNotSame(root.childObjects().getFirst(), copy.childObjects().getFirst());
 
-        copy.childObjects().getFirst().setLocalPosition(9, 9, 9);
-        assertEquals(1f, root.childObjects().getFirst().localPosition().x, 1e-6f,
+        copy.childObjects().getFirst().transform().localPosition(9, 9, 9);
+        assertEquals(1f, root.childObjects().getFirst().transform().localPosition().x, 1e-6f,
                 "mutating the copy must not touch the original");
     }
 
@@ -497,12 +497,12 @@ class ESObjectTest {
     @Test
     void rotationComposes() {
         ESObject root = new ESObject("root");
-        root.setLocalRotation(new Quaternionf().rotateY((float) Math.PI / 2f));
+        root.transform().localRotation(new Quaternionf().rotateY((float) Math.PI / 2f));
         ESObject child = new ESObject("child");
-        child.setLocalPosition(0, 0, 1);
+        child.transform().localPosition(0, 0, 1);
         root.addChild(child);
 
-        Vector3f world = child.worldPosition();
+        Vector3f world = child.transform().worldPosition();
         assertEquals(1f, world.x, 1e-4f);
         assertEquals(0f, world.z, 1e-4f);
     }

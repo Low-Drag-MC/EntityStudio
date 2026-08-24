@@ -60,9 +60,9 @@ public final class PrefabBuilder {
             Quaternionf q = new Quaternionf();
             for (int i = 0; i < skeleton.jointCount(); i++) {
                 ESObject bone = new ESObject(skeleton.joint(i).name());
-                bone.setLocalPosition(bind.getTranslation(i, v));
-                bone.setLocalRotation(bind.getRotation(i, q));
-                bone.setLocalScale(bind.getScale(i, v));
+                bone.transform().localPosition(bind.getTranslation(i, v));
+                bone.transform().localRotation(bind.getRotation(i, q));
+                bone.transform().localScale(bind.getScale(i, v));
                 int parentJoint = skeleton.joint(i).parent();
                 (parentJoint < 0 ? modelRoot : bones[parentJoint]).addChild(bone);
                 bones[i] = bone;

@@ -9,7 +9,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
  * <p>{@code poseStack} is positioned at the <b>tree root</b>, not at the drawing object: a skinned
  * mesh deforms in its skeleton's space and must ignore its own transform (Unity
  * SkinnedMeshRenderer semantics), while a static mesh applies its own. Each component therefore
- * multiplies in whichever matrix is right for it, from {@code ESObject.localToWorldMatrix()}.
+ * multiplies in whichever matrix is right for it, from {@code ESObject.transform().localToWorld()}.
  *
  * <p>One context type for both hosts — the editor preview and the world — because a preview that
  * takes a different path from the game is a preview that can lie, and predicting the game is the

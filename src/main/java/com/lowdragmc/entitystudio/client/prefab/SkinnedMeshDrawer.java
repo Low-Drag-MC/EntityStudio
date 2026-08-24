@@ -37,7 +37,7 @@ public final class SkinnedMeshDrawer implements IPrefabDrawer<SkinnedMeshRendere
         if (bones == null) {
             // unbound, or not skinned at all: draw it where its object sits. The component has
             // already said so once in the log — that is a binding fact, not a drawing one
-            MeshDrawing.draw(context, component, owner.localToWorldMatrix(), null);
+            MeshDrawing.draw(context, component, owner.transform().localToWorld(), null);
             return;
         }
         SkinPalette palette = SkinPalettePool.forMesh(mesh);

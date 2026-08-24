@@ -259,6 +259,6 @@ public class BlueprintFullScenario implements UIScenario {
     private static Vector3f previewPosition(TestContext ctx) {
         var driver = EsUiTest.previewDriver(ctx);
         var owner = driver == null ? null : driver.owner();
-        return owner == null ? new Vector3f() : new Vector3f(owner.localPosition());
+        return owner == null ? new Vector3f() : new Vector3f(owner.transform().localPosition());
     }
 }

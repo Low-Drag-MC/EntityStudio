@@ -208,7 +208,7 @@ public class AnimPreviewPanel extends UIElement {
         float[] bounds = {minX, minY, minZ, maxX, maxY, maxZ};
         boolean[] seen = {false};
         root.forEachInSubtree(object -> {
-            Vector3f p = object.worldPosition();
+            Vector3f p = object.transform().worldPosition();
             bounds[0] = Math.min(bounds[0], p.x);
             bounds[1] = Math.min(bounds[1], p.y);
             bounds[2] = Math.min(bounds[2], p.z);

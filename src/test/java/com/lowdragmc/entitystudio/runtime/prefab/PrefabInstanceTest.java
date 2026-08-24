@@ -63,9 +63,9 @@ class PrefabInstanceTest {
         assertNotNull(b);
         assertTrue(a.root() != template && b.root() != a.root());
 
-        a.root().childObjects().getFirst().setLocalPosition(9, 9, 9);
-        assertEquals(0f, template.childObjects().getFirst().localPosition().x, 1e-6f);
-        assertEquals(0f, b.root().childObjects().getFirst().localPosition().x, 1e-6f);
+        a.root().childObjects().getFirst().transform().localPosition(9, 9, 9);
+        assertEquals(0f, template.childObjects().getFirst().transform().localPosition().x, 1e-6f);
+        assertEquals(0f, b.root().childObjects().getFirst().transform().localPosition().x, 1e-6f);
     }
 
     @Test

@@ -119,7 +119,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         for (int i = 0; i < bones.length; i++) {
             ESObject bone = bones[i] == null ? null : bones[i].resolve(root);
             if (bone != null) {
-                bone.bindToJoint(this, i);
+                bone.transform().bindToJoint(this, i);
                 driven[i] = bone;
             }
         }
@@ -129,7 +129,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     protected void releaseBones() {
         for (ESObject bone : driven) {
             if (bone != null) {
-                bone.bindToJoint(null, -1);
+                bone.transform().bindToJoint(null, -1);
             }
         }
         driven = new ESObject[0];

@@ -123,9 +123,9 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
             // and the bone is yours: that is its reference pose (Unity's rule for a live Animator).
             return;
         }
-        data.setLocalPosition(pushedPosition);
-        data.setLocalRotation(pushedRotation);
-        data.setLocalScale(pushedScale);
+        data.transform().localPosition(pushedPosition);
+        data.transform().localRotation(pushedRotation);
+        data.transform().localScale(pushedScale);
     }
 
     /**
@@ -139,13 +139,13 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
      */
     private void computeEffectiveLocal() {
         if (!isDriven()) {
-            effectivePosition.set(data.localPosition());
-            effectiveRotation.set(data.localRotation());
-            effectiveScale.set(data.localScale());
+            effectivePosition.set(data.transform().localPosition());
+            effectiveRotation.set(data.transform().localRotation());
+            effectiveScale.set(data.transform().localScale());
             return;
         }
-        Matrix4f local = scratchMatrix.set(data.parent().localToWorldMatrix()).invert()
-                .mul(data.localToWorldMatrix());
+        Matrix4f local = scratchMatrix.set(data.parent().transform().localToWorld()).invert()
+                .mul(data.transform().localToWorld());
         local.getTranslation(effectivePosition);
         local.getScale(effectiveScale);
         local.getUnnormalizedRotation(effectiveRotation).normalize();
@@ -153,7 +153,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
 
     /** A bone an animation is driving: its world matrix comes from the pose, not from its TRS. */
     private boolean isDriven() {
-        return data.isDrivenByPose() && data.parent() != null;
+        return data.transform().isDrivenByPose() && data.parent() != null;
     }
 
     @Override
@@ -175,7 +175,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
     /**
      * Overrides the interface default, which would push this object's transform before drawing.
      *
-     * <p>The walk's matrices are already root-relative — {@code ESObject.localToWorldMatrix()}
+     * <p>The walk's matrices are already root-relative — {@code ESObject.transform().localToWorld()}
      * includes the root's own TRS — so pushing it here would apply the root transform twice.
      */
     @Override

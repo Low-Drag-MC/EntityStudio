@@ -1,15 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,8 +17,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * The generic object of a prefab — Unity GameObject analog: a name, a local transform, a list of
- * children and a list of {@link ESComponent}s. An entity in the world <b>is</b> an instance of one
+ * The generic object of a prefab — Unity GameObject analog: a name, an {@link ESTransform}, a list
+ * of children and a list of {@link ESComponent}s. An entity in the world <b>is</b> an instance of one
  * of these trees (design doc 17 §2), which is why this class is deliberately self-contained.
  *
  * <p><b>It is not a scene-editor object</b> (doc 17 §3'.4). Entity data must not require an
@@ -33,7 +30,7 @@ import java.util.function.Consumer;
  * creates one per joint, and hanging a sword on a hand is parenting it under that hand, nothing
  * more. What does <i>not</i> happen is a per-frame push of the pose down through them: a driven
  * bone reads its world matrix straight out of the {@link ModelPose} the animation already computed
- * as an array ({@link #bindToJoint}).
+ * as an array ({@link ESTransform#bindToJoint}).
  *
  * <p><b>Identity, not value, equality.</b> Two objects with the same name and transform are two
  * objects; the Hierarchy's tree nodes and selection sets are keyed on these instances.
@@ -59,18 +56,6 @@ public class ESObject {
     /** Root of another prefab's content: {@link #findPoseSource()} does not search past it. */
     private boolean prefabBoundary;
     /**
-     * Set while an animation is driving this object as a skeleton joint.
-     *
-     * <p>Bone objects are ordinary tree members — an import creates one per joint, you select them,
-     * drag things under them, and their local TRS is the reference pose. What this binding changes
-     * is only where their <i>world matrix</i> comes from while something is animating: the pose,
-     * instead of their own TRS. That is the same rule Unity's Animator follows, and it is what lets
-     * a sword parented to {@code hand.R} follow the hand without anything special.
-     */
-    @Nullable
-    private IPoseSource jointSource;
-    private int jointIndex = -1;
-    /**
      * Root-only: the model-space height the geometry was authored at, or 0 when unknown.
      *
      * <p>glTF carries no unit convention — the Khronos Fox is ~100 units tall, a Mixamo rig ~1 — so
@@ -88,22 +73,8 @@ public class ESObject {
     private final List<ESObject> childrenView = Collections.unmodifiableList(children);
     private final List<ESComponent> componentsView = Collections.unmodifiableList(components);
 
-    private final Vector3f localPosition = new Vector3f();
-    private final Quaternionf localRotation = new Quaternionf();
-    private final Vector3f localScale = new Vector3f(1, 1, 1);
-
-    /**
-     * Scratch matrices, rewritten by every call to the matrix accessors.
-     *
-     * <p>Deliberately recomputed rather than cached-and-invalidated. A mount's matrix depends on a
-     * {@link ModelPose} that changes every frame without anything touching this object, so a
-     * dirty-flag scheme would have to be invalidated from the pose side — and a stale mount matrix
-     * is invisible (the sword simply stops following the hand). Trees are units of objects deep, so
-     * recomputing is cheaper than being wrong. The returned instances are valid until the next call.
-     */
-    private final Matrix4f localMatrix = new Matrix4f();
-    private final Matrix4f worldMatrix = new Matrix4f();
-    private final Matrix4f inverseWorldMatrix = new Matrix4f();
+    /** Where this object is. One object per {@code ESObject}, never null, never replaced. */
+    private final ESTransform transform = new ESTransform(this);
 
     /**
      * Whether anything in this subtree has a component, or -1 for "not worked out yet".
@@ -208,34 +179,6 @@ public class ESObject {
         return this;
     }
 
-    // ---- joint binding ----
-
-    /**
-     * Binds this object to a joint of a live pose, or clears the binding with a null source.
-     *
-     * <p>Called by whichever component is animating the rig this object belongs to. Nothing else
-     * should: a bone that is bound to a pose nobody is evaluating would freeze at whatever that
-     * pose last held.
-     */
-    public void bindToJoint(@Nullable IPoseSource source, int jointIndex) {
-        this.jointSource = source;
-        this.jointIndex = jointIndex;
-    }
-
-    /** True while an animation is driving this object's world matrix. */
-    public boolean isDrivenByPose() {
-        return livePose() != null;
-    }
-
-    @Nullable
-    private ModelPose livePose() {
-        if (jointSource == null || jointIndex < 0) {
-            return null;
-        }
-        ModelPose pose = jointSource.modelPose();
-        return pose != null && jointIndex < pose.size() ? pose : null;
-    }
-
     public float unitHeight() {
         return unitHeight;
     }
@@ -308,24 +251,21 @@ public class ESObject {
     }
 
     /**
-     * Reparents this object.
+     * How many times this subtree's shape has changed — objects or components added or removed.
      *
-     * @param keepWorldTransform when true the local TRS is recomputed so the object does not move
-     *                           in the world — what a drag in the Hierarchy means. When false the
-     *                           local TRS is left alone, which is what a builder wants.
-     */
-    /**
-     * How many times this tree's shape has changed — objects or components added or removed.
+     * <p>Every path that changes the shape bumps this object's counter <b>and every ancestor's</b>,
+     * so an object's own number covers itself and everything under it. That is more precise than one
+     * counter on the root would be: a change in one branch does not invalidate a cache built over a
+     * sibling branch.
      *
-     * <p>Kept on the <b>root</b> and reached by walking up, because what wants it is whoever holds
-     * the whole tree. {@code ESEntityRuntime} caches the list of replicating components in
-     * slot order, and that cache is only correct while the shape is: a nested prefab expands on a
-     * tick ({@code PrefabInstanceComponent.updateTick}), long after the tree was instantiated, and a
-     * replicating component inside it would otherwise never be given a slot — silently, because
-     * everything else about it would work.
+     * <p>What reads it is whatever caches a walk. {@code ESEntityRuntime} caches the list of
+     * replicating components in slot order, and that cache is only correct while the shape is: a
+     * nested prefab expands on a tick ({@code PrefabInstanceComponent.updateTick}), long after the
+     * tree was instantiated, and a replicating component inside it would otherwise never be given a
+     * slot — silently, because everything else about it would work.
      *
-     * <p>Bumped on mutation rather than polled, so reading it is one field access and the walk to
-     * the root only happens when something really changed.
+     * <p>Bumped on mutation rather than polled, so reading it is one field access and the walk up
+     * only happens when something really changed.
      */
     private int structureEpoch;
 
@@ -339,6 +279,13 @@ public class ESObject {
         }
     }
 
+    /**
+     * Reparents this object.
+     *
+     * @param keepWorldTransform when true the local TRS is recomputed so the object does not move
+     *                           in the world — what a drag in the Hierarchy means. When false the
+     *                           local TRS is left alone, which is what a builder wants.
+     */
     public void setParent(@Nullable ESObject newParent, boolean keepWorldTransform) {
         if (newParent == this) {
             throw new IllegalArgumentException("an object cannot parent itself");
@@ -349,7 +296,7 @@ public class ESObject {
         if (parent == newParent) {
             return;
         }
-        Matrix4f world = keepWorldTransform ? new Matrix4f(localToWorldMatrix()) : null;
+        Matrix4f world = keepWorldTransform ? new Matrix4f(transform.localToWorld()) : null;
         ESObject wasUnder = parent;
         if (parent != null) {
             parent.children.remove(this);
@@ -375,10 +322,10 @@ public class ESObject {
             // mount is the joint's basis and NOT the new parent's world — inverting the parent's
             // world instead would bake the joint matrix into the local TRS, and the mount branch
             // would then apply it a second time on the next frame
-            Matrix4f local = parentSpaceMatrix(new Matrix4f()).invert().mul(world);
-            local.getTranslation(localPosition);
-            local.getScale(localScale);
-            local.getUnnormalizedRotation(localRotation).normalize();
+            Matrix4f local = transform.parentSpace(new Matrix4f()).invert().mul(world);
+            local.getTranslation(transform.localPosition());
+            local.getScale(transform.localScale());
+            local.getUnnormalizedRotation(transform.localRotation()).normalize();
         }
     }
 
@@ -530,101 +477,13 @@ public class ESObject {
     // ---- transform ----
 
     /**
-     * The local translation. Returned <b>by reference</b> and mutated in place by the setters, so a
-     * per-frame pose flush costs no allocation; callers that keep the value must copy it.
+     * Where this object is — its local TRS, its matrices, and its joint binding.
+     *
+     * <p>Never null and never replaced, so it may be held: {@code object.transform()} is the handle
+     * a gizmo, an importer or an animation keeps, exactly as Unity's {@code Transform} is.
      */
-    public Vector3f localPosition() {
-        return localPosition;
-    }
-
-    public Quaternionf localRotation() {
-        return localRotation;
-    }
-
-    public Vector3f localScale() {
-        return localScale;
-    }
-
-    public void setLocalPosition(float x, float y, float z) {
-        localPosition.set(x, y, z);
-    }
-
-    public void setLocalPosition(Vector3f value) {
-        localPosition.set(value);
-    }
-
-    public void setLocalRotation(float x, float y, float z, float w) {
-        localRotation.set(x, y, z, w);
-    }
-
-    public void setLocalRotation(Quaternionf value) {
-        localRotation.set(value);
-    }
-
-    public void setLocalScale(float x, float y, float z) {
-        localScale.set(x, y, z);
-    }
-
-    public void setLocalScale(Vector3f value) {
-        localScale.set(value);
-    }
-
-    /** This object's own TRS as a matrix. Valid until the next call on this object. */
-    public Matrix4f localMatrix() {
-        return localMatrix.translationRotateScale(
-                localPosition.x, localPosition.y, localPosition.z,
-                localRotation.x, localRotation.y, localRotation.z, localRotation.w,
-                localScale.x, localScale.y, localScale.z);
-    }
-
-    /**
-     * This object's matrix in the tree's root space — the entity's origin in the world, the prefab
-     * root in the editor.
-     *
-     */
-    /**
-     * This object's matrix in the tree's root space — the entity's origin in the world, the prefab
-     * root in the editor.
-     *
-     * <p>Ordinarily {@code parent.world × local}, the usual hierarchy composition: move a parent
-     * and everything under it moves.
-     *
-     * <p>A bone being driven by an animation takes its matrix from the pose instead
-     * ({@code rigRoot.world × modelPose.matrix(joint)}). That is not a hole in the hierarchy — it
-     * is the same composition, precomputed: {@code ModelPose.computeFrom} already walked the joint
-     * hierarchy in topological order, so {@code matrix(joint)} contains every ancestor joint
-     * already. Reading it costs one array lookup where walking the bone chain would cost a matrix
-     * multiply per level, and the value is identical. Anything parented under the bone then
-     * composes off it completely normally.
-     *
-     * <p>With nothing animating, a bone falls back to its own local TRS — which is its reference
-     * pose, and editable.
-     */
-    public Matrix4f localToWorldMatrix() {
-        ModelPose pose = livePose();
-        if (pose != null && jointSource instanceof ESComponent component && component.owner() != null) {
-            return worldMatrix.set(component.owner().localToWorldMatrix())
-                    .mul(pose.matrix(jointIndex));
-        }
-        return parentSpaceMatrix(worldMatrix).mul(localMatrix());
-    }
-
-    /** The space this object's local TRS is expressed in: its parent's matrix, or identity. */
-    public Matrix4f parentSpaceMatrix(Matrix4f dest) {
-        return parent == null ? dest.identity() : dest.set(parent.localToWorldMatrix());
-    }
-
-    /** Inverse of {@link #localToWorldMatrix()}. Valid until the next call on this object. */
-    public Matrix4f worldToLocalMatrix() {
-        return localToWorldMatrix().invert(inverseWorldMatrix);
-    }
-
-    public Vector3f worldPosition(Vector3f dest) {
-        return localToWorldMatrix().getTranslation(dest);
-    }
-
-    public Vector3f worldPosition() {
-        return worldPosition(new Vector3f());
+    public ESTransform transform() {
+        return transform;
     }
 
     // ---- components ----
@@ -779,9 +638,7 @@ public class ESObject {
         copy.derived = derived;
         copy.prefabBoundary = prefabBoundary;
         copy.unitHeight = unitHeight;
-        copy.localPosition.set(localPosition);
-        copy.localRotation.set(localRotation);
-        copy.localScale.set(localScale);
+        copy.transform.copyFrom(transform);
         for (ESComponent component : components) {
             ESComponent clone = ESComponents.create(component.type());
             if (clone != null) {
@@ -805,9 +662,7 @@ public class ESObject {
         if (unitHeight > 0f) {
             tag.putFloat("unitHeight", unitHeight);
         }
-        tag.putIntArray("t", FloatPacking.pack(new float[]{localPosition.x, localPosition.y, localPosition.z}));
-        tag.putIntArray("r", FloatPacking.pack(new float[]{localRotation.x, localRotation.y, localRotation.z, localRotation.w}));
-        tag.putIntArray("s", FloatPacking.pack(new float[]{localScale.x, localScale.y, localScale.z}));
+        transform.writeInto(tag);
 
         ListTag componentsTag = new ListTag();
         for (ESComponent component : components) {
@@ -840,12 +695,7 @@ public class ESObject {
         // absent key (older saves) means visible
         object.visible = !tag.contains("visible") || tag.getBoolean("visible");
         object.unitHeight = tag.getFloat("unitHeight");
-        float[] t = FloatPacking.unpack(tag.getIntArray("t"));
-        float[] r = FloatPacking.unpack(tag.getIntArray("r"));
-        float[] s = FloatPacking.unpack(tag.getIntArray("s"));
-        if (t.length == 3) object.localPosition.set(t[0], t[1], t[2]);
-        if (r.length == 4) object.localRotation.set(r[0], r[1], r[2], r[3]);
-        if (s.length == 3) object.localScale.set(s[0], s[1], s[2]);
+        object.transform.readFrom(tag);
 
         ListTag componentsTag = tag.getList("components", Tag.TAG_COMPOUND);
         for (int i = 0; i < componentsTag.size(); i++) {
