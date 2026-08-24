@@ -102,7 +102,8 @@ public final class PlayerControlGameTest {
     /**
      * A prefab attached as decoration does <b>not</b> take movement over.
      *
-     * <p>{@code ESMountPolicy.ADDITIVE} says in as many words that nothing about the host changes.
+     * <p>A mount without {@code ESMountFlags.CONTROL} says in as many words that nothing about the
+     * host changes.
      * If the suppression gate asked "does this entity have a mover" instead of "does it have one
      * that drives it", a pair of wings would stop a pig walking — and the pig would stand there
      * flapping, which is a bug report about the wings.

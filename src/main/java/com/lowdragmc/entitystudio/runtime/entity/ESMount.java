@@ -7,6 +7,8 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.List;
+
 /**
  * One EntityStudio prefab carried by one entity — the unit {@link IESEntity} is a set of.
  *
@@ -27,9 +29,9 @@ import net.minecraft.resources.ResourceLocation;
  * @param id       stable name, and the key {@link IESEntity#removeESMount} takes. Two mounts with
  *                 one id are the same mount, so re-adding is an update rather than a duplicate.
  * @param prefab   which prefab to instantiate — see {@code PrefabLoader} for where it lives
- * @param policy   how much of the host this takes over
+ * @param flags    what this prefab may do to the host — see {@link ESMountFlags}
  */
-public record ESMount(String id, ResourceLocation prefab, ESMountPolicy policy) {
+public record ESMount(String id, ResourceLocation prefab, int flags) {
 
     /**
      * The mount id for a prefab that <b>is</b> the entity rather than something hung on it.
@@ -43,21 +45,59 @@ public record ESMount(String id, ResourceLocation prefab, ESMountPolicy policy) 
 
     /** The entity's own prefab: it draws the entity and it moves it. */
     public static ESMount body(ResourceLocation prefab) {
-        return new ESMount(BODY, prefab, ESMountPolicy.MODIFY);
+        return new ESMount(BODY, prefab, ESMountFlags.REPLACE);
     }
 
+    /** Whether this prefab may write to the host — see {@link ESMountFlags#CONTROL}. */
+    public boolean controls() {
+        return ESMountFlags.has(flags, ESMountFlags.CONTROL);
+    }
+
+    /** Whether this prefab asks for the host's own model to be suppressed. */
+    public boolean hidesHostRender() {
+        return ESMountFlags.has(flags, ESMountFlags.HIDE_HOST_RENDER);
+    }
+
+    /** Whether this prefab's own tree is to be left undrawn. */
+    public boolean hidesSelfRender() {
+        return ESMountFlags.has(flags, ESMountFlags.HIDE_SELF_RENDER);
+    }
+
+    /**
+     * <b>Persisted by name, one bit per entry.</b>
+     *
+     * <p>{@code ["control", "hide_host_render"]} rather than {@code 3}: a save file and a hand-edited
+     * NBT are read by people, and a number there is a number nobody can check. Absent means
+     * {@link ESMountFlags#NONE}, which is the quiet case — see {@link ESMountFlags}.
+     *
+     * <p>Individual bits and never a preset name, so that adding a preset cannot change what an
+     * existing file means. {@code ESMountFlags.toNames} enforces that end.
+     */
     public static final Codec<ESMount> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(ESMount::id),
             ResourceLocation.CODEC.fieldOf("prefab").forGetter(ESMount::prefab),
-            // by name, so adding a policy or reordering the enum cannot silently repoint saved data
-            Codec.STRING.optionalFieldOf("policy", ESMountPolicy.ADDITIVE.name())
-                    .xmap(ESMount::policyOf, ESMountPolicy::name).forGetter(ESMount::policy)
+            Codec.STRING.listOf().optionalFieldOf("flags", List.of())
+                    .xmap(ESMountFlags::fromNames, ESMountFlags::toNames).forGetter(ESMount::flags)
     ).apply(instance, ESMount::new));
 
+    /**
+     * <b>Sent as one byte.</b>
+     *
+     * <p>The opposite trade from {@link #CODEC} and for the opposite reason: this crosses the wire
+     * once per mount per tracking player, nobody reads it, and the names would cost around twenty
+     * bytes to say what a byte says. Both forms go through {@link ESMountFlags} so the meaning is
+     * defined in exactly one place.
+     *
+     * <p><b>A varint rather than a byte</b>, and the difference is free: everything below
+     * {@code 128} costs one byte either way, which is every flag this mod defines. What it buys is
+     * that {@link ESMountFlags#CUSTOM_0} is not a lie — a byte would have offered third parties an
+     * extension point and then <b>silently truncated</b> anything they put in it, which is a worse
+     * outcome than not offering one. The unit test pins the arithmetic.
+     */
     public static final StreamCodec<ByteBuf, ESMount> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8, ESMount::id,
             ResourceLocation.STREAM_CODEC, ESMount::prefab,
-            ByteBufCodecs.STRING_UTF8.map(ESMount::policyOf, ESMountPolicy::name), ESMount::policy,
+            ByteBufCodecs.VAR_INT, ESMount::flags,
             ESMount::new);
 
     public ESMount {
@@ -70,20 +110,15 @@ public record ESMount(String id, ResourceLocation prefab, ESMountPolicy policy) 
             // symptom was a tree that never built, which reads as a missing asset
             throw new IllegalArgumentException("an ESMount needs a prefab to instantiate");
         }
-        policy = policy == null ? ESMountPolicy.ADDITIVE : policy;
     }
 
+    /** Drawn on top of the host, touching nothing — {@link ESMountFlags#ADDITIVE}. */
     public static ESMount of(String id, ResourceLocation prefab) {
-        return new ESMount(id, prefab, ESMountPolicy.ADDITIVE);
+        return new ESMount(id, prefab, ESMountFlags.ADDITIVE);
     }
 
-    /** An unknown policy name reads as {@link ESMountPolicy#ADDITIVE} — the harmless one. */
-    private static ESMountPolicy policyOf(String name) {
-        for (ESMountPolicy policy : ESMountPolicy.values()) {
-            if (policy.name().equals(name)) {
-                return policy;
-            }
-        }
-        return ESMountPolicy.ADDITIVE;
+    @Override
+    public String toString() {
+        return "'" + id + "' " + prefab + " (" + ESMountFlags.describe(flags) + ")";
     }
 }

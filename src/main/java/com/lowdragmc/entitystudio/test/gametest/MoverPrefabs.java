@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -45,7 +45,7 @@ public final class MoverPrefabs {
     /**
      * Attaches a prefab carrying a mover, and hands back the live component.
      *
-     * <p>{@link ESMountPolicy#MODIFY} because this prefab <b>is</b> the entity's movement: ADDITIVE
+     * <p>{@code ESMountFlags.CONTROL} because this prefab <b>is</b> the entity's movement: without it
      * would attach it as decoration, and its mover would observe the entity instead of moving it.
      *
      * @param tune runs on the component before it is attached — where a test says what it is testing
@@ -54,8 +54,20 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static CharacterMovementComponent give(Entity entity, Consumer<CharacterMovementComponent> tune) {
+        return give(entity, ESMountFlags.CONTROL_ONLY, tune);
+    }
+
+    /**
+     * The same, under whatever {@link ESMountFlags} the test is about.
+     *
+     * <p>The flags are a parameter rather than three near-identical helpers because they are exactly
+     * what a mount test varies — and because {@code observe} below existed as a separate method only
+     * to say "the same prefab, without CONTROL", which is a flag and not a different operation.
+     */
+    public static CharacterMovementComponent give(Entity entity, int flags,
+                                                  Consumer<CharacterMovementComponent> tune) {
         install(tune);
-        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountPolicy.MODIFY));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         // the tree is built by the entity tick; a test that wants the mover in the same breath as
         // asking for it should not have to know that
         com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
@@ -71,7 +83,7 @@ public final class MoverPrefabs {
     }
 
     /**
-     * Attaches the same prefab as decoration — {@link ESMountPolicy#ADDITIVE} — so its mover
+     * Attaches the same prefab as decoration — no {@code ESMountFlags.CONTROL} — so its mover
      * <b>watches</b> the entity instead of moving it.
      *
      * <p>Wings on a pig. The pig is already being moved, by its own AI on the server and by
@@ -82,7 +94,7 @@ public final class MoverPrefabs {
     public static CharacterMovementComponent observe(Entity entity) {
         install(mover -> {
         });
-        IESEntity.of(entity).addESMount(new ESMount("wings", REF, ESMountPolicy.ADDITIVE));
+        IESEntity.of(entity).addESMount(new ESMount("wings", REF, ESMountFlags.ADDITIVE));
         com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(entity)
                 instanceof CharacterMovementComponent character ? character : null;
@@ -117,7 +129,7 @@ public final class MoverPrefabs {
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
             Entity entity, java.util.function.Supplier<ESObject> build) {
         PrefabAssets.installServer(new BuiltResolver(build));
-        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountPolicy.MODIFY));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(entity, MOUNT);
     }
@@ -135,7 +147,7 @@ public final class MoverPrefabs {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveNesting(Entity entity) {
         PrefabAssets.installServer(new NestingResolver());
-        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountPolicy.MODIFY));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.instance(entity, MOUNT);
     }

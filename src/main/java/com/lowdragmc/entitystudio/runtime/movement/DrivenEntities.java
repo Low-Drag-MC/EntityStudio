@@ -15,9 +15,9 @@ import net.minecraft.world.entity.Entity;
  * <p>Both halves matter:
  *
  * <ul>
- *   <li><b>A driving mount.</b> {@code ESMountPolicy.ADDITIVE} says in as many words that nothing
- *       about the host changes, so a pair of wings on a player observes and vanilla keeps moving
- *       them. Only {@code MODIFY} and {@code REPLACE_RENDER} take over.</li>
+ *   <li><b>A controlling mount.</b> A mount without {@code ESMountFlags.CONTROL} says in as many
+ *       words that nothing about the host changes, so a pair of wings on a player observes and
+ *       vanilla keeps moving them.</li>
  *   <li><b>Not a passenger.</b> A body in a boat is moved by the boat, through
  *       {@code Entity.rideTick} and {@code travelRidden}, and neither of those is something a
  *       velocity integrator can meaningfully replace. Vanilla draws the same line — {@code aiStep}

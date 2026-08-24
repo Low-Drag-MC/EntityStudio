@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -24,7 +24,7 @@ import org.joml.Quaternionf;
  * Draws whatever a living entity is carrying, on top of (or instead of) its own model.
  *
  * <p>{@code RenderLivingEvent} rather than a mixin: it is cancellable, which is exactly what
- * {@link ESMountPolicy#REPLACE_RENDER} needs, and it costs nothing for the entities that carry
+ * {@code ESMountFlags.HIDE_HOST_RENDER} needs, and it costs nothing for the entities that carry
  * nothing.
  *
  * <p><b>Its real boundary is "hosts whose renderer extends {@code LivingEntityRenderer}"</b>, which
@@ -33,7 +33,7 @@ import org.joml.Quaternionf;
  * of those and the tree is built, ticked, and never drawn. {@code StudioEntity} was in that position
  * until its own renderer started calling {@link #drawMounts} — which is why that method is public,
  * and it is the same code either way. Covering the rest takes a mixin on the render dispatcher,
- * which would also supply the cancellable point {@code REPLACE_RENDER} needs there.
+ * which would also supply the cancellable point {@code HIDE_HOST_RENDER} needs there.
  *
  * <p>The trees themselves are neither created nor freed here — that happens on the entity tick
  * ({@code ESEntityInstances}), so a mount added to something nobody is looking at still builds and
@@ -48,11 +48,19 @@ public final class ESMountRenderer {
     }
 
     /**
-     * Cancelled before the vanilla model when any mount asks to replace it.
+     * Cancelled before the vanilla model when any mount asks for the host to be hidden.
+     *
+     * <p><b>Any</b> mount, deliberately: hiding the host is an effect on the <i>entity</i>, and one
+     * prefab that wants to be the body is not overruled by another that only wants to hang off it.
      *
      * <p>Cancelling takes the entity's whole layer stack with it — name tag, armour, held items,
      * the red damage flash — which is why it is opt-in per mount rather than implied by carrying
      * anything at all.
+     *
+     * <p>⚠️ <b>Only when that mount's tree actually built.</b> A prefab this client does not have
+     * resolves to nothing, and hiding the host for it would turn a missing asset into an invisible
+     * entity — the same event with none of the evidence. Showing the vanilla model instead is the
+     * degradation {@code es_mp_missing_prefab} pins.
      */
     @SubscribeEvent
     public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
@@ -61,8 +69,7 @@ public final class ESMountRenderer {
             return;
         }
         for (ESMount mount : studio.esMounts()) {
-            if (mount.policy() == ESMountPolicy.REPLACE_RENDER
-                    && studio.esInstance(mount.id()) != null) {
+            if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
                 event.setCanceled(true);
                 drawMounts(studio, event.getPoseStack(), event.getMultiBufferSource(),
                         event.getPackedLight(), event.getPartialTick());
@@ -123,7 +130,11 @@ public final class ESMountRenderer {
         Quaternionf orientation = new Quaternionf();
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
-            if (instance == null) {
+            // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
+            // its control over the host, and only stops being drawn. ⚠️ Its playheads stop with it —
+            // pose evaluation rides on the draw (doc 16 §3.2), exactly as it does for an entity that
+            // walked off screen.
+            if (instance == null || mount.hidesSelfRender()) {
                 continue;
             }
             poseStack.pushPose();

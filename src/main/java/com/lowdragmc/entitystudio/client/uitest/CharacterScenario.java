@@ -232,7 +232,7 @@ public class CharacterScenario implements UIScenario {
                 })
                 .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                        "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " REPLACE_RENDER"));
+                        "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " replace"));
 
         // Third person, and not for the screenshot. A prefab tree is advanced by
         // ESMountRenderer.drawMounts — the render frame, doc 16 3.2 — so a body nothing draws has a

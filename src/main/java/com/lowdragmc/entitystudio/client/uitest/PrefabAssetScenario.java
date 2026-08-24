@@ -198,7 +198,7 @@ public class PrefabAssetScenario implements UIScenario {
                     sc.server().getCommands().performPrefixedCommand(
                             sc.player().createCommandSourceStack().withPermission(4)
                                     .withSuppressedOutput(),
-                            "es mount @s " + MOUNT + " " + sc.get(PREFAB) + " ADDITIVE"));
+                            "es mount @s " + MOUNT + " " + sc.get(PREFAB) + " additive"));
             g.settleMs(1500)
                     .check("the client built the tree and the game is still running", ctx -> {
                         var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity

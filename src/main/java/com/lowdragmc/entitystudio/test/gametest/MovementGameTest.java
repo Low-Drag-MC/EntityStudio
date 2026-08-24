@@ -323,7 +323,7 @@ public final class MovementGameTest {
      * <b>A mover riding on somebody else's entity reports that entity, first-hand.</b>
      *
      * <p>This is the measurement that let {@code ObservedMovement} be deleted. A prefab mounted
-     * {@link ESMountPolicy#ADDITIVE} on a pig gets the pig as its host and must not move it, so its
+     * no {@code ESMountFlags.CONTROL} on a pig gets the pig as its host and must not move it, so its
      * mover never solves anything — and the question was where its numbers come from. The answer
      * used to be a quarter-second window differencing the pig's observed position, which is exact in
      * steady state and a quarter to half a second late at every start, stop and turn, which is

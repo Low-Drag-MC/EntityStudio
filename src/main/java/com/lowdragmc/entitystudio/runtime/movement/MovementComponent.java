@@ -146,6 +146,19 @@ public abstract class MovementComponent extends ESComponent
     /** Whether the target is this mover's to move — see {@link #setTarget(IMovementTarget, boolean)}. */
     private boolean ownsTarget;
 
+    /**
+     * Whether {@link #ownsTarget} is the mount's answer to keep up to date, or somebody else's to
+     * leave alone.
+     *
+     * <p>True only for the target this mover <b>found for itself</b> — a prefab tree that happens to
+     * be running on an entity, where the mount's {@code ESMountFlags.CONTROL} is the authority and
+     * can change under it. An explicit {@link #setTarget} is a caller saying "this is yours" about
+     * something that may not be a mounted host at all, and a mount flag must not overrule it: doing
+     * so silently demoted every mover a test or a mod had handed a target to, because a detached
+     * context answers "no" to everything.
+     */
+    private boolean ownershipFollowsMount;
+
     public MoveState state() {
         return state;
     }
@@ -182,6 +195,8 @@ public abstract class MovementComponent extends ESComponent
     public void setTarget(@Nullable IMovementTarget target, boolean owned) {
         this.target = target;
         this.ownsTarget = owned && target != null;
+        // said explicitly, so the mount does not get to change its mind about it
+        this.ownershipFollowsMount = false;
         if (target != null) {
             // Seeded, not defaulted to zero. The facing is simulation state from here on, and a
             // mover installed on something already pointing somewhere would otherwise turn it to
@@ -197,6 +212,36 @@ public abstract class MovementComponent extends ESComponent
             renderYawO = state.yaw;
             renderPitchO = state.pitch;
             renderRollO = state.roll;
+        }
+    }
+
+    /**
+     * Re-reads whether this mover may write to its host, because a mount's flags can change without
+     * its prefab changing — and when they do, nothing rebuilds the tree.
+     *
+     * <p>⚠️ <b>The failure this exists to prevent is the worst one in this codebase.</b> Ownership
+     * used to be read once and frozen at the first tick while {@code ESEntityInstances.drivingMover}
+     * read the mount's flags live. Clearing {@code CONTROL} therefore stopped {@code DrivenEntities}
+     * suppressing vanilla movement while this mover went on owning the body — <b>two things moving
+     * one entity</b>, which throws nothing, logs nothing, and presents as a body travelling at twice
+     * the speed it animates at. Setting {@code CONTROL} did the mirror image: vanilla suppressed,
+     * this mover observing, and the body frozen. Both were confirmed with a GameTest.
+     *
+     * <p>Separate from {@link #setTarget} rather than a call to it, because that also <b>seeds the
+     * orientation</b> from the body — right once, and a snap back to the host's facing every tick if
+     * it ran again.
+     */
+    private void refreshOwnership(Entity entity) {
+        boolean may = owner() != null && owner().context().controlsHost();
+        if (may == ownsTarget) {
+            return;
+        }
+        ownsTarget = may;
+        // adoptProxyRoleIfNotOurs only ever demotes an authority to a proxy, so without this,
+        // turning CONTROL back on would be a one-way door: the mover would be allowed to move the
+        // body and still be running the backend that only reads one.
+        if (may && role == MovementRole.SIMULATED && !entity.level().isClientSide) {
+            assumeRole(MovementRole.AUTHORITY);
         }
     }
 
@@ -977,11 +1022,14 @@ public abstract class MovementComponent extends ESComponent
         }
         if (target == null) {
             // Found rather than given: this mover was authored onto a prefab tree and the tree
-            // happens to be running on somebody's entity. Whether it may MOVE that entity or only
-            // read it comes from how the prefab was attached — ADDITIVE is "nothing about the host
-            // changes", so wings on a pig observe the pig, while the prefab that IS the boss drives
-            // it. See ESMountPolicy.drivesHost.
-            setTarget(new EntityMovementTarget(entity), owner().context().drivesHost());
+            // happens to be running on somebody's entity. Whether it may WRITE to that entity or
+            // only read it comes from how the prefab was attached — a mount without
+            // ESMountFlags.CONTROL says "nothing about the host changes", so wings on a pig observe
+            // the pig while the prefab that IS the boss drives it.
+            setTarget(new EntityMovementTarget(entity), owner().context().controlsHost());
+            ownershipFollowsMount = true;
+        } else if (ownershipFollowsMount) {
+            refreshOwnership(entity);
         }
         adoptProxyRoleIfNotOurs(entity);
         // last tick's orientation, kept so the drawing can sweep to this tick's rather than snap to
@@ -1339,7 +1387,7 @@ public abstract class MovementComponent extends ESComponent
      * <h2>Two things it must not do</h2>
      *
      * <ul>
-     *   <li><b>Turn a host it does not own.</b> An {@code ADDITIVE} mount says in as many words that
+     *   <li><b>Turn a host it does not own.</b> A mount without {@code CONTROL} says in as many words that
      *       nothing about the host changes; its mover reads the pig and reports it, and a pig turned
      *       by both its own AI and a decorative pair of wings is the two-authorities failure that
      *       does not throw.</li>

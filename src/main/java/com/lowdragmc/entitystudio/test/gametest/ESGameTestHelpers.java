@@ -245,7 +245,7 @@ public final class ESGameTestHelpers {
         var component = instance.root().getComponent(
                 com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
         instance.root().setContext(new com.lowdragmc.entitystudio.runtime.prefab.PrefabContext(
-                () -> true, false, entity, clipLibrary(), true));
+                () -> true, false, entity, clipLibrary(), () -> true));
         component.setLiveIr(() -> ir);
         component.resolveNow();
         return component;

@@ -22,7 +22,7 @@ import java.util.List;
  * <p><b>This is an enhancement framework, not a replacement one.</b> A mount can be purely additive
  * (a pair of wings on an otherwise untouched pig), it can modify what the host does, or it can
  * replace the host's own rendering — and which of those is a per-mount decision, not a property of
- * this interface (see {@link ESMountPolicy}). Nothing here obliges an entity to give anything up.
+ * this interface (see {@link ESMountFlags}). Nothing here obliges an entity to give anything up.
  *
  * <p><b>Both sides have both halves.</b> The declaration (which prefabs) is a replicated data
  * attachment; the instantiated tree ({@link #esInstance}) is built from it wherever the entity

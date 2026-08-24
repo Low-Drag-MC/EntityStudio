@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountPolicy;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
@@ -62,7 +62,7 @@ public final class ESMountGameTest {
         ESMount mount = studio.esMount("wings");
         assertTrue(helper, "addressable by id", mount != null);
         assertEq(helper, "prefab reference", id("wings"), mount.prefab());
-        assertEq(helper, "default policy is the harmless one", ESMountPolicy.ADDITIVE, mount.policy());
+        assertEq(helper, "default policy is the harmless one", ESMountFlags.ADDITIVE, mount.flags());
         helper.succeed();
     }
 
@@ -93,12 +93,12 @@ public final class ESMountGameTest {
         Pig pig = spawnPig(helper);
         IESEntity studio = IESEntity.of(pig);
         studio.addESMount(ESMount.of("wings", id("wings")));
-        studio.addESMount(new ESMount("crown", id("crown"), ESMountPolicy.MODIFY));
+        studio.addESMount(new ESMount("crown", id("crown"), ESMountFlags.CONTROL_ONLY));
         studio.addESMount(ESMount.of("aura", id("aura")));
 
         assertEq(helper, "three mounts", 3, studio.esMounts().size());
-        assertEq(helper, "each keeps its own policy", ESMountPolicy.MODIFY,
-                studio.esMount("crown").policy());
+        assertEq(helper, "each keeps its own flags", ESMountFlags.CONTROL_ONLY,
+                studio.esMount("crown").flags());
         assertEq(helper, "and its own reference", id("aura"),
                 studio.esMount("aura").prefab());
         helper.succeed();
@@ -219,7 +219,7 @@ public final class ESMountGameTest {
     public static void theMountSetRoundTripsThroughItsCodec(GameTestHelper helper) {
         ESMounts mounts = new ESMounts(List.of(
                 ESMount.of("wings", id("wings")),
-                new ESMount("crown", id("crown"), ESMountPolicy.REPLACE_RENDER)));
+                new ESMount("crown", id("crown"), ESMountFlags.REPLACE)));
 
         var encoded = ESMounts.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, mounts)
                 .getOrThrow();
@@ -227,10 +227,121 @@ public final class ESMountGameTest {
                 .getOrThrow();
 
         assertEq(helper, "both survived", 2, decoded.mounts().size());
-        assertEq(helper, "policy survived by name", ESMountPolicy.REPLACE_RENDER,
-                decoded.find("crown").policy());
-        assertEq(helper, "and the default one did too", ESMountPolicy.ADDITIVE,
-                decoded.find("wings").policy());
+        assertEq(helper, "flags survived by name", ESMountFlags.REPLACE,
+                decoded.find("crown").flags());
+        assertEq(helper, "and the default one did too", ESMountFlags.ADDITIVE,
+                decoded.find("wings").flags());
+        helper.succeed();
+    }
+
+    /**
+     * <b>Changing a mount's flags takes effect, and it does so without rebuilding the tree.</b>
+     *
+     * <p>⚠️ The regression this pins is the worst failure this codebase can produce, and it was
+     * live: ownership was read once and frozen into {@code PrefabContext} at the mover's first tick,
+     * while {@code ESEntityInstances.drivingMover} read the mount's flags every time. Since
+     * {@code sync} rebuilds a tree only when the <b>prefab</b> changes, clearing {@code CONTROL}
+     * left the two permanently disagreeing — {@code DrivenEntities} stopped suppressing vanilla
+     * movement while the mover went on owning the body, so <b>two things moved one entity</b>. That
+     * throws nothing and logs nothing; it presents as a body travelling at twice the speed it
+     * animates at. Setting {@code CONTROL} did the mirror image and froze the body instead.
+     *
+     * <p>Both directions are checked, because the fix has an easy half and a hard half: dropping
+     * ownership is a bit flip, while taking it back also has to undo the demotion to a proxy that
+     * {@code adoptProxyRoleIfNotOurs} performs and never reverses.
+     *
+     * <p>The tree identity is asserted too. Rebuilding on a flag change would make this pass and
+     * would throw away every playhead, every state machine and every bit of replicated state the
+     * mount was holding — a fix whose cost is invisible to the test it was written for.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void changingTheFlagsTakesEffectWithoutRebuildingTheTree(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        var mover = MoverPrefabs.give(pig);
+        assertTrue(helper, "with CONTROL the mover owns the pig", mover.ownsTarget());
+        assertTrue(helper, "and is the one driving it",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) != null);
+        var tree = com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                .instance(pig, MoverPrefabs.MOUNT);
+
+        // same id, same prefab, CONTROL cleared
+        IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF,
+                ESMountFlags.ADDITIVE));
+        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
+
+        assertTrue(helper, "clearing CONTROL makes the mover let go of the body",
+                !mover.ownsTarget());
+        assertTrue(helper, "and nothing is driving the pig any more",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) == null);
+        assertTrue(helper, "the tree was NOT rebuilt — a flag is not a new prefab",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                        .instance(pig, MoverPrefabs.MOUNT) == tree);
+
+        // and back again, which is the half a naive fix gets wrong
+        IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF,
+                ESMountFlags.CONTROL_ONLY));
+        com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.tick(pig);
+
+        assertTrue(helper, "setting CONTROL again takes the body back", mover.ownsTarget());
+        assertTrue(helper, "and it is the driver once more",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.drivingMover(pig) != null);
+        assertTrue(helper, "with a backend that can actually move something",
+                mover.backend() != com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend.INSTANCE);
+        assertTrue(helper, "and still the same tree",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances
+                        .instance(pig, MoverPrefabs.MOUNT) == tree);
+        helper.succeed();
+    }
+
+    /**
+     * <b>{@code skin}: replace the look, leave the behaviour entirely alone.</b>
+     *
+     * <p>The cell the old {@code ADDITIVE < MODIFY < REPLACE_RENDER} ladder could not express at all,
+     * and the most ordinary thing anyone wants a custom model for — draw a vanilla mob with our rig
+     * and let its own AI keep walking it. Under the ladder, asking to replace the render also took
+     * the movement, so a character prefab on a zombie cancelled vanilla's {@code travel} and then
+     * drove the body with a mover nothing was feeding: a zombie standing perfectly still.
+     *
+     * <p>The mover is still <i>there</i> and still reporting — that is what lets an Animation
+     * Blueprint on the skin blend on the host's real speed. It simply may not push.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void skinReplacesTheLookAndLeavesTheBehaviourAlone(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        var mover = MoverPrefabs.give(pig, ESMountFlags.SKIN, tuned -> {
+        });
+
+        assertTrue(helper, "the tree built", mover != null);
+        assertTrue(helper, "the host's own model is suppressed",
+                IESEntity.of(pig).esMount(MoverPrefabs.MOUNT).hidesHostRender());
+        assertTrue(helper, "but the mover does not own the pig", !mover.ownsTarget());
+        assertTrue(helper, "so vanilla is still moving it",
+                !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(pig));
+        assertTrue(helper, "and the mover is still there to be read from",
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityInstances.mover(pig) == mover);
+        helper.succeed();
+    }
+
+    /**
+     * <b>{@code logic}: drive the body from a prefab nobody draws.</b>
+     *
+     * <p>The other cell the ladder could not reach. Authoring a prefab with no renderer achieves the
+     * same thing permanently; this is the switch, and the difference is that flipping it keeps the
+     * animation state that unmounting would throw away.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void logicDrivesABodyWithoutBeingDrawn(GameTestHelper helper) {
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        var mover = MoverPrefabs.give(pig, ESMountFlags.LOGIC, tuned -> {
+        });
+
+        ESMount mount = IESEntity.of(pig).esMount(MoverPrefabs.MOUNT);
+        assertTrue(helper, "the prefab is not drawn", mount.hidesSelfRender());
+        assertTrue(helper, "the host keeps its own model", !mount.hidesHostRender());
+        assertTrue(helper, "and it still drives the body", mover.ownsTarget());
         helper.succeed();
     }
 

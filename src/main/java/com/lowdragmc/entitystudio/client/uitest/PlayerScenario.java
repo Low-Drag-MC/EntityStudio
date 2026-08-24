@@ -94,7 +94,7 @@ public class PlayerScenario implements UIScenario {
             ResourceLocation prefab = sc.get(EsFixtures.PLAYER_PREFAB);
             sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                    "es mount @s " + MOUNT + " " + prefab + " MODIFY");
+                    "es mount @s " + MOUNT + " " + prefab + " control");
         });
 
         s.group("the client takes the controls", g -> g

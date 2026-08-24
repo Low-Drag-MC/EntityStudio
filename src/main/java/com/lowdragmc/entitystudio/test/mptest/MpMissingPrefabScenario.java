@@ -76,7 +76,7 @@ public class MpMissingPrefabScenario implements MPScenario {
 
         s.server("mount the prefab on the driver", sc -> {
             EsMpStage.resetDriver(sc);
-            EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "MODIFY");
+            EsMpStage.mount(sc, EsMpFixtures.MOUNT, EsMpFixtures.STRAFE_LOCKED, "control");
         });
         s.serverWaitUntil("the server, which does have the asset, builds its tree",
                 sc -> EsMpStage.driverMover(sc) != null);

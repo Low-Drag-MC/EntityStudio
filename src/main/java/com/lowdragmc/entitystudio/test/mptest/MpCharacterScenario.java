@@ -101,12 +101,12 @@ public class MpCharacterScenario implements MPScenario {
                 sc -> EsMpStage.stand(sc, 2, WATCHER_AHEAD, 180f));
         s.serverSettle(20);
 
-        // REPLACE_RENDER, not MODIFY. MODIFY drives the body but leaves vanilla drawing its own
-        // player model too, so the character comes out wearing a Steve inside it — visible in the
+        // `replace` = CONTROL | HIDE_HOST_RENDER. Without the second bit vanilla goes on drawing its
+        // own player model, so the character comes out wearing a Steve inside it — visible in the
         // first version of this scenario's screenshot as a green torso and a bare arm poking out of
         // the coat, and invisible to every assertion, because both models are in the right place.
         s.server("mount the character on the driver",
-                sc -> EsMpStage.mount(sc, MOUNT, CHARACTER, "REPLACE_RENDER"));
+                sc -> EsMpStage.mount(sc, MOUNT, CHARACTER, "replace"));
         s.serverWaitUntil("the server builds its tree and has a mover",
                 sc -> EsMpStage.driverMover(sc) != null);
 

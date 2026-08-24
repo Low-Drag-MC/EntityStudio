@@ -70,7 +70,7 @@ public class CommandScenario implements UIScenario {
 
         s.group("the documented mount command works as typed", g -> {
             // through the dispatcher, with the exact string from the docs — quotes, path and all
-            EsUiTest.esCommand(g, "mount @s " + MOUNT + " " + PREFAB + " REPLACE_RENDER");
+            EsUiTest.esCommand(g, "mount @s " + MOUNT + " " + PREFAB + " replace");
             g.timeoutMs(15_000).waitUntil("the server built a tree for it", ctx -> {
                 var server = ctx.mc().getSingleplayerServer();
                 if (server == null || ctx.mc().player == null) {
@@ -110,7 +110,7 @@ public class CommandScenario implements UIScenario {
         });
 
         s.group("a reference that does not resolve is reported, not swallowed", g -> {
-            EsUiTest.esCommand(g, "mount @s bogus entitystudio:nope_missing ADDITIVE");
+            EsUiTest.esCommand(g, "mount @s bogus entitystudio:nope_missing additive");
             g.settleMs(600).checkServer("the mount is recorded — it is only a name", sc ->
                     IESEntity.of(sc.player()).esMount("bogus") != null);
             g.checkServer("but no tree was built from it", sc ->

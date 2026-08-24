@@ -31,7 +31,9 @@ public final class ESCommands {
 
     private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType UNKNOWN_POLICY =
             new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
-                    Component.literal("unknown mount policy (expected ADDITIVE, MODIFY or REPLACE_RENDER)"));
+                    Component.literal("unknown mount flags — expected one of "
+                            + String.join(", ", ESMountFlags.names())
+                            + ", or several joined with '+' (control+hide_self_render)"));
     private static final com.mojang.brigadier.exceptions.SimpleCommandExceptionType EMPTY_ID =
             new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
                     Component.literal("a mount needs a non-empty id — it is how it is removed again"));
@@ -39,20 +41,18 @@ public final class ESCommands {
     /**
      * Throws on an unrecognised name rather than falling back.
      *
-     * <p>{@code ESMount.policyOf} does fall back, and is right to: that is the wire and disk path,
-     * where tolerating a name from a newer version beats refusing to load. This is user input, where
-     * a silent fallback means a typo answers "mounted (ADDITIVE)" and the author concludes
-     * REPLACE_RENDER is broken.
+     * <p>{@code ESMountFlags.fromNames} does tolerate unknown names, and is right to: that is the
+     * wire and disk path, where a bit from a newer version beats refusing to load the mount at all.
+     * This is user input, where a silent fallback means a typo answers "mounted (additive)" and the
+     * author concludes the flag is broken.
      */
-    private static ESMountPolicy policyArg(CommandContext<CommandSourceStack> context)
+    private static int flagsArg(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        String name = StringArgumentType.getString(context, "policy");
-        for (ESMountPolicy policy : ESMountPolicy.values()) {
-            if (policy.name().equalsIgnoreCase(name)) {
-                return policy;
-            }
+        int flags = ESMountFlags.parse(StringArgumentType.getString(context, "flags"));
+        if (flags < 0) {
+            throw UNKNOWN_POLICY.create();
         }
-        throw UNKNOWN_POLICY.create();
+        return flags;
     }
 
     /**
@@ -60,9 +60,9 @@ public final class ESCommands {
      *
      * <p>Takes an entity selector rather than finding the nearest {@code StudioEntity}, because the
      * whole point of {@link IESEntity} is that the host does not have to be one of ours. The server
-     * resolves no asset here: it stores an id, a mount name and a policy.
+     * resolves no asset here: it stores an id, a prefab name and a set of flags.
      */
-    private static int mount(CommandContext<CommandSourceStack> context, ESMountPolicy policy)
+    private static int mount(CommandContext<CommandSourceStack> context, int flags)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         ResourceLocation prefab =
@@ -75,12 +75,13 @@ public final class ESCommands {
         }
         int count = 0;
         for (var entity : net.minecraft.commands.arguments.EntityArgument.getEntities(context, "targets")) {
-            IESEntity.of(entity).addESMount(new ESMount(id, prefab, policy));
+            IESEntity.of(entity).addESMount(new ESMount(id, prefab, flags));
             count++;
         }
         final int mounted = count;
         context.getSource().sendSuccess(() -> Component.literal(
-                "mounted '" + prefab + "' as '" + id + "' (" + policy + ") on " + mounted + " entities"), true);
+                "mounted '" + prefab + "' as '" + id + "' (" + ESMountFlags.describe(flags)
+                        + ") on " + mounted + " entities"), true);
         // Said here rather than left to be discovered: a mount is a name on an attachment, so it
         // is accepted whatever the id says, and a prefab the server cannot open produces
         // an entity that looks mounted and shows nothing. That is indistinguishable from the model
@@ -153,7 +154,7 @@ public final class ESCommands {
         var movement = entity == null ? null : entity.movement();
         if (movement == null) {
             context.getSource().sendFailure(Component.literal("no movement component — attach a prefab "
-                    + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> MODIFY"));
+                    + "that has one: /es mount @e[type=entitystudio:studio_entity,limit=1] body <prefab> replace"));
             return 0;
         }
         movement.pulseIntentFlag(com.lowdragmc.entitystudio.core.movement.MoveFlags.JUMP);
@@ -184,11 +185,11 @@ public final class ESCommands {
                                 .then(Commands.argument("id", StringArgumentType.string())
                                         .then(Commands.argument("prefab", net.minecraft.commands.arguments.ResourceLocationArgument.id())
                                                 .suggests(ESCommands::suggestPrefabs)
-                                                .executes(context -> mount(context, ESMountPolicy.ADDITIVE))
-                                                .then(Commands.argument("policy", StringArgumentType.word())
+                                                .executes(context -> mount(context, ESMountFlags.ADDITIVE))
+                                                .then(Commands.argument("flags", StringArgumentType.word())
                                                         .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                                                java.util.Arrays.stream(ESMountPolicy.values()).map(Enum::name), b))
-                                                        .executes(context -> mount(context, policyArg(context))))))))
+                                                                ESMountFlags.names(), b))
+                                                        .executes(context -> mount(context, flagsArg(context))))))))
                 .then(Commands.literal("unmount")
                         .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
@@ -406,13 +407,13 @@ public final class ESCommands {
                 + " — " + mounts.size() + " mount(s)"), false);
         if (mounts.isEmpty()) {
             source.sendSuccess(() -> Component.literal("  nothing mounted. /es mount <targets> <id> "
-                    + "\"<prefab>\" [ADDITIVE|MODIFY|REPLACE_RENDER]"), false);
+                    + "<prefab> [" + String.join("|", ESMountFlags.names()) + "]"), false);
             return 1;
         }
         for (ESMount mount : mounts) {
             var instance = ESEntityInstances.instance(entity, mount.id());
-            StringBuilder line = new StringBuilder("  '" + mount.id() + "' " + mount.policy()
-                    + " -> " + mount.prefab());
+            StringBuilder line = new StringBuilder("  '" + mount.id() + "' "
+                    + ESMountFlags.describe(mount.flags()) + " -> " + mount.prefab());
             if (instance == null) {
                 line.append("\n      NO TREE — the server could not read that prefab, or it has "
                         + "not ticked yet");
@@ -438,7 +439,7 @@ public final class ESCommands {
                                     + "(0 = locked to the camera, 180 = free to face the travel)",
                             mover.yaw(), mover.controlYaw(), mover.settings().bodyLookLeash));
                 }
-                if (mount.policy().drivesHost() && mover != null) {
+                if (mount.controls() && mover != null) {
                     line.append("\n      driving this entity: ")
                             .append(com.lowdragmc.entitystudio.runtime.movement.DrivenEntities
                                     .isDriven(entity));

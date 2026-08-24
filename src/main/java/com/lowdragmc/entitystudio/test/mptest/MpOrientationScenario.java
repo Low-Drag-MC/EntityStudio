@@ -124,7 +124,7 @@ public class MpOrientationScenario implements MPScenario {
     private static void run(MPScenarioBuilder s, String what, ResourceLocation prefab, String shot) {
         s.server("mount " + prefab.getPath() + " on the driver (" + what + ")", sc -> {
             EsMpStage.resetDriver(sc);
-            EsMpStage.mount(sc, EsMpFixtures.MOUNT, prefab, "MODIFY");
+            EsMpStage.mount(sc, EsMpFixtures.MOUNT, prefab, "control");
         });
         s.serverWaitUntil("the server built the driver's tree and has a mover for them",
                 sc -> EsMpStage.driverMover(sc) != null);

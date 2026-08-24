@@ -307,7 +307,7 @@ public final class ESEntityInstances {
                 }
                 // its own context, carrying the entity: a movement component has to know what it moves
                 PrefabInstance built = PrefabInstance.create(mount.prefab(),
-                        PrefabContext.forEntity(entity, mount.policy().drivesHost()));
+                        PrefabContext.forEntity(entity, () -> controls(entity, mount.id())));
                 if (built == null) {
                     retries.put(mount.id(), RETRY_TICKS);
                     continue;
@@ -341,6 +341,21 @@ public final class ESEntityInstances {
                 resyncCooldown--;
             }
         }
+    }
+
+    /**
+     * Whether the mount named {@code id} currently lets its tree write to {@code entity}.
+     *
+     * <p>Read live, every time a component asks — which is why {@code PrefabContext} takes a
+     * supplier. Flags can change on a mount without its prefab changing, and {@link Handle#sync}
+     * rebuilds a tree only when the <b>prefab</b> changes, so anything that froze this at build time
+     * would go on answering with the flags the mount had when it was first seen. See
+     * {@code MovementComponent.refreshOwnership} for what that cost.
+     */
+    private static boolean controls(Entity entity, String mountId) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        ESMount mount = mounts == null ? null : mounts.find(mountId);
+        return mount != null && mount.controls();
     }
 
     private static final int RETRY_TICKS = 60;
@@ -431,7 +446,7 @@ public final class ESEntityInstances {
      *
      * <p><b>Driving trees first.</b> Two prefabs on one entity can both carry a mover — a boss and a
      * pair of wings — and only the ones attached with a policy that
-     * {@link ESMountPolicy#drivesHost() drives the host} are describing the entity's own movement.
+     * {@code ESMountFlags.CONTROL} are describing the entity's own movement.
      * The other kind is describing itself. Within a rank it is mount order, so the answer is a
      * property of what was attached rather than of iteration.
      *
@@ -469,7 +484,7 @@ public final class ESEntityInstances {
         }
         for (var entry : handle.instances.entrySet()) {
             ESMount mount = mounts.find(entry.getKey());
-            if (mount == null || !mount.policy().drivesHost()) {
+            if (mount == null || !mount.controls()) {
                 continue;
             }
             MovementComponent found = entry.getValue().root()
@@ -486,7 +501,7 @@ public final class ESEntityInstances {
      *
      * <p>The general form {@link #mover} is a special case of. Same ranking, and for the same
      * reason: two prefabs on one entity can both carry the same kind of component, and the one
-     * attached with a policy that {@link ESMountPolicy#drivesHost() drives the host} is the one
+     * attached with {@code ESMountFlags.CONTROL} is the one
      * describing the entity rather than describing itself.
      */
     @Nullable
@@ -503,7 +518,7 @@ public final class ESEntityInstances {
                 continue;
             }
             ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
-            if (mount != null && mount.policy().drivesHost()) {
+            if (mount != null && mount.controls()) {
                 return found;
             }
             if (observer == null) {
