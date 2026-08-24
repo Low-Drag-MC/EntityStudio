@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.mixin;
 
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.ESKnockback;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
@@ -98,6 +100,42 @@ public abstract class LivingEntityMixin {
      * the server says it is, {@code drift} stops guessing, {@code SimulatedBackend} zeroes the
      * velocity, and every third party watches an idle animation slide past at walking speed.
      */
+    /**
+     * <b>Knockback goes to the mover, or it goes nowhere.</b>
+     *
+     * <p>Vanilla's {@code knockback} assigns {@code deltaMovement}; a driven body overwrites that
+     * from its own velocity every tick, so before this the shove was simply lost — an ordinary pig
+     * moved 6.61 blocks and a mover-driven one moved 0.00 under the identical call.
+     *
+     * <p>At TAIL rather than HEAD, and <b>not</b> cancelling: everything vanilla does before the
+     * assignment is worth keeping — the NeoForge {@code LivingKnockBackEvent}, the knockback
+     * resistance attribute, {@code hasImpulse}. What is not worth keeping is the assignment, and it
+     * costs nothing to let it happen and then supersede it, because the mover overwrites
+     * {@code deltaMovement} on its next tick anyway. Injecting at HEAD instead would mean
+     * transcribing the event and the attribute here, which is two more things to get out of step.
+     *
+     * <p>⚠️ <b>The values read here are vanilla's adjusted ones, and that is deliberate but subtle.</b>
+     * {@code knockback} assigns the event's results and the resistance multiplier back into its own
+     * <i>parameters</i> ({@code strength = event.getStrength()}, and so on), so at TAIL the slots
+     * hold the post-event, post-resistance numbers rather than what the caller passed. Re-running the
+     * event here instead would fire it twice, and transcribing the resistance would be a second copy
+     * of a formula to keep in step.
+     *
+     * <p>⚠️ <b>TAIL, not RETURN.</b> A cancelled event returns early, and that is a different return
+     * instruction — {@code TAIL} injects only before the last one, so a cancelled knockback never
+     * reaches us. {@code RETURN} would catch both and quietly resurrect hits that a mod had
+     * cancelled.
+     */
+    @Inject(method = "knockback", at = @At("TAIL"))
+    private void entitystudio$knockbackReachesTheMover(double strength, double x, double z,
+                                                       CallbackInfo callback) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        MovementComponent mover = DrivenEntities.drivingMover(self);
+        if (mover != null) {
+            ESKnockback.apply(self, mover, strength, x, z);
+        }
+    }
+
     @Inject(method = "lerpTo", at = @At("HEAD"), cancellable = true)
     private void entitystudio$moverTakesTheReplicatedPosition(
             double x, double y, double z, float yRot, float xRot, int steps, CallbackInfo callback) {

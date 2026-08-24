@@ -21,6 +21,12 @@ public class EntityStudio {
         modEventBus.addListener(net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
+                    // ⚠️ Both dists, before a packet can arrive. A layered move travels as an index
+                    // into the registered list, so the two ends have to have registered the same
+                    // list — and registration by class-load does not give that: a client that has
+                    // never touched LinearVelocityMove has an empty registry and silently discards
+                    // every shove the server sends it. See LayeredMoves.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

@@ -1,0 +1,146 @@
+package com.lowdragmc.entitystudio.core.movement.layered;
+
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+
+/**
+ * <b>A temporary contribution to movement that is not a movement mode</b> — a knockback, an
+ * explosion, a dash, a montage's root motion.
+ *
+ * <p>Unreal's {@code FLayeredMoveBase}, and the reason it exists rather than a method that shoves
+ * the velocity is worth stating plainly, because the obvious design is the broken one.
+ *
+ * <h2>Why not just add to the velocity</h2>
+ *
+ * <p>This class replaces a two-line {@code addImpulse(x, y, z)} that did exactly that, and which
+ * <b>could not survive client prediction</b>. A replayed tick is reproduced from three things —
+ * the snapshot it started from, the {@link MoveInput} it was given, and the world it sampled. An
+ * impulse written straight into the velocity is in <i>none</i> of them, so the first correction
+ * after a shove replays the tick without it and the shove silently never happened.
+ *
+ * <p>A layered move is in the first of the three. It lives in {@link MoveState}, so it is captured
+ * by every snapshot, restored by every rollback, saved with the entity and replicated to watchers —
+ * and because it <b>generates a move every tick</b> rather than depositing a velocity once, a replay
+ * re-runs it and arrives at the same answer. That is the whole of the difference, and it is why
+ * Unreal's Mover 2.0 has no {@code AddImpulse} at all while the older
+ * {@code UCharacterMovementComponent} it replaced does.
+ *
+ * <h2>Duration</h2>
+ *
+ * <p>{@link #duration} in seconds, with the two boundary values Unreal uses:
+ * <ul>
+ *   <li><b>0</b> — ticked exactly once, whatever the length of that tick. A knockback.</li>
+ *   <li><b>negative</b> — never expires on its own; something has to cancel it. A held effect.</li>
+ * </ul>
+ *
+ * <h2>Writing one</h2>
+ *
+ * <p>Subclass, register a {@link LayeredMoveType}, and implement {@link #generateMove}. Everything
+ * else — ordering, expiry, mixing, serialisation framing, rollback — belongs to the group.
+ *
+ * <p>⚠️ {@link #write} and {@link #read} must be exact inverses <b>including {@link #elapsed}</b>.
+ * A move that serialises its parameters and forgets its progress restarts from the beginning on
+ * every correction, which is the same class of bug this whole type exists to remove, only slower to
+ * notice.
+ */
+public abstract class LayeredMove {
+
+    /** How this move's contribution combines with the mode's. */
+    public MoveMixMode mixMode = MoveMixMode.ADDITIVE_VELOCITY;
+
+    /** Seconds this move lasts; {@code 0} = one tick, negative = until cancelled. */
+    public float duration;
+
+    /** Seconds of simulation this move has been ticked for. Part of the state, so it rolls back. */
+    public float elapsed;
+
+    public abstract LayeredMoveType<?> type();
+
+    /**
+     * This move's contribution for one slice of a tick.
+     *
+     * <p>{@code out} arrives {@linkplain ProposedMove#reset() blank}. Fill in what this move wants;
+     * the group mixes it with the others and with the mode's own proposal.
+     *
+     * @return false to contribute nothing this slice, which is not the same as finishing
+     */
+    public abstract boolean generateMove(MoveState state, MoveInput input, MoveEnv env,
+                                         MoveSettings settings, ProposedMove out);
+
+    /**
+     * Whether this move is done and may be dropped.
+     *
+     * <p>The default is {@link #duration}, which covers everything that is a shove for a while.
+     * Override when a move ends on a condition instead — landing, a montage section finishing.
+     */
+    public boolean isFinished() {
+        if (duration < 0f) {
+            return false;
+        }
+        // Two conditions, and both boundaries are real:
+        //   elapsed > 0    a zero-duration move must still get its ONE tick, and it is at elapsed 0
+        //                  when it is first asked. Without this a knockback does nothing, silently.
+        //   >= duration    a 0.2s move at 0.05s ticks must run four times, not five. `>` alone gives
+        //                  it a fifth, because after the fourth elapsed IS the duration.
+        // The epsilon is because elapsed is a sum of dt: four 1/20ths do not land exactly on 0.2f,
+        // and a move that overruns by one tick whenever the arithmetic rounds down is a bug that
+        // reproduces on some durations and not others.
+        return elapsed > 0f && elapsed + FINISH_EPSILON >= duration;
+    }
+
+    /** Half a tick at twenty ticks a second — smaller than any real duration, larger than the drift. */
+    private static final float FINISH_EPSILON = 1e-4f;
+
+    /** How much of {@code dt} this move has left, for a move that wants to fade out cleanly. */
+    public float remaining(float dt) {
+        return duration < 0f ? dt : Math.max(0f, Math.min(dt, duration - elapsed));
+    }
+
+    /** Everything this move needs to be reconstructed, {@link #elapsed} included. */
+    public abstract void write(ESStateOut out);
+
+    public abstract void read(ESStateIn in);
+
+    /**
+     * An independent copy.
+     *
+     * <p>Rollback restores a whole {@link MoveState} into a live one, and a group that copied its
+     * move <i>references</i> would leave the snapshot and the live state sharing objects — so
+     * replaying would advance the {@code elapsed} of the very snapshot it might have to restore from
+     * again. Unreal requires the same thing for the same reason and says so on
+     * {@code FLayeredMoveBase::Clone}: "Must be overridden by child classes".
+     */
+    public abstract LayeredMove copy();
+
+    /** Copies the shared fields — for a subclass's {@link #copy} to call. */
+    protected final <T extends LayeredMove> T copyBase(T into) {
+        into.mixMode = mixMode;
+        into.duration = duration;
+        into.elapsed = elapsed;
+        return into;
+    }
+
+    /** Writes the shared fields — for a subclass's {@link #write} to call first. */
+    protected final void writeBase(ESStateOut out) {
+        out.varInt(mixMode.ordinal());
+        out.f32(duration);
+        out.f32(elapsed);
+    }
+
+    protected final void readBase(ESStateIn in) {
+        int ordinal = in.varInt();
+        MoveMixMode[] values = MoveMixMode.values();
+        // clamped rather than trusted: this comes off a wire and off a disk, and an ordinal from a
+        // build with more mix modes must degrade to "adds to the mode" rather than throw during a
+        // packet decode
+        mixMode = ordinal >= 0 && ordinal < values.length ? values[ordinal]
+                : MoveMixMode.ADDITIVE_VELOCITY;
+        duration = in.f32();
+        elapsed = in.f32();
+    }
+}

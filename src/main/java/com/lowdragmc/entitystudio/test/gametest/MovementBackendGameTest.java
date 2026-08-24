@@ -155,6 +155,109 @@ public final class MovementBackendGameTest {
     }
 
     /**
+     * <b>⚠️ A shove in flight survives a rollback. This is what layered moves exist for.</b>
+     *
+     * <p>The predecessor was {@code addImpulse(x, y, z)}, two lines that added straight to
+     * {@code MoveState.velocity}. A replayed tick is reproduced from three things — the snapshot it
+     * started from, the recorded {@code MoveInput}, and the world it re-samples — and a velocity
+     * written in from the side is in <b>none</b> of them. So the first correction after any shove
+     * replayed the tick without it and the shove had never happened, with nothing thrown and nothing
+     * logged. A layered move lives in the state, so the snapshot holds it, <i>partly elapsed</i>, and
+     * the replay carries on from there.
+     *
+     * <p>⚠️ <b>The mark is taken while the shove is mid-flight, and it has to be.</b> The first draft
+     * of this test marked <i>before</i> queueing the shove and asserted the replay reproduced it —
+     * which failed, correctly: a snapshot from before a shove does not contain that shove, and a
+     * rollback to that point is <i>supposed</i> to undo it (that is the next test). What this one
+     * pins is the other half: a correction naming a tick during the shove must not lose the rest of
+     * it, and must resume from the right {@code elapsed} rather than restarting or finishing early.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayeredMoveSurvivesARollback(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+
+        for (int i = 0; i < 4; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+
+        // long enough to still be running at the mark and for a while after it, so the replay has to
+        // reproduce the shove's PROGRESS and not merely its existence
+        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
+                .push(new org.joml.Vector3f(0f, 0f, 8f), 0.5f,
+                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+
+        for (int i = 4; i < 7; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+        int mark = backend.latestTick();
+        assertEq(helper, "the shove is still running at the mark", 1, mover.state().layered.size());
+        double zAtMark = entity.getZ();
+
+        for (int i = 7; i < 12; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+        double z = entity.getZ();
+        MoveState expected = mover.state().copy();
+        assertTrue(helper, "it kept moving after the mark, or this proves nothing",
+                Math.abs(z - zAtMark) > 0.2);
+
+        assertTrue(helper, "the tick was still in the ring", backend.replayFrom(mover, entity, mark));
+
+        assertSamePlace(helper, "the replay reproduced the rest of the shove", z, entity.getZ());
+        assertTrue(helper, "and the whole state with it", mover.state().matches(expected));
+        helper.succeed();
+    }
+
+    /**
+     * The group is part of the snapshot, so a rollback can also <b>undo</b> a shove that the server
+     * never agreed to.
+     *
+     * <p>The mirror of the test above and the half that a naive "snapshot the moves" implementation
+     * gets wrong: restoring has to remove moves queued after the mark, not merely re-add ones that
+     * were there before it. A group that only ever grew would leave a predicting client running a
+     * knockback the server had rejected, for ever.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRollbackRemovesAShoveTheServerNeverMade(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = entity.movement();
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+
+        for (int i = 0; i < 4; i++) {
+            driveTick(mover, i);
+            ESGameTestHelpers.tick(entity);
+        }
+        int mark = backend.latestTick();
+
+        mover.queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove
+                .push(new org.joml.Vector3f(0f, 0f, 8f), 5f,
+                        com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY));
+        driveTick(mover, 4);
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "the shove is running", 1, mover.state().layered.size());
+
+        // the authoritative state as of the mark: no shove, because the server never made one
+        MoveSnapshot authoritative = backend.snapshotAt(mark);
+        assertTrue(helper, "the snapshot is still in the ring", authoritative != null);
+        assertEq(helper, "and it has no shove in it", 0,
+                authoritative.state().layered.size());
+
+        assertTrue(helper, "the correction applied",
+                backend.correctAfter(mover, entity, mark - 1, authoritative));
+        assertEq(helper, "the shove is gone", 0, mover.state().layered.size());
+        helper.succeed();
+    }
+
+    /**
      * {@code Entity.move} counts how far it moved. A replay walks the same ground again.
      *
      * <p>Its own test because it is the representative of a whole family — {@code walkDist},

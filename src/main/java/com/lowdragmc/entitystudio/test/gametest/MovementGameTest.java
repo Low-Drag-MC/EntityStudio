@@ -14,10 +14,13 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.ESKnockback;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -704,4 +707,74 @@ public final class MovementGameTest {
             return null;
         }
     }
+    /**
+     * <b>A mover-driven body can be knocked back.</b>
+     *
+     * <p>⚠️ Before layered moves existed it could not — measured, and the numbers are the reason this
+     * test is here: the identical {@code knockback(1.0, 0, -1)} moved an ordinary pig <b>6.61
+     * blocks</b> and a mover-driven pig <b>0.00</b>. Vanilla writes the shove into
+     * {@code deltaMovement}, and {@code EntityMovementTarget.sweep} overwrites {@code deltaMovement}
+     * from the mover's own velocity on every tick, so it was gone before it could displace anything.
+     * Nothing threw and nothing logged; a driven entity was simply immune to being hit.
+     *
+     * <p>Compared against a plain pig rather than against a constant, so the assertion is "ours moves
+     * like vanilla's" rather than "ours moves at all" — a knockback that worked but felt different
+     * is a divergence nobody can report usefully.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodyIsKnockedBackLikeAnyOther(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig plain = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        Pig driven = helper.spawn(EntityType.PIG, new BlockPos(3, 2, 1));
+        MoverPrefabs.give(driven);
+
+        plain.setDeltaMovement(0, 0, 0);
+        driven.setDeltaMovement(0, 0, 0);
+        double plainZ = plain.getZ();
+        double drivenZ = driven.getZ();
+
+        plain.knockback(1.0, 0.0, -1.0);
+        driven.knockback(1.0, 0.0, -1.0);
+        for (int i = 0; i < 10; i++) {
+            plain.tick();
+            ESGameTestHelpers.tick(driven);
+        }
+
+        double plainMoved = plain.getZ() - plainZ;
+        double drivenMoved = driven.getZ() - drivenZ;
+        assertTrue(helper, "the control really was knocked back (" + plainMoved + ")",
+                plainMoved > 1.0);
+        assertTrue(helper, "and so was the driven one (" + drivenMoved + ", control "
+                + plainMoved + ")", drivenMoved > 1.0);
+        // half an order of magnitude either way is generous and still catches "it barely twitched"
+        assertTrue(helper, "by a comparable distance — driven " + drivenMoved + " vs plain "
+                + plainMoved, drivenMoved > plainMoved * 0.4 && drivenMoved < plainMoved * 2.5);
+        helper.succeed();
+    }
+
+    /**
+     * A hit that knockback resistance fully absorbs moves nothing.
+     *
+     * <p>The edge the bridge needs a guard for: vanilla skips its assignment when {@code strength}
+     * has been reduced to zero, but the method still <b>falls through to its end</b>, so the TAIL
+     * injection fires anyway. Without the guard the formula would run — and the formula <i>halves</i>
+     * the existing velocity, so full knockback resistance would read as a body being braked by every
+     * attack that failed to move it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFullyResistedHitDoesNotBrakeTheBody(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        mover.setVelocity(0f, 0f, 6f);
+
+        ESKnockback.apply(pig, mover, 0.0, 0.0, -1.0);
+
+        assertEq(helper, "no move was queued", 0, mover.state().layered.size());
+        assertEq(helper, "and the velocity is untouched", 6f, mover.horizontalSpeed(), 1e-4f);
+        helper.succeed();
+    }
+
 }

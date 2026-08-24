@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+
 /**
  * One tick of movement: decide, execute, and switch modes if the mode says so.
  *
@@ -83,7 +85,21 @@ public final class MoveSolver {
                     MovementUtils.desiredYaw(state, scratch.slice, settings),
                     settings.turnRate, scratch.slice.dt);
 
-            mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
+            // Layered moves first, the mode second, then merged — Unreal's order in
+            // MovementModeStateMachine, and it has to be this way round: a move that overrides
+            // everything must be able to stop the mode being asked at all, and a mode that requested
+            // a transition would otherwise have handed the tick away before the override was seen.
+            scratch.layered.reset();
+            MoveMixMode mix = state.layered.generate(state, scratch.slice, env, settings,
+                    scratch.layered);
+
+            if (mix == null || !mix.overridesEverything()) {
+                mode.generateMove(state, scratch.slice, env, settings, scratch.proposed);
+            }
+            if (mix != null) {
+                merge(scratch.proposed, scratch.layered, mix, scratch.slice.dt);
+            }
+
             mode.simulate(state, scratch.slice, env, settings, scratch.proposed, executor,
                     scratch.sweep);
 
@@ -169,10 +185,46 @@ public final class MoveSolver {
      * simulating, and a caller that handed over its only buffer would find its input silently
      * rewritten by the time the call returned.
      */
+    /**
+     * Folds the layered moves' combined contribution into what the mode proposed.
+     *
+     * <p><b>Velocity and delta together, always.</b> {@code simulate} sweeps {@link
+     * ProposedMove#delta} and then assigns {@link ProposedMove#velocity} to the state, so adjusting
+     * one and not the other gives a body that moves by one number and reports the other — a
+     * knockback that displaces nothing while the animation graph blends a hit reaction, or the
+     * reverse. Both come from the same arithmetic here.
+     *
+     * <p>An override discards the mode's displacement entirely rather than adding to it, which also
+     * discards whatever projection the mode applied — a walk flattens its delta onto the floor
+     * plane, and a knockback that kept that flattening could not send a body up a slope. That is the
+     * intent of an override and it is the reason the mix mode is a choice the shove makes.
+     */
+    private static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
+                              float dt) {
+        if (mix.overridesVelocity()) {
+            proposed.velocity.set(layered.velocity);
+            proposed.delta.set(layered.velocity).mul(dt);
+        } else {
+            proposed.velocity.add(layered.velocity);
+            proposed.delta.add(layered.velocity.x * dt, layered.velocity.y * dt,
+                    layered.velocity.z * dt);
+        }
+        if (mix.overridesEverything()) {
+            proposed.angularYaw = layered.angularYaw;
+            proposed.angularPitch = layered.angularPitch;
+            proposed.angularRoll = layered.angularRoll;
+        }
+        if (layered.requestedMode != null) {
+            proposed.requestMode(layered.requestedMode, layered.remainingDt);
+        }
+    }
+
     public static final class Scratch {
         /** The portion of the tick handed to one mode. Written by {@link #step}, not by the caller. */
         public final MoveInput slice = new MoveInput();
         public final ProposedMove proposed = new ProposedMove();
+        /** Where the layered moves' combination is built, before it is merged into {@link #proposed}. */
+        public final ProposedMove layered = new ProposedMove();
         public final MoveExecutor.SweepResult sweep = new MoveExecutor.SweepResult();
     }
 }

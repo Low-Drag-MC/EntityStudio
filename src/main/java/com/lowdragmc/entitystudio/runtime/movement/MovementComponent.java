@@ -457,9 +457,39 @@ public abstract class MovementComponent extends ESComponent
         state.velocity.set(x, y, z);
     }
 
-    /** A one-off shove — knockback, an explosion, a dash. Added to whatever is already happening. */
-    public void addImpulse(float x, float y, float z) {
-        state.velocity.add(x, y, z);
+    /**
+     * <b>Starts a layered move</b> — a knockback, an explosion, a dash, a montage's root motion.
+     *
+     * <p>This replaced an {@code addImpulse(x, y, z)} that added straight to {@link MoveState#velocity},
+     * and the difference is not stylistic: a replayed tick is reproduced from a snapshot, a
+     * {@code MoveInput} and the world, and an impulse written into the velocity is in none of the
+     * three. The first correction after a shove replayed the tick without it and the shove silently
+     * never happened. A layered move lives in the state, so it is snapshotted, restored and re-run.
+     * See {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove}.
+     *
+     * <p><b>Server side, for anything gameplay cares about.</b> A move started only on a predicting
+     * client is a guess the server never made, and the next correction will be right to remove it.
+     * The server's own copy replicates and corrects, which is how a knockback reaches everyone.
+     *
+     * @return false when the group was full and the move was refused — see
+     *         {@code LayeredMoveGroup.MAX_MOVES}
+     */
+    public boolean queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove move) {
+        boolean added = state.layered.add(move);
+        if (added) {
+            markStateDirty();
+        }
+        return added;
+    }
+
+    /** Ends every layered move of a kind. */
+    public boolean cancelLayeredMoves(
+            com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType<?> type) {
+        boolean removed = state.layered.cancel(type);
+        if (removed) {
+            markStateDirty();
+        }
+        return removed;
     }
 
     public void stopMovementImmediately() {

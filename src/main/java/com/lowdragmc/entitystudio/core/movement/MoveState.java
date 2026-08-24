@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
@@ -85,7 +86,14 @@ public final class MoveState {
                     .f32("roll", orientation, state -> state.roll,
                             (state, value) -> state.roll = value)
                     .utf("mode", ESStateField.NET, state -> state.modeId,
-                            (state, value) -> state.modeId = value);
+                            (state, value) -> state.modeId = value)
+                    // A list of instances, so it cannot be fields — this is what custom() is for.
+                    // NET because a watcher blending a hit reaction has to know the body was shoved
+                    // rather than that it merely started moving; SAVE because a body logging out
+                    // mid-dash should not land having never dashed.
+                    .custom("layered", ESStateField.NET | ESStateField.SAVE,
+                            (state, out) -> state.layered.write(out),
+                            (state, in) -> state.layered.read(in));
             for (MoveStateBlockType<?> type : MoveStateBlocks.sorted()) {
                 embed(builder, type);
             }
@@ -175,6 +183,17 @@ public final class MoveState {
     private MoveStateBlock[] blocks = new MoveStateBlock[0];
 
     /**
+     * The temporary contributions running on this mover — knockback, a dash, a montage's root motion.
+     *
+     * <p><b>Here, in the state, and that is the whole design.</b> It is what makes a shove survive a
+     * rollback: a correction restores a {@code MoveState}, so it restores the group, and the replay
+     * re-runs the moves rather than losing them. The predecessor was an {@code addImpulse} that
+     * added to {@link #velocity} directly, which is in none of the three things a replayed tick is
+     * reproduced from and therefore vanished on the first correction after every shove.
+     */
+    public final LayeredMoveGroup layered = new LayeredMoveGroup();
+
+    /**
      * This mover's slice of the named kind, created if it does not have one yet.
      *
      * <p>Typed, and reached through a registered type rather than an index the caller picked, so
@@ -228,6 +247,9 @@ public final class MoveState {
         yaw = other.yaw;
         pitch = other.pitch;
         roll = other.roll;
+        // deep, never by reference: a snapshot sharing move objects with the live state would have
+        // the replay advance the very elapsed times it might need to restore from again
+        layered.copyFrom(other.layered);
 
         if (blocks.length < other.blocks.length) {
             MoveStateBlock[] grown = new MoveStateBlock[other.blocks.length];
