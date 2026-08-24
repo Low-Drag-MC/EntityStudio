@@ -57,6 +57,16 @@ public final class EsMovementNodes {
      * <p>Null when there is no mover in the tree, which includes every editor preview. Every node
      * takes the null and answers zero, because an author dragging a node into a preview should see a
      * number rather than a failure.
+     *
+     * <p>⚠️ <b>And null for a mover with no body</b>, which is not the same thing and had to be
+     * learned. A prefab opened in the editor viewport <i>does</i> have its mover — it is on the tree
+     * — but the tree is running on no entity, so the mover never ticks and reports the values it was
+     * constructed with: mode {@code es:falling} (a fresh mover's table says to start airborne) and
+     * no floor. That is a complete, consistent, entirely wrong description of a character standing
+     * still, and a graph handed it writes it into its variables every frame. The character example
+     * played in the editor sat in its airborne state for ever, with nothing wrong anywhere in the
+     * state machine. <b>"Is there a mover" was the wrong question; "is there a mover about
+     * something" is the right one.</b>
      */
     @Nullable
     private static MovementView owning(EvalContext ctx) {
@@ -64,7 +74,8 @@ public final class EsMovementNodes {
         if (environment == null || environment.instance() == null) {
             return null;
         }
-        return environment.instance().movementSource() instanceof MovementView mover ? mover : null;
+        return environment.instance().movementSource() instanceof MovementView mover
+                && mover.hasBody() ? mover : null;
     }
 
     /**

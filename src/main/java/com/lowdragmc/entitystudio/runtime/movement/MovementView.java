@@ -25,6 +25,26 @@ import org.joml.Vector3f;
  */
 public interface MovementView {
 
+    /**
+     * <b>Whether this mover has a body at all</b> — something it is moving, or watching.
+     *
+     * <p>False in the editor: a prefab opened in the viewport is a tree with no entity behind it, so
+     * its mover never finds anything to move and every number below is the value it was constructed
+     * with rather than a fact about anything.
+     *
+     * <p>⚠️ <b>Those constructed values are not neutral, which is why this question has to exist.</b>
+     * A mover's mode starts at whatever its table says a fresh one starts in — {@code es:falling},
+     * because the first real tick is expected to find the floor — and its legged state has never
+     * been allocated, so it reports "not grounded" too. A graph that reads a mover without asking
+     * this first is therefore told, quite consistently, that the character is in mid-air: the
+     * character example opened in the editor and played sat in its airborne state for ever, and
+     * nothing was wrong with the state machine, the blend spaces or the clips.
+     *
+     * <p>The read side of that is {@code es_get_owning_movement}'s {@code found} pin, whose whole
+     * job is to let a graph stop writing its variables when there is nothing behind them.
+     */
+    boolean hasBody();
+
     /** Blocks per second, world space. */
     Vector3f velocity(Vector3f dest);
 

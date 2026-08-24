@@ -18,6 +18,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import net.minecraft.core.BlockPos;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult;
+import com.lowdragmc.entitystudio.runtime.movement.IMovementTarget;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -105,11 +107,71 @@ public final class MovementNodesGameTest {
         throw new IllegalStateException("no " + nodeClass.getSimpleName() + " in the graph");
     }
 
-    /** A mover that is not on anything, carrying a velocity somebody set by hand. */
+    /**
+     * A mover carrying a velocity somebody set by hand, with a body that goes nowhere.
+     *
+     * <p>⚠️ <b>The body is not decoration.</b> A mover that has never found anything to move answers
+     * false to {@link com.lowdragmc.entitystudio.runtime.movement.MovementView#hasBody()} and the
+     * graph declines to read it — because an unticked mover reports its table's <i>starting</i> mode
+     * ({@code es:falling}) and a floor it has never stood on, which is a complete and entirely wrong
+     * description of a character standing still. The tests below are about <b>which</b> mover the
+     * graph resolves; giving the scaffolding a body leaves every one of those claims exactly as it
+     * was, and the tree's own host is still null, which is the property they are actually about.
+     */
     private static CharacterMovementComponent moverAt(float speed) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.setTarget(new StationaryBody());
         mover.state().velocity.set(0f, 0f, speed);
         return mover;
+    }
+
+    /**
+     * Something to be the mover's body, which does nothing and goes nowhere.
+     *
+     * <p>Deliberately not an entity: {@code IMovementTarget}'s own javadoc says the interface exists
+     * so a mover's output has somewhere to land that is not necessarily one — "the editor previews a
+     * prefab with no entity anywhere". This is that case, with the sweep refusing every displacement
+     * so a mover holding one cannot drift while a test is looking away.
+     */
+    private static final class StationaryBody implements IMovementTarget {
+
+        @Override
+        public void sweep(org.joml.Vector3f delta, SweepResult out) {
+            out.reset();
+        }
+
+        @Override
+        public double x() {
+            return 0;
+        }
+
+        @Override
+        public double y() {
+            return 0;
+        }
+
+        @Override
+        public double z() {
+            return 0;
+        }
+
+        @Override
+        public float yaw() {
+            return 0f;
+        }
+
+        @Override
+        public float pitch() {
+            return 0f;
+        }
+
+        @Override
+        public void setLookRotation(float yaw, float pitch) {
+        }
+
+        @Override
+        public void teleportTo(double x, double y, double z) {
+        }
     }
 
     /** Builds the graph on a tree with no host entity, runs one update, and hands back what it wrote. */
@@ -163,9 +225,9 @@ public final class MovementNodesGameTest {
     /**
      * <b>A graph reads the mover it was authored beside.</b>
      *
-     * <p>The hole this whole change exists to close. There is no entity anywhere in this test — the
-     * tree is not on anything — so the only thing that can produce a non-zero speed is the mover
-     * sitting next to the blueprint on the same object. Before this, the node's only route to a
+     * <p>The hole this whole change exists to close. The tree is not running on anything — its
+     * {@code PrefabContext} host is null — so the only thing that can produce a non-zero speed is the
+     * mover sitting next to the blueprint on the same object. Before this, the node's only route to a
      * mover was {@code host.entity().esMovement()}, so the answer was zero and a prefab carrying its
      * own movement component was computing into the void.
      */
@@ -188,6 +250,100 @@ public final class MovementNodesGameTest {
         ESObject child = new ESObject();
         child.setParent(root, false);
         assertEq(helper, "a mover above the graph counts", 2.5f, runOnTree(helper, child), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A mover with no body is not something the graph reads.</b>
+     *
+     * <p>The bug this rule exists for, reported from the editor: open a character prefab, press Play
+     * Scene, and the character sits in its airborne state for ever. Nothing was wrong with the state
+     * machine, the blend spaces or the clips. The prefab's mover <i>was</i> found — it is right there
+     * on the tree — and it was reporting, quite consistently, that the body was falling and not on
+     * the ground. It had simply never ticked, because there is no entity in the editor, so what the
+     * graph was reading were the values a fresh {@code CharacterMovementComponent} is constructed
+     * with.
+     *
+     * <p><b>"Is there a mover" was the wrong question.</b> The right one is "is there a mover about
+     * something", and the answer travels on {@code es_get_owning_movement}'s {@code found} pin — the
+     * pin whose entire job is to let a graph stop writing its variables when there is nothing behind
+     * them, and which was answering yes.
+     *
+     * <p>The velocity is set deliberately: this reads 4.25 rather than 0 the day the check is lost.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverWithNoBodyIsNotSomethingTheGraphReads(GameTestHelper helper) {
+        CharacterMovementComponent bodyless = new CharacterMovementComponent();
+        bodyless.state().velocity.set(0f, 0f, 4.25f);
+        ESObject root = new ESObject();
+        root.addComponent(bodyless);
+
+        assertTrue(helper, "and it says so itself", !bodyless.hasBody());
+        assertEq(helper, "a mover with nothing to move is nothing to read", 0f,
+                runOnTree(helper, root), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>And what it would have said, which is the reason the rule is worth having.</b>
+     *
+     * <p>An unticked mover is not silent and it is not obviously broken — it is <i>plausible</i>.
+     * This is the editor's own shape: a tree with a {@code PrefabContext} whose host is null, ticked
+     * every tick because the viewport's transport is playing. The tick fills in the table's starting
+     * mode — {@code es:falling}, "start airborne; the first tick finds the floor" — and then returns
+     * without simulating anything, because there is no body. The legged state that would report a
+     * floor is never allocated, so there is no floor either.
+     *
+     * <p>Both are honest answers to "what were you constructed as" and both are wrong answers to
+     * "what is this character doing". Asserted rather than described, so the day either changes,
+     * whoever changes it sees why they mattered.
+     *
+     * <p>⚠️ The mode is filled by the <i>tick</i>, not by construction: a component straight out of
+     * {@code new} reports {@code MovementModes.NONE}. It was worth finding out, because it means the
+     * trap needs the editor to be <b>playing</b> to spring — which is exactly when it was reported.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUntickedMoverOnAHostlessTreeDescribesAFallingBody(GameTestHelper helper) {
+        ESObject root = new ESObject();
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        root.addComponent(mover);
+        root.setContext(new PrefabContext(() -> true, true, null, ESGameTestHelpers.clipLibrary()));
+
+        root.tickSubtree();   // what the editor's Play Scene does, and all it does
+
+        assertEq(helper, "its table's starting mode, which is airborne",
+                com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING, mover.modeId());
+        assertTrue(helper, "and no floor, because it has never stood on one", !mover.isGrounded());
+        assertTrue(helper, "which is exactly what nothing should be reading", !mover.hasBody());
+        helper.succeed();
+    }
+
+    /**
+     * The other side of the same question: on a real entity there <b>is</b> a body.
+     *
+     * <p>A mover finds it at its first tick — that is when a prefab tree learns which entity it is
+     * running on. Both halves in one test because either alone is satisfied by a method that always
+     * returns the same thing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverOnARealEntityHasABodyAndOneInTheEditorDoesNot(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        CharacterMovementComponent onAnEntity = MoverPrefabs.give(entity);
+        ESGameTestHelpers.tick(entity);
+
+        ESObject hostless = new ESObject();
+        CharacterMovementComponent inTheEditor = new CharacterMovementComponent();
+        hostless.addComponent(inTheEditor);
+        hostless.setContext(new PrefabContext(() -> true, true, null,
+                ESGameTestHelpers.clipLibrary()));
+        hostless.tickSubtree();
+
+        assertTrue(helper, "a mover on an entity has a body", onAnEntity.hasBody());
+        assertTrue(helper, "and one the editor is previewing does not", !inTheEditor.hasBody());
         helper.succeed();
     }
 

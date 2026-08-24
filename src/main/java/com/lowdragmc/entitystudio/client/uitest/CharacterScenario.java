@@ -168,8 +168,10 @@ public class CharacterScenario implements UIScenario {
                     CharacterExample.GROUND.equals(activeState(ctx)));
             // ⚠️ A settle, because the wait above exits the moment the SPEED crosses 1.5 — which is
             // about four ticks in, and four ticks of accelerating is less than a block. Measured
-            // 0.9375 against a threshold of 1.0: a race that passes most of the time.
-            g.settleMs(600).check("and it actually travelled", ctx -> {
+            // 0.9375 against a threshold of 1.0, then 1.1375 with 600ms of settle, then a failure
+            // again: the margin is the point, not the number. A second and a half of walking is
+            // six blocks, so the assertion stops being about timing at all.
+            g.settleMs(1500).check("and it actually travelled", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
                 double moved = entity == null ? 0
                         : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
@@ -296,6 +298,39 @@ public class CharacterScenario implements UIScenario {
             g.screenshot("65_character_worn");
         });
 
+        s.group("the first-person hand stays fixed to the camera", g -> {
+            // ⚠️ This asserts the renderer's own expression, not a proxy for it.
+            // ItemInHandRenderer.renderHandsWithItems turns the whole first-person hand and its
+            // item by (getViewYRot(pt) - lerp(yBobO, yBob)) * 0.1, and xBob/yBob are a smoothed
+            // copy of the look angles written in exactly one place in the game:
+            // LocalPlayer.serverAiStep, inside the same isControlledCamera() block that
+            // LocalPlayerMixin switches off. So driving a player froze them — and a player's yaw is
+            // NOT wrapped, so the offset grew without bound: 3600 degrees of camera came out as a
+            // full 360 of hand, needing 3600 the other way to come home. Reported from a real
+            // session; the factor of ten in it is the 0.1 on that line.
+            g.settleMs(600).step("stop, and spin the camera two full turns", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                    player.setYRot(player.getYRot() + 720f);
+                    player.setXRot(0f);
+                }
+            });
+            g.settleMs(1000).check("the hand followed the camera round", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                float bob = net.minecraft.util.Mth.lerp(1f, player.yBobO, player.yBob);
+                float handYaw = (player.getViewYRot(1f) - bob) * 0.1f;
+                ctx.log("yRot " + player.getYRot() + ", yBob " + player.yBob
+                        + " -> hand off by " + handYaw + " degrees");
+                return Math.abs(handYaw) < 1f;
+            });
+            g.check("and so did the pitch", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                float bob = net.minecraft.util.Mth.lerp(1f, player.xBobO, player.xBob);
+                return Math.abs((player.getViewXRot(1f) - bob) * 0.1f) < 1f;
+            });
+        });
+
         // ---- and the two states this round added, on the body a person is actually wearing ----
 
         s.group("a ladder is climbed, and the graph plays the climb", g -> {
@@ -319,30 +354,33 @@ public class CharacterScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 ctx.put(SHAFT_AT, player == null ? null : player.blockPosition());
             });
-            g.settleMs(500).server("grow a vine wall beside the player", sc -> {
+            g.settleMs(500).server("stand them in a vine shaft", sc -> {
                 var player = sc.player();
                 var level = player.level();
                 // ⚠️ The CLIENT's block, handed over through the scenario context, not
                 // player.blockPosition() on the server. A driven player does not report its
                 // position upstream at all — LocalPlayerMixin cancels sendPosition, deliberately —
-                // so the server's copy is wherever re-simulating the input stream put it.
+                // so the server's copy is wherever re-simulating the input stream put it, which is
+                // a block or more away after a walk.
                 var base = (net.minecraft.core.BlockPos) sc.get(SHAFT_AT);
+                var centre = base.getCenter();
+                // ⚠️ And then put the body in the MIDDLE of that block, which also puts both ends
+                // back in agreement. A vine has to hang off something solid, the something has to
+                // be the next block over, and a 0.6-wide body only clears it by 0.2 when it is
+                // centred — a body that stopped walking anywhere in the near third of its own block
+                // is already inside the support. Entity.move then refuses every axis and the climb
+                // reads exactly one tick of lift and then nothing, which is 0.2 blocks; measured
+                // twice, from a ladder's own collision plate and then from this wall.
+                player.connection.teleport(centre.x, base.getY(), centre.z,
+                        player.getYRot(), player.getXRot());
                 for (int y = 0; y < 8; y++) {
                     for (int x = -1; x <= 1; x++) {
                         var at = base.offset(x, y, 0);
-                        // ⚠️ A VINE NEEDS A WALL. Left hanging in the air it fails canSurvive and
-                        // is gone by the time the client looks — placed, rendered for a moment, and
-                        // then air, which reads as "the block update never arrived".
                         level.setBlock(at.north(), net.minecraft.world.level.block.Blocks.STONE
                                 .defaultBlockState(), 2);
-                        // ⚠️ And a vine rather than a ladder, which is not decoration either: a
-                        // ladder has a real collision plate three sixteenths thick against its
-                        // wall, and a body that stopped walking anywhere in the near fifth of the
-                        // block is standing inside it. Entity.move then refuses every axis, so the
-                        // mode is right, the velocity is right (a full 4 blocks a second upward)
-                        // and the position never moves — measured, 0.2 blocks of climb in a second.
-                        // Vine is declared noCollission, so it can be climbed from wherever the
-                        // body happened to stop.
+                        // ⚠️ Vines rather than ladders, and that is not decoration either: a ladder
+                        // has a real collision plate three sixteenths thick against its own wall,
+                        // inside the block a climber stands in. Vine is declared noCollission.
                         level.setBlock(at, net.minecraft.world.level.block.Blocks.VINE
                                 .defaultBlockState()
                                 .setValue(net.minecraft.world.level.block.VineBlock.NORTH, true), 2);
@@ -406,7 +444,7 @@ public class CharacterScenario implements UIScenario {
                 var player = sc.player();
                 var level = player.level();
                 var base = player.blockPosition();
-                for (int y = -12; y < 12; y++) {
+                for (int y = -12; y <= 12; y++) {
                     for (int x = -2; x <= 2; x++) {
                         for (int z = -2; z <= 2; z++) {
                             level.setBlock(base.offset(x, y, z),

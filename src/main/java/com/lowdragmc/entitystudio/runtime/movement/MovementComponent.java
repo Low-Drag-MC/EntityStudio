@@ -250,6 +250,19 @@ public abstract class MovementComponent extends ESComponent
         return target;
     }
 
+    /**
+     * Whether this mover has found anything to move or watch — see {@link MovementView#hasBody()}.
+     *
+     * <p>The target is what a mover has instead of a body of its own: it is handed one, or it finds
+     * the entity its prefab tree is running on at its first tick. Neither happens in the editor, so
+     * this is false there for the whole life of the preview — which is the answer a graph needs, and
+     * the one it could not get before.
+     */
+    @Override
+    public boolean hasBody() {
+        return target != null;
+    }
+
     /** Whether this mover may move its target, or only read it. See {@link #setTarget}. */
     public boolean ownsTarget() {
         return ownsTarget;
