@@ -276,9 +276,11 @@ public final class PrefabInstance {
      *
      * <p>There is no frame counterpart: per-frame work belongs to the side that has frames, and its
      * walk lives there ({@code client/prefab/PrefabAnimators}).
+     *
+     * @return how many components were ticked — see {@link ESObject#tickSubtree()}
      */
-    public void updateTick() {
-        root.tickSubtree();
+    public int updateTick() {
+        return root.tickSubtree();
     }
 
     /**

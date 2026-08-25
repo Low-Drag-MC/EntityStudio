@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
 import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.core.material.AlphaMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;

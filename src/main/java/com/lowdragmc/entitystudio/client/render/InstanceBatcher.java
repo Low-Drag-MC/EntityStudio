@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.platform.GlStateManager;

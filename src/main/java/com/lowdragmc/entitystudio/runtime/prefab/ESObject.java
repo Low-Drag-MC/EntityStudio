@@ -528,20 +528,28 @@ public class ESObject {
      * <p>Both switches are read here as plain flags rather than through {@link #isActiveInTree()}:
      * the walk only descends into enabled objects, so every ancestor has already been checked on the
      * way down and asking again would be a walk back up per object per tick.
+     *
+     * @return how many {@code updateTick} calls this made. Counted and handed back rather than added
+     *         to a static, because a single-player game pumps trees on two threads and a shared
+     *         counter would report a number that is neither side's. {@code StudioProfiler} attributes
+     *         it at the pump, which knows which side it is on.
      */
-    public void tickSubtree() {
+    public int tickSubtree() {
         if (!enabled || !hasComponentsInSubtree()) {
-            return;
+            return 0;
         }
+        int ticked = 0;
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
             if (component.isEnabled()) {
                 component.updateTick();
+                ticked++;
             }
         }
         for (int i = 0; i < children.size(); i++) {
-            children.get(i).tickSubtree();
+            ticked += children.get(i).tickSubtree();
         }
+        return ticked;
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.neoforged.api.distmarker.Dist;

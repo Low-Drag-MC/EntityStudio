@@ -9,6 +9,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 
 /**
  * <b>Everything EntityStudio is running in one level.</b> Unreal's {@code UWorldSubsystem} slot,
@@ -109,7 +110,10 @@ public final class ESLevelRuntime {
         }
         ESEntityRuntime forEntity = runtime.entities
                 .computeIfAbsent(entity.getId(), id -> new ESEntityRuntime(entity));
-        forEntity.sync(mounts);
+        boolean clientSide = entity.level().isClientSide;
+        StudioProfiler.beginEntityTick(clientSide);
+        int componentTicks = forEntity.sync(mounts);
+        StudioProfiler.endEntityTick(clientSide, componentTicks);
         return forEntity;
     }
 

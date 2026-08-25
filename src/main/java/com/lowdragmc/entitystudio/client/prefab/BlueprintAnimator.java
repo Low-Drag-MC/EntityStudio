@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 
 import java.util.Map;

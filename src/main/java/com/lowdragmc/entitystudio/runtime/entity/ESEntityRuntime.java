@@ -232,8 +232,10 @@ public final class ESEntityRuntime {
      *
      * <p>Both halves are here because they have to happen in this order and on the same schedule: a
      * mount that arrived this tick should be running by the end of it.
+     *
+     * @return how many components were ticked, for {@code StudioProfiler}
      */
-    void sync(ESMounts mounts) {
+    int sync(ESMounts mounts) {
         int before = instances.size();
         boolean changed = removeMountsThatAreGone(mounts);
 
@@ -274,8 +276,9 @@ public final class ESEntityRuntime {
             rebuildSlots(mounts);
         }
 
+        int componentTicks = 0;
         for (PrefabInstance instance : instances.values()) {
-            instance.updateTick();
+            componentTicks += instance.updateTick();
         }
 
         // AFTER the pump, and that is the whole point: a nested prefab expands inside
@@ -293,6 +296,7 @@ public final class ESEntityRuntime {
         if (resyncCooldown > 0) {
             resyncCooldown--;
         }
+        return componentTicks;
     }
 
     private boolean removeMountsThatAreGone(ESMounts mounts) {

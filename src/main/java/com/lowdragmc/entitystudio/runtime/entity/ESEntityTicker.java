@@ -6,6 +6,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 
 /**
  * Drives every entity's prefab trees, on both sides.
@@ -80,6 +81,7 @@ public final class ESEntityTicker {
         // before the sweep: the tick's changes are collected per entity and sent per player, so the
         // sending happens once, here, after every entity has had its say
         ESStateSync.flush(event.getLevel());
+        StudioProfiler.onLevelTick(event.getLevel().isClientSide, event.getLevel().getGameTime());
         // the state cache lives on the entity runtime, so one sweep frees both
         ESLevelRuntime.prune(event.getLevel());
     }

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.client.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -115,7 +115,17 @@ public class BenchScenario implements UIScenario {
             g.settleMs(3000).step("start the profiler", ctx -> StudioProfiler.start());
             g.step("read the window", ctx -> {
                 StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
+                // ⚠️ BOTH sides of the tick clock, and the server's is the one that matters most:
+                // it is the whole cost of this mod on a dedicated server, and until 2026-08-25
+                // nothing measured it at all. A single-player run pumps trees on two threads, so
+                // these are two separate windows rather than one shared total.
+                StudioProfiler.TickSample serverTicks = StudioProfiler.sampleTicksAndReset(false);
+                StudioProfiler.TickSample clientTicks = StudioProfiler.sampleTicksAndReset(true);
                 StudioProfiler.stop();
+                ctx.log("N=" + count + " tick -> " + serverTicks);
+                ctx.log("N=" + count + " tick -> " + clientTicks);
+                ctx.attach("serverTicks", String.valueOf(serverTicks));
+                ctx.attach("clientTicks", String.valueOf(clientTicks));
                 // normalised by ENTITY count, not by draw calls: with instancing one call covers a
                 // whole group, so a per-draw figure would flatter the result instead of describing it
                 double each = Math.max(1.0, sample.entities());
