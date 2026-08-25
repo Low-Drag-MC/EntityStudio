@@ -4,9 +4,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.ObjectIterator;
+
 import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -49,7 +51,21 @@ public final class ESLevelRuntime {
     private static final Map<Level, ESLevelRuntime> LEVELS = new ConcurrentHashMap<>();
 
     private final Level level;
-    private final Map<Integer, ESEntityRuntime> entities = new LinkedHashMap<>();
+    /**
+     * entity id -> its trees.
+     *
+     * <p><b>Keyed by {@code int}, not by {@code Integer}</b>, and that is not a micro-preference.
+     * {@link #isTracked} is consulted for <b>every entity in the world, every tick</b> — it is the
+     * guard that exists to make an entity carrying nothing cost nothing — and a {@code Map<Integer,…>}
+     * boxes the id on every one of those calls, for every id above 127. Five thousand entities at
+     * twenty ticks a second is a hundred thousand short-lived {@code Integer}s a second to answer
+     * "no".
+     *
+     * <p>Unordered where this used to be a {@code LinkedHashMap}: nothing iterates it in an order
+     * that means anything (a sweep, an unload, a count), unlike the per-entity mount maps where the
+     * order <i>is</i> the slot order.
+     */
+    private final Int2ObjectMap<ESEntityRuntime> entities = new Int2ObjectOpenHashMap<>();
 
     /**
      * This tick's outbound state for this level.
@@ -109,7 +125,7 @@ public final class ESLevelRuntime {
             return null;
         }
         ESEntityRuntime forEntity = runtime.entities
-                .computeIfAbsent(entity.getId(), id -> new ESEntityRuntime(entity));
+                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
         boolean clientSide = entity.level().isClientSide;
         StudioProfiler.beginEntityTick(clientSide);
         int componentTicks = forEntity.sync(mounts);
@@ -122,8 +138,11 @@ public final class ESLevelRuntime {
      * created it. Nothing else should use this: a runtime exists because an entity carries a mount.
      */
     public static ESEntityRuntime forIncomingState(Entity entity) {
+        // ⚠️ int overload. Java picks it because an int argument needs no boxing, so this resolves to
+        // Int2ObjectMap.computeIfAbsent(int, IntFunction) rather than Map's — declaring the lambda
+        // parameter as Integer, or the map as Map<Integer,…>, would silently put the box back
         return of(entity.level()).entities
-                .computeIfAbsent(entity.getId(), id -> new ESEntityRuntime(entity));
+                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
     }
 
     /**
@@ -165,10 +184,11 @@ public final class ESLevelRuntime {
         if (runtime == null) {
             return;
         }
-        Iterator<Map.Entry<Integer, ESEntityRuntime>> it = runtime.entities.entrySet().iterator();
+        ObjectIterator<Int2ObjectMap.Entry<ESEntityRuntime>> it =
+                runtime.entities.int2ObjectEntrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<Integer, ESEntityRuntime> entry = it.next();
-            if (level.getEntity(entry.getKey()) == null) {
+            Int2ObjectMap.Entry<ESEntityRuntime> entry = it.next();
+            if (level.getEntity(entry.getIntKey()) == null) {
                 entry.getValue().releaseAll();
                 it.remove();
             }
