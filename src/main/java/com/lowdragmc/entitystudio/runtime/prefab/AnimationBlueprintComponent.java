@@ -1027,9 +1027,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      *
      * <p>The context is handed out mutable — gameplay writes into it by name — so there is nothing
      * to hook. It counts its own writes instead, and this compares the count.
+     *
+     * <p>Every tick, with no interval: a variable somebody set is a thing to tell clients about now,
+     * and a component that noticed it three seconds later would look like network latency.
+     *
+     * <p>⚠️ <b>The graph itself is not advanced here.</b> That is {@link #advance(float)}, driven by
+     * the display's clock from {@code client/prefab/BlueprintAnimator} — including the layer-asset
+     * re-checks it does on its own counters, which are counted in <i>calls</i> and belong to that
+     * clock. {@link #setTickInterval} is the simulation's and would be the wrong instrument for them.
      */
     @Override
-    public void updateTick() {
+    public void updateTick(float deltaSeconds) {
         AnimContext context = animContext();
         if (context != null && pendingVariables != null) {
             context.read(ESStateBytes.reading(pendingVariables));

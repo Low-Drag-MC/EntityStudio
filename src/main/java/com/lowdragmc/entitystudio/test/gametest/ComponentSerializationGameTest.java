@@ -53,11 +53,11 @@ public final class ComponentSerializationGameTest {
      * both sides.)
      */
     private static void registerTypes() {
-        ESComponents.register("mesh_renderer", MeshRendererComponent::new);
-        ESComponents.register("skinned_mesh_renderer", SkinnedMeshRendererComponent::new);
-        ESComponents.register("animation", AnimationComponent::new);
-        ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
-        ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
+        // the shipped declarations, not a second set of bare ones: re-registering an id keeps the
+        // FIRST type, so declaring these again without their categories and tick policies would be
+        // ignored — loudly now, but ignored — and this file would look like it was installing
+        // something it was not
+        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
     }
 
     private static ESObject rigWithBone() {

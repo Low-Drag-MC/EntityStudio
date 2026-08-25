@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -129,7 +124,7 @@ class PrefabInstanceTreeTest {
     void instantiatingClaimsTheCopyRatherThanTheTemplate() {
         ESObject template = rig("character");
         ResourceLocation ref = ResourceLocation.fromNamespaceAndPath("estest", "character");
-        PrefabInstance tree = PrefabInstance.in(new SingleTemplate(ref, template)).instantiate(ref);
+        PrefabInstance tree = PrefabInstance.in(new EmptyLibrary.SingleTemplate(ref, template)).instantiate(ref);
 
         assertNotNull(tree);
         assertWholeTree(tree.root(), tree);
@@ -172,71 +167,4 @@ class PrefabInstanceTreeTest {
         }
     }
 
-    /** Answers nothing at all — enough to be a distinct identity per tree. */
-    private static class EmptyLibrary implements PrefabAssets.Resolver {
-        @Nullable
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            return null;
-        }
-    }
-
-    /** A library holding exactly one template. */
-    private static final class SingleTemplate extends EmptyLibrary {
-        private final ResourceLocation ref;
-        private final ESObject template;
-
-        private SingleTemplate(ResourceLocation ref, ESObject template) {
-            this.ref = ref;
-            this.template = template;
-        }
-
-        @Nullable
-        @Override
-        public ESObject prefabTemplate(ResourceLocation lookup) {
-            return this.ref.equals(lookup) ? template : null;
-        }
-    }
 }

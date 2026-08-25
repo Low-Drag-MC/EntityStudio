@@ -63,11 +63,19 @@ public final class StudioProfiler {
     /**
      * One window of the tick clock, for one side.
      *
-     * @param componentTicksPerTick how many {@code updateTick()} calls were made. <b>The number this
-     *                              was added to move</b>: five of the eight component types have an
-     *                              empty {@code updateTick}, so a large part of this is virtual calls
-     *                              into nothing, and a declared "never ticks" should visibly shrink it
-     *                              without changing anything else.
+     * @param componentTicksPerTick how many {@code updateTick} calls were made. <b>The number this was
+     *                              added to move, and it moved</b>: five of the eight component types
+     *                              had an empty {@code updateTick} and were virtual-called into once
+     *                              per instance per tick, and they now declare
+     *                              {@code ESComponentType.neverTicks()} and are not in the ticking
+     *                              list at all. A sixth stands itself down once it has resolved
+     *                              ({@code PrefabInstanceComponent}).
+     *
+     *                              <p>⚠️ It is a <b>count, not a cost</b>. The tick time beside it is
+     *                              dominated by what the movement solver and {@code entity.move()} do
+     *                              inside one of those calls, so this number falling a long way and
+     *                              {@code msPerTick} barely moving is the expected result, not a
+     *                              disappointing one.
      */
     public record TickSample(boolean clientSide, int ticks, int entities,
                              double componentTicksPerTick, double msPerTick, double windowSeconds) {

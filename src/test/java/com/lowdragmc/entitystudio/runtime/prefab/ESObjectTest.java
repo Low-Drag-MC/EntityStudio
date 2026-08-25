@@ -428,7 +428,7 @@ class ESObjectTest {
     /**
      * One pose source per object, refused at the tree rather than at each call site.
      *
-     * <p>{@link #findPoseSource()} returns <i>the</i> nearest source, so a second one on the same
+     * <p>{@link ESObject#findPoseSource()} returns <i>the</i> nearest source, so a second one on the same
      * object never blends — it hides the first, and the loser keeps evaluating with nothing reading
      * it. The ABP preview strips the imported clip component before adding its blueprint for exactly
      * this reason; this is the half that holds when the strip is not there (a hand-edited or older
@@ -448,66 +448,6 @@ class ESObjectTest {
         assertNull(second.owner(), "the refused component is handed back unattached");
     }
 
-    /**
-     * The per-frame walk skips branches with no components — and the cache behind that has to be
-     * forgotten on every path that can change the answer, or a component silently never ticks.
-     */
-    @Test
-    void theComponentSkipSurvivesEveryStructuralChange() {
-        ESObject root = new ESObject("root");
-        ESObject boneA = new ESObject("a");
-        ESObject boneB = new ESObject("b");
-        root.addChild(boneA);
-        boneA.addChild(boneB);
-
-        // a bone chain holds nothing: the walk must reach nobody, and must not have cached "yes"
-        root.tickSubtree();
-
-        // a component added at the far end has to reach the walk
-        Ticker deep = boneB.addComponent(new Ticker());
-        root.tickSubtree();
-        assertEquals(1, deep.frames, "a component added below a skipped branch must still tick");
-
-        // moving a component-carrying subtree onto a previously empty one, both ends invalidated
-        ESObject spare = new ESObject("spare");
-        root.addChild(spare);
-        root.tickSubtree();
-        assertEquals(2, deep.frames);
-        boneB.setParent(spare, false);
-        root.tickSubtree();
-        assertEquals(3, deep.frames, "the new branch must stop being skipped");
-
-        // and removing it puts the skip back without stopping anything else
-        boneB.removeComponent(deep);
-        Ticker other = root.addComponent(new Ticker());
-        root.tickSubtree();
-        assertEquals(3, deep.frames, "a removed component stops ticking");
-        assertEquals(1, other.frames);
-    }
-
-    /** Counts the ticks it was updated on. */
-    private static final class Ticker extends ESComponent {
-        int frames;
-
-        @Override
-        public String type() {
-            return "ticker";
-        }
-
-        @Override
-        public void updateTick() {
-            frames++;
-        }
-
-        @Override
-        public CompoundTag serialize() {
-            return new CompoundTag();
-        }
-
-        @Override
-        public void deserialize(CompoundTag tag) {
-        }
-    }
 
     // ---- fixtures ----
 

@@ -412,11 +412,12 @@ public class ESObject {
      * counter on the root would be: a change in one branch does not invalidate a cache built over a
      * sibling branch.
      *
-     * <p>What reads it is whatever caches a walk. {@code ESEntityRuntime} caches the list of
-     * replicating components in slot order, and that cache is only correct while the shape is: a
-     * nested prefab expands on a tick ({@code PrefabInstanceComponent.updateTick}), long after the
-     * tree was instantiated, and a replicating component inside it would otherwise never be given a
-     * slot — silently, because everything else about it would work.
+     * <p>What reads it is whatever caches a walk, and there are two. {@link ESTickList} holds the
+     * components that tick, flat and in tick order; {@code ESEntityRuntime} holds the replicating ones
+     * in slot order. Both are only correct while the shape is: a nested prefab expands on a tick
+     * ({@code PrefabInstanceComponent.updateTick}), long after the tree was instantiated, and a
+     * component inside it would otherwise never tick and never be given a slot — silently, because
+     * everything else about it would work.
      *
      * <p>Bumped on mutation rather than polled, so reading it is one field access and the walk up
      * only happens when something really changed.
@@ -516,51 +517,20 @@ public class ESObject {
     }
 
     /**
-     * Advances every component in the subtree by one tick, skipping branches with no components.
-     * <b>Both sides run this.</b>
-     *
-     * <p>There is no frame counterpart here any more: per-frame work belongs to the side that has
-     * frames, and its walk lives with it ({@code client/prefab/PrefabAnimators}).
-     *
-     * <p>The skip is what makes "bones are objects" free at runtime: a 25-bone chain with nothing
-     * attached is one boolean, not 25 calls into an empty loop.
-     *
-     * <p>Both switches are read here as plain flags rather than through {@link #isActiveInTree()}:
-     * the walk only descends into enabled objects, so every ancestor has already been checked on the
-     * way down and asking again would be a walk back up per object per tick.
-     *
-     * @return how many {@code updateTick} calls this made. Counted and handed back rather than added
-     *         to a static, because a single-player game pumps trees on two threads and a shared
-     *         counter would report a number that is neither side's. {@code StudioProfiler} attributes
-     *         it at the pump, which knows which side it is on.
-     */
-    public int tickSubtree() {
-        if (!enabled || !hasComponentsInSubtree()) {
-            return 0;
-        }
-        int ticked = 0;
-        for (int i = 0; i < components.size(); i++) {
-            ESComponent component = components.get(i);
-            if (component.isEnabled()) {
-                component.updateTick();
-                ticked++;
-            }
-        }
-        for (int i = 0; i < children.size(); i++) {
-            ticked += children.get(i).tickSubtree();
-        }
-        return ticked;
-    }
-
-    /**
      * Tells every component in the subtree that the simulation was corrected.
      *
      * <p>Not a tick: it happens <i>instead of</i> history, at most once per correction however many
      * ticks were replayed. Anything a component derived from the ticks being thrown away — a
      * playhead, a spawned effect, a cached blend — was derived from something that did not happen.
      *
-     * <p>Shares {@code tickSubtree}'s skip, for the same reason: a bone chain with nothing attached
-     * costs one boolean.
+     * <p>⚠️ <b>A walk, where the tick is a flat list</b> ({@link ESTickList}), and that difference is
+     * the point rather than an oversight. The list holds what takes part in the simulation; this has
+     * to reach everything that <i>watched</i> it, including the kinds that declared
+     * {@link ESComponentType#neverTicks()} — a clip player's playhead advanced during ticks that are
+     * now being withdrawn, and it is not in any ticking list.
+     *
+     * <p>Prunes on {@link #hasComponentsInSubtree()}: a bone chain with nothing attached costs one
+     * boolean.
      *
      * <p>⚠️ <b>Deliberately not gated on {@code enabled}</b>, unlike the tick. A component that was
      * running during the ticks now being withdrawn, and has been switched off since, still derived
@@ -677,12 +647,17 @@ public class ESObject {
      * everybody — which is Unity's rule inverted, since there {@code [DisallowMultipleComponent]} is
      * what you opt into. The default is unchanged; what changed is that a kind of component that
      * genuinely wants several can now say so instead of the tree deciding for it.
+     *
+     * <p>And a duplicate is one by <b>type</b>, not by class. Those differ in both directions: two ids
+     * can share a class, and a subclass declaring its parent's id is one kind of component as far as
+     * everything that saves, sends or draws it is concerned. The type is the identity everywhere else,
+     * so it is the identity here.
      */
     public <T extends ESComponent> T addComponent(T component) {
         bumpStructure();
         if (!component.componentType().allowsMultiple()) {
             for (ESComponent existing : components) {
-                if (existing.getClass() == component.getClass()) {
+                if (existing.componentType() == component.componentType()) {
                     EntityStudio.LOGGER.warn("Object '{}' already has a '{}' component — not added",
                             name, component.type());
                     return component;

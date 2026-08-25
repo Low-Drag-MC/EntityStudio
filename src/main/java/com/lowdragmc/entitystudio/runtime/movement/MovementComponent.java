@@ -808,9 +808,16 @@ public abstract class MovementComponent extends ESComponent
      * {@code ControlledCharacterMove}, a remotely-driven one to {@code ServerAutonomousProxyTick},
      * and a proxy to {@code SimulatedTick} — because "how many times does this run, and driven by
      * what" is a fact about whose copy this is.
+     *
+     * <p>⚠️ <b>{@code deltaSeconds} is deliberately ignored.</b> A solver that a client replays during
+     * prediction has to take the same step every time or the replay disagrees with what it is
+     * replaying, so the step is fixed at {@code MoveInput.dt = 1/20} and is not something the pump
+     * gets to vary. Which also means a mover must never be given a
+     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#setTickInterval(int) tick interval}:
+     * skipping ticks would not slow it down, it would silently delete them from the simulation.
      */
     @Override
-    public void updateTick() {
+    public void updateTick(float deltaSeconds) {
         // settles which mode a fresh mover is in, before anything can be asked to publish it. A
         // MoveState starts at MovementModes.NONE, and "undecided" is not something to tell a client
         modes();

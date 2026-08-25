@@ -266,11 +266,115 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * both separate objects registered against a component type. A method named after one side's
      * clock, on a class the other side loads, is what made a component two things at once.
      *
-     * <p>What a component may have instead is an {@code advance(float seconds)} — an amount of time
-     * rather than a frame — which both sides can call, and which is how a server-authoritative
-     * montage will drive the same code the client's animator does.
+     * <p>⚠️ <b>Overriding this is only half of taking part.</b> Whether a kind of component ticks at
+     * all is declared on its {@link ESComponentType} and defaults to yes, so the usual component needs
+     * to do nothing — but a type that declared {@link ESComponentType#neverTicks()} is not in any
+     * {@link ESTickList}, and this would then never be called. The two are checked against each other
+     * for every type this mod ships.
+     *
+     * @param deltaSeconds how much time this call is accounting for. {@link ESTickList#TICK_SECONDS}
+     *                     for the usual component, and {@code interval ×} that for one that asked to
+     *                     be run less often ({@link #setTickInterval(int)}) — a component handed a
+     *                     twentieth of a second whatever its interval would integrate a fraction of
+     *                     the motion it was supposed to, and nothing would say why.
+     *
+     *                     <p>A component whose behaviour must not vary with it says so and ignores it:
+     *                     {@code MovementComponent} steps a fixed 1/20 because a solver that is
+     *                     replayed during client prediction has to take the same step every time.
      */
-    public void updateTick() {
+    public void updateTick(float deltaSeconds) {
+    }
+
+    // ---- the tick switch ----
+
+    /**
+     * Whether this component wants its {@link #updateTick} called — Unreal's
+     * {@code SetComponentTickEnabled}.
+     *
+     * <p>Per <b>instance</b> and at runtime, where {@link ESComponentType#neverTicks()} is per kind and
+     * for ever. The case it exists for is a component that has finished: a nested prefab reference that
+     * resolved has nothing left to do until somebody changes it, and it can stand down without its
+     * owner knowing anything about it.
+     *
+     * <p>Not saved. It is a statement about what this copy is doing now, not about the asset.
+     */
+    private boolean tickEnabled = true;
+
+    /**
+     * Run once every this many ticks — Unreal's {@code TickInterval}, in ticks rather than seconds
+     * because ours is a fixed-rate simulation and a fraction of a tick is not a thing.
+     *
+     * <p>Five hand-written countdowns in this codebase were each re-implementing this. What they all
+     * got right and it would have been easy to get wrong: an interval is for work that is
+     * <i>checking</i> something — has this asset been re-saved, has this reference started resolving —
+     * where doing it sixty times a second is pure waste and doing it once and giving up is a component
+     * that never recovers.
+     */
+    private short tickInterval = 1;
+
+    /**
+     * Ticks remaining before the next run. Starts at zero, so a fresh component runs immediately
+     * rather than waiting out its first interval — a nested prefab that took three seconds to appear
+     * because it was authored with a cooldown would be a bug nobody could find.
+     */
+    private short tickCountdown;
+
+    public final boolean isTickEnabled() {
+        return tickEnabled;
+    }
+
+    /** Turns this component's tick on or off. See {@link #tickEnabled}. */
+    public final void setTickEnabled(boolean tickEnabled) {
+        this.tickEnabled = tickEnabled;
+    }
+
+    public final int tickInterval() {
+        return tickInterval;
+    }
+
+    /**
+     * Runs {@link #updateTick} once every {@code ticks} ticks, and hands it that much time.
+     *
+     * <p>Clamped to at least 1 — "every tick" is the floor, and zero would mean the countdown never
+     * came round.
+     *
+     * <p><b>Changing the interval schedules the next run a whole new interval away</b>, and setting it
+     * to what it already is does nothing at all. Both halves of that matter for the shape this
+     * replaced: a component retrying something writes {@code setTickInterval(RETRY)} from inside the
+     * attempt, every attempt, and it must neither reschedule itself to never (if repeats reset the
+     * countdown) nor run twice in a row on the way up from a shorter interval (if they do not).
+     */
+    public final void setTickInterval(int ticks) {
+        int clamped = Math.clamp(ticks, 1, Short.MAX_VALUE);
+        if (clamped == tickInterval) {
+            return;
+        }
+        tickInterval = (short) clamped;
+        tickCountdown = (short) clamped;
+    }
+
+    /**
+     * <b>Whether this component runs this tick</b>, and the counting that goes with saying yes.
+     * Called once per component per tick by {@link ESTickList}; nothing else should.
+     *
+     * <p>Three field reads and no walk, which is the entire per-component cost of the framework's
+     * tick. The active check is {@link #notifiedActive} rather than {@link #isActive()} on purpose:
+     * that one is a walk to the root, and this is also what makes the flat list safe to iterate while
+     * a component restructures the tree from inside its own tick — anything that left the tree was
+     * pushed a {@code false} on its way out, in the same call that detached it.
+     *
+     * <p>The countdown only moves when the component is otherwise ready to run, so time spent switched
+     * off does not consume an interval.
+     */
+    final boolean pollTick() {
+        if (!notifiedActive || !tickEnabled) {
+            return false;
+        }
+        if (--tickCountdown > 0) {
+            return false;
+        }
+        tickCountdown = tickInterval;
+        return true;
     }
 
     /**

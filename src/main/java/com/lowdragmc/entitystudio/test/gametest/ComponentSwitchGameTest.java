@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -219,7 +221,16 @@ public final class ComponentSwitchGameTest {
         helper.succeed();
     }
 
-    /** Removing a mount destroys that tree and leaves the entity's others alone. */
+    /**
+     * Removing a mount destroys that tree and leaves the entity's others alone.
+     *
+     * <p>⚠️ <b>Two mounts, and it has to be two.</b> With one, removing it empties the mount list
+     * entirely, and an entity that declares nothing is torn down by {@code ESLevelRuntime.tick}
+     * without the per-entity reconcile ever running — so the half of the code this test is named
+     * after was never reached. It was written that way, and the gap surfaced on 2026-08-26 when
+     * {@code removeMountsThatAreGone} gained a fast path and every one of the 174 GameTests still
+     * passed with the reconcile disabled outright.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void unmountingDestroysOnlyThatTree(GameTestHelper helper) {
@@ -232,12 +243,24 @@ public final class ComponentSwitchGameTest {
             return root;
         });
         Epitaph epitaph = tree.root().getComponent(Epitaph.class);
+        // a second mount off the same prefab, so removing the first leaves the entity carrying
+        // something — which is what makes this a reconcile rather than a teardown
+        IESEntity.of(pig).addESMount(new ESMount("wings", MoverPrefabs.REF, ESMountFlags.ADDITIVE));
+        ESLevelRuntime.tick(pig);
+        var wings = ESEntityRuntime.instance(pig, "wings");
+        assertTrue(helper, "the second tree was built", wings != null);
+        Epitaph survivor = wings.root().getComponent(Epitaph.class);
 
         IESEntity.of(pig).removeESMount(MoverPrefabs.MOUNT);
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "the tree it was on was ended", "[enable, disable, destroy]",
                 epitaph.events.toString());
+        assertEq(helper, "and the one still mounted was not touched", "[enable]",
+                survivor.events.toString());
+        assertTrue(helper, "which is still there", ESEntityRuntime.instance(pig, "wings") != null);
+        assertTrue(helper, "while the removed one is not",
+                ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
         helper.succeed();
     }
 

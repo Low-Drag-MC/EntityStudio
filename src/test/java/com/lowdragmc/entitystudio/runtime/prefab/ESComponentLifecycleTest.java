@@ -1,14 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import com.lowdragmc.entitystudio.core.clip.BlendSpace;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import net.minecraft.resources.ResourceLocation;
-import org.jetbrains.annotations.Nullable;
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -94,7 +88,7 @@ class ESComponentLifecycleTest {
         }
 
         @Override
-        public void updateTick() {
+        public void updateTick(float deltaSeconds) {
             events.add("tick");
         }
     }
@@ -300,12 +294,12 @@ class ESComponentLifecycleTest {
         root.addChild(on);
         Diary stopped = off.addComponent(new Diary());
         Diary running = on.addComponent(new Diary());
-        adopt(root);
+        PrefabInstance tree = adopt(root);
         off.setEnabled(false);
         stopped.events.clear();
         running.events.clear();
 
-        root.tickSubtree();
+        tree.updateTick();
 
         assertEquals(List.of(), stopped.events);
         assertEquals(List.of("tick"), running.events, "switching one branch off is not switching the tree off");
@@ -318,12 +312,12 @@ class ESComponentLifecycleTest {
         root.addChild(other);
         Diary stopped = root.addComponent(new Diary());
         Diary running = other.addComponent(new Diary());
-        adopt(root);
+        PrefabInstance tree = adopt(root);
         stopped.setEnabled(false);
         stopped.events.clear();
         running.events.clear();
 
-        root.tickSubtree();
+        tree.updateTick();
 
         assertEquals(List.of(), stopped.events);
         assertEquals(List.of("tick"), running.events);
@@ -518,58 +512,5 @@ class ESComponentLifecycleTest {
         adopt(root);
 
         assertEquals(List.of(), diary.events, "not loaded, not enabled — it was never switched on");
-    }
-
-    // ---- fixture ----
-
-    /** Answers nothing; enough to be a tree's library. */
-    private static final class EmptyLibrary implements PrefabAssets.Resolver {
-        @Nullable
-        @Override
-        public Mesh mesh(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public MaterialData material(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Clip clip(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public Skeleton skeleton(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintIr(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public CompoundTag blueprintEventGraph(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public ESObject prefabTemplate(ResourceLocation ref) {
-            return null;
-        }
     }
 }

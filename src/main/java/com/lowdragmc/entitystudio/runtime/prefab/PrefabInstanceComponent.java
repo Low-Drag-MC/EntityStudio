@@ -32,11 +32,19 @@ public class PrefabInstanceComponent extends ESComponent {
     @Configurable(name = "entitystudio.prefab_instance.prefab")
     private String prefab = "";
 
+    /**
+     * How long to wait before asking the library again for a prefab it did not have.
+     *
+     * <p>A referenced prefab may simply not have been scanned yet — the library refreshes on a timer —
+     * so giving up after one look would be a sword that never appears. Re-reading the folder every
+     * tick is the other failure, and it is the one that is silent.
+     */
+    private static final int RETRY_TICKS = 60;
+
     @Nullable
     private ESObject expanded;
     @Nullable
     private String expandedFor;
-    private int retryCooldown;
 
     @Override
     public String type() {
@@ -76,6 +84,20 @@ public class PrefabInstanceComponent extends ESComponent {
         }
         this.prefab = next;
         this.expandedFor = null;
+        lookAgain();
+    }
+
+    /**
+     * Something that could change the answer happened — resolve on the next tick, at full rate.
+     *
+     * <p>Needed because {@link #resolve()} switches its own tick off once there is nothing left for it
+     * to do, which is the normal state of a nested prefab reference: resolved, and never asked again
+     * for the rest of the entity's life. Every way the answer can change has to come back through
+     * here, or it changes and nothing notices.
+     */
+    private void lookAgain() {
+        setTickInterval(1);
+        setTickEnabled(true);
     }
 
     /** The instantiated content, or null while the reference does not resolve. */
@@ -90,29 +112,56 @@ public class PrefabInstanceComponent extends ESComponent {
      * <p>It used to do both, which was harmless only because the server had no trees: a structural
      * change driven by the display would simply never happen on a server, and a nested prefab that
      * exists on one side and not the other cannot have its state addressed.
+     *
+     * <p>Ticks first of everything ({@code TickOrder.STRUCTURE}), because this is what puts objects in
+     * the tree that the rest of the tick is about.
      */
     @Override
-    public void updateTick() {
+    public void updateTick(float deltaSeconds) {
         resolve();
+    }
+
+    /**
+     * Coming back into a running tree is a reason to look again: the library may have gained the
+     * prefab while this was switched off, and there is nothing else that would notice.
+     */
+    @Override
+    public void onEnable() {
+        lookAgain();
     }
 
     @Override
     public void onDetach() {
         detachExpanded();
         expandedFor = null;
+        lookAgain();
     }
 
+    /**
+     * Instantiates the referenced prefab under the owner, and then <b>stops asking</b>.
+     *
+     * <p>The three states this can be in are the whole of it, and each one says how often to come back:
+     *
+     * <ul>
+     *   <li><b>Settled</b> — expanded, or naming nothing. Switches its own tick off; only
+     *       {@link #lookAgain()} brings it back, and every way the answer can change goes through there.
+     *   <li><b>Waiting</b> — names a prefab this side has not got. Once every {@link #RETRY_TICKS},
+     *       because the library refreshes on a timer and this may simply be early.
+     *   <li><b>Changed</b> — the reference is not the one that was expanded. Do it now.
+     * </ul>
+     *
+     * <p>All three used to be one hand-written countdown, and there were five of those in this
+     * codebase before {@link #setTickInterval} existed.
+     */
     private void resolve() {
         ResourceLocation id = prefabId();
-        if (prefab.equals(expandedFor) && (expanded != null || id == null)) {
-            return;
+        if (prefab.equals(expandedFor)) {
+            if (expanded != null || id == null) {
+                setTickEnabled(false);
+                return;
+            }
+            setTickInterval(RETRY_TICKS);
         }
-        // a referenced prefab may not have been scanned yet (the library refreshes on a timer), so
-        // retry — but on a cooldown, or a missing asset re-reads the folder every frame
-        if (prefab.equals(expandedFor) && --retryCooldown > 0) {
-            return;
-        }
-        retryCooldown = 60;
         expandedFor = prefab;
         detachExpanded();
         if (id == null || owner == null) {
@@ -127,6 +176,7 @@ public class PrefabInstanceComponent extends ESComponent {
         matchUnitScale(content);
         owner.addChild(content);
         expanded = content;
+        setTickEnabled(false);
     }
 
     /**

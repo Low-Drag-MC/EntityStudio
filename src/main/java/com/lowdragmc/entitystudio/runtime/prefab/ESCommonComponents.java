@@ -24,7 +24,27 @@ public final class ESCommonComponents {
 
     private static boolean registered;
 
+    /**
+     * The types declared here, in declaration order — <b>not</b> everything in the registry, which
+     * also holds whatever add-ons and tests put there.
+     *
+     * <p>Filled by {@link #shipped} as it registers, so it cannot drift out of step with the
+     * declarations below the way a hand-kept second list would. It exists for
+     * {@code ESCommonComponentsTest}, which reflects over each of them to check that the tick
+     * declaration and the {@code updateTick} override agree — a check that only makes sense for the
+     * components this mod is responsible for.
+     */
+    private static final java.util.List<ESComponentType> SHIPPED = new java.util.ArrayList<>();
+
     private ESCommonComponents() {
+    }
+
+    static java.util.List<ESComponentType> shipped() {
+        return java.util.List.copyOf(SHIPPED);
+    }
+
+    private static void shipped(ESComponentType type) {
+        SHIPPED.add(ESComponents.register(type));
     }
 
     public static void register() {
@@ -32,29 +52,50 @@ public final class ESCommonComponents {
             return;
         }
         registered = true;
-        ESComponents.register(ESComponentType.of("prefab_instance", PrefabInstanceComponent::new)
-                .category(ESComponentType.STRUCTURE));
-        ESComponents.register(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
-                .category(ESComponentType.RENDERING));
-        ESComponents.register(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
-                .category(ESComponentType.RENDERING));
-        ESComponents.register(ESComponentType.of("animation", AnimationComponent::new)
-                .category(ESComponentType.ANIMATION));
-        ESComponents.register(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
-                .category(ESComponentType.ANIMATION));
-        ESComponents.register(ESComponentType.of("character_movement", CharacterMovementComponent::new)
-                .category(ESComponentType.MOVEMENT));
+        shipped(ESComponentType.of("prefab_instance", PrefabInstanceComponent::new)
+                .category(ESComponentType.STRUCTURE)
+                // first: it is what puts new objects in the tree, so anything downstream sees them a
+                // tick sooner than it otherwise would
+                .tickOrder(ESComponentType.TickOrder.STRUCTURE));
+        // The renderers hold what to draw and where — facts a server needs and neither of them needs a
+        // tick to maintain. Drawing is a separate object registered on the client (PrefabDrawers).
+        shipped(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
+                .category(ESComponentType.RENDERING)
+                .neverTicks());
+        shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
+                .category(ESComponentType.RENDERING)
+                .neverTicks());
+        // A clip's playhead moves on the display's clock, not the simulation's — ClipAnimator drives
+        // it with an amount of time, which is the only clock a rendered pose has any use for.
+        shipped(ESComponentType.of("animation", AnimationComponent::new)
+                .category(ESComponentType.ANIMATION)
+                .neverTicks());
+        shipped(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
+                .category(ESComponentType.ANIMATION)
+                // after movement: what a graph is about is how the body is moving, and reading it
+                // before it was decided is a frame of lag that looks like animation blending
+                .tickOrder(ESComponentType.TickOrder.ANIMATION));
+        shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)
+                .category(ESComponentType.MOVEMENT)
+                .tickOrder(ESComponentType.TickOrder.MOVEMENT));
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
         // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
         // it on the client alone would mean a dedicated server silently dropped the component — and
         // with it every object underneath, because a type it does not know is discarded on load.
-        ESComponents.register(ESComponentType.of(
+        //
+        // Neither ticks, and that is Mover's shape rather than an economy: a mover PULLS from its
+        // producers inside its own tick (UMoverComponent gathers from InputProducers), so a producer
+        // that ticked would be sampling the keyboard at whatever point in document order it happened
+        // to sit — one tick early or one tick late, decided by nothing an author can see.
+        shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new)
-                .category(ESComponentType.CONTROL));
-        ESComponents.register(ESComponentType.of(
+                .category(ESComponentType.CONTROL)
+                .neverTicks());
+        shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .neverTicks());
     }
 }

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTickList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -236,8 +237,7 @@ public final class ESEntityRuntime {
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
-        int before = instances.size();
-        boolean changed = removeMountsThatAreGone(mounts);
+        boolean treesChanged = removeMountsThatAreGone(mounts);
 
         for (ESMount mount : mounts.mounts()) {
             ResourceLocation had = builtFrom.get(mount.id());
@@ -247,7 +247,7 @@ public final class ESEntityRuntime {
             if (had != null) {
                 release(mount.id());   // repointed at a different prefab
                 retries.remove(mount.id());
-                changed = true;
+                treesChanged = true;
             }
             // Both sides build the tree (doc 17 §3'): it is entity data, and a component's
             // replicated state cannot be addressed if the two sides disagree about what is in it.
@@ -270,27 +270,36 @@ public final class ESEntityRuntime {
             builtFrom.put(mount.id(), mount.prefab());
             built.setEntity(this);
             instances.put(mount.id(), built);
-            changed = true;
-        }
-        if (changed || instances.size() != before) {
-            rebuildSlots(mounts);
+            treesChanged = true;
         }
 
-        int componentTicks = 0;
-        for (PrefabInstance instance : instances.values()) {
-            componentTicks += instance.updateTick();
+        // ⚠️ Said outright, because a shape counter cannot work it out. structureEpoch counts
+        // mutations of ONE tree, so it is only comparable while the tree is the same object — and
+        // two prefabs built the same way arrive at the same number. Repointing a mount at a prefab of
+        // the same shape therefore looks like no change at all: the ticking list would go on holding
+        // the components of a tree that has been destroyed, every one of which has been told it is
+        // not running, so the entity would simply stop. The multi-client suite caught exactly that on
+        // 2026-08-26 — es_mp_orientation repoints one mount between two prefabs that differ in a
+        // single float, and the server reported the driver at 0.0 b/s with nothing logged anywhere.
+        if (treesChanged) {
+            ticking.clear();
+            builtShape = Integer.MIN_VALUE;
         }
+
+        // BEFORE the pump, so a mount that arrived this tick is running by the end of it
+        int shape = shapeEpoch(mounts);
+        if (ticking.isStale(shape)) {
+            rebuildTicking(mounts, shape);
+        }
+        int componentTicks = ticking.run();
 
         // AFTER the pump, and that is the whole point: a nested prefab expands inside
         // PrefabInstanceComponent.updateTick, so a tree gains objects — and possibly replicating
         // components — on a tick long after it was instantiated. Rebuilding only when the set of
         // trees changed would leave those components without a slot for ever, silently.
-        int shape = 0;
-        for (PrefabInstance instance : instances.values()) {
-            shape += instance.root().structureEpoch();
-        }
-        if (shape != builtShape) {
-            builtShape = shape;
+        int after = shapeEpoch(mounts);
+        if (after != builtShape) {
+            builtShape = after;
             rebuildSlots(mounts);
         }
         if (resyncCooldown > 0) {
@@ -299,17 +308,81 @@ public final class ESEntityRuntime {
         return componentTicks;
     }
 
+    /**
+     * The mount list this runtime last reconciled against, <b>by identity</b>.
+     *
+     * <p>{@link ESMounts} is a record that is replaced wholesale on every change and never mutated —
+     * it says so itself, and its canonical constructor copies the list. So the same object means the
+     * same set of mounts, exactly, and nothing can have been taken off it.
+     *
+     * <p>Which is what makes the ordinary tick free. Reconciling has to iterate the ids and cannot
+     * remove while iterating {@code instances} — {@code release} removes from it — so it copies the
+     * keys, and doing that on every tick of every entity to serve an event that happens when somebody
+     * takes a mount off is the shape of allocation this layer keeps having to hunt down.
+     */
+    @Nullable
+    private ESMounts reconciled;
+
+    /** @return whether any tree was dropped — see the note in {@link #sync} about why that is said. */
     private boolean removeMountsThatAreGone(ESMounts mounts) {
-        boolean changed = false;
-        for (String id : new ArrayList<>(instances.keySet())) {
+        if (mounts == reconciled) {
+            return false;
+        }
+        reconciled = mounts;
+        boolean dropped = false;
+        for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             if (mounts.find(id) == null) {
                 release(id);
-                changed = true;
+                dropped = true;
             }
         }
         builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
         retries.keySet().removeIf(id -> mounts.find(id) == null);
-        return changed;
+        return dropped;
+    }
+
+    private static final String[] EMPTY_IDS = new String[0];
+
+    /**
+     * A number that changes whenever any of this entity's trees changes shape, or the set of trees
+     * does. What both of the per-entity caches are rebuilt against.
+     *
+     * <p><b>Rolling rather than summed</b>, and over the mounts in declared order rather than over the
+     * map: a sum cannot tell "mount A left with an epoch of 5" from "mount B's epoch grew by 5", which
+     * are small numbers that really do collide. It also has to mean the same thing on both sides, and
+     * mount order does where insertion order into a map does not — the two sides build trees on
+     * different ticks and retry missing prefabs a different number of times.
+     */
+    private int shapeEpoch(ESMounts mounts) {
+        int rolling = 17;
+        for (ESMount mount : mounts.mounts()) {
+            PrefabInstance instance = instances.get(mount.id());
+            // +1 so an unresolved mount (0) is distinguishable from a tree that has never changed
+            rolling = rolling * 31 + (instance == null ? 0 : instance.root().structureEpoch() + 1);
+        }
+        return rolling;
+    }
+
+    /**
+     * The components that tick, across <b>every mount</b>, sorted by
+     * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType#tickOrder()}.
+     *
+     * <p>One list rather than one per tree, because tick order spans mounts: a boss's mover has to run
+     * before the blueprint on its wings reads it, and the wings are a different prefab. Per-tree lists
+     * would make "which prefab was attached first" decide that, which is not something an author
+     * thinks about and not something that would report itself when it went the wrong way.
+     */
+    private final ESTickList ticking = new ESTickList();
+
+    private void rebuildTicking(ESMounts mounts, int shape) {
+        ticking.begin(shape);
+        for (ESMount mount : mounts.mounts()) {
+            PrefabInstance instance = instances.get(mount.id());
+            if (instance != null) {
+                ticking.add(instance.root());
+            }
+        }
+        ticking.end();
     }
 
     /** Drops one tree, telling it first. Every removal path goes through here. */
@@ -323,12 +396,15 @@ public final class ESEntityRuntime {
 
     /** Everything this entity was carrying, dropped — despawn, or the level going away. */
     void releaseAll() {
-        for (String id : new ArrayList<>(instances.keySet())) {
+        for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             release(id);
         }
         retries.clear();
+        ticking.clear();
         replicating = List.of();
-        builtShape = -1;
+        builtShape = Integer.MIN_VALUE;
+        // or a runtime that is re-used after being emptied would skip the reconcile that rebuilds it
+        reconciled = null;
     }
 
     /**
@@ -362,8 +438,8 @@ public final class ESEntityRuntime {
      */
     private List<ESComponent> replicating = List.of();
 
-    /** The summed {@link ESObject#structureEpoch()} the slot list was built against. */
-    private int builtShape = -1;
+    /** The {@link #shapeEpoch} the slot list was built against. */
+    private int builtShape = Integer.MIN_VALUE;
 
     /**
      * A fingerprint of the slot list's component types, in slot order.

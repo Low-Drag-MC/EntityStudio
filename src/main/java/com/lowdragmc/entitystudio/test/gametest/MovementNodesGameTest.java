@@ -308,9 +308,9 @@ public final class MovementNodesGameTest {
         ESObject root = new ESObject();
         CharacterMovementComponent mover = new CharacterMovementComponent();
         root.addComponent(mover);
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
+        PrefabInstance tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
 
-        root.tickSubtree();   // what the editor's Play Scene does, and all it does
+        tree.updateTick();   // what the editor's Play Scene does, and all it does
 
         assertEq(helper, "its table's starting mode, which is airborne",
                 com.lowdragmc.entitystudio.core.movement.MovementModes.FALLING, mover.modeId());
@@ -337,8 +337,7 @@ public final class MovementNodesGameTest {
         ESObject hostless = new ESObject();
         CharacterMovementComponent inTheEditor = new CharacterMovementComponent();
         hostless.addComponent(inTheEditor);
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(hostless);
-        hostless.tickSubtree();
+        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(hostless).updateTick();
 
         assertTrue(helper, "a mover on an entity has a body", onAnEntity.hasBody());
         assertTrue(helper, "and one the editor is previewing does not", !inTheEditor.hasBody());

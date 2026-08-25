@@ -272,15 +272,41 @@ public final class PrefabInstance {
     // ---- lifecycle ----
 
     /**
-     * Advances every component by one tick. <b>Both sides run this.</b>
+     * The components of this tree that tick, flat and in tick order.
+     *
+     * <p>Rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to invalidate it.
+     */
+    private final ESTickList ticking = new ESTickList();
+
+    /**
+     * Advances every component of <b>this tree alone</b> by one tick. Both sides run this.
      *
      * <p>There is no frame counterpart: per-frame work belongs to the side that has frames, and its
      * walk lives there ({@code client/prefab/PrefabAnimators}).
      *
-     * @return how many components were ticked — see {@link ESObject#tickSubtree()}
+     * <p>⚠️ <b>Only for a tree that is not on an entity</b> — an editor document, an importer's output,
+     * a fixture. A mounted tree is pumped by {@code ESEntityRuntime}, from one list spanning every
+     * mount, because tick order has to span them: a boss's mover must run before its wings' blueprint
+     * reads it, and the wings are a different prefab. Ticking a mounted tree from here would run its
+     * components a second time in the same tick, at the wrong point in the order — which would be a
+     * body moved twice, and nothing anywhere would say so. Hence the throw rather than a comment.
+     *
+     * @return how many components were ticked — see {@link ESTickList#run()}
+     * @throws IllegalStateException if this tree is mounted on an entity
      */
     public int updateTick() {
-        return root.tickSubtree();
+        if (entity != null) {
+            throw new IllegalStateException(this + " is mounted on " + entity.entity()
+                    + " and is ticked by its ESEntityRuntime, across every mount at once — "
+                    + "ticking it here would run every component of it twice this tick");
+        }
+        int shape = root.structureEpoch();
+        if (ticking.isStale(shape)) {
+            ticking.begin(shape);
+            ticking.add(root);
+            ticking.end();
+        }
+        return ticking.run();
     }
 
     /**
@@ -307,6 +333,7 @@ public final class PrefabInstance {
         }
         destroyed = true;
         entity = null;
+        ticking.clear();
         // detach first, which is what delivers onDisable — a component releases while it can still
         // reach what it is holding
         root.attachToTree(null);
