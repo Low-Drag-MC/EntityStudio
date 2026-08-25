@@ -1,54 +1,64 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Arrays;
 
 /**
- * Which drawer draws which component type — the client-only half of the component registry.
+ * Which drawer draws which kind of component — the client-only half of the component registry.
  *
- * <p>{@code ESComponents} says what a type <i>is</i> and exists on both sides; this says how it is
- * <i>drawn</i> and exists only where there is a screen. Keyed by the same type string, so the two
- * registries cannot disagree about what a component is called.
+ * <p>{@link ESComponentType} says what a kind of component <i>is</i> and exists on both sides; this
+ * says how it is <b>drawn</b> and exists only where there is a screen. A kind with no drawer simply
+ * is not drawn, which is the correct answer for a movement component and for anything a future
+ * version adds that this client does not know how to render.
  *
- * <p>A type with no drawer simply is not drawn, which is the correct answer for a movement component
- * and for anything a future version adds that this client does not know how to render.
+ * <p><b>Why this is not a field on {@link ESComponentType}</b>, which is where it belongs by every
+ * other measure: {@link IPrefabDrawer} names {@code PoseStack}, and
+ * {@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} exists to stop
+ * {@code runtime} naming {@code blaze3d} — a dedicated server has to load every component class.
+ * So the association lives on this side and is keyed by {@link ESComponentType#localIndex()}: an array
+ * subscript, which is what a per-component-per-frame lookup should cost. It used to hash the type
+ * string, once per component, once per frame, per entity.
  */
 public final class PrefabDrawers {
 
-    private static final Map<String, IPrefabDrawer<?>> DRAWERS = new HashMap<>();
+    private static IPrefabDrawer<?>[] byIndex = new IPrefabDrawer<?>[0];
 
     private PrefabDrawers() {
     }
 
-    public static <T extends ESComponent> void register(String type, IPrefabDrawer<T> drawer) {
-        DRAWERS.put(type, drawer);
-    }
-
-    /** The drawer for a component, or null when its type has none. */
-    @Nullable
-    public static IPrefabDrawer<?> of(ESComponent component) {
-        return DRAWERS.get(component.type());
+    public static <T extends ESComponent> void register(ESComponentType type, IPrefabDrawer<T> drawer) {
+        int index = type.localIndex();
+        if (index < 0) {
+            throw new IllegalArgumentException(
+                    "a drawer was registered against the unregistered type '" + type.id()
+                            + "' — register the type with ESComponents first, or it can never be drawn");
+        }
+        if (index >= byIndex.length) {
+            // grown to the registry's size rather than to this index, because the next registration
+            // is almost always for another type and would otherwise copy the array again
+            byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));
+        }
+        byIndex[index] = drawer;
     }
 
     /**
-     * Draws a component if its type has a drawer.
+     * Draws a component if its kind has a drawer.
      *
      * <p>The unchecked cast is confined here and is safe by construction: a drawer is registered
-     * against the type string its component reports, and {@code ESComponents} maps that string to
-     * exactly one class.
+     * against the type its component reports, and a type maps to exactly one class.
      */
     @SuppressWarnings("unchecked")
     public static void draw(ESComponent component, PrefabRenderContext context) {
-        IPrefabDrawer<ESComponent> drawer = (IPrefabDrawer<ESComponent>) DRAWERS.get(component.type());
+        int index = component.componentType().localIndex();
+        if (index < 0 || index >= byIndex.length) {
+            return;   // unregistered, or registered after this array was last grown
+        }
+        IPrefabDrawer<ESComponent> drawer = (IPrefabDrawer<ESComponent>) byIndex[index];
         if (drawer != null) {
             drawer.draw(component, context);
         }
-    }
-
-    public static boolean hasDrawer(String type) {
-        return DRAWERS.containsKey(type);
     }
 }

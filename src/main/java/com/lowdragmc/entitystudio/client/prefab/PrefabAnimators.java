@@ -1,17 +1,18 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 /**
- * Which animator advances which component type, and the walk that runs them.
+ * Which animator advances which kind of component, and the walk that runs them.
  *
- * <p>The frame-side twin of {@link PrefabDrawers}: same keying by type string, same "a type with no
- * entry simply does nothing". Between the two of them, everything a client does per frame is
+ * <p>The frame-side twin of {@link PrefabDrawers}: same keying by {@link ESComponentType#localIndex()},
+ * same "a kind with no entry simply does nothing". Between the two of them, everything a client does per frame is
  * declared here rather than inherited by every component from a base class.
  *
  * <p>The walk lives on this side too. It used to be {@code ESObject.updateSubtree}, which put a
@@ -20,26 +21,41 @@ import java.util.Map;
  */
 public final class PrefabAnimators {
 
-    private static final Map<String, IPrefabAnimator<?>> ANIMATORS = new HashMap<>();
+    private static IPrefabAnimator<?>[] byIndex = new IPrefabAnimator<?>[0];
 
     private PrefabAnimators() {
     }
 
-    public static <T extends ESComponent> void register(String type, IPrefabAnimator<T> animator) {
-        ANIMATORS.put(type, animator);
+    public static <T extends ESComponent> void register(ESComponentType type, IPrefabAnimator<T> animator) {
+        int index = type.localIndex();
+        if (index < 0) {
+            throw new IllegalArgumentException(
+                    "an animator was registered against the unregistered type '" + type.id()
+                            + "' — register the type with ESComponents first, or it can never run");
+        }
+        if (index >= byIndex.length) {
+            byIndex = Arrays.copyOf(byIndex, Math.max(index + 1, ESComponents.count()));
+        }
+        byIndex[index] = animator;
     }
 
     /**
-     * Advances one component, if its type has an animator.
+     * Advances one component, if its kind has an animator.
+     *
+     * <p>Keyed by {@link ESComponentType#localIndex()} — an array subscript, for the same reason
+     * {@link PrefabDrawers} is: this runs per component per frame per entity, and it used to hash
+     * the type string every time.
      *
      * <p>The unchecked cast is confined here and safe by construction: an animator is registered
-     * against the type string its component reports, and {@code ESComponents} maps that string to
-     * exactly one class.
+     * against the type its component reports, and a type maps to exactly one class.
      */
     @SuppressWarnings("unchecked")
     public static void update(ESComponent component, float partialTicks) {
-        IPrefabAnimator<ESComponent> animator =
-                (IPrefabAnimator<ESComponent>) ANIMATORS.get(component.type());
+        int index = component.componentType().localIndex();
+        if (index < 0 || index >= byIndex.length) {
+            return;
+        }
+        IPrefabAnimator<ESComponent> animator = (IPrefabAnimator<ESComponent>) byIndex[index];
         if (animator != null) {
             animator.update(component, partialTicks);
         }

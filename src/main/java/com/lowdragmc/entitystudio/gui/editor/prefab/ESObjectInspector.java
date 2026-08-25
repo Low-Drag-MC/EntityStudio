@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
@@ -9,6 +10,7 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -107,16 +109,27 @@ public class ESObjectInspector implements IConfigurable {
             layout.widthPercent(100);
             layout.gapAll(2);
         });
-        for (String type : ESComponents.types()) {
-            if (hasComponentOfType(type)) continue;   // one per class (addComponent enforces too)
+        // grouped, in category order then registration order — the menu was one flat list of
+        // whatever order the registry happened to be in, and the shape of it is the only clue an
+        // author has about what a component is for
+        String shown = null;
+        for (ESComponentType type : ESComponents.all()) {
+            if (isAlreadyRefused(type)) {
+                continue;   // do not offer what addComponent would silently reject
+            }
+            if (!type.category().equals(shown)) {
+                boolean first = shown == null;
+                shown = type.category();
+                list.addChild(new HeaderConfigurator(shown, first ? 0 : 4));
+            }
             var entry = new Button();
-            entry.setText(type);   // component type keys are lang keys ("animation", ...)
+            entry.setText(type.displayName());
             entry.layout(layout -> {
                 layout.widthPercent(100);
                 layout.height(14);
             });
             entry.setOnClick(e -> {
-                ESComponent component = ESComponents.create(type);
+                ESComponent component = ESComponents.create(type.id());
                 if (component != null) {
                     object.addComponent(component);
                 }
@@ -131,9 +144,9 @@ public class ESObjectInspector implements IConfigurable {
         dialog.show(host.getModularUI());
     }
 
-    /** Whether adding this type would be rejected — so the menu does not offer a silent no-op. */
-    private boolean hasComponentOfType(String type) {
-        ESComponent probe = ESComponents.create(type);
+    /** Whether adding this kind would be rejected — so the menu does not offer a silent no-op. */
+    private boolean isAlreadyRefused(ESComponentType type) {
+        ESComponent probe = ESComponents.create(type.id());
         if (probe == null) {
             return true;   // unknown type -> never offer it
         }
@@ -141,6 +154,9 @@ public class ESObjectInspector implements IConfigurable {
         // hide it (ESObject.addComponent rejects it), so it must not be offered either
         if (probe instanceof IPoseSource && object.getComponent(IPoseSource.class) != null) {
             return true;
+        }
+        if (type.isAllowsMultiple()) {
+            return false;   // its own kind says a second one is fine
         }
         for (ESComponent component : object.components()) {
             if (component.getClass() == probe.getClass()) {

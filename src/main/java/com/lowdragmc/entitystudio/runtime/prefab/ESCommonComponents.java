@@ -32,19 +32,29 @@ public final class ESCommonComponents {
             return;
         }
         registered = true;
-        ESComponents.register("prefab_instance", PrefabInstanceComponent::new);
-        ESComponents.register("skinned_mesh_renderer", SkinnedMeshRendererComponent::new);
-        ESComponents.register("mesh_renderer", MeshRendererComponent::new);
-        ESComponents.register("animation", AnimationComponent::new);
-        ESComponents.register("animation_blueprint", AnimationBlueprintComponent::new);
-        ESComponents.register("character_movement", CharacterMovementComponent::new);
+        ESComponents.register(ESComponentType.of("prefab_instance", PrefabInstanceComponent::new)
+                .category(ESComponentType.STRUCTURE));
+        ESComponents.register(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
+                .category(ESComponentType.RENDERING));
+        ESComponents.register(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
+                .category(ESComponentType.RENDERING));
+        ESComponents.register(ESComponentType.of("animation", AnimationComponent::new)
+                .category(ESComponentType.ANIMATION));
+        ESComponents.register(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
+                .category(ESComponentType.ANIMATION));
+        ESComponents.register(ESComponentType.of("character_movement", CharacterMovementComponent::new)
+                .category(ESComponentType.MOVEMENT));
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
         // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
         // it on the client alone would mean a dedicated server silently dropped the component — and
         // with it every object underneath, because a type it does not know is discarded on load.
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
-                com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new);
-        ESComponents.register(com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
-                com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new);
+        ESComponents.register(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new)
+                .category(ESComponentType.CONTROL));
+        ESComponents.register(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
+                .category(ESComponentType.CONTROL));
     }
 }

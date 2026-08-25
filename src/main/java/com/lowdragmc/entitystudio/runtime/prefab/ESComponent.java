@@ -63,6 +63,26 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     /** Stable registry key used for serialization dispatch (see {@link ESComponents}). */
     public abstract String type();
 
+    /**
+     * Everything true of this <b>kind</b> of component — how it is drawn, whether two may share an
+     * object, what to call it in a menu. See {@link ESComponentType}.
+     *
+     * <p>Resolved from {@link #type()} once and kept, because the thing that asks most often is the
+     * per-frame draw walk: it wants an array subscript, and a map lookup per component per frame is
+     * what this replaced. Never null — an id nobody registered gets an unregistered type rather than
+     * a special case at every call site.
+     */
+    public final ESComponentType componentType() {
+        ESComponentType resolved = cachedType;
+        if (resolved == null) {
+            resolved = cachedType = ESComponents.of(type());
+        }
+        return resolved;
+    }
+
+    @Nullable
+    private ESComponentType cachedType;
+
     @Override
     public String getConfigurableName() {
         return type();

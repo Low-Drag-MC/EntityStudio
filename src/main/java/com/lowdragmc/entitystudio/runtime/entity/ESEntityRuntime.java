@@ -379,6 +379,12 @@ public final class ESEntityRuntime {
      * <p>Built from {@code type()} rather than from a counter, because it has to mean the same thing
      * on both sides: a counter of local mutations does not (the server retries a prefab the client
      * already has, and the two diverge for ever).
+     *
+     * <p>⚠️ <b>Nor from {@code ESComponentType.localIndex()}</b>, which is faster and looks
+     * equivalent. It is a registration-order slot in a local table; it agrees across a connection
+     * only for as long as both ends register the same types in the same order. Measured on
+     * 2026-08-25: the multi-client suite <b>passes</b> against that mutation, so nothing here would
+     * catch it.
      */
     private short shapeHash;
 

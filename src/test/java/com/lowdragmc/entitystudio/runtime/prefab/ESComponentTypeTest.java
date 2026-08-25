@@ -1,0 +1,158 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A kind of component is an object, and the things that are true of every component of that kind are
+ * its fields.
+ *
+ * <p>They used to be spread over four places that agreed by convention: this registry held the
+ * factory, two client-side maps held the drawer and the animator keyed by the same string, and
+ * "one per object" was written into {@link ESObject} for everybody. Nothing checked that the four
+ * agreed, and the failure when they did not was silent — a mistyped string in one map is a component
+ * that is simply never drawn.
+ *
+ * <p>⚠️ The registry is process-wide and every test in this run shares it, so nothing here asserts an
+ * <b>absolute</b> index. What matters is that an index is stable, distinct, and never mistaken for
+ * the id.
+ */
+class ESComponentTypeTest {
+
+    static final class Probe extends ESComponent {
+        @Override
+        public String type() {
+            return "es_test_probe";
+        }
+    }
+
+    static final class Twin extends ESComponent {
+        @Override
+        public String type() {
+            return "es_test_twin";
+        }
+    }
+
+    // ---- registration ----
+
+    @Test
+    void registeringGivesATypeAnIndexAndKeepsIt() {
+        ESComponentType first = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        assertTrue(first.isRegistered());
+        assertTrue(first.localIndex() >= 0);
+
+        ESComponentType again = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+
+        assertSame(first, again, "re-registering keeps the first, so the index cannot shift under a "
+                + "side table that was built against it");
+        assertEquals(first.localIndex(), again.localIndex());
+        assertSame(first, ESComponents.of("es_test_probe"));
+    }
+
+    /**
+     * An id nobody registered is an ordinary case, not an error.
+     *
+     * <p>Every test that declares a component class inline has one, and so does
+     * {@link UnknownComponent}, which stands in for a class this installation does not have. It must
+     * answer questions about itself rather than force a null check at every call site — and it must
+     * answer the <i>same object</i> each time, because components cache what they are given.
+     */
+    @Test
+    void anUnregisteredIdStillHasAType() {
+        ESComponentType type = ESComponents.of("es_test_nobody_registered_this");
+
+        assertFalse(type.isRegistered());
+        assertEquals(-1, type.localIndex(), "no index, so nothing draws it and nothing advances it");
+        assertSame(type, ESComponents.of("es_test_nobody_registered_this"), "the same one every time");
+        assertNull(ESComponents.create("es_test_nobody_registered_this"));
+    }
+
+    @Test
+    void twoKindsGetTwoIndices() {
+        ESComponentType a = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        ESComponentType b = ESComponents.register(ESComponentType.of("es_test_twin", Twin::new));
+
+        assertNotSame(a, b);
+        assertTrue(a.localIndex() != b.localIndex(), "an index is a slot in a side table, not a label");
+    }
+
+    /**
+     * ⚠️ <b>The index is local; the id is the identity.</b>
+     *
+     * <p>The index is assigned by registration order, which is the same on both sides only because
+     * one fixed sequence registers everything. Anything that has to mean the same thing across that
+     * boundary — the replication shape hash, the type written beside every saved slot — uses the id,
+     * and this is here so that "just use the index, it is faster" reads as the mistake it would be.
+     */
+    @Test
+    void theIdIsWhatTravelsAndTheIndexIsNot() {
+        ESComponentType type = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        Probe component = new Probe();
+
+        assertEquals("es_test_probe", type.id());
+        assertEquals(type.id(), component.type(), "what a component reports IS the registry key");
+        assertSame(type, component.componentType());
+    }
+
+    @Test
+    void aComponentResolvesItsKindOnceAndKeepsIt() {
+        ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        Probe component = new Probe();
+
+        assertSame(component.componentType(), component.componentType(),
+                "cached — the per-frame draw walk asks for this once per component per entity");
+    }
+
+    // ---- how many may share an object ----
+
+    @Test
+    void oneKindPerObjectIsStillTheDefault() {
+        ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        ESObject object = new ESObject("o");
+        Probe first = object.addComponent(new Probe());
+        Probe second = object.addComponent(new Probe());
+
+        assertEquals(1, object.components().size());
+        assertSame(first, object.getComponent(Probe.class));
+        assertFalse(object.components().contains(second), "refused, and handed back unattached");
+    }
+
+    /**
+     * <b>A kind that says several are fine gets several.</b>
+     *
+     * <p>The rule used to be written into {@code ESObject.addComponent} for every kind there will
+     * ever be, which is Unity's convention inverted — there,
+     * {@code [DisallowMultipleComponent]} is the opt-in. The default is unchanged; what changed is
+     * that the kind decides rather than the tree.
+     */
+    @Test
+    void aKindThatAllowsSeveralGetsSeveral() {
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowsMultiple());
+        ESObject object = new ESObject("o");
+
+        Twin first = object.addComponent(new Twin());
+        Twin second = object.addComponent(new Twin());
+
+        assertEquals(2, object.components().size());
+        assertSame(first, object.getComponent(Twin.class), "the first is still what a singular ask gets");
+        assertTrue(object.components().contains(second));
+    }
+
+    @Test
+    void bothOfThemTickAndBothOfThemAreFound() {
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowsMultiple());
+        ESObject object = new ESObject("o");
+        object.addComponent(new Twin());
+        object.addComponent(new Twin());
+
+        var found = object.getComponentsInChildren(Twin.class, new java.util.ArrayList<Twin>());
+
+        assertEquals(2, found.size(), "the plural search sees both, or allowing two would be a lie");
+    }
+}

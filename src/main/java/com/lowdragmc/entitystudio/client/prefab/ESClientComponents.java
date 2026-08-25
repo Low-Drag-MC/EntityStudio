@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+
 /**
  * What this side does with a component type: <b>draw</b> it, and <b>advance</b> it.
  *
@@ -7,7 +9,8 @@ package com.lowdragmc.entitystudio.client.prefab;
  * both sides. This one only exists where there is a screen, and it registers no component types at
  * all — a component is the same class on a dedicated server. What it registers is the two things
  * only a screen has: how a type is <b>drawn</b> ({@link IPrefabDrawer}) and how it is advanced by
- * the <b>display's clock</b> ({@link IPrefabAnimator}), both keyed by the same type string.
+ * the <b>display's clock</b> ({@link IPrefabAnimator}), both keyed by the same
+ * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType}.
  *
  * <p>That is the whole of the client/server split for the prefab layer: one registry of what things
  * are, two of what a client does with them, and no class that has to be two things at once.
@@ -24,9 +27,11 @@ public final class ESClientComponents {
             return;
         }
         registered = true;
-        PrefabDrawers.register("mesh_renderer", MeshDrawer.INSTANCE);
-        PrefabDrawers.register("skinned_mesh_renderer", SkinnedMeshDrawer.INSTANCE);
-        PrefabAnimators.register("animation", ClipAnimator.INSTANCE);
-        PrefabAnimators.register("animation_blueprint", BlueprintAnimator.INSTANCE);
+        // by type object, not by string: a typo used to mean "silently never drawn", and the two
+        // registries could name a type this one does not have
+        PrefabDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
+        PrefabDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
+        PrefabAnimators.register(ESComponents.of("animation"), ClipAnimator.INSTANCE);
+        PrefabAnimators.register(ESComponents.of("animation_blueprint"), BlueprintAnimator.INSTANCE);
     }
 }
