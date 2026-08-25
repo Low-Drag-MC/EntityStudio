@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,12 +41,26 @@ public final class ESComponents {
     private ESComponents() {
     }
 
-    /** Declares a type and gives it its {@link ESComponentType#localIndex()}. */
+    /**
+     * Declares a type and gives it its {@link ESComponentType#localIndex()}.
+     *
+     * <p>Re-registering an id keeps the <b>first</b> type, because an index that moved would move
+     * under every side table already built against it.
+     *
+     * <p>⚠️ <b>Which makes a second, differently-declared registration a silent no-op</b>, and that
+     * is worth a noise: re-registering is ordinary (every test installs the types it needs, over and
+     * over), but re-registering with <i>different</i> declarations means somebody believes a setting
+     * took effect and it did not. Found by writing exactly that bug into this project's own tests —
+     * two of them declared one id {@code allowsMultiple} and a third declared the same id without
+     * it, and which one won came down to the order JUnit happened to pick.
+     */
     public static ESComponentType register(ESComponentType type) {
         ESComponentType existing = TYPES.get(type.id());
         if (existing != null) {
-            // re-registration happens in tests, which install their own types repeatedly. Keeping
-            // the first is what makes the index stable across a run
+            if (!existing.declaresTheSameAs(type)) {
+                EntityStudio.LOGGER.warn("Component type '{}' is already registered as {} — the "
+                        + "second declaration ({}) is IGNORED, not merged", type.id(), existing, type);
+            }
             return existing;
         }
         type.assignIndex(TYPES.size());
@@ -94,7 +107,4 @@ public final class ESComponents {
         return TYPES.size();
     }
 
-    public static Iterable<String> types() {
-        return new ArrayList<>(TYPES.keySet());
-    }
 }

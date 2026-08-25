@@ -155,7 +155,7 @@ public class ESObjectInspector implements IConfigurable {
         if (probe instanceof IPoseSource && object.getComponent(IPoseSource.class) != null) {
             return true;
         }
-        if (type.isAllowsMultiple()) {
+        if (type.allowsMultiple()) {
             return false;   // its own kind says a second one is fine
         }
         for (ESComponent component : object.components()) {

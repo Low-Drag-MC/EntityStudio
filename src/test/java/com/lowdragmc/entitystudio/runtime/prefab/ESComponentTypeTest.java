@@ -32,10 +32,27 @@ class ESComponentTypeTest {
         }
     }
 
+    /** Declared {@code allowMultiple}; {@link Pair} is the same class under a second id. */
     static final class Twin extends ESComponent {
         @Override
         public String type() {
             return "es_test_twin";
+        }
+    }
+
+    /**
+     * A second id for the same class, so no two tests declare one id differently.
+     *
+     * <p>⚠️ They did, and it is worth saying why rather than just fixing it: registering keeps the
+     * <b>first</b> type for an id, so a test that declared {@code es_test_twin} plainly and a test
+     * that declared it {@code allowMultiple} were fighting over which ran first — and JUnit's order
+     * is deterministic but arbitrary, so it passed. {@code ESComponents.register} now warns about
+     * exactly this, which is what found it.
+     */
+    static final class Pair extends ESComponent {
+        @Override
+        public String type() {
+            return "es_test_pair";
         }
     }
 
@@ -73,10 +90,31 @@ class ESComponentTypeTest {
         assertNull(ESComponents.create("es_test_nobody_registered_this"));
     }
 
+    /**
+     * <b>A second, differently-declared registration is ignored — and now says so.</b>
+     *
+     * <p>Keeping the first is right: an index that moved would move under every side table already
+     * built against it. What was wrong is that it happened <i>silently</i>, so somebody could add a
+     * declaration and watch it do nothing.
+     *
+     * <p>This project wrote that bug into its own tests within an hour of the feature landing — two
+     * of them declared one id {@code allowMultiple} and a third declared the same id plainly, and
+     * which won came down to the order JUnit happened to pick. Hence the warning, and hence this.
+     */
+    @Test
+    void aSecondDifferentDeclarationIsIgnoredRatherThanMerged() {
+        ESComponentType first = ESComponents.register(ESComponentType.of("es_test_conflict", Probe::new));
+        ESComponentType second = ESComponents.register(
+                ESComponentType.of("es_test_conflict", Probe::new).allowMultiple());
+
+        assertSame(first, second, "the first declaration is the one that stands");
+        assertFalse(second.allowsMultiple(), "and the second one did not quietly take effect");
+    }
+
     @Test
     void twoKindsGetTwoIndices() {
         ESComponentType a = ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
-        ESComponentType b = ESComponents.register(ESComponentType.of("es_test_twin", Twin::new));
+        ESComponentType b = ESComponents.register(ESComponentType.of("es_test_pair", Pair::new));
 
         assertNotSame(a, b);
         assertTrue(a.localIndex() != b.localIndex(), "an index is a slot in a side table, not a label");
@@ -133,7 +171,7 @@ class ESComponentTypeTest {
      */
     @Test
     void aKindThatAllowsSeveralGetsSeveral() {
-        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowsMultiple());
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowMultiple());
         ESObject object = new ESObject("o");
 
         Twin first = object.addComponent(new Twin());
@@ -146,7 +184,7 @@ class ESComponentTypeTest {
 
     @Test
     void bothOfThemTickAndBothOfThemAreFound() {
-        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowsMultiple());
+        ESComponents.register(ESComponentType.of("es_test_twin", Twin::new).allowMultiple());
         ESObject object = new ESObject("o");
         object.addComponent(new Twin());
         object.addComponent(new Twin());

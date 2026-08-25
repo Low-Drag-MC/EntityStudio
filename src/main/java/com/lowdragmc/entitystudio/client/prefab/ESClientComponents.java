@@ -27,6 +27,11 @@ public final class ESClientComponents {
             return;
         }
         registered = true;
+        // ⚠️ Its own prerequisite, rather than trusting that FMLCommonSetupEvent fires before
+        // FMLClientSetupEvent — which it does, but registering a drawer against a type nobody has
+        // declared yet now THROWS rather than being quietly filed under a string nobody looks up.
+        // Idempotent, so saying it here costs a boolean.
+        com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have
         PrefabDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);

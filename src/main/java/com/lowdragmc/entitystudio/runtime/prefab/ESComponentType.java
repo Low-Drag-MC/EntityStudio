@@ -97,7 +97,7 @@ public final class ESComponentType {
      * rather than a rule written into the tree, so a type that genuinely wants several can say so
      * instead of the framework deciding for it.
      */
-    public ESComponentType allowsMultiple() {
+    public ESComponentType allowMultiple() {
         this.allowsMultiple = true;
         return this;
     }
@@ -133,8 +133,20 @@ public final class ESComponentType {
         return category;
     }
 
-    public boolean isAllowsMultiple() {
+    public boolean allowsMultiple() {
         return allowsMultiple;
+    }
+
+    /**
+     * Whether {@code other} says the same things about a kind of component as this does.
+     *
+     * <p>Only the <b>declarations</b> — not the factory, which is a fresh lambda every time somebody
+     * writes {@code Foo::new} and would make every re-registration look like a conflict.
+     */
+    boolean declaresTheSameAs(ESComponentType other) {
+        return allowsMultiple == other.allowsMultiple
+                && displayName.equals(other.displayName)
+                && category.equals(other.category);
     }
 
     /** Whether anything registered this type — false for {@link #unregistered}. */

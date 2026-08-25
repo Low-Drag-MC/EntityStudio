@@ -27,6 +27,12 @@ package com.lowdragmc.entitystudio.runtime;
  * is neither side's. Separate ones cost nothing and answer the question a dedicated server actually
  * has: what do <i>I</i> pay, with no rendering at all.
  *
+ * <p>⚠️ <b>Each side's counters are written by one thread and read by another, with no
+ * synchronisation.</b> Only one thread ever writes a given set, so nothing is lost or torn — but the
+ * reader has no happens-before edge, so a sample can be a few writes behind. That is the right trade
+ * for a profiler and would be the wrong one for anything a decision depends on: making these
+ * volatile would put a store barrier in the pump, which is the very thing being measured.
+ *
  * <p>Costs nothing when disabled: one volatile read on each boundary.
  */
 public final class StudioProfiler {
@@ -118,10 +124,6 @@ public final class StudioProfiler {
     private static long submitStart;
 
     private StudioProfiler() {
-    }
-
-    public static boolean isEnabled() {
-        return enabled;
     }
 
     /** Starts a fresh measurement window on both clocks. */

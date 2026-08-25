@@ -673,14 +673,14 @@ public class ESObject {
      * inspector dialog and deserialization of a hand-edited save converge on the same rule.
      *
      * <p><b>Whether a duplicate is a duplicate is the type's business</b>
-     * ({@link ESComponentType#allowsMultiple()}), not this method's. It used to be written here, for
+     * ({@link ESComponentType#allowMultiple()}), not this method's. It used to be written here, for
      * everybody — which is Unity's rule inverted, since there {@code [DisallowMultipleComponent]} is
      * what you opt into. The default is unchanged; what changed is that a kind of component that
      * genuinely wants several can now say so instead of the tree deciding for it.
      */
     public <T extends ESComponent> T addComponent(T component) {
         bumpStructure();
-        if (!component.componentType().isAllowsMultiple()) {
+        if (!component.componentType().allowsMultiple()) {
             for (ESComponent existing : components) {
                 if (existing.getClass() == component.getClass()) {
                     EntityStudio.LOGGER.warn("Object '{}' already has a '{}' component — not added",
