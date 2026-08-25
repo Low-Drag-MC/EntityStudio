@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The generic object of a prefab — Unity GameObject analog: a name, an {@link ESTransform}, a list
@@ -771,27 +772,49 @@ public class ESObject {
      */
     @Nullable
     public <T> T getComponentInChildren(Class<T> type) {
+        return getComponentInChildren(type, ANYTHING);
+    }
+
+    /**
+     * The nearest {@code type} that {@code accept} agrees with — same order, same boundary rule.
+     *
+     * <p><b>Filtering here rather than at the call site is the whole point.</b> Callers do not want
+     * "a component of this type", they want a usable one: the entity's mover has to be one that is
+     * actually running. Asking afterwards discards the rest of the tree — a switched-off component
+     * sitting earlier in document order makes the prefab look as though it carries none, and what a
+     * caller does with "none" is hand the body back to vanilla while a perfectly good mover sits one
+     * object away. A rejected match is not an answer; it is a reason to keep looking.
+     */
+    @Nullable
+    public <T> T getComponentInChildren(Class<T> type, Predicate<? super T> accept) {
         // a rig is mostly bones, and a bone carries nothing: skipping the branch is one boolean,
         // walking it is a call and a type test per joint
         if (!hasComponentsInSubtree()) {
             return null;
         }
-        T own = getComponent(type);
-        if (own != null) {
-            return own;
+        for (int i = 0; i < components.size(); i++) {
+            if (type.isInstance(components.get(i))) {
+                T candidate = type.cast(components.get(i));
+                if (accept.test(candidate)) {
+                    return candidate;
+                }
+            }
         }
         for (int i = 0; i < children.size(); i++) {
             ESObject child = children.get(i);
             if (child.prefabBoundary) {
                 continue;   // another asset's content, whatever is in it
             }
-            T found = child.getComponentInChildren(type);
+            T found = child.getComponentInChildren(type, accept);
             if (found != null) {
                 return found;
             }
         }
         return null;
     }
+
+    /** Accepts every match — what the unfiltered search means, without allocating a lambda per call. */
+    private static final Predicate<Object> ANYTHING = candidate -> true;
 
     /**
      * Every {@code type} on this object or below it, appended to {@code out} — the plural of

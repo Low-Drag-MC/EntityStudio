@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -57,22 +56,6 @@ class ESTransformTest {
         Vector3f world = child.transform().worldPosition();
         assertEquals(14f, world.x, 1e-4f);
         assertEquals(6f, world.y, 1e-4f);
-    }
-
-    @Test
-    void worldRotationComposesThroughTheParent() {
-        ESObject root = new ESObject("root");
-        ESObject child = new ESObject("child");
-        root.addChild(child);
-        // a quarter turn each, about the same axis, should read as a half turn
-        root.transform().localRotation(new Quaternionf().rotateY((float) Math.PI / 2f));
-        child.transform().localRotation(new Quaternionf().rotateY((float) Math.PI / 2f));
-
-        Vector3f forward = child.transform().worldRotation(new Quaternionf())
-                .transform(new Vector3f(0f, 0f, 1f));
-
-        assertEquals(0f, forward.x, 1e-4f);
-        assertEquals(-1f, forward.z, 1e-4f, "two quarter turns about Y");
     }
 
     // ---- the scratch contract: newly public, and the thing most likely to bite ----

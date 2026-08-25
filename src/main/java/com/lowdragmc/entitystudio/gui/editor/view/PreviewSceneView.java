@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
-import com.lowdragmc.entitystudio.gui.editor.ESPlayback;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;

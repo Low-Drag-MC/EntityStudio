@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -189,11 +188,6 @@ public final class ESLevelRuntime {
     public static int activeCount(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
         return runtime == null ? 0 : runtime.entities.size();
-    }
-
-    /** Every level this process is running, for a sweep that has to visit all of them. */
-    public static List<ESLevelRuntime> all() {
-        return new ArrayList<>(LEVELS.values());
     }
 
     public static void clear() {

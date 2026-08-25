@@ -336,6 +336,30 @@ class ESObjectTest {
                 "and when the sword does carry one, that is the one it gets");
     }
 
+    /**
+     * <b>A rejected match must not end the search.</b>
+     *
+     * <p>The singular search returns the first hit, and its callers then ask whether that hit is any
+     * good — is it switched on, is it the one in charge. Asking afterwards throws away the rest of
+     * the tree: a disabled component sitting earlier in document order made the whole prefab look as
+     * if it carried none, and what a caller does with "none" is hand the entity back to vanilla. The
+     * predicate has to be inside the walk, not after it.
+     */
+    @Test
+    void aRejectedMatchDoesNotEndTheSearch() {
+        ESObject root = new ESObject("root");
+        Marker first = root.addComponent(new Marker());
+        ESObject later = new ESObject("later");
+        root.addChild(later);
+        Marker second = later.addComponent(new Marker());
+        first.setEnabled(false);
+
+        assertSame(first, root.getComponentInChildren(Marker.class),
+                "unfiltered, document order still wins");
+        assertSame(second, root.getComponentInChildren(Marker.class, ESComponent::isEnabled),
+                "filtered, it keeps looking rather than reporting none");
+    }
+
     /** A component to look for, carrying nothing. */
     static final class Marker extends ESComponent {
         @Override

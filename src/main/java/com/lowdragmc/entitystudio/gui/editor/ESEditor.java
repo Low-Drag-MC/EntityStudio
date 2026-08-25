@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -18,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.io.File;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 /**
  * The EntityStudio editor shell — Unity-like layout around a prefab document:
@@ -139,15 +139,14 @@ public class ESEditor extends Editor {
         if (documentTree != null) {
             documentTree.destroy();
         }
-        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.clear();
+        EditorVisibility.clear();
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
         // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
         // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
         // take it from whichever view adopted it first, and the loser's components would go on
         // resolving against a library nothing else was using.
         documentTree = root == null ? null
-                : com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance
-                        .forEditor(ESPlayback::isPlaying)
+                : PrefabInstance.forEditor(ESPlayback::isPlaying)
                         .adopt(ESPrefabProject.idOf(projectFile), root);
         sceneView.showPrefab(documentTree);
         hierarchyView.showPrefab(root);
@@ -225,7 +224,7 @@ public class ESEditor extends Editor {
             documentTree.destroy();
         }
         documentTree = null;
-        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.clear();
+        EditorVisibility.clear();
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         transportView.setTarget(null);

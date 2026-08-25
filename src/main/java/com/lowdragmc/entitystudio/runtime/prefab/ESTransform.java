@@ -209,10 +209,6 @@ public final class ESTransform {
         return worldPosition(new Vector3f());
     }
 
-    public Quaternionf worldRotation(Quaternionf dest) {
-        return localToWorld().getUnnormalizedRotation(dest).normalize();
-    }
-
     /**
      * Places this object at a point in the tree's root space, leaving its children where they are
      * relative to it.
@@ -225,10 +221,6 @@ public final class ESTransform {
         Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert()
                 .transformPosition(new Vector3f(x, y, z));
         localPosition.set(local);
-    }
-
-    public void setWorldPosition(Vector3f world) {
-        setWorldPosition(world.x, world.y, world.z);
     }
 
     // ---- copying and serialization ----

@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 /**
  * The prefab object hierarchy — Unity Hierarchy analog, built on LDLib2's {@link TreeList}
@@ -128,8 +129,7 @@ public class HierarchyView extends View {
                         // that reads normal while the object is switched off is the whole problem
                         boolean showing = node.getKey().isEnabledInTree()
                                 && node.getKey().isVisibleInTree()
-                                && !com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility
-                                        .isHiddenInTree(node.getKey());
+                                && !EditorVisibility.isHiddenInTree(node.getKey());
                         label.getTextStyle().textColor(showing
                                 ? ColorPattern.WHITE.color : ColorPattern.LIGHT_GRAY.color);
                     });
@@ -145,10 +145,9 @@ public class HierarchyView extends View {
                     // object's own saved switches are rows in the inspector, where a change that
                     // ends up in the .esprefab is a change you meant to make
                     java.util.function.BooleanSupplier shown =
-                            () -> !com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility
-                                    .isHidden(node.getKey());
+                            () -> !EditorVisibility.isHidden(node.getKey());
                     var eyeButton = new Button().noText().setOnClick(e -> {
-                        com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility.toggle(node.getKey());
+                        EditorVisibility.toggle(node.getKey());
                     }).buttonStyle(style -> {
                         style.baseTexture(DynamicTexture.of(() -> shown.getAsBoolean() ? Icons.EYE : Icons.EYE_OFF));
                         style.hoverTexture(DynamicTexture.of(() -> (shown.getAsBoolean() ? Icons.EYE : Icons.EYE_OFF)

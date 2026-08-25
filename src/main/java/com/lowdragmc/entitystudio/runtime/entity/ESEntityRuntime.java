@@ -57,6 +57,17 @@ public final class ESEntityRuntime {
     /** A prefab this side does not have is a permanent condition; retrying every tick re-reads the library. */
     private static final int RETRY_TICKS = 60;
 
+    /**
+     * Only components that are actually running count as an answer.
+     *
+     * <p>Not a filter applied to the result — a filter the search itself obeys, or a switched-off
+     * component early in document order would make the whole tree look empty. {@code find} is
+     * generic over any type, including interfaces nothing implements as a component, so anything
+     * that is not one is simply taken at face value.
+     */
+    private static final java.util.function.Predicate<Object> RUNNING =
+            found -> !(found instanceof ESComponent component) || component.isActive();
+
     private final Entity entity;
     /** mount id -> its live tree, in mount order. */
     private final Map<String, PrefabInstance> instances = new LinkedHashMap<>();
@@ -83,16 +94,22 @@ public final class ESEntityRuntime {
      * itself. Within a rank it is mount order, so the answer is a property of what was attached
      * rather than of iteration.
      *
-     * <p>Each tree is asked about itself, so this is O(mounts) rather than O(objects) — the walk it
-     * replaced visited every bone of every tree on a miss, every tick, from four separate callers.
+     * <p>⚠️ <b>The filter is inside the walk, not after it.</b> This returns the first component of
+     * the type that is actually running; asking afterwards would let one switched-off component
+     * sitting early in document order make a whole prefab look as if it carried none — and what a
+     * caller does with "none" is hand the body back to vanilla.
+     *
+     * <p>Each tree is walked, but only over the objects that carry components: the search prunes on
+     * {@code hasComponentsInSubtree}, so a rig's bones cost one boolean rather than a type test per
+     * joint. Not O(mounts) — the trees are still walked — just not O(every object in them).
      */
     @Nullable
     public <T> T find(Class<T> type) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
-            T found = entry.getValue().root().getComponentInChildren(type);
-            if (found == null || (found instanceof ESComponent component && !component.isActive())) {
+            T found = entry.getValue().root().getComponentInChildren(type, RUNNING);
+            if (found == null) {
                 continue;
             }
             ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
@@ -153,8 +170,9 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            MovementComponent found = entry.getValue().root().getComponentInChildren(MovementComponent.class);
-            if (found != null && found.isActive()) {
+            MovementComponent found = entry.getValue().root()
+                    .getComponentInChildren(MovementComponent.class, ESComponent::isActive);
+            if (found != null) {
                 return found;
             }
         }

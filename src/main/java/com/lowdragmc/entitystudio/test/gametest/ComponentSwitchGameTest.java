@@ -17,6 +17,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>What switching a component off does to a real body in a real world.</b>
@@ -146,6 +150,41 @@ public final class ComponentSwitchGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>A switched-off mover does not hide the one behind it.</b>
+     *
+     * <p>The entity-level lookup returns the first component of a type and then asks whether it is
+     * running. Asked in that order it never reaches the second: a prefab whose first mover is
+     * switched off looks like a prefab with no mover at all — and "no mover" is how a body gets
+     * handed back to vanilla while a perfectly good mover is sitting right there wanting to drive
+     * it. One disabled component, and the whole tree goes quiet.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffMoverDoesNotHideTheOneBehindIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        var tree = MoverPrefabs.giveBody(pig, () -> {
+            ESObject root = new ESObject("body");
+            root.addComponent(new CharacterMovementComponent());
+            ESObject spare = new ESObject("spare");
+            spare.addComponent(new CharacterMovementComponent());
+            root.addChild(spare);
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        var first = tree.root().getComponent(CharacterMovementComponent.class);
+        var second = tree.root().findByName("spare").getComponent(CharacterMovementComponent.class);
+        assertTrue(helper, "document order picks the first", ESEntityRuntime.drivingMover(pig) == first);
+
+        first.setEnabled(false);
+
+        assertTrue(helper, "and with it off, the second one drives — not nothing",
+                ESEntityRuntime.drivingMover(pig) == second);
+        assertTrue(helper, "so the body is still ours", DrivenEntities.isDriven(pig));
+        helper.succeed();
+    }
+
     // ---- teardown ----
 
     /**
@@ -194,7 +233,7 @@ public final class ComponentSwitchGameTest {
         });
         Epitaph epitaph = tree.root().getComponent(Epitaph.class);
 
-        com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(pig).removeESMount(MoverPrefabs.MOUNT);
+        IESEntity.of(pig).removeESMount(MoverPrefabs.MOUNT);
         ESLevelRuntime.tick(pig);
 
         assertEq(helper, "the tree it was on was ended", "[enable, disable, destroy]",
@@ -206,7 +245,7 @@ public final class ComponentSwitchGameTest {
     public static final class Epitaph extends ESComponent {
         static final String TYPE = "epitaph";
 
-        final java.util.List<String> events = new java.util.ArrayList<>();
+        final List<String> events = new ArrayList<>();
 
         @Override
         public String type() {

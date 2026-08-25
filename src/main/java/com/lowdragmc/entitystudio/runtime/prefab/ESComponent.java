@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.UUID;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 
 /**
  * A component attached to an {@link ESObject} — the Unity Component analog and the framework's
@@ -130,7 +131,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /** Turns this component on or off, delivering {@link #onEnable} or {@link #onDisable} now. */
-    @com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter(field = "enabled")
+    @ConfigSetter(field = "enabled")
     public void setEnabled(boolean enabled) {
         if (this.enabled == enabled) {
             return;

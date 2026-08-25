@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -252,6 +253,27 @@ class ESComponentLifecycleTest {
         assertEquals(List.of("disable:tree", "destroy"), onChild.events, "the whole subtree, not just the root");
     }
 
+    /**
+     * <b>Destroying twice destroys once.</b>
+     *
+     * <p>Two owners can each believe they are the last: the editor closes a document and then loads
+     * another over the top, a level unloads while a despawn sweep is already running. A second
+     * {@code onDestroy} is not a harmless repeat — it is the last call a component gets, which is
+     * exactly where a handle gets closed, so the second one closes it again.
+     */
+    @Test
+    void destroyingATreeTwiceEndsItOnce() {
+        ESObject root = new ESObject("root");
+        Diary diary = root.addComponent(new Diary());
+        PrefabInstance tree = adopt(root);
+        diary.events.clear();
+
+        tree.destroy();
+        tree.destroy();
+
+        assertEquals(List.of("disable:tree", "destroy"), diary.events);
+    }
+
     @Test
     void anAlreadyStoppedComponentIsNotToldTwice() {
         ESObject root = new ESObject("root");
@@ -419,6 +441,29 @@ class ESComponentLifecycleTest {
         assertFalse(copy.findByName("phase two").isEnabled(), "authored off, and it stays off");
         assertFalse(copy.findByName("hidden").isVisible());
         assertTrue(copy.isEnabled(), "and the rest of the tree is untouched");
+    }
+
+    /**
+     * The <b>component's</b> switch survives instantiation too, and by a different route.
+     *
+     * <p>An object's flags are copied field by field; a component's go through its NBT, because that
+     * is the only definition of a component's state that is guaranteed to stay in step with saving.
+     * Two mechanisms, one promise — and the promise is the same one: every entity in the world gets
+     * its tree from a copy, so a switch that did not come across would be a switch the author set and
+     * nobody ever saw again.
+     */
+    @Test
+    void instantiatingKeepsAComponentAuthoredOffToo() {
+        ESComponents.register("diary", Diary::new);
+        ESObject root = new ESObject("root");
+        Diary authored = root.addComponent(new Diary());
+        authored.setEnabled(false);
+
+        ESObject copy = root.deepCopy();
+
+        Diary copied = copy.getComponent(Diary.class);
+        assertNotNull(copied, "the type is registered, so the component came across at all");
+        assertFalse(copied.isEnabled());
     }
 
     /**

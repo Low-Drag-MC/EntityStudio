@@ -32,6 +32,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 
 /**
@@ -365,7 +366,7 @@ public class AnimPreviewPanel extends UIElement {
         com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(root, partialTicks);
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
                 LightTexture.FULL_BRIGHT, false,
-                com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility::isHidden));
+                EditorVisibility::isHidden));
         buffers.endBatch();
     }
 }

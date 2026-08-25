@@ -72,6 +72,9 @@ public final class PrefabInstance {
     @Nullable
     private ESEntityRuntime entity;
 
+    /** Set by {@link #destroy()}; see there for why once really has to mean once. */
+    private boolean destroyed;
+
     private PrefabInstance(@Nullable ResourceLocation prefabRef, ESObject root, Builder env) {
         this.prefabRef = prefabRef;
         this.root = root;
@@ -159,11 +162,6 @@ public final class PrefabInstance {
         /** Marks this an editor tree — bone objects, inspector refreshes, the transport. */
         public Builder editor(boolean editor) {
             this.editor = editor;
-            return this;
-        }
-
-        public Builder playGate(BooleanSupplier playGate) {
-            this.playGate = playGate;
             return this;
         }
 
@@ -296,10 +294,16 @@ public final class PrefabInstance {
      * every bone it had bound pointing at a pose that would never be evaluated again. A map entry
      * disappearing is not a lifecycle.
      *
-     * <p>Idempotent: detaching a tree that is already detached is a comparison, and the second round
-     * of {@code onDestroy} is what a caller that cannot be sure needs.
+     * <p><b>Idempotent, and by a flag rather than by hope.</b> Two owners can both believe they are
+     * the last — the editor closes a document and then loads another over it — and a second round of
+     * {@code onDestroy} is not a harmless repeat: it is the last call a component gets, which is
+     * exactly where a handle gets closed.
      */
     public void destroy() {
+        if (destroyed) {
+            return;
+        }
+        destroyed = true;
         entity = null;
         // detach first, which is what delivers onDisable — a component releases while it can still
         // reach what it is holding
