@@ -75,7 +75,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public final ESComponentType componentType() {
         ESComponentType resolved = cachedType;
         if (resolved == null) {
-            resolved = cachedType = ESComponents.of(type());
+            resolved = ESComponents.of(type());
+            // ⚠️ Only a REGISTERED answer is remembered, and that condition is the whole point. An
+            // unregistered type is not a settled answer, it is "nothing has declared this yet" — and
+            // a component built before its own type was declared would otherwise keep saying that
+            // for ever: no index, so never drawn and never animated; ticks=true and
+            // allowsMultiple=false, which are the wrong answers to two questions the tree asks.
+            // Every one of those failures is silent, which is what makes it worth a branch.
+            if (resolved.isRegistered()) {
+                cachedType = resolved;
+            }
         }
         return resolved;
     }
@@ -141,12 +150,37 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * <b>Is this component actually running.</b> Its own flag, its object's, every ancestor's, and
      * whether the tree is owned by anything.
      *
-     * <p>A pure function of those flags — it does not wait for a tick to say so. That matters for
-     * the callers that have to decide something before the first simulation: {@code drivingMover}
-     * asks this to decide whether vanilla or a mover moves a body, and an answer that only became
-     * true one tick later would be one tick of nothing moving the body at all.
+     * <p><b>One field read</b>, because the answer is <i>pushed</i>: every path that can change it —
+     * a flag flipped anywhere up the chain, a branch reparented, a tree adopted or destroyed — walks
+     * the affected subtree and tells each component, synchronously, inside the same call. So it still
+     * does not wait for a tick to become true, which is the property that matters:
+     * {@code drivingMover} asks this to decide whether vanilla or a mover moves a body, and an answer
+     * that only arrived one tick later would be one tick of nothing moving the body at all.
+     *
+     * <p>It has to be one read rather than a walk because of where it is asked. Every suppression of
+     * vanilla goes through {@code DrivenEntities.isDriven} → {@code drivingMover}; the per-tick pump
+     * asks it once per component ({@link #pollTick()}), and so does the per-frame animator walk.
+     * Walking to the root for each of those is a walk per component per frame.
+     *
+     * <p>⚠️ A remembered answer is only worth having if it cannot drift, so it is checked against the
+     * walk it replaces — {@link #isActiveByWalk()} — over whole trees, after every operation that can
+     * change it. That is Unreal's own pattern for a cached answer of exactly this kind
+     * ({@code checkSlow(OwnerPrivate == GetActorOwnerNoninline())}), and this codebase already uses
+     * it for {@link ESObject#tree()}.
      */
     public final boolean isActive() {
+        return notifiedActive;
+    }
+
+    /**
+     * The same question worked out from the flags instead of remembered — <b>the reference answer</b>.
+     *
+     * <p>Not for production: it is a walk to the root, which is the thing {@link #isActive()} exists
+     * to avoid. It is here so a test can assert that the two agree, because a pushed answer that
+     * misses a path fails silently and in the worst possible way — a mover that is running and
+     * reports that it is not hands its body straight back to vanilla.
+     */
+    final boolean isActiveByWalk() {
         return enabled && owner != null && owner.isActiveInTree();
     }
 
@@ -243,16 +277,26 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
-     * <b>The tree this component was part of is gone.</b> An entity despawned, a mount was removed,
-     * a level unloaded, a document was closed.
+     * <b>This component is finished with.</b> The last call it ever gets.
      *
-     * <p>The last call a component ever gets, and until {@code PrefabInstance.destroy()} existed
-     * there was no such call at all — a tree was dropped by removing a map entry, so a component
-     * whose entity despawned was simply never spoken to again and whatever it had bound stayed bound.
+     * <p>Two ways to arrive here, and both are final:
      *
-     * <p>{@link #onDisable()} has already run by the time this arrives, so releasing belongs there
-     * and this is for what only makes sense once: closing a handle, dropping a cache keyed on this
-     * instance.
+     * <ul>
+     *   <li><b>The tree is gone</b> — an entity despawned, a mount was removed, a level unloaded, a
+     *       document was closed. {@code PrefabInstance.destroy()}.
+     *   <li><b>The component was taken off its object</b> — the Inspector's remove button, an
+     *       importer stripping one component before adding another. {@link ESObject#removeComponent}.
+     * </ul>
+     *
+     * <p>Both matter because <b>only one of the two used to fire it</b>, so a component that closed
+     * a handle here was released when its entity despawned and leaked when somebody deleted it. That
+     * is also why {@link #onDetach()} is not enough on its own: it is the exact mirror image, firing
+     * on removal and not on teardown. Unreal fires {@code OnComponentDestroyed} on both paths and so
+     * does Unity's {@code OnDestroy}; see {@link ESObject#removeComponent}.
+     *
+     * <p>{@link #onDisable()} has already run by the time this arrives, so <b>releasing belongs
+     * there</b> — that is the call that is promised it can still reach the tree. This is for what only
+     * makes sense once: closing a handle, dropping a cache keyed on this instance.
      */
     public void onDestroy() {
     }

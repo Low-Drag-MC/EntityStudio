@@ -147,6 +147,42 @@ class ESComponentTypeTest {
                 "cached — the per-frame draw walk asks for this once per component per entity");
     }
 
+    /**
+     * ⚠️ <b>An unregistered answer is not cached, because it is not settled.</b>
+     *
+     * <p>A component built before its own type was declared would otherwise keep answering "unknown"
+     * for the rest of its life: no index, so it is never drawn and never animated; {@code ticks=true}
+     * and {@code allowsMultiple=false}, which are the wrong answers to two questions the tree asks.
+     * Every one of those failures is silent — the component is there, it is switched on, and nothing
+     * happens.
+     *
+     * <p>Production registers everything at start-up, so this is a latent trap rather than a live
+     * bug. It is a cheap one to close and an expensive one to find.
+     */
+    @Test
+    void aTypeRegisteredAfterTheComponentWasBuiltIsStillPickedUp() {
+        Unsettled component = new Unsettled();
+        assertFalse(component.componentType().isRegistered(), "nothing has declared it yet");
+
+        ESComponentType registered = ESComponents.register(
+                ESComponentType.of(Unsettled.TYPE, Unsettled::new).neverTicks());
+
+        assertSame(registered, component.componentType(),
+                "the component picks up the real type rather than keeping the stand-in");
+        assertTrue(component.componentType().isRegistered());
+        assertFalse(component.componentType().ticks(), "and gets what it actually declares");
+    }
+
+    /** Its id is registered by exactly one test, so "before it was declared" is reachable. */
+    static final class Unsettled extends ESComponent {
+        static final String TYPE = "es_test_unsettled";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+    }
+
     // ---- how many may share an object ----
 
     @Test
@@ -159,6 +195,37 @@ class ESComponentTypeTest {
         assertEquals(1, object.components().size());
         assertSame(first, object.getComponent(Probe.class));
         assertFalse(object.components().contains(second), "refused, and handed back unattached");
+    }
+
+    /**
+     * <b>A refused add does not report a change.</b>
+     *
+     * <p>{@link ESObject#structureEpoch()} is what every cache over a tree rebuilds against — the
+     * ticking list and the replication slots — and it used to be bumped before the refusals rather
+     * than after, so an add that changed nothing made both of them rebuild. Harmless per call and
+     * exactly wrong as a statement: "the shape changed" was being said about a shape that did not.
+     */
+    @Test
+    void aRefusedAddDoesNotClaimTheShapeChanged() {
+        ESComponents.register(ESComponentType.of("es_test_probe", Probe::new));
+        ESObject object = new ESObject("o");
+        object.addComponent(new Probe());
+        int settled = object.structureEpoch();
+
+        object.addComponent(new Probe());
+
+        assertEquals(settled, object.structureEpoch(), "nothing was added, so nothing changed");
+    }
+
+    /** The same for a removal of something that was never there. */
+    @Test
+    void removingSomethingThatWasNotThereDoesNotClaimTheShapeChanged() {
+        ESObject object = new ESObject("o");
+        int settled = object.structureEpoch();
+
+        object.removeComponent(new Probe());
+
+        assertEquals(settled, object.structureEpoch());
     }
 
     /**

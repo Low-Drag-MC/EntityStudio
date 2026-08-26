@@ -70,6 +70,12 @@ public final class PrefabAnimators {
      *
      * <p>A disabled object does not animate, which is the difference between switching something off
      * and hiding it: a hidden thing is still moving, and comes back where it would have been.
+     *
+     * <p>Per component the gate is {@link ESComponent#isActive()} — <b>the same one the tick pump
+     * uses</b>. It used to be the component's own flag alone, which is nearly the same answer and not
+     * quite: it says nothing about whether anybody owns the tree. Two clocks with two definitions of
+     * "running" is a difference that costs nothing until the day it does, and this one is a field
+     * read either way.
      */
     public static void updateSubtree(ESObject object, float partialTicks) {
         if (!object.isEnabled() || !object.hasComponentsInSubtree()) {
@@ -77,7 +83,7 @@ public final class PrefabAnimators {
         }
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i).isEnabled()) {
+            if (components.get(i).isActive()) {
                 update(components.get(i), partialTicks);
             }
         }

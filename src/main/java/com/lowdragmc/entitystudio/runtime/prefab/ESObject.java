@@ -654,7 +654,6 @@ public class ESObject {
      * so it is the identity here.
      */
     public <T extends ESComponent> T addComponent(T component) {
-        bumpStructure();
         if (!component.componentType().allowsMultiple()) {
             for (ESComponent existing : components) {
                 if (existing.componentType() == component.componentType()) {
@@ -675,6 +674,11 @@ public class ESObject {
         }
         component.setOwner(this);
         components.add(component);
+        // AFTER the refusals, not before them. Both of the returns above leave the object exactly as
+        // it was, and announcing a shape change for a change that did not happen makes every cache
+        // built on structureEpoch — the ticking list, the replication slots — rebuild itself for
+        // nothing, once per refused add
+        bumpStructure();
         invalidateSubtreeComponents();
         component.onAttach();
         // AFTER onAttach, which is only promised an owner. This is the stronger promise — a whole
@@ -684,14 +688,33 @@ public class ESObject {
         return component;
     }
 
+    /**
+     * Takes a component off this object and <b>ends it</b>: stopped, detached, destroyed, in that
+     * order.
+     *
+     * <p>⚠️ <b>{@link ESComponent#onDestroy()} belongs here</b>, and it was missing. Removing a
+     * component is the other way one is finished with — the Inspector's remove button, an importer
+     * stripping a clip component before it adds a blueprint — and it is final: nothing in this
+     * codebase ever puts a removed component back. A component that closed a handle in
+     * {@code onDestroy} was therefore released when its <i>entity despawned</i> and leaked when
+     * somebody <i>deleted it</i>, which is the wrong way round and entirely silent.
+     *
+     * <p>Both engines fire it here. Unreal's {@code UActorComponent::DestroyComponent}
+     * ({@code ActorComponent.cpp:2153}) runs {@code EndPlay} → {@code UninitializeComponent} →
+     * unregister → remove from the owner's arrays → <b>{@code OnComponentDestroyed}</b>; Unity's
+     * {@code Destroy(component)} calls {@code OnDestroy}. Neither has a way to be removed without
+     * being told.
+     *
+     * <p>The order is what {@code onDisable} promises: a component lets go while it can still reach
+     * what it was holding, so the owner is cleared last.
+     */
     public void removeComponent(ESComponent component) {
-        bumpStructure();
         if (components.remove(component)) {
+            bumpStructure();
             invalidateSubtreeComponents();
-            // stopped running before it stopped belonging: onDisable is where a component lets go of
-            // what it was holding, and after setOwner(null) it can no longer reach it
             component.setTreeActive(false);
             component.onDetach();
+            component.onDestroy();
             component.setOwner(null);
         }
     }

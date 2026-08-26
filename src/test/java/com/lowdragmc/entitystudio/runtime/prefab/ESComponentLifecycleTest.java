@@ -226,8 +226,39 @@ class ESComponentLifecycleTest {
 
         root.removeComponent(diary);
 
-        assertEquals(List.of("disable:tree", "detach"), diary.events,
+        assertEquals(List.of("disable:tree", "detach", "destroy"), diary.events,
                 "disable is where a component lets go, and it cannot reach anything after detach");
+    }
+
+    /**
+     * <b>Removing a component ends it</b> — and this is the half that was missing.
+     *
+     * <p>{@code onDestroy} fired when the tree was torn down and not when somebody deleted the
+     * component, while {@code onDetach} fired on deletion and not on teardown. Exact mirror images,
+     * so a component that closed a handle in either one leaked on the other path, silently. Both
+     * Unreal ({@code UActorComponent::DestroyComponent}, ActorComponent.cpp:2153) and Unity
+     * ({@code Destroy(component)}) fire the terminal callback on both.
+     *
+     * <p>Nothing in this codebase ever puts a removed component back, so removal really is the end
+     * of it: the Inspector's remove button, and two importers stripping a clip component before
+     * adding a blueprint.
+     */
+    @Test
+    void aRemovedComponentIsToldItIsFinished() {
+        ESObject root = new ESObject("root");
+        Diary removed = root.addComponent(new Diary());
+        ESObject sibling = new ESObject("sibling");
+        root.addChild(sibling);
+        Diary untouched = sibling.addComponent(new Diary());
+        adopt(root);
+        removed.events.clear();
+        untouched.events.clear();
+
+        root.removeComponent(removed);
+
+        assertEquals(List.of("disable:tree", "detach", "destroy"), removed.events,
+                "stopped, then unlinked, then ended");
+        assertEquals(List.of(), untouched.events, "and nothing else was told anything");
     }
 
     @Test
@@ -280,7 +311,8 @@ class ESComponentLifecycleTest {
         diary.setEnabled(false);
         root.removeComponent(diary);
 
-        assertEquals(List.of("detach"), diary.events, "it had already let go; there is nothing to say");
+        assertEquals(List.of("detach", "destroy"), diary.events,
+                "it had already let go, so there is no second disable — but it is still ended");
     }
 
     // ---- the tick ----
