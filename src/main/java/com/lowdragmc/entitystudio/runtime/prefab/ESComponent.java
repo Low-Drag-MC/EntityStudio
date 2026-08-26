@@ -48,12 +48,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private boolean enabled = true;
 
     /**
-     * Whether {@link #onEnable()} has been delivered and {@link #onDisable()} has not.
+     * <b>Whether this component is running</b> — the pushed answer that {@link #isActive()} reads,
+     * and equivalently "has {@link #onEnable()} been delivered without an {@link #onDisable()} after
+     * it".
      *
-     * <p>Not the same question as {@link #isActive()}, and the difference is the whole reason it is
-     * a field. {@code isActive()} is what is true <i>now</i>; this is what the component has been
-     * <i>told</i>. They differ for exactly as long as it takes to deliver the notification, and
-     * comparing them is how a transition is detected at all.
+     * <p>Those are one field because they are one fact. What every walk that changes the answer does
+     * is compute it for a subtree and hand it to {@link #setTreeActive}, which compares it against
+     * this — so the comparison that detects a transition and the value everybody reads are the same
+     * thing, and cannot drift apart.
+     *
+     * <p>⚠️ It is a <i>remembered</i> answer, so it is checked against the walk it replaced:
+     * {@link #isActiveByWalk()}, over whole trees, in {@code ComponentActiveCacheTest}.
      */
     private boolean notifiedActive;
 

@@ -8,7 +8,6 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -47,7 +46,20 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
  */
 public final class ESLevelRuntime {
 
-    /** One runtime per level. Identity-keyed: a reloaded level is a different level. */
+    /**
+     * One runtime per level. Identity-keyed: a reloaded level is a different level.
+     *
+     * <p>⚠️ <b>It holds the {@link Level} strongly</b>, so one missed {@link #unload} retains an
+     * entire world — its chunks, its block entities, every entity in it — with nothing in a heap dump
+     * naming this mod. {@link #activeLevelCount()} is how that would be noticed.
+     *
+     * <p>⚠️ <b>A weak key would not help</b>, which is worth writing down because it is the obvious
+     * idea. The value reaches the key: {@code ESLevelRuntime → ESEntityRuntime → Entity →
+     * Entity.level}. A {@code WeakHashMap} holds its values strongly, so a value that reaches its own
+     * key keeps the entry alive for ever and the weak key buys nothing at all. Making it work would
+     * mean forbidding anything in the value from reaching a {@code Level}, which is a much larger
+     * constraint than getting the lifecycle right.
+     */
     private static final Map<Level, ESLevelRuntime> LEVELS = new ConcurrentHashMap<>();
 
     private final Level level;
@@ -166,20 +178,18 @@ public final class ESLevelRuntime {
     }
 
     /**
-     * <b>This entity has left this level — free its trees now, telling them first.</b>
+     * <b>This entity is finished — free its trees now, telling them first.</b>
      *
      * <p>Driven by {@code EntityLeaveLevelEvent}, which Minecraft fires <b>synchronously inside
-     * {@code Entity.setRemoved}</b> and on <b>both</b> logical sides
-     * ({@code ClientLevel:1131} and {@code ServerLevel:1820}, both through
-     * {@code LevelCallback.onTrackingEnd}). That makes it the exact moment, not an approximation of
-     * it, and it covers every way an entity stops being here: killed, discarded, its chunk unloaded,
-     * it walked out of a client's tracking range, it went through a portal, the player disconnected.
+     * {@code Entity.setRemoved}</b> and on <b>both</b> logical sides ({@code ClientLevel:1131},
+     * {@code ServerLevel:1820}, both through {@code LevelCallback.onTrackingEnd}) — so for everything
+     * that ends an entity outright, the trees are gone before anything can ask about them again. The
+     * client half is the one that had no other honest answer: entities appear and vanish there because
+     * the server said so, and nothing in that has a despawn hook of its own.
      *
-     * <p>It replaced a poll. {@link #prune} swept the whole table on every level tick asking
-     * {@code level.getEntity(id) == null}, which worked but was a tick late and — more to the point —
-     * was the <i>only</i> thing standing between a despawned entity and a retained world. There was
-     * no event because nobody had looked for one; there is one, and it fires on the client too,
-     * which is the half that has no despawn logic of its own to hang this on.
+     * <p>⚠️ It is <b>half</b> of the story. The other order — a chunk unloading, which untracks its
+     * entities before it removes them — never reaches here, and {@link #prune} is what ends those.
+     * That split is explained once, there.
      */
     public static void forget(Level level, int entityId) {
         ESLevelRuntime runtime = LEVELS.get(level);
@@ -192,21 +202,8 @@ public final class ESLevelRuntime {
         }
     }
 
-    /**
-     * How many levels are being tracked at all — <b>the number that has to come back to zero</b>.
-     *
-     * <p>Exists to be asserted on. This table is keyed by {@link Level} and holds it <i>strongly</i>,
-     * so one missed {@link #unload} retains an entire world: its chunks, its block entities, every
-     * entity in it. Nothing in the heap would name EntityStudio as the cause.
-     *
-     * <p>⚠️ <b>And a weak key would not help</b>, which is worth writing down because it is the
-     * obvious idea. The value reaches the key: {@code ESLevelRuntime → ESEntityRuntime →
-     * Entity → Entity.level}. A {@code WeakHashMap} holds its values strongly, so a value that
-     * reaches its own key keeps the entry alive for ever — the entry is never collected and the weak
-     * key buys nothing at all. Making it work would mean nothing in the value being allowed to reach
-     * a {@code Level}, which is a much bigger constraint than getting the lifecycle right.
-     */
-    public static int trackedLevels() {
+    /** How many levels hold anything at all — see {@link #LEVELS} for why it is worth asking. */
+    public static int activeLevelCount() {
         return LEVELS.size();
     }
 
@@ -244,8 +241,9 @@ public final class ESLevelRuntime {
      * </ul>
      *
      * <p>The second is not an edge case — it is how every entity in an unloading chunk ends, which is
-     * most of them. It was written as an audit that logs when it finds something, and it found
-     * something three times on the first run of every suite: itself, doing its job.
+     * most of them. This was first written as an audit that logged whenever it found anything, on the
+     * assumption that {@link #forget} covered everything; it logged three times on the first run of
+     * every suite, which is how the second order was found.
      *
      * <p>⚠️ <b>The predicate is {@code isRemoved()}, and changing it to that fixed a real bug.</b> It
      * used to ask whether the <i>level</i> could still find the id — which is also false for an
@@ -262,11 +260,11 @@ public final class ESLevelRuntime {
         ObjectIterator<Int2ObjectMap.Entry<ESEntityRuntime>> it =
                 runtime.entities.int2ObjectEntrySet().iterator();
         while (it.hasNext()) {
-            Int2ObjectMap.Entry<ESEntityRuntime> entry = it.next();
+            ESEntityRuntime entityRuntime = it.next().getValue();
             // asked of the entity, not of the level: the level also stops answering for one that is
             // alive and merely untracked, and that one is coming back
-            if (entry.getValue().entity().isRemoved()) {
-                entry.getValue().releaseAll();
+            if (entityRuntime.entity().isRemoved()) {
+                entityRuntime.releaseAll();
                 it.remove();
             }
         }
@@ -283,15 +281,16 @@ public final class ESLevelRuntime {
      *
      * <p>⚠️ That last one is worth knowing: on the server the event fires <b>only at shutdown</b>.
      * Vanilla dimensions live as long as the server, so nothing leaks — but a mod that unloads a
-     * dimension at runtime would leave an entry here, and {@link #trackedLevels()} is how that would
-     * be noticed.
+     * dimension at runtime would leave an entry here, and {@link #activeLevelCount()} is how that
+     * would be noticed.
      */
     public static void unload(Level level) {
         ESLevelRuntime runtime = LEVELS.remove(level);
         if (runtime == null) {
             return;
         }
-        for (ESEntityRuntime entityRuntime : new ArrayList<>(runtime.entities.values())) {
+        // no defensive copy: releaseAll drops that runtime's own mounts and never touches this map
+        for (ESEntityRuntime entityRuntime : runtime.entities.values()) {
             entityRuntime.releaseAll();
         }
         runtime.entities.clear();

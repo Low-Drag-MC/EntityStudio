@@ -76,43 +76,24 @@ public final class ESEntityTicker {
     }
 
     /**
-     * <b>An entity stopped being in this level — free its trees, now.</b>
+     * <b>An entity is finished — free its trees, now.</b>
      *
-     * <p>The precise moment for everything that <b>ends an entity outright</b> — killed, discarded,
-     * gone through a portal, a player disconnected — on both sides. Minecraft fires it synchronously
-     * inside {@code Entity.setRemoved} ({@code TransientEntitySectionManager:141} on the client,
-     * {@code PersistentEntitySectionManager} through {@code stopTracking} on the server), so the
-     * trees are gone before anything can ask about them again.
+     * <p>{@code EntityLeaveLevelEvent} fires synchronously inside {@code Entity.setRemoved}, on
+     * <b>both</b> sides ({@code ClientLevel:1131}, {@code ServerLevel:1820}). The client half is the
+     * one that had no other honest answer: entities appear and vanish there because the server said
+     * so, and none of that has a despawn hook of its own. Nobody had looked for this event; it exists.
      *
-     * <p>⚠️ <b>The client half is the point.</b> A client has no despawn logic of its own to hang
-     * this on: entities appear and vanish because the server said so. Without this the client's only
-     * route was a per-tick sweep — not because no event exists, but because nobody had looked. One
-     * does, it fires on both sides, and it is this.
-     *
-     * <p>⚠️⚠️ <b>Guarded on {@code isRemoved()}, and that guard is the whole of getting this right.</b>
-     * The event does not mean "this entity stopped existing" — it means "this level's storage stopped
-     * <i>tracking</i> it", and those come apart. An entity that moves into a section whose chunk is
-     * not loaded is untracked <b>while perfectly alive</b>
-     * ({@code PersistentEntitySectionManager.Callback.onMove} calls {@code stopTracking} on the way
-     * out), and it will be tracked again. Ending its trees there throws away every piece of
-     * per-instance runtime state it had — playheads, blueprint variables, the mover's own mode — and
-     * hands back a rebuilt tree a tick later, or null in the same tick.
-     *
-     * <p>That is not hypothetical: it is what {@code MovementProxyGameTest}'s teleport case does, and
-     * ungated this made {@code StudioEntity.movement()} return null in the middle of a live entity.
-     * {@code Entity.setRemoved} sets the reason <i>before</i> it calls the level callback, so the
+     * <p>⚠️⚠️ <b>The {@code isRemoved()} guard is the whole of getting this right.</b> The event means
+     * "this level's storage stopped <i>tracking</i> it", which is not "it stopped existing" — an
+     * entity that moves into a section whose chunk is not loaded is untracked and perfectly alive, and
+     * will be tracked again. Ending its trees there throws away every playhead, blueprint variable and
+     * movement mode it held, and hands back null in the same tick. That is not hypothetical: ungated,
+     * it made {@code StudioEntity.movement()} null in the middle of {@code MovementProxyGameTest}'s
+     * teleport case. {@code setRemoved} writes the reason before calling the level callback, so the
      * guard is exact.
      *
-     * <p>⚠️ Which also means this only sees <b>one of the two orders</b> Minecraft removes entities
-     * in. Killed and discarded arrive here already removed and are taken now; a chunk unloading
-     * untracks its entities <i>first</i> and removes them afterwards, so those arrive here alive and
-     * there is no second event. {@code ESLevelRuntime.prune} is what ends those, a tick later. The
-     * two are not mechanism and backstop — they are the same predicate at the only two moments it
-     * can be asked.
-     *
-     * <p>Costs one map lookup for every entity that leaves any level, which is a rare event; the
-     * overwhelmingly common case is a level nothing has ever been mounted in, and that returns on the
-     * first lookup.
+     * <p>Which also means this sees only one of the two orders an entity can end in;
+     * {@code ESLevelRuntime.prune} sees the other, and explains the split.
      */
     @SubscribeEvent
     public static void onEntityLeaveLevel(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {

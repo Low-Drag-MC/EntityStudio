@@ -24,25 +24,31 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * lifecycle half is just as quiet: a component that is never told its entity is gone keeps whatever
  * it had bound, for ever.
  *
- * <p>It used to be a <b>poll</b>: every level tick, walk the table and ask the level whether each id
- * still resolves. That worked, and it was the only thing standing between a despawn and a retained
- * world, and it was a tick late. It is now driven by {@code EntityLeaveLevelEvent}, which Minecraft
- * fires synchronously inside {@code Entity.setRemoved} and on <b>both</b> sides — the client half
- * being the one that matters, because a client has no despawn logic of its own to hang this on.
+ * <p>⚠️ <b>Two orderings, and a test for each.</b> Minecraft ends an entity in two ways and no single
+ * hook sees both: killed and discarded set the removal reason and <i>then</i> untrack, so
+ * {@code EntityLeaveLevelEvent} catches them on the spot; an unloading chunk untracks first and
+ * removes afterwards, so that event arrives while the entity is still alive and only the per-tick
+ * sweep can end it. Getting that backwards destroys the trees of a live entity, which is what
+ * {@link #anEntityThatIsMerelyUntrackedKeepsItsTrees} is here to stop.
  *
- * <p>These tests exist because none of that was checked end to end. The one test there was called
+ * <p>These tests exist because none of it was checked end to end. The one test there was called
  * {@code prune} by hand, so it proved the sweep did the right thing and said nothing about whether
  * anything ever called it.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class EntityLifecycleGameTest {
 
-    /**
-     * Its own batch, so {@link #unloadingALevelEndsEverythingInIt} can call
-     * {@code ESLevelRuntime.unload} without pulling the trees out from under a test running beside
-     * it. GameTest runs batches one after another and the tests within a batch together.
-     */
     private static final String BATCH = "es_entity_lifecycle";
+
+    /**
+     * ⚠️ <b>A batch of its own, containing exactly one test.</b>
+     *
+     * <p>{@link #unloadingALevelEndsEverythingInIt} really does unload the level it is running in, so
+     * anything running beside it loses its trees mid-assertion. GameTest runs batches one after
+     * another but the tests <i>within</i> a batch <b>in parallel</b> — so sharing {@link #BATCH} with
+     * the others, which is how this was first written, isolates it from nothing.
+     */
+    private static final String ALONE = "es_level_unload";
 
     private EntityLifecycleGameTest() {
     }
@@ -86,16 +92,15 @@ public final class EntityLifecycleGameTest {
     }
 
     /**
-     * <b>The backstop finds nothing.</b>
+     * <b>The sweep has nothing to do when the event already took it.</b>
      *
-     * <p>{@code prune} is kept as an audit — it logs an error and cleans up if it ever finds an
-     * entity the event should have taken. This is the other half of that claim: on the ordinary path
-     * it has nothing to do, so the error it would log is a real signal rather than noise somebody
-     * learns to ignore.
+     * <p>The two are not layered — each is the only one that can see its own ordering — but they do
+     * overlap on this one, and they must not both act on it. Releasing a runtime twice would deliver
+     * a second {@code onDestroy}, which is exactly where a handle gets closed.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void theBackstopSweepHasNothingLeftToFind(GameTestHelper helper) {
+    public static void theSweepHasNothingToDoWhenTheEventAlreadyTookIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         carried(helper, pig);
@@ -140,17 +145,17 @@ public final class EntityLifecycleGameTest {
      * {@code Minecraft.disconnect}, {@code MinecraftServer.stopServer}); what this pins is that our
      * handler does the right thing when it arrives.
      *
-     * <p>⚠️ It really does unload this test's own level, which is why the whole class is in its own
-     * batch. The table rebuilds itself on the next tick of anything that still carries a mount, so
-     * the damage is bounded to "one tick of no trees" — but not if a test is running beside it.
+     * <p>⚠️ It really does unload this test's own level, which is why it is alone in {@link #ALONE}.
+     * The table rebuilds itself on the next tick of anything that still carries a mount, so the damage
+     * is bounded to "one tick of no trees" — but only if nothing is asserting during that tick.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = ALONE)
     @PrefixGameTestTemplate(false)
     public static void unloadingALevelEndsEverythingInIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var epitaph = carried(helper, pig);
-        int levelsBefore = ESLevelRuntime.trackedLevels();
+        int levelsBefore = ESLevelRuntime.activeLevelCount();
         assertTrue(helper, "this level is being tracked", levelsBefore > 0);
         assertTrue(helper, "and it holds the pig's trees",
                 ESLevelRuntime.activeCount(helper.getLevel()) > 0);
@@ -162,7 +167,7 @@ public final class EntityLifecycleGameTest {
         assertEq(helper, "the level holds nothing", 0, ESLevelRuntime.activeCount(helper.getLevel()));
         assertEq(helper, "and the level itself is no longer held — this is the one that would "
                         + "retain a whole world",
-                levelsBefore - 1, ESLevelRuntime.trackedLevels());
+                levelsBefore - 1, ESLevelRuntime.activeLevelCount());
         helper.succeed();
     }
 
