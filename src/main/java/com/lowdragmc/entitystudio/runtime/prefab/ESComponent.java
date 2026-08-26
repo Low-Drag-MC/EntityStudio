@@ -301,6 +301,28 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public void onDestroy() {
     }
 
+    /** Set by {@link #destroy()}; see there for why once really has to mean once. */
+    private boolean destroyed;
+
+    /**
+     * Delivers {@link #onDestroy()}, <b>once ever</b>. Called by {@link ESObject}; nothing else should.
+     *
+     * <p>Guarded by a flag rather than by hope, because there are now two ways to arrive and they can
+     * both happen to the same component: a tree is destroyed, and then something removes a component
+     * from it — an editor closing a document and rebuilding its Inspector over the top. That is the
+     * same argument {@code PrefabInstance.destroy()} already makes one level up, and it is not
+     * theoretical there either. A second {@code onDestroy} is not a harmless repeat: it is the last
+     * call a component gets, which is exactly where a handle gets closed, so the second one closes it
+     * again.
+     */
+    final void destroy() {
+        if (destroyed) {
+            return;
+        }
+        destroyed = true;
+        onDestroy();
+    }
+
     /**
      * Advances one simulation tick. <b>Both sides run this.</b>
      *

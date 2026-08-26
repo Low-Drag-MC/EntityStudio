@@ -261,6 +261,29 @@ class ESComponentLifecycleTest {
         assertEquals(List.of(), untouched.events, "and nothing else was told anything");
     }
 
+    /**
+     * <b>Ended once, however it is reached.</b>
+     *
+     * <p>There are two ways to finish a component now — its tree was destroyed, or it was taken off
+     * its object — and both can happen to the same one: an editor closes a document and then rebuilds
+     * its Inspector over the top. The tree already refuses to be destroyed twice
+     * ({@code PrefabInstance.destroy()}); this is the same argument one level down, and it only
+     * became reachable when removal started ending components at all.
+     */
+    @Test
+    void aComponentIsEndedOnceHoweverManyWaysItIsFinished() {
+        ESObject root = new ESObject("root");
+        Diary diary = root.addComponent(new Diary());
+        PrefabInstance tree = adopt(root);
+        diary.events.clear();
+
+        tree.destroy();
+        root.removeComponent(diary);
+
+        assertEquals(List.of("disable:tree", "destroy", "detach"), diary.events,
+                "the tree ended it; removing it afterwards unlinks it and says nothing more");
+    }
+
     @Test
     void destroyingATreeStopsEverythingInItBeforeEndingIt() {
         ESObject root = new ESObject("root");

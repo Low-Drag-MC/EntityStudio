@@ -362,7 +362,7 @@ public class ESObject {
      */
     void destroySubtree() {
         for (int i = 0; i < components.size(); i++) {
-            components.get(i).onDestroy();
+            components.get(i).destroy();
         }
         for (int i = 0; i < children.size(); i++) {
             children.get(i).destroySubtree();
@@ -714,7 +714,7 @@ public class ESObject {
             invalidateSubtreeComponents();
             component.setTreeActive(false);
             component.onDetach();
-            component.onDestroy();
+            component.destroy();
             component.setOwner(null);
         }
     }
