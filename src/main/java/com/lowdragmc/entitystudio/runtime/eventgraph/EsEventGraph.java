@@ -226,6 +226,47 @@ public class EsEventGraph extends Graph {
     private volatile Map<String, List<NodeModel>> readerIndex;
 
     /**
+     * One {@code On Anim Notify} handler: where to start, what it listens for, and what has to be
+     * forgotten before it runs.
+     *
+     * @param dataClosure the handler plus every pure node its {@code name}/{@code args} pins feed,
+     *                    transitively. A pulled port keeps its value for the whole generation, so
+     *                    without this the second notify of a frame would read the first one's id
+     *                    through any node sitting between them — the same trap {@link
+     *                    #withDownstream} was written for on the assignment side.
+     */
+    record NotifyHandler(NodeModel node, String filter, List<NodeModel> dataClosure) {
+    }
+
+    /**
+     * The graph's notify handlers, indexed once.
+     *
+     * <p>Same reasoning as {@link #readersOf}: this is a property of the graph, the graph is shared
+     * across a crowd, and walking every node model per notify per entity is how a footstep gets
+     * expensive.
+     */
+    List<NotifyHandler> notifyHandlers() {
+        var cached = notifyHandlers;
+        if (cached == null) {
+            List<NotifyHandler> found = new ArrayList<>();
+            for (var model : graphModel.getNodeModels()) {
+                if (model instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof EsEventNodes.OnAnimNotify handler
+                        && model instanceof NodeModel nodeModel) {
+                    found.add(new NotifyHandler(nodeModel, handler.notifyFilter(),
+                            withDownstream(nodeModel)));
+                }
+            }
+            cached = List.copyOf(found);
+            notifyHandlers = cached;
+        }
+        return cached;
+    }
+
+    @Nullable
+    private volatile List<NotifyHandler> notifyHandlers;
+
+    /**
      * Redefines every node so its pins follow the current variable table.
      *
      * <p><b>Twice.</b> A wire is reconciled as each end is redefined, so when both ends retype the
@@ -238,6 +279,7 @@ public class EsEventGraph extends Graph {
     public void refreshVariableTypedNodes() {
         readerIndex = null;   // names and node sets both move when nodes are redefined
         statefulOutputs = null;
+        notifyHandlers = null;
         for (int pass = 0; pass < 2; pass++) {
             redefine(graphModel);
         }

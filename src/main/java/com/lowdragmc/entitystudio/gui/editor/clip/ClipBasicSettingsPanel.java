@@ -1,0 +1,192 @@
+package com.lowdragmc.entitystudio.gui.editor.clip;
+
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Basic Settings — the left column's first tab, Unreal's Details-on-the-asset for an animation.
+ *
+ * <p>The rows fall into two kinds and the split is the point: <b>the clip's own properties</b>
+ * (name, loop, padding) are edits and go through the undo stack, while <b>preview and timeline
+ * settings</b> (which model to pose it on, frame rate, snapping) belong to this view and are
+ * written nowhere. See {@link ClipPreviewSource} for why the preview model in particular is not
+ * allowed anywhere near the asset.
+ */
+public class ClipBasicSettingsPanel extends UIElement {
+
+    private final ClipEditorState state;
+    private final ClipEditorView view;
+    private final Inspector inspector = new Inspector();
+    /**
+     * Rebuilds happen on the tick, never inside a configurator's own change callback.
+     *
+     * <p>Re-inspecting from inside that callback detaches the widget still on the dispatch stack,
+     * and ModularUI goes on pointing {@code focusedElement} at the detached one — every later
+     * keystroke is then swallowed with nothing reported. The blueprint editor learned this the
+     * same way.
+     */
+    private boolean rebuildPending;
+    /** Document version the rows were built from — see {@link #refresh}. */
+    private int drawnVersion = -1;
+
+    public ClipBasicSettingsPanel(ClipEditorState state, ClipEditorView view) {
+        this.state = state;
+        this.view = view;
+        addClass("es-clip-basic-settings");
+        layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+        inspector.layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+        addChild(inspector);
+        addEventListener(UIEvents.TICK, e -> {
+            if (rebuildPending) {
+                rebuildPending = false;
+                rebuild();
+            }
+        });
+        rebuild();
+        state.addReloadListener(() -> rebuildPending = true);
+    }
+
+    private void rebuild() {
+        drawnVersion = state.document.version();
+        inspector.inspect(build());
+    }
+
+    /**
+     * Rebuilds only when the document changed and it was <b>not</b> one of these rows that changed
+     * it — the Duration row in particular follows the content, so a keyframe dragged past the end
+     * of the clip moves it. Rebuilding on a row's own edit would tear down the field mid-keystroke;
+     * see {@link ClipEditorView#editRow}.
+     */
+    public void refresh() {
+        int version = state.document.version();
+        if (version != drawnVersion && version != view.lastRowEditVersion()) {
+            rebuildPending = true;
+        }
+    }
+
+    private IConfigurable build() {
+        ClipDocument document = state.document;
+        return IConfigurable.create(group -> {
+            // Clip properties: only offered when they can actually be written. A greyed-out row
+            // that looks like a control is a worse answer than not showing one — the read-only
+            // summary below says what the clip is, which is all a cache asset can honestly offer.
+            if (state.writable) {
+                group.addConfigurator(new StringConfigurator("es.clip.name",
+                        document::name,
+                        value -> view.editRow("es.clip.edit.rename", () -> document.setName(value)),
+                        document.name(), false));
+
+                BooleanConfigurator loop = new BooleanConfigurator("es.clip.loop",
+                        document::loop,
+                        value -> view.editRow("es.clip.edit.loop", () -> document.setLoop(value)),
+                        document.loop(), false);
+                loop.setTips(Component.translatable("es.clip.loop.tips"));
+                group.addConfigurator(loop);
+
+                // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
+                // the content is not refused, it simply does not take: the row snaps back on the
+                // next rebuild, which is the honest way to show "the keys decide this".
+                NumberConfigurator duration = new NumberConfigurator("es.clip.duration",
+                        document::duration,
+                        value -> view.editRow("es.clip.edit.duration",
+                                () -> document.setAuthoredDuration(value.floatValue())),
+                        document.duration(), false);
+                duration.setRange(ClipDocument.MIN_DURATION, Float.MAX_VALUE);
+                duration.setTips(Component.translatable("es.clip.duration.tips"));
+                group.addConfigurator(duration);
+            } else {
+                group.addConfigurator(readOnlyRow("es.clip.name", document::name));
+                group.addConfigurator(readOnlyRow("es.clip.duration",
+                        () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
+                group.addConfigurator(readOnlyRow("es.clip.loop",
+                        () -> String.valueOf(document.loop())));
+            }
+            group.addConfigurator(readOnlyRow("es.clip.summary", this::summary));
+
+            // --- view settings: not the clip's, written nowhere, available read-only or not
+            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_source",
+                    state::previewSourceRef,
+                    state::setPreviewSourceRef,
+                    SourceModelResource.INSTANCE, SourceModel.class,
+                    ref -> Icons.MESH));
+
+            ButtonConfigurator autoDetect = new ButtonConfigurator("es.clip.preview_source.auto",
+                    "es.clip.preview_source.auto.button",
+                    button -> state.setPreviewSourceRef(
+                            ClipPreviewSource.infer(view.assetPath(), document.toAsset())));
+            autoDetect.setTips(Component.translatable("es.clip.preview_source.auto.tips"));
+            group.addConfigurator(autoDetect);
+
+            NumberConfigurator frameRate = new NumberConfigurator("es.clip.frame_rate",
+                    state::frameRate,
+                    value -> state.setFrameRate(value.intValue()),
+                    state.frameRate(), false);
+            frameRate.setRange(1, 240);
+            frameRate.setTips(Component.translatable("es.clip.frame_rate.tips"));
+            group.addConfigurator(frameRate);
+
+            group.addConfigurator(new BooleanConfigurator("es.clip.snap",
+                    state::snapToFrames,
+                    state::setSnapToFrames,
+                    state.snapToFrames(), false));
+
+            // ⚠️ No record checkbox here any more. It used to be the ONLY way into record mode,
+            // three tabs away from the bone it records — which is why the viewport gizmo looked
+            // broken. It now lives on the Additive Layer Track row that does the recording, where
+            // Photon and Unreal both put it.
+        });
+    }
+
+    /**
+     * A labelled row that only reports — no control, so nothing looks editable that is not.
+     *
+     * <p>Bound to a supplier rather than given a string, because this panel is deliberately not
+     * rebuilt on every edit (see {@link #rebuildPending}); a fixed string would go stale the moment
+     * the author added a key and would only catch up on an undo.
+     */
+    private static Configurator readOnlyRow(String nameKey, java.util.function.Supplier<String> value) {
+        Configurator row = new Configurator(nameKey);
+        Label label = new Label();
+        label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
+                () -> Component.literal(value.get())));
+        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        row.addInlineChild(label);
+        return row;
+    }
+
+    /** "25 joints, 74 keys" — what the read-only view is mostly for. */
+    private String summary() {
+        int keys = 0;
+        for (ClipDocument.Channel channel : state.document.channels()) {
+            keys += channel.keyCount();
+        }
+        return state.document.animatedJoints().size() + " joints, " + keys + " keys, "
+                + state.document.notifies().size() + " notifies";
+    }
+
+    /** The source model the viewport resolved, for labels — empty when nothing resolves. */
+    public String previewSourceName() {
+        return AssetLookup.displayName(state.previewSourceRef());
+    }
+}

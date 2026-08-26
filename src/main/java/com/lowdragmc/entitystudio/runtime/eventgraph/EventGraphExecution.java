@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
+import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +26,8 @@ import org.jetbrains.annotations.Nullable;
 public final class EventGraphExecution implements EventGraphRunner {
 
     private final EsEventGraph graph;
+    /** Null in a graph an author cleared the entry out of; the notify handlers still run. */
+    @Nullable
     private final NodeModel entry;
     private final EsEvalEnvironment environment = new EsEvalEnvironment();
     private final GraphExecutor executor;
@@ -58,7 +61,7 @@ public final class EventGraphExecution implements EventGraphRunner {
         workerExecutionAllowed = allowed;
     }
 
-    private EventGraphExecution(EsEventGraph graph, NodeModel entry, boolean frozen) {
+    private EventGraphExecution(EsEventGraph graph, @Nullable NodeModel entry, boolean frozen) {
         this.graph = graph;
         this.entry = entry;
         this.executor = new GraphExecutor(graph, environment);
@@ -77,9 +80,10 @@ public final class EventGraphExecution implements EventGraphRunner {
             return null;
         }
         NodeModel entry = graph.entryNode();
-        if (entry == null) {
+        if (entry == null && graph.notifyHandlers().isEmpty()) {
             // A graph with no entry is not an error: an author can clear one out, and the fixed
-            // entry is restored on load. It simply has nothing to run.
+            // entry is restored on load. It simply has nothing to run — unless it has notify
+            // handlers, which are entered from an event rather than from the update.
             return null;
         }
         return new EventGraphExecution(graph, entry, frozen);
@@ -87,7 +91,7 @@ public final class EventGraphExecution implements EventGraphRunner {
 
     @Override
     public void run(AnimGraphInstance instance, float deltaSeconds) {
-        if (failed) {
+        if (failed || entry == null) {
             return;
         }
         environment.bind(instance, deltaSeconds);
@@ -196,6 +200,58 @@ public final class EventGraphExecution implements EventGraphRunner {
         // once per runner, and it is worth saying: it is the difference between this blueprint
         // costing a share of a worker and costing the render thread
         EntityStudio.LOGGER.warn("Event Graph stays on the render thread: {}", why);
+    }
+
+    /**
+     * Runs every {@code On Anim Notify} entry that matches — the far end of a notify an author
+     * placed on a clip.
+     *
+     * <p>Clip events only. A state machine's enter/leave events travel the same buffer, but the
+     * node that reacts to those belongs on the state, not in the Event Graph, so firing a notify
+     * handler for one would be answering a question nobody asked.
+     *
+     * <p><b>The memo table is deliberately not cleared.</b> {@code run} starts a generation because
+     * every input moved since last update; a notify fires <i>within</i> that same update, so the
+     * values it reads are this frame's and re-pulling them would be pure cost — and a
+     * {@code clearCache} here would make every stateful node the handler touches step a second time
+     * in one frame, which is the exact hazard {@code EsEventGraph.withDownstream} documents. What
+     * does get forgotten is the handler's own outputs and the pure nodes they feed, or two notifies
+     * in one frame would both report the first one's id.
+     */
+    @Override
+    public void onEvent(AnimGraphInstance instance, GraphEvent event) {
+        if (failed || event.kind() != GraphEvent.Kind.CLIP_EVENT) {
+            return;
+        }
+        var handlers = graph.notifyHandlers();
+        if (handlers.isEmpty()) {
+            return;
+        }
+        // The host, but not the delta: an event can fire on a frame `run` was skipped on (Update
+        // Rate Optimization), and it is emphatically not a new run.
+        environment.bindHost(instance);
+        for (var handler : handlers) {
+            if (!handler.filter().isEmpty() && !handler.filter().equals(event.name())) {
+                continue;
+            }
+            environment.bindEvent(event);
+            try {
+                for (var stale : handler.dataClosure()) {
+                    executor.invalidateNodeOutputs(stale);
+                }
+                executor.executeFrom(handler.node());
+            } catch (Exception e) {
+                failed = true;
+                EntityStudio.LOGGER.warn("Event Graph threw handling notify '{}'; it is disabled "
+                        + "for this entity", event.name(), e);
+                return;
+            } finally {
+                // Cleared whatever happened: outside a dispatch "which notify" has no answer, and
+                // leaving the last one behind would let a pin drawn in the editor, or a handler
+                // that somehow runs later, report an event that is long over.
+                environment.bindEvent(null);
+            }
+        }
     }
 
     /** The graph this runs, for tooling that wants to look at it. */

@@ -187,6 +187,27 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return false;
     }
 
+    /**
+     * ⚠️ Overridden because the default is <b>true</b>, and the default was quietly wrong here.
+     *
+     * <p>{@code ResourceProviderContainer.copyResource} would offer "Copy" on a cache asset, run
+     * it, ask {@link #createSubPath} for a destination — which deliberately is not a valid cache
+     * location — and then get {@code false} back from {@link #addResource}. Nothing was copied and
+     * nothing said so; worse, the undo entry had already been pushed, so the history listed an edit
+     * that never happened.
+     *
+     * <p>{@code BuiltinResourceProvider} has always overridden this. This one had every other
+     * mutator locked down and only this one missing, which is how it went unnoticed: the panel
+     * looked read-only.
+     *
+     * <p>Copying a cache asset is a real thing to want — that is what a clip editor's "Create
+     * Editable Copy" is for. It just cannot be a copy <i>into here</i>.
+     */
+    @Override
+    public boolean canCopy(IResourcePath path) {
+        return false;
+    }
+
     @Override
     public boolean supportAdd() {
         return false;

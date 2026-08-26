@@ -45,13 +45,31 @@ public interface EventGraphRunner {
      *
      * <p>False by default, which is the honest answer for an implementation that has not thought
      * about it: the host then keeps running it where the world is single-threaded. Saying yes is a
-     * statement about the whole call tree, so only an implementation that can <i>check</i> should —
-     * see {@code EventGraphExecution}, where the check is that KilaGraph's shared prepared structure
-     * has been sealed against the late growth that would otherwise race.
+     * statement about the whole call tree — including {@link #onEvent}, which is entered from inside
+     * the same update — so only an implementation that can <i>check</i> should. See
+     * {@code EventGraphExecution}, where the check is that KilaGraph's shared prepared structure has
+     * been sealed against the late growth that would otherwise race.
      *
      * <p>Asked once per instance per frame on the render thread, before anything forks.
      */
     default boolean readyForWorker() {
         return false;
+    }
+
+    /**
+     * One event this update produced — a clip notify that fired, or a state change.
+     *
+     * <p>Unreal's <b>second</b> notify dispatch path: {@code UAnimInstance} looks for a function
+     * called {@code AnimNotify_<Name>} and calls it ({@code AnimInstance.cpp:2071-2084}), which is
+     * what an AnimBP event node compiles to. The equivalent here is an {@code On Anim Notify} entry
+     * in the Event Graph — so this is the second way a graph gets entered, and the reason a notify
+     * an author places on a clip does anything at all.
+     *
+     * <p><b>Default no-op</b>, and the interface stays functional: a runner that only derives
+     * variables is a complete runner. Called once per event, after the pose graph has finished this
+     * update's walk — see {@link AnimGraphInstance#update} — and therefore on whichever thread that
+     * update was running on.
+     */
+    default void onEvent(AnimGraphInstance instance, GraphEvent event) {
     }
 }

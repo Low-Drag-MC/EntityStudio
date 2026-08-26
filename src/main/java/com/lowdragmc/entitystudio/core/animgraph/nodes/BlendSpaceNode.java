@@ -62,6 +62,8 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         float smoothedX, smoothedY;
         float lastWeight;
         boolean justReset;
+        /** Per sample: that clip's curve order → the instance's table. Shared arrays, resolved once. */
+        int[][] curveSlots;
     }
 
     @Override
@@ -71,8 +73,10 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         int samples = s.binding == null ? 0 : s.binding.sampleCount();
         s.weights = new float[samples];
         s.cursors = new SampleCursors[samples];
+        s.curveSlots = new int[samples][];
         for (int i = 0; i < samples; i++) {
             Clip clip = s.binding.clip(i);
+            s.curveSlots[i] = binding.curveSlotsFor(clip);
             if (clip != null) {
                 s.cursors[i] = new SampleCursors(clip);
             }
@@ -144,6 +148,30 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         s.phase = phase;
         collectEvents(instance, s, prev, phase);
         contributeRootMotion(instance, s, weight, prev, phase);
+        contributeCurves(instance, s, weight, phase);
+    }
+
+    /**
+     * The node's share of each named curve is the weighted sum of its samples' — so a walk and a run
+     * that both carry {@code FootIK} produce the blended value at the blend the character is
+     * actually at, not one clip's or the other's.
+     *
+     * <p>Each sample is read at the shared phase mapped onto its own seconds, which is the same
+     * mapping sampling, events and root motion already use (§7 follower rule).
+     */
+    private void contributeCurves(AnimGraphInstance instance, State s, float weight, float phase) {
+        for (int i = 0; i < s.weights.length; i++) {
+            int[] slots = s.curveSlots[i];
+            if (slots.length == 0) {
+                continue;
+            }
+            Clip clip = s.binding.clip(i);
+            float share = weight * s.weights[i];
+            float t = phase * clip.duration();
+            for (int c = 0; c < slots.length; c++) {
+                instance.accumulateCurve(slots[c], s.cursors[i].sampleCurve(clip, c, t) * share);
+            }
+        }
     }
 
     /**

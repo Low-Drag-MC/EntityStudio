@@ -60,6 +60,30 @@ public final class AnimGraphInstance {
     private EventGraphRunner eventGraph;
     private final PosePool pool;
     private final List<GraphEvent> events = new ArrayList<>();
+    /**
+     * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
+     * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
+     *
+     * <p><b>Weighted sum, and that is not an approximation.</b> Unreal's N-way rule is
+     * {@code BlendCurves} = {@code Override(first, w0)} then {@code Accumulate(rest, wi)}, where
+     * {@code Accumulate} is a union by name with {@code value += other * weight}
+     * ({@code AnimationRuntime.cpp:230-241}, {@code AnimCurveTypes.h:817-829, 919-932}). Starting
+     * from zero and adding {@code w × v} for every player that ran is exactly that — including for a
+     * curve only one input has, which contributes {@code v × w} rather than its full value. Cleared
+     * at the start of every update, the same as {@link #rootMotion}.
+     */
+    private float[] curveValues;
+    /**
+     * The names behind {@link #curveValues}.
+     *
+     * <p>Seeded from the binding and <b>grown on demand</b>. Growth is what stops a name from being
+     * silently dropped: a linked layer hands its curves up to this graph, and a reader may ask for a
+     * name before any clip that carries it is bound. A fixed table would answer both with 0 and give
+     * no way to tell "nothing wrote it" from "this graph has never heard of it". Growth happens once
+     * per distinct name per entity and never in the steady state.
+     */
+    private String[] curveNames;
+    private int curveCount;
     // pose caches (Save/Use Cached Pose): lazily evaluated once per frame; the update gate is
     // the max weight of LAST frame's users (one-frame lag, design doc 06 §5.11)
     private final LocalPose[] cachePoses;
@@ -110,6 +134,12 @@ public final class AnimGraphInstance {
             params[slot] = table.slotDefault(slot);
         }
         this.refs = table.refCount() == 0 ? EMPTY_REFS : new Object[table.refCount()];
+        this.curveCount = binding.curveCount();
+        this.curveNames = new String[curveCount];
+        for (int i = 0; i < curveCount; i++) {
+            curveNames[i] = binding.curveName(i);
+        }
+        this.curveValues = new float[curveCount];
         this.exprRegs = new float[graph.maxExprRegs()];
         this.pool = new PosePool(binding.skeleton().jointCount());
         // group count is read off the compiled tree rather than carried in the graph header — the
@@ -500,6 +530,7 @@ public final class AnimGraphInstance {
         events.clear();
         updatedLayerRootCount = 0;
         java.util.Arrays.fill(rootMotion, 0f);
+        java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
         if (debugWeights != null) {
             // pruned branches are simply never recorded, so the array has to start from zero
             java.util.Arrays.fill(debugWeights, 0f);
@@ -529,6 +560,9 @@ public final class AnimGraphInstance {
 
     private void endFrame() {
         endSyncFrame();
+        // BEFORE the layers hand theirs up, because at this point `events` holds exactly the ones
+        // this graph produced — see dispatchOwnEvents.
+        dispatchOwnEvents();
         for (AnimGraphInstance linked : linkedInstances) {
             linked.endLinkedFrame(this);
         }
@@ -850,7 +884,44 @@ public final class AnimGraphInstance {
         // events are how a clip's notifies reach the host; a layer's must not be stranded
         parent.events.addAll(events);
         events.clear();
+        hoistCurvesTo(parent);
     }
+
+    /**
+     * Adds this layer's blended curve values into the graph that linked it.
+     *
+     * <p>In Unreal a curve travels <b>with the pose</b>: a linked layer's output carries it, and it
+     * blends into the parent along with the bones. Ours are accumulated per instance rather than
+     * carried on the pose, so the handover is explicit — and it has to exist, or a weapon overlay's
+     * {@code FootIK} would be computed and then thrown away, which reads as "my curve node returns
+     * zero" with nothing anywhere to explain it.
+     *
+     * <p>By name, not by index: the two graphs have separate tables built from their own clips. The
+     * mapping is worked out once per (layer, parent) pair rather than per frame, and the parent
+     * <b>interns</b> names it does not have — otherwise a curve only the overlay's clips define
+     * would be dropped exactly as silently.
+     */
+    private void hoistCurvesTo(AnimGraphInstance parent) {
+        if (curveCount == 0) {
+            return;
+        }
+        if (curveHoistParent != parent || curveHoist == null || curveHoist.length < curveCount) {
+            curveHoistParent = parent;
+            curveHoist = new int[curveCount];
+            for (int i = 0; i < curveCount; i++) {
+                curveHoist[i] = parent.internCurve(curveNames[i]);
+            }
+        }
+        for (int i = 0; i < curveCount; i++) {
+            parent.curveValues[curveHoist[i]] += curveValues[i];
+        }
+    }
+
+    /** Cached target of {@link #hoistCurvesTo}; a relink or a grown table rebuilds it. */
+    @org.jetbrains.annotations.Nullable
+    private AnimGraphInstance curveHoistParent;
+    @org.jetbrains.annotations.Nullable
+    private int[] curveHoist;
 
     // ---- layer input poses (published by LinkedAnimLayerNode, read by LayerInputPoseNode)
 
@@ -970,10 +1041,117 @@ public final class AnimGraphInstance {
         params[index] = value;
     }
 
+    // ---- named curves (design doc README §4.1; Unreal's FBlendedCurve)
+
+    /**
+     * The table index for a curve name, <b>creating one</b> if this graph has not seen it.
+     *
+     * <p>For whoever is about to read or write that curve repeatedly: resolve once, keep the index.
+     * A reader that interns a name nothing writes simply reads 0 forever, which is the honest answer
+     * and distinguishable — {@link #curveIndex} still reports whether anything ever claimed it.
+     */
+    public int internCurve(String name) {
+        int existing = curveIndex(name);
+        if (existing >= 0) {
+            return existing;
+        }
+        if (curveCount == curveNames.length) {
+            int grown = Math.max(4, curveNames.length * 2);
+            curveNames = java.util.Arrays.copyOf(curveNames, grown);
+            curveValues = java.util.Arrays.copyOf(curveValues, grown);
+        }
+        curveNames[curveCount] = name;
+        curveValues[curveCount] = 0f;
+        return curveCount++;
+    }
+
+    /**
+     * The table index for a curve name, or {@code -1}.
+     *
+     * <p>A linear scan on purpose: a graph carries a handful of curves, an array walk over that many
+     * interned strings beats a hash lookup, and it allocates nothing. Everything that reads a curve
+     * per frame resolves its index once and keeps it.
+     */
+    public int curveIndex(String name) {
+        for (int i = 0; i < curveCount; i++) {
+            if (curveNames[i].equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public int curveCount() {
+        return curveCount;
+    }
+
+    public String curveName(int index) {
+        return curveNames[index];
+    }
+
+    /** Adds one player's share: {@code weight × sampled value}. See {@link #curveValues}. */
+    public void accumulateCurve(int index, float weightedValue) {
+        if (index >= 0 && index < curveCount) {
+            curveValues[index] += weightedValue;
+        }
+    }
+
+    public float curveValue(int index) {
+        return index >= 0 && index < curveCount ? curveValues[index] : 0f;
+    }
+
+    /**
+     * What the last update blended for that curve, or 0 for a name nothing produced.
+     *
+     * <p><b>One update behind whoever reads it from the Event Graph</b>, and Unreal is too: curves
+     * are produced while the pose graph walks, and the Event Graph runs before that walk so the pose
+     * graph can read what it derives. {@code UAnimInstance::GetCurveValue} reads the proxy's
+     * animation curves, which are filled during evaluation ({@code AnimInstance.cpp:2184-2193}), so
+     * a {@code BlueprintUpdateAnimation} sees the previous frame's there as well.
+     */
+    public float curveValue(String name) {
+        return curveValue(curveIndex(name));
+    }
+
     // ---- events
 
     public void pushEvent(GraphEvent event) {
         events.add(event);
+    }
+
+    /**
+     * Hands this update's events to the Event Graph — the production consumer clip notifies never
+     * had.
+     *
+     * <p>Until this existed, {@code pushEvent} was written by two players and a state machine and
+     * read by <b>nothing outside tests</b>: an author could place a footstep on a clip, watch it
+     * cross the playhead, and have the game do nothing, with no error to explain it. (The buffer
+     * itself was never a leak — {@code beginFrame} clears it every update — so the symptom was
+     * silence, not growth.)
+     *
+     * <p><b>Each instance dispatches its own, never a layer's.</b> A linked layer runs its own
+     * blueprint with its own Event Graph, so its notify belongs to that graph — which is exactly
+     * what Unreal does ({@code USkeletalMeshComponent::ConditionallyDispatchQueuedAnimEvents} calls
+     * {@code DispatchQueuedAnimEvents} on every linked instance and then on the main one). The
+     * layer's events are still hoisted to the parent afterwards so a host draining the top instance
+     * sees all of them; dispatching before the hoist is what stops the parent firing them a second
+     * time.
+     *
+     * <p><b>Not drained.</b> {@link #drainEvents} stays the host-facing way to observe a frame's
+     * events (the editor's preview, tests), and consuming them here would take that away.
+     */
+    private void dispatchOwnEvents() {
+        if (eventGraph == null) {
+            return;
+        }
+        // The count is taken first, and the loop is indexed rather than a for-each: a handler may do
+        // anything, and if one ever ends up pushing an event this has to be a bounded pass over
+        // what the update produced rather than a ConcurrentModificationException — or, worse, a
+        // handler that feeds itself.
+        int count = events.size();
+        for (int i = 0; i < count; i++) {
+            eventGraph.onEvent(this, events.get(i));
+        }
     }
 
     /** Hands out every event collected by the last update, then clears the buffer. */

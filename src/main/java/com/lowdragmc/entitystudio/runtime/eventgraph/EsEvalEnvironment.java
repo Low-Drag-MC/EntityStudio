@@ -30,15 +30,35 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
     @Nullable
     private AnimGraphInstance instance;
     private float deltaSeconds;
+    /**
+     * The event currently being handled, while an {@code On Anim Notify} entry is running.
+     *
+     * <p>Null the rest of the time, which is what the node's own outputs fall back on — a notify
+     * node pulled by the editor to draw its pins is not inside a dispatch.
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.animgraph.GraphEvent currentEvent;
+    /**
+     * Where a subgraph's environment reads the current event from — its parent, <b>live</b>.
+     *
+     * <p>Copied like {@link #instance} would have been a latent bug: a child is built when a
+     * subgraph is entered, and if KilaGraph ever holds on to one across calls, a handler inside a
+     * function would see whichever event was in flight the first time it ran. Reading through
+     * cannot go stale.
+     */
+    @Nullable
+    private final EsEvalEnvironment eventSource;
 
     public EsEvalEnvironment() {
         super(new VariableStore(), OptionalLong.empty());
+        this.eventSource = null;
     }
 
     private EsEvalEnvironment(VariableStore variables, EsEvalEnvironment parent) {
         super(variables, parent.seed());
         this.instance = parent.instance;
         this.deltaSeconds = parent.deltaSeconds;
+        this.eventSource = parent;
     }
 
     /**
@@ -71,6 +91,29 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
     /** Seconds owed to this run — accumulated across frames skipped by Update Rate Optimization. */
     public float deltaSeconds() {
         return deltaSeconds;
+    }
+
+    /**
+     * Points the environment at an entity without disturbing the delta.
+     *
+     * <p>A notify dispatch needs the host but is <b>not</b> a new run, and it can happen on a frame
+     * the Event Graph itself did not run at all: under Update Rate Optimization the pose graph walks
+     * every frame and produces events every frame, while {@code run} is called every Nth. Binding a
+     * fresh delta here would hand a damped node the same seconds twice.
+     */
+    void bindHost(AnimGraphInstance instance) {
+        this.instance = instance;
+    }
+
+    /** Sets, or clears, the event an {@code On Anim Notify} entry is currently being run for. */
+    void bindEvent(@Nullable com.lowdragmc.entitystudio.core.animgraph.GraphEvent event) {
+        this.currentEvent = event;
+    }
+
+    /** The event being handled right now, or null outside a notify dispatch. */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.animgraph.GraphEvent currentEvent() {
+        return eventSource != null ? eventSource.currentEvent() : currentEvent;
     }
 
     /**

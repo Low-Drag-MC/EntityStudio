@@ -182,8 +182,20 @@ public final class EsUiTest {
      *
      * @return false when the editor has no tab for that resource
      */
-    @SuppressWarnings("unchecked")
     public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource) {
+        return openResourceType(ctx, resource, fileProvider(resource));
+    }
+
+    /**
+     * As above, but lands on a provider the caller names.
+     *
+     * <p>Needed for anything whose assets are import products: clips live in the read-only
+     * {@code cache} provider, and the writable one this otherwise picks is empty for them — a panel
+     * that looks broken rather than merely unfocused, and a scenario that would pass on it.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource,
+                                               @Nullable IResourceProvider<T> provider) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
             if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
                 continue;
@@ -192,7 +204,6 @@ public final class EsUiTest {
                 if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
                         && container.resourceInstance.resource == resource) {
                     resourceView.tabView.selectTab(entry.getKey());
-                    var provider = fileProvider(resource);
                     if (provider != null) {
                         ((com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<T>) container)
                                 .selectProvider(provider);
@@ -202,6 +213,88 @@ public final class EsUiTest {
             }
         }
         return false;
+    }
+
+    /**
+     * The read-only derived-import provider of a resource type — where every imported clip, mesh,
+     * material and skeleton actually is.
+     */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public static <T> IResourceProvider<T> cacheProvider(Resource<T> resource) {
+        for (var providers : resource.getResourceInstance().getBuiltinProviders().values()) {
+            for (var candidate : providers) {
+                if (candidate instanceof com.lowdragmc.entitystudio.gui.editor.importer.CacheResourceProvider<?>) {
+                    return (IResourceProvider<T>) candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The live {@link com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer} on
+     * screen for a type — the one wired to the editor, as opposed to a fresh one a caller builds.
+     *
+     * <p>Which matters for anything that opens a document: the container is what tracks open views
+     * and where they are placed, so driving a throwaway instance would exercise a code path no user
+     * ever takes.
+     */
+    @Nullable
+    public static com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?>
+            providerContainer(TestContext ctx, Resource<?> resource) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+                continue;
+            }
+            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
+                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
+                    for (var child : container.providerContainer.getChildren()) {
+                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+                            return panel;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The clip editor for a particular asset.
+     *
+     * <p>Ask for this and not {@link #clipView} the moment a scenario has two clips open. "The one
+     * in front" is not a single view once the tabs land in different containers — which is what
+     * happens after {@link #collapseScene} moves things around — and each is then selected in its
+     * own container, so the answer is whichever the view list happens to reach first.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clipViewFor(
+            TestContext ctx, IResourcePath path) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clip
+                    && path.equals(clip.assetPath())) {
+                return clip;
+            }
+        }
+        return null;
+    }
+
+    /** The clip editor tab currently in front, or any open one. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clipView(TestContext ctx) {
+        com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView fallback = null;
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clip) {
+                var host = clip.getViewContainer();
+                if (host != null && host.isViewSelected(clip)) {
+                    return clip;
+                }
+                fallback = clip;
+            }
+        }
+        return fallback;
     }
 
     /**

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESPlayback;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphDebug;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
@@ -45,11 +46,25 @@ public class BlueprintFullScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
+        // ⚠️ Scoped to the CACHE provider, which is where an import product lives — not to "the first
+        // clip in the library". The library also holds whatever the author has saved into global/,
+        // and a hand-made copy sorting ahead of the imports made this fail for a reason that had
+        // nothing to do with the sentence it asserts.
         s.check("the re-imported clip carries an extracted root motion track", ctx -> {
-            String ref = EsUiTest.firstRef(ClipResource.INSTANCE, null);
-            var clip = ref == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, ref);
-            ctx.log("first clip = " + ref + ", root motion = " + (clip == null ? null : clip.rootMotion()));
-            return clip != null && clip.rootMotion() != null;
+            var cache = EsUiTest.cacheProvider(ClipResource.INSTANCE);
+            Clip found = null;
+            String foundAt = null;
+            if (cache != null) {
+                for (var entry : cache) {
+                    if (entry.getValue() instanceof Clip clip && clip.rootMotion() != null) {
+                        found = clip;
+                        foundAt = String.valueOf(entry.getKey());
+                        break;
+                    }
+                }
+            }
+            ctx.log("clip with root motion in cache = " + foundAt);
+            return found != null;
         });
 
         s.settleMs(1200).step("create and open the full blueprint", EsFixtures::createAndOpenFullBlueprint)

@@ -1,0 +1,1021 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.clip.JointPoseHandle;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.File;
+
+/**
+ * The clip editor's <b>authoring</b> half: notifies, record mode, undo and delete.
+ *
+ * <p>Split from {@code es_clip_editor}, which covers getting a clip open, copied and saved. This
+ * one is about changing what is in it, and it exists because two of the things it checks cannot be
+ * confirmed by looking:
+ *
+ * <ul>
+ *   <li><b>Record mode.</b> A bone an animation is driving takes its world matrix from the
+ *       {@code ModelPose}, and {@code ESObjectProxy.pull} refuses to write into one. So a recorder
+ *       that wrote the transform instead of a key would move the bone for exactly one frame and
+ *       then be overwritten, with nothing reported. "The bone moved" is therefore not the test —
+ *       <b>moving the playhead away and back and finding the pose still there</b> is, because only
+ *       a real keyframe survives that.</li>
+ *   <li><b>Undo.</b> The history stores whole-document snapshots rather than inverse operations.
+ *       That is the safe choice precisely because inverses drift, and the way it fails is
+ *       silently: an undo that restores <i>almost</i> the right document.</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_clip_authoring", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ClipAuthoringScenario implements UIScenario {
+
+    /** Where the notify is put, and where the pose is recorded. A whole second, so f30 at 30 fps. */
+    private static final float NOTIFY_TIME = 2f;
+    private static final float RECORD_TIME = 1f;
+    /** The pose the "gizmo" puts the bone in: 40° about Y, far from anything a rig sits at. */
+    private static final float RECORD_DEGREES = 40f;
+
+    private static final String COPY_FILE = "copy_file";
+    private static final String COPY_PATH = "copy_path";
+    private static final String JOINT = "joint";
+    private static final String POSED = "posed_rotation";
+    private static final String MOVED_TO = "notify_moved_to";
+    private static final String KEYS_BEFORE = "keys_before";
+    private static final String TRANSLATION_KEYS_BEFORE = "translation_keys_before";
+    private static final String PLAYING_BEFORE = "playing_before";
+    /** Where the curve's first key goes — clear of the notify and of the recorded correction. */
+    private static final float CURVE_TIME = 4f;
+    /**
+     * The value a click a quarter down the graph must produce: the default range is {@code [-1, 1]},
+     * so a quarter down is {@code -1 + 2 * 0.75}. See {@link #graphPoint}.
+     */
+    private static final float CURVE_VALUE = 0.5f;
+    /** Where the recorded joint is visibly somewhere else; chosen from the clip, see pickRecordTarget. */
+    private static final String AWAY_TIME = "away_time";
+    private static final String REBUILDS_BEFORE = "rebuilds_before";
+    private static final String PAIR_BEFORE = "pair_before";
+    private static final String SIGNATURE_BEFORE = "signature_before";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "clip", "authoring").guiScale(2).scenarioTimeoutMs(300_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        // ---- a writable clip to author into
+        s.settleMs(800)
+                .step("show the cached animation clips", ctx -> ctx.require("the clip panel opened",
+                        EsUiTest.openResourceType(ctx, ClipResource.INSTANCE,
+                                EsUiTest.cacheProvider(ClipResource.INSTANCE))))
+                .settleMs(500)
+                .step("copy one into the library and open the copy", ctx -> {
+                    var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+                    ctx.require("the clip panel is on screen", panel != null);
+                    Clip source = liveliest(panel);
+                    ctx.require("there is a cached clip with keys in it", source != null);
+                    File target = new File(ClipFiles.defaultSaveDir(), "UiTestAuthoring");
+                    ctx.put(COPY_FILE, ClipFiles.withExtension(target));
+                    IResourcePath copy = ClipProviderContainer.copyTo(source, target);
+                    ctx.require("the copy was written", copy != null);
+                    ctx.put(COPY_PATH, copy);
+                    ((ClipProviderContainer) panel).openForEdit(copy);
+                })
+                .waitUntil("the copy opened", ctx -> view(ctx) != null);
+
+        EsUiTest.collapseScene(s, ClipAuthoringScenario::view);
+
+        s.waitUntil("the preview resolved a rig to pose it on",
+                ctx -> view(ctx) != null && view(ctx).preview().skeleton() != null)
+                .check("it opened writable", ctx -> view(ctx).state().writable);
+
+        // ---- 1. notifies: add at the playhead, drag it, and find it in the file
+        s.step("put the playhead where the notify goes", ctx -> {
+            view(ctx).state().setPlayhead(NOTIFY_TIME);
+            view(ctx).timeline().fitToClip();
+        }).settleMs(300)
+                .step("press Add Notify", ctx -> pressIn(ctx, view(ctx), "es_clip_add_notifies"))
+                .settleMs(300)
+                .check("one notify landed on the playhead", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    ctx.log("notifies = " + notifies.size()
+                            + (notifies.isEmpty() ? "" : " at " + notifies.get(0).time()));
+                    return notifies.size() == 1
+                            && Math.abs(notifies.get(0).time() - NOTIFY_TIME) < 1e-3f;
+                });
+
+        EsUiTest.drag(s, "drag the notify a second later",
+                ClipAuthoringScenario::notifyPoint, ctx -> notifyPointOffset(ctx, 1f));
+
+        s.settleMs(300).check("the notify moved along the lane", ctx -> {
+            float now = view(ctx).state().document.notifies().get(0).time();
+            ctx.log("notify moved to " + now + "s");
+            ctx.put(MOVED_TO, now);
+            return now > NOTIFY_TIME + 0.5f;
+        });
+
+        // ---- 1a. the notify FIRES. Everything above this only proves a marker can be put on a
+        // lane and dragged; a marker that never emits anything is decoration. The preview plays the
+        // live document through AnimationComponent, whose events come from Clip.collectEvents — the
+        // same rule SequencePlayerNode obeys in the world — so what lights up here is the real
+        // thing, at the real time, and not a second guess made in the UI.
+        s.step("rewind to just before the notify and play", ctx -> {
+            ClipEditorView view = view(ctx);
+            float from = Math.max(0f, ctx.<Float>get(MOVED_TO) - 0.4f);
+            view.state().setPlayhead(from);
+            view.preview().driver().setTime(from);
+            view.preview().play();
+            ctx.log("playing from " + from + "s towards the notify at " + ctx.<Float>get(MOVED_TO) + "s");
+        }).waitUntil("the notify lit up as the preview crossed it", ctx -> {
+            var notifies = view(ctx).state().document.notifies();
+            return !notifies.isEmpty() && view(ctx).state().isNotifyFiring(notifies.get(0));
+        }).screenshot("95_clip_notify_fired")
+                .step("stop the preview", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).state().setPlayhead(NOTIFY_TIME);
+                }).settleMs(400)
+                .check("and the highlight decayed once it stopped firing", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    boolean lit = !notifies.isEmpty() && view(ctx).state().isNotifyFiring(notifies.get(0));
+                    ctx.log("still lit = " + lit);
+                    return !lit;
+                });
+
+        // ---- 1b. the keyboard, which in the first version of this widget was completely dead:
+        // it had a KEY_DOWN listener on a non-focusable element, and ModularUI only sends KEY_DOWN
+        // to the FOCUSED element (ModularUI.java:1142-1178). Clicking a lane has to focus the
+        // timeline for any of this to arrive.
+        s.step("click the notify lane so the timeline takes focus", ctx -> {
+            var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
+            ctx.require("the notify lane is on screen", !lanes.isEmpty());
+            UIElement lane = lanes.get(0);
+            float x = lane.getPositionX() + lane.getSizeWidth() * 0.8f;
+            float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+            ctx.input().mouseDown(x, y, 0);
+            ctx.input().mouseUp(x, y, 0);
+        }).settleMs(200)
+                .check("the timeline is focused", ctx -> {
+                    boolean focused = view(ctx).timeline().isFocused();
+                    ctx.log("timeline focused = " + focused);
+                    return focused;
+                })
+                .step("press Space", ctx -> {
+                    ctx.put(PLAYING_BEFORE, view(ctx).state().isPlaying());
+                    ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+                }).settleMs(300)
+                .check("Space started playback", ctx -> {
+                    boolean before = ctx.get(PLAYING_BEFORE);
+                    boolean now = view(ctx).state().isPlaying();
+                    ctx.log("playing " + before + " -> " + now);
+                    return now != before;
+                })
+                .step("press Space again", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+                }).settleMs(300)
+                .check("and stopped it again", ctx -> !view(ctx).state().isPlaying())
+                .step("put the playhead back where the notify test left it", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).state().setPlayhead(NOTIFY_TIME);
+                });
+
+        // ---- 2. undo/redo, on the drag that just happened
+        s.step("undo the drag", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
+                .check("the notify is back where it was added", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    ctx.log("after undo: " + notifies.size() + " notify at "
+                            + (notifies.isEmpty() ? "-" : notifies.get(0).time()));
+                    return notifies.size() == 1
+                            && Math.abs(notifies.get(0).time() - NOTIFY_TIME) < 1e-3f;
+                })
+                .step("undo the add as well", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("and now there is no notify at all",
+                        ctx -> view(ctx).state().document.notifies().isEmpty())
+                .step("redo both", ctx -> {
+                    EsUiTest.editor(ctx).historyView.redo();
+                    EsUiTest.editor(ctx).historyView.redo();
+                }).settleMs(300)
+                .check("redo put it back where the drag left it", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    float expected = ctx.get(MOVED_TO);
+                    ctx.log("after redo: " + notifies.size() + " notify at "
+                            + (notifies.isEmpty() ? "-" : notifies.get(0).time()) + ", expected " + expected);
+                    return notifies.size() == 1
+                            && Math.abs(notifies.get(0).time() - expected) < 1e-3f;
+                });
+
+        // ---- 1'. ⚠️ MULTI-SELECT AND GROUP DRAG. This is complaint 3, and nothing above tests it:
+        // dragging one marker moves one marker whether or not the implementation understands
+        // selections. Two markers, both selected, one dragged, BOTH have to move — and a lane whose
+        // markers are elements could not have had this at all, which is why they are drawn.
+        s.step("add a second notify further along", ctx -> {
+            ClipTrack lane = notifyRow(ctx);
+            NotifyTrackEditor.INSTANCE.addNotify(view(ctx).timeline(), lane,
+                    view(ctx).timeline().stateForTest(lane), NOTIFY_TIME + 2f);
+        }).settleMs(300)
+                .check("there are two notifies and the new one is selected", ctx -> {
+                    ctx.log("notifies = " + view(ctx).state().document.notifies().size()
+                            + ", selected = " + selectedNotifies(ctx));
+                    return view(ctx).state().document.notifies().size() == 2
+                            && selectedNotifies(ctx) == 1;
+                })
+                // the seam complaint 7's fix rests on: whoever selects something says what to show,
+                // and the Details pane knows nothing about notifies
+                .check("selecting ONE notify pushed its own fields into Details", ctx -> {
+                    boolean pushed = view(ctx).details().pushedConfigurable() != null;
+                    ctx.log("Details has something pushed = " + pushed);
+                    return pushed;
+                })
+                .step("shift-click the first one to add it to the selection", ctx -> {
+                    float[] at = pointOfNotify(ctx, 0);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_SHIFT, 0);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_SHIFT, 0);
+                }).settleMs(200)
+                .check("both are selected now", ctx -> {
+                    ctx.log("selected = " + selectedNotifies(ctx));
+                    return selectedNotifies(ctx) == 2;
+                })
+                .check("and Details stopped showing one notify's fields", ctx -> {
+                    // two selected is not "a notify" — there is no single id or time to edit, and
+                    // leaving the first one's fields up would let an author edit one of two
+                    boolean pushed = view(ctx).details().pushedConfigurable() != null;
+                    ctx.log("Details still has something pushed = " + pushed);
+                    return !pushed;
+                })
+                .step("remember where both of them are", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    ctx.put(PAIR_BEFORE, new float[]{notifies.get(0).time(), notifies.get(1).time()});
+                });
+
+        EsUiTest.drag(s, "drag the SECOND one half a second later",
+                ctx -> pointOfNotify(ctx, 1), ctx -> {
+                    float[] here = pointOfNotify(ctx, 1);
+                    return new float[]{here[0] + 0.5f * view(ctx).timeline().scale(), here[1]};
+                });
+
+        s.settleMs(300)
+                .check("BOTH moved, by the same amount", ctx -> {
+                    float[] before = ctx.get(PAIR_BEFORE);
+                    var notifies = view(ctx).state().document.notifies();
+                    float d0 = notifies.get(0).time() - before[0];
+                    float d1 = notifies.get(1).time() - before[1];
+                    ctx.log("moved by " + d0 + " and " + d1 + " (from "
+                            + before[0] + ", " + before[1] + ")");
+                    return d0 > 0.2f && Math.abs(d0 - d1) < 1e-3f;
+                })
+                .step("click empty lane space to clear the selection", ctx -> {
+                    UIElement lane = notifyLane(ctx);
+                    float x = lane.getPositionX() + lane.getSizeWidth() * 0.92f;
+                    float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+                    ctx.input().mouseDown(x, y, 0);
+                    ctx.input().mouseUp(x, y, 0);
+                }).settleMs(300)
+                .check("that cleared the selection", ctx -> {
+                    ctx.log("selected = " + selectedNotifies(ctx));
+                    return selectedNotifies(ctx) == 0;
+                })
+                .step("remove the second notify again", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    view(ctx).edit("es.clip.edit.remove_notify",
+                            () -> document.removeNotify(document.notifies().get(1)));
+                    // put the first one back where the single-notify checks below expect it
+                    ctx.put(MOVED_TO, document.notifies().get(0).time());
+                }).settleMs(300)
+                .check("one notify left", ctx -> view(ctx).state().document.notifies().size() == 1);
+
+        // ---- 3. record mode: the gizmo's pose becomes an ADDITIVE CORRECTION, not a base key
+        //
+        // ⚠️ Armed through the UI, not through the API. The previous version of this scenario called
+        // `state.setRecording(true)` and `setTransformGizmoMode(ROTATE)` itself — and passed, while
+        // the editor shipped with no record button anywhere near the timeline and no gizmo-mode
+        // control at all. A test that reaches past the controls cannot notice that they are missing.
+        s.step("aim at a joint and open a correction row for it", ctx -> {
+            ClipEditorView view = view(ctx);
+            SceneEditor sceneEditor = view.preview().sceneEditor();
+            ctx.require("the preview has a scene editor", sceneEditor != null);
+            view.state().setPlayhead(RECORD_TIME);
+            // ⚠️ Not just any animated joint. The acceptance check below is "move the playhead away
+            // and the pose changes, come back and it is there"; on a joint whose rotation the clip
+            // does NOT animate, a constant correction over a constant base is the same rotation
+            // everywhere, and that check passes without proving anything. Pick one that moves.
+            Object[] target = pickRecordTarget(view.state().document);
+            ctx.require("the clip animates some joint's rotation away from " + RECORD_TIME + "s",
+                    target != null);
+            String joint = (String) target[0];
+            ctx.put(JOINT, joint);
+            ctx.put(AWAY_TIME, (Float) target[1]);
+            ctx.log("recording onto " + joint + " at " + RECORD_TIME + "s; it is visibly elsewhere at "
+                    + ctx.<Float>get(AWAY_TIME) + "s");
+            view.state().setFocusedJoint(joint);
+        }).settleMs(400)
+                .step("press the rotate gizmo button in the preview toolbar",
+                        ctx -> pressIn(ctx, view(ctx), "es_clip_gizmo_rotate"))
+                .settleMs(200)
+                .check("the viewport is in rotate mode", ctx -> {
+                    var mode = view(ctx).preview().sceneEditor().getTransformGizmoMode();
+                    ctx.log("gizmo mode = " + mode);
+                    return mode == TransformGizmo.Mode.ROTATE;
+                })
+                .step("press the '+' on Additive Layer Tracks",
+                        ctx -> pressIn(ctx, view(ctx), "es_clip_add_additive"))
+                .settleMs(400)
+                .check("a correction row opened for that joint, with no keys in it yet", ctx -> {
+                    // empty on purpose: the previous version wrote three keys the moment you pressed
+                    // "+", pinning all three axis sets for the whole clip before the author had
+                    // touched the bone
+                    var rows = view(ctx).timeline().visibleRows().stream()
+                            .map(ClipTrack::key).toList();
+                    var channel = view(ctx).state().document
+                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
+                    ctx.log("rows = " + rows + ", rotation keys = "
+                            + (channel == null ? "no channel" : channel.keyCount()));
+                    return rows.contains("additive:" + ctx.<String>get(JOINT))
+                            && channel != null && channel.keyCount() == 0;
+                })
+                .step("press that row's record button",
+                        ctx -> pressIn(ctx, view(ctx), "es_clip_record_"))
+                .settleMs(300)
+                .check("record mode is armed, on that row", ctx -> {
+                    var recording = view(ctx).timeline().recordingRowForTest();
+                    ctx.log("recording row = " + (recording == null ? "none" : recording.key())
+                            + ", state flag = " + view(ctx).state().isRecording());
+                    return recording != null
+                            && recording.key().equals("additive:" + ctx.<String>get(JOINT))
+                            && view(ctx).state().isRecording();
+                })
+                .step("open the correction row so its three axis rows show", ctx ->
+                        pressIn(ctx, view(ctx), "es_clip_expand_additive_"))
+                .settleMs(400)
+                .screenshot("94_clip_record_armed")
+                // ⚠️ The gizmo is on a JointPoseHandle, not on the bone's own ESTransform, and
+                // that is the whole adaptation to LDLib2's ITransform: ESTransform REFUSES a
+                // world-space write while an animation drives the bone, so aiming the gizmo at it
+                // would make the drag silently do nothing. Checking which object it is on is the
+                // only way a test can tell those two apart — they look identical on screen.
+                .check("the gizmo is on a pose handle for that joint", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    var target = view.preview().gizmoTarget();
+                    ctx.log("gizmo target = " + (target == null ? null : target.getClass().getSimpleName())
+                            + " for joint " + (target instanceof JointPoseHandle h ? h.jointName() : "-"));
+                    return target instanceof JointPoseHandle handle
+                            && handle.jointName().equals(ctx.<String>get(JOINT));
+                })
+                .check("and it reads the POSED bone, not its reference pose", ctx -> {
+                    // the difference this catches: ESTransform.localRotation() is the bone's
+                    // reference pose for a driven bone. If the handle delegated to it, the gizmo
+                    // would sit in a T-pose while the character stands somewhere else.
+                    ClipEditorView view = view(ctx);
+                    // ⚠️ Read through ITransform, NOT by casting to JointPoseHandle. A cast turns a
+                    // wrong target into a ClassCastException, which aborts the scenario at this step
+                    // — so every check after it stops running and the report shows two reds for a
+                    // change that actually breaks eight. An assertion has to survive being false.
+                    var handle = view.preview().gizmoTarget();
+                    ctx.require("the gizmo has a target", handle != null);
+                    var bone = view.preview().boneObject(view.preview().jointIndex(ctx.get(JOINT)));
+                    ctx.require("the joint has a bone object", bone != null);
+                    Quaternionf reference = new Quaternionf(bone.transform().localRotation());
+                    Quaternionf posed = new Quaternionf(handle.localRotation());
+                    ctx.log("reference " + reference + " vs posed " + posed);
+                    return !sameRotation(reference, posed);
+                })
+                .step("pose the bone the way the gizmo would, then let the poll notice", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    String joint = ctx.get(JOINT);
+                    // the BASE rotation key count, so "the imported animation was not touched"
+                    // is something this test can actually check afterwards
+                    ClipDocument.Channel before = view.state().document.channel(joint, TrackPath.ROTATION);
+                    ctx.put(KEYS_BEFORE, before == null ? 0 : before.keyCount());
+                    ClipDocument.Channel moved = view.state().document.channel(joint, TrackPath.TRANSLATION);
+                    ctx.put(TRANSLATION_KEYS_BEFORE, moved == null ? 0 : moved.keyCount());
+                    var target = view.preview().gizmoTarget();
+                    ctx.require("the gizmo has a target", target != null);
+                    // turned FROM where the bone already is, which is what dragging a rotate gizmo
+                    // does. Replacing the local rotation outright would also be recorded correctly,
+                    // but it throws away the rig's own resting orientation and lands the character
+                    // in a heap — a pose that proves the same thing while looking like a bug.
+                    Quaternionf posed = new Quaternionf(target.localRotation())
+                            .rotateY((float) Math.toRadians(RECORD_DEGREES));
+                    ctx.put(POSED, new Quaternionf(posed));
+                    // ⚠️ Exactly what the gizmo does, and nothing else. One ITransform setter — no
+                    // callback, no direct call into the recorder. The previous version of this step
+                    // called `recorder.capture(joint)` itself, which meant it would have passed
+                    // even with the gizmo pointed at something that refuses every write.
+                    target.localRotation(posed);
+                })
+                .waitUntil("the poll keyed it", ctx -> {
+                    var channel = view(ctx).state().document
+                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
+                    return channel != null && channel.keyCount() > 0;
+                })
+                .settleMs(300)
+                .check("an additive rotation correction now sits at the playhead", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    ClipDocument.AdditiveChannel channel = document
+                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
+                    if (channel == null) {
+                        ctx.log("no additive rotation channel for " + ctx.<String>get(JOINT));
+                        return false;
+                    }
+                    ClipDocument.Key key = document.keyAt(channel, RECORD_TIME);
+                    ctx.log("correction has " + channel.keyCount() + " key(s), one at "
+                            + RECORD_TIME + "s = " + (key != null)
+                            + (key == null ? "" : ", euler " + java.util.Arrays.toString(key.value())));
+                    return key != null;
+                })
+                .check("and the BAKED clip really carries the posed rotation there", ctx -> {
+                    // The correction is euler degrees against the base pose, so reading the key back
+                    // proves only that something was written. What the author actually gets is the
+                    // baked track — which is what the preview plays and what the game would.
+                    Quaternionf baked = bakedRotation(view(ctx).state().document,
+                            ctx.get(JOINT), RECORD_TIME);
+                    Quaternionf posed = ctx.get(POSED);
+                    ctx.log("baked " + baked + " vs posed " + posed);
+                    return baked != null && sameRotation(baked, posed);
+                })
+                .check("the imported animation itself was not edited", ctx -> {
+                    // ⚠️ The whole reason record mode targets the layer. A recorder that wrote into
+                    // the base would look identical in the viewport and would have quietly rewritten
+                    // mocap the author cannot get back.
+                    ClipDocument.Channel base = view(ctx).state().document
+                            .channel(ctx.get(JOINT), TrackPath.ROTATION);
+                    int before = ctx.get(KEYS_BEFORE);
+                    int now = base == null ? 0 : base.keyCount();
+                    ctx.log("base rotation keys " + before + " -> " + now);
+                    return now == before;
+                })
+                .check("and the translation correction stayed empty — only what actually moved", ctx -> {
+                    // ⚠️ The poll keys what DIFFERS, not what the gizmo mode happens to be. Rotating
+                    // a bone leaves its translation correction at the identity, so nothing is
+                    // written there — and that matters: a pinned translation would stop the joint
+                    // following the curve the animator gave it.
+                    ClipDocument.AdditiveChannel translation = view(ctx).state().document
+                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.TRANSLATION);
+                    ctx.log("translation correction keys = "
+                            + (translation == null ? "no channel" : translation.keyCount()));
+                    return translation != null && translation.keyCount() == 0;
+                })
+                .step("leave record mode", ctx -> view(ctx).timeline().setRecordingTrack(null))
+                .settleMs(300)
+                .check("leaving record mode disarmed it", ctx ->
+                        view(ctx).timeline().recordingRowForTest() == null
+                                && !view(ctx).state().isRecording());
+
+        // The one that separates a recorder from a transform write that gets overwritten: leave,
+        // come back, and the pose has to be there because it is in the clip now.
+        s.step("scrub away from the recorded frame", ctx -> {
+            ClipEditorView view = view(ctx);
+            float away = ctx.get(AWAY_TIME);
+            view.state().setPlayhead(away);
+            view.preview().driver().setTime(away);
+        }).settleMs(400)
+                .check("the bone is somewhere else now", ctx -> {
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf posed = ctx.get(POSED);
+                    boolean elsewhere = !sameRotation(now, posed);
+                    ctx.log("at t=" + ctx.<Float>get(AWAY_TIME) + " the bone is "
+                            + (elsewhere ? "elsewhere" : "STILL POSED")
+                            + " — if it is still posed the next check proves nothing");
+                    return elsewhere;
+                })
+                .step("scrub back to it", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    view.state().setPlayhead(RECORD_TIME);
+                    view.preview().driver().setTime(RECORD_TIME);
+                }).settleMs(400)
+                .check("the recorded pose is still there — it is a keyframe, not a transform write", ctx -> {
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf posed = ctx.get(POSED);
+                    ctx.log("bone rotation back at " + RECORD_TIME + "s = " + now
+                            + ", recorded " + posed);
+                    return sameRotation(now, posed);
+                })
+                .screenshot("96_clip_recorded_pose");
+
+        // ---- 3b. curves. ⚠️ The point of this block is WHERE a key comes from.
+        //
+        // Adding a curve adds a curve — an empty one. A key is made by double-clicking in the
+        // curve's own graph, at the time and the value the cursor is on, which is Photon's
+        // `onCurveDoubleClick` and Unreal's behaviour too. The previous version had "add key" on
+        // the row's menu, which had to guess which of a row's curves was meant and could only ever
+        // key them all at whatever value they already had — the complaint was exactly this.
+        s.step("press Add Curve", ctx -> {
+            view(ctx).state().setPlayhead(CURVE_TIME);
+            pressIn(ctx, view(ctx), "es_clip_add_curves");
+        }).settleMs(400)
+                .check("an EMPTY curve was added", ctx -> {
+                    var curves = view(ctx).state().document.curves();
+                    ctx.log("curves = " + curves.size()
+                            + (curves.isEmpty() ? "" : " named '" + curves.get(0).name()
+                            + "' with " + curves.get(0).keyCount() + " key(s)"));
+                    return curves.size() == 1 && curves.get(0).keyCount() == 0;
+                })
+                .step("expand it into its graph", ctx ->
+                        pressIn(ctx, view(ctx), "es_clip_expand_curve_"))
+                .settleMs(400)
+                .check("expanding added a second row PAIR, not a taller row", ctx -> {
+                    // both halves, because that is the structure: one extra child in the header
+                    // column and one in the lane column, shown together, so the two independent
+                    // scrollers stay level by construction
+                    var left = EsUiTest.descendantsWithIdPrefix(
+                            view(ctx).timeline(), "es_clip_expand_left_curve_");
+                    var right = EsUiTest.descendantsWithIdPrefix(
+                            view(ctx).timeline(), "es_clip_expand_right_curve_");
+                    var lanes = EsUiTest.descendantsWithIdPrefix(
+                            view(ctx).timeline(), "es_clip_lane_curve_");
+                    ctx.require("the curve lane is on screen", !lanes.isEmpty());
+                    ctx.log("expanded left = " + left.size() + ", right = " + right.size()
+                            + ", the collapsed lane is still " + lanes.get(0).getSizeHeight() + "px");
+                    return left.size() == 1 && left.get(0).isDisplayed()
+                            && right.size() == 1 && right.get(0).isDisplayed();
+                })
+                .waitUntil("the graph is laid out", ctx -> {
+                    var box = EsUiTest.descendantsWithIdPrefix(
+                            view(ctx).timeline(), "es_clip_curve_box_curve_");
+                    return !box.isEmpty() && box.get(0).getSizeHeight() > 8f;
+                })
+                .step("double-click in the graph, at the playhead, a quarter down", ctx -> {
+                    float[] at = graphPoint(ctx);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                }).settleMs(400)
+                .check("a key appeared at the time AND the value the cursor was on", ctx -> {
+                    ClipDocument.Curve curve = view(ctx).state().document.curves().get(0);
+                    ctx.log("curve keys = " + curve.keyCount()
+                            + (curve.keyCount() == 0 ? "" : " first at " + curve.key(0).time()
+                            + "s = " + curve.key(0).value()[0] + ", expected " + CURVE_VALUE));
+                    // ⚠️ A QUARTER down, not halfway. The graph's default range is symmetric about
+                    // zero, so a click in the middle produces 0 — and so does an implementation that
+                    // ignores the cursor's y entirely. This is the 0/1-fixture trap this project has
+                    // already been caught by once; a quarter down means 0.5, which only a version
+                    // that reads y can produce.
+                    return curve.keyCount() == 1
+                            && Math.abs(curve.key(0).time() - CURVE_TIME) < 0.05f
+                            && Math.abs(curve.key(0).value()[0] - CURVE_VALUE) < 0.08f;
+                })
+                .check("and THAT one is a real element — a keyframe in a graph is, a marker is not", ctx -> {
+                    // scoped to this curve's own ids: nine additive curves are on the timeline too
+                    var keys = EsUiTest.descendantsWithIdPrefix(
+                            view(ctx).timeline(), "es_clip_key_curve_Curve_");
+                    ctx.log("curve keyframe elements = " + keys.size());
+                    return keys.size() == 1;
+                })
+                .step("give it a second key so the curve has a shape", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    ClipDocument.Curve curve = document.curves().get(0);
+                    view(ctx).edit("es.clip.edit.add_key",
+                            () -> document.insertKey(curve, CURVE_TIME + 1f, new float[]{1f}));
+                }).settleMs(400)
+                .check("the curve now reads different values at its two keys", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    ClipDocument.Curve curve = document.curves().get(0);
+                    float a = document.sampleCurve(curve, CURVE_TIME);
+                    float b = document.sampleCurve(curve, CURVE_TIME + 1f);
+                    ctx.log("curve " + a + " -> " + b + ", expected " + CURVE_VALUE + " -> 1.0");
+                    return Math.abs(a - CURVE_VALUE) < 0.08f && Math.abs(b - 1f) < 1e-3f;
+                })
+                .check("and the second key grew an element of its own, with no rebuild asked for",
+                        ctx -> {
+                            var keys = EsUiTest.descendantsWithIdPrefix(
+                                    view(ctx).timeline(), "es_clip_key_curve_Curve_");
+                            ctx.log("curve keyframe elements = " + keys.size());
+                            return keys.size() == 2;
+                        })
+                .screenshot("97_clip_curve_expanded");
+
+        // ---- 3c. ⚠️ the vertical scrollbar. With Notifies alone the timeline never overflowed, so
+        // "the rows below the fold are reachable" was untestable — and untested. Enough curves to
+        // pass the viewport is the cheapest way to make the timeline taller than its own pane.
+        s.step("add curves until the rows overflow the pane", ctx -> {
+            ClipDocument document = view(ctx).state().document;
+            view(ctx).edit("es.clip.edit.add_curve", () -> {
+                for (int i = 0; i < 24; i++) {
+                    document.addCurve("Filler " + i, com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+                    document.insertKey(document.curves().get(document.curves().size() - 1),
+                            CURVE_TIME, new float[]{0f});
+                }
+            });
+        }).settleMs(600)
+                .check("the content is now taller than the viewport", ctx -> {
+                    var timeline = view(ctx).timeline();
+                    ctx.log("content " + timeline.contentHeight() + " vs viewport " + timeline.viewportHeight());
+                    return timeline.contentHeight() > timeline.viewportHeight() + 1f;
+                })
+                .step("scroll the lane column to the bottom", ctx ->
+                        view(ctx).timeline().verticalScroller().setNormalizedValue(1f))
+                .settleMs(300)
+                .check("the last row is reachable, and the header column came with it", ctx -> {
+                    var timeline = view(ctx).timeline();
+                    var rows = timeline.visibleRows();
+                    var last = rows.get(rows.size() - 1);
+                    UIElement lane = timeline.laneOf(last);
+                    ctx.require("the last row has a lane", lane != null);
+                    // on screen means: inside the lane column's own rectangle, not merely laid out
+                    float laneBottom = lane.getPositionY() + lane.getSizeHeight();
+                    float viewBottom = timeline.getPositionY() + timeline.getSizeHeight();
+                    ctx.log("last row '" + last.key() + "' bottom = " + laneBottom
+                            + ", timeline bottom = " + viewBottom
+                            + ", vertical scroll = " + timeline.verticalScroller().getNormalizedValue());
+                    return laneBottom <= viewBottom + 1f && lane.getPositionY() >= timeline.getPositionY() - 1f;
+                })
+                .screenshot("98_clip_scrolled_to_bottom")
+                .step("remove the filler curves again", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    view(ctx).edit("es.clip.edit.remove_curve", () -> {
+                        for (var curve : java.util.List.copyOf(document.curves())) {
+                            if (curve.name().startsWith("Filler ")) {
+                                document.removeCurve(curve);
+                            }
+                        }
+                    });
+                    view(ctx).timeline().verticalScroller().setNormalizedValue(0f);
+                }).settleMs(400);
+
+        // ---- 4. Delete, from the keyboard, on the notify
+        // ⚠️ The rows are rebuilt from a signature polled every tick, which is what lets record mode
+        // write a correction straight into the document and still get a row. A signature that is not
+        // stable would rebuild every tick — every element in the timeline thrown away and remade
+        // sixty times a second, which costs nothing visible and is wrong in every other way.
+        // ⚠️ Wait for quiescence FIRST. A settle is a number of milliseconds, not a number of ticks,
+        // and under the full suite's load 400ms can be two ticks — so an edit's own queued rebuild
+        // can still be pending when the count is noted, and land during the window being measured.
+        // That made the first version of this check fail about one full-suite run in two, for a
+        // reason that had nothing to do with what it is about. Two consecutive equal reads means the
+        // queue has drained.
+        s.waitUntil("the timeline has finished rebuilding", ctx -> {
+            int now = view(ctx).timeline().rebuildCount();
+            Integer last = ctx.get(REBUILDS_BEFORE);
+            ctx.put(REBUILDS_BEFORE, now);
+            return last != null && last == now;
+        }).step("note the rebuild count", ctx -> {
+            ctx.put(REBUILDS_BEFORE, view(ctx).timeline().rebuildCount());
+            ctx.put(SIGNATURE_BEFORE, view(ctx).timeline().rowSignatureForTest());
+        })
+                .settleMs(700)
+                .check("an idle timeline does not rebuild itself", ctx -> {
+                    int before = ctx.get(REBUILDS_BEFORE);
+                    int now = view(ctx).timeline().rebuildCount();
+                    ctx.log("rebuilds over ~14 idle ticks: " + before + " -> " + now);
+                    if (now != before) {
+                        ctx.log("signature was: " + ctx.<String>get(SIGNATURE_BEFORE));
+                        ctx.log("signature now: " + view(ctx).timeline().rowSignatureForTest());
+                    }
+                    return now == before;
+                });
+
+        // The lane still has to be laid out before anything can be aimed at inside it — a structural
+        // edit rebuilds the rows, and on the rebuild tick Taffy has not run, so the lane reports size
+        // 0 at the container's origin. A person waits for the frame to draw and clicks what they see;
+        // a test that reads geometry on the tick a rebuild happened aims at a position nothing was
+        // ever at, and fails about one run in three.
+        s.waitUntil("the notify lane is laid out", ctx -> {
+            var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
+            return !lanes.isEmpty() && lanes.get(0).isDisplayed() && lanes.get(0).getSizeWidth() > 0f;
+        });
+
+        s.step("click where the marker is drawn", ctx -> {
+            float[] at = notifyPoint(ctx);
+            ctx.input().mouseDown(at[0], at[1], 0);
+            ctx.input().mouseUp(at[0], at[1], 0);
+        }).settleMs(200)
+                .check("hit-testing by distance selected the notify under the cursor", ctx -> {
+                    int selected = selectedNotifies(ctx);
+                    ctx.log("selected notifies = " + selected);
+                    return selected == 1;
+                })
+                .step("press Delete", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_DELETE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_DELETE, 0);
+                }).settleMs(300)
+                .check("the notify is gone, and the lane's selection with it", ctx -> {
+                    int left = view(ctx).state().document.notifies().size();
+                    int selected = selectedNotifies(ctx);
+                    ctx.log("notifies = " + left + ", still selected = " + selected);
+                    return left == 0 && selected == 0;
+                })
+                .step("undo the delete", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
+                .check("undo brought it back where the drag left it", ctx -> {
+                    var notifies = view(ctx).state().document.notifies();
+                    float expected = ctx.get(MOVED_TO);
+                    ctx.log("after undo: " + notifies.size() + " at "
+                            + (notifies.isEmpty() ? "-" : notifies.get(0).time()) + ", expected " + expected);
+                    return notifies.size() == 1
+                            && Math.abs(notifies.get(0).time() - expected) < 1e-3f;
+                })
+                .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
+                .check("the notify is in the FILE at the time the drag left it", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    float expected = ctx.get(MOVED_TO);
+                    ctx.log("on disk: " + fromDisk.eventCount() + " event(s), first at "
+                            + (fromDisk.eventCount() == 0 ? "-" : fromDisk.event(0).time())
+                            + ", expected " + expected);
+                    return fromDisk.eventCount() == 1
+                            && Math.abs(fromDisk.event(0).time() - expected) < 1e-3f
+                            && "event".equals(fromDisk.event(0).id());
+                })
+                .check("the curve is in the FILE, with its keys", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    ctx.log("on disk: " + fromDisk.curveCount() + " curve(s)"
+                            + (fromDisk.curveCount() == 0 ? "" : ", '" + fromDisk.curve(0).name()
+                            + "' with " + fromDisk.curve(0).keyCount() + " key(s), value at "
+                            + (CURVE_TIME + 1f) + "s = " + fromDisk.curve(0).valueAt(CURVE_TIME + 1f)));
+                    return fromDisk.curveCount() == 1 && fromDisk.curve(0).keyCount() == 2
+                            && Math.abs(fromDisk.curve(0).valueAt(CURVE_TIME + 1f) - 1f) < 1e-3f;
+                })
+                // ⚠️ The additive round trip, through the real file. The baked rotation is what the
+                // game plays and the layer is what the editor re-opens with; a file that carried only
+                // the first would look right forever and be uneditable, and one that carried only the
+                // second would play the animation uncorrected. Re-reading the document is the only
+                // check that can tell those apart.
+                .check("the FILE carries the baked correction AND the layer that made it", ctx -> {
+                    ClipDocument reopened = ClipFiles.read(ctx.get(COPY_FILE));
+                    ctx.require("the file re-read as a document", reopened != null);
+                    String joint = ctx.get(JOINT);
+                    var channel = reopened.additiveChannel(joint, ClipDocument.AdditivePath.ROTATION);
+                    Quaternionf baked = bakedRotation(reopened, joint, RECORD_TIME);
+                    Quaternionf posed = ctx.get(POSED);
+                    ctx.log("reopened: correction = " + (channel == null ? "none" : channel.keyCount() + " key(s)")
+                            + ", baked rotation at " + RECORD_TIME + "s = " + baked + ", posed " + posed);
+                    return channel != null && channel.keyCount() == 1
+                            && baked != null && sameRotation(baked, posed);
+                })
+                .check("and re-opening it did not compose the correction a second time", ctx -> {
+                    // source + layer reproduces the baked clip; source alone must still be the
+                    // imported animation, or every open-and-save cycle would drift a little further
+                    ClipDocument reopened = ClipFiles.read(ctx.get(COPY_FILE));
+                    ctx.require("the file re-read as a document", reopened != null);
+                    String joint = ctx.get(JOINT);
+                    Quaternionf once = bakedRotation(reopened, joint, RECORD_TIME);
+                    ClipDocument twice = ClipDocument.fromFileTag(reopened.toFileTag());
+                    Quaternionf again = bakedRotation(twice, joint, RECORD_TIME);
+                    ctx.log("bake once " + once + ", saved and re-read " + again);
+                    return once != null && again != null && sameRotation(once, again);
+                });
+
+        s.teardown("remove the clip this scenario wrote", ctx -> {
+            File copy = ctx.get(COPY_FILE);
+            if (copy != null && copy.isFile() && !copy.delete()) {
+                ctx.log("could not delete " + copy);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    @Nullable
+    private static ClipEditorView view(TestContext ctx) {
+        IResourcePath path = ctx.get(COPY_PATH);
+        return path == null ? null : EsUiTest.clipViewFor(ctx, path);
+    }
+
+    /**
+     * The focused joint's rotation as the rig currently poses it, parent-relative.
+     *
+     * <p>Through the recorder because it is the one thing that knows how to get a driven bone's
+     * <i>posed</i> local transform out of {@code ESTransform.localToWorld()} — the TRS fields hold
+     * the reference pose and would answer a different question.
+     */
+    private static Quaternionf posedRotation(TestContext ctx) {
+        Quaternionf rotation = new Quaternionf();
+        boolean ok = view(ctx).recorder().posedLocal(ctx.get(JOINT),
+                new org.joml.Vector3f(), rotation, new org.joml.Vector3f());
+        ctx.require("the joint has a pose to read", ok);
+        return rotation;
+    }
+
+    /** q and -q are the same rotation, so compare the axis-angle and not the components. */
+    private static boolean sameRotation(Quaternionf a, Quaternionf b) {
+        float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        return Math.abs(dot) > 0.995f;
+    }
+
+    private static boolean sameRotation(float[] raw, Quaternionf b) {
+        float dot = raw[0] * b.x + raw[1] * b.y + raw[2] * b.z + raw[3] * b.w;
+        return Math.abs(dot) > 0.995f;
+    }
+
+    /**
+     * Where the notify marker is drawn on screen.
+     *
+     * <p>⚠️ Computed from its time, not read off an element — because there is no element.
+     * A point marker is drawn each frame and hit-tested by distance, which is Photon's rule
+     * ({@code SignalTrackEditor:134}: <i>"signals are drawn each frame, not built elements"</i>) and
+     * what lets this lane have a marquee, a multi-selection and a group drag at all. The previous
+     * version made each notify a {@code UIElement}, which is what a test could then count — and what
+     * made a freshly added marker unclickable for a frame, because an element has no bounds until
+     * Taffy has run.
+     *
+     * <p>The x comes from the timeline's own {@code timeToScreenX}, i.e. the same arithmetic the
+     * lane draws with, so this aims at exactly where the pixels are.
+     */
+    private static float[] notifyPoint(TestContext ctx) {
+        var notifies = view(ctx).state().document.notifies();
+        ctx.require("there is exactly one notify to aim at", notifies.size() == 1);
+        UIElement lane = notifyLane(ctx);
+        float x = view(ctx).timeline().timeToScreenX(notifies.get(0).time());
+        float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+        ctx.log("notify at " + notifies.get(0).time() + "s draws at " + x + "," + y);
+        return new float[]{x, y};
+    }
+
+    /**
+     * A point a quarter down the expanded curve graph, at the playhead.
+     *
+     * <p>⚠️ A quarter and not a half, deliberately — see the check that reads it. The graph's default
+     * range is {@code [-1, 1]}, so a quarter down is {@link #CURVE_VALUE}, a number only a version
+     * that actually reads the cursor's y can produce.
+     */
+    private static float[] graphPoint(TestContext ctx) {
+        var boxes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_curve_box_curve_");
+        ctx.require("the curve graph is on screen", !boxes.isEmpty());
+        UIElement box = boxes.get(0);
+        float x = view(ctx).timeline().timeToScreenX(CURVE_TIME);
+        float y = box.getPositionY() + box.getSizeHeight() * 0.25f;
+        ctx.log("graph box at " + box.getPositionX() + "," + box.getPositionY()
+                + " size " + box.getSizeWidth() + "x" + box.getSizeHeight()
+                + "; aiming at " + x + "," + y);
+        return new float[]{x, y};
+    }
+
+    /** Where notify {@code index}'s marker is drawn, when there is more than one. */
+    private static float[] pointOfNotify(TestContext ctx, int index) {
+        var notifies = view(ctx).state().document.notifies();
+        ctx.require("there is a notify " + index + " to aim at", notifies.size() > index);
+        UIElement lane = notifyLane(ctx);
+        return new float[]{view(ctx).timeline().timeToScreenX(notifies.get(index).time()),
+                lane.getPositionY() + lane.getSizeHeight() / 2f};
+    }
+
+    private static UIElement notifyLane(TestContext ctx) {
+        var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
+        ctx.require("the notify lane is on screen", !lanes.isEmpty());
+        return lanes.get(0);
+    }
+
+    /** The Notifies lane row, so a test can ask it what it has selected. */
+    private static ClipTrack notifyRow(TestContext ctx) {
+        for (ClipTrack row : view(ctx).timeline().visibleRows()) {
+            if (row.key().startsWith("notify:")) {
+                return row;
+            }
+        }
+        ctx.require("the notify lane row exists", false);
+        throw new IllegalStateException();
+    }
+
+    /** How many notifies that lane has selected. */
+    private static int selectedNotifies(TestContext ctx) {
+        ClipTrack row = notifyRow(ctx);
+        return NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row)).size();
+    }
+
+    /**
+     * The joint to record onto, and a time at which it is visibly somewhere else.
+     *
+     * <p>⚠️ Both are chosen from the clip rather than hard-coded, and that is the difference between
+     * this test proving something and not. The acceptance criterion is "scrub away, the pose
+     * changes; scrub back, it is still there" — and on a joint whose rotation the animation barely
+     * moves, a constant correction over a nearly-constant base looks the same everywhere, so the
+     * first half passes vacuously and the second half proves nothing. An idle clip has plenty of
+     * joints like that; picking the loudest one is what keeps the check honest.
+     *
+     * @return {@code {jointName, awayTime}}, or null when no joint in this clip turns far enough
+     */
+    @Nullable
+    private static Object[] pickRecordTarget(ClipDocument document) {
+        float[] atRecord = new float[4];
+        float[] atOther = new float[4];
+        String bestJoint = null;
+        float bestTime = 0f;
+        float bestSpread = 1f;   // dot product: lower is further apart
+        for (ClipDocument.Channel channel : document.channels()) {
+            if (channel.path() != TrackPath.ROTATION || channel.keyCount() < 2) {
+                continue;
+            }
+            document.sample(channel, RECORD_TIME, atRecord);
+            Quaternionf recorded = new Quaternionf(atRecord[0], atRecord[1], atRecord[2], atRecord[3]);
+            for (float t = 0f; t < document.duration(); t += 0.25f) {
+                if (Math.abs(t - RECORD_TIME) < 0.2f) {
+                    continue;
+                }
+                document.sample(channel, t, atOther);
+                float dot = Math.abs(atOther[0] * recorded.x + atOther[1] * recorded.y
+                        + atOther[2] * recorded.z + atOther[3] * recorded.w);
+                if (dot < bestSpread) {
+                    bestSpread = dot;
+                    bestJoint = channel.jointName();
+                    bestTime = t;
+                }
+            }
+        }
+        // the same threshold sameRotation uses, so "elsewhere" means what the check means by it
+        return bestSpread < 0.99f ? new Object[]{bestJoint, bestTime} : null;
+    }
+
+    /** A point one second later on the same lane row. */
+    private static float[] notifyPointOffset(TestContext ctx, float seconds) {
+        float[] here = notifyPoint(ctx);
+        var timeline = view(ctx).timeline();
+        return new float[]{here[0] + seconds * timeline.scale(), here[1]};
+    }
+
+    /** The cached clip with the most keyframes — a single-pose clip proves nothing about posing. */
+    @Nullable
+    private static Clip liveliest(
+            com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+        Clip best = null;
+        int bestKeys = 0;
+        for (var entry : panel.resourceProvider) {
+            if (!(entry.getValue() instanceof Clip clip)) {
+                continue;
+            }
+            int keys = 0;
+            for (int i = 0; i < clip.trackCount(); i++) {
+                keys += clip.track(i).keyCount();
+            }
+            if (keys > bestKeys) {
+                bestKeys = keys;
+                best = clip;
+            }
+        }
+        return best;
+    }
+
+    /** Press a button inside one view — two clip editors can be open, sharing control ids. */
+    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
+        ctx.require("there is a view to press " + id + " in", root != null);
+        var found = EsUiTest.descendantsWithIdPrefix(root, id);
+        ctx.require("the view has a " + id + " button", !found.isEmpty());
+        UIElement button = found.get(0);
+        float x = button.getPositionX() + button.getSizeWidth() / 2f;
+        float y = button.getPositionY() + button.getSizeHeight() / 2f;
+        ctx.input().mouseDown(x, y, 0);
+        ctx.input().mouseUp(x, y, 0);
+    }
+
+    /**
+     * The joint's rotation in the document's <b>baked</b> asset at {@code t}.
+     *
+     * <p>Through {@code toAsset()} rather than through the preview's pose, because that is what the
+     * game would play: the additive layer never leaves the editor, so "the correction worked" means
+     * "the composed track carries it".
+     */
+    @Nullable
+    private static Quaternionf bakedRotation(ClipDocument document, String jointName, float time) {
+        Clip baked = document.toAsset();
+        for (int i = 0; i < baked.trackCount(); i++) {
+            var track = baked.track(i);
+            if (track.path() == TrackPath.ROTATION && track.jointName().equals(jointName)) {
+                float[] out = new float[4];
+                track.sample(time, -1, out);
+                return new Quaternionf(out[0], out[1], out[2], out[3]);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Clip readBack(File file) {
+        try {
+            var nbt = NbtIo.read(file.toPath());
+            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
+                return null;
+            }
+            return ClipCodec.read(nbt.getCompound("data"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

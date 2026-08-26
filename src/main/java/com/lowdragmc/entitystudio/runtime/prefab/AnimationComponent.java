@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -8,6 +9,8 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Supplier;
 
 /**
  * Plays a single animation clip — the Unity legacy Animation component analog, and what a freshly
@@ -60,6 +63,27 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     private final float[] scratch = new float[4];
     private final AssetRetry retry = new AssetRetry();
 
+    /** Editor-only; see {@link #setLiveClip}. Never serialized — a document is not an asset. */
+    @Nullable
+    private Supplier<Clip> liveClip;
+    @Nullable
+    private Clip liveClipInstance;
+    /** False until the current live supplier has been bound once, so a null clip still rebinds. */
+    private boolean liveBound;
+
+    /** See {@link #setEventListener}. */
+    @Nullable
+    private java.util.function.Consumer<ClipEvent> eventListener;
+    /**
+     * Whether the next {@link #advance} should treat the playhead as having just arrived.
+     *
+     * <p>{@code collectEvents} covers the half-open window {@code (prev, cur]}, so an event sitting
+     * exactly at the time playback started would never be inside one. Nudging the first window's
+     * lower bound below the playhead is how {@code SequencePlayerNode} handles the same thing
+     * ({@code justReset}), and it is what makes a footstep at t=0 fire when you press play.
+     */
+    private boolean playheadJustSet = true;
+
     @Override
     public String type() {
         return "animation";
@@ -110,8 +134,23 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
 
     /** Scrub: jumps to a time and applies the pose immediately (works while paused). */
     public void setTime(float newTime) {
+        resolveIfLive();
         time = Math.max(0, newTime);
+        playheadJustSet = true;
         applyPose();
+    }
+
+    /**
+     * An asset cannot change between two scrubs, so {@link #applyPose} deliberately does not
+     * resolve. A <b>document</b> can, and does — on every keystroke. This is the one place that
+     * difference has to be paid for, and only by whoever installed a live clip: when nothing was
+     * edited the supplier hands back the same instance and {@link #resolve} returns on an identity
+     * compare.
+     */
+    private void resolveIfLive() {
+        if (liveClip != null) {
+            resolve();
+        }
     }
 
     public float clipDuration() {
@@ -196,6 +235,31 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
 
     public void invalidate() {
         resolvedFor = null;
+        liveBound = false;
+    }
+
+    /**
+     * Editor-only: drives this component from a live, unsaved {@link Clip} instead of an asset
+     * reference — the single-clip counterpart of {@code AnimationBlueprintComponent.setLiveIr}.
+     *
+     * <p>A clip being edited has no path to resolve: it is a document, not a file. The supplier is
+     * asked on every resolve and its answer compared <b>by identity</b>, which is exact rather than
+     * approximate because {@link Clip} is immutable — {@code ClipDocument} hands back the same
+     * instance until an edit produces a new one.
+     *
+     * <p>The skeleton still comes from {@link #setSkeletonRef}. A clip is skeleton-independent by
+     * design (doc 05 §1), so which rig to pose is something the caller states and this component
+     * never guesses.
+     */
+    public void setLiveClip(@Nullable Supplier<Clip> supplier) {
+        this.liveClip = supplier;
+        this.liveClipInstance = null;
+        invalidate();
+        // Eagerly, unlike everything else here: resolution is lazy because a consumer always asks
+        // (ClipAnimator calls clip() every frame), but CLEARING a live clip has no consumer of its
+        // own — without this the component would go on posing the document it was just detached
+        // from until something unrelated happened to resolve it.
+        resolve();
     }
 
     // ---- simulation ----
@@ -267,13 +331,34 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         if (!playing || seconds <= 0f) {
             return;
         }
+        resolveIfLive();   // editing while it plays has to show, see resolveIfLive
+        float previous = playheadJustSet ? time - 1e-4f : time;
+        playheadJustSet = false;
         time += seconds * speed;
         Clip resolved = resolvedClip;
         if (resolved != null && !resolved.loop() && time >= resolved.duration()) {
             time = resolved.duration();
             playing = false;
         }
+        if (resolved != null && eventListener != null) {
+            // The clip's own rule, not a second copy of it: laps, the (prev, cur] window and the
+            // saturating non-looping case are all decided in one place, which is the only way the
+            // editor's preview and a graph in the world can agree about when a notify fires.
+            resolved.collectEvents(previous, time, eventListener);
+        }
         applyPose();
+    }
+
+    /**
+     * Watches the notifies this clip fires as it plays — the clip editor's preview, and nothing in
+     * the world.
+     *
+     * <p><b>Only {@link #advance} fires them, never {@link #setTime}.</b> Scrubbing is looking, not
+     * playing: dragging the playhead across a footstep in the timeline should not stamp a footprint,
+     * and Unreal's scrub does not fire notifies either.
+     */
+    public void setEventListener(@Nullable java.util.function.Consumer<ClipEvent> listener) {
+        this.eventListener = listener;
     }
 
     /** Samples every track at the current time into the pose, then re-derives the model pose. */
@@ -306,6 +391,22 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     // ---- binding ----
 
     private void resolve() {
+        Supplier<Clip> live = liveClip;
+        if (live != null) {
+            Clip current = live.get();
+            if (liveBound && current == liveClipInstance) {
+                return;
+            }
+            liveClipInstance = current;
+            resolvedFor = clip.ref();
+            rebind(current, assets().skeleton(skeleton.ref()));
+            // Only count it as bound once it actually bound. A live clip installed before the
+            // component is in a tree resolves no skeleton, and latching "done" on that first failed
+            // attempt would make every later resolve return on the identity compare — a preview that
+            // is silently never wired, which is the shape this file's own retry logic exists for.
+            liveBound = resolvedSkeleton != null || current == null;
+            return;
+        }
         boolean same = clip.ref().equals(resolvedFor);
         if (same && ((resolvedClip != null && resolvedSkeleton != null) || clip.isEmpty())) {
             return;
@@ -314,10 +415,29 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             return;
         }
         resolvedFor = clip.ref();
-        resolvedClip = assets().clip(clip.ref());
-        resolvedSkeleton = assets().skeleton(skeleton.ref());   // stated, never guessed
-        if (resolvedClip == null || resolvedSkeleton == null) {
+        Clip found = assets().clip(clip.ref());
+        Skeleton bones = assets().skeleton(skeleton.ref());   // stated, never guessed
+        if (found == null || bones == null) {
             retry.failed();
+        } else {
+            retry.resolved();
+        }
+        rebind(found, bones);
+    }
+
+    /**
+     * Points this component at a clip/skeleton pair: rebuilds the pose buffers, the bone links and
+     * the track→joint map, then poses once.
+     *
+     * <p>Shared by the asset path and the live-document path so that the two cannot drift — the
+     * track map in particular is derived from the clip's track order, and a live clip's track set
+     * changes the moment the author keys a joint that had no channel.
+     */
+    private void rebind(@Nullable Clip nextClip, @Nullable Skeleton nextSkeleton) {
+        Skeleton previous = resolvedSkeleton;
+        resolvedClip = nextClip;
+        resolvedSkeleton = nextSkeleton;
+        if (nextClip == null || nextSkeleton == null) {
             releaseBones();
             pose = null;
             modelPose = null;
@@ -325,17 +445,22 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             trackCursors = new int[0];
             return;
         }
-        retry.resolved();
-        pose = new LocalPose(resolvedSkeleton.jointCount());
-        resolvedSkeleton.copyBindPoseTo(pose);
-        modelPose = new ModelPose(resolvedSkeleton.jointCount());
-        modelPose.computeFrom(resolvedSkeleton, pose);
-        poseVersion++;
-        bindBones();
-        trackJoints = new int[resolvedClip.trackCount()];
-        trackCursors = new int[resolvedClip.trackCount()];
+        // The buffers and the bone links are properties of the SKELETON, and a live clip re-resolves
+        // on every edit — reallocating them would re-resolve every bone reference in the tree once
+        // per frame of a keyframe drag, for nothing.
+        if (nextSkeleton != previous || pose == null || modelPose == null) {
+            pose = new LocalPose(nextSkeleton.jointCount());
+            modelPose = new ModelPose(nextSkeleton.jointCount());
+            bindBones();
+        }
+        // Refilled every time, not just on allocation: a clip only writes the channels it HAS
+        // (Clip.sample's contract), so a joint whose channel was just deleted would otherwise stay
+        // frozen at that channel's last value instead of falling back to the bind pose.
+        nextSkeleton.copyBindPoseTo(pose);
+        trackJoints = new int[nextClip.trackCount()];
+        trackCursors = new int[nextClip.trackCount()];
         for (int i = 0; i < trackJoints.length; i++) {
-            trackJoints[i] = resolvedSkeleton.indexOf(resolvedClip.track(i).jointName());
+            trackJoints[i] = nextSkeleton.indexOf(nextClip.track(i).jointName());
         }
         applyPose();
     }

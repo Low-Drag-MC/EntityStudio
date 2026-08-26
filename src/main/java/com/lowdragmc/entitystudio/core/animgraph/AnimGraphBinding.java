@@ -28,10 +28,30 @@ public final class AnimGraphBinding {
     private final float[][] layerMasks;
     private final Map<String, BlendSpaceBinding> blendSpaces;
     private final List<String> diagnostics;
+    /**
+     * Every named curve any clip in this graph carries, deduplicated, in first-seen order.
+     *
+     * <p>The index into this array is what the whole runtime uses for a curve — a player accumulates
+     * into it and {@code Get Curve Value} reads out of it — so that the per-frame path is array
+     * arithmetic and the string only appears when something is first resolved.
+     */
+    private final String[] curveNames;
+    /**
+     * Each resolved clip's own curve order mapped onto {@link #curveNames}.
+     *
+     * <p>Keyed by clip <b>identity</b>: two slots naming the same asset resolve to the same
+     * immutable {@link Clip}, so they share one map and a crowd sharing this binding shares the
+     * arrays too. A node caches its own {@code int[]} once at state creation, which is why the hot
+     * path never touches this table.
+     */
+    private final java.util.IdentityHashMap<Clip, int[]> curveSlots;
+
+    private static final int[] NO_CURVE_SLOTS = new int[0];
 
     private AnimGraphBinding(CompiledAnimGraph graph, Skeleton skeleton, Clip[] clips,
                              ClipBinding[] clipBindings, float[][] layerMasks,
-                             Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics) {
+                             Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics,
+                             String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots) {
         this.graph = graph;
         this.skeleton = skeleton;
         this.clips = clips;
@@ -39,6 +59,8 @@ public final class AnimGraphBinding {
         this.layerMasks = layerMasks;
         this.blendSpaces = Map.copyOf(blendSpaces);
         this.diagnostics = List.copyOf(diagnostics);
+        this.curveNames = curveNames;
+        this.curveSlots = curveSlots;
     }
 
     /** Graphs with no blend space nodes bind exactly as before. */
@@ -71,7 +93,39 @@ public final class AnimGraphBinding {
         }
         Map<String, BlendSpaceBinding> blendSpaces = bindBlendSpaces(graph, skeleton, resolver,
                 blendSpaceResolver, diagnostics);
-        return new AnimGraphBinding(graph, skeleton, clips, bindings, masks, blendSpaces, diagnostics);
+        List<String> curveNames = new ArrayList<>();
+        java.util.IdentityHashMap<Clip, int[]> curveSlots = new java.util.IdentityHashMap<>();
+        for (Clip clip : clips) {
+            indexCurves(clip, curveNames, curveSlots);
+        }
+        // blend space samples too: a walk↔run blend whose clips carry a FootIK curve has to produce
+        // one, or the curve silently exists everywhere except where the character actually is
+        for (BlendSpaceBinding space : blendSpaces.values()) {
+            for (int i = 0; i < space.sampleCount(); i++) {
+                indexCurves(space.clip(i), curveNames, curveSlots);
+            }
+        }
+        return new AnimGraphBinding(graph, skeleton, clips, bindings, masks, blendSpaces, diagnostics,
+                curveNames.toArray(new String[0]), curveSlots);
+    }
+
+    /** Interns one clip's curve names and records its own order → binding order map. */
+    private static void indexCurves(Clip clip, List<String> names,
+                                    java.util.IdentityHashMap<Clip, int[]> slots) {
+        if (clip == null || slots.containsKey(clip)) {
+            return;
+        }
+        int[] map = new int[clip.curveCount()];
+        for (int i = 0; i < map.length; i++) {
+            String name = clip.curve(i).name();
+            int at = names.indexOf(name);
+            if (at < 0) {
+                at = names.size();
+                names.add(name);
+            }
+            map[i] = at;
+        }
+        slots.put(clip, map);
     }
 
     /**
@@ -84,7 +138,9 @@ public final class AnimGraphBinding {
                                                                   ClipResolver clipResolver,
                                                                   BlendSpaceResolver resolver,
                                                                   List<String> diagnostics) {
-        Map<String, BlendSpaceBinding> bound = new HashMap<>();
+        // insertion-ordered: the curve name table is built by walking this, and an index order that
+        // depended on hash iteration would differ between two runs of the same build
+        Map<String, BlendSpaceBinding> bound = new java.util.LinkedHashMap<>();
         // every root, not just Main: a blend space used only inside an animation layer is still
         // going to be evaluated — by whichever blueprint links to that layer
         List<AnimNode> roots = new ArrayList<>(graph.roots());
@@ -172,6 +228,26 @@ public final class AnimGraphBinding {
 
     public float[] layerMask(int index) {
         return layerMasks[index];
+    }
+
+    /** How many distinct named curves this graph's clips carry between them. */
+    public int curveCount() {
+        return curveNames.length;
+    }
+
+    public String curveName(int index) {
+        return curveNames[index];
+    }
+
+    /**
+     * Where a clip's own curve order lands in this binding's table.
+     *
+     * <p>Zero-length for a clip with no curves and for an unresolved slot, so a caller can loop
+     * over it without a null check.
+     */
+    public int[] curveSlotsFor(Clip clip) {
+        int[] slots = clip == null ? null : curveSlots.get(clip);
+        return slots == null ? NO_CURVE_SLOTS : slots;
     }
 
     public List<String> diagnostics() {

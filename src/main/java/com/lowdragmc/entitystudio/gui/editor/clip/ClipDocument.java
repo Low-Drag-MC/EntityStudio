@@ -1,0 +1,1140 @@
+package com.lowdragmc.entitystudio.gui.editor.clip;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The edit-time, mutable form of a {@link Clip} — the clip editor's document, the counterpart of
+ * {@code BlendSpaceDocument}.
+ *
+ * <p>{@link Clip} is immutable and its constructor <b>throws</b> on invalid data (duration ≤ 0, a
+ * track ending past the duration, an event outside {@code [0, duration]}). Editing has to happen
+ * somewhere that cannot be in an invalid state on the way from one valid state to another, and a
+ * throw inside a UI callback takes the editor down. That somewhere is this class: every edit is a
+ * method here, every method leaves the document valid, and {@link #toAsset()} can therefore never
+ * throw.
+ *
+ * <h2>What it holds</h2>
+ *
+ * <ul>
+ *   <li><b>Channels</b> — the base animation's own {@code (joint, path)} curves, as imported.</li>
+ *   <li><b>Notifies</b> — Unreal's named notifies, which become {@link ClipEvent}s.</li>
+ *   <li><b>Curves</b> — named float curves, which become {@link ClipCurve}s.</li>
+ *   <li><b>Additive layer</b> — per-joint corrections, <b>editor-only</b>, baked into the channels
+ *       on the way out. See {@link AdditiveBake}.</li>
+ * </ul>
+ *
+ * <h2>Duration is derived, not authored</h2>
+ *
+ * <p>The importer already computes {@code duration = max(last key time)} (glTF's own rule), so an
+ * independently authored duration would be a second answer to a question the content already
+ * answers — and the shorter of the two is exactly the invalid state {@link Clip} rejects.
+ * {@link #authoredDuration} is therefore a <i>floor-raising</i> override: the effective
+ * {@link #duration()} is {@code max(authored, contentEnd, MIN_DURATION)}. Padding a clip works;
+ * "shortening" it below its own keys does not, and cropping is deleting keys.
+ *
+ * <h2>What is deliberately not editable here</h2>
+ *
+ * <p>{@link RootMotionTrack} is carried through verbatim. It is extracted at import time from the
+ * root joint's curve (doc 05 §4) and editing the pose curves without re-extracting would leave the
+ * two describing different motion.
+ */
+public final class ClipDocument {
+
+    /** {@link Clip} requires a positive duration; this is the importer's own single-pose fallback. */
+    public static final float MIN_DURATION = 1f / 60f;
+    /**
+     * Two key times closer than this are the same key. {@link Track} requires <i>strictly</i>
+     * ascending times, so "close enough to collide" has to be a decision made here rather than an
+     * exception thrown there.
+     */
+    public static final float TIME_EPSILON = 1e-4f;
+    /** Key of the editor-only segment inside a clip tag. See {@link #editorSegment()}. */
+    public static final String EDITOR_TAG = "esEditor";
+
+    private String name;
+    private boolean loop;
+    private float authoredDuration;
+    private final List<Channel> channels = new ArrayList<>();
+    private final List<Notify> notifies = new ArrayList<>();
+    private final List<Curve> curves = new ArrayList<>();
+    private final List<AdditiveChannel> additive = new ArrayList<>();
+    @Nullable
+    private RootMotionTrack rootMotion;
+    /**
+     * The rig the additive layer is baked against, when one is known.
+     *
+     * <p>Only needed for a correction on a joint the base animation does not already animate: a
+     * correction composes with a base transform, and for an unanimated joint that base is the bind
+     * pose. Unreal has exactly the same dependency — its bake evaluates into a pose that starts at
+     * the reference pose ({@code AnimCompressionTypes.cpp:681-709}).
+     *
+     * <p>Null is a legitimate state (a document opened before its preview rig resolved); the bake
+     * degrades to composing against identity for those joints rather than refusing.
+     */
+    @Nullable
+    private Skeleton bakeSkeleton;
+
+    /** Bumped by every mutation; {@link #toAsset()} rebuilds only when it moved. */
+    private int version;
+    @Nullable
+    private Clip cachedAsset;
+    private int cachedVersion = -1;
+
+    private ClipDocument(String name, boolean loop, float authoredDuration, @Nullable RootMotionTrack rootMotion) {
+        this.name = name;
+        this.loop = loop;
+        this.authoredDuration = authoredDuration;
+        this.rootMotion = rootMotion;
+    }
+
+    // ------------------------------------------------------------------ nested types
+
+    /**
+     * Anything with an interpolation mode and a list of keys — a base channel, a named curve, one
+     * axis-set of an additive correction.
+     *
+     * <p>It exists so the key machinery is written once. Inserting, moving, deleting, re-tangenting
+     * and switching interpolation are the same operations whatever the keys mean, and three copies
+     * of "a fresh CUBIC key takes its neighbours' slopes" is three chances for two of them to drift.
+     */
+    public abstract static class KeyChannel {
+        Interpolation interp;
+        final List<Key> keys = new ArrayList<>();
+
+        KeyChannel(Interpolation interp) {
+            this.interp = interp;
+        }
+
+        /** How many floats one key carries. */
+        public abstract int components();
+
+        /** What the details pane and element ids call this channel. */
+        public abstract String label();
+
+        public Interpolation interp() { return interp; }
+        public int keyCount() { return keys.size(); }
+        public Key key(int index) { return keys.get(index); }
+        /** Live view, ordered by time. Mutate through {@link ClipDocument}, never directly. */
+        public List<Key> keys() { return keys; }
+
+        public int indexOf(Key key) {
+            for (int i = 0; i < keys.size(); i++) {
+                if (keys.get(i) == key) return i;
+            }
+            return -1;
+        }
+
+        public float endTime() { return keys.isEmpty() ? 0f : keys.get(keys.size() - 1).time; }
+    }
+
+    /**
+     * One {@code (joint, path)} curve of the base animation — what becomes a {@link Track}.
+     *
+     * <p>A channel with no keys is a legitimate transient state (you added a row, then deleted its
+     * last key); it keeps its row in the UI but is omitted from the asset, because a track with no
+     * keyframes is not a track.
+     */
+    public static final class Channel extends KeyChannel {
+        private final String jointName;
+        private final TrackPath path;
+
+        private Channel(String jointName, TrackPath path, Interpolation interp) {
+            super(interp);
+            this.jointName = jointName;
+            this.path = path;
+        }
+
+        public String jointName() { return jointName; }
+        public TrackPath path() { return path; }
+
+        @Override
+        public int components() { return path.components(); }
+
+        @Override
+        public String label() { return jointName + "/" + path; }
+    }
+
+    /**
+     * One named float curve — Unreal's {@code FFloatCurve}, the second of its three timeline rows.
+     * Named, not bound to anything: see {@link ClipCurve}.
+     */
+    public static final class Curve extends KeyChannel {
+        private String name;
+
+        private Curve(String name, Interpolation interp) {
+            super(interp);
+            this.name = name;
+        }
+
+        public String name() { return name; }
+
+        @Override
+        public int components() { return 1; }
+
+        @Override
+        public String label() { return name; }
+    }
+
+    /**
+     * Which part of a joint's local transform an additive correction moves.
+     *
+     * <p>Three components each, <b>including rotation</b>. Unreal's {@code FTransformCurve} is three
+     * {@code FVectorCurve}s and the rotation one holds <b>euler angles</b>, not a quaternion
+     * ({@code AnimCurveTypes.h:302-337}). That is not an implementation detail: a quaternion cannot
+     * be keyed component-wise into anything an author can reason about, and a correction is exactly
+     * the case where someone wants to type "-8 degrees about X".
+     *
+     * <p>Degrees, XYZ order — the convention LDLib2 already shows for every other rotation in this
+     * editor ({@code QuaternionAccessor} displays {@code getEulerAnglesXYZ} in degrees), so a number
+     * typed here means what the same number means in the Inspector.
+     */
+    public enum AdditivePath {
+        TRANSLATION,
+        ROTATION,
+        SCALE;
+
+        /** The value a correction has when it corrects nothing. */
+        public float identity() {
+            return this == SCALE ? 1f : 0f;
+        }
+    }
+
+    /** One joint's correction to one part of its transform. Editor-only; see {@link AdditiveBake}. */
+    public static final class AdditiveChannel extends KeyChannel {
+        private final String jointName;
+        private final AdditivePath path;
+
+        private AdditiveChannel(String jointName, AdditivePath path, Interpolation interp) {
+            super(interp);
+            this.jointName = jointName;
+            this.path = path;
+        }
+
+        public String jointName() { return jointName; }
+        public AdditivePath path() { return path; }
+
+        @Override
+        public int components() { return 3; }
+
+        @Override
+        public String label() { return jointName + "/" + path; }
+    }
+
+    /**
+     * One keyframe.
+     *
+     * <p>{@code inTangent}/{@code outTangent} only mean anything while the channel is
+     * {@link Interpolation#CUBIC} — glTF CUBICSPLINE stores {@code (in, value, out)} per key, in
+     * units <b>per second</b>. They are kept across a switch to LINEAR/STEP and back, so toggling
+     * interpolation to look at something is not destructive.
+     */
+    public static final class Key {
+        private float time;
+        private final float[] value;
+        private final float[] inTangent;
+        private final float[] outTangent;
+
+        private Key(float time, float[] value, float[] inTangent, float[] outTangent) {
+            this.time = time;
+            this.value = value;
+            this.inTangent = inTangent;
+            this.outTangent = outTangent;
+        }
+
+        public float time() { return time; }
+        /** Live array of {@code components()} floats. Write through {@link ClipDocument#setKeyValue}. */
+        public float[] value() { return value; }
+        public float[] inTangent() { return inTangent; }
+        public float[] outTangent() { return outTangent; }
+    }
+
+    /** A time marker — UE calls these Notifies; it becomes a {@link ClipEvent}. */
+    public static final class Notify {
+        private float time;
+        private String id;
+        private String args;
+
+        private Notify(float time, String id, String args) {
+            this.time = time;
+            this.id = id;
+            this.args = args;
+        }
+
+        public float time() { return time; }
+        public String id() { return id; }
+        public String args() { return args; }
+    }
+
+    // ------------------------------------------------------------------ construction
+
+    public static ClipDocument fromAsset(Clip clip) {
+        ClipDocument doc = new ClipDocument(clip.name(), clip.loop(), clip.duration(), clip.rootMotion());
+        for (int t = 0; t < clip.trackCount(); t++) {
+            Track track = clip.track(t);
+            Channel channel = new Channel(track.jointName(), track.path(), track.interp());
+            unpackKeys(channel, track.copyTimes(), track.copyValues());
+            doc.channels.add(channel);
+        }
+        for (int e = 0; e < clip.eventCount(); e++) {
+            ClipEvent event = clip.event(e);
+            doc.notifies.add(new Notify(event.time(), event.id(), event.args()));
+        }
+        for (int c = 0; c < clip.curveCount(); c++) {
+            ClipCurve source = clip.curve(c);
+            Curve curve = new Curve(source.name(), source.interp());
+            unpackKeys(curve, source.copyTimes(), source.copyValues());
+            doc.curves.add(curve);
+        }
+        return doc;
+    }
+
+    /** Splits a packed {@code (times, values)} pair back into {@link Key}s. */
+    private static void unpackKeys(KeyChannel channel, float[] times, float[] values) {
+        int comp = channel.components();
+        boolean cubic = channel.interp == Interpolation.CUBIC;
+        for (int k = 0; k < times.length; k++) {
+            float[] value = new float[comp];
+            float[] in = new float[comp];
+            float[] out = new float[comp];
+            if (cubic) {
+                int base = k * comp * 3;
+                System.arraycopy(values, base, in, 0, comp);
+                System.arraycopy(values, base + comp, value, 0, comp);
+                System.arraycopy(values, base + 2 * comp, out, 0, comp);
+            } else {
+                System.arraycopy(values, k * comp, value, 0, comp);
+            }
+            channel.keys.add(new Key(times[k], value, in, out));
+        }
+    }
+
+    /** An empty document — a single-pose clip with no channels, the "new clip" starting point. */
+    public static ClipDocument empty(String name) {
+        return new ClipDocument(name, true, MIN_DURATION, null);
+    }
+
+    /**
+     * The immutable asset this document currently describes, <b>with the additive layer baked in</b>.
+     *
+     * <p>Baked here rather than only on save, so a correction shows in the preview the moment it is
+     * made — which is what Unreal does too: its bake is part of producing the data anything actually
+     * plays. The document's own channels stay un-baked, so a correction remains editable and
+     * removable; see {@link #sourceAsset()}.
+     *
+     * <p>Cached: the same document at the same {@link #version()} hands back the <b>same
+     * instance</b>, which is what lets a preview detect "did anything change" with an identity
+     * comparison and no deep equality.
+     */
+    public Clip toAsset() {
+        if (cachedAsset != null && cachedVersion == version) {
+            return cachedAsset;
+        }
+        cachedAsset = AdditiveBake.bake(sourceAsset(), additive, bakeSkeleton);
+        cachedVersion = version;
+        return cachedAsset;
+    }
+
+    /**
+     * The asset as authored, <b>before</b> the additive layer is applied.
+     *
+     * <p>This is what an undo snapshot and the file's editor segment record, and it is why baking is
+     * not destructive: {@code source + layer} always reproduces {@link #toAsset()}, whereas the
+     * baked clip alone could only be un-baked by inverting the composition — which works right up
+     * until a scale is zero.
+     */
+    public Clip sourceAsset() {
+        float duration = duration();
+        List<Track> tracks = new ArrayList<>(channels.size());
+        for (Channel channel : channels) {
+            if (channel.keys.isEmpty()) {
+                continue;   // a track with no keyframes is not a track
+            }
+            tracks.add(buildTrack(channel));
+        }
+        ClipEvent[] events = new ClipEvent[notifies.size()];
+        for (int i = 0; i < events.length; i++) {
+            Notify notify = notifies.get(i);
+            events[i] = new ClipEvent(Math.min(notify.time, duration), notify.id, notify.args);
+        }
+        List<ClipCurve> built = new ArrayList<>(curves.size());
+        for (Curve curve : curves) {
+            if (curve.keys.isEmpty()) {
+                continue;   // same rule as a channel
+            }
+            built.add(buildCurve(curve));
+        }
+        return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events,
+                built.toArray(new ClipCurve[0]), rootMotion);
+    }
+
+    private Track buildTrack(Channel channel) {
+        // q and -q are the same rotation, but sampling nlerps between adjacent keys without
+        // re-checking the hemisphere (Track's own contract, fixed at import) — so a rotation key
+        // typed in by hand can silently make the interpolation take the long way round. Restoring
+        // the invariant is this method's job, and only on the way out: the authored values stay as
+        // the user wrote them.
+        boolean fixHemisphere = channel.path == TrackPath.ROTATION && channel.keys.size() > 1;
+        float[][] packed = packKeys(channel, fixHemisphere);
+        return new Track(channel.jointName, channel.path, channel.interp, packed[0], packed[1]);
+    }
+
+    private ClipCurve buildCurve(Curve curve) {
+        float[][] packed = packKeys(curve, false);
+        return new ClipCurve(curve.name, curve.interp, packed[0], packed[1]);
+    }
+
+    /** @return {@code {times, values}} in the layout {@link Track} and {@link ClipCurve} both want. */
+    static float[][] packKeys(KeyChannel channel, boolean fixHemisphere) {
+        int comp = channel.components();
+        boolean cubic = channel.interp == Interpolation.CUBIC;
+        int keyCount = channel.keys.size();
+        float[] times = new float[keyCount];
+        float[] values = new float[keyCount * comp * (cubic ? 3 : 1)];
+        float[] previous = fixHemisphere ? new float[comp] : null;
+        for (int k = 0; k < keyCount; k++) {
+            Key key = channel.keys.get(k);
+            times[k] = key.time;
+            float sign = 1f;
+            if (fixHemisphere) {
+                if (k == 0) {
+                    System.arraycopy(key.value, 0, previous, 0, comp);
+                } else {
+                    float dot = 0f;
+                    for (int c = 0; c < comp; c++) {
+                        dot += previous[c] * key.value[c];
+                    }
+                    sign = dot < 0f ? -1f : 1f;
+                    for (int c = 0; c < comp; c++) {
+                        previous[c] = key.value[c] * sign;
+                    }
+                }
+            }
+            if (cubic) {
+                int base = k * comp * 3;
+                for (int c = 0; c < comp; c++) {
+                    values[base + c] = key.inTangent[c] * sign;
+                    values[base + comp + c] = key.value[c] * sign;
+                    values[base + 2 * comp + c] = key.outTangent[c] * sign;
+                }
+            } else {
+                int base = k * comp;
+                for (int c = 0; c < comp; c++) {
+                    values[base + c] = key.value[c] * sign;
+                }
+            }
+        }
+        return new float[][]{times, values};
+    }
+
+    // ------------------------------------------------------------------ clip properties
+
+    public int version() { return version; }
+
+    private void touch() { version++; }
+
+    public String name() { return name; }
+
+    public void setName(String value) {
+        String next = value == null ? "" : value;
+        if (next.equals(name)) return;
+        name = next;
+        touch();
+    }
+
+    public boolean loop() { return loop; }
+
+    public void setLoop(boolean value) {
+        if (value == loop) return;
+        loop = value;
+        touch();
+    }
+
+    /** The effective duration: never below the content, never zero. */
+    public float duration() {
+        return Math.max(Math.max(authoredDuration, contentEnd()), MIN_DURATION);
+    }
+
+    /** What the author asked for; {@link #duration()} raises it to fit the content. */
+    public float authoredDuration() { return authoredDuration; }
+
+    public void setAuthoredDuration(float value) {
+        float next = Math.max(0f, value);
+        if (next == authoredDuration) return;
+        authoredDuration = next;
+        touch();
+    }
+
+    /** The last moment anything happens: the latest key, notify, curve key or correction. */
+    public float contentEnd() {
+        float end = 0f;
+        for (Channel channel : channels) {
+            end = Math.max(end, channel.endTime());
+        }
+        for (Notify notify : notifies) {
+            end = Math.max(end, notify.time);
+        }
+        for (Curve curve : curves) {
+            end = Math.max(end, curve.endTime());
+        }
+        for (AdditiveChannel channel : additive) {
+            // a correction keyed past the last pose key still extends the clip; without this the
+            // bake would produce a track ending after the duration, which Clip refuses outright
+            end = Math.max(end, channel.endTime());
+        }
+        return end;
+    }
+
+    @Nullable
+    public RootMotionTrack rootMotion() { return rootMotion; }
+
+    /**
+     * Points the additive bake at a rig, for corrections on joints the animation does not animate.
+     *
+     * <p>Bumps the version: the baked asset is a function of this too, and a cache keyed only on
+     * edits would go on handing out the pre-rig bake for the rest of the session.
+     */
+    public void setBakeSkeleton(@Nullable Skeleton skeleton) {
+        if (skeleton == bakeSkeleton) return;
+        bakeSkeleton = skeleton;
+        touch();
+    }
+
+    @Nullable
+    public Skeleton bakeSkeleton() { return bakeSkeleton; }
+
+    // ------------------------------------------------------------------ channels
+
+    /** Live view in track order — the order {@link #sourceAsset()} writes them in. */
+    public List<Channel> channels() { return channels; }
+
+    @Nullable
+    public Channel channel(String jointName, TrackPath path) {
+        for (Channel channel : channels) {
+            if (channel.path == path && channel.jointName.equals(jointName)) {
+                return channel;
+            }
+        }
+        return null;
+    }
+
+    /** The channel for this joint and path, appending an empty one if it does not exist yet. */
+    public Channel ensureChannel(String jointName, TrackPath path, Interpolation interp) {
+        Channel existing = channel(jointName, path);
+        if (existing != null) {
+            return existing;
+        }
+        Channel created = new Channel(jointName, path, interp);
+        channels.add(created);
+        touch();
+        return created;
+    }
+
+    public boolean removeChannel(Channel channel) {
+        if (!channels.remove(channel)) return false;
+        touch();
+        return true;
+    }
+
+    /** Every joint this clip animates, in track order. */
+    public Set<String> animatedJoints() {
+        Set<String> joints = new LinkedHashSet<>();
+        for (Channel channel : channels) {
+            if (!channel.keys.isEmpty()) {
+                joints.add(channel.jointName);
+            }
+        }
+        return joints;
+    }
+
+    // ------------------------------------------------------------------ named curves
+
+    /** Live view, in the order they are shown and written. */
+    public List<Curve> curves() { return curves; }
+
+    @Nullable
+    public Curve curve(String curveName) {
+        for (Curve curve : curves) {
+            if (curve.name.equals(curveName)) {
+                return curve;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Adds an empty curve, making the name unique.
+     *
+     * <p>Unique because a curve <i>is</i> its name — that is the entire addressing scheme, for
+     * {@code Get Curve Value} and for the blend that unions two clips' curves alike. Two rows called
+     * {@code FootIK} would silently add together with nothing in the timeline to show why.
+     */
+    public Curve addCurve(String curveName, Interpolation interp) {
+        Curve created = new Curve(uniqueCurveName(curveName), interp);
+        curves.add(created);
+        touch();
+        return created;
+    }
+
+    /** Puts an existing curve back — what an undo does. Same instance; see {@link #insertNotify}. */
+    public void insertCurve(Curve curve) {
+        if (curves.contains(curve)) return;
+        curves.add(curve);
+        touch();
+    }
+
+    public boolean removeCurve(Curve curve) {
+        if (!curves.remove(curve)) return false;
+        touch();
+        return true;
+    }
+
+    /** @return false when the name is empty or already taken — the rename is refused, not merged. */
+    public boolean renameCurve(Curve curve, String curveName) {
+        String next = curveName == null ? "" : curveName.trim();
+        if (next.isEmpty() || next.equals(curve.name)) {
+            return false;
+        }
+        Curve clash = curve(next);
+        if (clash != null && clash != curve) {
+            return false;
+        }
+        curve.name = next;
+        touch();
+        return true;
+    }
+
+    private String uniqueCurveName(String wanted) {
+        String base = wanted == null || wanted.isBlank() ? "Curve" : wanted.trim();
+        if (curve(base) == null) {
+            return base;
+        }
+        for (int i = 1; ; i++) {
+            String candidate = base + " " + i;
+            if (curve(candidate) == null) {
+                return candidate;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ additive layer
+
+    /** Live view of every correction channel, in the order they were created. */
+    public List<AdditiveChannel> additiveChannels() { return additive; }
+
+    @Nullable
+    public AdditiveChannel additiveChannel(String jointName, AdditivePath path) {
+        for (AdditiveChannel channel : additive) {
+            if (channel.path == path && channel.jointName.equals(jointName)) {
+                return channel;
+            }
+        }
+        return null;
+    }
+
+    /** Every joint carrying a correction, in the order they were first corrected. */
+    public List<String> additiveJoints() {
+        List<String> joints = new ArrayList<>();
+        for (AdditiveChannel channel : additive) {
+            if (!joints.contains(channel.jointName)) {
+                joints.add(channel.jointName);
+            }
+        }
+        return joints;
+    }
+
+    public AdditiveChannel ensureAdditiveChannel(String jointName, AdditivePath path) {
+        AdditiveChannel existing = additiveChannel(jointName, path);
+        if (existing != null) {
+            return existing;
+        }
+        AdditiveChannel created = new AdditiveChannel(jointName, path, Interpolation.LINEAR);
+        additive.add(created);
+        touch();
+        return created;
+    }
+
+    public boolean removeAdditiveChannel(AdditiveChannel channel) {
+        if (!additive.remove(channel)) return false;
+        touch();
+        return true;
+    }
+
+    /** Puts one back — undo, the same instance. */
+    public void insertAdditiveChannel(AdditiveChannel channel) {
+        if (additive.contains(channel)) return;
+        additive.add(channel);
+        touch();
+    }
+
+    /** Drops every correction on a joint — the row's "remove" action. */
+    public boolean removeAdditiveJoint(String jointName) {
+        boolean removed = additive.removeIf(channel -> channel.jointName.equals(jointName));
+        if (removed) {
+            touch();
+        }
+        return removed;
+    }
+
+    // ------------------------------------------------------------------ keys
+
+    /**
+     * Writes a key at {@code time}. A key already within {@link #TIME_EPSILON} is <b>overwritten</b>
+     * rather than joined by a second one — {@link Track} needs strictly ascending times, and
+     * "keyed twice at the same instant" has no meaning anyone would want.
+     *
+     * @param value copied, not retained.
+     */
+    public Key insertKey(KeyChannel channel, float time, float[] value) {
+        float at = Math.max(0f, time);
+        int comp = channel.components();
+        Key existing = keyAt(channel, at);
+        if (existing != null) {
+            System.arraycopy(value, 0, existing.value, 0, comp);
+            touch();
+            return existing;
+        }
+        Key key = new Key(at, Arrays.copyOf(value, comp), new float[comp], new float[comp]);
+        int index = insertionIndex(channel, at);
+        channel.keys.add(index, key);
+        if (channel.interp == Interpolation.CUBIC) {
+            // a fresh CUBIC key with zero tangents is a flat spot in the curve. Only THIS key gets
+            // neighbour slopes — re-tangenting the whole channel would throw away every tangent the
+            // author had shaped by hand, and inserting a key is not a request to reset the curve.
+            for (int c = 0; c < comp; c++) {
+                key.inTangent[c] = slope(channel, index - 1, index, c);
+                key.outTangent[c] = slope(channel, index, index + 1, c);
+            }
+        }
+        touch();
+        return key;
+    }
+
+    /** The key at (or within {@link #TIME_EPSILON} of) {@code time}, or null. */
+    @Nullable
+    public Key keyAt(KeyChannel channel, float time) {
+        for (Key key : channel.keys) {
+            if (Math.abs(key.time - time) <= TIME_EPSILON) {
+                return key;
+            }
+        }
+        return null;
+    }
+
+    private static int insertionIndex(KeyChannel channel, float time) {
+        int i = 0;
+        while (i < channel.keys.size() && channel.keys.get(i).time < time) {
+            i++;
+        }
+        return i;
+    }
+
+    public boolean removeKey(KeyChannel channel, Key key) {
+        if (!channel.keys.remove(key)) return false;
+        touch();
+        return true;
+    }
+
+    /**
+     * Moves a key in time, keeping the list sorted.
+     *
+     * @return false when another key already occupies that instant — the caller's drag is refused
+     *         rather than silently merging two keys into one.
+     */
+    public boolean moveKey(KeyChannel channel, Key key, float newTime) {
+        float at = Math.max(0f, newTime);
+        if (at == key.time) return true;
+        Key blocker = keyAt(channel, at);
+        if (blocker != null && blocker != key) {
+            return false;
+        }
+        channel.keys.remove(key);
+        key.time = at;
+        channel.keys.add(insertionIndex(channel, at), key);
+        touch();
+        return true;
+    }
+
+    public void setKeyValue(KeyChannel channel, Key key, int component, float value) {
+        if (component < 0 || component >= channel.components()) return;
+        if (key.value[component] == value) return;
+        key.value[component] = value;
+        touch();
+    }
+
+    public void setKeyTangent(Key key, boolean incoming, int component, float value) {
+        float[] target = incoming ? key.inTangent : key.outTangent;
+        if (component < 0 || component >= target.length) return;
+        if (target[component] == value) return;
+        target[component] = value;
+        touch();
+    }
+
+    /**
+     * Switches a channel's interpolation.
+     *
+     * <p>Going to CUBIC synthesises tangents from the neighbouring key slopes, which reproduces the
+     * LINEAR curve exactly instead of collapsing it into a row of flat spots. Going away from CUBIC
+     * keeps the tangents on the keys, so coming back is not a fresh guess.
+     */
+    public void setInterpolation(KeyChannel channel, Interpolation interp) {
+        if (channel.interp == interp) return;
+        boolean wasCubic = channel.interp == Interpolation.CUBIC;
+        channel.interp = interp;
+        if (interp == Interpolation.CUBIC && !wasCubic && !hasAuthoredTangents(channel)) {
+            retangent(channel);
+        }
+        touch();
+    }
+
+    private static boolean hasAuthoredTangents(KeyChannel channel) {
+        for (Key key : channel.keys) {
+            for (int c = 0; c < key.inTangent.length; c++) {
+                if (key.inTangent[c] != 0f || key.outTangent[c] != 0f) return true;
+            }
+        }
+        return false;
+    }
+
+    /** One-sided neighbour slopes, in units per second (glTF's tangent convention). */
+    private static void retangent(KeyChannel channel) {
+        int comp = channel.components();
+        int n = channel.keys.size();
+        for (int k = 0; k < n; k++) {
+            Key key = channel.keys.get(k);
+            for (int c = 0; c < comp; c++) {
+                key.inTangent[c] = slope(channel, k - 1, k, c);
+                key.outTangent[c] = slope(channel, k, k + 1, c);
+            }
+        }
+    }
+
+    private static float slope(KeyChannel channel, int from, int to, int component) {
+        if (from < 0 || to >= channel.keys.size()) return 0f;
+        Key a = channel.keys.get(from);
+        Key b = channel.keys.get(to);
+        float dt = b.time - a.time;
+        return dt <= 0f ? 0f : (b.value[component] - a.value[component]) / dt;
+    }
+
+    /**
+     * The channel's current value at {@code time} — what "add a key here" starts from, so that
+     * keying a joint you have not touched does not move it.
+     *
+     * @return false when the channel has no keys to sample; {@code out} is untouched.
+     */
+    public boolean sample(Channel channel, float time, float[] out) {
+        if (channel.keys.isEmpty()) {
+            return false;
+        }
+        buildTrack(channel).sample(Math.max(0f, time), -1, out);
+        return true;
+    }
+
+    /** The value of a named curve at {@code time}, or 0 when it has no keys. */
+    public float sampleCurve(Curve curve, float time) {
+        return curve.keys.isEmpty() ? 0f : buildCurve(curve).valueAt(Math.max(0f, time));
+    }
+
+    /**
+     * One component of any channel at {@code time} — what the curve box draws and what "add a key
+     * here" starts the other components from.
+     *
+     * <p>Evaluated as a one-component {@link ClipCurve} rather than by hand, so a component obeys
+     * exactly the STEP/LINEAR/CUBIC rules its channel declares. Unreal splits the same way: a
+     * transform curve <i>is</i> nine {@code FRichCurve}s, one per component
+     * ({@code AnimTimelineTrack_TransformCurve.cpp:29-37}), and each is sampled on its own.
+     *
+     * @return 0 for a channel with no keys — {@link #sampleAdditive} is the one that knows a scale's
+     *         "nothing" is 1 rather than 0, because only it knows what the numbers mean
+     */
+    public float sampleComponent(KeyChannel channel, int component, float time) {
+        if (channel.keys.isEmpty() || component < 0 || component >= channel.components()) {
+            return 0f;
+        }
+        float[][] packed = packKeys(channel, false);
+        return new ClipCurve("c", channel.interp, packed[0],
+                componentValues(packed[1], channel, component)).valueAt(Math.max(0f, time));
+    }
+
+    /** One component of a packed multi-component channel, re-packed as its own 1-component curve. */
+    static float[] componentValues(float[] values, KeyChannel channel, int component) {
+        int comp = channel.components();
+        int per = channel.interp == Interpolation.CUBIC ? 3 : 1;
+        int stride = comp * per;
+        int keys = values.length / stride;
+        float[] out = new float[keys * per];
+        for (int k = 0; k < keys; k++) {
+            for (int p = 0; p < per; p++) {
+                out[k * per + p] = values[k * stride + p * comp + component];
+            }
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ key snapshots
+
+    /**
+     * One channel's keys, copied out.
+     *
+     * <p>The undo unit for everything the curve box does. A keyframe drag moves a set of keys past
+     * each other, re-sorts the list and can re-tangent neighbours; hand-written inverses for that
+     * are how an undo stack comes to disagree with the document. Photon's curve editor snapshots
+     * for the same reason ({@code AnimationTrackEditor.snapshotChannels}).
+     */
+    public record KeySnapshot(float time, float[] value, float[] inTangent, float[] outTangent) {
+    }
+
+    public List<KeySnapshot> snapshotKeys(KeyChannel channel) {
+        List<KeySnapshot> out = new ArrayList<>(channel.keys.size());
+        for (Key key : channel.keys) {
+            out.add(new KeySnapshot(key.time, key.value.clone(), key.inTangent.clone(), key.outTangent.clone()));
+        }
+        return out;
+    }
+
+    /**
+     * Puts a snapshot back.
+     *
+     * <p>⚠️ New {@link Key} instances, so nothing may hold one across a restore. The curve box
+     * addresses keys by <b>index</b> for exactly this reason — the same choice Photon made.
+     */
+    public void restoreKeys(KeyChannel channel, List<KeySnapshot> snapshot) {
+        channel.keys.clear();
+        for (KeySnapshot key : snapshot) {
+            channel.keys.add(new Key(key.time(), key.value().clone(),
+                    key.inTangent().clone(), key.outTangent().clone()));
+        }
+        touch();
+    }
+
+    /**
+     * The correction at {@code time}, or the path's identity when the channel has no keys.
+     *
+     * <p>Identity rather than zero for all three: a scale correction of zero would collapse the
+     * joint, so "no correction" has to mean "no correction" for every axis set.
+     */
+    public void sampleAdditive(String jointName, AdditivePath path, float time, float[] out) {
+        AdditiveChannel channel = additiveChannel(jointName, path);
+        AdditiveBake.sampleChannel(channel, path, Math.max(0f, time), out);
+    }
+
+    // ------------------------------------------------------------------ notifies
+
+    /** Live view, ordered by time. */
+    public List<Notify> notifies() { return notifies; }
+
+    public Notify addNotify(float time, String id, String args) {
+        Notify notify = new Notify(Math.max(0f, time), id == null ? "" : id, args == null ? "" : args);
+        notifies.add(notify);
+        sortNotifies();
+        touch();
+        return notify;
+    }
+
+    /**
+     * Puts an existing notify back — what an undo does.
+     *
+     * <p><b>The same instance, not an equal one.</b> Other history entries hold references to it:
+     * a "move this notify" entry captured the object, and if undoing the *add* and redoing it
+     * produced a fresh instance, that move would afterwards be mutating something the document no
+     * longer contains. It would not throw; the notify would simply stop responding to its own undo
+     * history, which is exactly how an undo stack comes to disagree with the document.
+     */
+    public void insertNotify(Notify notify) {
+        if (notifies.contains(notify)) {
+            return;
+        }
+        notifies.add(notify);
+        sortNotifies();
+        touch();
+    }
+
+    public boolean removeNotify(Notify notify) {
+        if (!notifies.remove(notify)) return false;
+        touch();
+        return true;
+    }
+
+    public void moveNotify(Notify notify, float time) {
+        float at = Math.max(0f, time);
+        if (at == notify.time) return;
+        notify.time = at;
+        sortNotifies();
+        touch();
+    }
+
+    public void setNotifyId(Notify notify, String id) {
+        String next = id == null ? "" : id;
+        if (next.equals(notify.id)) return;
+        notify.id = next;
+        touch();
+    }
+
+    public void setNotifyArgs(Notify notify, String args) {
+        String next = args == null ? "" : args;
+        if (next.equals(notify.args)) return;
+        notify.args = next;
+        touch();
+    }
+
+    private void sortNotifies() {
+        notifies.sort(Comparator.comparingDouble(Notify::time));
+    }
+
+    /**
+     * Replaces the whole notify list from a snapshot.
+     *
+     * <p><b>Snapshot/restore rather than inverse operations.</b> The timeline's undo for notifies is
+     * "here is what the list looked like", which is Photon's shape — and it sidesteps the trap the
+     * previous version fell into: an undo that re-created a notify left every other history entry
+     * holding an object the document no longer contained, silently.
+     *
+     * <p>New {@link Notify} instances every time, deliberately. Nothing outside a single interaction
+     * may hold one across an undo, and that is easier to guarantee than to remember.
+     */
+    public void replaceNotifies(List<float[]> times, List<String> ids, List<String> args) {
+        notifies.clear();
+        for (int i = 0; i < times.size(); i++) {
+            notifies.add(new Notify(times.get(i)[0],
+                    i < ids.size() ? ids.get(i) : "",
+                    i < args.size() ? args.get(i) : ""));
+        }
+        sortNotifies();
+        touch();
+    }
+
+    // ------------------------------------------------------------------ undo snapshots / disk
+
+    /**
+     * The whole document as a tag: the <b>source</b> asset plus the editor-only layer.
+     *
+     * <p>Undo here is snapshot-based rather than per-operation inverses, the way Photon's timeline
+     * does it: a keyframe drag can move a set of keys across each other, split a channel's ordering
+     * and re-tangent its neighbours, and hand-written inverses for that are how an undo stack comes
+     * to disagree with the document it is undoing. A clip is a few hundred keys — cheap enough that
+     * correctness wins.
+     *
+     * <p><b>Source, not baked.</b> Snapshotting the baked asset and restoring it would load the
+     * correction into the base channels and then apply it again, so a single undo would double every
+     * correction in the document.
+     */
+    public CompoundTag snapshot() {
+        CompoundTag tag = ClipCodec.write(sourceAsset());
+        tag.put(EDITOR_TAG, editorSegment());
+        return tag;
+    }
+
+    /** Replaces this document's contents in place, so open panels keep their reference to it. */
+    public void restore(CompoundTag tag) {
+        ClipDocument other = fromAsset(ClipCodec.read(tag));
+        name = other.name;
+        loop = other.loop;
+        authoredDuration = other.authoredDuration;
+        rootMotion = other.rootMotion;
+        channels.clear();
+        channels.addAll(other.channels);
+        notifies.clear();
+        notifies.addAll(other.notifies);
+        curves.clear();
+        curves.addAll(other.curves);
+        applyEditorSegment(tag.contains(EDITOR_TAG, Tag.TAG_COMPOUND) ? tag.getCompound(EDITOR_TAG) : null);
+    }
+
+    /**
+     * What the runtime is not allowed to care about: the additive layer, un-baked.
+     *
+     * <p>Unreal keeps its transform curves {@code WITH_EDITORONLY_DATA} and bakes them into the data
+     * the game plays ({@code AnimCurveTypes.h:1068-1077}); this segment is the same idea in one
+     * file. {@code ClipCodec.read} does not know the key exists, so a clip carrying one loads in the
+     * game exactly as if it did not.
+     */
+    public CompoundTag editorSegment() {
+        CompoundTag tag = new CompoundTag();
+        ListTag list = new ListTag();
+        for (AdditiveChannel channel : additive) {
+            CompoundTag entry = new CompoundTag();
+            entry.putString("joint", channel.jointName);
+            entry.putByte("path", (byte) channel.path.ordinal());
+            entry.putByte("interp", (byte) channel.interp.ordinal());
+            float[][] packed = packKeys(channel, false);
+            entry.putIntArray("times", FloatPacking.pack(packed[0]));
+            entry.putIntArray("values", FloatPacking.pack(packed[1]));
+            list.add(entry);
+        }
+        tag.put("additive", list);
+        return tag;
+    }
+
+    /** Installs an {@link #editorSegment()}. Missing or empty means "no corrections", not an error. */
+    public void applyEditorSegment(@Nullable CompoundTag tag) {
+        additive.clear();
+        if (tag != null) {
+            ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag entry = list.getCompound(i);
+                AdditiveChannel channel = new AdditiveChannel(entry.getString("joint"),
+                        AdditivePath.values()[entry.getByte("path")],
+                        Interpolation.values()[entry.getByte("interp")]);
+                unpackKeys(channel, FloatPacking.unpack(entry.getIntArray("times")),
+                        FloatPacking.unpack(entry.getIntArray("values")));
+                additive.add(channel);
+            }
+        }
+        touch();
+    }
+
+    /**
+     * The tag to put on disk: the <b>baked</b> clip, plus the layer and the source tracks it was
+     * baked from.
+     *
+     * <p>Both halves are needed and neither is redundant. The baked tracks are what the game plays,
+     * because nothing at runtime reads the layer. The source tracks are what the editor re-opens
+     * with, because composing a correction is not invertible. This is Unreal's own
+     * {@code SourceRawAnimationData} arrangement, which it only stopped needing once its editor
+     * model and its cooked data became separate things; ours is one file, so it carries both.
+     */
+    public CompoundTag toFileTag() {
+        CompoundTag tag = ClipCodec.write(toAsset());
+        CompoundTag editor = editorSegment();
+        if (!additive.isEmpty()) {
+            editor.put("source", ClipCodec.write(sourceAsset()).get("tracks"));
+        }
+        tag.put(EDITOR_TAG, editor);
+        return tag;
+    }
+
+    /** The inverse of {@link #toFileTag()}: un-bakes by putting the source tracks back. */
+    public static ClipDocument fromFileTag(CompoundTag tag) {
+        CompoundTag editor = tag.contains(EDITOR_TAG, Tag.TAG_COMPOUND) ? tag.getCompound(EDITOR_TAG) : null;
+        CompoundTag clipTag = tag;
+        if (editor != null && editor.contains("source", Tag.TAG_LIST)) {
+            // read the baked clip with its tracks swapped back for the pre-bake ones, so that
+            // re-baking reproduces exactly the file we just read instead of composing twice
+            clipTag = tag.copy();
+            clipTag.put("tracks", editor.get("source"));
+        }
+        ClipDocument document = fromAsset(ClipCodec.read(clipTag));
+        document.applyEditorSegment(editor);
+        return document;
+    }
+}

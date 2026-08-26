@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -44,6 +45,17 @@ public final class ClipCodec {
         }
         tag.put("tracks", tracks);
 
+        // Written only when there are any. An absent key reads back as "no curves", so every file
+        // saved before curves existed loads unchanged and needs no converter — the same shape the
+        // optional rootMotion segment below already uses.
+        if (clip.curveCount() > 0) {
+            ListTag curves = new ListTag();
+            for (int i = 0; i < clip.curveCount(); i++) {
+                curves.add(writeCurve(clip.curve(i)));
+            }
+            tag.put("curves", curves);
+        }
+
         if (clip.rootMotion() != null) {
             CompoundTag rootTag = new CompoundTag();
             rootTag.put("position", writeTrack(clip.rootMotion().position()));
@@ -75,6 +87,12 @@ public final class ClipCodec {
             tracks[i] = readTrack(tracksTag.getCompound(i));
         }
 
+        ListTag curvesTag = tag.getList("curves", Tag.TAG_COMPOUND);
+        ClipCurve[] curves = new ClipCurve[curvesTag.size()];
+        for (int i = 0; i < curves.length; i++) {
+            curves[i] = readCurve(curvesTag.getCompound(i));
+        }
+
         RootMotionTrack rootMotion = null;
         if (tag.contains("rootMotion", Tag.TAG_COMPOUND)) {
             CompoundTag rootTag = tag.getCompound("rootMotion");
@@ -83,7 +101,24 @@ public final class ClipCodec {
                             ? readTrack(rootTag.getCompound("rotation")) : null,
                     duration);
         }
-        return new Clip(name, duration, loop, tracks, events, rootMotion);
+        return new Clip(name, duration, loop, tracks, events, curves, rootMotion);
+    }
+
+    private static CompoundTag writeCurve(ClipCurve curve) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", curve.name());
+        tag.putByte("interp", (byte) curve.interp().ordinal());
+        tag.putIntArray("times", FloatPacking.pack(curve.copyTimes()));
+        tag.putIntArray("values", FloatPacking.pack(curve.copyValues()));
+        return tag;
+    }
+
+    private static ClipCurve readCurve(CompoundTag tag) {
+        return new ClipCurve(
+                tag.getString("name"),
+                Interpolation.values()[tag.getByte("interp")],
+                FloatPacking.unpack(tag.getIntArray("times")),
+                FloatPacking.unpack(tag.getIntArray("values")));
     }
 
     private static CompoundTag writeTrack(Track track) {

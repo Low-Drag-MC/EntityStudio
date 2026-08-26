@@ -104,6 +104,26 @@ public final class AssetLookup {
         return refs;
     }
 
+    /**
+     * All assets as (path, value) pairs — refreshed first, like everything else here.
+     *
+     * <p>The path rather than the display name, because a caller that wants to know <i>where</i> an
+     * asset came from cannot ask its name: names collide across source models by design (the cache
+     * provider even has a whole display-name override map for it), and the path is the only thing
+     * that is unique.
+     */
+    public static <T> java.util.List<java.util.Map.Entry<IResourcePath, T>> listEntries(Resource<T> resource) {
+        refresh(resource);
+        java.util.List<java.util.Map.Entry<IResourcePath, T>> entries = new java.util.ArrayList<>();
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            T value = entry.getResource();
+            if (value != null) {
+                entries.add(java.util.Map.entry(entry.path(), value));
+            }
+        }
+        return entries;
+    }
+
     /** @deprecated legacy name-only lookup — use {@link #findByRef} (accepts both forms). */
     @Deprecated
     @Nullable

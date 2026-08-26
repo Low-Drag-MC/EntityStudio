@@ -17,10 +17,24 @@ public final class Clip {
     private final boolean loop;
     private final Track[] tracks;
     private final ClipEvent[] events;
+    private final ClipCurve[] curves;
     private final RootMotionTrack rootMotion;   // nullable
 
+    /**
+     * A clip with no named curves — every clip an importer produces, and every one written before
+     * curves existed.
+     *
+     * <p>An overload rather than a changed signature: "this clip has no curves" is the ordinary
+     * case, and making two dozen call sites say so would put the word {@code EMPTY_CURVES} in front
+     * of every test fixture in the project without telling anyone anything.
+     */
     public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
                 RootMotionTrack rootMotion) {
+        this(name, duration, loop, tracks, events, NO_CURVES, rootMotion);
+    }
+
+    public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
+                ClipCurve[] curves, RootMotionTrack rootMotion) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -34,14 +48,25 @@ public final class Clip {
                         + " outside [0, " + duration + "]");
             }
         }
+        for (ClipCurve curve : curves) {
+            // the same rule tracks obey, for the same reason: a clip is not allowed to describe
+            // something happening after it has ended
+            if (curve.endTime() > duration + 1e-4f) {
+                throw new IllegalArgumentException("curve " + curve.name() + " ends at " + curve.endTime()
+                        + " > duration " + duration);
+            }
+        }
         this.name = name;
         this.duration = duration;
         this.loop = loop;
         this.tracks = tracks.clone();
         this.events = events.clone();
+        this.curves = curves.clone();
         Arrays.sort(this.events, Comparator.comparingDouble(ClipEvent::time));
         this.rootMotion = rootMotion;
     }
+
+    private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
 
     public String name() { return name; }
     public float duration() { return duration; }
@@ -50,7 +75,19 @@ public final class Clip {
     public Track track(int index) { return tracks[index]; }
     public int eventCount() { return events.length; }
     public ClipEvent event(int index) { return events[index]; }
+    public int curveCount() { return curves.length; }
+    public ClipCurve curve(int index) { return curves[index]; }
     public RootMotionTrack rootMotion() { return rootMotion; }
+
+    /** Index of the curve with that name, or {@code -1}. Cold path: a clip carries a handful. */
+    public int curveIndexOf(String curveName) {
+        for (int i = 0; i < curves.length; i++) {
+            if (curves[i].name().equals(curveName)) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     /** Normalizes a raw time into clip range: wraps when looping, clamps otherwise. */
     public float normalizeTime(float time) {

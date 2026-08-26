@@ -12,3 +12,81 @@
   background: #191919;
   color: #555;
 }
+
+// ---------------------------------------------------------------- clip editor timeline
+//
+// ⚠️ These rules style ROWS AND PANELS ONLY — not the things on a lane.
+//
+// A point marker (a notify, a keyframe dot on a collapsed row) is DRAWN and hit-tested by distance
+// from the cursor, which is Photon's rule and the reason those lanes can have a marquee, a
+// multi-selection and a group drag at all. The first version of this stylesheet had `.es-clip-notify`
+// rules with hover and selected states, which only worked because each notify was a UIElement — the
+// arrangement that cost the lane every one of those features and made a freshly added marker
+// unclickable for a frame.
+//
+// So: a row band, a header, a panel, a curve list line — a rectangle with a state — is styled here.
+// A tick every 1/30 of a second, a 5x5 marker, a polyline through sampled values, the playhead: all
+// drawn, all in `backgroundTexture`, never in `overlayTexture` (an overlay paints over every child
+// element the lane contains).
+
+.es-clip-timeline {
+  background: #1E1E1E;
+}
+
+.es-clip-transport {
+  background: #2B2B2B;
+}
+
+.es-clip-gizmo-bar {
+  background: #2B2B2B;
+}
+
+// One lane band, shared by every row kind.
+.es-clip-lane {
+  background: #262626;
+}
+
+// A group header's lane carries no items; it is a divider with a row's height.
+.es-clip-lane-group {
+  background: #2F2F2F;
+}
+
+.es-clip-track-header {
+  background: #2B2B2B;
+}
+
+.es-clip-track-header:hovered {
+  background: #343434;
+}
+
+.es-clip-track-header:selected {
+  background: #4A3F2A;
+}
+
+// The expanded pair: one extra row in each column, shown together.
+.es-clip-expanded {
+  background: #1A1A1A;
+}
+
+// The grip along its bottom edge; dragging either half resizes both.
+.es-clip-expand-resize {
+  background: #333333;
+}
+
+.es-clip-expand-resize:hovered {
+  background: #4A4A4A;
+}
+
+// One line of the expanded row's curve list. Selected here means "the graph is showing this one
+// alone" — soloing, not a keyframe selection.
+.es-clip-curve-row {
+  background: #2B2B2B;
+}
+
+.es-clip-curve-row:hovered {
+  background: #343434;
+}
+
+.es-clip-curve-row:selected {
+  background: #3E4A5A;
+}

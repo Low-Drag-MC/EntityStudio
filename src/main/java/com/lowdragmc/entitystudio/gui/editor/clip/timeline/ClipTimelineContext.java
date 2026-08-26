@@ -1,0 +1,204 @@
+package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
+
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import net.minecraft.client.gui.GuiGraphics;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The services a {@link ClipTrackEditor} uses to build its UI and mutate the clip, without knowing
+ * the concrete timeline view — Photon's {@code TimelineContext} in the same role, and the reason a
+ * new kind of row is one class plus one registration rather than an edit to the host.
+ *
+ * <p><b>Times are seconds, not ticks.</b> Photon's timeline counts in Minecraft ticks because a
+ * particle effect is authored against them; a clip's own unit is seconds all the way down
+ * ({@code Clip.duration()}, {@code Track.times}, glTF), and converting at the edges would put a
+ * rounding step between what the author drags and what the file records.
+ */
+public interface ClipTimelineContext {
+
+    /** Height of a collapsed row. */
+    float ROW_HEIGHT = 16f;
+    /** Height the expanded row pair opens to by default. */
+    float EXPANDED_HEIGHT = 64f;
+    /**
+     * Pixel radius that counts as a hit on a point marker — a notify, a keyframe dot, a tangent
+     * handle. Photon's {@code KEY_HIT_PX}: point markers are drawn and hit-tested by distance from
+     * the cursor, not turned into elements with bounds.
+     */
+    float KEY_HIT_PX = 4f;
+
+    // ------------------------------------------------------------------ the document
+
+    ClipEditorState state();
+
+    /** False for a clip that lives where nothing can write — every editor must honour it. */
+    boolean writable();
+
+    // ------------------------------------------------------------------ time ↔ pixel
+
+    /** Pixels per second. */
+    float scale();
+
+    /** The left-most visible time, in seconds. */
+    float viewStart();
+
+    /** Screen x of {@link #viewStart()} — the lane viewport's content origin. */
+    float originX();
+
+    /** Lane-LOCAL x for a time, which is what {@code layout.left(...)} wants. */
+    float timeToLocalX(float time);
+
+    /** Time under a SCREEN x, which is what a mouse event gives you. */
+    float xToTime(float screenX);
+
+    /** Screen x of a time — {@code originX() + timeToLocalX(t)}, spelled out because both are easy to mix up. */
+    float timeToScreenX(float time);
+
+    /** The ruler's current label interval in seconds, so a panel can align gridlines to the ruler. */
+    float majorInterval();
+
+    /** Mouse-wheel zoom anchored under the cursor. Shared by the ruler and every lane. */
+    void zoom(UIEvent event);
+
+    // ------------------------------------------------------------------ playhead
+
+    float playhead();
+
+    void setPlayhead(float time);
+
+    void drawPlayhead(GuiGraphics graphics, float x, float y, float width, float height);
+
+    /** Where a dragged <b>playhead</b> lands: the nearest frame, or the raw time when {@code ctrl}. */
+    float snap(float time, boolean ctrl);
+
+    /**
+     * Where a dragged <b>key or notify</b> lands.
+     *
+     * <p>Frames first, because that is the unit an animator works in and what the ruler is labelled
+     * with — but also the playhead and time 0, the way Photon's {@code snapKeyTick} snaps to
+     * features rather than only to a grid. Ctrl turns all of it off.
+     */
+    float snapKeyTime(float time, boolean ctrl);
+
+    // ------------------------------------------------------------------ history / preview
+
+    /**
+     * Records an edit that has <b>not</b> been applied yet — the history executes it.
+     * Use for structural changes (add / remove a notify, a curve, a key).
+     */
+    void pushEdit(String nameKey, Runnable doFn, Runnable undoFn);
+
+    /**
+     * Records an edit that has <b>already</b> been applied — the history only remembers how to get
+     * back. Use after a drag, which mutates the model live so the author can see it.
+     */
+    void pushApplied(String nameKey, Runnable redo, Runnable undo);
+
+    /** Re-pose the preview from the current document (a drag that changed a curve must show). */
+    void refreshPreview();
+
+    /**
+     * Pause playback for the length of a drag, remembering whether it was playing.
+     *
+     * <p>Photon's {@code beginScrub}/{@code endScrub}. Dragging a key while the clip plays fights
+     * the playhead for the pose, and the author sees their own edit flicker against the animation.
+     */
+    void beginScrub();
+
+    void endScrub();
+
+    // ------------------------------------------------------------------ view lifecycle
+
+    /** Rebuild the whole row list. Use sparingly — a drag must not need one. */
+    void requestRebuild();
+
+    void openMenu(float x, float y, TreeBuilder.Menu menu);
+
+    // ------------------------------------------------------------------ lane items
+
+    /**
+     * A lane child and how to re-lay it out when the time↔pixel mapping moves.
+     *
+     * <p>Registered elements are dropped on every rebuild.
+     */
+    record LaneItem(UIElement element, Runnable reposition) {
+    }
+
+    /**
+     * Registers an absolutely-positioned lane child with its reposition callback.
+     *
+     * <p><b>This is why a drag costs no rebuild.</b> Zoom, pan and a drag that mutates a time all
+     * re-run the same callbacks instead of tearing the tree down and building it again — which is
+     * also the only way the element under the cursor survives the drag it is in the middle of.
+     *
+     * <p>Only things that are elements register here: keyframes and tangent handles inside an
+     * expanded curve box. Point markers on a collapsed lane are drawn, so they have nothing to
+     * reposition.
+     */
+    void registerLaneItem(UIElement element, Runnable reposition);
+
+    /** Re-runs every registered reposition from the current model. */
+    void refreshLaneLayout();
+
+    // ------------------------------------------------------------------ selection
+
+    void selectTrack(ClipTrack track);
+
+    /**
+     * Makes a row the Delete target <b>without</b> highlighting it or clearing its sub-selection —
+     * used when what is really selected is an item inside it.
+     */
+    void setActiveTrack(@Nullable ClipTrack track);
+
+    boolean isTrackSelected(ClipTrack track);
+
+    /**
+     * Shows a sub-selection's own fields in the Details pane, without selecting the whole row.
+     *
+     * <p>Photon's {@code inspectProperty}. This is what replaces a global "what is selected" object
+     * that every panel reads: whoever selects something says what to show, and the pane shows it.
+     */
+    void inspectProperty(ClipTrack track, IConfigurable configurable);
+
+    /** Puts the Details pane back to whatever it shows when nothing in the timeline is selected. */
+    void clearInspection();
+
+    // ------------------------------------------------------------------ record mode
+
+    /** Enter record mode for a row, or {@code null} to leave it. Pauses playback on entry. */
+    void setRecordingTrack(@Nullable ClipTrack track);
+
+    boolean isRecording(ClipTrack track);
+
+    /**
+     * The correction a joint's <b>current pose</b> implies, or null when nothing is being previewed.
+     *
+     * <p>Record mode's one input, and the reason it is a <i>poll</i> rather than a callback: the
+     * timeline asks "what is the author looking at" every tick and keys the difference from what the
+     * curves produce. Photon's {@code pollRecording} works the same way, and the same sentence
+     * explains why — a callback has to be wired from every place a pose can change, and the one that
+     * is forgotten fails silently.
+     *
+     * <p>A <b>correction</b>, not a pose: the preview plays the baked clip, so what the gizmo hands
+     * back already includes whatever correction is there. See
+     * {@link com.lowdragmc.entitystudio.gui.editor.clip.ClipRecorder}.
+     */
+    @Nullable
+    float[] liveCorrection(String jointName, ClipDocument.AdditivePath path);
+
+    // ------------------------------------------------------------------ shared helper
+
+    /** Vertically centre a label, clip its overflow, and roll long text on hover. */
+    static void styleLabel(TextElement label) {
+        label.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+        label.setOverflowVisible(false);
+    }
+}

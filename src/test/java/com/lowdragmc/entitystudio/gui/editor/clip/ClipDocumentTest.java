@@ -1,0 +1,347 @@
+package com.lowdragmc.entitystudio.gui.editor.clip;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The clip editor's document layer. {@link Clip} throws on invalid data and a throw in a UI
+ * callback takes the editor down, so most of what is pinned here is "an edit that used to be
+ * impossible to express is now merely refused".
+ */
+class ClipDocumentTest {
+
+    private static final float EPS = 1e-5f;
+
+    // ------------------------------------------------------------------ fixtures
+
+    /** A CUBIC translation track: two keys, each {@code (inTangent, value, outTangent)}. */
+    private static Track cubicTranslation() {
+        return new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC,
+                new float[]{0f, 2f},
+                new float[]{
+                        // key 0: in (0,0,0)  value (1,0,0)  out (3,0,0)
+                        0, 0, 0, 1, 0, 0, 3, 0, 0,
+                        // key 1: in (5,0,0)  value (0.5,0,0)  out (0,0,0)
+                        5, 0, 0, 0.5f, 0, 0, 0, 0, 0});
+    }
+
+    private static Track linearRotation() {
+        return new Track("Head", TrackPath.ROTATION, Interpolation.LINEAR,
+                new float[]{0f, 1f},
+                new float[]{0, 0, 0, 1, 0, 0, 0.7071068f, 0.7071068f});
+    }
+
+    private static Clip walk() {
+        RootMotionTrack rootMotion = new RootMotionTrack(
+                new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                        new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
+        return new Clip("walk", 2f, true,
+                new Track[]{cubicTranslation(), linearRotation()},
+                new ClipEvent[]{new ClipEvent(0.5f, "footstep", "left")},
+                rootMotion);
+    }
+
+    private static Skeleton twoJoints() {
+        return new Skeleton(new Joint[]{new Joint("Root", -1), new Joint("Head", 0)}, new LocalPose(2));
+    }
+
+    private static void assertSamplesEqual(Clip expected, Clip actual, Skeleton skeleton) {
+        LocalPose a = new LocalPose(skeleton.jointCount());
+        LocalPose b = new LocalPose(skeleton.jointCount());
+        ClipBinding bindA = ClipBinding.bind(expected, skeleton);
+        ClipBinding bindB = ClipBinding.bind(actual, skeleton);
+        SampleCursors cursorsA = new SampleCursors(expected);
+        SampleCursors cursorsB = new SampleCursors(actual);
+        for (float t = 0f; t <= expected.duration(); t += 0.05f) {
+            skeleton.copyBindPoseTo(a);
+            skeleton.copyBindPoseTo(b);
+            expected.sample(t, bindA, a, cursorsA);
+            actual.sample(t, bindB, b, cursorsB);
+            for (int j = 0; j < skeleton.jointCount(); j++) {
+                String where = " at joint " + j + ", t=" + t;
+                assertEquals(a.tx(j), b.tx(j), EPS, "tx" + where);
+                assertEquals(a.ty(j), b.ty(j), EPS, "ty" + where);
+                assertEquals(a.tz(j), b.tz(j), EPS, "tz" + where);
+                assertEquals(a.rx(j), b.rx(j), EPS, "rx" + where);
+                assertEquals(a.ry(j), b.ry(j), EPS, "ry" + where);
+                assertEquals(a.rz(j), b.rz(j), EPS, "rz" + where);
+                assertEquals(a.rw(j), b.rw(j), EPS, "rw" + where);
+                assertEquals(a.sx(j), b.sx(j), EPS, "sx" + where);
+                assertEquals(a.sy(j), b.sy(j), EPS, "sy" + where);
+                assertEquals(a.sz(j), b.sz(j), EPS, "sz" + where);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ round trip
+
+    @Test
+    void aDocumentRoundTripsAClipUnchanged() {
+        Clip original = walk();
+
+        Clip back = ClipDocument.fromAsset(original).toAsset();
+
+        assertEquals("walk", back.name());
+        assertEquals(2f, back.duration(), EPS);
+        assertTrue(back.loop());
+        assertEquals(2, back.trackCount());
+        assertEquals(1, back.eventCount());
+        assertEquals("footstep", back.event(0).id());
+        assertEquals("left", back.event(0).args());
+        assertNotNull(back.rootMotion(), "root motion is carried through verbatim, not re-extracted");
+        assertSamplesEqual(original, back, twoJoints());
+    }
+
+    /**
+     * The one that a naive "a key is a value" model breaks silently: glTF CUBICSPLINE stores three
+     * vectors per key, and losing two of them still produces a clip that loads and plays.
+     */
+    @Test
+    void cubicTangentsSurviveTheDocument() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+        assertNotNull(channel);
+        assertEquals(Interpolation.CUBIC, channel.interp());
+        assertEquals(3f, channel.key(0).outTangent()[0], EPS);
+        assertEquals(5f, channel.key(1).inTangent()[0], EPS);
+        assertEquals(1f, channel.key(0).value()[0], EPS);
+        assertEquals(0.5f, channel.key(1).value()[0], EPS);
+
+        Track rebuilt = doc.toAsset().track(0);
+        assertEquals(Interpolation.CUBIC, rebuilt.interp());
+        // (in, value, out) per key, three components each
+        assertEquals(3f, rebuilt.copyValues()[6], EPS);
+        assertEquals(5f, rebuilt.copyValues()[9], EPS);
+    }
+
+    @Test
+    void theAssetIsCachedUntilSomethingChanges() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        Clip first = doc.toAsset();
+        assertSame(first, doc.toAsset(), "a preview detects change by identity; equal versions must be one instance");
+
+        doc.setLoop(false);
+        assertNotSame(first, doc.toAsset());
+    }
+
+    // ------------------------------------------------------------------ keys
+
+    @Test
+    void insertingAKeyWhereOneAlreadyIsOverwritesIt() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+
+        doc.insertKey(channel, 2f, new float[]{9f, 9f, 9f});
+
+        assertEquals(2, channel.keyCount(), "Track needs strictly ascending times; two keys at one instant cannot exist");
+        assertEquals(9f, channel.key(1).value()[0], EPS);
+    }
+
+    @Test
+    void movingAKeyOntoAnotherIsRefusedRatherThanMerging() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+
+        assertFalse(doc.moveKey(channel, channel.key(0), 2f), "the drag is refused, not silently destructive");
+        assertEquals(2, channel.keyCount());
+        assertEquals(0f, channel.key(0).time(), EPS);
+    }
+
+    @Test
+    void movingAKeyPastItsNeighbourReordersTheChannel() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+        ClipDocument.Key first = channel.key(0);
+
+        assertTrue(doc.moveKey(channel, first, 3f));
+
+        assertEquals(1, channel.indexOf(first), "keys stay sorted so buildTrack cannot produce descending times");
+        // and the asset it builds is still legal
+        assertEquals(3f, doc.toAsset().track(0).endTime(), EPS);
+    }
+
+    @Test
+    void aChannelWithNoKeysIsNotATrack() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.ensureChannel("Head", TrackPath.SCALE, Interpolation.LINEAR);
+
+        assertEquals(3, doc.channels().size(), "the empty row stays in the editor");
+        assertEquals(2, doc.toAsset().trackCount(), "but a track with no keyframes is not written");
+
+        doc.insertKey(channel, 0.5f, new float[]{1f, 1f, 1f});
+        assertEquals(3, doc.toAsset().trackCount());
+    }
+
+    @Test
+    void switchingALinearChannelToCubicReproducesTheSameCurve() {
+        Track linear = new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f, 2f},
+                new float[]{0, 0, 0, 4, 1, 0, 6, 5, 0});
+        Clip original = new Clip("ramp", 2f, false, new Track[]{linear}, new ClipEvent[0], null);
+        ClipDocument doc = ClipDocument.fromAsset(original);
+
+        doc.setInterpolation(doc.channel("Root", TrackPath.TRANSLATION), Interpolation.CUBIC);
+
+        assertEquals(Interpolation.CUBIC, doc.toAsset().track(0).interp());
+        // one-sided neighbour slopes make each Hermite segment collapse back to its straight line;
+        // zero tangents would have turned every segment into an ease-in-ease-out
+        assertSamplesEqual(original, doc.toAsset(), twoJoints());
+    }
+
+    @Test
+    void tangentsAreKeptWhenLeavingCubicSoComingBackIsNotAFreshGuess() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+
+        doc.setInterpolation(channel, Interpolation.LINEAR);
+        doc.setInterpolation(channel, Interpolation.CUBIC);
+
+        assertEquals(3f, channel.key(0).outTangent()[0], EPS);
+        assertEquals(5f, channel.key(1).inTangent()[0], EPS);
+    }
+
+    /**
+     * {@link Track}'s contract says adjacent rotation keys are hemisphere-corrected and sampling
+     * does not re-check. Import guarantees it; an author typing a quaternion does not.
+     */
+    @Test
+    void aHandTypedRotationKeyIsHemisphereCorrectedOnTheWayOut() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel head = doc.channel("Head", TrackPath.ROTATION);
+        // the same rotation as the imported second key, written the other way round
+        doc.setKeyValue(head, head.key(1), 2, -0.7071068f);
+        doc.setKeyValue(head, head.key(1), 3, -0.7071068f);
+
+        float[] values = doc.toAsset().track(1).copyValues();
+        float dot = values[0] * values[4] + values[1] * values[5] + values[2] * values[6] + values[3] * values[7];
+
+        assertTrue(dot >= 0f, "adjacent rotation keys must not take the long way round; dot was " + dot);
+        assertEquals(0.7071068f, values[6], EPS);
+        assertEquals(0.7071068f, values[7], EPS);
+    }
+
+    @Test
+    void samplingAChannelIsWhatKeyingAnUntouchedJointStartsFrom() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.Channel channel = doc.channel("Head", TrackPath.ROTATION);
+        float[] out = new float[4];
+
+        assertTrue(doc.sample(channel, 0f, out));
+        assertEquals(1f, out[3], EPS);
+
+        assertFalse(doc.sample(doc.ensureChannel("Head", TrackPath.SCALE, Interpolation.LINEAR), 0f, out),
+                "an empty channel has nothing to sample and must say so rather than return garbage");
+    }
+
+    // ------------------------------------------------------------------ duration
+
+    @Test
+    void durationNeverFallsBelowTheContent() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        doc.setAuthoredDuration(0.1f);
+
+        assertEquals(2f, doc.duration(), EPS, "shortening below the keys is what Clip's constructor throws on");
+        assertEquals(2f, doc.toAsset().duration(), EPS);
+    }
+
+    @Test
+    void durationCanBePaddedPastTheContent() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        doc.setAuthoredDuration(5f);
+
+        assertEquals(5f, doc.duration(), EPS);
+        assertEquals(5f, doc.toAsset().duration(), EPS);
+    }
+
+    @Test
+    void anEmptyDocumentStillProducesALegalClip() {
+        Clip asset = ClipDocument.empty("blank").toAsset();
+
+        assertEquals("blank", asset.name());
+        assertEquals(ClipDocument.MIN_DURATION, asset.duration(), EPS);
+        assertEquals(0, asset.trackCount());
+    }
+
+    // ------------------------------------------------------------------ notifies
+
+    @Test
+    void notifiesStaySortedAndInsideTheClip() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        ClipDocument.Notify late = doc.addNotify(1.5f, "land", "");
+        doc.addNotify(0.2f, "anticipate", "");
+        doc.moveNotify(late, -3f);
+
+        assertEquals(0f, late.time(), EPS, "a negative event time is outside [0, duration] and would throw");
+        assertEquals(3, doc.toAsset().eventCount());
+        for (int i = 1; i < doc.toAsset().eventCount(); i++) {
+            assertTrue(doc.toAsset().event(i - 1).time() <= doc.toAsset().event(i).time());
+        }
+    }
+
+    @Test
+    void aNotifyPastTheLastKeyStretchesTheClipRatherThanBeingClipped() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+
+        doc.addNotify(4f, "late", "");
+
+        assertEquals(4f, doc.duration(), EPS);
+        assertEquals(4f, doc.toAsset().event(1).time(), EPS);
+    }
+
+    // ------------------------------------------------------------------ undo
+
+    @Test
+    void snapshotAndRestoreReturnsTheDocumentToWhereItWas() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        var before = doc.snapshot();
+
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+        doc.moveKey(channel, channel.key(0), 0.75f);
+        doc.addNotify(1f, "extra", "");
+        doc.setLoop(false);
+
+        doc.restore(before);
+
+        assertTrue(doc.loop());
+        assertEquals(1, doc.toAsset().eventCount());
+        assertSamplesEqual(walk(), doc.toAsset(), twoJoints());
+    }
+
+    // ------------------------------------------------------------------ wire format
+
+    /**
+     * {@link com.lowdragmc.entitystudio.runtime.asset.ClipCodec} writes these as bytes. Reordering
+     * either enum silently reinterprets every clip already on disk.
+     */
+    @Test
+    void trackPathAndInterpolationOrdinalsAreTheWireFormat() {
+        assertEquals(0, TrackPath.TRANSLATION.ordinal());
+        assertEquals(1, TrackPath.ROTATION.ordinal());
+        assertEquals(2, TrackPath.SCALE.ordinal());
+        assertEquals(0, Interpolation.STEP.ordinal());
+        assertEquals(1, Interpolation.LINEAR.ordinal());
+        assertEquals(2, Interpolation.CUBIC.ordinal());
+    }
+}

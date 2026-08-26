@@ -1,0 +1,358 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.File;
+
+/**
+ * The animation clip editor, end to end on a real imported clip.
+ *
+ * <p>The chain it walks is the one a user walks, and every link is a place this could be broken
+ * while looking fine:
+ *
+ * <ol>
+ *   <li>a cached clip opens at all — before this round, double-clicking one did nothing, twice over
+ *       ({@code ClipResource} had no container, and the cache provider refuses {@code canEdit});</li>
+ *   <li>it opens <b>read-only</b>, because the folder it lives in is rebuilt by the importer;</li>
+ *   <li>the preview finds a rig <b>without the clip naming one</b> — the inference in
+ *       {@code ClipPreviewSource}, which is the only reason a clip that stores no preview model is
+ *       still previewable;</li>
+ *   <li>scrubbing moves the <b>posed skeleton</b>, not just a number;</li>
+ *   <li>the copy refuses {@code cache/} and lands where it was told;</li>
+ *   <li>a notify authored on the timeline is a real element, and saving puts it on disk.</li>
+ * </ol>
+ *
+ * <p>The last one is checked by <b>reading the file back</b> rather than by asking the document,
+ * which is the only version of the question that could have caught a save that never wrote.
+ */
+@LDLRegisterClient(name = "es_clip_editor", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ClipEditorScenario implements UIScenario {
+
+    private static final String SUBJECT = "subject_path";
+    private static final String POSE_DELTA = "pose_delta";
+    private static final String COPY_FILE = "copy_file";
+    private static final String COPY_PATH = "copy_path";
+
+    /** A whole second in — a clean frame at any sane frame rate. */
+    private static final float NOTIFY_AT = 1f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "clip", "resource").guiScale(2).scenarioTimeoutMs(300_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        // ---- 1. the cached clips are listed, and one of them opens
+        s.settleMs(800)
+                .step("show the cached animation clips", ctx -> ctx.require("the clip panel opened",
+                        EsUiTest.openResourceType(ctx, ClipResource.INSTANCE,
+                                EsUiTest.cacheProvider(ClipResource.INSTANCE))))
+                .settleMs(600)
+                .check("the cache provider has clips in it", ctx -> {
+                    var grid = EsUiTest.resourceGrid(ctx, ClipResource.INSTANCE);
+                    int cells = grid == null ? 0 : grid.getChildren().size();
+                    ctx.log("cached clip cells = " + cells);
+                    return cells > 0;
+                })
+                .step("open the liveliest cached clip through the panel's own edit flow", ctx -> {
+                    var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+                    ctx.require("the clip panel is on screen", panel != null);
+                    IResourcePath subject = liveliestPath(panel);
+                    ctx.require("there is a cached clip with keys in it", subject != null);
+                    ctx.log("subject = " + subject.getResourceName());
+                    ctx.put(SUBJECT, subject);
+                    panel.selectResource(subject);
+                    // exactly what UIEvents.DOUBLE_CLICK calls on a resource cell
+                    panel.editResource(subject);
+                })
+                .waitUntil("a clip editor tab opened", ctx -> EsUiTest.clipView(ctx) != null);
+
+        EsUiTest.collapseScene(s, EsUiTest::clipView);
+
+        // ---- 2. read-only, because it is an import product
+        s.check("the imported clip opened read-only", ctx -> {
+            ClipEditorView view = EsUiTest.clipView(ctx);
+            ctx.log("writable = " + view.state().writable);
+            return !view.state().writable;
+        }).check("and saving it does nothing rather than writing into cache/", ctx -> {
+            ClipEditorView view = EsUiTest.clipView(ctx);
+            return !view.saveDocument();
+        }).check("the cache also refuses plain Copy, which used to be offered and silently fail", ctx -> {
+            // CacheResourceProvider locked down every other mutator and left canCopy at its default
+            // true, so the menu showed "Copy", ran it, wrote nothing — and pushed an undo entry for
+            // the edit that did not happen.
+            var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+            return panel != null && !panel.getCanCopy().test(ctx.get(SUBJECT));
+        });
+
+        // ---- 3. the preview found a rig the clip never named
+        s.waitUntil("the preview inferred a rig from the clip's own joint names", ctx -> {
+            ClipEditorView view = EsUiTest.clipView(ctx);
+            return view != null && view.preview().skeleton() != null;
+        }).check("the inferred rig has joints and the clip's tracks land on it", ctx -> {
+            ClipEditorView view = EsUiTest.clipView(ctx);
+            var skeleton = view.preview().skeleton();
+            int hits = 0;
+            for (String joint : view.state().document.animatedJoints()) {
+                if (skeleton.indexOf(joint) >= 0) {
+                    hits++;
+                }
+            }
+            ctx.log("rig joints = " + skeleton.jointCount() + ", clip joints matched = " + hits
+                    + "/" + view.state().document.animatedJoints().size());
+            return hits > 0;
+        });
+
+        // ---- 4. scrubbing moves the POSE, not just the readout
+        s.settleMs(600).step("fingerprint the posed skeleton at two playhead positions", ctx -> {
+            ClipEditorView view = EsUiTest.clipView(ctx);
+            var driver = view.preview().driver();
+            ctx.require("there is a preview driver", driver != null);
+            float duration = view.state().document.duration();
+            view.state().setPlayhead(0f);
+            driver.setTime(0f);
+            float atStart = EsUiTest.poseFingerprint(view.preview().previewRoot());
+            view.state().setPlayhead(duration * 0.5f);
+            driver.setTime(duration * 0.5f);
+            float atMiddle = EsUiTest.poseFingerprint(view.preview().previewRoot());
+            ctx.log("pose fingerprint start=" + atStart + " middle=" + atMiddle);
+            ctx.put(POSE_DELTA, Math.abs(atMiddle - atStart));
+        }).check("scrubbing the playhead moved the posed skeleton",
+                ctx -> ctx.<Float>get(POSE_DELTA) > 1e-3f)
+                .screenshot("94_clip_editor_readonly");
+
+        // ---- 5. the copy: the button is wired, cache/ is refused, and it lands where told
+        s.step("ask for an editable copy",
+                        ctx -> pressIn(ctx, EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT)), "es_clip_make_copy"))
+                .settleMs(400)
+                .check("a place-to-save dialog opened", ctx -> {
+                    int dialogs = ctx.query().type(Dialog.class).count();
+                    ctx.log("open dialogs = " + dialogs);
+                    return dialogs > 0;
+                })
+                .step("dismiss it — where the copy goes is tested below, without the tree widget",
+                        ctx -> pressAt(ctx, ".__cancel-button__"))
+                .settleMs(300)
+                .check("the dialog closed", ctx -> ctx.query().type(Dialog.class).count() == 0)
+                .check("copying into cache/ is refused, because a re-import deletes that folder", ctx -> {
+                    ClipEditorView view = EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT));
+                    IResourcePath subject = ctx.get(SUBJECT);
+                    File inCache = new File(((FilePath) subject).file.getParentFile(), "Refused");
+                    IResourcePath refused = ClipProviderContainer.copyTo(
+                            view.state().document.toAsset(), inCache);
+                    ctx.log("cache target = " + inCache + " -> " + refused);
+                    return refused == null && !ClipFiles.withExtension(inCache).exists();
+                })
+                .step("copy it into the library and open the copy", ctx -> {
+                    ClipEditorView view = EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT));
+                    File target = new File(ClipFiles.defaultSaveDir(), "UiTestClipCopy");
+                    ctx.put(COPY_FILE, ClipFiles.withExtension(target));
+                    IResourcePath copy = ClipProviderContainer.copyTo(
+                            view.state().document.toAsset(), target);
+                    ctx.require("the copy was written", copy != null);
+                    ctx.put(COPY_PATH, copy);
+                    var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+                    ctx.require("the clip panel is on screen", panel != null);
+                    ((ClipProviderContainer) panel).openForEdit(copy);
+                })
+                .settleMs(600)
+                .check("the copy is on disk", ctx -> ctx.<File>get(COPY_FILE).isFile())
+                .check("and it opened as a writable document", ctx -> {
+                    ClipEditorView view = copyView(ctx);
+                    ctx.log("copy view writable = " + (view == null ? "-" : view.state().writable));
+                    return view != null && view.state().writable;
+                })
+                .check("while the imported original is still open and still read-only", ctx -> {
+                    ClipEditorView original = EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT));
+                    return original != null && !original.state().writable;
+                });
+
+        // ---- 6. author a notify on the new timeline, save, and read the file back
+        s.settleMs(400)
+                .step("add a notify from the Notifies row's own add button", ctx -> {
+                    ClipEditorView view = copyView(ctx);
+                    ctx.require("the copy is open", view != null);
+                    view.state().setPlayhead(NOTIFY_AT);
+                    pressIn(ctx, view, "es_clip_add_notifies");
+                })
+                .settleMs(400)
+                .check("one notify landed on the playhead", ctx -> {
+                    var notifies = copyView(ctx).state().document.notifies();
+                    ctx.log("notifies = " + notifies.size()
+                            + (notifies.isEmpty() ? "" : " at " + notifies.get(0).time()));
+                    return notifies.size() == 1
+                            && Math.abs(notifies.get(0).time() - NOTIFY_AT) < 1e-3f;
+                })
+                // ⚠️ Clicked at the marker's TIME, not at an element.
+                //
+                // A notify has no element to select — markers are drawn each frame and hit-tested by
+                // distance, which is Photon's rule for a point marker and the reason this lane can
+                // have a marquee and a group drag at all. So the honest test is the one a person
+                // performs: put the cursor where the marker is drawn, click, and see it select.
+                .step("click where the marker is drawn", ctx -> {
+                    float[] at = notifyPoint(ctx, copyView(ctx));
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                })
+                .settleMs(200)
+                .check("it selected the notify under the cursor", ctx -> {
+                    var timeline = copyView(ctx).timeline();
+                    var lane = notifyRow(ctx, copyView(ctx));
+                    var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor
+                            .selectionOf(timeline.stateForTest(lane));
+                    ctx.log("selected notifies = " + selected.size());
+                    return selected.size() == 1;
+                })
+                .check("the document is dirty and the tab says so", ctx -> copyView(ctx).isDirty())
+                .step("save it", ctx -> pressIn(ctx, copyView(ctx), "es_clip_save")).settleMs(500)
+                .check("saving cleared the dirty flag", ctx -> !copyView(ctx).isDirty())
+                .check("and the notify is in the FILE, not just in the document", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    ctx.log("on disk: " + fromDisk.eventCount() + " event(s), first at "
+                            + (fromDisk.eventCount() == 0 ? "-" : fromDisk.event(0).time()));
+                    return fromDisk.eventCount() == 1
+                            && Math.abs(fromDisk.event(0).time() - NOTIFY_AT) < 1e-3f;
+                })
+                .screenshot("95_clip_editor_editable");
+
+        s.teardown("remove the copy this scenario wrote", ctx -> {
+            File copy = ctx.get(COPY_FILE);
+            if (copy != null && copy.isFile() && !copy.delete()) {
+                ctx.log("could not delete " + copy);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    /** The editor for the copy this scenario made — never "whichever tab is in front". */
+    @Nullable
+    private static ClipEditorView copyView(TestContext ctx) {
+        return EsUiTest.clipViewFor(ctx, ctx.get(COPY_PATH));
+    }
+
+    /** The Notifies lane row, so a test can ask it what it has selected. */
+    static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack notifyRow(
+            TestContext ctx, ClipEditorView view) {
+        for (var row : view.timeline().visibleRows()) {
+            if (row.key().startsWith("notify:")) {
+                return row;
+            }
+        }
+        ctx.require("the notify lane row exists", false);
+        throw new IllegalStateException();
+    }
+
+    /**
+     * Where the first notify's marker is drawn on screen.
+     *
+     * <p>Computed from its time through the timeline's own {@code timeToScreenX}, because that is
+     * the same arithmetic the lane draws with — not a re-derivation that could agree by luck.
+     */
+    static float[] notifyPoint(TestContext ctx, ClipEditorView view) {
+        var notifies = view.state().document.notifies();
+        ctx.require("there is a notify to aim at", !notifies.isEmpty());
+        var lanes = EsUiTest.descendantsWithIdPrefix(view.timeline(), "es_clip_lane_notify");
+        ctx.require("the notify lane is on screen", !lanes.isEmpty());
+        UIElement lane = lanes.get(0);
+        float x = view.timeline().timeToScreenX(notifies.get(0).time());
+        float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+        ctx.log("notify at " + notifies.get(0).time() + "s draws at " + x + "," + y);
+        return new float[]{x, y};
+    }
+
+    /**
+     * Press and release at an element's centre.
+     *
+     * <p>Not {@code ScenarioBuilder.click}: that hit-tests the target on the release as well as the
+     * press, which is exactly wrong for a button whose whole job is to put a modal dialog over
+     * itself — the click works and the harness then reports the button as occluded.
+     */
+    private static void pressAt(TestContext ctx, String selector) {
+        var bounds = ctx.el(selector).bounds();
+        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
+        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
+    }
+
+    /**
+     * Press a button <b>inside one view</b>.
+     *
+     * <p>Two clips are open by the time this scenario saves, and a document editor's controls carry
+     * the same ids in both — {@code #es_clip_save} resolves to two elements and a global selector
+     * cannot say which.
+     */
+    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
+        ctx.require("there is a view to press " + id + " in", root != null);
+        var found = EsUiTest.descendantsWithIdPrefix(root, id);
+        ctx.require("the view has a " + id + " button", !found.isEmpty());
+        UIElement button = found.get(0);
+        float x = button.getPositionX() + button.getSizeWidth() / 2f;
+        float y = button.getPositionY() + button.getSizeHeight() / 2f;
+        ctx.input().mouseDown(x, y, 0);
+        ctx.input().mouseUp(x, y, 0);
+    }
+
+    /**
+     * The cached clip with the most keyframes.
+     *
+     * <p>Not simply the first: a single-pose clip is a perfectly valid import product, and a
+     * scenario that happened to pick one would assert "scrubbing moved the pose" against an
+     * animation that does not move.
+     */
+    @Nullable
+    private static IResourcePath liveliestPath(
+            com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+        IResourcePath best = null;
+        int bestKeys = 0;
+        for (var entry : panel.resourceProvider) {
+            if (!(entry.getValue() instanceof Clip clip)) {
+                continue;
+            }
+            int keys = 0;
+            for (int i = 0; i < clip.trackCount(); i++) {
+                keys += clip.track(i).keyCount();
+            }
+            if (keys > bestKeys) {
+                bestKeys = keys;
+                best = entry.getKey();
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private static Clip readBack(File file) {
+        try {
+            var nbt = NbtIo.read(file.toPath());
+            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
+                return null;
+            }
+            return ClipCodec.read(nbt.getCompound("data"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

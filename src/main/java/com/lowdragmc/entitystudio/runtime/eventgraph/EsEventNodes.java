@@ -93,6 +93,56 @@ public final class EsEventNodes {
         }
     }
 
+    /**
+     * Runs when a clip notify fires — Unreal's {@code AnimNotify_<Name>} event node.
+     *
+     * <p>The <b>second</b> way this graph gets entered, and the only thing that makes a notify an
+     * author places in the clip editor do anything. Unreal dispatches a named notify by looking for
+     * a function called {@code AnimNotify_<Name>} on the AnimInstance
+     * ({@code AnimInstance.cpp:2071-2084}); the same idea with the name in an option instead of in
+     * the identifier, because a node's title is not something an author should have to spell twice.
+     *
+     * <p><b>Not fixed and not unique.</b> Unlike {@link Entry} this is placed by the author, as many
+     * times as there are notifies to react to; a graph with none simply never enters here.
+     *
+     * <p>An empty {@code notify} matches <b>every</b> notify, which is what {@link #name} is for:
+     * one handler that switches on the id, for authors who would rather not place ten nodes. A
+     * non-empty one is compared exactly — no prefixes, no case folding, because a notify that fires
+     * for a name the author did not write is worse than one that never fires.
+     */
+    @NodeAttribute(name = "es_on_anim_notify", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class OnAnimNotify extends AnnotatedNode {
+
+        /** Which notify id this reacts to; empty matches all of them. */
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The id that fired — the useful half when the filter is left empty. */
+        @OutputPort
+        public String name = "";
+        /** The free-form argument string the author put on the notify. */
+        @OutputPort
+        public String args = "";
+
+        /** Which notify this listens for — public so {@link EsEventGraph} can index the handlers. */
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+            var event = env == null ? null : env.currentEvent();
+            // Null is normal, not a failure: the editor pulls these pins to draw them long before
+            // any entity exists, and every node here has to answer its declared default instead.
+            ctx.setOutput("name", event == null ? "" : event.name());
+            ctx.setOutput("args", event == null ? "" : event.args());
+            ctx.flow("next");
+        }
+    }
+
     // ---- parameter block access
 
     /**
@@ -234,6 +284,58 @@ public final class EsEventNodes {
                 }
             }
             ctx.flow("next");
+        }
+    }
+
+    /**
+     * Reads a named curve the animation is producing — Unreal's {@code GetCurveValue(FName)}.
+     *
+     * <p><b>Explicit, and that is the whole design.</b> Unreal has no code anywhere that looks a
+     * curve name up as a property; an Animation Blueprint that wants a curve calls for it by name
+     * ({@code AnimInstance.h:1239-1265}). The tempting alternative — "a curve called {@code Speed}
+     * quietly writes the variable called {@code Speed}" — is the shape this project already removed
+     * once: {@code AnimContext}'s derived bits used to overwrite same-named variables every frame,
+     * so an author's own wire into their own variable did nothing and nothing said so
+     * (design doc README §6). Only notifies get a name convention, and only because Unreal gives
+     * them one too.
+     *
+     * <p><b>One update behind.</b> Curves are produced while the pose graph walks, and the Event
+     * Graph runs before that walk — so this reads what the previous update blended. Unreal is the
+     * same: {@code GetCurveValue} reads the proxy's curves, which are filled during evaluation.
+     * For a value that ramps over several frames, which is what curves are for, that is invisible.
+     */
+    @NodeAttribute(name = "es_get_curve_value", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetCurveValue extends AnnotatedNode {
+
+        @Option
+        public String curve = "";
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            String name = ctx.getOption("curve", String.class, "");
+            AnimGraphInstance instance = instanceOf(ctx);
+            if (instance == null || name.isEmpty()) {
+                ctx.setOutput("out", 0f);
+                return;
+            }
+            // Resolved once per node per entity and kept: the table is a short array walk, but this
+            // is pulled every update and the index cannot move — interning only ever appends.
+            Map<String, Object> state = ctx.getExecutor().nodeState(ctx.getNode().getUid());
+            Object cached = state.get("slot");
+            int slot;
+            if (cached instanceof Integer index && name.equals(state.get("name"))) {
+                slot = index;
+            } else {
+                // interned rather than looked up: a curve nobody has bound yet must read as 0 and
+                // start working the moment a clip that carries it is played, not stay at 0 forever
+                slot = instance.internCurve(name);
+                state.put("slot", slot);
+                state.put("name", name);
+            }
+            ctx.setOutput("out", instance.curveValue(slot));
         }
     }
 

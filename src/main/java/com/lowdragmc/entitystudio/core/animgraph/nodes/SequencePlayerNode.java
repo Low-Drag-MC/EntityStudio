@@ -63,7 +63,11 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         float lastWeight;
         boolean justReset;
         SampleCursors cursors; // null when the clip is unresolved
+        /** This clip's curve order → the instance's table. Resolved once; shared across the crowd. */
+        int[] curveSlots = NO_CURVES;
     }
+
+    private static final int[] NO_CURVES = new int[0];
 
     @Override
     protected Object createState(AnimGraphBinding binding) {
@@ -71,6 +75,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         Clip clip = binding.clip(clipSlot);
         if (clip != null) {
             s.cursors = new SampleCursors(clip);
+            s.curveSlots = binding.curveSlotsFor(clip);
         }
         resetState(s);
         return s;
@@ -113,8 +118,32 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         }
         s.prevRaw = prev;
         s.raw = raw;
-        collectEvents(instance, clip, loop, prev, raw);
+        collectEvents(instance, clip, loop, prev, raw, weight);
         contributeRootMotion(instance, clip, loop, prev, raw, weight);
+        contributeCurves(instance, clip, s, weight);
+    }
+
+    /**
+     * Adds this player's share of every named curve the clip carries: {@code weight × value}.
+     *
+     * <p>The weight is the one {@code update} handed this node, which is exactly its share of the
+     * final pose — the same argument root motion above rests on, and the same rule Unreal's
+     * {@code BlendCurves} applies ({@code AnimationRuntime.cpp:230-241}). No blend node has to
+     * cooperate and a pruned branch contributes nothing without a special case.
+     *
+     * <p>No relevancy gate here, unlike {@code collectEvents}: a notify either fires or it does not,
+     * so a threshold is a decision, whereas {@code 0.0001 × v} is simply a contribution of about
+     * nothing. Adding one would be a second, differently-shaped answer to the same question.
+     */
+    private void contributeCurves(AnimGraphInstance instance, Clip clip, State s, float weight) {
+        int n = s.curveSlots.length;
+        if (n == 0) {
+            return;
+        }
+        float t = sampleTime(clip, s.raw);
+        for (int i = 0; i < n; i++) {
+            instance.accumulateCurve(s.curveSlots[i], s.cursors.sampleCurve(clip, i, t) * weight);
+        }
     }
 
     /**
@@ -211,10 +240,28 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         return t;
     }
 
-    /** Mirrors {@code Clip.collectEvents} with an explicit loop flag (the node may override the clip's). */
-    private void collectEvents(AnimGraphInstance instance, Clip clip, boolean loop, float prev, float cur) {
+    /**
+     * Mirrors {@code Clip.collectEvents} with an explicit loop flag (the node may override the
+     * clip's), and with Unreal's weight gate.
+     *
+     * <p><b>An animation that is not contributing to the pose does not fire its notifies</b> —
+     * {@code FAnimNotifyQueue::AddAnimNotifies} keeps an event only when
+     * {@code TriggerWeightThreshold <= InstanceWeight} ({@code AnimNotifyQueue.cpp:62-64}). The
+     * threshold here is the graph's own {@link AnimNode#RELEVANCY_EPS} rather than Unreal's
+     * {@code ZERO_ANIMWEIGHT_THRESH} (1e-5), because below that number this graph does not update
+     * the branch at all: promising a finer distinction than the update rule can deliver would be a
+     * number that means nothing.
+     *
+     * <p>Every blend, state machine and layered node already prunes below the same epsilon, and
+     * {@code BlendSpaceNode} has carried this check on its own samples from the start — so the gate
+     * is the node's own invariant rather than a fix for a path that reaches it today. It is stated
+     * here because "did this animation matter" is a question about the player, and leaving it to
+     * every parent to remember is how one of them eventually forgets.
+     */
+    private void collectEvents(AnimGraphInstance instance, Clip clip, boolean loop, float prev,
+                               float cur, float weight) {
         int n = clip.eventCount();
-        if (n == 0 || cur <= prev) {
+        if (n == 0 || cur <= prev || weight < RELEVANCY_EPS) {
             return;
         }
         float d = clip.duration();

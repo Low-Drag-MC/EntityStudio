@@ -15,6 +15,9 @@ package com.lowdragmc.entitystudio.core.clip;
  *   <li>ROTATION keys are hemisphere-corrected at import time (adjacent dot >= 0) —
  *       sampling does NOT re-check.</li>
  * </ul>
+ *
+ * <p>The interval search and the three interpolation modes live in {@link CurveSampling}, shared
+ * with {@link ClipCurve}.
  */
 public final class Track {
     private final String jointName;
@@ -24,20 +27,7 @@ public final class Track {
     private final float[] values;
 
     public Track(String jointName, TrackPath path, Interpolation interp, float[] times, float[] values) {
-        int comp = path.components();
-        if (times.length == 0) throw new IllegalArgumentException("track has no keyframes: " + jointName + "/" + path);
-        if (times[0] < 0) throw new IllegalArgumentException("negative key time in " + jointName + "/" + path);
-        for (int i = 1; i < times.length; i++) {
-            if (times[i] <= times[i - 1]) {
-                throw new IllegalArgumentException("key times not strictly ascending in " + jointName + "/" + path
-                        + " at index " + i);
-            }
-        }
-        int expected = times.length * comp * (interp == Interpolation.CUBIC ? 3 : 1);
-        if (values.length != expected) {
-            throw new IllegalArgumentException("value count " + values.length + " != expected " + expected
-                    + " in " + jointName + "/" + path);
-        }
+        CurveSampling.validate(jointName + "/" + path, times, values, interp, path.components());
         this.jointName = jointName;
         this.path = path;
         this.interp = interp;
@@ -56,7 +46,7 @@ public final class Track {
 
     /**
      * Samples this track at time {@code t} (already loop-normalized/clamped by the caller)
-     * into {@code out[0..components)}. ROTATION output is normalized.
+     * into {@code out[0..components)}. An interpolated ROTATION is normalized.
      *
      * @param cursorHint last interval index returned for this track, or {@code -1};
      *                   sequential playback makes the lookup O(1)
@@ -65,84 +55,22 @@ public final class Track {
     public int sample(float t, int cursorHint, float[] out) {
         int comp = path.components();
         int last = times.length - 1;
+        // The two clamp cases hand back a stored key verbatim, without the re-normalise below:
+        // a key is unit-length as it was authored, and a rotation only leaves the unit sphere by
+        // being blended between two of them.
         if (t <= times[0]) {
-            readValue(0, comp, out);
+            CurveSampling.readValue(values, 0, comp, interp, out);
             return 0;
         }
         if (t >= times[last]) {
-            readValue(last, comp, out);
+            CurveSampling.readValue(values, last, comp, interp, out);
             return Math.max(0, last - 1);
         }
-        int i = findInterval(t, cursorHint);
-        switch (interp) {
-            case STEP -> readValue(i, comp, out);
-            case LINEAR -> {
-                float alpha = (t - times[i]) / (times[i + 1] - times[i]);
-                lerp(i, i + 1, alpha, comp, out);
-            }
-            case CUBIC -> hermite(i, t, comp, out);
-        }
+        int i = CurveSampling.interpolate(times, values, interp, comp, t, cursorHint, out);
         if (path == TrackPath.ROTATION) {
             normalize4(out);
         }
         return i;
-    }
-
-    /** Finds i with {@code times[i] <= t < times[i+1]}; caller guarantees t is inside the key range. */
-    private int findInterval(float t, int cursorHint) {
-        int lastInterval = times.length - 2;
-        int i = cursorHint;
-        if (i >= 0 && i <= lastInterval && times[i] <= t) {
-            // sequential playback: advance at most a few steps before falling back to binary search
-            for (int step = 0; step < 3 && i <= lastInterval; step++) {
-                if (t < times[i + 1]) return i;
-                i++;
-            }
-        }
-        int lo = 0, hi = times.length - 1;
-        while (lo + 1 < hi) {
-            int mid = (lo + hi) >>> 1;
-            if (times[mid] <= t) lo = mid;
-            else hi = mid;
-        }
-        return lo;
-    }
-
-    private void readValue(int key, int comp, float[] out) {
-        int base = interp == Interpolation.CUBIC ? key * comp * 3 + comp : key * comp;
-        for (int c = 0; c < comp; c++) {
-            out[c] = values[base + c];
-        }
-    }
-
-    private void lerp(int k0, int k1, float alpha, int comp, float[] out) {
-        int b0 = k0 * comp;
-        int b1 = k1 * comp;
-        for (int c = 0; c < comp; c++) {
-            out[c] = values[b0 + c] + (values[b1 + c] - values[b0 + c]) * alpha;
-        }
-    }
-
-    /** glTF CUBICSPLINE Hermite: m0 = td * outTangent(k), m1 = td * inTangent(k+1). */
-    private void hermite(int k, float t, int comp, float[] out) {
-        int stride = comp * 3;
-        float t0 = times[k], t1 = times[k + 1];
-        float td = t1 - t0;
-        float s = (t - t0) / td;
-        float s2 = s * s, s3 = s2 * s;
-        float h00 = 2 * s3 - 3 * s2 + 1;
-        float h10 = s3 - 2 * s2 + s;
-        float h01 = -2 * s3 + 3 * s2;
-        float h11 = s3 - s2;
-        int b0 = k * stride;
-        int b1 = (k + 1) * stride;
-        for (int c = 0; c < comp; c++) {
-            float p0 = values[b0 + comp + c];
-            float m0 = values[b0 + 2 * comp + c];  // out tangent of k (per second)
-            float p1 = values[b1 + comp + c];
-            float m1 = values[b1 + c];             // in tangent of k+1 (per second)
-            out[c] = h00 * p0 + h10 * td * m0 + h01 * p1 + h11 * td * m1;
-        }
     }
 
     private static void normalize4(float[] q) {

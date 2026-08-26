@@ -1,0 +1,409 @@
+package com.lowdragmc.entitystudio.gui.editor.clip;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaEdge;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * The animation clip editor — Unreal Persona's Animation asset editor, in this project's docking
+ * primitives:
+ *
+ * <pre>
+ * ┌──────────────┬────────────────────────────┬──────────────┐
+ * │ Basic        │   Preview  (3D viewport)   │              │
+ * │ Settings     │                            │   Details    │
+ * ├──────────────┼────────────────────────────┤  (selected   │
+ * │ Skeleton     │   Timeline                 │   key /      │
+ * │ Tree         │   (notifies + dope sheet)  │   notify)    │
+ * └──────────────┴────────────────────────────┴──────────────┘
+ * </pre>
+ *
+ * <p>Left column tabs, viewport over timeline, details on the right — the same shape the blueprint
+ * editor uses one directory over, for the same reason: these are real {@link View}s in a real
+ * {@link SplittableWindow}, so every pane can be re-docked, maximised and floated without this
+ * class knowing how.
+ *
+ * <h2>Undo</h2>
+ *
+ * <p>Edits are wrapped in {@link #beginEdit()} / {@link #commitEdit} and recorded as document
+ * <i>snapshots</i>, not as inverse operations. A keyframe drag reorders a channel, can re-tangent
+ * its neighbours and can move a whole selection past each other; hand-written inverses for that are
+ * how an undo stack comes to disagree with the document it is undoing. The pair also lets one drag
+ * be one history entry rather than one per mouse-move frame.
+ */
+public class ClipEditorView extends View {
+
+    private static final String VIEW_NAME = "es.clip.view";
+
+    private final ClipEditorState state;
+    /** @return true when the clip reached disk — a failed save must not clear the dirty flag. */
+    private final Predicate<ClipDocument> onSave;
+    private final Runnable onCreateCopy;
+
+    private final ClipPreviewPanel preview;
+    private final com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView timeline;
+    private final ClipBasicSettingsPanel basicSettings;
+    private final ClipSkeletonTreePanel skeletonTree;
+    private final ClipDetailsPanel details;
+    @Nullable
+    private final ClipRecorder recorder;
+
+    /** The panes this editor owns, for the drag guard below. */
+    private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    @Nullable
+    private IResourcePath assetPath;
+    /** Document version at the last successful save; anything else means unsaved edits. */
+    private int savedVersion;
+    /** Snapshot taken at {@link #beginEdit()}; null when no edit is in progress. */
+    @Nullable
+    private CompoundTag pendingBefore;
+    /** See {@link #editRow}. -1 so the first external change always counts as external. */
+    private int lastRowEditVersion = -1;
+
+    public ClipEditorView(ClipEditorState state, Predicate<ClipDocument> onSave, Runnable onCreateCopy) {
+        super(VIEW_NAME, Icons.FILE);
+        this.state = state;
+        this.onSave = onSave;
+        this.onCreateCopy = onCreateCopy;
+        this.savedVersion = state.document.version();
+
+        this.preview = new ClipPreviewPanel(state);
+        this.timeline = new com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView(state, this);
+        this.basicSettings = new ClipBasicSettingsPanel(state, this);
+        this.skeletonTree = new ClipSkeletonTreePanel(state, this, preview);
+        this.details = new ClipDetailsPanel(state, this);
+        this.recorder = ClipRecorder.attach(state, preview);
+
+        addChild(buildToolbar());
+
+        SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
+        // Only our own panes may dock in here — without the gate a pane from the surrounding editor
+        // could be dropped in and would then be destroyed with this document. Set before splitting:
+        // the filter is inherited by every window split out of this one.
+        rootWindow.setViewFilter(panes::contains);
+        var columns = rootWindow
+                .splitStyle(style -> style.percentage(20).minPercentage(10).maxPercentage(50))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow leftColumn = columns.getFirst().setImmortal(true);
+        var mainArea = columns.getSecond().setImmortal(true)
+                .splitStyle(style -> style.percentage(76).minPercentage(35).maxPercentage(95))
+                .splitNew(YogaEdge.LEFT);
+        SplittableWindow centreColumn = mainArea.getFirst().setImmortal(true);
+        SplittableWindow detailsWindow = mainArea.getSecond().setImmortal(true);
+        var centreRows = centreColumn
+                .splitStyle(style -> style.percentage(58).minPercentage(20).maxPercentage(90))
+                .splitNew(YogaEdge.TOP);
+        SplittableWindow previewWindow = centreRows.getFirst().setImmortal(true);
+        SplittableWindow timelineWindow = centreRows.getSecond().setImmortal(true);
+
+        // two tabs in one window: same ViewContainer, so they are siblings the way UE's left column is
+        dock(leftColumn, pane("es.clip.pane.basic", Icons.SETTINGS, basicSettings));
+        dock(leftColumn, pane("es.clip.pane.skeleton", Icons.MODEL, skeletonTree));
+        dock(previewWindow, pane("es.clip.pane.preview", Icons.MESH, preview));
+        dock(timelineWindow, pane("es.clip.pane.timeline", Icons.NODE, timeline));
+        dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
+        ViewContainer leftContainer = leftColumn.getViewContainer();
+        if (leftContainer != null && !panes.isEmpty()) {
+            leftContainer.selectView(panes.iterator().next());
+        }
+        addChild(rootWindow);
+
+        // Belt and braces on top of the viewFilter: a drop no inner window claims (over a tab
+        // header, say) keeps bubbling, and the shell's centre window would happily take our pane.
+        addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (e.dragHandler != null && e.dragHandler.draggingObject instanceof View view
+                    && panes.contains(view)) {
+                e.stopPropagation();
+            }
+        });
+
+        setDynamicName(this::tabName);
+        state.addListener(this::onStateChanged);
+    }
+
+    // ------------------------------------------------------------------ construction helpers
+
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
+        View view = new View(name, icon);
+        view.addChild(content);
+        return view;
+    }
+
+    private void dock(SplittableWindow window, View view) {
+        ViewContainer container = window.getViewContainer();
+        if (container != null) {
+            container.addView(view);
+            panes.add(view);
+            DocumentPanes.confine(view);   // and tell the shell to refuse it, so it holds both ways
+        }
+    }
+
+    private UIElement buildToolbar() {
+        UIElement row = new UIElement();
+        row.addClass("es-clip-toolbar");
+        row.layout(l -> {
+            l.widthPercent(100);
+            l.height(16);
+            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
+            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+            l.gapAll(3);
+            l.paddingHorizontal(3);
+        });
+
+        Button save = new Button();
+        save.setText("es.clip.save")
+                .setOnClick(e -> saveDocument())
+                .setId("es_clip_save")
+                .layout(l -> {
+                    l.width(26);
+                    l.height(12);
+                });
+        save.style(style -> style.tooltips(Component.translatable(
+                state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
+        save.setActive(state.writable);
+
+        Button copy = new Button();
+        copy.setText("es.clip.make_copy")
+                .setOnClick(e -> onCreateCopy.run())
+                .setId("es_clip_make_copy")
+                .layout(l -> {
+                    l.width(56);
+                    l.height(12);
+                });
+        copy.style(style -> style.tooltips(Component.translatable("es.clip.make_copy.tips")));
+
+        Label status = new Label();
+        status.setId("es_clip_status");
+        status.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
+                () -> Component.translatable(state.writable
+                        ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
+                        : "es.clip.status.read_only")));
+        status.textStyle(style -> style.textColor(state.writable
+                ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color));
+        status.layout(l -> l.flex(1));
+
+        row.addChildren(save, copy, status);
+        return row;
+    }
+
+    // ------------------------------------------------------------------ document lifecycle
+
+    public ClipEditorState state() {
+        return state;
+    }
+
+    public boolean isDirty() {
+        return state.document.version() != savedVersion;
+    }
+
+    /** The library path this document was opened from; also the title of its tab. */
+    public void setAssetPath(@Nullable IResourcePath assetPath) {
+        this.assetPath = assetPath;
+    }
+
+    @Nullable
+    public IResourcePath assetPath() {
+        return assetPath;
+    }
+
+    private Component tabName() {
+        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
+                        assetPath.getPathWithType());
+        if (!state.writable) {
+            return Component.literal(name);
+        }
+        return Component.literal(isDirty() ? name + " *" : name);
+    }
+
+    /** Writes the document back to wherever it came from. No-op for a read-only clip. */
+    public boolean saveDocument() {
+        if (!state.writable) {
+            return false;
+        }
+        if (!onSave.test(state.document)) {
+            Editor editor = getEditor();
+            if (editor != null) {
+                Dialog.showNotification("es.clip.save.failed", "es.clip.save.write_error", null).show(editor);
+            }
+            return false;
+        }
+        savedVersion = state.document.version();
+        return true;
+    }
+
+    /**
+     * Fires on <b>every</b> state change, including the playhead moving once a frame during
+     * playback. So this may only ever do work that is cheap and idempotent — each panel decides for
+     * itself whether anything it draws actually moved.
+     *
+     * <p>The two configurator-row panels decide for themselves whether anything they show actually
+     * moved, and both ignore changes their own rows made — see {@link #editRow}.
+     */
+    private void onStateChanged() {
+        details.refresh();
+        basicSettings.refresh();
+        skeletonTree.refresh();
+        // the timeline is not here: it redraws from state every frame, and the only thing that
+        // needs a rebuild is a structural change, which asks for one itself
+    }
+
+    // ------------------------------------------------------------------ undo-aware editing
+
+    /**
+     * Starts an undoable edit. Re-entrant on purpose: a drag calls this on mouse-down and each
+     * mutation on the way may call it again, and the snapshot that matters is the first one.
+     */
+    public void beginEdit() {
+        if (pendingBefore == null) {
+            pendingBefore = state.document.snapshot();
+        }
+    }
+
+    /** Ends the edit begun by {@link #beginEdit()} and pushes one history entry for all of it. */
+    public void commitEdit(String nameKey) {
+        CompoundTag before = pendingBefore;
+        pendingBefore = null;
+        if (before == null) {
+            return;
+        }
+        CompoundTag after = state.document.snapshot();
+        if (before.equals(after)) {
+            return;   // a drag that ended where it started is not an edit
+        }
+        Editor editor = getEditor();
+        if (editor != null) {
+            // execute = false: the mutation already happened, this only records how to get back
+            editor.historyView.pushHistory(Component.translatable(nameKey),
+                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)), null, false);
+        }
+        state.notifyChanged();
+    }
+
+    /** One self-contained edit: snapshot, mutate, record. */
+    public void edit(String nameKey, Runnable mutation) {
+        beginEdit();
+        mutation.run();
+        commitEdit(nameKey);
+    }
+
+    /**
+     * An edit made by a configurator row in one of this editor's panels, rather than by the
+     * timeline, the viewport or an undo.
+     *
+     * <p>The distinction is what lets a panel built out of configurator rows show values that move
+     * behind its back. Those rows read their supplier once, at build time — {@code NumberConfigurator}
+     * never re-reads it and never rewrites its text field — so after a keyframe drag the Details
+     * panel would still be showing the time the key used to be at. The panel therefore has to
+     * rebuild when the document changes.
+     *
+     * <p>But it must <b>not</b> rebuild when the change came from one of its own fields: those
+     * commit on every keystroke, and a rebuild mid-word tears down the text field the user is
+     * typing into (and leaves ModularUI's {@code focusedElement} pointing at the detached one,
+     * swallowing every later keystroke silently). Marking this editor's own row edits is the
+     * narrowest thing that tells the two apart.
+     */
+    public void editRow(String nameKey, Runnable mutation) {
+        beginEdit();
+        mutation.run();
+        // marked BEFORE the commit, because committing is what notifies the panels — set it
+        // afterwards and every panel has already asked and already decided to rebuild
+        lastRowEditVersion = state.document.version();
+        commitEdit(nameKey);
+    }
+
+    /** Document version as of the last {@link #editRow}; see there. */
+    public int lastRowEditVersion() {
+        return lastRowEditVersion;
+    }
+
+    private void applySnapshot(CompoundTag snapshot) {
+        state.document.restore(snapshot);
+        // reloaded, not merely changed: every value in every configurator row moved behind its
+        // back, so the panels built out of them have to be rebuilt rather than redrawn
+        state.notifyReloaded();
+    }
+
+    // ------------------------------------------------------------------ closing
+
+    /** Unsaved edits are the author's to keep — the same prompt every document editor here shows. */
+    @Override
+    protected void onClose() {
+        if (!isDirty()) {
+            detach();
+            removeSelf();
+            return;
+        }
+        Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
+                save -> {
+                    if (save && !saveDocument()) {
+                        return;   // the write failed and said so; keep the document open
+                    }
+                    detach();
+                    removeSelf();
+                }, () -> {
+                }).show(this);
+    }
+
+    /**
+     * Hands the preview's rig back before the tree goes away.
+     *
+     * <p>The driver is bound to a supplier that reaches into this document. Leaving it bound is how
+     * a closed editor goes on being asked for a clip by a scene that outlives it.
+     */
+    private void detach() {
+        if (recorder != null) {
+            recorder.detach();
+        }
+        var driver = preview.driver();
+        if (driver != null) {
+            driver.setLiveClip(null);
+        }
+    }
+
+    // ------------------------------------------------------------------ test hooks
+
+    /** The viewport — used by the client autotest harness. */
+    public ClipPreviewPanel preview() {
+        return preview;
+    }
+
+    /** The timeline — used by the client autotest harness. */
+    public com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView timeline() {
+        return timeline;
+    }
+
+    /** The Details pane — the timeline pushes into it, and the autotest harness reads it. */
+    public ClipDetailsPanel details() {
+        return details;
+    }
+
+    /** What turns a posed bone into a correction — see {@link ClipRecorder}. */
+    @Nullable
+    public ClipRecorder recorder() {
+        return recorder;
+    }
+}
