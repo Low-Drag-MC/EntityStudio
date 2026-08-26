@@ -14,6 +14,26 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  */
 public final class InspectorRefresh {
     private static Runnable handler;
+    /**
+     * The thread {@link #setHandler} was called on — the editor's, i.e. the render thread.
+     *
+     * <p>⚠️ <b>Only that thread may run the handler</b>, because what the handler does is tear down
+     * and rebuild UI elements. Running it from anywhere else is the same class of failure this whole
+     * file exists to prevent, one thread over: the crash it was written for was
+     * {@code Inspector.clear()} reached from inside {@code ClientLevel.tickEntities}.
+     *
+     * <p>The invariant used to hold by accident — the suppression depth was one process-wide counter,
+     * so a load anywhere silenced everyone. Making it per-thread (which it had to be, see
+     * {@link #LOADING}) took that away, so the rule is stated instead. It also makes {@link #handler}
+     * not needing to be {@code volatile} a fact rather than a hope: the only thread that reads it as
+     * non-null is the one that wrote it.
+     *
+     * <p>Nothing in production reaches {@link #request()} off the render thread today — the one path
+     * that could, {@code AnimationBlueprintComponent.resolveNow}, is called by the client's animator
+     * and by GameTests, which have no editor. This is the invariant being written down, not a crash
+     * being chased.
+     */
+    private static Thread handlerThread;
 
     /**
      * How many nested "this is a load, not an edit" scopes are open <b>on the calling thread</b> —
@@ -42,10 +62,11 @@ public final class InspectorRefresh {
 
     public static void setHandler(Runnable h) {
         handler = h;
+        handlerThread = h == null ? null : Thread.currentThread();
     }
 
     public static void request() {
-        if (handler != null && LOADING.get()[0] == 0) {
+        if (handler != null && Thread.currentThread() == handlerThread && LOADING.get()[0] == 0) {
             handler.run();
         }
     }

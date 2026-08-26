@@ -48,8 +48,11 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         var tree = addContentTree();
         // the root is "everything"; showing a row for it would cost a click before any real choice
         tree.setFlattenRoot(true);
-        tree.setRoot(buildEntries());
-        tree.expandAllNodesIf(tree.getRoot(), node -> true);
+        TreeNode<Entry, Void> root = buildEntries();
+        tree.setRoot(root);
+        // every category open: there are a handful of them, and a list that opens folded asks for a
+        // click before it has shown you anything to choose between
+        tree.expandAllNodesIf(root, node -> true);
     }
 
     /** Opens the picker at the cursor. Adds the chosen component to {@code object}. */

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>One predicate decides whether a component may be added, and both callers ask it.</b>
@@ -107,7 +108,7 @@ class ComponentAddRefusalTest {
         SourceB second = new SourceB();
         String reason = object.addRefusalReason(second);
         assertNotNull(reason);
-        assertEquals(true, reason.contains("animation source"),
+        assertTrue(reason.contains("animation source"),
                 "the reason names the actual rule, not 'already has one': " + reason);
         assertReasonPredictsTheAdd(object, second);
     }

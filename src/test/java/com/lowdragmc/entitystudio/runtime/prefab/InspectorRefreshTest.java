@@ -205,4 +205,24 @@ class InspectorRefreshTest {
         assertEquals(1, refreshes[0],
                 "an edit here is still an edit while another thread is reading NBT");
     }
+
+    /**
+     * ⚠️ <b>And the mirror of it: only the editor's own thread may rebuild the editor.</b>
+     *
+     * <p>The handler tears down and rebuilds UI elements, so running it from a simulation thread is
+     * the same crash this file was written for, one thread over. The rule used to hold by accident
+     * (one process-wide depth silenced everybody during any load); once that became per-thread it had
+     * to be said out loud.
+     */
+    @Test
+    void aRequestFromAnotherThreadIsIgnored() throws Exception {
+        var elsewhere = new Thread(InspectorRefresh::request, "es-test-simulation");
+        elsewhere.start();
+        elsewhere.join();
+
+        assertEquals(0, refreshes[0], "the editor is not rebuilt from a thread that is not its own");
+
+        InspectorRefresh.request();
+        assertEquals(1, refreshes[0], "and the thread that installed it is still heard");
+    }
 }

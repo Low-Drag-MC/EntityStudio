@@ -100,7 +100,10 @@ public class ESObjectInspector implements IConfigurable {
                 .setOn(component.isEnabled(), false)
                 .setText("");
         toggle.setOnToggleChanged(component::setEnabled);
-        toggle.style(style -> style.appendTooltipsString("es.component.enabled.tips"));
+        // both keys: the switch has no label of its own now, so the tooltip has to name it before it
+        // explains it — otherwise "Enabled" was a lang entry nothing read any more
+        toggle.style(style -> style.appendTooltipsString(
+                "es.component.enabled", "es.component.enabled.tips"));
         // addressable, so a UI test presses the actual switch rather than calling setEnabled
         toggle.setId("es_component_enabled_" + component.type());
         stopFoldingTheGroup(toggle);
