@@ -62,7 +62,7 @@ public class ESObjectInspector implements IConfigurable {
         father.addConfigurators(new BooleanConfigurator("es.object.visible",
                 object::isVisible, object::setVisible, true, true));
         if (proxy != null) {
-            proxy.transform().buildConfigurator(father);   // local TRS (Transform is IConfigurable)
+            proxy.data().transform().buildConfigurator(father);   // the object's own local TRS
         }
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());

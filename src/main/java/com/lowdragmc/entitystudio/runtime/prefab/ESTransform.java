@@ -4,6 +4,11 @@ import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -41,12 +46,26 @@ import org.joml.Vector3f;
  * <p><b>Returned vectors are live too.</b> {@link #localPosition()} and friends hand back the field
  * itself so a per-frame pose flush costs no allocation.
  */
-public final class ESTransform {
+public final class ESTransform implements ITransform, IConfigurable {
 
     private final ESObject owner;
 
+    /**
+     * ⚠️ <b>Annotated, so the Inspector edits <i>this</i> and not a copy.</b>
+     *
+     * <p>The editor used to show the rows of a shadow {@code Transform} on a proxy object and copy
+     * the values back every frame — which meant reconciling two transforms with no change signal, in
+     * both directions, by comparing values. Reusing LDLib2's own lang keys keeps the labels identical
+     * to every other transform panel in the editor.
+     */
+    @Configurable(name = "transform.position", tips = "transform.position.tips")
+    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localPosition = new Vector3f();
+    @Configurable(name = "transform.rotation", tips = "transform.rotation.tips")
+    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE}, wheel = 1)
     private final Quaternionf localRotation = new Quaternionf();
+    @Configurable(name = "transform.scale", tips = "transform.scale.tips")
+    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localScale = new Vector3f(1, 1, 1);
 
     /** Scratch, rewritten by every call to the matrix accessors. Valid until the next one. */
@@ -93,9 +112,10 @@ public final class ESTransform {
         return this;
     }
 
-    public ESTransform localPosition(Vector3f value) {
+    @Override
+    @ConfigSetter(field = "localPosition")
+    public void localPosition(Vector3f value) {
         localPosition.set(value);
-        return this;
     }
 
     public ESTransform localRotation(float x, float y, float z, float w) {
@@ -103,9 +123,10 @@ public final class ESTransform {
         return this;
     }
 
-    public ESTransform localRotation(Quaternionf value) {
+    @Override
+    @ConfigSetter(field = "localRotation")
+    public void localRotation(Quaternionf value) {
         localRotation.set(value);
-        return this;
     }
 
     public ESTransform localScale(float x, float y, float z) {
@@ -113,9 +134,10 @@ public final class ESTransform {
         return this;
     }
 
-    public ESTransform localScale(Vector3f value) {
+    @Override
+    @ConfigSetter(field = "localScale")
+    public void localScale(Vector3f value) {
         localScale.set(value);
-        return this;
     }
 
     // ---- joint binding ----
@@ -221,6 +243,53 @@ public final class ESTransform {
         Vector3f local = new Matrix4f(parentSpace(new Matrix4f())).invert()
                 .transformPosition(new Vector3f(x, y, z));
         localPosition.set(local);
+    }
+
+    // ---- ITransform: what a scene editor's gizmo drags ----
+
+    /**
+     * The world-space position — <b>a fresh vector</b>, per {@link ITransform}.
+     *
+     * <p>For a bone an animation is driving this is the pose's answer, not the bone's TRS, because
+     * {@link #localToWorld()} already is. That is the whole reason the editor no longer needs to fold
+     * the difference into a shadow transform by hand: the gizmo asks where the object is, and this is
+     * where it is.
+     */
+    @Override
+    public Vector3f position() {
+        return worldPosition();
+    }
+
+    @Override
+    public Quaternionf rotation() {
+        return localToWorld().getUnnormalizedRotation(new Quaternionf()).normalize();
+    }
+
+    /**
+     * ⚠️ <b>Refused while an animation is driving this bone</b>, which {@link ITransform} allows for.
+     *
+     * <p>There is nothing to write to: whatever the drag put in the TRS would be overwritten by the
+     * pose on the very next frame, so accepting it would show the object snapping back and say
+     * nothing about why. Stop the transport and the bone is yours again — that is its reference pose,
+     * and it is the same rule Unity applies to a live Animator.
+     */
+    @Override
+    public void position(Vector3f position) {
+        if (isDrivenByPose()) {
+            return;
+        }
+        setWorldPosition(position.x, position.y, position.z);
+    }
+
+    /** Rotates to a world-space rotation. Refused while driven, for the reason on {@link #position}. */
+    @Override
+    public void rotation(Quaternionf rotation) {
+        if (isDrivenByPose()) {
+            return;
+        }
+        Quaternionf parent = parentSpace(new Matrix4f())
+                .getUnnormalizedRotation(new Quaternionf()).normalize();
+        localRotation.set(parent.invert().mul(rotation));
     }
 
     // ---- copying and serialization ----

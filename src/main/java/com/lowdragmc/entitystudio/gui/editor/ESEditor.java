@@ -98,7 +98,9 @@ public class ESEditor extends Editor {
     public void onObjectSelected(ESObject object) {
         lastSelected = object;
         var proxy = sceneView.adapter.proxyFor(object);
-        sceneView.sceneEditor.setTransformGizmoTarget(proxy == null ? null : proxy.transform());
+        // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
+        // drags the data directly and there is nothing to copy back
+        sceneView.sceneEditor.setTransformGizmoTarget(proxy == null ? null : proxy.data().transform());
         inspectorView.inspect(new com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector(object, proxy));
         transportView.setTarget(findTransportTarget(object));
     }
