@@ -108,6 +108,16 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
+    /**
+     * The object carrying this component — which is the rig, because {@link #bindBones()} binds the
+     * bones of the skeleton this component poses.
+     */
+    @Nullable
+    @Override
+    public ESObject poseRoot() {
+        return owner;
+    }
+
     /** Points every bound object at this component's pose. Called when the pose is (re)built. */
     protected void bindBones() {
         releaseBones();

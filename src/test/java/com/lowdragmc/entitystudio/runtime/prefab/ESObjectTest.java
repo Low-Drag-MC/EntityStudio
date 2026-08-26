@@ -457,7 +457,7 @@ class ESObjectTest {
     }
 
     /** A pose source under test control — no graph, no assets. */
-    private static class FakePose extends ESComponent implements IPoseSource {
+    private static class FakePose extends PoseSourceComponent {
         private final Skeleton skeleton;
         private final LocalPose local;
         private final ModelPose model;

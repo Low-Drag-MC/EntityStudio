@@ -28,6 +28,23 @@ public interface IPoseSource {
     ModelPose modelPose();
 
     /**
+     * <b>The object the pose's matrices are relative to</b> — the rig, whose world matrix a driven
+     * bone composes off. Null when this source is not in a tree, which means nothing can be driven
+     * by it.
+     *
+     * <p>⚠️ Here because {@link ESTransform#localToWorld()} needs it and the interface used to not
+     * say it: that method reached the rig by testing {@code jointSource instanceof ESComponent} and
+     * calling {@code owner()}, so the transform depended on this interface <i>and</i> on every
+     * implementation of it secretly being a component. Worse, the test failing was silent — the bone
+     * quietly fell back to its reference pose, which looks like an animation that is not playing.
+     *
+     * <p>No default on purpose. An implementation that forgot to answer would drive nothing, in
+     * exactly that same silent way.
+     */
+    @Nullable
+    ESObject poseRoot();
+
+    /**
      * Bumped every time {@link #modelPose()} is re-evaluated.
      *
      * <p>Anything caching a matrix derived from the pose compares this instead of recomputing —

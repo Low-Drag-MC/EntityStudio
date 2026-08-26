@@ -179,7 +179,7 @@ class ESTransformGizmoContractTest {
     }
 
     /** A pose source that puts joint 1 wherever the test asks. */
-    private static final class DrivingPose extends ESComponent implements IPoseSource {
+    private static final class DrivingPose extends PoseSourceComponent {
         private final Skeleton skeleton =
                 new Skeleton(new Joint[]{new Joint("root", -1), new Joint("bone", 0)}, new LocalPose(2));
         private final ModelPose pose = new ModelPose(2);

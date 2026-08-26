@@ -199,9 +199,9 @@ public final class ESTransform implements ITransform, IConfigurable {
      */
     public Matrix4f localToWorld() {
         ModelPose pose = livePose();
-        if (pose != null && jointSource instanceof ESComponent component && component.owner() != null) {
-            return worldMatrix.set(component.owner().transform().localToWorld())
-                    .mul(pose.matrix(jointIndex));
+        ESObject rig = pose == null ? null : jointSource.poseRoot();
+        if (rig != null) {
+            return worldMatrix.set(rig.transform().localToWorld()).mul(pose.matrix(jointIndex));
         }
         return parentSpace(worldMatrix).mul(localMatrix());
     }
