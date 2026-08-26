@@ -238,6 +238,15 @@ public class AnimPreviewPanel extends UIElement {
     private java.util.function.Consumer<AnimationBlueprintComponent> onDriverBuilt;
 
     private void rebuildPreview(String sourceRef) {
+        // ⚠️ Told, not dropped. This used to assign null over the old tree, which frees nothing a
+        // component can notice: no onDisable, no onDestroy, and a PoseSourceComponent that never
+        // hands its bones back — so every time the preview source was changed, the previous rig was
+        // left frozen on a pose nothing would ever evaluate again. It is the same failure a
+        // despawning entity had before PrefabInstance.destroy() existed, in the one place that was
+        // still doing it by hand.
+        if (previewTree != null) {
+            previewTree.destroy();
+        }
         previewTree = null;
         driver = null;
         if (sourceRef.isEmpty()) {

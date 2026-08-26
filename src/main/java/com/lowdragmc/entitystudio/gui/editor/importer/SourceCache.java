@@ -140,8 +140,10 @@ public final class SourceCache {
         if (!isValid(dir, sourceHash, settingsHash)) {
             deleteRecursively(dir);
             issues.addAll(parse(source, file, dir, sourceHash, settingsHash));
-            // derived data changed: previously loaded preview textures may be stale
-            com.lowdragmc.entitystudio.client.render.ESTextureCache.clear();
+            // derived data changed: every render cache is keyed on the identity of a mesh or a
+            // texture that has just been rebuilt, so all of them are stale — not only the textures,
+            // which is all this dropped before ESRenderCaches gathered them into one call
+            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
         }
         ensureDefaultPrefab(source);
         // new/changed files are picked up by the cache providers' own rescan (container-polled)

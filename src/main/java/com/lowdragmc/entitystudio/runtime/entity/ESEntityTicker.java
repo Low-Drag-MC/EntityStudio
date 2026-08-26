@@ -75,14 +75,62 @@ public final class ESEntityTicker {
         }
     }
 
-    /** Prefab instances are per-entity state; nothing else frees them when an entity despawns. */
+    /**
+     * <b>An entity stopped being in this level — free its trees, now.</b>
+     *
+     * <p>The precise moment for everything that <b>ends an entity outright</b> — killed, discarded,
+     * gone through a portal, a player disconnected — on both sides. Minecraft fires it synchronously
+     * inside {@code Entity.setRemoved} ({@code TransientEntitySectionManager:141} on the client,
+     * {@code PersistentEntitySectionManager} through {@code stopTracking} on the server), so the
+     * trees are gone before anything can ask about them again.
+     *
+     * <p>⚠️ <b>The client half is the point.</b> A client has no despawn logic of its own to hang
+     * this on: entities appear and vanish because the server said so. Without this the client's only
+     * route was a per-tick sweep — not because no event exists, but because nobody had looked. One
+     * does, it fires on both sides, and it is this.
+     *
+     * <p>⚠️⚠️ <b>Guarded on {@code isRemoved()}, and that guard is the whole of getting this right.</b>
+     * The event does not mean "this entity stopped existing" — it means "this level's storage stopped
+     * <i>tracking</i> it", and those come apart. An entity that moves into a section whose chunk is
+     * not loaded is untracked <b>while perfectly alive</b>
+     * ({@code PersistentEntitySectionManager.Callback.onMove} calls {@code stopTracking} on the way
+     * out), and it will be tracked again. Ending its trees there throws away every piece of
+     * per-instance runtime state it had — playheads, blueprint variables, the mover's own mode — and
+     * hands back a rebuilt tree a tick later, or null in the same tick.
+     *
+     * <p>That is not hypothetical: it is what {@code MovementProxyGameTest}'s teleport case does, and
+     * ungated this made {@code StudioEntity.movement()} return null in the middle of a live entity.
+     * {@code Entity.setRemoved} sets the reason <i>before</i> it calls the level callback, so the
+     * guard is exact.
+     *
+     * <p>⚠️ Which also means this only sees <b>one of the two orders</b> Minecraft removes entities
+     * in. Killed and discarded arrive here already removed and are taken now; a chunk unloading
+     * untracks its entities <i>first</i> and removes them afterwards, so those arrive here alive and
+     * there is no second event. {@code ESLevelRuntime.prune} is what ends those, a tick later. The
+     * two are not mechanism and backstop — they are the same predicate at the only two moments it
+     * can be asked.
+     *
+     * <p>Costs one map lookup for every entity that leaves any level, which is a rare event; the
+     * overwhelmingly common case is a level nothing has ever been mounted in, and that returns on the
+     * first lookup.
+     */
+    @SubscribeEvent
+    public static void onEntityLeaveLevel(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
+        if (event.getEntity().isRemoved()) {
+            ESLevelRuntime.forget(event.getLevel(), event.getEntity().getId());
+        }
+    }
+
+    /** Flushes this tick's outbound state, then frees anything that has been removed since. */
     @SubscribeEvent
     public static void onLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
         // before the sweep: the tick's changes are collected per entity and sent per player, so the
         // sending happens once, here, after every entity has had its say
         ESStateSync.flush(event.getLevel());
         StudioProfiler.onLevelTick(event.getLevel().isClientSide, event.getLevel().getGameTime());
-        // the state cache lives on the entity runtime, so one sweep frees both
+        // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
+        // entities of an unloading chunk, which are untracked before they are removed and so reach
+        // that event while still alive. See ESLevelRuntime.prune.
         ESLevelRuntime.prune(event.getLevel());
     }
 

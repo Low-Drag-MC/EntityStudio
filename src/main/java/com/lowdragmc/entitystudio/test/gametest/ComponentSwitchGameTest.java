@@ -212,8 +212,10 @@ public final class ComponentSwitchGameTest {
         Epitaph epitaph = tree.root().getComponent(Epitaph.class);
         assertTrue(helper, "and it is running", epitaph.events.toString().equals("[enable]"));
 
+        // ⚠️ No prune. This used to call it by hand, which meant it proved the sweep did the right
+        // thing and said nothing about whether anything ever called the sweep. Removal is now driven
+        // by EntityLeaveLevelEvent, synchronously — see EntityLifecycleGameTest.
         pig.discard();
-        ESLevelRuntime.prune(helper.getLevel());
 
         assertEq(helper, "stopped, then ended — in that order", "[enable, disable, destroy]",
                 epitaph.events.toString());

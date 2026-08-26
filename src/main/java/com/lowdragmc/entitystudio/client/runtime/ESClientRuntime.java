@@ -33,6 +33,8 @@ public final class ESClientRuntime {
         public static void onLoggedOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
             com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs.clear();
             com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateAll();
+            // and the render side, which had no caller at all — see ESRenderCaches
+            com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
         }
     }
 

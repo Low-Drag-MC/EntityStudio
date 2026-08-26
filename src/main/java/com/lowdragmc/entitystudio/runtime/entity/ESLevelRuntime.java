@@ -106,6 +106,15 @@ public final class ESLevelRuntime {
      */
     @Nullable
     public static ESEntityRuntime tick(Entity entity) {
+        if (entity.isRemoved()) {
+            // ⚠️ It has already been told, by EntityLeaveLevelEvent, inside setRemoved. Without this
+            // a tick that lands after the removal — and one can, because an entity is removed from
+            // inside its own tick and the tick list is walked over a snapshot — reads the mounts
+            // attachment, which is still on the corpse, and builds the whole tree back for something
+            // that no longer exists. It then sits in this table until a sweep notices. Found by
+            // putting a log line in that sweep for one afternoon: a KILLED pig, back in the table.
+            return null;
+        }
         ESLevelRuntime runtime = of(entity.level());
         // getExistingDataOrNull, not getData: the latter writes and syncs on a miss (see IESEntity)
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
@@ -156,6 +165,51 @@ public final class ESLevelRuntime {
         return runtime != null && runtime.entities.containsKey(entity.getId());
     }
 
+    /**
+     * <b>This entity has left this level — free its trees now, telling them first.</b>
+     *
+     * <p>Driven by {@code EntityLeaveLevelEvent}, which Minecraft fires <b>synchronously inside
+     * {@code Entity.setRemoved}</b> and on <b>both</b> logical sides
+     * ({@code ClientLevel:1131} and {@code ServerLevel:1820}, both through
+     * {@code LevelCallback.onTrackingEnd}). That makes it the exact moment, not an approximation of
+     * it, and it covers every way an entity stops being here: killed, discarded, its chunk unloaded,
+     * it walked out of a client's tracking range, it went through a portal, the player disconnected.
+     *
+     * <p>It replaced a poll. {@link #prune} swept the whole table on every level tick asking
+     * {@code level.getEntity(id) == null}, which worked but was a tick late and — more to the point —
+     * was the <i>only</i> thing standing between a despawned entity and a retained world. There was
+     * no event because nobody had looked for one; there is one, and it fires on the client too,
+     * which is the half that has no despawn logic of its own to hang this on.
+     */
+    public static void forget(Level level, int entityId) {
+        ESLevelRuntime runtime = LEVELS.get(level);
+        if (runtime == null) {
+            return;   // this level has never carried anything — every entity in the world hits this
+        }
+        ESEntityRuntime entityRuntime = runtime.entities.remove(entityId);
+        if (entityRuntime != null) {
+            entityRuntime.releaseAll();
+        }
+    }
+
+    /**
+     * How many levels are being tracked at all — <b>the number that has to come back to zero</b>.
+     *
+     * <p>Exists to be asserted on. This table is keyed by {@link Level} and holds it <i>strongly</i>,
+     * so one missed {@link #unload} retains an entire world: its chunks, its block entities, every
+     * entity in it. Nothing in the heap would name EntityStudio as the cause.
+     *
+     * <p>⚠️ <b>And a weak key would not help</b>, which is worth writing down because it is the
+     * obvious idea. The value reaches the key: {@code ESLevelRuntime → ESEntityRuntime →
+     * Entity → Entity.level}. A {@code WeakHashMap} holds its values strongly, so a value that
+     * reaches its own key keeps the entry alive for ever — the entry is never collected and the weak
+     * key buys nothing at all. Making it work would mean nothing in the value being allowed to reach
+     * a {@code Level}, which is a much bigger constraint than getting the lifecycle right.
+     */
+    public static int trackedLevels() {
+        return LEVELS.size();
+    }
+
     // ---- outbound state, server side ----
 
     ESStateSync.Pending pending() {
@@ -173,11 +227,32 @@ public final class ESLevelRuntime {
     // ---- teardown ----
 
     /**
-     * Frees the trees of entities that are no longer in the level, <b>telling them first</b>.
+     * <b>Frees the trees of anything that has been removed.</b> Once per level tick.
      *
-     * <p>Nothing else frees these when an entity despawns, so a level tick sweeps them. The release
-     * is the point: this used to be a bare {@code remove}, and a component whose entity despawned
-     * was simply never spoken to again.
+     * <p>⚠️ <b>Not a backstop for {@link #forget}, and finding that out is the whole of this
+     * design.</b> Minecraft removes an entity in two different orders, and neither of these two can
+     * see both:
+     *
+     * <ul>
+     *   <li><b>Removal drives the untrack</b> — killed, discarded. {@code setRemoved} sets the reason
+     *       and <i>then</i> calls the level callback, so {@code EntityLeaveLevelEvent} arrives with
+     *       {@code isRemoved()} already true and {@link #forget} takes it on the spot.
+     *   <li><b>The untrack drives the removal</b> — a chunk unloading. The section goes inaccessible
+     *       first, so the event arrives while the entity is <b>still alive</b>, and only afterwards
+     *       is it removed with {@code UNLOADED_TO_CHUNK}. There is no second event. This is what
+     *       catches it, a tick later.
+     * </ul>
+     *
+     * <p>The second is not an edge case — it is how every entity in an unloading chunk ends, which is
+     * most of them. It was written as an audit that logs when it finds something, and it found
+     * something three times on the first run of every suite: itself, doing its job.
+     *
+     * <p>⚠️ <b>The predicate is {@code isRemoved()}, and changing it to that fixed a real bug.</b> It
+     * used to ask whether the <i>level</i> could still find the id — which is also false for an
+     * entity that is alive and merely untracked, because it moved into a section whose chunk is not
+     * loaded. That entity had its trees destroyed and rebuilt behind its back, losing every playhead
+     * and every blueprint variable it held, silently. It asks the entity now, which is the question
+     * it always meant.
      */
     public static void prune(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
@@ -188,14 +263,29 @@ public final class ESLevelRuntime {
                 runtime.entities.int2ObjectEntrySet().iterator();
         while (it.hasNext()) {
             Int2ObjectMap.Entry<ESEntityRuntime> entry = it.next();
-            if (level.getEntity(entry.getIntKey()) == null) {
+            // asked of the entity, not of the level: the level also stops answering for one that is
+            // alive and merely untracked, and that one is coming back
+            if (entry.getValue().entity().isRemoved()) {
                 entry.getValue().releaseAll();
                 it.remove();
             }
         }
     }
 
-    /** A level that unloaded takes everything with it — ids mean nothing once it is gone. */
+    /**
+     * A level that unloaded takes everything with it — ids mean nothing once it is gone.
+     *
+     * <p><b>The only thing that removes an entry from {@link #LEVELS}</b>, which makes it the one
+     * call standing between us and a retained world. Minecraft fires {@code LevelEvent.Unload} on
+     * both sides and on every path that ends a level: {@code Minecraft.setLevel} for the level being
+     * replaced when a player changes dimension ({@code Minecraft:2126}), {@code Minecraft.disconnect}
+     * ({@code :2173}), and {@code MinecraftServer.stopServer} per level ({@code :630}).
+     *
+     * <p>⚠️ That last one is worth knowing: on the server the event fires <b>only at shutdown</b>.
+     * Vanilla dimensions live as long as the server, so nothing leaks — but a mod that unloads a
+     * dimension at runtime would leave an entry here, and {@link #trackedLevels()} is how that would
+     * be noticed.
+     */
     public static void unload(Level level) {
         ESLevelRuntime runtime = LEVELS.remove(level);
         if (runtime == null) {
@@ -212,14 +302,5 @@ public final class ESLevelRuntime {
     public static int activeCount(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
         return runtime == null ? 0 : runtime.entities.size();
-    }
-
-    public static void clear() {
-        for (ESLevelRuntime runtime : new ArrayList<>(LEVELS.values())) {
-            for (ESEntityRuntime entityRuntime : new ArrayList<>(runtime.entities.values())) {
-                entityRuntime.releaseAll();
-            }
-        }
-        LEVELS.clear();
     }
 }
