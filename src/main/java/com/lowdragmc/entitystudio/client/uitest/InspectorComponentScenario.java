@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -119,7 +120,14 @@ public class InspectorComponentScenario implements UIScenario {
                 .check("picking it attached the component", ctx -> find(ctx, WANTED) != null)
                 .check("and the library closed itself", ctx ->
                         ctx.count("#es_add_component_search") == 0)
-                .awaitElement("#es_component_menu_" + WANTED);
+                // ⚠️ This is the step that caught InspectorRefresh being silenced process-wide by a
+                // load on the server thread — green on its own, red in a full run. It is a check
+                // rather than a wait so that a panel which never grows the group says what it is.
+                .check("the Inspector grew a group for it", ctx -> {
+                    ctx.log("groups on screen = " + ctx.count(".__configurator-group_container__")
+                            + ", showing " + selectedName(ctx));
+                    return ctx.count("#es_component_menu_" + WANTED) > 0;
+                });
         });
 
         // ---- the ... menu removes ----
@@ -176,6 +184,12 @@ public class InspectorComponentScenario implements UIScenario {
      */
     private static int unfoldedGroups(TestContext ctx) {
         return ctx.query(".__configurator-group_container__").visible().count();
+    }
+
+    /** What the Inspector believes it is showing — the refresh handler re-inspects exactly this. */
+    private static String selectedName(TestContext ctx) {
+        var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
+        return shown instanceof ESObjectInspector view ? view.object().name() : String.valueOf(shown);
     }
 
     private static ESObject subject(TestContext ctx) {

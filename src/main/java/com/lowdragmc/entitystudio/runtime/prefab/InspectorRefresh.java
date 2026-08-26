@@ -16,12 +16,26 @@ public final class InspectorRefresh {
     private static Runnable handler;
 
     /**
-     * How many nested "this is a load, not an edit" scopes are open — see {@link #whileLoading()}.
+     * How many nested "this is a load, not an edit" scopes are open <b>on the calling thread</b> —
+     * see {@link #whileLoading()}.
      *
      * <p>A depth rather than a flag because the scopes nest: a prefab's tree deserializes an object,
      * which deserializes a component, and a nested prefab expands inside that.
+     *
+     * <p>⚠️⚠️ <b>Per thread, and that is the bug this used to be.</b> It was one process-wide
+     * {@code int}, and <b>both sides of a single-player game deserialize components</b> — the
+     * integrated server mounting a prefab on an entity while the client is running the editor. Two
+     * unsynchronised {@code ++}/{@code --} pairs lose an update, the depth never comes back to zero,
+     * and from that moment {@link #request()} is a <b>no-op for the rest of the process</b>: pick a
+     * mesh and the material rows never appear, add a component and the panel never grows it, with
+     * nothing logged anywhere. Even without a lost update, a load on the server thread silenced an
+     * edit happening on the client thread at the same moment.
+     *
+     * <p>It is also what the scope <i>means</i>. "The call I am inside is a load rather than an edit"
+     * is a fact about <b>one call stack</b>; a server thread reading NBT has no opinion about whether
+     * the client's Inspector should redraw.
      */
-    private static int loading;
+    private static final ThreadLocal<int[]> LOADING = ThreadLocal.withInitial(() -> new int[1]);
 
     private InspectorRefresh() {
     }
@@ -31,7 +45,7 @@ public final class InspectorRefresh {
     }
 
     public static void request() {
-        if (handler != null && loading == 0) {
+        if (handler != null && LOADING.get()[0] == 0) {
             handler.run();
         }
     }
@@ -56,7 +70,7 @@ public final class InspectorRefresh {
      * was work done for no reason, once per component per spawned entity.
      */
     public static Scope whileLoading() {
-        loading++;
+        LOADING.get()[0]++;
         return CLOSE;
     }
 
@@ -66,10 +80,10 @@ public final class InspectorRefresh {
         void close();
     }
 
-    private static final Scope CLOSE = () -> loading--;
+    private static final Scope CLOSE = () -> LOADING.get()[0]--;
 
-    /** Whether a load is in progress — for the one test that has to prove the suppression works. */
+    /** Whether <b>this thread</b> is inside a load — for the tests that prove the suppression works. */
     public static boolean isLoading() {
-        return loading > 0;
+        return LOADING.get()[0] > 0;
     }
 }

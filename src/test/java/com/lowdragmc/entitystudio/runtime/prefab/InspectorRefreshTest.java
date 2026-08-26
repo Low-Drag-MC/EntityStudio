@@ -166,4 +166,43 @@ class InspectorRefreshTest {
         InspectorRefresh.request();
         assertEquals(1, refreshes[0], "and the editor is heard again afterwards");
     }
+
+    /**
+     * ⚠️⚠️ <b>A load on another thread is not a load on this one</b> — and it used to be.
+     *
+     * <p>The depth was a process-wide {@code int}, while <b>both sides of a single-player game
+     * deserialize components</b>: the integrated server mounting a prefab on an entity, the client
+     * running the editor. So a server-thread load silenced a client-thread edit happening at the same
+     * moment — and, because two unsynchronised {@code ++}/{@code --} pairs lose an update, it could
+     * leave the depth permanently above zero, which silenced <b>every</b> refresh for the rest of the
+     * process. Exactly the quiet failure the test above warns about, reached by a route it did not
+     * cover.
+     *
+     * <p>Found by the {@code es_inspector} UI scenario, which is green on its own and red in a full
+     * run — the difference being whether a scenario that spawns entities has gone first.
+     */
+    @Test
+    void aLoadOnAnotherThreadDoesNotSilenceThisOne() throws Exception {
+        var inScope = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var other = new Thread(() -> {
+            try (var ignored = InspectorRefresh.whileLoading()) {
+                inScope.countDown();
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "es-test-loader");
+        other.start();
+        assertTrue(inScope.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                "the other thread never got into its load scope");
+
+        assertFalse(InspectorRefresh.isLoading(), "the other thread's load is not this thread's");
+        InspectorRefresh.request();
+
+        release.countDown();
+        other.join();
+        assertEquals(1, refreshes[0],
+                "an edit here is still an edit while another thread is reading NBT");
+    }
 }
