@@ -2,21 +2,24 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
 /**
  * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
@@ -25,9 +28,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>Here rather than on {@code ESObject}, because entity data has no business carrying dialogs
  * and buttons (design doc 17 §3'.4). It sits next to the scene proxy it shares a lifetime with.
  *
- * <p>The transform rows are the <i>proxy's</i> LDLib transform, not the data's: that is what the
- * gizmo drags, so editing either place goes through the same one-way reconciliation
- * ({@link ESObjectProxy#sync()}) and the two can never disagree about which is authoritative.
+ * <p><b>A component's group is its header bar</b>, the way Unity draws one: the switch at the start
+ * of the bar and a {@code ...} menu at the end, rather than an "Enabled" row and a red button buried
+ * inside the fold. Both of those are on {@code lineContainer}, which is also what toggles the fold —
+ * see {@link #decorateComponentBar}, and the warning in it.
  */
 public class ESObjectInspector implements IConfigurable {
 
@@ -67,102 +71,109 @@ public class ESObjectInspector implements IConfigurable {
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());
             component.buildConfigurator(group);
-            group.addConfigurators(createRemoveComponentRow(component));
+            decorateComponentBar(group, component);
             father.addConfigurators(group);
         }
         father.addConfigurators(createAddComponentRow());
     }
 
-    /** A label-less configurator row hosting one full-width button (Unity inspector footer style). */
-    private static Configurator buttonRow(Button button) {
+    // ---- the component header bar ----
+
+    /**
+     * Puts the component's switch at the start of its header bar and its {@code ...} menu at the end.
+     *
+     * <p>The bar is {@code lineContainer}: {@code [folderIcon][name][inline][tip]}, so index 1 is
+     * "just after the arrow" — the same slot LDLib2's own {@code IToggleConfigurable} uses. (Not that
+     * interface: it comes with an NBT contract that writes its own {@code _enable} key and skips
+     * serialising a disabled object, which is not what our format says.)
+     *
+     * <p>⚠️ <b>The bar itself listens for MOUSE_DOWN and folds the group.</b> Anything put on it must
+     * stop that event, or pressing the switch also folds away the component you were about to look at.
+     *
+     * <p>The ids are keyed by component type, which is unique per object for every type that ships —
+     * a kind that declares {@link ESComponentType#allowMultiple()} would produce two rows with one id.
+     * That is a loud failure rather than a quiet one: the UI test's element query rejects a selector
+     * that matches more than one thing.
+     */
+    private void decorateComponentBar(ConfiguratorGroup group, ESComponent component) {
+        var toggle = new Toggle()
+                .setOn(component.isEnabled(), false)
+                .setText("");
+        toggle.setOnToggleChanged(component::setEnabled);
+        toggle.style(style -> style.appendTooltipsString("es.component.enabled.tips"));
+        // addressable, so a UI test presses the actual switch rather than calling setEnabled
+        toggle.setId("es_component_enabled_" + component.type());
+        stopFoldingTheGroup(toggle);
+        group.lineContainer.addChildAt(toggle, 1);
+
+        var overflow = new Button().setText("...", false);
+        overflow.layout(layout -> {
+            layout.width(12);
+            layout.height(12);
+        });
+        overflow.setOnClick(e -> showComponentMenu(overflow, component, e.x, e.y));
+        overflow.setId("es_component_menu_" + component.type());
+        stopFoldingTheGroup(overflow);
+        group.lineContainer.addChild(overflow);
+    }
+
+    private static void stopFoldingTheGroup(UIElement element) {
+        element.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 0) {
+                e.stopPropagation();
+            }
+        });
+    }
+
+    /** The {@code ...} menu. One entry today; it is the place the rest of Unity's header menu goes. */
+    private void showComponentMenu(UIElement host, ESComponent component, float x, float y) {
+        var mui = host.getModularUI();
+        if (mui == null) {
+            return;
+        }
+        var menu = TreeBuilder.Menu.start();
+        menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"), () -> {
+            object.removeComponent(component);
+            InspectorRefresh.request();
+        });
+        var root = mui.ui.rootElement;
+        var offset = root.worldToLocalLayoutOffset(new Vector2f(x, y));
+        root.addChild(new Menu<>(menu.build(), key -> {
+                    var ui = TreeBuilder.Menu.uiProvider(key);
+                    ui.setId(menuId(key.getB()));
+                    return ui;
+                })
+                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+                .setOnNodeClicked(TreeBuilder.Menu::handle)
+                .layout(layout -> {
+                    layout.left(offset.x);
+                    layout.top(offset.y);
+                }));
+    }
+
+    /**
+     * A stable id for a menu row, taken from the <b>translation key</b> rather than the translated
+     * text — a UI test that named the English string would go green in one language and red in the
+     * next, which is the least useful way for a test to fail.
+     */
+    private static String menuId(Component text) {
+        String key = text.getContents() instanceof TranslatableContents translatable
+                ? translatable.getKey() : text.getString();
+        return "es_menu_" + key.substring(key.lastIndexOf('.') + 1);
+    }
+
+    // ---- add ----
+
+    /** The trailing "Add Component" row: opens the searchable library at the cursor. */
+    private Configurator createAddComponentRow() {
+        var button = new Button();
+        button.setText("entitystudio.inspector.add_component");
+        button.setId("es_add_component");
+        button.setOnClick(e -> AddComponentLibrary.show(object, button, e.x, e.y));
         button.layout(layout -> {
             layout.widthPercent(100);
             layout.height(14);
         });
         return new Configurator().addInlineChild(button);
-    }
-
-    /** The trailing "Add Component" row: opens a dialog listing the not-yet-attached types. */
-    private Configurator createAddComponentRow() {
-        var button = new Button();
-        button.setText("entitystudio.inspector.add_component");
-        button.setOnClick(e -> showAddComponentDialog(button));
-        return buttonRow(button);
-    }
-
-    /** The per-group "Remove Component" row. */
-    private Configurator createRemoveComponentRow(ESComponent component) {
-        var button = new Button();
-        button.setText("entitystudio.inspector.remove_component");
-        button.textStyle(style -> style.textColor(ColorPattern.RED.color));
-        button.setOnClick(e -> {
-            object.removeComponent(component);
-            InspectorRefresh.request();
-        });
-        return buttonRow(button);
-    }
-
-    private void showAddComponentDialog(UIElement host) {
-        var dialog = new Dialog();
-        dialog.setTitle("entitystudio.inspector.add_component");
-        var list = new UIElement().layout(layout -> {
-            layout.widthPercent(100);
-            layout.gapAll(2);
-        });
-        // grouped, in category order then registration order — the menu was one flat list of
-        // whatever order the registry happened to be in, and the shape of it is the only clue an
-        // author has about what a component is for
-        String shown = null;
-        for (ESComponentType type : ESComponents.all()) {
-            if (isAlreadyRefused(type)) {
-                continue;   // do not offer what addComponent would silently reject
-            }
-            if (!type.category().equals(shown)) {
-                boolean first = shown == null;
-                shown = type.category();
-                list.addChild(new HeaderConfigurator(shown, first ? 0 : 4));
-            }
-            var entry = new Button();
-            entry.setText(type.displayName());
-            entry.layout(layout -> {
-                layout.widthPercent(100);
-                layout.height(14);
-            });
-            entry.setOnClick(e -> {
-                ESComponent component = ESComponents.create(type.id());
-                if (component != null) {
-                    object.addComponent(component);
-                }
-                dialog.close();
-                InspectorRefresh.request();
-            });
-            list.addChild(entry);
-        }
-        dialog.addContent(list);
-        dialog.addButton(new Button().setOnClick(e -> dialog.close())
-                .setText("ldlib.gui.tips.cancel").addClass("__cancel-button__"));
-        dialog.show(host.getModularUI());
-    }
-
-    /** Whether adding this kind would be rejected — so the menu does not offer a silent no-op. */
-    private boolean isAlreadyRefused(ESComponentType type) {
-        ESComponent probe = ESComponents.create(type.id());
-        if (probe == null) {
-            return true;   // unknown type -> never offer it
-        }
-        // one animation source per object: a second one would not blend with the first, it would
-        // hide it (ESObject.addComponent rejects it), so it must not be offered either
-        if (probe instanceof IPoseSource && object.getComponent(IPoseSource.class) != null) {
-            return true;
-        }
-        if (type.allowsMultiple()) {
-            return false;   // its own kind says a second one is fine
-        }
-        for (ESComponent component : object.components()) {
-            if (component.getClass() == probe.getClass()) {
-                return true;
-            }
-        }
-        return false;
     }
 }

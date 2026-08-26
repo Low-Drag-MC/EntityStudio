@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ESComponentLifecycleTest {
 
     /**
-     * The switch is a {@code @Configurable boolean}, and a plain JUnit run has an empty accessor
+     * The switch is a {@code @Persisted boolean}, and a plain JUnit run has an empty accessor
      * registry — LDLib2's own {@code init()} cannot run without FML. Without this, serializing the
      * base class throws "No payload found for class boolean", which says nothing at all about
      * whether the switch is saved.
@@ -440,8 +440,13 @@ class ESComponentLifecycleTest {
 
     /**
      * The component switch survives a save, and does so <b>without any component writing code for
-     * it</b> — it is a {@code @Configurable} on the base class, so LDLib2's parser carries it for
+     * it</b> — it is a {@code @Persisted} on the base class, so LDLib2's parser carries it for
      * every component there will ever be. Worth asserting precisely because nothing visibly does it.
+     *
+     * <p>⚠️ It was {@code @Configurable} until the switch moved onto the component's header bar, and
+     * the two annotations are read by the <i>same</i> parser under the <i>same</i> key (the field
+     * name) — which is the only reason moving a row was not also a save format change. This is what
+     * says so.
      */
     @Test
     void theComponentSwitchIsSavedByTheBaseClassAlone() {

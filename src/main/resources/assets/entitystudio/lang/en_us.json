@@ -93,6 +93,7 @@
   "entitystudio.hierarchy.remove": "Remove Object",
   "entitystudio.hierarchy.move": "Move Object",
   "entitystudio.inspector.add_component": "Add Component",
+  "entitystudio.inspector.add_component.hint": "Double click to add a component",
   "entitystudio.inspector.remove_component": "Remove Component",
   "skinned_mesh_renderer": "Skinned Mesh Renderer",
   "mesh_renderer": "Mesh Renderer",

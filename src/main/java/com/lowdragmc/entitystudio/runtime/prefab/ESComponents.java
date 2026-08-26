@@ -10,8 +10,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Every kind of component there is — serialization dispatch, and the source of the Inspector's
- * "Add Component" menu ({@code ESObjectInspector}).
+ * Every kind of component there is — serialization dispatch, and what the Inspector's "Add
+ * Component" library lists ({@code AddComponentLibrary}).
  *
  * <p><b>Empty until something registers into it.</b> The registry cannot name its own
  * implementations: renderer components have to touch client rendering and the editor's asset

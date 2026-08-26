@@ -318,8 +318,9 @@ public class HierarchyView extends View {
             return;
         }
         var object = node.getKey();
-        // NOTE: no component menu here — components are added/removed in the Inspector
-        // (Unity-style "Add Component" / per-group "Remove Component" rows in ESObjectInspector)
+        // NOTE: no component menu here — components are added and removed in the Inspector, on the
+        // component's own header bar (Unity-style: the "..." menu, and the "Add Component" row that
+        // opens the searchable library). See ESObjectInspector.
         var menu = TreeBuilder.Menu.start()
                 .leaf(Icons.ADD_FILE, "entitystudio.hierarchy.add_child", () -> {
                     object.addChild(new ESObject("Object"));

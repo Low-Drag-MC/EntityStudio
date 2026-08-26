@@ -1,0 +1,207 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The Inspector's component header, the way Unity draws one</b>: the switch at the start of the
+ * bar, a {@code ...} menu at the end, and an Add Component that searches instead of listing.
+ *
+ * <p>⚠️ <b>This exists because nothing covered any of it.</b> The UI suite ran 201 checks and not one
+ * of them pressed anything in a component group — the same blind spot the scene gizmo had. Every
+ * assertion here therefore presses the <i>actual</i> control and then reads the <i>data</i>: a check
+ * that called {@code setEnabled} or {@code removeComponent} itself would stay green through a
+ * rewiring, which is precisely the failure this is for.
+ *
+ * <p>Three things are pinned that are invisible from anywhere else:
+ * <ul>
+ *   <li><b>The switch does not fold the group.</b> The bar toggles the fold on MOUSE_DOWN, so a
+ *       control put on it that does not stop the event collapses the component you just clicked
+ *       into. Measured by counting the group bodies still on screen.</li>
+ *   <li><b>The library offers exactly what can be added.</b> A type already on the object is left
+ *       out — which is what says the picker asks {@code ESObject.addRefusalReason} rather than
+ *       reinventing the rule, the drift that {@code ComponentAddRefusalTest} describes.</li>
+ *   <li><b>The search narrows.</b> Typing leaves the match and drops a type that is offered but does
+ *       not match — not merely "something is still on screen".</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_inspector", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class InspectorComponentScenario implements UIScenario {
+
+    /** The component the object starts with, and the one the menu removes. */
+    private static final String PRESENT = "mesh_renderer";
+    /** Added through the library: matches "character", and is not a pose source. */
+    private static final String WANTED = "character_movement";
+    /** Offered but not matched by the search word — the half that says the search actually filtered. */
+    private static final String UNMATCHED = "walk_forward";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "inspector").guiScale(2).scenarioTimeoutMs(120_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+
+        s.settleMs(600).step("an object carrying one component, selected", ctx -> {
+            ESObject root = EsUiTest.editor(ctx).prefabRoot();
+            ctx.require("the project has a root", root != null);
+            ESObject subject = new ESObject("Subject");
+            root.addChild(subject);
+            ESComponent renderer = ESComponents.create(PRESENT);
+            ctx.require("the fixture component exists", renderer != null);
+            subject.addComponent(renderer);
+            EsUiTest.editor(ctx).onObjectSelected(subject);
+        }).settleMs(500).awaitElement("#es_component_enabled_" + PRESENT);
+
+        // ---- the switch is on the bar ----
+        s.group("the component switch lives on the header bar", g -> g
+                .check("it starts on", ctx -> component(ctx, PRESENT).isEnabled())
+                .step("remember how many groups are unfolded", ctx ->
+                        ctx.put(UNFOLDED, unfoldedGroups(ctx)))
+                .click("#es_component_enabled_" + PRESENT)
+                .settleMs(200)
+                // the data, not the widget: a toggle that looks flipped and wrote nothing is the
+                // failure worth catching
+                .check("pressing it switched the component off", ctx ->
+                        !component(ctx, PRESENT).isEnabled())
+                // ⚠️ the bar is also the fold control. A control on it that does not stop MOUSE_DOWN
+                // folds the group away under the cursor, which reads as "the inspector went blank"
+                .check("and it did not fold the group", ctx -> {
+                    int now = unfoldedGroups(ctx);
+                    ctx.log("unfolded group bodies: " + ctx.<Integer>get(UNFOLDED) + " -> " + now);
+                    return now == ctx.<Integer>get(UNFOLDED);
+                })
+                .click("#es_component_enabled_" + PRESENT)
+                .settleMs(200)
+                .check("and it switches back on", ctx -> component(ctx, PRESENT).isEnabled()));
+
+        // ---- Add Component is a searchable library, not a modal list ----
+        s.group("Add Component searches", g -> {
+            // ⚠️ NOT .click(): LDLib2's Button fires on MOUSE_DOWN, so the library is already on
+            // screen — on top of the button, since it opens at the cursor — when the release step
+            // tries to resolve the same selector again. Every press below that opens something
+            // over itself is aimed once and then dispatched at that point.
+            EsUiTest.clickPoint(g, "open the Add Component library", EsUiTest.at("#es_add_component"));
+            g.settleMs(400)
+                .awaitElement("#es_add_component_search")
+                .check("the library came up at the cursor, not as a dialog", ctx ->
+                        ctx.count("#es_add_component_search") == 1)
+                // the end-to-end half of ComponentAddRefusalTest: one predicate, asked by both
+                .check("what the object already has is not offered", ctx -> {
+                    ctx.log("offered " + PRESENT + " rows: " + ctx.count("#es_pick_" + PRESENT));
+                    return ctx.count("#es_pick_" + PRESENT) == 0;
+                })
+                .check("what it can still take is", ctx -> ctx.count("#es_pick_" + WANTED) == 1
+                        && ctx.count("#es_pick_" + UNMATCHED) == 1)
+                .screenshot("80_add_component_library")
+                .typeInto("#es_add_component_search", "character")
+                .settleMs(400)
+                .check("typing narrowed it to the match", ctx ->
+                        ctx.count("#es_found_" + WANTED) == 1)
+                .check("and dropped the one that does not match", ctx -> {
+                    ctx.log("unmatched rows in the results: " + ctx.count("#es_found_" + UNMATCHED));
+                    return ctx.count("#es_found_" + UNMATCHED) == 0;
+                });
+            doubleClickPoint(g, "pick it", "#es_found_" + WANTED);
+            g.settleMs(600)
+                .check("picking it attached the component", ctx -> find(ctx, WANTED) != null)
+                .check("and the library closed itself", ctx ->
+                        ctx.count("#es_add_component_search") == 0)
+                .awaitElement("#es_component_menu_" + WANTED);
+        });
+
+        // ---- the ... menu removes ----
+        s.group("the ... menu is where remove lives now", g -> {
+            EsUiTest.clickPoint(g, "open the component menu",
+                    EsUiTest.at("#es_component_menu_" + PRESENT));
+            g.settleMs(300)
+                .awaitElement("#es_menu_remove_component")
+                .screenshot("81_component_menu");
+            EsUiTest.clickPoint(g, "remove the component",
+                    EsUiTest.at("#es_menu_remove_component"));
+            g.settleMs(500)
+                .check("the component is off the object", ctx -> find(ctx, PRESENT) == null)
+                .check("and the one beside it was left alone", ctx -> find(ctx, WANTED) != null)
+                .check("its group went with it", ctx ->
+                        ctx.count("#es_component_menu_" + PRESENT) == 0);
+        });
+
+        s.settleMs(300).screenshot("82_inspector_after");
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    private static final String UNFOLDED = "es.inspector.unfolded_groups";
+
+    /**
+     * Two clicks at one aimed point, inside the double-click window.
+     *
+     * <p>{@code ScenarioBuilder#doubleClick} re-resolves the selector for each of its six steps, and
+     * the row under test disappears halfway through — deciding an entry closes the library. Aiming
+     * once and dispatching there is the same gesture without the lookup that cannot succeed.
+     */
+    private static void doubleClickPoint(ScenarioBuilder s, String label, String selector) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            var bounds = ctx.el(selector).bounds();
+            at[0] = bounds.centerX();
+            at[1] = bounds.centerY();
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :click 1", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+        // well under ModularUI's 300 ms double-click threshold
+        s.settleMs(30).step(label + " :click 2", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /**
+     * How many configurator groups currently show their contents. {@code ConfiguratorGroup.setCollapse}
+     * hides exactly this element, so the count is the fold state of the whole panel in one number.
+     */
+    private static int unfoldedGroups(TestContext ctx) {
+        return ctx.query(".__configurator-group_container__").visible().count();
+    }
+
+    private static ESObject subject(TestContext ctx) {
+        ESObject root = EsUiTest.editor(ctx).prefabRoot();
+        ESObject subject = root == null ? null : root.findByName("Subject");
+        if (subject == null) {
+            throw new IllegalStateException("the subject object is gone");
+        }
+        return subject;
+    }
+
+    @Nullable
+    private static ESComponent find(TestContext ctx, String type) {
+        for (ESComponent component : subject(ctx).components()) {
+            if (component.type().equals(type)) {
+                return component;
+            }
+        }
+        return null;
+    }
+
+    private static ESComponent component(TestContext ctx, String type) {
+        ESComponent found = find(ctx, type);
+        if (found == null) {
+            throw new IllegalStateException("no '" + type + "' on the subject");
+        }
+        return found;
+    }
+}

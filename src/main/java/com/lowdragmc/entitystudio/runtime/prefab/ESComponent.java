@@ -4,14 +4,13 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.UUID;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 
 /**
  * A component attached to an {@link ESObject} — the Unity Component analog and the framework's
@@ -38,13 +37,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * <b>Whether this component runs</b> — Unity's {@code Behaviour.enabled}, Unreal's
-     * {@code bIsActive}. Saved, and the first row of every component's inspector.
+     * {@code bIsActive}. Declared here rather than repeated per component.
      *
-     * <p>Declared here rather than repeated per component, which is also why it lands first: LDLib2
-     * walks superclass fields before subclass ones for both the inspector and NBT, so the switch is
-     * at the top of the panel exactly as it is in Unity and Unreal, for free.
+     * <p>⚠️ {@code @Persisted} rather than {@code @Configurable}, and the difference is only that it
+     * is <b>not</b> a row: it lives on the component's header bar, at the start, the way Unity and
+     * Unreal both draw it. LDLib2 reads either annotation for NBT and the key is the field name for
+     * both, so the saved bytes are the same as when this was a row. See
+     * {@code ESObjectInspector.decorateComponentBar}.
      */
-    @Configurable(name = "es.component.enabled", tips = "es.component.enabled.tips")
+    @Persisted
     private boolean enabled = true;
 
     /**
@@ -190,7 +191,6 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /** Turns this component on or off, delivering {@link #onEnable} or {@link #onDisable} now. */
-    @ConfigSetter(field = "enabled")
     public void setEnabled(boolean enabled) {
         if (this.enabled == enabled) {
             return;
