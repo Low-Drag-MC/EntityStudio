@@ -644,8 +644,9 @@ public class ESObject {
     // ---- components ----
 
     /**
-     * Attaches a component. A duplicate is NOT added (warn + returned unattached), so both the
-     * inspector dialog and deserialization of a hand-edited save converge on the same rule.
+     * Attaches a component. A refused one is NOT added (warn + returned unattached), so the Add
+     * Component library and deserialization of a hand-edited save converge on the same rule — see
+     * {@link #addRefusalReason}, which is that rule and which both of them ask.
      *
      * <p><b>Whether a duplicate is a duplicate is the type's business</b>
      * ({@link ESComponentType#allowMultiple()}), not this method's. It used to be written here, for
@@ -659,22 +660,9 @@ public class ESObject {
      * so it is the identity here.
      */
     public <T extends ESComponent> T addComponent(T component) {
-        if (!component.componentType().allowsMultiple()) {
-            for (ESComponent existing : components) {
-                if (existing.componentType() == component.componentType()) {
-                    EntityStudio.LOGGER.warn("Object '{}' already has a '{}' component — not added",
-                            name, component.type());
-                    return component;
-                }
-            }
-        }
-        // One pose source per object, for the same reason there is one Transform: consumers take
-        // "the" pose from the nearest ancestor that has one, so a second source on the same object
-        // does not blend with the first — it silently hides it, and the losing component keeps
-        // evaluating with nothing reading it.
-        if (component instanceof IPoseSource && getComponent(IPoseSource.class) != null) {
-            EntityStudio.LOGGER.warn("Object '{}' already has an animation source — '{}' not added; "
-                    + "remove the existing one first", name, component.type());
+        String refusal = addRefusalReason(component);
+        if (refusal != null) {
+            EntityStudio.LOGGER.warn("Not adding '{}' to object '{}': {}", component.type(), name, refusal);
             return component;
         }
         component.setOwner(this);
@@ -691,6 +679,35 @@ public class ESObject {
         // already running gets it in the same breath
         component.setTreeActive(isActiveInTree());
         return component;
+    }
+
+    /**
+     * <b>Why {@link #addComponent} would refuse this one</b>, or null if it would take it.
+     *
+     * <p>Public because the Inspector's Add Component list has to ask: an entry it offers and this
+     * method then drops is a click that does nothing and says nothing. It used to answer that question
+     * itself, with its own predicate, and the two <b>had already drifted</b> — the menu compared
+     * classes while this compares types, so two ids sharing a class were wrongly withheld and a
+     * subclass reusing its parent's id was wrongly offered. There is one predicate now and both sides
+     * ask it.
+     */
+    @Nullable
+    public String addRefusalReason(ESComponent component) {
+        if (!component.componentType().allowsMultiple()) {
+            for (ESComponent existing : components) {
+                if (existing.componentType() == component.componentType()) {
+                    return "it already has one, and this kind does not allow several";
+                }
+            }
+        }
+        // One pose source per object, for the same reason there is one Transform: consumers take
+        // "the" pose from the nearest ancestor that has one, so a second source on the same object
+        // does not blend with the first — it silently hides it, and the losing component keeps
+        // evaluating with nothing reading it.
+        if (component instanceof IPoseSource && getComponent(IPoseSource.class) != null) {
+            return "it already has an animation source; remove that one first";
+        }
+        return null;
     }
 
     /**
