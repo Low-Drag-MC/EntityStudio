@@ -25,7 +25,12 @@ import java.util.function.Predicate;
  * <p><b>It is not a scene-editor object</b> (doc 17 §3'.4). Entity data must not require an
  * editor's scene graph to exist, so nothing here extends LDLib2's {@code SceneObject}; the editor
  * adapts <i>to</i> this ({@code gui/editor/prefab/PrefabSceneAdapter}), the same direction as
- * {@link InspectorRefresh}. LDLib2 is not modified.
+ * {@link InspectorRefresh}.
+ *
+ * <p>⚠️ That inversion is about the <b>object</b>, not about the transform. {@link ESTransform}
+ * implements LDLib2's {@code ITransform}, so the editor's gizmo drives it directly — which is a
+ * change made <i>in</i> LDLib2 (2.2.38) rather than adapted around, and it deleted the shadow
+ * transform the editor used to keep beside every object.
  *
  * <p><b>Bones are objects</b> (doc 17 §4), in the editor and in the world alike — an import
  * creates one per joint, and hanging a sword on a hand is parenting it under that hand, nothing

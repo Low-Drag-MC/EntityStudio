@@ -90,6 +90,14 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     // ---- local TRS ----
+    //
+    // ⚠️ Setters return nothing, including the (x, y, z) forms. They used to be fluent, which stopped
+    // being tenable when the Vector3f forms became ITransform overrides and had to return void: one
+    // method name answering two different conventions is worse than losing a chaining style no call
+    // site was using — all 21 of them assigned nothing.
+    //
+    // There is deliberately no (x, y, z, w) form for the rotation. Nobody types quaternion
+    // components, and it had zero callers.
 
     /**
      * The local translation, <b>by reference</b> — mutated in place by the setters, so a per-frame
@@ -107,9 +115,8 @@ public final class ESTransform implements ITransform, IConfigurable {
         return localScale;
     }
 
-    public ESTransform localPosition(float x, float y, float z) {
+    public void localPosition(float x, float y, float z) {
         localPosition.set(x, y, z);
-        return this;
     }
 
     @Override
@@ -118,20 +125,14 @@ public final class ESTransform implements ITransform, IConfigurable {
         localPosition.set(value);
     }
 
-    public ESTransform localRotation(float x, float y, float z, float w) {
-        localRotation.set(x, y, z, w);
-        return this;
-    }
-
     @Override
     @ConfigSetter(field = "localRotation")
     public void localRotation(Quaternionf value) {
         localRotation.set(value);
     }
 
-    public ESTransform localScale(float x, float y, float z) {
+    public void localScale(float x, float y, float z) {
         localScale.set(x, y, z);
-        return this;
     }
 
     @Override

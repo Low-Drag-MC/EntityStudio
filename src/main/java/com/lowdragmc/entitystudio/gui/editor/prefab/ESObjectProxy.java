@@ -15,22 +15,18 @@ import org.jetbrains.annotations.Nullable;
  * 17 §3'.4.
  *
  * <p>{@code ESObject} no longer <i>is</i> a scene object, because entity data must not depend on an
- * editor's scene graph. Everything the editor wants from that graph — a gizmo target, a uuid the
- * scene can look up, per-frame callbacks — is provided by these proxies instead, and LDLib2 is not
- * modified.
+ * editor's scene graph. What is left here is what a scene object is actually for: an identity the
+ * scene can look up, a parent/child graph it can walk, per-frame callbacks, and the draw.
  *
- * <p><b>It no longer carries a copy of the transform.</b> {@code ESTransform} implements LDLib2's
- * {@code ITransform}, so the gizmo drags the object's own transform and the Inspector edits its own
- * fields — where this class used to hold a shadow {@code Transform} and reconcile the two every
- * frame, in both directions, by comparing values. That reconciliation could not be done with a
- * listener: LDLib2's world-space setters fire their change notification <i>before</i> mutating, so a
- * listener read the previous frame's value on every translate drag and only on translate drags. It
- * also had to fold a pose-driven bone's world matrix back into a local TRS by hand, because a scene
- * graph cannot express "my world matrix comes from an array" — and {@code ESTransform.localToWorld()}
- * always could.
- *
- * <p>What is left is what a scene object is actually for: an identity the scene can look up, a
- * parent/child graph it can walk, per-frame callbacks, and the draw.
+ * <p><b>It no longer carries a copy of the transform</b>, and that half went away by changing LDLib2
+ * rather than by adapting to it. {@code ESTransform} implements LDLib2's {@code ITransform}, so the
+ * gizmo and the Inspector drive the object's own transform; this class used to hold a shadow
+ * {@code Transform} and reconcile the two every frame, in both directions, by comparing values.
+ * Comparing was not a shortcut — LDLib2's world-space setters fire their change notification
+ * <i>before</i> mutating, so a listener read the previous frame's value on every translate drag and
+ * only on translate drags. It also had to fold a pose-driven bone's world matrix back into a local
+ * TRS by hand, because a scene graph cannot express "my world matrix comes from an array" — and
+ * {@code ESTransform.localToWorld()} always could.
  *
  * <p><b>Only the root proxy draws.</b> A renderer component decides for itself which matrix it
  * belongs at (a skinned mesh sits at its skeleton's, a mounted one at a joint's), so the tree is
