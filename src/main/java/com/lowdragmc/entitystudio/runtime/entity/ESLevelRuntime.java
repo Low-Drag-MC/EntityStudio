@@ -8,6 +8,8 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 
+import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -301,5 +303,21 @@ public final class ESLevelRuntime {
     public static int activeCount(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);
         return runtime == null ? 0 : runtime.entities.size();
+    }
+
+    /**
+     * Every tree-carrying entity in one level, for a pass that visits all of them.
+     *
+     * <p>The frame pass needs this and the tick pass does not: a tick arrives per entity from
+     * {@code EntityTickEvent}, so it is handed its subject. A frame arrives once for the whole game
+     * and has to go and find them.
+     *
+     * <p>The live collection, not a copy: the frame pass reads and does not add or remove, and a
+     * defensive copy of every carrying entity, once per frame, is exactly the kind of allocation this
+     * layer has spent two rounds removing.
+     */
+    public static Collection<ESEntityRuntime> tracked(Level level) {
+        ESLevelRuntime runtime = LEVELS.get(level);
+        return runtime == null ? List.of() : runtime.entities.values();
     }
 }

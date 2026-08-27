@@ -1,0 +1,76 @@
+package com.lowdragmc.entitystudio.client.runtime;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
+import net.minecraft.client.Minecraft;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+
+/**
+ * <b>The frame pass, driven once per frame, in one place.</b>
+ *
+ * <p>The counterpart of {@code ESLevelRuntime}'s tick pass, and it did not exist: per-frame work rode
+ * on the <i>draw</i>. {@code ESMountRenderer} called a recursive tree walk from inside its render
+ * hook, which had three consequences nobody had chosen:
+ *
+ * <ul>
+ *   <li>⚠️ <b>A tree could be advanced more than once in a frame.</b> That hook also fires for the
+ *       inventory doll, so a player looking at their own inventory advanced their playhead twice per
+ *       frame. It went unnoticed because each component measured "since <i>I</i> last ran" with its
+ *       own {@code nanoTime} baseline, which quietly returned ~0 the second time — the bug and its
+ *       concealment were the same mechanism.</li>
+ *   <li>It was a walk, per entity, per frame — the shape the tick pass stopped being on 2026-08-25.</li>
+ *   <li>"Off screen means frozen playhead" was true because of where the call sat, not because
+ *       anything said so. It is {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility}
+ *       now, and still the default.</li>
+ * </ul>
+ *
+ * <p>{@code RenderFrameEvent.Pre} fires <b>once per frame, before the frame is drawn</b>, on the
+ * physical client only — which is the definition this pass needs.
+ *
+ * <h2>The clock</h2>
+ *
+ * <p>{@code DeltaTracker.getRealtimeDeltaTicks()} is real time since the previous frame, in ticks,
+ * <b>already clamped by vanilla</b>: {@code > 7.0F ? 0.5F} ({@code DeltaTracker.java:124}). Two
+ * animators used to hand-roll that ceiling as {@code MAX_FRAME_SECONDS = 0.25f} on top of their own
+ * {@code nanoTime} bookkeeping. One read replaces all of it, and a stalled frame is clamped the same
+ * way vanilla clamps its own.
+ *
+ * <p>⚠️ It is <b>real</b> time, not game time. {@code getGameTimeDeltaTicks()} looks like the better
+ * answer and is not: Minecraft simply stops advancing it while paused rather than zeroing it, so it
+ * reports the last frame before the pause for as long as the pause lasts. Pausing is a per-tree
+ * question here anyway ({@code PrefabInstance.isPlaying}), asked by the components themselves.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class ESFrameDriver {
+
+    /**
+     * How recently something must have been drawn to count as on screen.
+     *
+     * <p>A window rather than "was it drawn last frame", because the answer is written during the
+     * <i>previous</i> frame's render and a frame is not a fixed length. Unreal's
+     * {@code bRecentlyRendered} works the same way and for the same reason.
+     */
+    private static final long SEEN_WINDOW_NANOS = 200_000_000L;
+
+    private ESFrameDriver() {
+    }
+
+    @SubscribeEvent
+    public static void onRenderFrame(RenderFrameEvent.Pre event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null) {
+            return;
+        }
+        float deltaSeconds = event.getPartialTick().getRealtimeDeltaTicks() * ESUpdateList.TICK_SECONDS;
+        long now = System.nanoTime();
+        for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
+            boolean seen = now - handle.lastDrawnNanos() < SEEN_WINDOW_NANOS;
+            handle.updateFrame(deltaSeconds, seen);
+        }
+    }
+}

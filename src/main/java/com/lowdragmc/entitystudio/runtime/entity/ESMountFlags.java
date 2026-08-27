@@ -81,7 +81,7 @@ public final class ESMountFlags {
      * and the difference matters because flipping it costs nothing while unmounting throws the
      * animation state away.
      *
-     * <p>⚠️ Pose evaluation rides on the draw ({@code PrefabAnimators.updateSubtree} is called from
+     * <p>⚠️ Pose evaluation is skipped for something nothing has drawn recently (declared:
      * {@code ESMountRenderer.drawMounts}, doc 16 §3.2), so a hidden tree's playheads do not advance —
      * exactly as they do not for an entity that is off screen. Its components still tick.
      */

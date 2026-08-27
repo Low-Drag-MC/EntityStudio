@@ -66,9 +66,9 @@ public final class StudioProfiler {
      * @param componentTicksPerTick how many {@code updateTick} calls were made. <b>The number this was
      *                              added to move, and it moved</b>: five of the eight component types
      *                              had an empty {@code updateTick} and were virtual-called into once
-     *                              per instance per tick, and they now declare
-     *                              {@code ESComponentType.neverTicks()} and are not in the ticking
-     *                              list at all. A sixth stands itself down once it has resolved
+     *                              per instance per tick. A class that does not override the hook is
+     *                              not in the ticking list at all — which is now read off the class
+     *                              rather than declared. A sixth stands itself down once it has resolved
      *                              ({@code PrefabInstanceComponent}).
      *
      *                              <p>⚠️ It is a <b>count, not a cost</b>. The tick time beside it is

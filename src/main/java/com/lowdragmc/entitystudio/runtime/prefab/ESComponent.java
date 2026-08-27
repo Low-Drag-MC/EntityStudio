@@ -32,6 +32,60 @@ import java.util.UUID;
  * the replication payload — stays an ordinary method.
  */
 public abstract class ESComponent implements IConfigurable, IPersistedSerializable {
+
+    /** {@link #updates} bit: this class overrides {@link #updateTick}. */
+    static final int TICKS = 1;
+    /** {@link #updates} bit: this class overrides {@link #updateFrame}. */
+    static final int FRAMES = 2;
+
+    /**
+     * <b>Which update hooks a class overrides</b>, worked out once per class and never declared.
+     *
+     * <p>⚠️ <b>This replaced a declaration, and the reason is that a declaration can disagree with the
+     * class.</b> Taking part used to be {@code ESComponentType.neverTicks()} — opt-<i>out</i>, chosen
+     * because opt-in's mistake ("I overrode it and forgot to say so") is silent, and paid for by
+     * virtual-calling into an empty method for every component that had nothing to do. There was a
+     * reflection test to catch the disagreement, and it could only cover the types this mod ships.
+     *
+     * <p>Deriving it removes the choice. There is one source of truth — the class — so opt-in is
+     * free of its own failure mode, add-ons get the same guarantee as we do without a test, and a
+     * component that does no per-tick work is not in any list to be called.
+     *
+     * <p>{@link ClassValue} rather than a map: it is the JDK's class-keyed cache, it does not hold a
+     * class loader alive, and the answer is read once per component <b>construction</b> — never per
+     * tick, where it is a field read of {@link #updates}.
+     */
+    private static final ClassValue<Integer> OVERRIDDEN_HOOKS = new ClassValue<>() {
+        @Override
+        protected Integer computeValue(Class<?> type) {
+            return (overrides(type, "updateTick") ? TICKS : 0)
+                    | (overrides(type, "updateFrame") ? FRAMES : 0);
+        }
+    };
+
+    /**
+     * Whether anything between {@code type} and {@link ESComponent} declares {@code name(float)}.
+     *
+     * <p>Walked rather than asked with {@code getMethod}, which would find the base class's own and
+     * answer yes for everybody. Abstract intermediates count: {@code MovementComponent} declares
+     * {@code updateTick} and {@code CharacterMovementComponent} inherits it.
+     */
+    private static boolean overrides(Class<?> type, String name) {
+        for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
+            for (var method : c.getDeclaredMethods()) {
+                if (method.getName().equals(name)
+                        && method.getParameterCount() == 1
+                        && method.getParameterTypes()[0] == float.class) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Which of {@link #TICKS} / {@link #FRAMES} this component's class takes part in. */
+    private final int updates = OVERRIDDEN_HOOKS.get(getClass());
+
     @Nullable
     protected ESObject owner;
 
@@ -331,19 +385,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     /**
      * Advances one simulation tick. <b>Both sides run this.</b>
      *
-     * <p>The only clock a component gets from the base class, because it is the only one both sides
-     * have. There is no per-frame hook at all: advancing by the <i>display's</i> clock is
-     * {@code client/prefab/IPrefabAnimator} and drawing is {@code client/prefab/IPrefabDrawer},
-     * both separate objects registered against a component type. A method named after one side's
-     * clock, on a class the other side loads, is what made a component two things at once.
+     * <p>The clock both sides have. The other one is {@link #updateFrame}, which only a client
+     * drives. Drawing is neither: it is {@code client/prefab/IPrefabDrawer}, a separate object
+     * registered against a component type, because a draw names {@code PoseStack} and a dedicated
+     * server has to be able to load every component class.
      *
-     * <p>⚠️ <b>Overriding this is only half of taking part.</b> Whether a kind of component ticks at
-     * all is declared on its {@link ESComponentType} and defaults to yes, so the usual component needs
-     * to do nothing — but a type that declared {@link ESComponentType#neverTicks()} is not in any
-     * {@link ESTickList}, and this would then never be called. The two are checked against each other
-     * for every type this mod ships.
+     * <p><b>Overriding this is the whole of taking part.</b> A class that overrides it is in the tick
+     * list; one that does not is not in it at all — see {@link #participatesInTick()}. There is
+     * nothing to declare and so nothing that can disagree with the class.
      *
-     * @param deltaSeconds how much time this call is accounting for. {@link ESTickList#TICK_SECONDS}
+     * @param deltaSeconds how much time this call is accounting for. {@link ESUpdateList#TICK_SECONDS}
      *                     for the usual component, and {@code interval ×} that for one that asked to
      *                     be run less often ({@link #setTickInterval(int)}) — a component handed a
      *                     twentieth of a second whatever its interval would integrate a fraction of
@@ -356,20 +407,74 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public void updateTick(float deltaSeconds) {
     }
 
-    // ---- the tick switch ----
+    /**
+     * Advances by the <b>display's</b> clock. <b>Only a client calls this</b>, once per rendered frame.
+     *
+     * <p>The second of the two clocks, and it exists because Minecraft has two where Unreal has one.
+     * Unreal's {@code UActorComponent::TickComponent(float DeltaTime, …)}
+     * ({@code ActorComponent.h:976}) <i>is</i> the frame: everything there runs at whatever rate the
+     * game is drawing. Minecraft simulates at a fixed 20 Hz and draws as fast as it can, so
+     * "advance the simulation" and "advance what is being looked at" are different questions with
+     * different answers, and a framework with one hook makes somebody pick the wrong one.
+     *
+     * <p>What belongs here is anything whose <b>rate is the display's</b>: a playhead, an
+     * interpolation, a pose. What does not is anything another machine has to agree with — that is
+     * {@link #updateTick}, which both sides run.
+     *
+     * <p>⚠️ It is not called at all on a dedicated server, and that is the point rather than a
+     * limitation: a server has no honest answer to "how long since the last frame".
+     *
+     * @param deltaSeconds real time since the previous frame, in seconds, already clamped for a
+     *                     stalled frame. Computed once per frame by the driver, not per component —
+     *                     see {@code ESFrameDriver}.
+     */
+    public void updateFrame(float deltaSeconds) {
+    }
+
+    /**
+     * Whether this component's class takes part in the simulation tick — see {@link #OVERRIDDEN_HOOKS}.
+     * A field read; never reflection at run time.
+     */
+    public final boolean participatesInTick() {
+        return (updates & TICKS) != 0;
+    }
+
+    /** Whether this component's class takes part in the frame update. */
+    public final boolean participatesInFrame() {
+        return (updates & FRAMES) != 0;
+    }
+
+    // ---- the two switches ----
 
     /**
      * Whether this component wants its {@link #updateTick} called — Unreal's
      * {@code SetComponentTickEnabled}.
      *
-     * <p>Per <b>instance</b> and at runtime, where {@link ESComponentType#neverTicks()} is per kind and
-     * for ever. The case it exists for is a component that has finished: a nested prefab reference that
+     * <p>Per <b>instance</b> and at runtime, where {@link #participatesInTick()} is per class and for
+     * ever. The case it exists for is a component that has finished: a nested prefab reference that
      * resolved has nothing left to do until somebody changes it, and it can stand down without its
      * owner knowing anything about it.
+     *
+     * <p>⚠️ Switching it off does <b>not</b> take the component out of the list, and that is
+     * deliberate: the list is rebuilt from {@code structureEpoch}, so leaving and re-entering it would
+     * make a component that toggles itself rebuild every list it is in, twice, per toggle. It stays in
+     * the list and {@link #pollTick()} skips it — one field read.
      *
      * <p>Not saved. It is a statement about what this copy is doing now, not about the asset.
      */
     private boolean tickEnabled = true;
+
+    /** The same switch for {@link #updateFrame}. See {@link #tickEnabled}. */
+    private boolean frameEnabled = true;
+
+    public final boolean isFrameEnabled() {
+        return frameEnabled;
+    }
+
+    /** Turns this component's frame update on or off. See {@link #frameEnabled}. */
+    public final void setFrameEnabled(boolean frameEnabled) {
+        this.frameEnabled = frameEnabled;
+    }
 
     /**
      * Run once every this many ticks — Unreal's {@code TickInterval}, in ticks rather than seconds
@@ -426,7 +531,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * <b>Whether this component runs this tick</b>, and the counting that goes with saying yes.
-     * Called once per component per tick by {@link ESTickList}; nothing else should.
+     * Called once per component per tick by {@link ESUpdateList}; nothing else should.
      *
      * <p>Three field reads and no walk, which is the entire per-component cost of the framework's
      * tick. The active check is {@link #notifiedActive} rather than {@link #isActive()} on purpose:
@@ -446,6 +551,25 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         }
         tickCountdown = tickInterval;
         return true;
+    }
+
+    /**
+     * <b>Whether this component runs this frame.</b> Called once per component per frame by
+     * {@link ESUpdateList}; nothing else should.
+     *
+     * <p>No interval, deliberately. "Every N ticks" is a fixed amount of simulation; "every N frames"
+     * is a different amount of time on every machine, which is not a knob anyone can author against.
+     * A component that wants to do frame work less often measures the seconds it is handed.
+     *
+     * @param ownerSeen whether whatever owns this tree was drawn recently. A component whose kind says
+     *                  {@link ESComponentType.FrameVisibility#WHEN_DRAWN} — the default — does no work
+     *                  for something nobody is looking at.
+     */
+    final boolean pollFrame(boolean ownerSeen) {
+        if (!notifiedActive || !frameEnabled) {
+            return false;
+        }
+        return ownerSeen || componentType().frameVisibility() == ESComponentType.FrameVisibility.ALWAYS;
     }
 
     /**

@@ -201,14 +201,41 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     // ---- simulation ----
 
     /**
+     * Advances the playhead by the frame the display just spent. <b>Client only.</b>
+     *
+     * <p>This used to be {@code ClipAnimator}: a client-side singleton registered against this type,
+     * keeping a weakly-keyed table of {@code System.nanoTime()} baselines so it could work out how
+     * much time each component had missed. None of that was about clips — it was one object
+     * measuring a frame, once per component, because there was nowhere else to measure it. The frame
+     * driver measures it once for the whole frame now, so what is left is what was always this
+     * component's: is it playing, and advance it.
+     *
+     * <p>⚠️ <b>A paused clip simply does not advance</b>, which is why no baseline has to be dropped
+     * on the way out of a pause. The old shape measured "since I last ran", so a ten-second pause
+     * arrived as ten seconds and had to be thrown away by hand.
+     */
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        clip();   // lazy resolution; every consumer goes through this
+        var owner = owner();
+        if (owner == null) {
+            return;
+        }
+        var tree = owner.tree();
+        if (!isPlaying() || tree == null || !tree.isPlaying()) {
+            return;
+        }
+        advance(deltaSeconds);
+    }
+
+    /**
      * Advances the playhead by {@code seconds} and re-poses.
      *
      * <p><b>Takes an amount of time, not a frame.</b> Where the number comes from is the caller's
-     * problem, and the two callers disagree about it on purpose: the client's animator measures it
-     * with {@code System.nanoTime()} because a playhead should follow the display, and a
-     * server-authoritative montage would pass a fixed 1/20 because a simulation must be replayable.
-     * A component that read the clock itself could only ever serve the first, which is what the
-     * {@code updateFrame} this replaces did.
+     * problem, and the callers disagree about it on purpose: {@link #updateFrame} passes the frame the
+     * display just spent, because a playhead should follow the display, and a server-authoritative
+     * montage would pass a fixed 1/20 because a simulation must be replayable. Keeping the two apart
+     * is why this is separate from the hook that calls it.
      *
      * <p>Resolution is not done here — {@link #clip()} is lazy and every caller goes through it.
      */

@@ -272,17 +272,17 @@ public final class PrefabInstance {
     // ---- lifecycle ----
 
     /**
-     * The components of this tree that tick, flat and in tick order.
+     * The components of this tree that take part in each pass, flat and in that pass's order.
      *
-     * <p>Rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to invalidate it.
+     * <p>Rebuilt from {@link ESObject#structureEpoch()}, so nothing has to remember to invalidate them.
      */
-    private final ESTickList ticking = new ESTickList();
+    private final ESUpdateList ticking = new ESUpdateList(ESUpdateList.Phase.TICK);
+    private final ESUpdateList framing = new ESUpdateList(ESUpdateList.Phase.FRAME);
 
     /**
      * Advances every component of <b>this tree alone</b> by one tick. Both sides run this.
      *
-     * <p>There is no frame counterpart: per-frame work belongs to the side that has frames, and its
-     * walk lives there ({@code client/prefab/PrefabAnimators}).
+     * <p>The frame counterpart is {@link #updateFrame(float, boolean)}, which only a client calls.
      *
      * <p>⚠️ <b>Only for a tree that is not on an entity</b> — an editor document, an importer's output,
      * a fixture. A mounted tree is pumped by {@code ESEntityRuntime}, from one list spanning every
@@ -291,7 +291,7 @@ public final class PrefabInstance {
      * components a second time in the same tick, at the wrong point in the order — which would be a
      * body moved twice, and nothing anywhere would say so. Hence the throw rather than a comment.
      *
-     * @return how many components were ticked — see {@link ESTickList#run()}
+     * @return how many components were ticked — see {@link ESUpdateList#run(float, boolean)}
      * @throws IllegalStateException if this tree is mounted on an entity
      */
     public int updateTick() {
@@ -300,13 +300,33 @@ public final class PrefabInstance {
                     + " and is ticked by its ESEntityRuntime, across every mount at once — "
                     + "ticking it here would run every component of it twice this tick");
         }
+        return run(ticking, 0f, true);
+    }
+
+    /**
+     * Advances every component of <b>this tree alone</b> by one rendered frame. <b>Client only.</b>
+     *
+     * <p>Unlike the tick, this is <i>not</i> refused for a mounted tree — an entity's frame pass is
+     * driven the same way, from {@code ESFrameDriver}, which calls this once per mount. The tick had
+     * to refuse because its order spans mounts; the frame pass has the same list-per-tree shape but
+     * its driver already visits each mount exactly once.
+     *
+     * @param deltaSeconds real seconds since the previous frame
+     * @param ownerSeen    whether anything drew this tree recently — see
+     *                     {@link ESComponentType.FrameVisibility}
+     */
+    public int updateFrame(float deltaSeconds, boolean ownerSeen) {
+        return run(framing, deltaSeconds, ownerSeen);
+    }
+
+    private int run(ESUpdateList updates, float deltaSeconds, boolean ownerSeen) {
         int shape = root.structureEpoch();
-        if (ticking.isStale(shape)) {
-            ticking.begin(shape);
-            ticking.add(root);
-            ticking.end();
+        if (updates.isStale(shape)) {
+            updates.begin(shape);
+            updates.add(root);
+            updates.end();
         }
-        return ticking.run();
+        return updates.run(deltaSeconds, ownerSeen);
     }
 
     /**

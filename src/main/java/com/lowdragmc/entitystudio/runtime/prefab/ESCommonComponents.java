@@ -12,10 +12,11 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
  * §3' says the tree is entity data — it was about the fact that the renderer classes named client
  * types.
  *
- * <p>They no longer do. Drawing is a separate object in {@code PrefabDrawers} and advancing by the
- * display's clock is another in {@code PrefabAnimators}, both client-only registries keyed by the
- * same type string. So a component type is one entry here, on both sides, and what a given side
- * <i>does</i> with it is declared where that side lives.
+ * <p>They no longer do. Drawing is a separate object in {@code PrefabDrawers}, a client-only registry
+ * keyed by the same type. Advancing by the display's clock is {@code ESComponent.updateFrame} — on the
+ * component, because an amount of time names nothing a server cannot load, and simply never driven
+ * where there are no frames. So a component type is one entry here, on both sides, and what a given
+ * side <i>does</i> with it is declared where that side lives.
  *
  * <p><b>The type strings are a persistence contract.</b> Renaming one empties every saved prefab
  * that used it.
@@ -57,24 +58,24 @@ public final class ESCommonComponents {
                 // first: it is what puts new objects in the tree, so anything downstream sees them a
                 // tick sooner than it otherwise would
                 .tickOrder(ESComponentType.TickOrder.STRUCTURE));
-        // The renderers hold what to draw and where — facts a server needs and neither of them needs a
-        // tick to maintain. Drawing is a separate object registered on the client (PrefabDrawers).
+        // The renderers hold what to draw and where — facts a server needs and neither of them needs
+        // any update to maintain: neither class overrides either hook, so neither is in any list.
+        // Drawing is a separate object registered on the client (PrefabDrawers).
         shipped(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
-                .category(ESComponentType.RENDERING)
-                .neverTicks());
+                .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
-                .category(ESComponentType.RENDERING)
-                .neverTicks());
-        // A clip's playhead moves on the display's clock, not the simulation's — ClipAnimator drives
-        // it with an amount of time, which is the only clock a rendered pose has any use for.
+                .category(ESComponentType.RENDERING));
+        // A clip's playhead moves on the display's clock, not the simulation's — so it overrides
+        // updateFrame and not updateTick, which is the whole of saying so.
         shipped(ESComponentType.of("animation", AnimationComponent::new)
-                .category(ESComponentType.ANIMATION)
-                .neverTicks());
+                .category(ESComponentType.ANIMATION));
         shipped(ESComponentType.of("animation_blueprint", AnimationBlueprintComponent::new)
                 .category(ESComponentType.ANIMATION)
                 // after movement: what a graph is about is how the body is moving, and reading it
                 // before it was decided is a frame of lag that looks like animation blending
-                .tickOrder(ESComponentType.TickOrder.ANIMATION));
+                .tickOrder(ESComponentType.TickOrder.ANIMATION)
+                // and the same on the frame pass, where it is the pose evaluation
+                .frameOrder(ESComponentType.TickOrder.ANIMATION));
         shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
@@ -90,12 +91,10 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new)
-                .category(ESComponentType.CONTROL)
-                .neverTicks());
+                .category(ESComponentType.CONTROL));
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
-                .category(ESComponentType.CONTROL)
-                .neverTicks());
+                .category(ESComponentType.CONTROL));
     }
 }

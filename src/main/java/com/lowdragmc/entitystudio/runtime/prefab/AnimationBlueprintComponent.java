@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.EntityStudio;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
@@ -1032,7 +1033,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * and a component that noticed it three seconds later would look like network latency.
      *
      * <p>⚠️ <b>The graph itself is not advanced here.</b> That is {@link #advance(float)}, driven by
-     * the display's clock from {@code client/prefab/BlueprintAnimator} — including the layer-asset
+     * the display's clock in {@link #updateFrame} — including the layer-asset
      * re-checks it does on its own counters, which are counted in <i>calls</i> and belong to that
      * clock. {@link #setTickInterval} is the simulation's and would be the wrong instrument for them.
      */
@@ -1046,6 +1047,35 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (context != null && context.version() != publishedVars) {
             markStateDirty();
         }
+    }
+
+    /**
+     * Evaluates the graph for the frame the display just spent. <b>Client only.</b>
+     *
+     * <p>This used to be {@code BlueprintAnimator}: a client-side singleton keeping a weakly-keyed
+     * table of {@code System.nanoTime()} baselines plus the timeline epoch each one was taken at, so
+     * it could tell a real elapsed frame from a pause and from a scrub. The frame driver measures the
+     * frame once for everybody now — and vanilla clamps a stalled one for us — so the baseline, the
+     * epoch it was stamped with and the hand-rolled 0.25 s ceiling all went with it.
+     *
+     * <p>⚠️ <b>A paused blueprint still advances by zero rather than not advancing.</b> That is not
+     * pedantry: {@code advance(0)} maintains the layer links and re-poses, which is what keeps a
+     * paused preview showing the pose it is paused on. It also still costs what a pose costs, so it
+     * is measured — a scene full of paused subjects that reported as free is how the profiler lied
+     * once already.
+     */
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        resolveNow();
+        var owner = owner();
+        if (owner == null) {
+            return;
+        }
+        var tree = owner.tree();
+        boolean running = isPlaying() && tree != null && tree.isPlaying();
+        StudioProfiler.beginEval();
+        advance(running ? deltaSeconds : 0f);
+        StudioProfiler.endEval();
     }
 
 }

@@ -15,13 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>What every type this mod ships declares about itself has to be true of the class behind it.</b>
  *
- * <p>The one declaration that can be wrong in silence is the tick.
- * {@link ESComponentType#neverTicks()} keeps a kind out of every {@link ESTickList}, so a class that
- * overrides {@link ESComponent#updateTick} and whose type says it never ticks compiles, loads, runs,
- * and does nothing — for ever, with no log line and no failing assertion anywhere. The reverse is
- * cheap rather than dangerous, but it is the same disagreement and there is no reason to allow it:
- * a type that ticks and has nothing to do is a slot in every entity's list and a virtual call into an
- * empty method every tick, which is precisely what this round removed.
+ * <p>⚠️ <b>The declaration that could be wrong in silence is gone.</b> Taking part in a pass used to
+ * be {@code neverTicks()} on the type, so a class that overrode {@link ESComponent#updateTick} under a
+ * type saying it never ticks compiled, loaded, ran and did nothing — for ever, with no log line and no
+ * failing assertion anywhere. It is read off the class now ({@link ESComponent#participatesInTick()}),
+ * which is why the guard below checks the derivation rather than an author's declaration.
  *
  * <p>So the declaration is checked against the class, by reflection, for the shipped set — the same
  * shape as {@code PrefabInstanceTreeTest} checking a cached pointer against the walk it replaced, and
@@ -53,44 +51,47 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * <b>The declaration and the override agree, both ways round.</b>
+     * <b>Taking part is read off the class, so the two cannot disagree.</b>
      *
-     * <p>Reported as one list rather than one assertion each, because when this breaks it is usually
-     * because somebody added a component and the useful message is "here is what disagrees", not "the
-     * first thing alphabetically disagrees".
+     * <p>⚠️ There used to be a reflection guard here, both ways round, because taking part was
+     * <i>declared</i> ({@code neverTicks()}) and a declaration that disagreed with the class was
+     * silent in both directions: a class that overrode {@code updateTick} under a type that said it
+     * never ticks was simply never called, for ever. It could only ever cover the types this mod
+     * ships — an add-on got no guard at all.
+     *
+     * <p>The declaration is gone. What is left to check is the thing that replaced it: that the
+     * derivation actually says what the classes say, for the shipped set, so a change to how it is
+     * derived cannot quietly answer "no" for everybody.
      */
     @Test
-    void whatTicksIsWhatOverridesUpdateTick() {
+    void whatTakesPartIsWhatTheClassOverrides() {
         List<String> wrong = new ArrayList<>();
         for (ESComponentType type : ESCommonComponents.shipped()) {
             ESComponent probe = ESComponents.create(type.id());
             assertNotNull(probe, type.id() + " could not be constructed");
-            boolean overrides = overridesUpdateTick(probe.getClass());
-            if (type.ticks() && !overrides) {
-                wrong.add(type.id() + ": ticks, but " + probe.getClass().getSimpleName()
-                        + " does not override updateTick — declare neverTicks()");
+            if (overridesHook(probe.getClass(), "updateTick") != probe.participatesInTick()) {
+                wrong.add(type.id() + ": participatesInTick() is " + probe.participatesInTick()
+                        + " but the class says otherwise");
             }
-            if (!type.ticks() && overrides) {
-                wrong.add(type.id() + ": declares neverTicks(), but "
-                        + probe.getClass().getSimpleName() + " overrides updateTick — which will "
-                        + "therefore NEVER be called, and nothing else would tell you");
+            if (overridesHook(probe.getClass(), "updateFrame") != probe.participatesInFrame()) {
+                wrong.add(type.id() + ": participatesInFrame() is " + probe.participatesInFrame()
+                        + " but the class says otherwise");
             }
         }
-        assertTrue(wrong.isEmpty(), "tick declarations disagree with their classes:\n"
-                + String.join("\n", wrong));
+        assertTrue(wrong.isEmpty(), "derived participation disagrees with the classes:" + System.lineSeparator()
+                + String.join(System.lineSeparator(), wrong));
     }
 
     /**
-     * Whether anything between {@code type} and {@link ESComponent} declares {@code updateTick}.
+     * Whether anything between {@code type} and {@link ESComponent} declares {@code name(float)}.
      *
-     * <p>Walked rather than asked with {@code getMethod}, which would find the base class's own and
-     * answer yes for everybody. Abstract intermediates count: {@code MovementComponent} declares it
-     * and {@code CharacterMovementComponent} is what gets registered.
+     * <p>⚠️ Written out again here rather than calling the production one, on purpose: a test that
+     * asked the code under test how it computes the answer would agree with it however wrong it was.
      */
-    private static boolean overridesUpdateTick(Class<?> type) {
+    private static boolean overridesHook(Class<?> type, String name) {
         for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
             for (Method method : c.getDeclaredMethods()) {
-                if (method.getName().equals("updateTick")
+                if (method.getName().equals(name)
                         && method.getParameterCount() == 1
                         && method.getParameterTypes()[0] == float.class) {
                     return true;
@@ -118,14 +119,40 @@ class ESCommonComponentsTest {
                 + "behind, which looks exactly like animation blending");
     }
 
-    /** The five that were being virtual-called into an empty method every tick, named. */
+    /**
+     * The kinds with no simulation tick, named — so that giving one of them an {@code updateTick} is a
+     * decision somebody makes on purpose rather than by adding a method.
+     */
     @Test
-    void theKindsWithNoTickSayNothingAtAll() {
+    void theKindsWithNoTickHaveNone() {
         for (String id : List.of("mesh_renderer", "skinned_mesh_renderer", "animation",
                 "walk_forward", "player_input")) {
             ESComponentType type = ESComponents.of(id);
             assertTrue(type.isRegistered(), id + " is not registered — has it been renamed?");
-            assertTrue(!type.ticks(), id + " should declare neverTicks()");
+            ESComponent probe = ESComponents.create(id);
+            assertNotNull(probe);
+            assertTrue(!probe.participatesInTick(), id + " should not take part in the tick");
         }
+    }
+
+    /**
+     * <b>And the two that do frame work are the two animated ones.</b>
+     *
+     * <p>The frame pass runs three to twenty times as often as the tick, so what is in it is worth
+     * naming: {@code animation} advances a playhead and {@code animation_blueprint} evaluates a graph,
+     * and nothing else on this list has anything to do per frame. A renderer that grew an
+     * {@code updateFrame} would be doing per-frame work inside entity data rather than in its drawer.
+     */
+    @Test
+    void theKindsWithFrameWorkAreTheAnimatedOnes() {
+        List<String> framing = new ArrayList<>();
+        for (ESComponentType type : ESCommonComponents.shipped()) {
+            ESComponent probe = ESComponents.create(type.id());
+            assertNotNull(probe);
+            if (probe.participatesInFrame()) {
+                framing.add(type.id());
+            }
+        }
+        assertEquals(List.of("animation", "animation_blueprint"), framing.stream().sorted().toList());
     }
 }

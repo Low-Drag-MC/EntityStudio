@@ -137,7 +137,7 @@ public final class EsMpClient {
      * Puts this client behind its own body.
      *
      * <p>Not a nicety. Minecraft does not draw the local player at all in first person, and neither
-     * does {@code ESMountRenderer} — {@code PrefabAnimators.updateSubtree} is only reached from
+     * does {@code ESMountRenderer} — {@code ESFrameDriver} only runs where there are frames, which is
      * {@code drawMounts}, so a first-person driver's own tree does not even advance. A screenshot
      * taken from a driving client in first person is a picture of the ground with a hand in it, and
      * it goes into the report looking like evidence.

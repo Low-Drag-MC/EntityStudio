@@ -328,7 +328,7 @@ public class BlendSpaceScenario implements UIScenario {
         }
         AnimationBlueprintComponent driver = driver(ctx);
         if (driver != null) {
-            com.lowdragmc.entitystudio.client.prefab.BlueprintAnimator.INSTANCE.update(driver, 0f);   // re-evaluate now
+            driver.updateFrame(0f);   // re-evaluate now
         }
     }
 

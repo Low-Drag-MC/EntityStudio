@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <ul>
  *   <li>{@link ESObject#getComponent(Class)} answers with the <b>first</b> match;</li>
- *   <li>{@link ESTickList} sorts <b>stably</b> by {@link ESComponentType#tickOrder()}, so within one
+ *   <li>{@link ESUpdateList} sorts <b>stably</b> by {@link ESComponentType#tickOrder()}, so within one
  *       order this list <i>is</i> the tick order;</li>
  *   <li>it is the order written to NBT, and so the order read back;</li>
  *   <li>it is the order the Inspector stacks the groups in.</li>
@@ -145,7 +145,7 @@ class ComponentOrderTest {
 
     /** What the flat ticking list would run this object's components in, in order. */
     private static List<String> ticked(ESObject object) {
-        ESTickList list = new ESTickList();
+        ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
         list.begin(object.structureEpoch());
         list.add(object);
         list.end();
@@ -165,6 +165,11 @@ class ComponentOrderTest {
         @Override
         public String type() {
             return id;
+        }
+
+        /** Overridden so it takes part in the tick pass at all — see ESComponent.participatesInTick. */
+        @Override
+        public void updateTick(float deltaSeconds) {
         }
     }
 }

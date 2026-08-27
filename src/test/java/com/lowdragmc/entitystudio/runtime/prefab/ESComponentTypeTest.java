@@ -165,12 +165,13 @@ class ESComponentTypeTest {
         assertFalse(component.componentType().isRegistered(), "nothing has declared it yet");
 
         ESComponentType registered = ESComponents.register(
-                ESComponentType.of(Unsettled.TYPE, Unsettled::new).neverTicks());
+                ESComponentType.of(Unsettled.TYPE, Unsettled::new).category(ESComponentType.CONTROL));
 
         assertSame(registered, component.componentType(),
                 "the component picks up the real type rather than keeping the stand-in");
         assertTrue(component.componentType().isRegistered());
-        assertFalse(component.componentType().ticks(), "and gets what it actually declares");
+        assertEquals(ESComponentType.CONTROL, component.componentType().category(),
+                "and gets what it actually declares");
     }
 
     /** Its id is registered by exactly one test, so "before it was declared" is reachable. */

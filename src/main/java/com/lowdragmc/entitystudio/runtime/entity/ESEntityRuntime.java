@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTickList;
+import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -291,7 +291,7 @@ public final class ESEntityRuntime {
         if (ticking.isStale(shape)) {
             rebuildTicking(mounts, shape);
         }
-        int componentTicks = ticking.run();
+        int componentTicks = ticking.run(0f, true);
 
         // AFTER the pump, and that is the whole point: a nested prefab expands inside
         // PrefabInstanceComponent.updateTick, so a tree gains objects — and possibly replicating
@@ -372,7 +372,7 @@ public final class ESEntityRuntime {
      * would make "which prefab was attached first" decide that, which is not something an author
      * thinks about and not something that would report itself when it went the wrong way.
      */
-    private final ESTickList ticking = new ESTickList();
+    private final ESUpdateList ticking = new ESUpdateList(ESUpdateList.Phase.TICK);
 
     private void rebuildTicking(ESMounts mounts, int shape) {
         ticking.begin(shape);
@@ -628,6 +628,28 @@ public final class ESEntityRuntime {
 
     public void noteDrawn() {
         lastDrawnNanos = System.nanoTime();
+    }
+
+    /**
+     * Advances every mount by one rendered frame. <b>Client only</b>, once per frame, from
+     * {@code ESFrameDriver}.
+     *
+     * <p>Per mount rather than from one list spanning them, which is where this differs from
+     * {@link #tick}: the tick's order has to span mounts (a boss's mover before its wings' blueprint),
+     * and no per-tree list can express that. Nothing has yet needed the same of the frame pass, and a
+     * merged list would have to be rebuilt against the same rolling shape hash for a pass that runs
+     * three times as often. {@code ESComponentType.frameOrder()} is declared and honoured within each
+     * mount; making it span them is a change to this method and nothing else.
+     *
+     * @param ownerSeen whether this entity was drawn recently — see
+     *                  {@code ESComponentType.FrameVisibility}
+     */
+    public int updateFrame(float deltaSeconds, boolean ownerSeen) {
+        int ran = 0;
+        for (PrefabInstance instance : instances.values()) {
+            ran += instance.updateFrame(deltaSeconds, ownerSeen);
+        }
+        return ran;
     }
 
     public long lastDrawnNanos() {

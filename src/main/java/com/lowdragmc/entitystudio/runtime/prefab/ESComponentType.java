@@ -17,10 +17,13 @@ import java.util.function.Supplier;
  * <p>They agree by construction now. A type is an object, it is registered once, and the things that
  * are true of every component of that kind are its fields.
  *
- * <p>That is also where <b>whether it ticks at all</b> belongs ({@link #neverTicks()},
- * {@link #tickOrder(int)}) — Unreal declares the same two things on the Class Default Object, and for
- * the same reason: "does this kind of thing need a tick" is a fact about the kind, decided once, not a
- * question to ask each instance every tick. See {@link ESTickList}.
+ * <p>Where a kind sits in each of the two update passes belongs here ({@link #tickOrder(int)},
+ * {@link #frameOrder(int)}), and so does whether it does frame work for something off screen
+ * ({@link FrameVisibility}) — Unreal declares all three on the Class Default Object.
+ *
+ * <p>⚠️ <b>Whether it takes part at all does NOT belong here</b>, and used to. It is derived from the
+ * class, because a declaration can disagree with the class and this one silently did nothing when it
+ * was wrong — see {@code ESComponent.participatesInTick()}.
  *
  * <h2>⚠️ {@link #localIndex()} is local and must stay local</h2>
  *
@@ -69,20 +72,41 @@ public final class ESComponentType {
         }
     }
 
+    /**
+     * <b>Whether a kind of component does its frame work for something nobody is looking at</b> —
+     * Unreal's {@code EVisibilityBasedAnimTickOption} ({@code SkinnedMeshComponent.h:96}), which has
+     * five values for the same question and the same default.
+     *
+     * <p>It is a declaration here because it used to be a <i>side effect</i>: pose evaluation was
+     * called from inside the renderer, so "off screen means frozen playhead" was true because of where
+     * the call happened to sit, and nothing said so. Moving the frame update onto its own driver would
+     * have quietly made every off-screen entity evaluate — 1726 of them cost 5.98 ms of the 6.17 ms
+     * frame — so the saving had to become something a kind of component declares.
+     *
+     * <p>Two values rather than Unreal's five because we have no montages yet; it is an enum so the
+     * third one does not change the shape of anything that reads it.
+     */
+    public enum FrameVisibility {
+        /** Skip the frame update while nothing has drawn the owner recently. The default. */
+        WHEN_DRAWN,
+        /** Run every frame regardless — for work whose result is not what is on screen. */
+        ALWAYS
+    }
+
     private final String id;
     @Nullable
     private final Supplier<ESComponent> factory;
     private String displayName;
     private String category = STRUCTURE;
     private boolean allowsMultiple;
-    private boolean ticks;
     private int tickOrder = TickOrder.DEFAULT;
+    private int frameOrder = TickOrder.DEFAULT;
+    private FrameVisibility frameVisibility = FrameVisibility.WHEN_DRAWN;
     private int index = -1;
 
-    private ESComponentType(String id, @Nullable Supplier<ESComponent> factory, boolean ticks) {
+    private ESComponentType(String id, @Nullable Supplier<ESComponent> factory) {
         this.id = id;
         this.factory = factory;
-        this.ticks = ticks;
         this.displayName = id;   // the ids are already lang keys for the types that have one
     }
 
@@ -95,7 +119,7 @@ public final class ESComponentType {
     public static ESComponentType of(String id, Supplier<? extends ESComponent> factory) {
         @SuppressWarnings("unchecked")
         Supplier<ESComponent> widened = (Supplier<ESComponent>) factory;
-        return new ESComponentType(id, widened, true);
+        return new ESComponentType(id, widened);
     }
 
     /**
@@ -103,17 +127,17 @@ public final class ESComponentType {
      *
      * <p>An ordinary case rather than an error: every test that builds a component class inline has
      * one, and so does {@link UnknownComponent}, which stands in for a type this installation has no
-     * class for. It answers the defaults and has no index, so nothing draws it and nothing advances
-     * it per frame — which is what "we do not know what this is" should mean.
+     * class for. It answers the defaults and has no index, so nothing draws it — which is what "we do
+     * not know what this is" should mean.
      *
-     * <p>It <b>does</b> tick, for the same reason every other undeclared type does: the default is
-     * opt-out (see {@link #neverTicks()}), and making the unknown case the one exception would mean a
-     * component built in Java and not registered — which is what every test does — silently never ran.
-     * The cost is one call into an empty method for each {@link UnknownComponent} in a tree, and there
-     * are only ever any of those when an add-on that declares the type is missing.
+     * <p>⚠️ <b>Whether it updates is not one of the things it answers</b>, and that used to be the
+     * awkward case: taking part was declared on the type, so an unregistered type had to default to
+     * "yes, ticks" or every component a test built inline would silently never run. Taking part is
+     * read off the class now, so registered and unregistered are the same rule and this has nothing
+     * to say about it.
      */
     static ESComponentType unregistered(String id) {
-        return new ESComponentType(id, null, true);
+        return new ESComponentType(id, null);
     }
 
     // ---- declaration ----
@@ -143,29 +167,6 @@ public final class ESComponentType {
     }
 
     /**
-     * <b>This kind of component has no simulation tick</b> — Unreal's {@code bCanEverTick = false},
-     * which is why a {@code UStaticMeshComponent} costs a world nothing.
-     *
-     * <p>It is not an optimisation hint: a type that says this is never put in an
-     * {@link ESTickList} at all, so {@link ESComponent#updateTick} on it is unreachable. Five of the
-     * eight types that ship here are this — the two renderers, the clip player and both input
-     * producers — and every one of them was being virtual-called into an empty method once per
-     * instance per tick.
-     *
-     * <p>⚠️ <b>Opt-out, where Unreal is opt-in, and the asymmetry is deliberate.</b> Unreal can afford
-     * {@code bCanEverTick = false} as the default because forgetting to set it true is loud —
-     * {@code TickComponent} is an override with a signature, and an actor that does not move is
-     * noticed. Here the base {@code updateTick} is an empty method, so a type that meant to tick and
-     * forgot to say so would compile, run, and do nothing, for ever, silently. Defaulting the other
-     * way makes the worst mistake "we called an empty method", which costs nanoseconds and is caught
-     * by the declaration guard in {@code ESCommonComponentsTest} rather than by a bug report.
-     */
-    public ESComponentType neverTicks() {
-        this.ticks = false;
-        return this;
-    }
-
-    /**
      * Where this kind sits in the tick, lower first — see {@link TickOrder}.
      *
      * <p>The order spans <b>every mount on an entity</b>, not one tree. That is the whole reason the
@@ -175,6 +176,18 @@ public final class ESComponentType {
      */
     public ESComponentType tickOrder(int order) {
         this.tickOrder = order;
+        return this;
+    }
+
+    /** Where this kind sits in the <b>frame</b> update, lower first. The same idea, the other clock. */
+    public ESComponentType frameOrder(int order) {
+        this.frameOrder = order;
+        return this;
+    }
+
+    /** See {@link FrameVisibility}. Defaults to {@link FrameVisibility#WHEN_DRAWN}. */
+    public ESComponentType frameVisibility(FrameVisibility visibility) {
+        this.frameVisibility = visibility;
         return this;
     }
 
@@ -213,14 +226,18 @@ public final class ESComponentType {
         return allowsMultiple;
     }
 
-    /** Whether components of this kind take part in the simulation tick — see {@link #neverTicks()}. */
-    public boolean ticks() {
-        return ticks;
-    }
-
     /** Lower runs first, across every mount on an entity — see {@link #tickOrder(int)}. */
     public int tickOrder() {
         return tickOrder;
+    }
+
+    /** Lower runs first, across every mount on an entity — see {@link #frameOrder(int)}. */
+    public int frameOrder() {
+        return frameOrder;
+    }
+
+    public FrameVisibility frameVisibility() {
+        return frameVisibility;
     }
 
     /**
@@ -235,8 +252,9 @@ public final class ESComponentType {
      */
     boolean declaresTheSameAs(ESComponentType other) {
         return allowsMultiple == other.allowsMultiple
-                && ticks == other.ticks
                 && tickOrder == other.tickOrder
+                && frameOrder == other.frameOrder
+                && frameVisibility == other.frameVisibility
                 && displayName.equals(other.displayName)
                 && category.equals(other.category);
     }

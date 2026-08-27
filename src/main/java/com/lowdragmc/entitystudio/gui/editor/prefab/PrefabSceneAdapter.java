@@ -137,14 +137,21 @@ public class PrefabSceneAdapter {
         }
     }
 
-    // ---- per-frame, driven by the root proxy ----
+    // ---- the two passes, driven by the root proxy ----
 
-    void updateFrame(float partialTicks) {
-        ESObject current = root();
-        if (current == null) {
-            return;
+    /**
+     * ⚠️ <b>The editor drives its own document.</b> An entity's trees are driven by
+     * {@code ESLevelRuntime} (tick) and {@code ESFrameDriver} (frame); a document is on neither,
+     * because it is not in a level and no renderer has ever drawn it into the world. So the editor
+     * pumps it, and the two calls below are the only place that happens.
+     *
+     * <p>{@code seen = true}: a document is the thing the window is open on, which is the closest
+     * honest answer to "is anyone looking at it".
+     */
+    void updateFrame(float deltaSeconds) {
+        if (tree != null) {
+            tree.updateFrame(deltaSeconds, true);
         }
-        com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(current, partialTicks);
     }
 
     void updateTick() {

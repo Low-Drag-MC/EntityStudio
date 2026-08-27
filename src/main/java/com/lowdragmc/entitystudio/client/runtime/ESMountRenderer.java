@@ -35,10 +35,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * which would also supply the cancellable point {@code HIDE_HOST_RENDER} needs there.
  *
  * <p>The trees themselves are neither created nor freed here — that happens on the entity tick
- * ({@code ESLevelRuntime}), so a mount added to something nobody is looking at still builds and
- * still runs. What does stay on the frame is <b>pose evaluation</b> (doc 16 §3.2), which is why
- * {@code PrefabAnimators.updateSubtree} is called from in here: an entity off screen keeps its tree,
- * its components and its movement, but not a moving playhead.
+ * ({@code ESLevelRuntime}) — and neither is <b>pose evaluation</b>, which used to be. It ran from
+ * inside this method, which meant a tree drawn twice in one frame (the inventory doll) advanced
+ * twice, and "an entity off screen has no moving playhead" was true because of where the call sat.
+ * It is {@code ESFrameDriver}'s now, once per frame, and this method's only contribution to it is
+ * {@link ESEntityRuntime#noteDrawn()} — the answer to "was anyone looking".
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -163,7 +164,6 @@ public final class ESMountRenderer {
                 float scale = hostHeight / unitHeight;
                 poseStack.scale(scale, scale, scale);
             }
-            com.lowdragmc.entitystudio.client.prefab.PrefabAnimators.updateSubtree(instance.root(), partialTicks);
             // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
             // hook also fires outside that pass — the inventory doll, most obviously. An instance
             // queued there is never flushed by the GUI, then gets drawn on the next frame's world

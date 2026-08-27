@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * an <i>expressiveness</i> problem: a walk cannot put a component of one prefab before a component of
  * another, and it has nowhere to record that a kind of component has no tick at all.
  *
- * <p>So the walk became {@link ESTickList}, and this is what it has to be true of.
+ * <p>So the walk became {@link ESUpdateList}, and this is what it has to be true of.
  */
 class ComponentTickTest {
 
@@ -79,12 +79,23 @@ class ComponentTickTest {
         }
     }
 
-    /** A kind that declares it has no tick — and would record one if it were given one anyway. */
-    static final class Silent extends Ticker {
+    /**
+     * A component that <b>does not override {@code updateTick}</b> — which is now the whole of "this
+     * kind does not tick". It counts the calls it would receive, so the assertion is that it received
+     * none rather than that it was declared out.
+     */
+    static final class Silent extends ESComponent {
         static final String TYPE = "es_test_silent";
 
-        Silent() {
-            super(TYPE);
+        int given;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        int count() {
+            return given;
         }
     }
 
@@ -116,14 +127,17 @@ class ComponentTickTest {
     }
 
     /**
-     * <b>A kind that declares {@link ESComponentType#neverTicks()} is not in the list at all.</b>
+     * <b>A class that does not override {@code updateTick} is not in the list at all.</b>
      *
      * <p>Unreal's {@code bCanEverTick = false}: the tick function is never registered, so there is
-     * nothing to skip per tick either. Five of the eight types that ship here are this.
+     * nothing to skip per tick either. Ours is not declared but read off the class
+     * ({@link ESComponent#participatesInTick()}), so it cannot disagree with the class the way a
+     * declaration could — five types used to say {@code neverTicks()} and a reflection test existed
+     * to check that they meant it.
      */
     @Test
-    void aKindThatSaysItNeverTicksIsNotTicked() {
-        ESComponents.register(ESComponentType.of(Silent.TYPE, Silent::new).neverTicks());
+    void aClassThatDoesNotOverrideTheHookIsNotTicked() {
+        ESComponents.register(ESComponentType.of(Silent.TYPE, Silent::new));
         ESObject root = new ESObject("root");
         Silent silent = root.addComponent(new Silent());
         Ticker ordinary = root.addComponent(new Ticker());
@@ -132,25 +146,28 @@ class ComponentTickTest {
         tree.updateTick();
         tree.updateTick();
 
-        assertEquals(0, silent.count(), "declared, so it is not in the list — not merely skipped in it");
+        assertEquals(0, silent.count(), "not in the list — not merely skipped in it");
         assertEquals(2, ordinary.count(), "and its neighbour is unaffected");
     }
 
     /**
-     * ⚠️ <b>The default is to tick</b>, which is the opposite of Unreal's.
+     * ⚠️ <b>Registration has nothing to do with it.</b>
      *
-     * <p>Deliberately: our base {@code updateTick} is an empty method, so a type that meant to tick and
-     * forgot to declare it would compile, run and do nothing for ever, in silence. Defaulting the
-     * other way makes the worst mistake a wasted call into an empty method.
+     * <p>Taking part used to be a property of the <i>type</i>, which meant an unregistered id — what
+     * every component a test builds inline has — had to default to "ticks" or none of them would ever
+     * run. Reading it off the class makes registered and unregistered the same rule, and this is the
+     * case that used to need the exception.
      */
     @Test
-    void anUndeclaredKindTicks() {
+    void anUnregisteredKindTicksIfItsClassOverridesTheHook() {
         ESObject root = new ESObject("root");
         Ticker ticker = root.addComponent(new Ticker("es_test_nobody_declared_this"));
+        Silent silent = root.addComponent(new Silent());
 
         adopt(root).updateTick();
 
         assertEquals(1, ticker.count());
+        assertEquals(0, silent.count(), "and one that does not override it still does not");
     }
 
     /**
@@ -285,13 +302,13 @@ class ComponentTickTest {
 
         adopt(wings);
         adopt(boss);
-        ESTickList list = new ESTickList();
+        ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
         list.begin(1);
         list.add(wings);   // the wings' tree is added FIRST
         list.add(boss);
         list.end();
 
-        list.run();
+        list.run(0f, true);
 
         assertEquals(List.of("es_test_ordered_move", "es_test_ordered_anim"), order,
                 "the mover runs first although its tree was added second");
@@ -329,7 +346,7 @@ class ComponentTickTest {
 
         assertEquals(3, ticker.count(), "twelve ticks at one in four");
         for (float dt : ticker.ticks) {
-            assertEquals(4 * ESTickList.TICK_SECONDS, dt, 1e-6f,
+            assertEquals(4 * ESUpdateList.TICK_SECONDS, dt, 1e-6f,
                     "four ticks' worth of time, or it would integrate a quarter of the motion");
         }
     }
@@ -341,8 +358,8 @@ class ComponentTickTest {
 
         adopt(root).updateTick();
 
-        assertEquals(ESTickList.TICK_SECONDS, ticker.ticks.getFirst(), 1e-6f);
-        assertEquals(1f / 20f, ESTickList.TICK_SECONDS, 1e-6f, "which is a Minecraft tick");
+        assertEquals(ESUpdateList.TICK_SECONDS, ticker.ticks.getFirst(), 1e-6f);
+        assertEquals(1f / 20f, ESUpdateList.TICK_SECONDS, 1e-6f, "which is a Minecraft tick");
     }
 
     /**
@@ -482,7 +499,7 @@ class ComponentTickTest {
     void theListIsRebuiltOnlyWhenTheShapeChanges() {
         ESObject root = new ESObject("root");
         root.addComponent(new Ticker());
-        ESTickList list = new ESTickList();
+        ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
 
         assertTrue(list.isStale(root.structureEpoch()), "never built");
         list.begin(root.structureEpoch());
@@ -499,7 +516,7 @@ class ComponentTickTest {
     void clearingTheListEmptiesItAndForcesARebuild() {
         ESObject root = new ESObject("root");
         root.addComponent(new Ticker());
-        ESTickList list = new ESTickList();
+        ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
         list.begin(root.structureEpoch());
         list.add(root);
         list.end();
@@ -516,7 +533,7 @@ class ComponentTickTest {
         ESObject root = new ESObject("root");
         Ticker a = root.addComponent(new Ticker("es_test_a"));
         root.addComponent(new Ticker("es_test_b"));
-        ESTickList list = new ESTickList();
+        ESUpdateList list = new ESUpdateList(ESUpdateList.Phase.TICK);
         list.begin(1);
         list.add(root);
         list.end();
@@ -536,7 +553,7 @@ class ComponentTickTest {
 
     @Test
     void theTickCountIsWhatActuallyRan() {
-        ESComponents.register(ESComponentType.of(Silent.TYPE, Silent::new).neverTicks());
+        ESComponents.register(ESComponentType.of(Silent.TYPE, Silent::new));
         ESObject root = new ESObject("root");
         root.addComponent(new Silent());
         Ticker running = root.addComponent(new Ticker("es_test_counted_a"));

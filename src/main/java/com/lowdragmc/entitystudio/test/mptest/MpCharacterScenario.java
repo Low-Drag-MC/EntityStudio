@@ -40,9 +40,10 @@ import net.minecraft.util.Mth;
  * fail the same way.
  *
  * <p><b>Both clients are in third person.</b> Minecraft draws no local player in first person, and
- * neither does {@code ESMountRenderer} — {@code PrefabAnimators.updateSubtree} is reached only from
- * {@code drawMounts}, so a first-person driver's own tree does not even advance. Two views of one
- * instant is the point: what the person pressing the key sees, and what everyone else sees.
+ * neither does {@code ESMountRenderer} — so nothing calls {@code noteDrawn()} for a first-person
+ * driver's own tree, and {@code ESFrameDriver} leaves its pose alone (the default
+ * {@code FrameVisibility.WHEN_DRAWN}). Two views of one instant is the point: what the person
+ * pressing the key sees, and what everyone else sees.
  */
 @LDLRegister(name = "es_mp_character", group = "entitystudio", registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)

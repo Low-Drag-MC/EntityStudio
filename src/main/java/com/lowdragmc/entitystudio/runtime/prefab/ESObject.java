@@ -417,7 +417,7 @@ public class ESObject {
      * counter on the root would be: a change in one branch does not invalidate a cache built over a
      * sibling branch.
      *
-     * <p>What reads it is whatever caches a walk, and there are two. {@link ESTickList} holds the
+     * <p>What reads it is whatever caches a walk, and there are two. {@link ESUpdateList} holds the
      * components that tick, flat and in tick order; {@code ESEntityRuntime} holds the replicating ones
      * in slot order. Both are only correct while the shape is: a nested prefab expands on a tick
      * ({@code PrefabInstanceComponent.updateTick}), long after the tree was instantiated, and a
@@ -528,11 +528,11 @@ public class ESObject {
      * ticks were replayed. Anything a component derived from the ticks being thrown away — a
      * playhead, a spawned effect, a cached blend — was derived from something that did not happen.
      *
-     * <p>⚠️ <b>A walk, where the tick is a flat list</b> ({@link ESTickList}), and that difference is
+     * <p>⚠️ <b>A walk, where the tick is a flat list</b> ({@link ESUpdateList}), and that difference is
      * the point rather than an oversight. The list holds what takes part in the simulation; this has
-     * to reach everything that <i>watched</i> it, including the kinds that declared
-     * {@link ESComponentType#neverTicks()} — a clip player's playhead advanced during ticks that are
-     * now being withdrawn, and it is not in any ticking list.
+     * to reach everything that <i>watched</i> it, including the kinds that take no part in the tick
+     * at all — a clip player's playhead advanced during ticks that are now being withdrawn, and it is
+     * in the frame list rather than the ticking one.
      *
      * <p>Prunes on {@link #hasComponentsInSubtree()}: a bone chain with nothing attached costs one
      * boolean.
@@ -757,7 +757,7 @@ public class ESObject {
      * <ul>
      *   <li>{@link #getComponent(Class)} answers with the <b>first</b> match, so the order decides
      *       which of two candidates every consumer in the codebase gets;</li>
-     *   <li>{@link ESTickList} sorts by {@link ESComponentType#tickOrder()} <b>stably</b>, so within
+     *   <li>{@link ESUpdateList} sorts by {@link ESComponentType#tickOrder()} <b>stably</b>, so within
      *       one order this list is the tick order;</li>
      *   <li>it is the order they are written to NBT, and so the order they come back in;</li>
      *   <li>it is the order the Inspector stacks their groups in.</li>
