@@ -13,6 +13,8 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
  * <b>The Inspector's component header, the way Unity draws one</b>: the switch at the start of the
  * bar, a {@code ...} menu at the end, and an Add Component that searches instead of listing.
@@ -33,14 +35,23 @@ import org.jetbrains.annotations.Nullable;
  *       reinventing the rule, the drift that {@code ComponentAddRefusalTest} describes.</li>
  *   <li><b>The search narrows.</b> Typing leaves the match and drops a type that is offered but does
  *       not match — not merely "something is still on screen".</li>
+ *   <li><b>Move Up / Move Down really move it</b>, asserted on the object's component order rather
+ *       than on which row is drawn where, and <b>undo puts it back</b> — including putting a removed
+ *       component back at the index it was taken from.</li>
  * </ul>
+ *
+ * <p>⚠️ The undo steps call {@code historyView.undo()} rather than pressing a key, because
+ * <b>this editor has no undo shortcut</b> — LDLib2 wires none, and the History panel's rows are the
+ * only way in. That is what the panel's own control calls, so the action under test is still ours.
  */
 @LDLRegisterClient(name = "es_inspector", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class InspectorComponentScenario implements UIScenario {
 
-    /** The component the object starts with, and the one the menu removes. */
+    /** The component the object starts with, and the one the menu moves and removes. */
     private static final String PRESENT = "mesh_renderer";
+    /** A second one it starts with, so the list is long enough for a position to be distinguishable. */
+    private static final String SECOND = "animation";
     /** Added through the library: matches "character", and is not a pose source. */
     private static final String WANTED = "character_movement";
     /** Offered but not matched by the search word — the half that says the search actually filtered. */
@@ -54,15 +65,27 @@ public class InspectorComponentScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
+        // ⚠️ The Inspector shares its column with the Hierarchy, and everything this scenario presses
+        // is BELOW the object's name, switches and nine transform fields. In a smaller window that is
+        // already past the bottom of the pane, and the runner reports it as "the element is occluded"
+        // — which reads like the switch is broken rather than like the pane is short.
+        EsUiTest.collapseView(s, "the Hierarchy, so the whole component list is reachable",
+                ctx -> EsUiTest.editor(ctx).hierarchyView, ctx -> EsUiTest.editor(ctx).inspectorView);
 
-        s.settleMs(600).step("an object carrying one component, selected", ctx -> {
+        // ⚠️ TWO components to start with, and the reason is a mutation that went green: with a list
+        // of two, "move down one" and "move down two" both clamp to the end, and "put it back where
+        // it was" and "append it" are the same place. A fixture that cannot tell those apart scores
+        // the right implementation and three wrong ones identically. Three rows can.
+        s.settleMs(600).step("an object carrying two components, selected", ctx -> {
             ESObject root = EsUiTest.editor(ctx).prefabRoot();
             ctx.require("the project has a root", root != null);
             ESObject subject = new ESObject("Subject");
             root.addChild(subject);
-            ESComponent renderer = ESComponents.create(PRESENT);
-            ctx.require("the fixture component exists", renderer != null);
-            subject.addComponent(renderer);
+            for (String type : List.of(PRESENT, SECOND)) {
+                ESComponent created = ESComponents.create(type);
+                ctx.require("the fixture component '" + type + "' exists", created != null);
+                subject.addComponent(created);
+            }
             EsUiTest.editor(ctx).onObjectSelected(subject);
         }).settleMs(500).awaitElement("#es_component_enabled_" + PRESENT);
 
@@ -130,20 +153,62 @@ public class InspectorComponentScenario implements UIScenario {
                 });
         });
 
-        // ---- the ... menu removes ----
-        s.group("the ... menu is where remove lives now", g -> {
-            EsUiTest.clickPoint(g, "open the component menu",
+        // ---- the ... menu reorders, and the order is the object's ----
+        s.group("the ... menu moves a component, and undo puts it back", g -> {
+            EsUiTest.clickPoint(g, "open the first component's menu",
                     EsUiTest.at("#es_component_menu_" + PRESENT));
             g.settleMs(300)
                 .awaitElement("#es_menu_remove_component")
-                .screenshot("81_component_menu");
+                .screenshot("81_component_menu")
+                // absent, not greyed: there is nothing above the first one
+                .check("the first component is not offered Move Up", ctx ->
+                        ctx.count("#es_menu_move_up") == 0)
+                .check("but it is offered Move Down", ctx -> ctx.count("#es_menu_move_down") == 1);
+            EsUiTest.clickPoint(g, "move it down", EsUiTest.at("#es_menu_move_down"));
+            g.settleMs(500)
+                // exactly one place, not "somewhere after where it was" — the clamp at the end of
+                // the list hides an off-by-one when there are only two rows
+                .check("it moved down exactly one place", ctx -> {
+                    ctx.log("order = " + order(ctx));
+                    return order(ctx).equals(List.of(SECOND, PRESENT, WANTED));
+                })
+                // no keyboard shortcut exists for undo in this editor yet (LDLib2 wires none), so
+                // this calls what the History panel's own row calls — see the note in the class doc
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(400)
+                .check("undo put it back", ctx ->
+                        order(ctx).equals(List.of(PRESENT, SECOND, WANTED)))
+                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .settleMs(400)
+                .check("and redo moved it again", ctx ->
+                        order(ctx).equals(List.of(SECOND, PRESENT, WANTED)));
+        });
+
+        // ---- the ... menu removes, and that is undoable too ----
+        s.group("the ... menu is where remove lives now", g -> {
+            EsUiTest.clickPoint(g, "open the component menu",
+                    EsUiTest.at("#es_component_menu_" + PRESENT));
+            g.settleMs(300).awaitElement("#es_menu_remove_component");
             EsUiTest.clickPoint(g, "remove the component",
                     EsUiTest.at("#es_menu_remove_component"));
             g.settleMs(500)
                 .check("the component is off the object", ctx -> find(ctx, PRESENT) == null)
                 .check("and the one beside it was left alone", ctx -> find(ctx, WANTED) != null)
                 .check("its group went with it", ctx ->
-                        ctx.count("#es_component_menu_" + PRESENT) == 0);
+                        ctx.count("#es_component_menu_" + PRESENT) == 0)
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(500)
+                // ⚠️ a fresh instance carrying the recorded NBT, not the one that was removed —
+                // removing ends a component, so undo cannot hand the same object back
+                .check("undo brought it back", ctx -> find(ctx, PRESENT) != null)
+                // ⚠️ the middle, on purpose: putting it back at the end would look identical if the
+                // component under test happened to be the last one
+                .check("in the middle, where it was taken from", ctx -> {
+                    ctx.log("order after undo = " + order(ctx));
+                    return order(ctx).equals(List.of(SECOND, PRESENT, WANTED));
+                })
+                .check("and the Inspector shows it again", ctx ->
+                        ctx.count("#es_component_menu_" + PRESENT) == 1);
         });
 
         s.settleMs(300).screenshot("82_inspector_after");
@@ -190,6 +255,11 @@ public class InspectorComponentScenario implements UIScenario {
     private static String selectedName(TestContext ctx) {
         var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
         return shown instanceof ESObjectInspector view ? view.object().name() : String.valueOf(shown);
+    }
+
+    /** The object's component order, as type ids — the thing a Move Up/Down actually changes. */
+    private static List<String> order(TestContext ctx) {
+        return subject(ctx).components().stream().map(ESComponent::type).toList();
     }
 
     private static ESObject subject(TestContext ctx) {

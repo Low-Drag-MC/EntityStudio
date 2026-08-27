@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -111,11 +111,17 @@ public class HierarchyView extends View {
                         layout.height(10);
                         layout.flex(1);
                     });
+                    // the row's icon is its first component's, which is a thing the author can now
+                    // change by moving one to the top of the Inspector. It used to be
+                    // `getComponent(SkinnedMeshRendererComponent.class) != null ? MESH : MODEL` — a
+                    // hard-coded class check, i.e. one kind of component the Hierarchy had heard of
                     UIElement icon = new UIElement().layout(layout -> {
                         layout.setAspectRatio(1);
                         layout.heightPercent(100);
-                    }).style(style -> style.backgroundTexture(DynamicTexture.of(() ->
-                            node.getKey().getComponent(SkinnedMeshRendererComponent.class) != null ? Icons.MESH : Icons.MODEL)));
+                    }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
+                        var componentIcon = ComponentIcons.ofFirstComponent(node.getKey());
+                        return componentIcon == null ? Icons.MODEL : componentIcon;
+                    })));
                     TextElement label = new TextElement();
                     label.textStyle(style -> {
                         style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER);

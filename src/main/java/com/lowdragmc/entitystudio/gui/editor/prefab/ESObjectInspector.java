@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -11,11 +14,13 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
@@ -29,19 +34,26 @@ import org.joml.Vector2f;
  * and buttons (design doc 17 §3'.4). It sits next to the scene proxy it shares a lifetime with.
  *
  * <p><b>A component's group is its header bar</b>, the way Unity draws one: the switch at the start
- * of the bar and a {@code ...} menu at the end, rather than an "Enabled" row and a red button buried
- * inside the fold. Both of those are on {@code lineContainer}, which is also what toggles the fold —
- * see {@link #decorateComponentBar}, and the warning in it.
+ * of the bar and a {@code ...} menu at the end (move up, move down, remove), rather than an "Enabled"
+ * row and a red button buried inside the fold. Both of those are on {@code lineContainer}, which is
+ * also what toggles the fold — see {@link #decorateComponentBar}, and the warning in it.
+ *
+ * <p><b>The three edits that change the panel's shape are undoable</b> — see {@link #pushEdit}, and
+ * the note there about what was and was not on the History stack before.
  */
 public class ESObjectInspector implements IConfigurable {
 
     private final ESObject object;
     @Nullable
     private final ESObjectProxy proxy;
+    /** Where the structural edits are recorded. Null outside an editor, where there is no undo. */
+    @Nullable
+    private final ESEditor editor;
 
-    public ESObjectInspector(ESObject object, @Nullable ESObjectProxy proxy) {
+    public ESObjectInspector(ESObject object, @Nullable ESObjectProxy proxy, @Nullable ESEditor editor) {
         this.object = object;
         this.proxy = proxy;
+        this.editor = editor;
     }
 
     public ESObject object() {
@@ -96,6 +108,14 @@ public class ESObjectInspector implements IConfigurable {
      * that matches more than one thing.
      */
     private void decorateComponentBar(ConfiguratorGroup group, ESComponent component) {
+        // ⚠️ The name has to give way, or it pushes the trailing button off the pane. A group's label
+        // sizes to its text, so in a narrow Inspector "Skinned Mesh Renderer" ran past the right edge
+        // and took the "..." with it — the menu was not merely hard to hit, it was outside the panel.
+        // Flex + no overflow + roll-on-hover is what LDLib2's own popup title does for the same reason.
+        group.label.layout(layout -> layout.flex(1));
+        group.label.setOverflowVisible(false);
+        group.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+
         var toggle = new Toggle()
                 .setOn(component.isEnabled(), false)
                 .setText("");
@@ -128,22 +148,35 @@ public class ESObjectInspector implements IConfigurable {
         });
     }
 
-    /** The {@code ...} menu. One entry today; it is the place the rest of Unity's header menu goes. */
+    /**
+     * The {@code ...} menu — Unity's component header menu: move it, or take it off.
+     *
+     * <p>Move Up and Move Down are simply absent at the ends rather than greyed out, because the
+     * entry that is not there is the honest rendering of "there is nothing above this one".
+     */
     private void showComponentMenu(UIElement host, ESComponent component, float x, float y) {
         var mui = host.getModularUI();
         if (mui == null) {
             return;
         }
+        int index = object.components().indexOf(component);
         var menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"), () -> {
-            object.removeComponent(component);
-            InspectorRefresh.request();
-        });
+        if (index > 0) {
+            menu.leaf(Icons.UP, Component.translatable("entitystudio.inspector.move_up"),
+                    () -> moveComponent(component, -1));
+        }
+        if (index >= 0 && index < object.components().size() - 1) {
+            menu.leaf(Icons.DOWN, Component.translatable("entitystudio.inspector.move_down"),
+                    () -> moveComponent(component, 1));
+        }
+        menu.crossLine();
+        menu.leaf(Icons.REMOVE, Component.translatable("entitystudio.inspector.remove_component"),
+                () -> removeComponent(component));
         var root = mui.ui.rootElement;
         var offset = root.worldToLocalLayoutOffset(new Vector2f(x, y));
         root.addChild(new Menu<>(menu.build(), key -> {
                     var ui = TreeBuilder.Menu.uiProvider(key);
-                    ui.setId(menuId(key.getB()));
+                    ui.setId(TreeBuilder.Menu.isCrossLine(key) ? "es_menu_separator" : menuId(key.getB()));
                     return ui;
                 })
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
@@ -165,6 +198,109 @@ public class ESObjectInspector implements IConfigurable {
         return "es_menu_" + key.substring(key.lastIndexOf('.') + 1);
     }
 
+    // ---- the three edits, all undoable ----
+
+    /**
+     * <b>Every structural edit goes on the History stack</b>, the way the Hierarchy's drag-reparent
+     * already did.
+     *
+     * <p>Without this the panel was half undoable and half not, in a way nothing announced: LDLib2's
+     * {@code Inspector} records a row edit through {@code IConfigurable.createHistoryRecorder()},
+     * whose default wants an {@code INBTSerializable} — and {@code ESObjectInspector} is not one, so
+     * the recorder is null and <b>nothing typed into this panel was ever undoable</b>. Explicit
+     * actions with a real inverse are the answer for the three edits that change the panel's shape;
+     * the rows are a separate question (see {@code docs/design/README.md} §7.2.2).
+     *
+     * <p>With no editor open the edit still happens — a headless or test caller is not asking for an
+     * undo stack, it is asking for the component to move.
+     */
+    private void pushEdit(String nameKey, EditAction action) {
+        if (editor == null) {
+            action.execute();
+            return;
+        }
+        editor.historyView.pushHistory(Component.translatable(nameKey), action);
+    }
+
+    /**
+     * ⚠️ <b>Undo/redo of an add or a remove cannot reuse the instance.</b> {@code removeComponent}
+     * ends the component ({@code onDestroy}, once ever, deliberately), so a redo has to build a fresh
+     * one and pour the recorded NBT back into it — which is also what Unity does. The snapshot is
+     * taken at the moment of removal, not of the click, so a component that was edited and then
+     * removed comes back with those edits.
+     */
+    private void addComponent(ESComponentType type) {
+        ESComponent[] live = {null};
+        CompoundTag[] snapshot = {null};
+        pushEdit("entitystudio.inspector.history.add", EditAction.of(
+                () -> {
+                    ESComponent created = ESComponents.create(type.id());
+                    if (created == null) {
+                        return;
+                    }
+                    if (snapshot[0] != null) {
+                        created.deserialize(snapshot[0]);
+                    }
+                    object.addComponent(created);
+                    live[0] = created.owner() == object ? created : null;
+                    InspectorRefresh.request();
+                },
+                () -> {
+                    if (live[0] != null) {
+                        snapshot[0] = live[0].serialize();
+                        object.removeComponent(live[0]);
+                        live[0] = null;
+                        InspectorRefresh.request();
+                    }
+                }));
+    }
+
+    private void removeComponent(ESComponent component) {
+        String typeId = component.type();
+        int index = object.components().indexOf(component);
+        ESComponent[] live = {component};
+        CompoundTag[] snapshot = {component.serialize()};
+        pushEdit("entitystudio.inspector.history.remove", EditAction.of(
+                () -> {
+                    if (live[0] != null) {
+                        snapshot[0] = live[0].serialize();
+                        object.removeComponent(live[0]);
+                        live[0] = null;
+                        InspectorRefresh.request();
+                    }
+                },
+                () -> {
+                    ESComponent restored = ESComponents.create(typeId);
+                    if (restored == null) {
+                        return;
+                    }
+                    restored.deserialize(snapshot[0]);
+                    object.addComponent(restored);
+                    object.setComponentIndex(restored, index);
+                    live[0] = restored.owner() == object ? restored : null;
+                    InspectorRefresh.request();
+                }));
+    }
+
+    /**
+     * Moves a component one place. Unlike add and remove this keeps the instance, so the action can
+     * name it — {@code setComponentIndex} answers false for one that is no longer on the object,
+     * which is what an undo reached after the component was removed by a later edit should do.
+     */
+    private void moveComponent(ESComponent component, int delta) {
+        int from = object.components().indexOf(component);
+        int to = from + delta;
+        pushEdit("entitystudio.inspector.history.move", EditAction.of(
+                () -> {
+                    object.setComponentIndex(component, to);
+                    InspectorRefresh.request();
+                },
+                () -> {
+                    object.setComponentIndex(component, from);
+                    InspectorRefresh.request();
+                }));
+    }
+
     // ---- add ----
 
     /** The trailing "Add Component" row: opens the searchable library at the cursor. */
@@ -172,7 +308,7 @@ public class ESObjectInspector implements IConfigurable {
         var button = new Button();
         button.setText("entitystudio.inspector.add_component");
         button.setId("es_add_component");
-        button.setOnClick(e -> AddComponentLibrary.show(object, button, e.x, e.y));
+        button.setOnClick(e -> AddComponentLibrary.show(object, button, e.x, e.y, this::addComponent));
         button.layout(layout -> {
             layout.widthPercent(100);
             layout.height(14);

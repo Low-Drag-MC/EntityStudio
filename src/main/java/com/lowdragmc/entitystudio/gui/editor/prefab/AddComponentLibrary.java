@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
+import java.util.function.Consumer;
 
 /**
  * <b>Unity's Add Component</b>: a popup at the cursor with a search field over the categorised list,
@@ -55,19 +56,19 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
         tree.expandAllNodesIf(root, node -> true);
     }
 
-    /** Opens the picker at the cursor. Adds the chosen component to {@code object}. */
-    static void show(ESObject object, UIElement host, float mouseX, float mouseY) {
+    /**
+     * Opens the picker at the cursor and hands the chosen <b>kind</b> back — the picker decides what
+     * may be offered, the caller decides what attaching one means (which is where the undo entry is
+     * pushed). Dismissing it calls nothing.
+     */
+    static void show(ESObject object, UIElement host, float mouseX, float mouseY,
+                     Consumer<ESComponentType> onPicked) {
         var library = new AddComponentLibrary(object, host);
         library.show(mouseX, mouseY, picked -> {
             ESComponentType type = picked == null ? null : picked.type;
-            if (type == null) {
-                return;   // dismissed, or somehow a folder
+            if (type != null) {
+                onPicked.accept(type);
             }
-            ESComponent created = ESComponents.create(type.id());
-            if (created != null) {
-                object.addComponent(created);
-            }
-            InspectorRefresh.request();
         });
     }
 
@@ -113,7 +114,7 @@ final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibrary.Ent
 
         static Entry of(ESComponentType type) {
             // the id, so typing "mesh" finds mesh_renderer whether or not the language file is loaded
-            return new Entry(type, Icons.SETTINGS, Component.translatable(type.displayName()),
+            return new Entry(type, ComponentIcons.of(type), Component.translatable(type.displayName()),
                     type.id(), type.id());
         }
 

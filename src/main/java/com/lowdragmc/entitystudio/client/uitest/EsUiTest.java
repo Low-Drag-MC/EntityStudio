@@ -358,11 +358,28 @@ public final class EsUiTest {
      * is not a capture of the thing under test.
      */
     public static void collapseScene(ScenarioBuilder s, Function<TestContext, View> keep) {
-        s.settleMs(400).step("collapse the Scene pane", ctx -> {
+        collapseView(s, "the Scene pane", ctx -> editor(ctx).sceneView, keep);
+    }
+
+    /**
+     * Collapses one pane so another gets the space they share.
+     *
+     * <p>⚠️ <b>Reach for this whenever a scenario presses something far down a panel.</b> A pane sized
+     * for one window is scrolled off in a smaller one, and the runner reports that as
+     * "the element is occluded, clipped, or has hit testing disabled" — which reads like the widget
+     * is broken rather than like the window is small. The Inspector is the one that bites: its
+     * content grows with the object, and it shares a column with the Hierarchy.
+     */
+    public static void collapseView(ScenarioBuilder s, String label,
+                                    Function<TestContext, View> collapse,
+                                    Function<TestContext, View> keep) {
+        s.settleMs(400).step("collapse " + label, ctx -> {
             View keepView = keep.apply(ctx);
+            View collapseView = collapse.apply(ctx);
             ctx.require("there is a view to keep", keepView != null);
-            ctx.check("the scene pane collapsed",
-                    separateAndCollapse(editor(ctx).rootWindow, editor(ctx).sceneView, keepView));
+            ctx.require("there is a view to collapse", collapseView != null);
+            ctx.check("collapsed " + label,
+                    separateAndCollapse(editor(ctx).rootWindow, collapseView, keepView));
         });
     }
 
