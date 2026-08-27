@@ -166,17 +166,22 @@ public class CharacterScenario implements UIScenario {
             });
             g.check("it stayed on the ground", ctx ->
                     CharacterExample.GROUND.equals(activeState(ctx)));
-            // ⚠️ A settle, because the wait above exits the moment the SPEED crosses 1.5 — which is
-            // about four ticks in, and four ticks of accelerating is less than a block. Measured
-            // 0.9375 against a threshold of 1.0, then 1.1375 with 600ms of settle, then a failure
-            // again: the margin is the point, not the number. A second and a half of walking is
-            // six blocks, so the assertion stops being about timing at all.
-            g.settleMs(1500).check("and it actually travelled", ctx -> {
-                StudioEntity entity = EsUiTest.studioEntity(ctx);
-                double moved = entity == null ? 0
-                        : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
-                ctx.log("travelled " + moved);
-                return moved > 1.0;
+            // ⚠️⚠️ A WAIT, not a settle, and this is the third time this check has been the thing
+            // that went red. The wait above exits the moment SPEED crosses 1.5 — about four ticks
+            // in, less than a block of travel — so a distance was asserted after a fixed sleep:
+            // 1.0 blocks after 0 ms, then after 600, then after 1500. It went red at 0.9375, green
+            // at 1.1375, red again, green at 1.337. The margin never got bigger because settleMs is
+            // WALL CLOCK: under load the machine sleeps the same 1500 ms and the world ticks fewer
+            // times inside it, so the distance is a measure of how busy the computer was.
+            //
+            // A wait asks the question the check is actually about — did it travel — and stops when
+            // the answer is yes, so a slow machine takes longer rather than failing. The threshold
+            // can then be a real distance instead of one chosen to be survivable.
+            g.timeoutMs(20_000).waitUntil("it walks a real distance",
+                    ctx -> travelled(ctx) > 3.0);
+            g.check("and it actually travelled", ctx -> {
+                ctx.log("travelled " + travelled(ctx));
+                return travelled(ctx) > 3.0;
             });
             frameSubject(g);
             g.screenshot("61_character_walking");
@@ -528,6 +533,12 @@ public class CharacterScenario implements UIScenario {
     private static String activeState(TestContext ctx) {
         var instance = instance(ctx);
         return instance == null ? "" : instance.activeStateName();
+    }
+
+    /** How far the subject has moved along Z since {@code START_Z} was remembered. */
+    private static double travelled(TestContext ctx) {
+        StudioEntity entity = EsUiTest.studioEntity(ctx);
+        return entity == null ? 0 : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
     }
 
     private static float graphFloat(TestContext ctx, String variable) {
