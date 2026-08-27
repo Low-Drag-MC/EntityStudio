@@ -386,11 +386,7 @@ public final class ClipDocument {
 
     /** The joint's un-keyed pose, creating an identity one the first time it is asked for. */
     public BonePose posedBone(String jointName) {
-        return posed.computeIfAbsent(jointName, name -> {
-            BonePose pose = new BonePose();
-            pose.setOnChanged(this::posesChanged);
-            return pose;
-        });
+        return posed.computeIfAbsent(jointName, name -> new BonePose());
     }
 
     /** Call after mutating a {@link BonePose} so the preview re-bakes. Not an edit; no version bump. */
@@ -647,10 +643,24 @@ public final class ClipDocument {
         return true;
     }
 
-    /** Every joint this clip animates, in track order. */
+    /**
+     * Every joint this clip animates, in track order.
+     *
+     * <p>Corrected joints count. A correction is baked into the tracks on the way out
+     * ({@link AdditiveBake}), so a joint the base animation ignores but the author has keyed a
+     * correction on <b>is</b> animated by the clip anyone plays — and the skeleton tree greys out
+     * the joints that are not, which would otherwise go on calling it unused after it had been
+     * corrected. An empty correction row does not count, for the same reason an empty channel does
+     * not: {@link #sourceAsset()} drops both.
+     */
     public Set<String> animatedJoints() {
         Set<String> joints = new LinkedHashSet<>();
         for (Channel channel : channels) {
+            if (!channel.keys.isEmpty()) {
+                joints.add(channel.jointName);
+            }
+        }
+        for (AdditiveChannel channel : additive) {
             if (!channel.keys.isEmpty()) {
                 joints.add(channel.jointName);
             }
@@ -809,12 +819,13 @@ public final class ClipDocument {
         int index = insertionIndex(channel, at);
         channel.keys.add(index, key);
         if (channel.interp == Interpolation.CUBIC) {
-            // a fresh CUBIC key with zero tangents is a flat spot in the curve. Only THIS key gets
-            // neighbour slopes — re-tangenting the whole channel would throw away every tangent the
+            // a fresh CUBIC key with zero tangents is a flat spot in the curve. Only THIS key gets an
+            // automatic tangent — re-tangenting the whole channel would throw away every tangent the
             // author had shaped by hand, and inserting a key is not a request to reset the curve.
             for (int c = 0; c < comp; c++) {
-                key.inTangent[c] = slope(channel, index - 1, index, c);
-                key.outTangent[c] = slope(channel, index, index + 1, c);
+                float tangent = autoTangent(channel, index, c);
+                key.inTangent[c] = tangent;
+                key.outTangent[c] = tangent;
             }
         }
         touch();
@@ -884,8 +895,8 @@ public final class ClipDocument {
     /**
      * Switches a channel's interpolation.
      *
-     * <p>Going to CUBIC synthesises tangents from the neighbouring key slopes, which reproduces the
-     * LINEAR curve exactly instead of collapsing it into a row of flat spots. Going away from CUBIC
+     * <p>Going to CUBIC synthesises {@linkplain #autoTangent automatic tangents}, so the curve
+     * actually becomes a curve instead of collapsing into a row of flat spots. Going away from CUBIC
      * keeps the tangents on the keys, so coming back is not a fresh guess.
      */
     public void setInterpolation(KeyChannel channel, Interpolation interp) {
@@ -907,25 +918,45 @@ public final class ClipDocument {
         return false;
     }
 
-    /** One-sided neighbour slopes, in units per second (glTF's tangent convention). */
     private static void retangent(KeyChannel channel) {
         int comp = channel.components();
-        int n = channel.keys.size();
-        for (int k = 0; k < n; k++) {
+        for (int k = 0; k < channel.keys.size(); k++) {
             Key key = channel.keys.get(k);
             for (int c = 0; c < comp; c++) {
-                key.inTangent[c] = slope(channel, k - 1, k, c);
-                key.outTangent[c] = slope(channel, k, k + 1, c);
+                float tangent = autoTangent(channel, k, c);
+                key.inTangent[c] = tangent;
+                key.outTangent[c] = tangent;
             }
         }
     }
 
-    private static float slope(KeyChannel channel, int from, int to, int component) {
-        if (from < 0 || to >= channel.keys.size()) return 0f;
-        Key a = channel.keys.get(from);
-        Key b = channel.keys.get(to);
-        float dt = b.time - a.time;
-        return dt <= 0f ? 0f : (b.value[component] - a.value[component]) / dt;
+    /**
+     * A key's automatic tangent — Unreal's {@code RCTM_Auto}, in units per second (glTF's
+     * convention, which is also Unreal's for a rich curve).
+     *
+     * <p>The <b>central difference</b> through the two neighbours, the same value arriving and
+     * leaving, and zero at both ends. That is {@code FRichCurve::AutoSetTangents} with the default
+     * tension of 0, spelled out: {@code AutoCalcTangent} is
+     * {@code (1-tension) * ((P - Prev) + (Next - P))}, which collapses to {@code Next - Prev}, then
+     * {@code ComputeCurveTangent} divides it by {@code NextTime - PrevTime}
+     * ({@code InterpCurvePoint.h:201-233}); <i>"in 'auto' mode, arrive and leave tangents are always
+     * the same"</i> ({@code RichCurve.cpp:748-749}), and the first key's leave and the last key's
+     * arrive are set flat ({@code :700}, {@code :730}).
+     *
+     * <p>⚠️ <b>Not the one-sided neighbour slopes this used to compute.</b> Those reproduce the
+     * piecewise-linear curve <i>exactly</i> — each Hermite segment collapses back onto its own chord
+     * — so switching a channel to CUBIC changed the numbers and changed nothing anyone could see.
+     * That was reported as "cubic and linear look identical", and it was true. A central difference
+     * is the thing that makes a corner into a curve.
+     */
+    private static float autoTangent(KeyChannel channel, int index, int component) {
+        if (index <= 0 || index >= channel.keys.size() - 1) {
+            return 0f;   // flat ends, so a curve does not shoot off past its first and last key
+        }
+        Key previous = channel.keys.get(index - 1);
+        Key next = channel.keys.get(index + 1);
+        float dt = next.time - previous.time;
+        return dt <= 0f ? 0f : (next.value[component] - previous.value[component]) / dt;
     }
 
     /**

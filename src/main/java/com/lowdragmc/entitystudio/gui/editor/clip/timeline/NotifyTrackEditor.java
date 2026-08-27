@@ -132,12 +132,13 @@ public class NotifyTrackEditor extends ClipTrackEditor {
                     }
                     drawNotifies(ctx, graphics, st, x, y, w, h);
                 })
+                // ⚠️ The marquee is NOT drawn here — the host draws it over the whole lane column.
+                // An overlay texture escapes its own element's overflow scissor, so a rectangle
+                // dragged past the bottom of this lane spilled out and was painted over by the rows
+                // below it. See ClipTimelineContext.setMarquee.
                 .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
                     ctx.drawPlayhead(graphics, x, y, w, h);
                     drawTooltip(ctx, graphics, mx, my, x, y, w, h);
-                    if (st.marquee) {
-                        drawMarquee(graphics, st);
-                    }
                 }));
         lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));
@@ -146,6 +147,7 @@ public class NotifyTrackEditor extends ClipTrackEditor {
             if (st.marquee) {
                 st.mX1 = e.x;
                 st.mY1 = e.y;
+                ctx.setMarquee(st.mX0, st.mY0, st.mX1, st.mY1);
             } else if (st.dragging) {
                 updateDrag(ctx, st, e);
             }
@@ -203,15 +205,6 @@ public class NotifyTrackEditor extends ClipTrackEditor {
         float ty = Math.max(y, my - 10);
         DrawerHelper.drawSolidRect(graphics, tx - 1, ty - 1, tw + 2, 10, ColorPattern.BLACK.color);
         DrawerHelper.drawText(graphics, text, tx, ty, 1f, ColorPattern.WHITE.color);
-    }
-
-    private void drawMarquee(GuiGraphics graphics, NotifyUIState st) {
-        float x = Math.min(st.mX0, st.mX1);
-        float y = Math.min(st.mY0, st.mY1);
-        float w = Math.abs(st.mX1 - st.mX0);
-        float h = Math.abs(st.mY1 - st.mY0);
-        DrawerHelper.drawSolidRect(graphics, x, y, w, h, 0x33FFFFFF);
-        DrawerHelper.drawBorder(graphics, x, y, w, h, ColorPattern.WHITE.color, 1);
     }
 
     /** The notify whose marker is within {@link ClipTimelineContext#KEY_HIT_PX} of the cursor's x. */
@@ -372,6 +365,7 @@ public class NotifyTrackEditor extends ClipTrackEditor {
 
     private void finishMarquee(ClipTimelineContext ctx, ClipTrack track, NotifyUIState st) {
         st.marquee = false;
+        ctx.clearMarquee();
         float x0 = Math.min(st.mX0, st.mX1);
         float x1 = Math.max(st.mX0, st.mX1);
         if (x1 - x0 < 3 && Math.abs(st.mY1 - st.mY0) < 3) {

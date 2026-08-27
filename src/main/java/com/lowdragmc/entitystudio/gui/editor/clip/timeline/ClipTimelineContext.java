@@ -76,6 +76,23 @@ public interface ClipTimelineContext {
 
     void drawPlayhead(GuiGraphics graphics, float x, float y, float width, float height);
 
+    /**
+     * Shows a selection rectangle over the <b>whole lane column</b>, in screen coordinates.
+     *
+     * <p>⚠️ A row may not draw its own. An element's {@code overlayTexture} is painted outside the
+     * {@code overflow: hidden} scissor ({@code UIElement.drawInBackgroundInternal} calls
+     * {@code drawBackgroundOverlay} after {@code drawContents}, and the scissor lives inside the
+     * latter) — so a marquee dragged past the bottom of its own lane escaped the lane and was then
+     * painted over by every row underneath, which is what "在 notifies 拖拽选框还会被底下的 track
+     * 盖住" was. Handing it to the host puts it in the one overlay that is drawn after all of them,
+     * beside the playhead, which is where Photon draws its own.
+     *
+     * <p>The selection itself stays the row's: this only draws.
+     */
+    void setMarquee(float x0, float y0, float x1, float y1);
+
+    void clearMarquee();
+
     /** Where a dragged <b>playhead</b> lands: the nearest frame, or the raw time when {@code ctrl}. */
     float snap(float time, boolean ctrl);
 

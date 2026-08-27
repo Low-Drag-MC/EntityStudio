@@ -68,15 +68,34 @@ public class ClipSkeletonTreePanel extends UIElement {
             });
             Label label = new Label();
             label.setValue(Component.literal(node.getKey()));
+            // A joint this clip does not animate is subdued, and says why on hover — Unreal greys a
+            // bone the same way and for the same purpose, though on a different question: its rule
+            // is "the mesh does not use this bone at this LOD" (`SkeletonTreeBoneItem.cpp:318-337`,
+            // `UseSubduedForeground` when not weighted or not required), where the question worth
+            // answering in a CLIP editor is "this clip does not touch this bone". A clip authored
+            // for another rig otherwise looks exactly like a working one.
             boolean animated = animatedWhenBuilt.contains(node.getKey());
             label.textStyle(style -> style.textColor(
                     animated ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
+            if (!animated) {
+                label.style(style -> style.tooltips(
+                        Component.translatable("es.clip.skeleton.not_animated")));
+            }
             row.addChild(label);
             row.setId("es_clip_joint_" + node.getKey());
             return row;
         });
-        tree.setOnSelectedChanged(selected -> selected.stream().findFirst()
-                .ifPresent(node -> selectJoint(node.getKey())));
+        // ⚠️ An EMPTY selection is still a click on a bone. TreeList's click handler removes a node
+        // that was already selected and then fires this anyway ({@code TreeList.onNodeClicked}), so
+        // dropping the empty case would make clicking the bone you are already on do nothing — and
+        // that click is exactly how an author gets the Details pane back off a keyframe.
+        tree.setOnSelectedChanged(selected -> {
+            String joint = selected.stream().findFirst().map(JointNode::getKey)
+                    .orElseGet(state::focusedJoint);
+            if (joint != null) {
+                selectJoint(joint);
+            }
+        });
         tree.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
                 JointNode hovered = tree.getHoveredNode();
@@ -97,6 +116,11 @@ public class ClipSkeletonTreePanel extends UIElement {
         addChild(scroller);
 
         addEventListener(UIEvents.TICK, e -> rebuildIfRigChanged());
+    }
+
+    /** What the tree itself has selected — a test hook; see the click handling above. */
+    public java.util.List<String> selectionForTest() {
+        return tree.getSelected().stream().map(JointNode::getKey).toList();
     }
 
     /** Called when the document or the selection moved; only the highlight can be affected. */
@@ -129,12 +153,20 @@ public class ClipSkeletonTreePanel extends UIElement {
     }
 
     /**
-     * Focuses a joint and nothing else. The gizmo follows because {@link ClipRecorder} watches the
-     * focused joint — three panels can change the focus and only one of them may drive the gizmo,
-     * or they end up disagreeing about what it is on.
+     * Focuses a joint, and puts the Details pane back on it.
+     *
+     * <p>The gizmo follows the focus on its own, because {@link ClipRecorder} watches it — three
+     * panels can change the focus and only one of them may drive the gizmo, or they end up
+     * disagreeing about what it is on.
+     *
+     * <p>⚠️ The Details pane does <b>not</b> follow on its own, and that was a bug. It shows whatever
+     * was last pushed into it ({@code inspectProperty}), and a keyframe or a notify stays pushed until
+     * something replaces it — so picking a bone did nothing visible until the timeline selection had
+     * been cleared first. Selecting a bone is a request to look at that bone.
      */
     private void selectJoint(String jointName) {
         state.setFocusedJoint(jointName);
+        view.details().inspectDefault();
     }
 
     private void openMenu(String jointName, float x, float y) {

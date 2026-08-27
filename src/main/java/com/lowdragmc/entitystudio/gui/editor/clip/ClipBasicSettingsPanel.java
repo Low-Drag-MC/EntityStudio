@@ -146,10 +146,19 @@ public class ClipBasicSettingsPanel extends UIElement {
             frameRate.setTips(Component.translatable("es.clip.frame_rate.tips"));
             group.addConfigurator(frameRate);
 
-            group.addConfigurator(new BooleanConfigurator("es.clip.snap",
+            // ⚠️ forceUpdate, unlike every other row here. This is the SAME setting as the toggle on
+            // the timeline's transport bar — one field on ClipEditorState, two controls — and a
+            // checkbox that reads its supplier once at build time shows whatever it was when the tab
+            // opened while the timeline's toggle says the opposite. The rows above are deliberately
+            // not force-updated because they are typed into, and re-reading a text field mid-word
+            // destroys what is being typed; a checkbox has nothing to lose.
+            BooleanConfigurator snap = new BooleanConfigurator("es.clip.snap",
                     state::snapToFrames,
                     state::setSnapToFrames,
-                    state.snapToFrames(), false));
+                    state.snapToFrames(), true);
+            snap.setTips(Component.translatable("es.clip.snap.tips"));
+            snap.setId("es_clip_snap_setting");   // so a test can read what this row is showing
+            group.addConfigurator(snap);
 
             // ⚠️ No record checkbox here any more. It used to be the ONLY way into record mode,
             // three tabs away from the bone it records — which is why the viewport gizmo looked

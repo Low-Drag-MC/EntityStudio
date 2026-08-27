@@ -77,13 +77,25 @@ public final class EsFixtures {
                 new String[]{"X", "Y", "Z", "W"}, new float[]{0f, 0f, 0f, 1f}, 0xFF00E5FF));
     }
 
-    /** Refs of the fox's three locomotion clips, in Survey / Walk / Run order. */
+    /**
+     * Refs of the fox's three locomotion clips, in Survey / Walk / Run order.
+     *
+     * <p>⚠️ Scoped to the <b>cache</b> provider, not to the library. The library also holds whatever
+     * the author has saved into {@code global/}, and a clip called {@code run} saved there sorts
+     * ahead of the fox's own Run — so the blend space bound to a clip authored for a different rig
+     * and reported "joint not in skeleton" twenty-five times, about an asset this scenario never
+     * asked for. {@code es_abp_full} was reddened by the same leftover, for the same reason.
+     */
     public static List<String> locomotionClips() {
+        var cache = EsUiTest.cacheProvider(ClipResource.INSTANCE);
         List<String> found = new ArrayList<>();
+        if (cache == null) {
+            return found;
+        }
         for (String wanted : List.of("Survey", "Walk", "Run")) {
-            for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
-                if (entry.getValue().equalsIgnoreCase(wanted)) {
-                    found.add(entry.getKey());
+            for (var entry : cache) {
+                if (cache.getResourceName(entry.getKey()).equalsIgnoreCase(wanted)) {
+                    found.add(entry.getKey().getPathWithType());
                     break;
                 }
             }

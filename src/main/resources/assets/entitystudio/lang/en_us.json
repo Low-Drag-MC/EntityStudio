@@ -313,7 +313,9 @@
   "es.clip.frame_rate": "Frame Rate",
   "es.clip.frame_rate.tips": "The denominator for the ruler's frame numbers and for snapping. A view setting; clips store times in seconds.",
   "es.clip.snap": "Snap to Frames",
+  "es.clip.snap.tips": "Drags land on frame boundaries. The same setting as the toggle on the timeline's transport bar. Hold Ctrl during a drag to ignore it once.",
   "es.clip.skeleton.none": "No preview model. Pick one in Basic Settings.",
+  "es.clip.skeleton.not_animated": "This clip does not animate this bone — it follows its parent. Either the animation never touched it, or it belongs to a different rig than the one this was authored for.",
   "es.clip.joint.clear": "Remove This Joint's Correction",
   "es.clip.details.notify": "Notify",
   "es.clip.details.empty": "Nothing selected",
@@ -426,12 +428,6 @@
   "es.clip.key.reset.button": "Reset",
   "es.clip.key.reset.tips": "Throws away every bone move that has not been keyed.",
   "es.clip.posed_count": "%s moved",
-  "es.clip.bone.offset": "Offset",
-  "es.clip.bone.offset.tips": "Moves the bone from where the animation puts it, along the bone's own axes so it means the same thing whatever the pose. Press Key to make it a keyframe.",
-  "es.clip.bone.turn": "Turn",
-  "es.clip.bone.turn.tips": "Turns the bone from where the animation puts it, in euler degrees (XYZ). Press Key to make it a keyframe.",
-  "es.clip.bone.resize": "Resize",
-  "es.clip.bone.resize.tips": "Scales the bone relative to the animation; 1 is no change. Press Key to make it a keyframe.",
   "es.clip.details.pick_bone": "Select a bone in the Skeleton Tree to pose it.",
   "es.clip.details.read_only": "This clip is read-only. Create an editable copy to pose it."
 }

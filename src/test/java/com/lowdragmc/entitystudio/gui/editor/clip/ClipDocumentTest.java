@@ -191,20 +191,84 @@ class ClipDocumentTest {
         assertEquals(3, doc.toAsset().trackCount());
     }
 
+    /**
+     * ⚠️ This test used to assert the <b>opposite</b>, and it was wrong.
+     *
+     * <p>It pinned "switching to CUBIC reproduces the same curve", which the one-sided neighbour
+     * slopes it was written against genuinely did — each Hermite segment collapsed back onto its own
+     * chord. So the setting changed nine numbers per key and changed nothing anyone could see, which
+     * is exactly what was reported: <i>"cubic 和 linear 感觉渲染没区别"</i>. The test name promised
+     * the behaviour was intended; it was a bug with a green test standing over it.
+     *
+     * <p>Unreal's automatic tangent is the central difference through the two neighbours
+     * ({@code RichCurve.cpp:680-755}), which is a real curve.
+     */
     @Test
-    void switchingALinearChannelToCubicReproducesTheSameCurve() {
+    void switchingALinearChannelToCubicActuallyCurvesIt() {
         Track linear = new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f, 2f},
                 new float[]{0, 0, 0, 4, 1, 0, 6, 5, 0});
         Clip original = new Clip("ramp", 2f, false, new Track[]{linear}, new ClipEvent[0], null);
         ClipDocument doc = ClipDocument.fromAsset(original);
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
-        doc.setInterpolation(doc.channel("Root", TrackPath.TRANSLATION), Interpolation.CUBIC);
+        doc.setInterpolation(channel, Interpolation.CUBIC);
 
         assertEquals(Interpolation.CUBIC, doc.toAsset().track(0).interp());
-        // one-sided neighbour slopes make each Hermite segment collapse back to its straight line;
-        // zero tangents would have turned every segment into an ease-in-ease-out
-        assertSamplesEqual(original, doc.toAsset(), twoJoints());
+        // (next - previous) / (nextTime - previousTime) = (6 - 0) / (2 - 0), the same arriving and
+        // leaving, and flat at both ends so the curve does not shoot past its first and last key
+        assertEquals(3f, channel.key(1).inTangent()[0], EPS);
+        assertEquals(3f, channel.key(1).outTangent()[0], EPS);
+        assertEquals(0f, channel.key(0).outTangent()[0], EPS);
+        assertEquals(0f, channel.key(2).inTangent()[0], EPS);
+
+        // the keys themselves are untouched — a smoothing that moved them would be a different clip
+        assertEquals(0f, doc.sampleComponent(channel, 0, 0f), EPS);
+        assertEquals(4f, doc.sampleComponent(channel, 0, 1f), EPS);
+        assertEquals(6f, doc.sampleComponent(channel, 0, 2f), EPS);
+        // and BETWEEN them it is no longer the straight line. Hermite with p0=0, m0=0, p1=4, m1=3
+        // over one second: 0.5·4 − 0.125·3 = 1.625, against LINEAR's 2.
+        assertEquals(1.625f, doc.sampleComponent(channel, 0, 0.5f), EPS);
+    }
+
+    /** The same rule for a key added later, so one channel does not mix two tangent conventions. */
+    @Test
+    void aKeyAddedToACubicChannelGetsTheSameAutomaticTangent() {
+        Track cubic = new Track("Root", TrackPath.TRANSLATION, Interpolation.CUBIC,
+                new float[]{0f, 2f},
+                new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            0, 0, 0, 6, 0, 0, 0, 0, 0});
+        ClipDocument doc = ClipDocument.fromAsset(
+                new Clip("ramp", 2f, false, new Track[]{cubic}, new ClipEvent[0], null));
+        ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
+
+        ClipDocument.Key added = doc.insertKey(channel, 1f, new float[]{4f, 0f, 0f});
+
+        assertEquals(3f, added.inTangent()[0], EPS, "(6 - 0) / (2 - 0)");
+        assertEquals(3f, added.outTangent()[0], EPS, "arrive and leave are the same in auto mode");
+        // its neighbours are left exactly as the author had them — inserting is not a reset
+        assertEquals(0f, channel.key(0).outTangent()[0], EPS);
+        assertEquals(0f, channel.key(2).inTangent()[0], EPS);
+    }
+
+    /**
+     * The Skeleton Tree greys out a joint this clip does not animate. A joint the base animation
+     * ignores but the author has corrected <b>is</b> animated by the clip anyone plays, because the
+     * correction is baked into the tracks on the way out — so it must stop being greyed the moment
+     * it is keyed, or the tree goes on calling a bone unused after it has been posed.
+     */
+    @Test
+    void aJointWithOnlyACorrectionCountsAsAnimated() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        assertFalse(doc.animatedJoints().contains("Tail"));
+
+        ClipDocument.AdditiveChannel channel =
+                doc.ensureAdditiveChannel("Tail", ClipDocument.AdditivePath.ROTATION);
+        assertFalse(doc.animatedJoints().contains("Tail"),
+                "an empty correction row is not a correction — sourceAsset drops it");
+
+        doc.insertKey(channel, 0.5f, new float[]{0f, 12f, 0f});
+        assertTrue(doc.animatedJoints().contains("Tail"));
     }
 
     @Test

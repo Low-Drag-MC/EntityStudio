@@ -78,6 +78,12 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String PAIR_BEFORE = "pair_before";
     private static final String VERSION_BEFORE_DRAG = "version_before_drag";
     private static final String SIGNATURE_BEFORE = "signature_before";
+    /** What the Details pane's bone rows were showing before the playhead moved. */
+    private static final String ROWS_HERE = "bone_rows_here";
+    /** The joint clicked in the skeleton tree — the rig's root, the row certain to be on screen. */
+    private static final String TREE_JOINT = "tree_joint";
+    /** Where the marquee drag started. */
+    private static final String MARQUEE_FROM = "marquee_from";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -114,6 +120,47 @@ public class ClipAuthoringScenario implements UIScenario {
         s.waitUntil("the preview resolved a rig to pose it on",
                 ctx -> view(ctx) != null && view(ctx).preview().skeleton() != null)
                 .check("it opened writable", ctx -> view(ctx).state().writable);
+
+        // ---- 0. the shell's own layout. ⚠️ Worth a check of its own, because nothing about it is
+        // visible in a screenshot of the middle: this view is a toolbar row ABOVE a
+        // SplittableWindow, and a SplittableWindow makes itself 100% tall in its constructor. With
+        // LDLib2's flex-shrink defaulting to 0, the two of them together came to sixteen pixels
+        // more than the view they sit in, and the bottom of the timeline — its horizontal scrollbar
+        // — hung outside the editor.
+        s.check("the panes fit inside the editor view rather than hanging past it", ctx -> {
+            ClipEditorView view = view(ctx);
+            float viewBottom = view.getPositionY() + view.getSizeHeight();
+            var timeline = view.timeline();
+            float timelineBottom = timeline.getPositionY() + timeline.getSizeHeight();
+            ctx.log("editor bottom = " + viewBottom + ", timeline bottom = " + timelineBottom
+                    + " (timeline is " + timeline.getSizeHeight() + "px tall)");
+            return timeline.getSizeHeight() > 20f && timelineBottom <= viewBottom + 1f;
+        });
+
+        // ---- 0b. Snap to Frames has two controls — the transport toggle and a Basic Settings row —
+        // over ONE field. Neither used to read it back, so whichever you had not touched last showed
+        // the wrong thing.
+        // ⚠️ scoped to the timeline: `es_clip_snap` is a PREFIX of the Basic Settings row's own id,
+        // and the left column comes first in the tree, so pressing it inside the whole view pressed
+        // the row's label and reported nothing at all
+        s.step("flip Snap to Frames from the timeline's toggle",
+                ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_snap"))
+                .settleMs(400)
+                .check("the setting flipped and the Basic Settings row followed", ctx -> {
+                    boolean on = view(ctx).state().snapToFrames();
+                    Boolean row = snapRowShows(ctx);
+                    ctx.log("snapToFrames = " + on + ", Basic Settings row shows " + row);
+                    return !on && Boolean.FALSE.equals(row);
+                })
+                .step("and set it back from the model, behind both controls' backs",
+                        ctx -> view(ctx).state().setSnapToFrames(true))
+                .settleMs(400)
+                .check("both controls followed that too", ctx -> {
+                    Boolean row = snapRowShows(ctx);
+                    Boolean toggle = timelineSnapShows(ctx);
+                    ctx.log("Basic Settings row = " + row + ", transport toggle = " + toggle);
+                    return Boolean.TRUE.equals(row) && Boolean.TRUE.equals(toggle);
+                });
 
         // ---- 1. notifies: add at the playhead, drag it, and find it in the file
         s.step("put the playhead where the notify goes", ctx -> {
@@ -387,6 +434,49 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("reference " + reference + " vs posed " + posed);
                     return !sameRotation(reference, posed);
                 })
+                // ⭐ And the Details pane shows the same thing. This is complaint 2: the pane used to
+                // draw the joint's un-keyed CORRECTION, so on a clip that was plainly animating it
+                // read 0,0,0 / 0,0,0 / 1,1,1 at every frame — the correct value of a correction
+                // nobody had made, and no answer at all to "where is this bone".
+                .check("the Details pane is showing the focused bone's own transform", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.log("Details bone subject = "
+                            + (subject == null ? "none" : subject.jointName()));
+                    return subject != null && subject.jointName().equals(ctx.<String>get(JOINT));
+                })
+                .step("read what those rows say here, then scrub somewhere else", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    var subject = view.details().boneSubject();
+                    ctx.require("the Details pane is showing the bone", subject != null);
+                    // ⚠️ rowValues, not the ITransform getters: those re-read the rig, so they would
+                    // answer "where is the bone" when the question is "what does the pane SAY".
+                    Quaternionf shown = new Quaternionf();
+                    subject.rowValues(new org.joml.Vector3f(), shown, new org.joml.Vector3f());
+                    ctx.put(ROWS_HERE, shown);
+                    float away = ctx.get(AWAY_TIME);
+                    view.state().setPlayhead(away);
+                    view.preview().driver().setTime(away);
+                })
+                .settleMs(500)
+                .check("and they follow the playhead instead of standing still at the identity", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.require("the Details pane is still showing the bone", subject != null);
+                    Quaternionf now = new Quaternionf();
+                    subject.rowValues(new org.joml.Vector3f(), now, new org.joml.Vector3f());
+                    Quaternionf before = ctx.get(ROWS_HERE);
+                    ctx.log("bone rows at " + RECORD_TIME + "s = " + before
+                            + ", at " + ctx.<Float>get(AWAY_TIME) + "s = " + now);
+                    // both halves matter: a pane wired back to the correction would report the
+                    // identity at both times, and one that never refreshed would report the same
+                    // (correct) rotation at both
+                    return !sameRotation(before, now) && !sameRotation(now, new Quaternionf());
+                })
+                .step("scrub back to where the pose goes", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    view.state().setPlayhead(RECORD_TIME);
+                    view.preview().driver().setTime(RECORD_TIME);
+                })
+                .settleMs(400)
                 .step("drag the bone, exactly as the gizmo does", ctx -> {
                     ClipEditorView view = view(ctx);
                     String joint = ctx.get(JOINT);
@@ -517,20 +607,59 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("base rotation keys " + before + " -> " + now);
                     return now == before;
                 })
-                .check("and the translation correction is the identity — the bone was only turned", ctx -> {
-                    // Unreal keys all three paths of a keyed bone (SetKeyImplementation writes one
-                    // FTransform), so the channel exists; what matters is that it says "no offset",
-                    // because a translation that said anything else would drag the joint off the
-                    // curve the animator gave it.
-                    ClipDocument.AdditiveChannel translation = view(ctx).state().document
-                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.TRANSLATION);
-                    ctx.require("the translation channel was keyed too", translation != null
-                            && translation.keyCount() > 0);
-                    float[] value = translation.key(0).value();
-                    ctx.log("translation correction = " + java.util.Arrays.toString(value));
-                    return Math.abs(value[0]) < 1e-3f && Math.abs(value[1]) < 1e-3f
-                            && Math.abs(value[2]) < 1e-3f;
-                });
+                .check("and the translation correction is EXACTLY the identity — the bone was only turned",
+                        ctx -> {
+                            // Unreal keys all three paths of a keyed bone (SetKeyImplementation
+                            // writes one FTransform), so the channel exists; what matters is that it
+                            // says "no offset".
+                            //
+                            // ⚠️ Exactly zero, not "within a thousandth". The values the gizmo hands
+                            // back come out of a decomposed pose matrix, and recomposing them into a
+                            // correction lands a few parts in 10⁵ from where they started — small
+                            // enough to be invisible in the viewport and NOT small enough on the
+                            // timeline, where the row auto-scales to its own content and drew that
+                            // dust as a shape. A tolerance here is what let that through. The write
+                            // now names the axis set it may change (ClipRecorder.pose), so the other
+                            // two are untouched and this is exact.
+                            ClipDocument.AdditiveChannel translation = view(ctx).state().document
+                                    .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.TRANSLATION);
+                            ctx.require("the translation channel was keyed too", translation != null
+                                    && translation.keyCount() > 0);
+                            float[] value = translation.key(0).value();
+                            ClipDocument.AdditiveChannel scale = view(ctx).state().document
+                                    .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.SCALE);
+                            ctx.require("the scale channel was keyed too",
+                                    scale != null && scale.keyCount() > 0);
+                            float[] resize = scale.key(0).value();
+                            ctx.log("translation correction = " + java.util.Arrays.toString(value)
+                                    + ", scale correction = " + java.util.Arrays.toString(resize));
+                            return value[0] == 0f && value[1] == 0f && value[2] == 0f
+                                    && resize[0] == 1f && resize[1] == 1f && resize[2] == 1f;
+                        })
+                // ⚠️ And therefore the row DRAWS as a flat line. A correction of exactly zero is only
+                // half the story: the collapsed lane used to fit its own vertical range to whatever
+                // it held, so a channel of dust was magnified two thousand times into a
+                // fourteen-pixel mountain range while the graph one click away showed the same
+                // channel dead flat. The range is now the row's own, floored at ±1.
+                .step("open the correction's three axis rows",
+                        ctx -> pressIn(ctx, view(ctx), "es_clip_expand_additive_"))
+                .settleMs(500)
+                .check("the translation row draws against the same range its own graph does", ctx -> {
+                    var row = additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION);
+                    ctx.require("the translation correction row is on the timeline", row != null);
+                    var state = view(ctx).timeline().stateForTest(row);
+                    float[] lane = com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveRowEditor
+                            .laneRange(state);
+                    float[] graph = com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveRowEditor
+                            .valueRange(state);
+                    ctx.log("translation lane range = [" + lane[0] + ", " + lane[1]
+                            + "], graph range = [" + graph[0] + ", " + graph[1] + "]");
+                    // the ±1 floor as well as the agreement: a lane fitted to a channel of zeroes
+                    // would be about two thousandths wide, and would agree with nothing
+                    return lane[0] == graph[0] && lane[1] == graph[1]
+                            && lane[0] <= -1f && lane[1] >= 1f;
+                })
+                .screenshot("95b_clip_correction_rows");
 
         // The one that separates a recorder from a transform write that gets overwritten: leave,
         // come back, and the pose has to be there because it is in the clip now.
@@ -656,6 +785,84 @@ public class ClipAuthoringScenario implements UIScenario {
                         })
                 .screenshot("97_clip_curve_expanded");
 
+        // ---- 3d. ⚠️ Picking a bone has to reach the Details pane. The pane shows whatever was last
+        // pushed into it, and a keyframe stays pushed until something replaces it — so after
+        // selecting a key there was no way back to the bone's rows short of clearing the timeline's
+        // selection first, which is not a thing anyone would think to do.
+        s.step("select a keyframe so Details is showing its rows",
+                ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
+                .settleMs(400)
+                .check("Details is showing the key and not the bone", ctx -> {
+                    var pushed = view(ctx).details().pushedConfigurable();
+                    var bone = view(ctx).details().boneSubject();
+                    ctx.log("pushed = " + (pushed == null ? "nothing" : "a key's rows")
+                            + ", bone subject = " + (bone == null ? "none" : bone.jointName()));
+                    return pushed != null && bone == null;
+                })
+                .step("bring the Skeleton Tree tab up", ctx -> {
+                    var parent = view(ctx).skeletonTree().getParent();
+                    ctx.require("the skeleton tree is docked in a view",
+                            parent instanceof com.lowdragmc.lowdraglib2.editor.ui.View);
+                    var pane = (com.lowdragmc.lowdraglib2.editor.ui.View) parent;
+                    ctx.require("that view is in a container", pane.getViewContainer() != null);
+                    pane.getViewContainer().selectView(pane);
+                    // the tree only expands its root, so the row that is certainly on screen is the
+                    // root joint's — and it is also the one this focuses, to be clicked next
+                    ctx.put(TREE_JOINT, rootJoint(ctx));
+                })
+                .settleMs(500)
+                .step("hover the root bone's row", ctx -> {
+                    float[] at = jointRowPoint(ctx);
+                    ctx.input().moveTo(at[0], at[1]);
+                })
+                .settleMs(200)
+                .step("click it", ctx -> {
+                    float[] at = jointRowPoint(ctx);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                })
+                .settleMs(500)
+                .check("Details went back to the bone", ctx -> {
+                    var pushed = view(ctx).details().pushedConfigurable();
+                    var bone = view(ctx).details().boneSubject();
+                    String wanted = ctx.get(TREE_JOINT);
+                    ctx.log("pushed = " + (pushed == null ? "nothing" : "still a key's rows")
+                            + ", bone subject = " + (bone == null ? "none" : bone.jointName())
+                            + ", wanted " + wanted);
+                    return pushed == null && bone != null && bone.jointName().equals(wanted);
+                })
+                // ⚠️ And again on the SAME bone. TreeList reports a selection that CHANGED, so a
+                // second click on the row that is already selected reports nothing — which is the
+                // case that has to work too, and the one a "clear it in onSelectedChanged" fix would
+                // have missed.
+                .step("select the keyframe again",
+                        ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
+                .settleMs(400)
+                // ⚠️ Checked before the second click, or the check after it proves nothing: if the
+                // keyframe were not selected, "Details is showing the bone" would already be true
+                // and the click would have nothing to undo. A mutation caught exactly that.
+                .check("Details is showing the key again", ctx -> {
+                    var pushed = view(ctx).details().pushedConfigurable();
+                    ctx.log("pushed = " + (pushed == null ? "nothing" : "a key's rows"));
+                    return pushed != null;
+                })
+                .step("and click the same bone row a second time", ctx -> {
+                    float[] at = jointRowPoint(ctx);
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                })
+                .settleMs(500)
+                .check("clicking an already-selected bone still brings its rows back", ctx -> {
+                    var pushed = view(ctx).details().pushedConfigurable();
+                    var bone = view(ctx).details().boneSubject();
+                    ctx.log("pushed = " + (pushed == null ? "nothing" : "still a key's rows")
+                            + ", bone subject = " + (bone == null ? "none" : bone.jointName())
+                            + ", focused joint = " + view(ctx).state().focusedJoint()
+                            + ", tree selection = " + view(ctx).skeletonTree().selectionForTest());
+                    return pushed == null && bone != null;
+                })
+                .screenshot("97b_clip_bone_details");
+
         // ---- 3c. ⚠️ the vertical scrollbar. With Notifies alone the timeline never overflowed, so
         // "the rows below the fold are reachable" was untestable — and untested. Enough curves to
         // pass the viewport is the cheapest way to make the timeline taller than its own pane.
@@ -745,6 +952,49 @@ public class ClipAuthoringScenario implements UIScenario {
             var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
             return !lanes.isEmpty() && lanes.get(0).isDisplayed() && lanes.get(0).getSizeWidth() > 0f;
         });
+
+        // ⚠️ The marquee, mid-drag. An element's overlay texture is painted OUTSIDE its own
+        // overflow scissor, so a rectangle dragged past the bottom of the notify lane escaped the
+        // lane and was then painted over by every row underneath it — a selection box with rows
+        // drawn on top of it. It is the host that draws it now, in the one overlay that comes after
+        // all of them, beside the playhead.
+        s.step("start a marquee on empty notify-lane space", ctx -> {
+            UIElement lane = notifyLane(ctx);
+            float x = view(ctx).timeline().timeToScreenX(0.15f);
+            float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+            ctx.put(MARQUEE_FROM, new float[]{x, y});
+            // it has to be empty space, or this is a notify drag and not a marquee
+            ctx.require("no notify is drawn there", view(ctx).state().document.notifies().stream()
+                    .noneMatch(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x) < 8f));
+            ctx.input().moveTo(x, y);
+            ctx.input().mouseDown(x, y, 0);
+            ctx.input().dragTo(x + 3, y + 2, 0);
+        }).step("drag it well past the bottom of that lane", ctx -> {
+            float[] from = ctx.get(MARQUEE_FROM);
+            ctx.input().dragTo(from[0] + 110f, from[1] + 70f, 0);
+        }).settleMs(300)
+                .check("the timeline owns the rectangle, and it reaches past the lane it started in",
+                        ctx -> {
+                            // ⚠️ Reported, not thrown. A require here turns one red into an abort,
+                            // and every check after it stops running — so a change that breaks this
+                            // one shows up as "and eleven others did not get to run".
+                            float[] box = view(ctx).timeline().marqueeForTest();
+                            UIElement lane = notifyLane(ctx);
+                            float laneBottom = lane.getPositionY() + lane.getSizeHeight();
+                            ctx.log("marquee = " + java.util.Arrays.toString(box)
+                                    + ", notify lane bottom = " + laneBottom);
+                            return box != null && Math.max(box[1], box[3]) > laneBottom + 4f;
+                        })
+                .screenshot("98b_clip_marquee_over_rows")
+                .step("release it", ctx -> {
+                    float[] from = ctx.get(MARQUEE_FROM);
+                    ctx.input().mouseUp(from[0] + 110f, from[1] + 70f, 0);
+                }).settleMs(300)
+                .check("and it is gone once the button comes up", ctx -> {
+                    float[] box = view(ctx).timeline().marqueeForTest();
+                    ctx.log("marquee after release = " + java.util.Arrays.toString(box));
+                    return box == null;
+                });
 
         s.step("click where the marker is drawn", ctx -> {
             float[] at = notifyPoint(ctx);
@@ -925,6 +1175,71 @@ public class ClipAuthoringScenario implements UIScenario {
         var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
         ctx.require("the notify lane is on screen", !lanes.isEmpty());
         return lanes.get(0);
+    }
+
+    /** The previewed rig's root joint — the one row the skeleton tree is certain to be showing. */
+    private static String rootJoint(TestContext ctx) {
+        var skeleton = view(ctx).preview().skeleton();
+        ctx.require("the preview has a rig", skeleton != null);
+        for (int i = 0; i < skeleton.jointCount(); i++) {
+            if (skeleton.joint(i).parent() < 0) {
+                return skeleton.joint(i).name();
+            }
+        }
+        ctx.require("the rig has a root joint", false);
+        throw new IllegalStateException();
+    }
+
+    /** Where the tree row for {@link #TREE_JOINT} is drawn. */
+    private static float[] jointRowPoint(TestContext ctx) {
+        String joint = ctx.get(TREE_JOINT);
+        var rows = EsUiTest.descendantsWithIdPrefix(view(ctx).skeletonTree(), "es_clip_joint_" + joint);
+        for (UIElement candidate : rows) {
+            ctx.log("row " + candidate.getId() + " displayed=" + candidate.isDisplayed()
+                    + " at " + candidate.getPositionX() + "," + candidate.getPositionY()
+                    + " size " + candidate.getSizeWidth() + "x" + candidate.getSizeHeight());
+        }
+        ctx.require("the skeleton tree is showing a row for " + joint, !rows.isEmpty());
+        UIElement row = rows.get(0);
+        ctx.require("that row is laid out", row.isDisplayed() && row.getSizeHeight() > 0f);
+        // a few pixels in from the left, not the centre: a tree row is as wide as its own label,
+        // and the middle of a short one is still over the label rather than past it
+        return new float[]{row.getPositionX() + Math.min(6f, Math.max(1f, row.getSizeWidth() / 2f)),
+                row.getPositionY() + row.getSizeHeight() / 2f};
+    }
+
+    /** What the Basic Settings "Snap to Frames" row is showing, or null when it is not on screen. */
+    @Nullable
+    private static Boolean snapRowShows(TestContext ctx) {
+        var rows = EsUiTest.descendantsWithIdPrefix(view(ctx).basicSettings(), "es_clip_snap_setting");
+        if (rows.isEmpty()
+                || !(rows.get(0) instanceof com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator row)) {
+            return null;
+        }
+        return row.toggle.isOn();
+    }
+
+    /** What the transport bar's snap toggle is showing, or null when it is not on screen. */
+    @Nullable
+    private static Boolean timelineSnapShows(TestContext ctx) {
+        var found = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_snap");
+        if (found.isEmpty()
+                || !(found.get(0) instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle toggle)) {
+            return null;
+        }
+        return toggle.isOn();
+    }
+
+    /** One axis row of the corrected joint, or null when the joint row is not open. */
+    @Nullable
+    private static ClipTrack additiveAxisRow(TestContext ctx, ClipDocument.AdditivePath path) {
+        String wanted = "additive:" + ctx.<String>get(JOINT) + ":" + path;
+        for (ClipTrack row : view(ctx).timeline().visibleRows()) {
+            if (row.key().equals(wanted)) {
+                return row;
+            }
+        }
+        return null;
     }
 
     /** The Notifies lane row, so a test can ask it what it has selected. */

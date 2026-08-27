@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
@@ -11,8 +10,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * Details — the right pane. It shows <b>whatever it was handed</b>, and when it has been handed
@@ -31,14 +28,12 @@ import org.joml.Vector3f;
  *
  * <p>Selecting a bone in the Skeleton Tree and getting an empty Details pane was complaint 7, and it
  * was a fair one — the pane is where a transform belongs, it is where Unreal shows one, and without
- * it there is no way to type a correction at all. So with nothing pushed, this shows the focused
- * joint's <b>live local pose</b>: position, rotation in euler degrees, scale.
+ * it there is no way to type a pose at all. So with nothing pushed, this shows the focused joint's
+ * <b>live local pose</b>: position, rotation in euler degrees, scale, refreshed every tick.
  *
- * <p>Those fields are editable only while the timeline is recording, and that is not a limitation
- * being worked around — it is the same rule as the gizmo's. A bone an animation drives takes its
- * transform from the pose; writing one outside record mode would be overwritten on the next frame
- * with nothing said. Inside record mode the value is handed to {@link ClipRecorder} and the
- * recording row keys it, which is what makes it stay.
+ * <p>Writing one moves the bone, exactly as dragging the gizmo does — both go through
+ * {@link JointPoseHandle}, which is the object these rows are drawn from. There is no mode to arm:
+ * see {@link ClipRecorder}.
  */
 public class ClipDetailsPanel extends UIElement {
 
@@ -74,6 +69,17 @@ public class ClipDetailsPanel extends UIElement {
                 rebuildPending = false;
                 rebuild();
             }
+            // ⚠️ The bone rows are drawn straight off the handle's fields, and a configurator row
+            // reads the field rather than a getter — so without this the pose shown would be the one
+            // from whenever the rows were built, while the character animated underneath them. This
+            // is Unreal's UBoneProxy::Tick, and it is only done while the rows are actually on
+            // screen: a bone nobody is looking at costs nothing.
+            if (pushed == null) {
+                JointPoseHandle handle = focusedHandle();
+                if (handle != null) {
+                    handle.refreshFromRig();
+                }
+            }
         });
         rebuild();
         state.addReloadListener(() -> rebuildPending = true);
@@ -102,6 +108,19 @@ public class ClipDetailsPanel extends UIElement {
     @Nullable
     public IConfigurable pushedConfigurable() {
         return pushed;
+    }
+
+    /**
+     * The object the bone rows are drawn from, or null when they are not being shown — a test hook.
+     *
+     * <p>Worth being able to ask, because the failure this replaced was invisible from outside: the
+     * rows were <i>there</i>, laid out, correct-looking, and reporting the wrong quantity at every
+     * frame of the clip. What a test can check is whether the thing behind them reports the bone's
+     * pose and whether that pose follows the playhead.
+     */
+    @Nullable
+    public JointPoseHandle boneSubject() {
+        return pushed == null ? focusedHandle() : null;
     }
 
     // ------------------------------------------------------------------ rebuild policy
@@ -152,36 +171,49 @@ public class ClipDetailsPanel extends UIElement {
     }
 
     /**
-     * ⚠️ The frame number is part of it, and only while <b>not</b> recording.
+     * ⚠️ The playhead is deliberately NOT part of it.
      *
-     * <p>The bone rows read the live pose once, at build time — so without this they would go on
-     * reporting the pose from whenever the panel was last built while the author scrubbed the clip
-     * underneath them. Frames rather than raw seconds so playback rebuilds this at most once per
-     * frame instead of once per render.
+     * <p>The bone rows are drawn from a live {@link JointPoseHandle}, and the values in it are pulled
+     * from the rig every tick (see the tick listener), so scrubbing needs no rebuild — the rows
+     * follow on their own. Putting the frame in here instead would tear the rows down and build them
+     * again sixty times a second during playback, destroying whichever field was being typed into
+     * every time it did.
      *
-     * <p>⚠️ The bone rows are NOT in it, and must not be: they are a live {@link BonePose} object,
-     * so LDLib2 reads and writes the same fields the gizmo does. Rebuilding while one is being typed
-     * into would destroy the field mid-word, and there is nothing to gain — the values are never
-     * stale.
+     * <p>The handle's identity <b>is</b> in it: the recorder makes a new one whenever the focused
+     * joint or the previewed rig changes, and rows pointing at the previous one would go on reporting
+     * a bone of a model that is no longer in the viewport.
      */
     private String signature() {
         if (pushed != null) {
             return "pushed:" + System.identityHashCode(pushed);
         }
-        return "joint:" + state.focusedJoint();
+        return "joint:" + state.focusedJoint() + ":" + System.identityHashCode(focusedHandle());
+    }
+
+    /** The handle for the focused joint, or null when nothing is focused or nothing is previewed. */
+    @Nullable
+    private JointPoseHandle focusedHandle() {
+        ClipRecorder recorder = view.recorder();
+        if (recorder == null || state.focusedJoint() == null) {
+            return null;
+        }
+        JointPoseHandle handle = recorder.handle();
+        return handle != null && handle.jointName().equals(state.focusedJoint()) ? handle : null;
     }
 
     // ------------------------------------------------------------------ the default view
 
     /**
-     * The focused bone: its un-keyed {@link BonePose}, and the two buttons that resolve it.
+     * The focused bone: <b>where it is</b>, and the two buttons that resolve a pose.
      *
-     * <p>⚠️ <b>The pose object itself, not nine hand-rolled number rows.</b> {@link BonePose} is
-     * {@code @Configurable}, so LDLib2 draws the same three-component offset / rotation / scale
-     * widgets every other transform in this editor gets, and the fields it writes are the ones the
-     * gizmo writes — one object, no copying back, nothing to go stale. The previous version built
-     * nine separate {@code NumberConfigurator}s out of a snapshot, which is both uglier than the
-     * editor's own transform panel and a second answer to "where is this bone".
+     * <p>⚠️ <b>The pose, not the correction.</b> This used to show the joint's {@link BonePose} — the
+     * un-keyed additive offset — which reads {@code 0,0,0 / 0,0,0 / 1,1,1} on a clip that is plainly
+     * animating, because that is what "no correction yet" is. Unreal shows the bone's local
+     * transform here and computes the correction only when Key is pressed
+     * ({@code BoneProxy.cpp:52-105}, {@code AnimPreviewInstance.cpp:339-403}); so does this now.
+     *
+     * <p>The object drawn is {@link JointPoseHandle} — the very thing the gizmo drags. One object,
+     * no copying back, and a number typed here does exactly what dragging the bone there does.
      */
     private void buildDefault(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
         String joint = state.focusedJoint();
@@ -192,21 +224,20 @@ public class ClipDetailsPanel extends UIElement {
         }
         group.addConfigurator(readOnlyRow("es.clip.details.joint", joint));
         ClipRecorder recorder = view.recorder();
-        if (recorder == null || view.preview().skeleton() == null) {
+        JointPoseHandle handle = focusedHandle();
+        if (recorder == null || handle == null || view.preview().skeleton() == null) {
             group.addConfigurator(readOnlyRow("es.clip.details.no_preview", ""));
             return;
         }
+
+        handle.refreshFromRig();   // so the rows are right on their very first frame, not one late
+        handle.buildConfigurator(group);
         if (!state.writable) {
+            // the numbers are worth seeing on a cache clip; the writes are refused by the handle
+            // itself, and this says so rather than leaving a row that silently does nothing
             group.addConfigurator(readOnlyRow("es.clip.details.read_only", ""));
             return;
         }
-
-        BonePose pose = state.document.posedBone(joint);
-        pose.setOnChanged(() -> {
-            state.document.posesChanged();
-            state.notifyChanged();
-        });
-        pose.buildConfigurator(group);
 
         group.addConfigurator(new ButtonConfigurator("es.clip.key", "es.clip.key.button",
                 button -> view.keyPosedBones()));

@@ -123,6 +123,12 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float rangeMin = -1f;
         float rangeMax = 1f;
         boolean rangeFitted;
+        /**
+         * The extent the <b>collapsed lane</b> last actually drew against — recorded rather than
+         * derived, so a test can assert what happened rather than what should have.
+         */
+        float drawnLaneMin;
+        float drawnLaneMax;
 
         // drag
         int dragCurve = -1;
@@ -225,9 +231,18 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     protected void drawLaneContent(ClipTimelineContext ctx, GuiGraphics graphics, ClipTrack track,
                                    CurveRowUIState st, float x, float y, float width, float height) {
         List<CurveRef> curves = curvesOf(ctx, track);
-        float[] range = laneRange(ctx, curves);
+        // ⚠️ The row's OWN range, the same one the expanded graph uses, and not a range fitted to
+        // this thumbnail's content. Fitting here was a real bug: a channel the author never touched
+        // holds values a few parts in 10⁵ from zero (see ClipRecorder.pose), and a range fitted to
+        // those is 0.0002 wide — so a flat line became a mountain range, in a 14-pixel row, while
+        // the graph one click away showed the same channel dead flat. A thumbnail that disagrees
+        // with the thing it is a thumbnail of is worse than no thumbnail.
+        fitRangeOnce(st, curves);
+        st.drawnLaneMin = st.rangeMin;
+        st.drawnLaneMax = st.rangeMax;
         for (CurveRef curve : curves) {
-            drawPolyline(ctx, graphics, curve, x, y + 1, width, height - 2, range[0], range[1], 0x66);
+            drawPolyline(ctx, graphics, curve, x, y + 1, width, height - 2,
+                    st.drawnLaneMin, st.drawnLaneMax, 0x66);
         }
         for (CurveRef curve : curves) {
             for (ClipDocument.Key key : curve.channel().keys()) {
@@ -238,24 +253,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 DrawerHelper.drawSolidRect(graphics, kx - 1.5f, y + height / 2f - 1.5f, 3, 3, KEY_COLOR);
             }
         }
-    }
-
-    /** Vertical extent that fits every key of the row, with a little air. Only used by the lane. */
-    private float[] laneRange(ClipTimelineContext ctx, List<CurveRef> curves) {
-        float min = Float.MAX_VALUE;
-        float max = -Float.MAX_VALUE;
-        for (CurveRef curve : curves) {
-            for (ClipDocument.Key key : curve.channel().keys()) {
-                float v = key.value()[curve.component()];
-                min = Math.min(min, v);
-                max = Math.max(max, v);
-            }
-        }
-        if (min > max) {
-            return new float[]{-1f, 1f};
-        }
-        float pad = Math.max(1e-3f, (max - min) * 0.15f);
-        return new float[]{min - pad, max + pad};
     }
 
     /**
@@ -414,12 +411,11 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         box.style(style -> style
                 .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) ->
                         drawGraph(ctx, graphics, track, st, x, y, w, h))
+                // ⚠️ The marquee is NOT drawn here; the host draws it over the whole lane column.
+                // See ClipTimelineContext.setMarquee — an overlay escapes its own overflow scissor.
                 .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
                     ctx.drawPlayhead(graphics, x, y, w, h);
                     drawKeyTooltip(ctx, graphics, track, st, mx, my, x, y, w, h);
-                    if (st.marquee) {
-                        drawMarquee(graphics, st);
-                    }
                 }));
         container.addChild(box);
 
@@ -442,6 +438,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             if (st.marquee) {
                 st.mX1 = e.x;
                 st.mY1 = e.y;
+                ctx.setMarquee(st.mX0, st.mY0, st.mX1, st.mY1);
             } else {
                 onDrag(ctx, track, st, e);
             }
@@ -462,12 +459,21 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return st.soloCurve < 0 || st.soloCurve == index;
     }
 
-    /** Grows the range to fit every key the first time the graph is opened, never after. */
+    /**
+     * Grows the row's value range to fit every key, once, and never shrinks it: the range is view
+     * state and the author's own Shift+wheel zoom is theirs to keep.
+     *
+     * <p>⚠️ It does not count as fitted while the row has <b>no keys at all</b>. An additive row is
+     * created empty and filled by Key, so latching on the first draw would pin it at the default
+     * ±1 and no correction added afterwards would ever fit in it.
+     *
+     * <p>The ±1 default is also the floor, deliberately: a channel whose values are all zero — or
+     * are float dust a hair away from it — stays flat instead of being magnified into shape.
+     */
     private void fitRangeOnce(CurveRowUIState st, List<CurveRef> curves) {
         if (st.rangeFitted) {
             return;
         }
-        st.rangeFitted = true;
         float min = Float.MAX_VALUE;
         float max = -Float.MAX_VALUE;
         for (CurveRef curve : curves) {
@@ -480,6 +486,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         if (min > max) {
             return;
         }
+        st.rangeFitted = true;
         float pad = Math.max(0.5f, (max - min) * 0.1f);
         st.rangeMin = Math.min(st.rangeMin, min - pad);
         st.rangeMax = Math.max(st.rangeMax, max + pad);
@@ -558,8 +565,13 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         }
         List<Vector2f> points = new ArrayList<>(times.size());
         for (float t : times) {
-            points.add(new Vector2f(ctx.timeToScreenX(t),
-                    valueToY(document.sampleComponent(channel, curve.component(), t), y, height, min, max)));
+            // ⚠️ Clamped to the box. A background texture is drawn OUTSIDE its element's overflow
+            // scissor ({@code UIElement.drawInBackgroundInternal}), so a value past the range — one
+            // Shift+wheel zoom is enough — would otherwise draw straight across the rows above and
+            // below. Flat at the edge is what "it leaves the graph here" should look like anyway.
+            float py = valueToY(document.sampleComponent(channel, curve.component(), t),
+                    y, height, min, max);
+            points.add(new Vector2f(ctx.timeToScreenX(t), Math.max(y, Math.min(y + height, py))));
         }
         int color = (curve.color() & 0x00FFFFFF) | (alpha << 24);
         DrawerHelper.drawLines(graphics, points, color, color, 0.5f);
@@ -615,15 +627,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         float ty = Math.max(y, my - 10);
         DrawerHelper.drawSolidRect(graphics, tx - 1, ty - 1, tw + 2, 10, ColorPattern.BLACK.color);
         DrawerHelper.drawText(graphics, text, tx, ty, 1f, ColorPattern.WHITE.color);
-    }
-
-    private void drawMarquee(GuiGraphics graphics, CurveRowUIState st) {
-        float x = Math.min(st.mX0, st.mX1);
-        float y = Math.min(st.mY0, st.mY1);
-        float w = Math.abs(st.mX1 - st.mX0);
-        float h = Math.abs(st.mY1 - st.mY0);
-        DrawerHelper.drawSolidRect(graphics, x, y, w, h, 0x33FFFFFF);
-        DrawerHelper.drawBorder(graphics, x, y, w, h, ColorPattern.WHITE.color, 1);
     }
 
     // ------------------------------------------------------------------ value ↔ pixel
@@ -954,6 +957,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
     private void finishMarquee(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st, UIElement box) {
         st.marquee = false;
+        ctx.clearMarquee();
         float x0 = Math.min(st.mX0, st.mX1);
         float y0 = Math.min(st.mY0, st.mY1);
         float x1 = Math.max(st.mX0, st.mX1);
@@ -1347,6 +1351,21 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     public static float[] valueRange(ClipTrackUIState state) {
         CurveRowUIState st = (CurveRowUIState) state;
         return new float[]{st.rangeMin, st.rangeMax};
+    }
+
+    /**
+     * The value extent the <b>collapsed lane</b> last drew against.
+     *
+     * <p>⚠️ Recorded at draw time, not recomputed here, and that is the whole value of it: it should
+     * equal {@link #valueRange}, and a test that asserts so is asserting that a thumbnail is a
+     * thumbnail of the graph beside it. The lane used to fit a range to its own content, so a channel
+     * of near-zero values was magnified two thousand times into a fourteen-pixel mountain range while
+     * its graph, one click away, drew the same channel flat. Deriving this from {@code valueRange}
+     * would make the check true by construction and blind to exactly that.
+     */
+    public static float[] laneRange(ClipTrackUIState state) {
+        CurveRowUIState st = (CurveRowUIState) state;
+        return new float[]{st.drawnLaneMin, st.drawnLaneMax};
     }
 
     // ------------------------------------------------------------------ inspector

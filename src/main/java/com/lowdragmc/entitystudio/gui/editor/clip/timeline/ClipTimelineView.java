@@ -80,6 +80,8 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     private static final float SNAP_PX = 6f;
     private static final int RULER_TEXT = 0xFF9A9A9A;
     private static final int PLAYHEAD = 0xFFFF4444;
+    private static final int MARQUEE_FILL = 0x33FFFFFF;
+    private static final int MARQUEE_EDGE = 0xFFFFFFFF;
 
     private final ClipEditorState state;
     private final ClipEditorView view;
@@ -107,6 +109,13 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     private int rebuilds;
     /** The fit is deferred until the pane has a width — measuring before layout gives nonsense. */
     private boolean fitted;
+
+    /** The selection rectangle a row asked for, in screen coordinates. See {@link #setMarquee}. */
+    private boolean marquee;
+    private float marqueeX0;
+    private float marqueeY0;
+    private float marqueeX1;
+    private float marqueeY1;
 
     @Nullable
     private ClipTrack selectedTrack;
@@ -184,7 +193,11 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
                     l.width(11);
                     l.height(11);
                 });
-        snap.style(style -> style.tooltips(Component.translatable("es.clip.snap")));
+        // ⚠️ Read back every tick, like the play button's label above. The SAME setting also has a
+        // row in Basic Settings, and a toggle that only ever writes shows its own last click rather
+        // than the value — two controls over one field, disagreeing.
+        snap.addEventListener(UIEvents.TICK, e -> snap.setOn(state.snapToFrames(), false));
+        snap.style(style -> style.tooltips(Component.translatable("es.clip.snap.tips")));
 
         UIElement spacer = new UIElement();
         spacer.layout(l -> l.flex(1));
@@ -280,9 +293,13 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
             l.flexDirection(FlexDirection.COLUMN);
         });
         // ONE continuous playhead over the ruler and every lane, so it reads as a single line
-        // instead of a segment per row
-        column.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTick) ->
-                drawPlayhead(graphics, x, y, w, Math.max(0, h - HSCROLL_HEIGHT))));
+        // instead of a segment per row — and the marquee with it, for the same reason: this is the
+        // only overlay drawn after every row, so nothing can be painted over it. See setMarquee.
+        column.style(style -> style.overlayTexture((graphics, mouseX, mouseY, x, y, w, h, partialTick) -> {
+            float lanes = Math.max(0, h - HSCROLL_HEIGHT);
+            drawPlayhead(graphics, x, y, w, lanes);
+            drawMarquee(graphics, x, y, w, lanes);
+        }));
 
         ruler.setId("es_clip_ruler");
         ruler.addClass("es-clip-ruler");
@@ -799,6 +816,38 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         DrawerHelper.drawSolidRect(graphics, px, y, 1, height, PLAYHEAD);
     }
 
+    // ------------------------------------------------------------------ marquee
+
+    @Override
+    public void setMarquee(float x0, float y0, float x1, float y1) {
+        marquee = true;
+        marqueeX0 = x0;
+        marqueeY0 = y0;
+        marqueeX1 = x1;
+        marqueeY1 = y1;
+    }
+
+    @Override
+    public void clearMarquee() {
+        marquee = false;
+    }
+
+    /** Clamped to the lane viewport, so a drag off the bottom edge stops at it rather than at nothing. */
+    private void drawMarquee(GuiGraphics graphics, float x, float y, float width, float height) {
+        if (!marquee) {
+            return;
+        }
+        float x0 = Math.max(x, Math.min(marqueeX0, marqueeX1));
+        float y0 = Math.max(y, Math.min(marqueeY0, marqueeY1));
+        float x1 = Math.min(x + width, Math.max(marqueeX0, marqueeX1));
+        float y1 = Math.min(y + height, Math.max(marqueeY0, marqueeY1));
+        if (x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        DrawerHelper.drawSolidRect(graphics, x0, y0, x1 - x0, y1 - y0, MARQUEE_FILL);
+        DrawerHelper.drawBorder(graphics, x0, y0, x1 - x0, y1 - y0, MARQUEE_EDGE, 1);
+    }
+
     @Override
     public float snap(float time, boolean ctrl) {
         return ctrl ? Math.max(0f, time) : state.snap(time);
@@ -1121,6 +1170,18 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     /** @see #rebuilds */
     public int rebuildCount() {
         return rebuilds;
+    }
+
+    /**
+     * The selection rectangle currently being dragged as {@code {x0, y0, x1, y1}}, or null.
+     *
+     * <p>A test hook, and the thing worth asking: the marquee is drawn, not built, so a scenario
+     * cannot find it in the tree — and whether it is the <b>host</b> that holds it is exactly what
+     * decides whether it ends up underneath the rows below its own lane.
+     */
+    @Nullable
+    public float[] marqueeForTest() {
+        return marquee ? new float[]{marqueeX0, marqueeY0, marqueeX1, marqueeY1} : null;
     }
 
     /** Which rows exist, as one string — a test hook, so a spurious rebuild can be diffed. */

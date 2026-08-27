@@ -1,9 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -33,17 +29,18 @@ import org.joml.Vector3f;
  * has no notion of the current frame, it just runs. Scrubbing therefore carries the drag with you
  * until you key it — which is what makes "pose it here, scrub there, key it there" work.
  *
- * <p>{@link Configurable} rather than nine hand-rolled number rows: the Details pane shows this
- * object and LDLib2 draws its own three-component transform widgets, the same ones every other
- * transform in the editor uses.
+ * <p>⚠️ <b>Nothing shows these numbers, and nothing should.</b> They were {@code @Configurable} for a
+ * while and the Details pane drew them — so selecting a bone on a clip that was plainly animating
+ * showed {@code 0,0,0 / 0,0,0 / 1,1,1} at every frame. That is the correct value of a correction
+ * nobody has made yet, and it is useless: the pane is where "where is this bone" is answered. Unreal
+ * shows the bone's <i>pose</i> there and never shows a modify-bone node's fields at all. See
+ * {@link JointPoseHandle}.
  */
-public final class BonePose implements IConfigurable {
+public final class BonePose {
 
     /** What the values mean when nothing has been moved. */
     public static final BonePose IDENTITY = new BonePose();
 
-    @Configurable(name = "es.clip.bone.offset", tips = "es.clip.bone.offset.tips")
-    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f translation = new Vector3f();
 
     /**
@@ -54,17 +51,9 @@ public final class BonePose implements IConfigurable {
      * to type "-8 degrees about X". A quaternion cannot be keyed component-wise into anything an
      * author can reason about.
      */
-    @Configurable(name = "es.clip.bone.turn", tips = "es.clip.bone.turn.tips")
-    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE}, wheel = 1)
     private final Vector3f rotation = new Vector3f();
 
-    @Configurable(name = "es.clip.bone.resize", tips = "es.clip.bone.resize.tips")
-    @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f scale = new Vector3f(1f, 1f, 1f);
-
-    /** Called whenever any of the three changes, so the preview can re-pose. */
-    private transient Runnable onChanged = () -> {
-    };
 
     public BonePose() {
     }
@@ -73,10 +62,11 @@ public final class BonePose implements IConfigurable {
         set(other);
     }
 
-    public void setOnChanged(Runnable onChanged) {
-        this.onChanged = onChanged;
-    }
-
+    /**
+     * Live, and mutated in place by whoever poses the bone — {@link ClipRecorder#pose}. The caller
+     * tells the document afterwards ({@link ClipDocument#posesChanged}), because it also knows
+     * whether anything else has to be told.
+     */
     public Vector3f translation() {
         return translation;
     }
@@ -87,24 +77,6 @@ public final class BonePose implements IConfigurable {
 
     public Vector3f scale() {
         return scale;
-    }
-
-    @ConfigSetter(field = "translation")
-    public void translation(Vector3f value) {
-        translation.set(value);
-        onChanged.run();
-    }
-
-    @ConfigSetter(field = "rotation")
-    public void rotation(Vector3f value) {
-        rotation.set(value);
-        onChanged.run();
-    }
-
-    @ConfigSetter(field = "scale")
-    public void scale(Vector3f value) {
-        scale.set(value);
-        onChanged.run();
     }
 
     public void set(BonePose other) {

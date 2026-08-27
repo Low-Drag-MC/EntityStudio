@@ -122,6 +122,28 @@ public final class ClipRecorder {
      * bone lands exactly where it was put.
      */
     public void pose(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale) {
+        pose(jointName, translation, rotation, scale, null);
+    }
+
+    /**
+     * The same, writing <b>one</b> axis set.
+     *
+     * <p>⚠️ This is not an optimisation, it is what stops a rotate-only drag writing junk into the
+     * translation. The caller's translation and scale come from decomposing the joint's pose matrix,
+     * so recomposing them into a correction goes through a matrix inverse, a multiply and a
+     * decomposition and comes back a few parts in 10⁵ away from where it started. That is invisible
+     * in the viewport, and it is not invisible on the timeline: the translation row auto-scales to
+     * its own content, so three keys holding 1e-4, -2e-4, 1e-4 draw as a mountain range on a channel
+     * the author never touched. It was reported exactly that way.
+     *
+     * <p>Unreal writes one component too, for the same reason and by the same rule — Location edits
+     * touch {@code ModifyBone.Translation}, Rotation edits touch {@code ModifyBone.Rotation}, Scale
+     * edits touch {@code ModifyBone.Scale}, and never each other ({@code BoneProxy.cpp:561-629}).
+     *
+     * @param only the only axis set this write may change, or null for all three
+     */
+    public void pose(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale,
+                     @Nullable ClipDocument.AdditivePath only) {
         ClipDocument document = state.document;
         float time = state.snap(state.playhead());
 
@@ -161,10 +183,16 @@ public final class ClipRecorder {
                 totalT, totalR, totalS, offset, turn, resize);
 
         BonePose posed = document.posedBone(jointName);
-        posed.translation().set(offset);
-        float[] euler = AdditiveBake.quaternionToEuler(turn);
-        posed.rotation().set(euler[0], euler[1], euler[2]);
-        posed.scale().set(resize);
+        if (only == null || only == ClipDocument.AdditivePath.TRANSLATION) {
+            posed.translation().set(offset);
+        }
+        if (only == null || only == ClipDocument.AdditivePath.ROTATION) {
+            float[] euler = AdditiveBake.quaternionToEuler(turn);
+            posed.rotation().set(euler[0], euler[1], euler[2]);
+        }
+        if (only == null || only == ClipDocument.AdditivePath.SCALE) {
+            posed.scale().set(resize);
+        }
         document.posesChanged();
         state.notifyChanged();
     }

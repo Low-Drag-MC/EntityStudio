@@ -107,6 +107,14 @@ public class ClipEditorView extends View {
         addChild(buildToolbar());
 
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
+        // ⚠️ flex(1), not the 100% height a SplittableWindow gives itself. It is not this view's only
+        // child — the toolbar row is above it — so "as tall as the whole view" makes the two of them
+        // 16px taller than the space they are in, and the bottom of the timeline falls off the
+        // outside of the editor. The sibling editors get away with the default because their window
+        // IS their only child. Setting the flex shorthand is enough on its own (taffy: flex >= 0 sets
+        // grow, shrink AND basis, and the basis is what the percentage height was feeding), but the
+        // height is cleared too so nothing reads as if it still had an opinion.
+        rootWindow.layout(l -> l.heightAuto().flex(1));
         // Only our own panes may dock in here — without the gate a pane from the surrounding editor
         // could be dropped in and would then be destroyed with this document. Set before splitting:
         // the filter is inherited by every window split out of this one.
@@ -127,14 +135,20 @@ public class ClipEditorView extends View {
         SplittableWindow timelineWindow = centreRows.getSecond().setImmortal(true);
 
         // two tabs in one window: same ViewContainer, so they are siblings the way UE's left column is
-        dock(leftColumn, pane("es.clip.pane.basic", Icons.SETTINGS, basicSettings));
+        View basicSettingsPane = pane("es.clip.pane.basic", Icons.SETTINGS, basicSettings);
+        dock(leftColumn, basicSettingsPane);
         dock(leftColumn, pane("es.clip.pane.skeleton", Icons.MODEL, skeletonTree));
         dock(previewWindow, pane("es.clip.pane.preview", Icons.MESH, preview));
         dock(timelineWindow, pane("es.clip.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
+        // ⚠️ Named, not "whichever pane comes out of the set first". `panes` is backed by an
+        // IdentityHashMap, whose iteration order follows identity hash codes — so which of the two
+        // left tabs opened selected was decided afresh by the JVM on every run. It was Basic
+        // Settings most of the time and Skeleton Tree sometimes, which is the kind of difference
+        // nobody reports and every test intermittently trips over.
         ViewContainer leftContainer = leftColumn.getViewContainer();
-        if (leftContainer != null && !panes.isEmpty()) {
-            leftContainer.selectView(panes.iterator().next());
+        if (leftContainer != null) {
+            leftContainer.selectView(basicSettingsPane);
         }
         addChild(rootWindow);
 
@@ -415,6 +429,16 @@ public class ClipEditorView extends View {
     /** The Details pane — the timeline pushes into it, and the autotest harness reads it. */
     public ClipDetailsPanel details() {
         return details;
+    }
+
+    /** The Skeleton Tree pane — used by the client autotest harness to click a bone the way a person does. */
+    public ClipSkeletonTreePanel skeletonTree() {
+        return skeletonTree;
+    }
+
+    /** The Basic Settings pane — used by the client autotest harness. */
+    public ClipBasicSettingsPanel basicSettings() {
+        return basicSettings;
     }
 
     /** What turns a posed bone into a correction — see {@link ClipRecorder}. */
