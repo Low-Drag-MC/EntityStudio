@@ -208,13 +208,8 @@ public final class ClipRecorder {
         // ⚠️ No history entry is pushed here. The caller wraps this in ClipEditorView.edit, which
         // snapshots the whole document — one entry for one press of Key, however many bones it took.
         for (String joint : joints) {
-            BonePose posed = document.posedBones().getOrDefault(joint, BonePose.IDENTITY);
-            for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
-                float[] keyed = new float[3];
-                document.sampleAdditive(joint, path, time, keyed);
-                document.insertKey(document.ensureAdditiveChannel(joint, path), time,
-                        composed(path, keyed, posed));
-            }
+            foldPoseIntoKeys(document, joint,
+                    document.posedBones().getOrDefault(joint, BonePose.IDENTITY), time);
         }
         document.clearPosed();
         state.notifyChanged();
@@ -222,26 +217,37 @@ public final class ClipRecorder {
     }
 
     /**
-     * The keyed correction with the un-keyed pose folded in — the same composition the bake does.
+     * Writes {@code keyed ⊗ posed} into all three of a joint's correction channels at {@code time}.
      *
-     * <p>⚠️ It has to be the same one, or the pose would shift the instant it was keyed: the preview
-     * shows {@code keyed ⊗ posed} and the key must therefore <b>be</b> {@code keyed ⊗ posed}. Shared
-     * with {@code AdditiveBake.composePose} through this one arithmetic, written twice rather than
-     * once only because one side works on a float[3] channel sample and the other on a whole joint.
+     * <p>⚠️ <b>The composition is {@link AdditiveBake#composeCorrection}, the same call the bake
+     * makes.</b> It has to be the same call and not merely the same arithmetic: the preview shows
+     * {@code keyed ⊗ posed}, so the key must <i>be</i> {@code keyed ⊗ posed}, and two copies of the
+     * formula is two things that can drift. When they drift the character twitches at the instant of
+     * keying — the pose the author just spent a minute on jumps somewhere else as they commit it.
+     *
+     * <p>All three paths, even the ones the pose leaves alone, because that is Unreal's rule: a
+     * keyed bone gets a whole {@code FTransform}, and a path with no correction keys at identity,
+     * which is what lets a correction end ({@code AnimPreviewInstance.cpp:379-393}).
+     *
+     * <p>Package-visible so the invariant above can be tested without a running editor.
      */
-    private static float[] composed(ClipDocument.AdditivePath path, float[] keyed, BonePose posed) {
-        float[] delta = posed.valuesFor(path);
-        return switch (path) {
-            case TRANSLATION -> {
-                Vector3f moved = new Vector3f(delta[0], delta[1], delta[2]);
-                // the keyed correction's own rotation is what turns the offset, per the bake
-                yield new float[]{keyed[0] + moved.x, keyed[1] + moved.y, keyed[2] + moved.z};
-            }
-            case ROTATION -> AdditiveBake.quaternionToEuler(
-                    AdditiveBake.eulerToQuaternion(keyed)
-                            .mul(AdditiveBake.eulerToQuaternion(delta)).normalize());
-            case SCALE -> new float[]{keyed[0] * delta[0], keyed[1] * delta[1], keyed[2] * delta[2]};
-        };
+    static void foldPoseIntoKeys(ClipDocument document, String joint, BonePose posed, float time) {
+        // ⚠️ Sampled ONCE, before anything is written. The offset composition is turned by the
+        // keyed rotation, so writing the rotation channel first would turn the offset by the value
+        // that already includes this very pose.
+        float[] keyedRotation = new float[3];
+        document.sampleAdditive(joint, ClipDocument.AdditivePath.ROTATION, time, keyedRotation);
+        float[][] folded = new float[3][];
+        for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
+            float[] keyed = new float[3];
+            document.sampleAdditive(joint, path, time, keyed);
+            AdditiveBake.composeCorrection(keyed, posed, path, keyedRotation);
+            folded[path.ordinal()] = keyed;
+        }
+        for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
+            document.insertKey(document.ensureAdditiveChannel(joint, path), time,
+                    folded[path.ordinal()]);
+        }
     }
 
     // ------------------------------------------------------------------ reading the rig

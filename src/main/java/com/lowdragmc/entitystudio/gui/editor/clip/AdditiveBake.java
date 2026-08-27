@@ -149,14 +149,16 @@ public final class AdditiveBake {
         Vector3f bs = new Vector3f(1f, 1f, 1f);
         float[] scratch = new float[4];
         float[] correction = new float[3];
+        float[] keyedRotation = new float[3];
 
         for (int k = 0; k < times.length; k++) {
             float t = times[k];
             readBase(baseT, baseR, baseS, t, bind, jointIndex, scratch, bt, br, bs);
 
+            sampleChannel(layR, ClipDocument.AdditivePath.ROTATION, t, keyedRotation);
             if (wantT) {
                 sampleChannel(layT, ClipDocument.AdditivePath.TRANSLATION, t, correction);
-                composePose(correction, posed, ClipDocument.AdditivePath.TRANSLATION, layR, t);
+                composeCorrection(correction, posed, ClipDocument.AdditivePath.TRANSLATION, keyedRotation);
                 // base.transformPosition(offset) = base.rotation * (base.scale * offset) + base.translation
                 Vector3f moved = new Vector3f(correction[0] * bs.x, correction[1] * bs.y, correction[2] * bs.z);
                 br.transform(moved).add(bt);
@@ -166,7 +168,7 @@ public final class AdditiveBake {
             }
             if (wantR) {
                 sampleChannel(layR, ClipDocument.AdditivePath.ROTATION, t, correction);
-                composePose(correction, posed, ClipDocument.AdditivePath.ROTATION, layR, t);
+                composeCorrection(correction, posed, ClipDocument.AdditivePath.ROTATION, keyedRotation);
                 Quaternionf composed = new Quaternionf(br).mul(eulerToQuaternion(correction));
                 valueR[k * 4] = composed.x;
                 valueR[k * 4 + 1] = composed.y;
@@ -175,7 +177,7 @@ public final class AdditiveBake {
             }
             if (wantS) {
                 sampleChannel(layS, ClipDocument.AdditivePath.SCALE, t, correction);
-                composePose(correction, posed, ClipDocument.AdditivePath.SCALE, layR, t);
+                composeCorrection(correction, posed, ClipDocument.AdditivePath.SCALE, keyedRotation);
                 valueS[k * 3] = bs.x * correction[0];
                 valueS[k * 3 + 1] = bs.y * correction[1];
                 valueS[k * 3 + 2] = bs.z * correction[2];
@@ -205,15 +207,14 @@ public final class AdditiveBake {
      * <p>⚠️ In correction space, and that is not a shortcut. Transform composition is associative,
      * so {@code base ⊗ keyed ⊗ posed} equals {@code base ⊗ (keyed ⊗ posed)} — which means the two
      * can be folded together without the base being involved at all, and the same fold is what
-     * {@link ClipRecorder#keySelected} writes when the author presses Key. One composition, used
-     * twice, so the preview cannot disagree with what gets keyed.
+     * {@link ClipRecorder#foldPoseIntoKeys} calls when the author presses Key — the same method,
+     * not merely the same arithmetic, so the preview cannot disagree with what gets keyed.
      *
      * <p>The rotation the offset is turned by is the <b>keyed correction's</b> rotation, not the
      * base's: within correction space that is what plays the role of the parent transform.
      */
-    private static void composePose(float[] correction, @Nullable BonePose posed,
-                                    ClipDocument.AdditivePath path,
-                                    @Nullable ClipDocument.AdditiveChannel keyedRotation, float t) {
+    static void composeCorrection(float[] correction, @Nullable BonePose posed,
+                                  ClipDocument.AdditivePath path, float[] keyedRotation) {
         if (posed == null || posed.isIdentity()) {
             return;
         }
@@ -222,10 +223,8 @@ public final class AdditiveBake {
             case TRANSLATION -> {
                 // keyed.transformPosition(delta) — but the keyed correction's own scale is in the
                 // SCALE channel, which is sampled separately, so only its rotation applies here
-                float[] keyedR = new float[3];
-                sampleChannel(keyedRotation, ClipDocument.AdditivePath.ROTATION, t, keyedR);
                 Vector3f turned = new Vector3f(delta[0], delta[1], delta[2]);
-                eulerToQuaternion(keyedR).transform(turned);
+                eulerToQuaternion(keyedRotation).transform(turned);
                 correction[0] += turned.x;
                 correction[1] += turned.y;
                 correction[2] += turned.z;

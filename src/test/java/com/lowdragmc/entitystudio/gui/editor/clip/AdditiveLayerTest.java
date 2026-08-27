@@ -390,4 +390,165 @@ class AdditiveLayerTest {
         assertEquals(2.5f, doc.duration(), EPS);
         assertDoesNotThrow(doc::toAsset);
     }
+    // ---- the un-keyed pose, and the invariant that it must key to itself
+
+    /**
+     * ⚠️ <b>The preview and the Key button must produce the same clip.</b>
+     *
+     * <p>This is the one invariant the whole posing model rests on. A dragged bone is shown by
+     * composing a {@link BonePose} onto the keyed correction inside the bake; pressing Key composes
+     * the same two the same way and writes the result as a keyframe. If those two ever disagree the
+     * character <b>twitches at the instant of keying</b> — the pose the author spent a minute
+     * getting right jumps somewhere else the moment they commit it, and nothing says why.
+     *
+     * <p>So this bakes it both ways and compares. A mutation that drops the rotation out of one
+     * side's offset composition survived every scenario before this test existed, because the UI
+     * scenario only ever <i>rotates</i> a bone and the translation branch was never taken with a
+     * non-zero offset.
+     */
+    @Test
+    void anUnKeyedPoseBakesTheSameAsKeyingIt() {
+        ClipDocument doc = document(
+                track("bone", TrackPath.TRANSLATION, new float[]{0f, 1f},
+                        new float[]{1, 2, 3, 1, 2, 3}),
+                track("bone", TrackPath.ROTATION, new float[]{0f, 1f},
+                        new float[]{0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f, 0, 0.7071068f}),
+                track("bone", TrackPath.SCALE, new float[]{0f, 1f},
+                        new float[]{2, 2, 2, 2, 2, 2}));
+        doc.setBakeSkeleton(rig());
+        // ⚠️ An existing correction that already TURNS the bone, so the offset below has something
+        // to be turned by. With an identity keyed rotation the whole question is invisible.
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION),
+                0.5f, 0.25f, -0.5f, 0.75f);
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.ROTATION),
+                0.5f, 0f, 40f, 0f);
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE),
+                0.5f, 1.5f, 1.5f, 1.5f);
+
+        // now move the bone: an offset AND a turn AND a resize, none of them identity
+        BonePose posed = doc.posedBone("bone");
+        posed.translation().set(0.4f, -0.2f, 0.9f);
+        posed.rotation().set(0f, 0f, 25f);
+        posed.scale().set(1.25f, 1.25f, 1.25f);
+        doc.posesChanged();
+
+        Vector3f previewT = new Vector3f(translationAt(doc.toAsset(), "bone", 0.5f));
+        Quaternionf previewR = new Quaternionf(rotationAt(doc.toAsset(), "bone", 0.5f));
+        Vector3f previewS = new Vector3f(scaleAt(doc.toAsset(), "bone", 0.5f));
+
+        // key it exactly as the Key button does, then bake with no pose left
+        ClipRecorder.foldPoseIntoKeys(doc, "bone", posed, 0.5f);
+        doc.clearPosed();
+
+        Vector3f keyedT = translationAt(doc.toAsset(), "bone", 0.5f);
+        assertEquals(previewT.x, keyedT.x, EPS, "the offset moved when the pose was keyed");
+        assertEquals(previewT.y, keyedT.y, EPS, "the offset moved when the pose was keyed");
+        assertEquals(previewT.z, keyedT.z, EPS, "the offset moved when the pose was keyed");
+        assertSameRotation(previewR, rotationAt(doc.toAsset(), "bone", 0.5f),
+                "the rotation moved when the pose was keyed");
+        assertEquals(previewS.x, scaleAt(doc.toAsset(), "bone", 0.5f).x, EPS,
+                "the scale moved when the pose was keyed");
+    }
+
+    /** An un-keyed pose is not an edit: it cannot be saved, so it must not mark the document dirty. */
+    @Test
+    void movingABoneIsNotAnEditButKeyingItIs() {
+        ClipDocument doc = document(track("bone", TrackPath.TRANSLATION,
+                new float[]{0f, 1f}, new float[]{1, 2, 3, 1, 2, 3}));
+        doc.setBakeSkeleton(rig());
+        int version = doc.version();
+
+        BonePose posed = doc.posedBone("bone");
+        posed.translation().set(0.4f, 0f, 0f);
+        doc.posesChanged();
+        assertEquals(version, doc.version(), "moving a bone is not an edit to the clip");
+        assertTrue(doc.hasPosedBones(), "but it is something waiting to be keyed");
+
+        // ⚠️ And it shows, composed the way a correction composes — NOT added on. The rig's bind
+        // pose turns this bone 90 degrees about Y and scales it by 2, so an offset of 0.4 along the
+        // bone's own X lands 0.8 along the world's -Z. Asserting `x == 1.4` would have passed for
+        // an implementation that simply added the offset, which is the one mistake this whole file
+        // exists to catch.
+        Vector3f shown = translationAt(doc.toAsset(), "bone", 0.5f);
+        assertEquals(1f, shown.x, EPS, "the offset is not added along the parent's axes");
+        assertEquals(3f - 0.8f, shown.z, EPS,
+                "a moved bone has to be visible before it is keyed, turned by its own base");
+
+        ClipRecorder.foldPoseIntoKeys(doc, "bone", posed, 0.5f);
+        assertTrue(doc.version() != version, "keying it IS an edit");
+    }
+
+    /**
+     * Which rig the editor previews with changes the bake, and is still not an edit to the file.
+     *
+     * <p>Both halves matter and they used to be one field. Bumping the version here is what made
+     * the tab say "Unsaved changes" from the moment it opened; not invalidating the bake would make
+     * a correction on an unanimated joint compose against identity for the rest of the session.
+     */
+    @Test
+    void theRigTheBakeUsesIsNotAnEdit() {
+        ClipDocument doc = document(track("other", TrackPath.TRANSLATION,
+                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0}));
+        key(doc, doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.TRANSLATION),
+                0.5f, 1f, 0f, 0f);
+        Clip beforeRig = doc.toAsset();
+        int version = doc.version();
+
+        doc.setBakeSkeleton(rig());
+        assertEquals(version, doc.version(), "the preview's rig is not a document edit");
+        assertNotSame(beforeRig, doc.toAsset(), "but the bake has to notice the rig arrived");
+        // bind pose: translation (3,0,0), rotation 90 deg about Y, scale 2 -> offset (1,0,0)
+        // becomes base.transformPosition(offset) = 3 + rot*(2*1) on X -> 3 + (0,0,-2) ... on Z
+        assertEquals(3f, translationAt(doc.toAsset(), "bone", 0.5f).x, EPS,
+                "the correction has to compose against the rig's bind pose");
+        assertEquals(-2f, translationAt(doc.toAsset(), "bone", 0.5f).z, EPS,
+                "and the bind rotation has to turn the offset");
+    }
+    /**
+     * ⚠️ <b>The shared composition turns the offset by the keyed rotation.</b>
+     *
+     * <p>This exists because {@link #anUnKeyedPoseBakesTheSameAsKeyingIt} <b>cannot</b> catch a
+     * wrong formula, and finding that out was worth writing down. Once the bake and the Key button
+     * call the same method, they agree by construction — so an invariant test that only compares
+     * them is blind to the method itself being wrong. Deleting the {@code transform(turned)} line
+     * left all 705 tests green.
+     *
+     * <p>An invariant pins "these two agree". Only a value pins "and the thing they agree on is
+     * right". Both are needed and they are not substitutes.
+     *
+     * <p>The value: a correction that already turns the bone 90° about Y means a further offset
+     * along the bone's own +X has to come out along -Z. Adding it would leave it on +X.
+     */
+    @Test
+    void aPosedOffsetIsTurnedByTheCorrectionItComposesOnto() {
+        float[] correction = {0f, 0f, 0f};
+        BonePose posed = new BonePose();
+        posed.translation().set(1f, 0f, 0f);
+
+        AdditiveBake.composeCorrection(correction, posed, ClipDocument.AdditivePath.TRANSLATION,
+                new float[]{0f, 90f, 0f});
+
+        assertEquals(0f, correction[0], EPS, "the offset was added along the wrong axes");
+        assertEquals(0f, correction[1], EPS, "the offset was added along the wrong axes");
+        assertEquals(-1f, correction[2], EPS,
+                "a +X offset under a 90 deg Y correction has to come out along -Z");
+    }
+
+    /** The same, for the two paths that are not a rotation of anything. */
+    @Test
+    void aPosedTurnAndResizeComposeOntoTheirKeyedValues() {
+        BonePose posed = new BonePose();
+        posed.rotation().set(0f, 30f, 0f);
+        posed.scale().set(2f, 2f, 2f);
+
+        float[] rotation = {0f, 40f, 0f};
+        AdditiveBake.composeCorrection(rotation, posed, ClipDocument.AdditivePath.ROTATION,
+                new float[]{0f, 40f, 0f});
+        assertEquals(70f, rotation[1], 1e-2f, "two turns about the same axis add up");
+
+        float[] scale = {1.5f, 1.5f, 1.5f};
+        AdditiveBake.composeCorrection(scale, posed, ClipDocument.AdditivePath.SCALE,
+                new float[]{0f, 0f, 0f});
+        assertEquals(3f, scale[0], EPS, "scales multiply, they do not add");
+    }
 }
