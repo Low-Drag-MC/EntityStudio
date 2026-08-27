@@ -12,6 +12,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -67,19 +68,35 @@ public final class AdditiveBake {
     private AdditiveBake() {
     }
 
+    public static Clip bake(Clip base, List<ClipDocument.AdditiveChannel> layer, @Nullable Skeleton skeleton) {
+        return bake(base, layer, Map.of(), skeleton);
+    }
+
     /**
-     * @param layer    the corrections; an empty list returns {@code base} unchanged and untouched
+     * @param layer    the keyed corrections; empty, with no {@code posed}, returns {@code base}
+     *                 unchanged and untouched
+     * @param posed    bones the author has moved but not yet keyed, composed on top of the layer at
+     *                 <b>every</b> time — see {@link BonePose}. Unreal's modify-bone nodes run the
+     *                 same way: they have no notion of the current frame, they just run
+     *                 ({@code AnimPreviewInstance.cpp:203}), which is what makes a dragged bone stay
+     *                 put while you scrub to the frame you want to key it on.
      * @param skeleton the rig to take a base transform from for a joint the clip does not animate,
      *                 or null — see {@link ClipDocument#setBakeSkeleton}
      */
-    public static Clip bake(Clip base, List<ClipDocument.AdditiveChannel> layer, @Nullable Skeleton skeleton) {
-        if (layer.isEmpty()) {
+    public static Clip bake(Clip base, List<ClipDocument.AdditiveChannel> layer,
+                            Map<String, BonePose> posed, @Nullable Skeleton skeleton) {
+        if (layer.isEmpty() && posed.isEmpty()) {
             return base;
         }
         List<String> joints = new ArrayList<>();
         for (ClipDocument.AdditiveChannel channel : layer) {
             if (!channel.keys().isEmpty() && !joints.contains(channel.jointName())) {
                 joints.add(channel.jointName());
+            }
+        }
+        for (var entry : posed.entrySet()) {
+            if (!entry.getValue().isIdentity() && !joints.contains(entry.getKey())) {
+                joints.add(entry.getKey());
             }
         }
         if (joints.isEmpty()) {
@@ -94,14 +111,15 @@ public final class AdditiveBake {
             }
         }
         for (String joint : joints) {
-            bakeJoint(base, layer, joint, skeleton, bind, tracks);
+            bakeJoint(base, layer, posed.get(joint), joint, skeleton, bind, tracks);
         }
         return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
                 copyEvents(base), copyCurves(base), base.rootMotion());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */
-    private static void bakeJoint(Clip base, List<ClipDocument.AdditiveChannel> layer, String joint,
+    private static void bakeJoint(Clip base, List<ClipDocument.AdditiveChannel> layer,
+                                  @Nullable BonePose posed, String joint,
                                   @Nullable Skeleton skeleton, @Nullable LocalPose bind,
                                   List<Track> out) {
         Track baseT = trackOf(base, joint, TrackPath.TRANSLATION);
@@ -117,9 +135,11 @@ public final class AdditiveBake {
         // Only the paths the layer actually corrects are rebuilt. The other two are already right:
         // a translation whose layer offset is zero composes back to the base translation, so
         // rewriting it would only trade a sparse track for a dense one saying the same thing.
-        boolean wantT = layT != null;
-        boolean wantR = layR != null;
-        boolean wantS = layS != null;
+        // an un-keyed pose is a correction too, so its paths have to be rebuilt as well
+        boolean hasPose = posed != null && !posed.isIdentity();
+        boolean wantT = layT != null || hasPose;
+        boolean wantR = layR != null || hasPose;
+        boolean wantS = layS != null || hasPose;
         float[] valueT = wantT ? new float[times.length * 3] : null;
         float[] valueR = wantR ? new float[times.length * 4] : null;
         float[] valueS = wantS ? new float[times.length * 3] : null;
@@ -136,6 +156,7 @@ public final class AdditiveBake {
 
             if (wantT) {
                 sampleChannel(layT, ClipDocument.AdditivePath.TRANSLATION, t, correction);
+                composePose(correction, posed, ClipDocument.AdditivePath.TRANSLATION, layR, t);
                 // base.transformPosition(offset) = base.rotation * (base.scale * offset) + base.translation
                 Vector3f moved = new Vector3f(correction[0] * bs.x, correction[1] * bs.y, correction[2] * bs.z);
                 br.transform(moved).add(bt);
@@ -145,6 +166,7 @@ public final class AdditiveBake {
             }
             if (wantR) {
                 sampleChannel(layR, ClipDocument.AdditivePath.ROTATION, t, correction);
+                composePose(correction, posed, ClipDocument.AdditivePath.ROTATION, layR, t);
                 Quaternionf composed = new Quaternionf(br).mul(eulerToQuaternion(correction));
                 valueR[k * 4] = composed.x;
                 valueR[k * 4 + 1] = composed.y;
@@ -153,6 +175,7 @@ public final class AdditiveBake {
             }
             if (wantS) {
                 sampleChannel(layS, ClipDocument.AdditivePath.SCALE, t, correction);
+                composePose(correction, posed, ClipDocument.AdditivePath.SCALE, layR, t);
                 valueS[k * 3] = bs.x * correction[0];
                 valueS[k * 3 + 1] = bs.y * correction[1];
                 valueS[k * 3 + 2] = bs.z * correction[2];
@@ -173,6 +196,53 @@ public final class AdditiveBake {
             out.add(new Track(joint, TrackPath.SCALE, Interpolation.LINEAR, times, valueS));
         } else if (baseS != null) {
             out.add(baseS);
+        }
+    }
+
+    /**
+     * Composes an un-keyed {@link BonePose} onto the keyed correction, <b>in correction space</b>.
+     *
+     * <p>⚠️ In correction space, and that is not a shortcut. Transform composition is associative,
+     * so {@code base ⊗ keyed ⊗ posed} equals {@code base ⊗ (keyed ⊗ posed)} — which means the two
+     * can be folded together without the base being involved at all, and the same fold is what
+     * {@link ClipRecorder#keySelected} writes when the author presses Key. One composition, used
+     * twice, so the preview cannot disagree with what gets keyed.
+     *
+     * <p>The rotation the offset is turned by is the <b>keyed correction's</b> rotation, not the
+     * base's: within correction space that is what plays the role of the parent transform.
+     */
+    private static void composePose(float[] correction, @Nullable BonePose posed,
+                                    ClipDocument.AdditivePath path,
+                                    @Nullable ClipDocument.AdditiveChannel keyedRotation, float t) {
+        if (posed == null || posed.isIdentity()) {
+            return;
+        }
+        float[] delta = posed.valuesFor(path);
+        switch (path) {
+            case TRANSLATION -> {
+                // keyed.transformPosition(delta) — but the keyed correction's own scale is in the
+                // SCALE channel, which is sampled separately, so only its rotation applies here
+                float[] keyedR = new float[3];
+                sampleChannel(keyedRotation, ClipDocument.AdditivePath.ROTATION, t, keyedR);
+                Vector3f turned = new Vector3f(delta[0], delta[1], delta[2]);
+                eulerToQuaternion(keyedR).transform(turned);
+                correction[0] += turned.x;
+                correction[1] += turned.y;
+                correction[2] += turned.z;
+            }
+            case ROTATION -> {
+                Quaternionf composed = eulerToQuaternion(correction)
+                        .mul(eulerToQuaternion(delta)).normalize();
+                float[] euler = quaternionToEuler(composed);
+                correction[0] = euler[0];
+                correction[1] = euler[1];
+                correction[2] = euler[2];
+            }
+            case SCALE -> {
+                correction[0] *= delta[0];
+                correction[1] *= delta[1];
+                correction[2] *= delta[2];
+            }
         }
     }
 

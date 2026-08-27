@@ -144,15 +144,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
         /** Key count of the graph at its last build; a mismatch means its elements are stale. */
         long builtSignature;
-
-        // record mode
-        /** Last value seen per curve — the reference the poll diffs the live pose against. */
-        final Map<Integer, Float> recordLast = new HashMap<>();
-        /** Last polled playhead; a change means the time moved, so nothing may be written. */
-        float recordLastTime = Float.NaN;
-        @Nullable
-        Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> recordSnapshot;
-        boolean recordDirty;
     }
 
     @Override
@@ -901,7 +892,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         pushKeyEdit(ctx, "es.clip.edit.add_key", before, after, true);
         ctx.requestRebuild();   // a new key means a new element
         ctx.refreshPreview();
-        noteRecordingEdit(ctx, track, st);
         e.stopPropagation();
     }
 
@@ -1148,7 +1138,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             return;
         }
         pushKeyEdit(ctx, "es.clip.edit.move_key", before, snapshot(curvesOf(ctx, track)), false);
-        noteRecordingEdit(ctx, track, st);
     }
 
     // ------------------------------------------------------------------ mutations
@@ -1452,138 +1441,5 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
     static String safeKey(ClipTrack track) {
         return track.key().replace(':', '_').replace(' ', '_').replace('.', '_');
-    }
-
-    // ------------------------------------------------------------------ record mode
-
-    /**
-     * The live value the author may have just changed, per curve, or null when this row has no live
-     * subject. Record mode is <b>polling</b>: it compares this against what the curve would produce
-     * and keys the difference — the same shape as Photon's {@code pollRecording}, and the reason a
-     * gizmo drag in the viewport needs no callback into the timeline at all.
-     */
-    @Nullable
-    protected float[] captureLive(ClipTimelineContext ctx, ClipTrack track) {
-        return null;
-    }
-
-    @Override
-    public void beginRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        CurveRowUIState st = (CurveRowUIState) state;
-        st.recordLast.clear();
-        st.recordDirty = false;
-        st.recordSnapshot = snapshot(curvesOf(ctx, track));
-        st.recordLastTime = ctx.playhead();
-        reference(ctx, track, st);
-    }
-
-    @Override
-    public void endRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        CurveRowUIState st = (CurveRowUIState) state;
-        var before = st.recordSnapshot;
-        st.recordSnapshot = null;
-        st.recordLast.clear();
-        if (!st.recordDirty || before == null) {
-            return;
-        }
-        st.recordDirty = false;
-        pushKeyEdit(ctx, "es.clip.edit.record", before, snapshot(curvesOf(ctx, track)), true);
-    }
-
-    @Override
-    public void pollRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        CurveRowUIState st = (CurveRowUIState) state;
-        if (!editable(ctx, track)) {
-            return;
-        }
-        float[] live = captureLive(ctx, track);
-        if (live == null) {
-            return;
-        }
-        float time = ctx.playhead();
-        // ⚠️ The playhead moved: re-reference and write nothing. Only a change made while the time
-        // stands still is the author moving something; a change while it moves is the animation
-        // playing, and keying that would overwrite the clip with itself, frame by frame.
-        if (time != st.recordLastTime) {
-            st.recordLastTime = time;
-            reference(ctx, track, st);
-            return;
-        }
-        List<CurveRef> curves = curvesOf(ctx, track);
-        ClipDocument document = ctx.state().document;
-        boolean changed = false;
-        boolean structural = false;
-        for (int c = 0; c < curves.size() && c < live.length; c++) {
-            Float last = st.recordLast.get(c);
-            if (last == null) {
-                st.recordLast.put(c, live[c]);
-                continue;
-            }
-            if (Math.abs(live[c] - last) <= RECORD_EPSILON) {
-                continue;
-            }
-            CurveRef curve = curves.get(c);
-            // a change that still matches what the curve produces was caused by editing the curve,
-            // not by the author touching the subject — keying it would be keying our own output
-            float sampled = document.sampleComponent(curve.channel(), curve.component(), time);
-            if (curve.channel().keyCount() > 0 && Math.abs(live[c] - sampled) <= RECORD_EPSILON) {
-                st.recordLast.put(c, live[c]);
-                continue;
-            }
-            // ⚠️ The WHOLE channel is keyed, not just the component that moved. A key holds every
-            // component (see the class comment), so writing one and sampling the rest from the
-            // curve is the only way to leave the others where they were — and for a rotation it is
-            // also the only correct thing: three euler angles are one decomposition, and writing
-            // one of them against a stale other two reconstructs a different orientation.
-            float[] value = new float[curve.channel().components()];
-            for (int i = 0; i < value.length; i++) {
-                int sibling = curveIndexOf(curves, curve.channel(), i);
-                value[i] = sibling >= 0 && sibling < live.length
-                        ? live[sibling]
-                        : document.sampleComponent(curve.channel(), i, time);
-            }
-            structural |= document.keyAt(curve.channel(), time) == null;
-            document.insertKey(curve.channel(), time, value);
-            changed = true;
-        }
-        if (changed) {
-            st.recordDirty = true;
-            ctx.refreshPreview();
-            reference(ctx, track, st);
-            if (structural) {
-                ctx.requestRebuild();
-            }
-        }
-    }
-
-    /** Per-channel difference below which record mode considers nothing to have moved. */
-    protected static final float RECORD_EPSILON = 1e-4f;
-
-    /** Which curve of the row is {@code (channel, component)}, or -1. */
-    private int curveIndexOf(List<CurveRef> curves, ClipDocument.KeyChannel channel, int component) {
-        for (int i = 0; i < curves.size(); i++) {
-            if (curves.get(i).channel() == channel && curves.get(i).component() == component) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    private void reference(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st) {
-        float[] live = captureLive(ctx, track);
-        if (live == null) {
-            return;
-        }
-        for (int c = 0; c < live.length; c++) {
-            st.recordLast.put(c, live[c]);
-        }
-    }
-
-    /** After the timeline itself changed a curve, re-reference so the next poll does not re-key it. */
-    private void noteRecordingEdit(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st) {
-        if (ctx.isRecording(track)) {
-            reference(ctx, track, st);
-            st.recordLastTime = ctx.playhead();
-        }
     }
 }

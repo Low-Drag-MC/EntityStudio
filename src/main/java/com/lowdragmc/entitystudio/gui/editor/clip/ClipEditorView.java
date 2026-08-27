@@ -96,6 +96,13 @@ public class ClipEditorView extends View {
         this.skeletonTree = new ClipSkeletonTreePanel(state, this, preview);
         this.details = new ClipDetailsPanel(state, this);
         this.recorder = ClipRecorder.attach(state, preview);
+        // the viewport's Key / Reset, wired once the recorder exists
+        preview.setPoseActions(this::keyPosedBones,
+                () -> {
+                    if (recorder != null) {
+                        recorder.resetPosed();
+                    }
+                });
 
         addChild(buildToolbar());
 
@@ -217,6 +224,15 @@ public class ClipEditorView extends View {
 
     public boolean isDirty() {
         return state.document.version() != savedVersion;
+    }
+
+    /** Document version and the version at the last save — a test hook; see the dirty-flag check. */
+    public int documentVersion() {
+        return state.document.version();
+    }
+
+    public int savedVersion() {
+        return savedVersion;
     }
 
     /** The library path this document was opened from; also the title of its tab. */
@@ -405,5 +421,25 @@ public class ClipEditorView extends View {
     @Nullable
     public ClipRecorder recorder() {
         return recorder;
+    }
+
+    /**
+     * Key — turns every bone the author has moved into an additive keyframe at the playhead.
+     *
+     * <p>One history entry for one press, however many bones it took, because {@link #edit} is
+     * snapshot-based. Unreal keys the same way ({@code SetKeyImplementation} opens one transaction
+     * bracket around the whole set), and for the same reason: an author who moved a hand and a
+     * forearm together undoes them together.
+     *
+     * @return how many joints were keyed, so a caller can tell "nothing was posed" from "done"
+     */
+    public int keyPosedBones() {
+        ClipRecorder current = recorder;
+        if (current == null) {
+            return 0;
+        }
+        int[] keyed = {0};
+        edit("es.clip.edit.key_joint", () -> keyed[0] = current.keySelected());
+        return keyed[0];
     }
 }

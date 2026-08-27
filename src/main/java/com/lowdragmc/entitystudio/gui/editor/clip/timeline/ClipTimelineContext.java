@@ -171,28 +171,22 @@ public interface ClipTimelineContext {
     /** Puts the Details pane back to whatever it shows when nothing in the timeline is selected. */
     void clearInspection();
 
-    // ------------------------------------------------------------------ record mode
-
-    /** Enter record mode for a row, or {@code null} to leave it. Pauses playback on entry. */
-    void setRecordingTrack(@Nullable ClipTrack track);
-
-    boolean isRecording(ClipTrack track);
+    // ------------------------------------------------------------------ posing
 
     /**
-     * The correction a joint's <b>current pose</b> implies, or null when nothing is being previewed.
+     * Key every bone the author has moved, at the playhead.
      *
-     * <p>Record mode's one input, and the reason it is a <i>poll</i> rather than a callback: the
-     * timeline asks "what is the author looking at" every tick and keys the difference from what the
-     * curves produce. Photon's {@code pollRecording} works the same way, and the same sentence
-     * explains why — a callback has to be wired from every place a pose can change, and the one that
-     * is forgotten fails silently.
+     * <p>⚠️ There is no "record mode" here any more, and there was never one in Unreal. A bone is
+     * dragged whenever the author likes and stays where it was put; this is the button that turns
+     * that into keyframes ({@code UAnimPreviewInstance::SetKey}). The previous version made the
+     * author arm a toggle on this row first, and a drag outside it did nothing and said nothing.
      *
-     * <p>A <b>correction</b>, not a pose: the preview plays the baked clip, so what the gizmo hands
-     * back already includes whatever correction is there. See
-     * {@link com.lowdragmc.entitystudio.gui.editor.clip.ClipRecorder}.
+     * @return how many joints were keyed
      */
-    @Nullable
-    float[] liveCorrection(String jointName, ClipDocument.AdditivePath path);
+    int keyPosedBones();
+
+    /** Whether anything has been moved and not yet keyed — what the Key button lights up on. */
+    boolean hasPosedBones();
 
     // ------------------------------------------------------------------ shared helper
 

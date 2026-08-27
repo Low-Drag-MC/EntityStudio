@@ -137,15 +137,4 @@ public abstract class ClipTrackEditor {
         return null;
     }
 
-    /** Record mode entered for this row: snapshot the baseline. */
-    public void beginRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-    }
-
-    /** Record mode left: push one undo entry for the whole session. */
-    public void endRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-    }
-
-    /** Per tick while recording: notice what the author moved and key it. */
-    public void pollRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-    }
 }

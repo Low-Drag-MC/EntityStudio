@@ -45,7 +45,6 @@ public final class ClipEditorState {
     private int frameRate = 30;
     private boolean snapToFrames = true;
     private String previewSourceRef = "";
-    private boolean recording;
 
     @Nullable
     private String focusedJoint;
@@ -206,28 +205,6 @@ public final class ClipEditorState {
         }
         firing.replaceAll((notify, left) -> left - 1);
         firing.values().removeIf(left -> left <= 0);
-    }
-
-    // ------------------------------------------------------------------ recording
-
-    public boolean isRecording() {
-        return recording;
-    }
-
-    /**
-     * Record mode: posing a bone in the viewport writes a correction at the playhead.
-     *
-     * <p>Set by the timeline, which owns <i>which row</i> is recording; this is the flag everything
-     * else reads — the preview to stop re-posing over an edit, the details pane to let its bone rows
-     * be typed into, the viewport to draw its border red.
-     */
-    public void setRecording(boolean value) {
-        boolean next = value && writable;
-        if (next == recording) {
-            return;
-        }
-        recording = next;
-        notifyChanged();
     }
 
     // ------------------------------------------------------------------ focused joint

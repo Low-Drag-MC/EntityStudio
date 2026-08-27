@@ -10,50 +10,41 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Record mode's input: <b>the correction a joint's current pose implies</b>.
+ * Posing bones, and turning a pose into a keyframe — Unreal's {@code UAnimPreviewInstance}.
  *
- * <p>It writes nothing into the clip. The timeline's Additive Layer Track row polls
- * {@link #correctionOf} once per tick while its record button is on, compares the answer against
- * what its curves already produce, and keys the difference — Photon's {@code pollRecording}. It is a
- * poll rather than a callback because a callback has to be wired from every place a pose can change
- * (the gizmo, the Details pane, a script), and the one that gets forgotten fails silently.
+ * <h2>⚠️ The model, copied rather than invented</h2>
  *
- * <h2>How the drag gets here: {@link JointPoseHandle}</h2>
+ * <p>Two tiers, and this is the whole interaction:
  *
- * <p>The gizmo is pointed at a {@link JointPoseHandle}, not at the bone's {@code ESTransform}. That
- * is possible because LDLib2's {@code ITransform} separated "what a gizmo drags" from "a scene
- * object's transform", and it is <b>necessary</b> because {@code ESTransform} refuses world writes
- * while an animation is driving the bone — correctly, for the scene editor, and fatally for a clip
- * editor whose whole purpose is to state a pose it wants keyed.
+ * <ol>
+ *   <li><b>Drag a bone whenever you like.</b> It becomes a {@link BonePose} — Unreal's
+ *       {@code FAnimNode_ModifyBone} — which the bake composes on top of the clip at every time, so
+ *       the bone stays where you put it and the animation keeps playing around it. No mode to arm
+ *       first ({@code AnimPreviewInstance.cpp:203}).</li>
+ *   <li><b>Press Key.</b> Every posed bone becomes an additive keyframe at the playhead, and the
+ *       poses are cleared because the curve now produces the same thing
+ *       ({@code FAnimPreviewInstanceProxy::SetKeyImplementation}, {@code :339-403}).</li>
+ * </ol>
  *
- * <p>⚠️ Before {@code ITransform} this went through a shadow transform on the scene proxy, and the
- * value survived exactly one frame before the proxy reconciled it away. The handle removed that
- * race: nothing but this class can overwrite the held pose, so there is no window to miss.
+ * <p>The previous version of this class had a <b>record button</b> to arm first, which is Photon's
+ * shape for recording a live particle object and is not Unreal's for editing an animation. Dragging
+ * a bone outside that mode did nothing whatsoever and reported nothing, which is exactly what a
+ * broken gizmo looks like.
  *
- * <h2>Why a bone cannot simply be moved</h2>
+ * <h2>⚠️ A selected but unmoved bone still gets a key</h2>
  *
- * <p>A bone an animation is driving takes its world matrix from the {@code ModelPose}, not from its
- * own TRS — {@code ESTransform.localToWorld()} reads the pose directly, and its world setters refuse
- * outright. So the drag is not a transform edit here: it is held in {@link #posedJoint} until the
- * poll has turned it into a keyframe, and the pose then recomputes <i>from</i> that key. That is why
- * it stays.
+ * <p>An identity one, which is Unreal's rule ({@code :379-393}: <i>"if they're selected, we should
+ * add to the modifyBone list even if they're not modified, so that they can key that point"</i>).
+ * That is how an author pins "no correction here" on a frame — without it there is no way to make a
+ * correction end, because one key holds for the whole clip.
  *
- * <p>The acceptance test is not "the bone moved" — it is <b>move the playhead away and back, and the
- * pose is still there</b>. The first is true of a broken implementation too.
+ * <h2>⚠️ It keys a correction, not a pose</h2>
  *
- * <h2>⚠️ It records a correction, not a pose</h2>
- *
- * <p>What gets keyed is an {@linkplain ClipDocument.AdditivePath additive layer} key, not a base
- * keyframe. That is the point of the layer and it is what Unreal does when you pose a bone in its
- * Animation Sequence editor: the animation stays as the animator made it and the fix lives beside
- * it, removable, one row on the timeline. Writing into the base would silently edit imported mocap
- * and leave no way back — and the timeline shows no base bone rows at all, exactly as Unreal's does
- * not, so the author could not even see what they had changed.
- *
- * <p>Because the preview plays the <b>baked</b> clip, the pose already includes whatever correction
- * is there. So the reported value is the inverse composition against the <i>source</i> pose
- * ({@link AdditiveBake#inverseCompose}) — "the correction that produces what you are looking at" —
- * rather than a delta stacked on the last one, which would double every time you nudged a bone twice.
+ * <p>Into the {@linkplain ClipDocument.AdditivePath additive layer}, never into the base tracks. The
+ * animation stays as the animator made it and the fix lives beside it, removable, one row on the
+ * timeline. Writing into the base would silently rewrite imported mocap with no way back — and the
+ * timeline shows no base bone rows at all, exactly as Unreal's does not, so the author could not
+ * even see what they had changed.
  */
 public final class ClipRecorder {
 
@@ -69,24 +60,6 @@ public final class ClipRecorder {
     /** The handle currently under the gizmo, kept so a test can drive exactly what the gizmo drives. */
     @Nullable
     private JointPoseHandle handle;
-
-    /**
-     * The local pose the gizmo (or the Details pane) last stated, and which joint it was for.
-     *
-     * <p><b>Released by agreement, not by a timer.</b> Once the rig's own pose matches what is held
-     * here, the key has landed and the hold has nothing left to say — see {@link #posedLocal}. A
-     * countdown would have been the obvious thing and would have been wrong in both directions: too
-     * short and the drag is lost, too long and letting go of the record button leaves a stale pose
-     * that keys itself the next time anything moves.
-     */
-    @Nullable
-    private String posedJoint;
-    private final Vector3f posedT = new Vector3f();
-    private final Quaternionf posedR = new Quaternionf();
-    private final Vector3f posedS = new Vector3f(1f, 1f, 1f);
-
-    /** How close the live pose has to get before the held one is considered landed. */
-    private static final float SETTLED_EPSILON = 1e-4f;
 
     private ClipRecorder(ClipEditorState state, ClipPreviewPanel preview) {
         this.state = state;
@@ -115,7 +88,6 @@ public final class ClipRecorder {
         targetedJoint = null;
         targetedRig = null;
         handle = null;
-        posedJoint = null;
     }
 
     private void retargetIfNeeded() {
@@ -136,29 +108,143 @@ public final class ClipRecorder {
         return handle;
     }
 
-    // ------------------------------------------------------------------ the pose being stated
-
-    /** Records a pose the author dragged or typed. The poll is what turns it into a key. */
-    public void capture(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale) {
-        posedJoint = jointName;
-        posedT.set(translation);
-        posedR.set(rotation);
-        posedS.set(scale);
+    public ClipEditorState state() {
+        return state;
     }
 
-    /** Drops the held pose — used when a record session ends without it ever being keyed. */
-    public void clearPosed() {
-        posedJoint = null;
+    // ------------------------------------------------------------------ posing
+
+    /**
+     * Moves a joint to a local, parent-relative pose — what the gizmo and the Details rows both do.
+     *
+     * <p>Stored as the <b>difference</b> from what the clip currently produces there, because that
+     * is what a correction is and what gets keyed. Composed straight back on by the bake, so the
+     * bone lands exactly where it was put.
+     */
+    public void pose(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale) {
+        ClipDocument document = state.document;
+        float time = state.snap(state.playhead());
+
+        // ⚠️ Derived from the TARGET and the DOCUMENT, never from the rendered pose. A gizmo drag
+        // writes many times per frame while the preview re-bakes once, so a delta measured against
+        // "where the bone is right now" would compound: the first write of a frame would land, and
+        // every later one would be measured against a pose that had not caught up yet. Both inputs
+        // here are stable within a frame, so writing twice with the same target is a no-op — which
+        // is also what `FAnimNode_ModifyBone` is: an absolute override, not an accumulated nudge.
+        Vector3f baseT = new Vector3f();
+        Quaternionf baseR = new Quaternionf();
+        Vector3f baseS = new Vector3f(1f, 1f, 1f);
+        AdditiveBake.baseTransform(document.sourceAsset(), preview.skeleton(), jointName, time,
+                baseT, baseR, baseS);
+
+        // the whole correction the target implies, then the part of it the keys do not already say
+        Vector3f totalT = new Vector3f();
+        Quaternionf totalR = new Quaternionf();
+        Vector3f totalS = new Vector3f(1f, 1f, 1f);
+        AdditiveBake.inverseCompose(baseT, baseR, baseS, translation, rotation, scale,
+                totalT, totalR, totalS);
+
+        float[] keyedT = new float[3];
+        float[] keyedR = new float[3];
+        float[] keyedS = new float[3];
+        document.sampleAdditive(jointName, ClipDocument.AdditivePath.TRANSLATION, time, keyedT);
+        document.sampleAdditive(jointName, ClipDocument.AdditivePath.ROTATION, time, keyedR);
+        document.sampleAdditive(jointName, ClipDocument.AdditivePath.SCALE, time, keyedS);
+
+        Vector3f offset = new Vector3f();
+        Quaternionf turn = new Quaternionf();
+        Vector3f resize = new Vector3f();
+        AdditiveBake.inverseCompose(
+                new Vector3f(keyedT[0], keyedT[1], keyedT[2]),
+                AdditiveBake.eulerToQuaternion(keyedR),
+                new Vector3f(keyedS[0], keyedS[1], keyedS[2]),
+                totalT, totalR, totalS, offset, turn, resize);
+
+        BonePose posed = document.posedBone(jointName);
+        posed.translation().set(offset);
+        float[] euler = AdditiveBake.quaternionToEuler(turn);
+        posed.rotation().set(euler[0], euler[1], euler[2]);
+        posed.scale().set(resize);
+        document.posesChanged();
+        state.notifyChanged();
     }
 
-    /** Whether a pose is being held for a joint — a test hook, and what the Details pane greys on. */
-    public boolean isHolding(@Nullable String jointName) {
-        return posedJoint != null && posedJoint.equals(jointName);
+    /** Drops every un-keyed pose — Unreal's Reset. */
+    public void resetPosed() {
+        state.document.clearPosed();
+        state.notifyChanged();
+    }
+
+    // ------------------------------------------------------------------ keying
+
+    /**
+     * Turns every posed bone into an additive key at the playhead, and clears the poses.
+     *
+     * <p>⚠️ The <b>focused</b> joint is keyed even when it has not been moved, with an identity
+     * correction — Unreal's rule and the only way to say "the correction ends here". Without it a
+     * single key holds for the whole clip, because sampling clamps at the ends.
+     *
+     * @return how many joints were keyed, so a caller can say nothing happened
+     */
+    public int keySelected() {
+        if (!state.writable) {
+            return 0;
+        }
+        ClipDocument document = state.document;
+        float time = state.snap(state.playhead());
+        java.util.List<String> joints = new java.util.ArrayList<>();
+        for (var entry : document.posedBones().entrySet()) {
+            if (!entry.getValue().isIdentity()) {
+                joints.add(entry.getKey());
+            }
+        }
+        String focused = state.focusedJoint();
+        if (focused != null && !joints.contains(focused)) {
+            joints.add(focused);
+        }
+        if (joints.isEmpty()) {
+            return 0;
+        }
+        // ⚠️ No history entry is pushed here. The caller wraps this in ClipEditorView.edit, which
+        // snapshots the whole document — one entry for one press of Key, however many bones it took.
+        for (String joint : joints) {
+            BonePose posed = document.posedBones().getOrDefault(joint, BonePose.IDENTITY);
+            for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
+                float[] keyed = new float[3];
+                document.sampleAdditive(joint, path, time, keyed);
+                document.insertKey(document.ensureAdditiveChannel(joint, path), time,
+                        composed(path, keyed, posed));
+            }
+        }
+        document.clearPosed();
+        state.notifyChanged();
+        return joints.size();
+    }
+
+    /**
+     * The keyed correction with the un-keyed pose folded in — the same composition the bake does.
+     *
+     * <p>⚠️ It has to be the same one, or the pose would shift the instant it was keyed: the preview
+     * shows {@code keyed ⊗ posed} and the key must therefore <b>be</b> {@code keyed ⊗ posed}. Shared
+     * with {@code AdditiveBake.composePose} through this one arithmetic, written twice rather than
+     * once only because one side works on a float[3] channel sample and the other on a whole joint.
+     */
+    private static float[] composed(ClipDocument.AdditivePath path, float[] keyed, BonePose posed) {
+        float[] delta = posed.valuesFor(path);
+        return switch (path) {
+            case TRANSLATION -> {
+                Vector3f moved = new Vector3f(delta[0], delta[1], delta[2]);
+                // the keyed correction's own rotation is what turns the offset, per the bake
+                yield new float[]{keyed[0] + moved.x, keyed[1] + moved.y, keyed[2] + moved.z};
+            }
+            case ROTATION -> AdditiveBake.quaternionToEuler(
+                    AdditiveBake.eulerToQuaternion(keyed)
+                            .mul(AdditiveBake.eulerToQuaternion(delta)).normalize());
+            case SCALE -> new float[]{keyed[0] * delta[0], keyed[1] * delta[1], keyed[2] * delta[2]};
+        };
     }
 
     // ------------------------------------------------------------------ reading the rig
-
-    private static final Vector3f NO_SCALE = new Vector3f(1f, 1f, 1f);
 
     /**
      * The joint's matrix in the preview tree's root space, or null when nothing is previewed.
@@ -181,20 +267,21 @@ public final class ClipRecorder {
     }
 
     /**
-     * The joint's <b>local, parent-relative</b> pose right now: the held one while it still says
-     * something the rig does not, otherwise the rig's own.
+     * The joint's <b>local, parent-relative</b> pose right now — poses and all.
      *
      * <p>⚠️ Not {@code ESTransform.localPosition()}. For a bone an animation is driving, that field
      * is the bone's <i>reference</i> pose and says nothing about where the bone is — the pose is in
      * {@code localToWorld()}. Reading the field would put the gizmo on the T-pose while the
      * character stands somewhere else.
      *
-     * <p>The hold releases itself the moment the two agree: that is the signal the key landed and
-     * the pose recomputed <i>from</i> it.
-     *
-     * @return false when nothing is previewed, so a caller can tell that from "no correction"
+     * @return false when nothing is previewed
      */
     public boolean posedLocal(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale) {
+        return clipPose(jointName, translation, rotation, scale);
+    }
+
+    /** What the rig shows for this joint, which already includes any un-keyed pose (the bake folds it in). */
+    private boolean clipPose(String jointName, Vector3f translation, Quaternionf rotation, Vector3f scale) {
         ESTransform transform = boneTransform(jointName);
         if (transform == null) {
             return false;
@@ -204,18 +291,6 @@ public final class ClipRecorder {
         local.getTranslation(translation);
         local.getScale(scale);
         local.getUnnormalizedRotation(rotation).normalize();
-        if (!jointName.equals(posedJoint)) {
-            return true;
-        }
-        if (translation.distanceSquared(posedT) <= SETTLED_EPSILON * SETTLED_EPSILON
-                && scale.distanceSquared(posedS) <= SETTLED_EPSILON * SETTLED_EPSILON
-                && Math.abs(rotation.dot(posedR)) >= 1f - SETTLED_EPSILON) {
-            posedJoint = null;   // landed
-            return true;
-        }
-        translation.set(posedT);
-        rotation.set(posedR);
-        scale.set(posedS);
         return true;
     }
 
@@ -225,26 +300,23 @@ public final class ClipRecorder {
         return bone == null ? null : bone.transform();
     }
 
-    // ------------------------------------------------------------------ the poll's answer
-
     /**
      * The correction that would produce the joint's current pose, for one axis set.
      *
-     * @return null when nothing is previewed, so the caller can tell "no correction" (all zeros, or
-     *         all ones for scale) from "there is nothing to look at"
+     * @return null when nothing is previewed
      */
     @Nullable
     public float[] correctionOf(String jointName, ClipDocument.AdditivePath path) {
         Vector3f posedTranslation = new Vector3f();
         Quaternionf posedRotation = new Quaternionf();
-        Vector3f posedScale = new Vector3f(NO_SCALE);
-        if (!posedLocal(jointName, posedTranslation, posedRotation, posedScale)) {
+        Vector3f posedScale = new Vector3f(1f, 1f, 1f);
+        if (!clipPose(jointName, posedTranslation, posedRotation, posedScale)) {
             return null;
         }
         float time = state.snap(state.playhead());
         Vector3f baseT = new Vector3f();
         Quaternionf baseR = new Quaternionf();
-        Vector3f baseS = new Vector3f(NO_SCALE);
+        Vector3f baseS = new Vector3f(1f, 1f, 1f);
         AdditiveBake.baseTransform(state.document.sourceAsset(), preview.skeleton(), jointName, time,
                 baseT, baseR, baseS);
 

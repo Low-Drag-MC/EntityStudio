@@ -3,12 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -98,20 +96,7 @@ public final class AdditiveTrackEditor {
      */
     public static final class Joint extends CurveRowEditor {
 
-        /** The additive layer as it stood when recording began; the undo unit for a whole session. */
-        public static final class JointUIState extends CurveRowUIState {
-            @Nullable
-            CompoundTag recordBefore;
-            float recordTime = Float.NaN;
-            boolean recordDirty;
-        }
-
         private Joint() {
-        }
-
-        @Override
-        public JointUIState createState() {
-            return new JointUIState();
         }
 
         @Override
@@ -146,12 +131,11 @@ public final class AdditiveTrackEditor {
         }
 
         /**
-         * The record button — and it lives <b>here</b>, on the row that records, rather than in a
-         * settings pane three tabs away.
+         * "Select this bone" and "remove its correction".
          *
-         * <p>That placement is the whole of complaint 6. Record mode worked before; there was simply
-         * no way to reach it from the thing it records, so the gizmo looked broken. Photon puts the
-         * same toggle in the same place ({@code AnimationTrackEditor:332-341}).
+         * <p>⚠️ There is no record toggle here any more. Keying is a <b>button in the viewport</b>
+         * (Unreal's Key), not a mode armed on a timeline row, and a bone is dragged whenever the
+         * author likes. The toggle that used to live here made a drag do nothing until it was found.
          */
         @Override
         @Nullable
@@ -163,20 +147,6 @@ public final class AdditiveTrackEditor {
                 l.gapAll(2);
             });
             if (ctx.writable()) {
-                Toggle record = new Toggle();
-                record.noText().setOn(ctx.isRecording(track), false)
-                        .setOnToggleChanged(on -> ctx.setRecordingTrack(on ? track : null));
-                record.getToggleStyle()
-                        .markTexture(IGuiTexture.group(ColorPattern.RED.rectTexture(), Icons.STOP))
-                        .unmarkTexture(ColorPattern.T_RED.rectTexture());
-                record.setId("es_clip_record_" + safeKey(track))
-                        .layout(l -> {
-                            l.width(9);
-                            l.height(9);
-                        });
-                record.style(style -> style.tooltips(Component.translatable("es.clip.record.tips")));
-                bar.addChild(record);
-
                 Button remove = new Button();
                 remove.noText()
                         .buttonStyle(style -> style.baseTexture(Icons.REMOVE_FILE))
@@ -198,7 +168,10 @@ public final class AdditiveTrackEditor {
             if (!ctx.writable()) {
                 return;
             }
-            menu.leaf("es.clip.additive.key_here", () -> keyPose(ctx, track));
+            menu.leaf("es.clip.key", () -> {
+                ctx.state().setFocusedJoint(jointOf(track));
+                ctx.keyPosedBones();
+            });
             menu.leaf("es.clip.additive.remove", () -> removeJoint(ctx, track));
         }
 
@@ -208,116 +181,10 @@ public final class AdditiveTrackEditor {
             return null;   // a joint row is a container; the Details pane keeps showing the bone
         }
 
-        // -------------------------------------------------------------- record mode
-
-        /**
-         * Keys whatever of the joint's pose differs from what the curves already produce.
-         *
-         * <p>⚠️ Only what differs. The previous version keyed the one axis set the gizmo happened to
-         * be in, which meant a Details-pane edit keyed nothing, and keying all three would have
-         * pinned channels the author never touched — a pinned rotation stops the joint following the
-         * curve it had. Diffing answers both: rotate a bone and only rotation is written, because
-         * translation's correction still matches.
-         */
-        @Override
-        public void pollRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            JointUIState st = (JointUIState) state;
-            if (!ctx.writable()) {
-                return;
-            }
-            float time = ctx.state().snap(ctx.playhead());
-            // the playhead moved: that is the animation playing, not the author posing. Keying it
-            // would overwrite the clip with itself, frame by frame.
-            if (time != st.recordTime) {
-                st.recordTime = time;
-                return;
-            }
-            String joint = jointOf(track);
-            ClipDocument document = ctx.state().document;
-            boolean structural = false;
-            boolean changed = false;
-            float[] current = new float[3];
-            for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
-                float[] live = ctx.liveCorrection(joint, path);
-                if (live == null) {
-                    continue;
-                }
-                document.sampleAdditive(joint, path, time, current);
-                if (!differs(live, current)) {
-                    continue;
-                }
-                structural |= document.additiveChannel(joint, path) == null;
-                ClipDocument.AdditiveChannel channel = document.ensureAdditiveChannel(joint, path);
-                structural |= document.keyAt(channel, time) == null;
-                document.insertKey(channel, time, live);
-                changed = true;
-            }
-            if (changed) {
-                st.recordDirty = true;
-                ctx.refreshPreview();
-                if (structural) {
-                    ctx.requestRebuild();
-                }
-            }
-        }
-
-        private static boolean differs(float[] a, float[] b) {
-            for (int i = 0; i < 3; i++) {
-                if (Math.abs(a[i] - b[i]) > RECORD_EPSILON) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        @Override
-        public void beginRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            JointUIState st = (JointUIState) state;
-            // the WHOLE additive layer, because a session can create channels that did not exist —
-            // a per-channel snapshot has nothing to put back for those
-            st.recordBefore = ctx.state().document.editorSegment();
-            st.recordTime = ctx.state().snap(ctx.playhead());
-            st.recordDirty = false;
-        }
-
-        @Override
-        public void endRecording(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            JointUIState st = (JointUIState) state;
-            CompoundTag before = st.recordBefore;
-            st.recordBefore = null;
-            if (!st.recordDirty || before == null) {
-                return;
-            }
-            st.recordDirty = false;
-            ClipDocument document = ctx.state().document;
-            CompoundTag after = document.editorSegment();
-            ctx.pushApplied("es.clip.edit.record",
-                    () -> applyLayer(ctx, document, after), () -> applyLayer(ctx, document, before));
-        }
+        // -------------------------------------------------------------- mutations
 
         private static void applyLayer(ClipTimelineContext ctx, ClipDocument document, CompoundTag layer) {
             document.applyEditorSegment(layer);
-            ctx.requestRebuild();
-            ctx.refreshPreview();
-        }
-
-        // -------------------------------------------------------------- mutations
-
-        /** Keys the joint's whole current pose at the playhead — the row menu's "key here". */
-        private void keyPose(ClipTimelineContext ctx, ClipTrack track) {
-            String joint = jointOf(track);
-            ClipDocument document = ctx.state().document;
-            CompoundTag before = document.editorSegment();
-            float time = ctx.state().snap(ctx.playhead());
-            for (ClipDocument.AdditivePath path : ClipDocument.AdditivePath.values()) {
-                float[] live = ctx.liveCorrection(joint, path);
-                if (live != null) {
-                    document.insertKey(document.ensureAdditiveChannel(joint, path), time, live);
-                }
-            }
-            CompoundTag after = document.editorSegment();
-            ctx.pushApplied("es.clip.edit.key_joint",
-                    () -> applyLayer(ctx, document, after), () -> applyLayer(ctx, document, before));
             ctx.requestRebuild();
             ctx.refreshPreview();
         }

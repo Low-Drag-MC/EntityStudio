@@ -335,6 +335,53 @@ class ClipDocumentTest {
      * {@link com.lowdragmc.entitystudio.runtime.asset.ClipCodec} writes these as bytes. Reordering
      * either enum silently reinterprets every clip already on disk.
      */
+    /**
+     * ⚠️ A write that changes nothing the file records is not an edit.
+     *
+     * <p>This is the "always dirty" bug, and it is worth the whole comment. The Basic Settings row
+     * <b>reads</b> {@code duration()} — the effective duration, {@code max(authored, contentEnd)} —
+     * and <b>writes</b> {@code setAuthoredDuration}, the floor. A clip imported at 50/3 seconds
+     * displays as {@code 16.6667}, and the value that comes back out of the widget is that rounded
+     * number, not the one that went in. It differs from {@code authoredDuration} in the seventh
+     * decimal, so the setter took it, bumped the version, and the document was dirty.
+     *
+     * <p>Then it happened again on the next rebuild. Save cleared the flag and the very next commit
+     * set it back, with <b>no history entry to show for it</b> — the snapshot comparison in
+     * {@code commitEdit} found the two tags identical and pushed nothing, but the version had
+     * already moved. An author sees "Unsaved changes" forever and can neither find nor undo it.
+     *
+     * <p>The fix is not to round the display. It is that {@code authoredDuration} below the content
+     * <b>is not written to the file at all</b> ({@code sourceAsset} uses {@code duration()}), so a
+     * change to it that leaves {@code duration()} where it was has changed nothing that could ever
+     * be saved.
+     */
+    @Test
+    void aDurationWriteThatChangesNothingObservableIsNotAnEdit() {
+        Clip clip = new Clip("run", 50f / 3f, true,
+                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                        new float[]{0f, 50f / 3f}, new float[]{0, 0, 0, 1, 0, 0})},
+                new ClipEvent[0], null);
+        ClipDocument document = ClipDocument.fromAsset(clip);
+        int version = document.version();
+
+        // what the widget shows, parsed back — six significant digits, as in the screenshot
+        document.setAuthoredDuration(16.6667f);
+
+        assertEquals(version, document.version(),
+                "a rounded round-trip of the displayed duration must not dirty the document");
+        assertEquals(50f / 3f, document.duration(), EPS,
+                "and it must not shorten the clip below its own keys either");
+    }
+
+    @Test
+    void aDurationWriteThatDoesChangeTheClipIsStillAnEdit() {
+        ClipDocument document = ClipDocument.fromAsset(walk());
+        int version = document.version();
+        document.setAuthoredDuration(9f);   // past the content: this one really does pad the clip
+        assertTrue(document.version() != version, "padding past the content is a real edit");
+        assertEquals(9f, document.duration(), EPS);
+    }
+
     @Test
     void trackPathAndInterpolationOrdinalsAreTheWireFormat() {
         assertEquals(0, TrackPath.TRANSLATION.ordinal());

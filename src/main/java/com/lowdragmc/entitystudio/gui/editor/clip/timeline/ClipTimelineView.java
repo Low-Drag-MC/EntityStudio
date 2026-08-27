@@ -112,9 +112,6 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     private ClipTrack selectedTrack;
     @Nullable
     private ClipTrack activeTrack;
-    /** The row in record mode, or null. One at a time, as in Photon. */
-    @Nullable
-    private ClipTrack recordingTrack;
     /** Whether playback was running when the current drag began — see {@link #beginScrub}. */
     private boolean scrubWasPlaying;
 
@@ -361,7 +358,6 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
      */
     private void onTick() {
         updateHScroll();
-        pollRecording();
         syncRowStructure();
         if (rebuildRequested) {
             rebuildRequested = false;
@@ -1082,43 +1078,16 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         scrubWasPlaying = false;
     }
 
-    // ------------------------------------------------------------------ context: record mode
+    // ------------------------------------------------------------------ context: posing
 
     @Override
-    public void setRecordingTrack(@Nullable ClipTrack track) {
-        if (recordingTrack == track) {
-            return;
-        }
-        if (recordingTrack != null) {
-            recordingTrack.editor().endRecording(this, recordingTrack, stateFor(recordingTrack));
-        }
-        recordingTrack = track;
-        state.setRecording(track != null);
-        if (track != null) {
-            view.preview().pause();
-            track.editor().beginRecording(this, track, stateFor(track));
-        }
-        requestRebuild();   // sync the record toggles across rows
+    public int keyPosedBones() {
+        return view.keyPosedBones();
     }
 
     @Override
-    public boolean isRecording(ClipTrack track) {
-        return recordingTrack == track;
-    }
-
-    @Override
-    @Nullable
-    public float[] liveCorrection(String jointName,
-                                  com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.AdditivePath path) {
-        var recorder = view.recorder();
-        return recorder == null ? null : recorder.correctionOf(jointName, path);
-    }
-
-    private void pollRecording() {
-        ClipTrack track = recordingTrack;
-        if (track != null && rows.contains(track)) {
-            track.editor().pollRecording(this, track, stateFor(track));
-        }
+    public boolean hasPosedBones() {
+        return state.document.hasPosedBones();
     }
 
     // ------------------------------------------------------------------ test hooks
@@ -1157,12 +1126,6 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     /** Which rows exist, as one string — a test hook, so a spurious rebuild can be diffed. */
     public String rowSignatureForTest() {
         return rowKeys();
-    }
-
-    /** The row in record mode — a test hook. */
-    @Nullable
-    public ClipTrack recordingRowForTest() {
-        return recordingTrack;
     }
 
     /** A row's UI state — a test hook, so a scenario can assert a selection it just made. */

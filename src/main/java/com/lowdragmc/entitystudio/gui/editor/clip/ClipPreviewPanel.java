@@ -15,6 +15,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -107,12 +108,14 @@ public class ClipPreviewPanel extends UIElement {
     }
 
     /**
-     * Move / Rotate / Scale, and a light that says whether posing will be recorded.
+     * Move / Rotate / Scale, then <b>Key</b> and <b>Reset</b> — Unreal's animation viewport toolbar.
      *
-     * <p>⚠️ There was no way to choose a gizmo mode before, and the mode decides which correction a
-     * pose becomes. The scene editor defaults to none, so dragging a bone did nothing and there was
-     * nothing on screen to suggest why — half of complaint 6. The other half was the record button,
-     * which now lives on the timeline row it records.
+     * <p>⚠️ Two separate things used to be missing here and each made the gizmo look broken. There
+     * was no way to choose a gizmo mode at all, and the scene editor defaults to none, so a drag did
+     * nothing and nothing on screen suggested why. And keying was a toggle to arm on a timeline row,
+     * which is Photon's shape for recording a live object and is not Unreal's for editing an
+     * animation: there, you move a bone whenever you like and press Key
+     * ({@code UAnimPreviewInstance::SetKey}).
      */
     private UIElement buildGizmoBar() {
         UIElement bar = new UIElement();
@@ -133,15 +136,58 @@ public class ClipPreviewPanel extends UIElement {
 
         UIElement spacer = new UIElement();
         spacer.layout(l -> l.flex(1));
-        Label recording = new Label();
-        recording.setId("es_clip_recording");
-        recording.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.translatable(state.isRecording()
-                        ? "es.clip.recording.on" : "es.clip.recording.off")));
-        recording.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-        recording.layout(l -> l.width(72).heightPercent(100).marginRight(2));
-        bar.addChildren(spacer, recording);
+
+        // how many bones are waiting to be keyed — without it, "I moved something" and "I moved
+        // nothing" look identical the moment the cursor leaves the bone
+        Label posed = new Label();
+        posed.setId("es_clip_posed_count");
+        posed.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
+                () -> Component.translatable("es.clip.posed_count", posedCount())));
+        posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color));
+        posed.layout(l -> l.width(58).heightPercent(100));
+        posed.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
+
+        Button key = new Button();
+        key.setText("es.clip.key.button").setOnClick(e -> onKey.run())
+                .setId("es_clip_key")
+                .layout(l -> {
+                    l.width(24);
+                    l.height(11);
+                });
+        key.style(style -> style.tooltips(Component.translatable("es.clip.key.tips")));
+
+        Button reset = new Button();
+        reset.setText("es.clip.key.reset.button").setOnClick(e -> onReset.run())
+                .setId("es_clip_key_reset")
+                .layout(l -> {
+                    l.width(28);
+                    l.height(11);
+                });
+        reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
+
+        bar.addChildren(spacer, posed, key, reset);
         return bar;
+    }
+
+    private int posedCount() {
+        int count = 0;
+        for (BonePose pose : state.document.posedBones().values()) {
+            if (!pose.isIdentity()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** What the Key / Reset buttons do. Set by {@link ClipEditorView} once it has a recorder. */
+    private Runnable onKey = () -> {
+    };
+    private Runnable onReset = () -> {
+    };
+
+    public void setPoseActions(Runnable onKey, Runnable onReset) {
+        this.onKey = onKey;
+        this.onReset = onReset;
     }
 
     private Toggle gizmoButton(String id, String tooltip, String letter, TransformGizmo.Mode mode) {

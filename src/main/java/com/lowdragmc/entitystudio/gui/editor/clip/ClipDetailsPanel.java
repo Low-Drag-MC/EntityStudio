@@ -159,113 +159,59 @@ public class ClipDetailsPanel extends UIElement {
      * underneath them. Frames rather than raw seconds so playback rebuilds this at most once per
      * frame instead of once per render.
      *
-     * <p>Excluded while recording because that is when the fields are being typed into, and a
-     * rebuild mid-word destroys the field. It costs nothing: the record poll refuses to write while
-     * the time is moving, so a recording playhead is a stationary one.
+     * <p>⚠️ The bone rows are NOT in it, and must not be: they are a live {@link BonePose} object,
+     * so LDLib2 reads and writes the same fields the gizmo does. Rebuilding while one is being typed
+     * into would destroy the field mid-word, and there is nothing to gain — the values are never
+     * stale.
      */
     private String signature() {
         if (pushed != null) {
             return "pushed:" + System.identityHashCode(pushed);
         }
-        return "joint:" + state.focusedJoint() + ":" + state.isRecording()
-                + (state.isRecording() ? "" : ":f" + state.frameOf(state.playhead()));
+        return "joint:" + state.focusedJoint();
     }
 
     // ------------------------------------------------------------------ the default view
 
+    /**
+     * The focused bone: its un-keyed {@link BonePose}, and the two buttons that resolve it.
+     *
+     * <p>⚠️ <b>The pose object itself, not nine hand-rolled number rows.</b> {@link BonePose} is
+     * {@code @Configurable}, so LDLib2 draws the same three-component offset / rotation / scale
+     * widgets every other transform in this editor gets, and the fields it writes are the ones the
+     * gizmo writes — one object, no copying back, nothing to go stale. The previous version built
+     * nine separate {@code NumberConfigurator}s out of a snapshot, which is both uglier than the
+     * editor's own transform panel and a second answer to "where is this bone".
+     */
     private void buildDefault(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
         String joint = state.focusedJoint();
+        group.addConfigurator(header("es.clip.details.bone"));
         if (joint == null) {
-            group.addConfigurator(header("es.clip.details.empty"));
+            group.addConfigurator(readOnlyRow("es.clip.details.pick_bone", ""));
             return;
         }
-        ClipRecorder recorder = view.recorder();
-        // ⚠️ The joint's POSED local transform, from the recorder — not `ESObject.transform()`.
-        // For a bone an animation is driving, that field holds the bone's reference pose and says
-        // nothing about where the bone is; the pose is in its world matrix. Showing the field would
-        // put a T-pose's numbers in front of an author looking at a running character.
-        Vector3f position = new Vector3f();
-        Quaternionf rotation = new Quaternionf();
-        Vector3f scale = new Vector3f(1f, 1f, 1f);
-        boolean posed = recorder != null && recorder.posedLocal(joint, position, rotation, scale);
-        group.addConfigurator(header("es.clip.details.bone"));
         group.addConfigurator(readOnlyRow("es.clip.details.joint", joint));
-        if (!posed) {
+        ClipRecorder recorder = view.recorder();
+        if (recorder == null || view.preview().skeleton() == null) {
             group.addConfigurator(readOnlyRow("es.clip.details.no_preview", ""));
             return;
         }
-        boolean editable = state.writable && state.isRecording();
-        if (!editable) {
-            // said in as many words rather than left as greyed-out fields nobody can explain
-            group.addConfigurator(readOnlyRow("es.clip.details.pose_locked", ""));
-        }
-        float[] euler = AdditiveBake.quaternionToEuler(rotation);
-
-        for (int i = 0; i < 3; i++) {
-            final int axis = i;
-            group.addConfigurator(boneRow("es.clip.bone.position." + axisKey(i), position.get(i), editable,
-                    value -> {
-                        position.setComponent(axis, value);
-                        pose(recorder, joint, position, euler, scale);
-                    }));
-        }
-        for (int i = 0; i < 3; i++) {
-            final int axis = i;
-            group.addConfigurator(boneRow("es.clip.bone.rotation." + eulerKey(i), euler[i], editable,
-                    value -> {
-                        euler[axis] = value;
-                        pose(recorder, joint, position, euler, scale);
-                    }));
-        }
-        for (int i = 0; i < 3; i++) {
-            final int axis = i;
-            group.addConfigurator(boneRow("es.clip.bone.scale." + axisKey(i), scale.get(i), editable,
-                    value -> {
-                        scale.setComponent(axis, value);
-                        pose(recorder, joint, position, euler, scale);
-                    }));
-        }
-        if (state.writable) {
-            group.addConfigurator(new ButtonConfigurator("es.clip.joint.add_track", "es.clip.add",
-                    button -> com.lowdragmc.entitystudio.gui.editor.clip.timeline.AdditiveTrackEditor
-                            .addJoint(view.timeline(), joint)));
-        }
-    }
-
-    /**
-     * Hands a typed pose to the recorder, exactly as the gizmo hands it a dragged one.
-     *
-     * <p>Not written into the clip here. One writer — the recording row's poll — because two places
-     * keying the same bone is how they come to write different things.
-     */
-    private void pose(@Nullable ClipRecorder recorder, String joint,
-                      Vector3f position, float[] euler, Vector3f scale) {
-        if (recorder == null) {
+        if (!state.writable) {
+            group.addConfigurator(readOnlyRow("es.clip.details.read_only", ""));
             return;
         }
-        recorder.capture(joint, position, AdditiveBake.eulerToQuaternion(euler), scale);
-    }
 
-    private NumberConfigurator boneRow(String nameKey, float value, boolean editable,
-                                       java.util.function.Consumer<Float> onChanged) {
-        return new NumberConfigurator(nameKey, () -> value,
-                next -> onChanged.accept(next.floatValue()), value, !editable);
-    }
+        BonePose pose = state.document.posedBone(joint);
+        pose.setOnChanged(() -> {
+            state.document.posesChanged();
+            state.notifyChanged();
+        });
+        pose.buildConfigurator(group);
 
-    private static String axisKey(int component) {
-        return switch (component) {
-            case 0 -> "x";
-            case 1 -> "y";
-            default -> "z";
-        };
-    }
-
-    private static String eulerKey(int component) {
-        return switch (component) {
-            case 0 -> "roll";
-            case 1 -> "pitch";
-            default -> "yaw";
-        };
+        group.addConfigurator(new ButtonConfigurator("es.clip.key", "es.clip.key.button",
+                button -> view.keyPosedBones()));
+        group.addConfigurator(new ButtonConfigurator("es.clip.key.reset", "es.clip.key.reset.button",
+                button -> recorder.resetPosed()));
     }
 
     // ------------------------------------------------------------------ small helpers

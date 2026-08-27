@@ -99,6 +99,9 @@ public final class ClipDocument {
     @Nullable
     private Clip cachedAsset;
     private int cachedVersion = -1;
+    /** The rig {@link #cachedAsset} was baked against; part of the cache key, not of the version. */
+    @Nullable
+    private Skeleton cachedSkeleton;
 
     private ClipDocument(String name, boolean loop, float authoredDuration, @Nullable RootMotionTrack rootMotion) {
         this.name = name;
@@ -346,12 +349,70 @@ public final class ClipDocument {
      * comparison and no deep equality.
      */
     public Clip toAsset() {
-        if (cachedAsset != null && cachedVersion == version) {
+        // ⚠️ Neither the rig nor the un-keyed poses are part of the version — see setBakeSkeleton
+        // and posedBones. They ARE part of what the bake produces, so they are part of the cache key.
+        if (cachedAsset != null && cachedVersion == version && cachedSkeleton == bakeSkeleton
+                && cachedPoseEpoch == poseEpoch) {
             return cachedAsset;
         }
-        cachedAsset = AdditiveBake.bake(sourceAsset(), additive, bakeSkeleton);
+        cachedAsset = AdditiveBake.bake(sourceAsset(), additive, posed, bakeSkeleton);
         cachedVersion = version;
+        cachedSkeleton = bakeSkeleton;
+        cachedPoseEpoch = poseEpoch;
         return cachedAsset;
+    }
+
+    // ------------------------------------------------------------------ un-keyed bone poses
+
+    /**
+     * Bones the author has moved but not yet keyed — Unreal's {@code BoneControllers}.
+     *
+     * <p>⚠️ <b>Not part of {@link #version()} and never written to disk.</b> A moved bone is not an
+     * edit to the clip; it becomes one when {@link ClipRecorder#keySelected} turns it into an
+     * additive key. Counting it as an edit would mark the tab unsaved for something Save cannot
+     * save, which is the shape of the bug this class already had once ({@link #setBakeSkeleton}).
+     *
+     * <p>They do change what {@link #toAsset()} produces, which is how a drag shows up in the
+     * preview immediately — so {@link #poseEpoch} is part of that cache key instead.
+     */
+    private final java.util.Map<String, BonePose> posed = new java.util.LinkedHashMap<>();
+    private int poseEpoch;
+    private int cachedPoseEpoch = -1;
+
+    /** Live view, keyed by joint name. Mutate through {@link #posedBone}/{@link #clearPosed}. */
+    public java.util.Map<String, BonePose> posedBones() {
+        return posed;
+    }
+
+    /** The joint's un-keyed pose, creating an identity one the first time it is asked for. */
+    public BonePose posedBone(String jointName) {
+        return posed.computeIfAbsent(jointName, name -> {
+            BonePose pose = new BonePose();
+            pose.setOnChanged(this::posesChanged);
+            return pose;
+        });
+    }
+
+    /** Call after mutating a {@link BonePose} so the preview re-bakes. Not an edit; no version bump. */
+    public void posesChanged() {
+        poseEpoch++;
+    }
+
+    public void clearPosed() {
+        if (posed.isEmpty()) {
+            return;
+        }
+        posed.clear();
+        posesChanged();
+    }
+
+    public boolean hasPosedBones() {
+        for (BonePose pose : posed.values()) {
+            if (!pose.isIdentity()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -477,11 +538,37 @@ public final class ClipDocument {
     /** What the author asked for; {@link #duration()} raises it to fit the content. */
     public float authoredDuration() { return authoredDuration; }
 
+    /**
+     * ⚠️ Bumps the version only when the <b>effective</b> duration moves.
+     *
+     * <p>Comparing against {@code authoredDuration} instead was the "always dirty" bug. The Basic
+     * Settings row reads {@link #duration()} and writes this, and a clip imported at 50/3 seconds
+     * displays as {@code 16.6667} — so the value that came back out of the widget differed from the
+     * one that went in, in the seventh decimal. The document was dirty from the moment it opened,
+     * Save cleared the flag and the next commit set it back, and there was <b>no history entry to
+     * show for it</b>: {@code commitEdit} found the two snapshots identical and pushed nothing,
+     * while the version had already moved.
+     *
+     * <p>An authored floor below the content is not written to the file at all —
+     * {@link #sourceAsset()} writes {@link #duration()} — so changing it without changing that has
+     * changed nothing anyone could save. The field still takes the value, because it becomes
+     * visible again if enough keys are deleted; it just is not an edit until it is.
+     */
     public void setAuthoredDuration(float value) {
         float next = Math.max(0f, value);
         if (next == authoredDuration) return;
+        float before = duration();
+        // ⚠️ The widget handing back its own rounded display is not a request. Reading `duration()`
+        // and writing this one means the number that comes out has been through a text field: 50/3
+        // shows as 16.6667, which is a hair ABOVE the content and therefore really would raise the
+        // floor — by 0.00003 seconds, forever, on every rebuild.
+        if (Math.abs(next - before) <= TIME_EPSILON) {
+            return;
+        }
         authoredDuration = next;
-        touch();
+        if (duration() != before) {
+            touch();
+        }
     }
 
     /** The last moment anything happens: the latest key, notify, curve key or correction. */
@@ -510,13 +597,18 @@ public final class ClipDocument {
     /**
      * Points the additive bake at a rig, for corrections on joints the animation does not animate.
      *
-     * <p>Bumps the version: the baked asset is a function of this too, and a cache keyed only on
-     * edits would go on handing out the pre-rig bake for the rest of the session.
+     * <p>⚠️ <b>Does not bump the version</b>, and the version is why: it answers two questions —
+     * "is this document unsaved" and "is the baked clip stale" — and which rig the editor happens to
+     * be previewing with is an answer to only the second. It used to {@code touch()} here, so the
+     * moment the preview resolved a skeleton (one or two ticks after the tab opened) the document
+     * went dirty, before the author had done anything. Save cleared it and reopening set it again.
+     * The tab said "Unsaved changes" about a change that does not exist and that no undo could find.
+     *
+     * <p>The cache is invalidated on the rig instead — see {@link #toAsset()}. That is the honest
+     * split: a bake output depends on the rig, a <i>file</i> does not.
      */
     public void setBakeSkeleton(@Nullable Skeleton skeleton) {
-        if (skeleton == bakeSkeleton) return;
         bakeSkeleton = skeleton;
-        touch();
     }
 
     @Nullable

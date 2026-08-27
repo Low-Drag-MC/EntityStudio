@@ -18,21 +18,22 @@ import org.joml.Vector3f;
  *
  * <p>{@code ESTransform} <b>refuses</b> world-space writes while an animation is driving the bone,
  * and that is right for the scene editor: there is nothing to write to, and the pose would overwrite
- * it on the next frame. But a clip editor in record mode is exactly the case where the drag <i>is</i>
- * meaningful — it is not trying to move the bone, it is stating a pose it wants keyed. Pointing the
- * gizmo at the {@code ESTransform} would make the drag do nothing at all, silently.
+ * it on the next frame. But a clip editor is exactly the case where the drag <i>is</i> meaningful —
+ * it is not trying to move the bone, it is stating a pose. Pointing the gizmo at the
+ * {@code ESTransform} would make the drag do nothing at all, silently.
  *
  * <p>So the gizmo is pointed at this instead. It <b>reads</b> the joint's live pose (so the gizmo
- * sits on the posed bone, not on its reference pose) and <b>writes</b> into {@link ClipRecorder},
- * whose per-tick poll turns it into an additive keyframe. The bone's transform is never written to
- * by anything here — the pose recomputes from the key, which is what makes the change stay.
+ * sits on the posed bone, not on its reference pose) and <b>writes</b> a {@link BonePose} — Unreal's
+ * modify-bone override, which the bake composes back on immediately, so the bone lands where it was
+ * dragged and stays there until it is keyed or reset.
  *
- * <h2>⚠️ A write outside record mode is refused, not swallowed</h2>
+ * <h2>⚠️ There is no mode to arm first</h2>
  *
- * <p>Same rule as {@code ESTransform}'s, for the same reason: with nothing recording there is
- * nowhere for the value to go, and a gizmo that appeared to move a bone that is not being recorded
- * would be a lie the author only discovers when they scrub away. The Details pane says it in words
- * ({@code es.clip.details.pose_locked}); this is the half that enforces it.
+ * <p>A drag always takes, on any bone, at any time — which is Unreal's behaviour and the only
+ * behaviour an author can discover. The previous version required a record button on a timeline row
+ * to be armed first, and a drag outside that did nothing whatsoever and said nothing: exactly what a
+ * broken gizmo looks like. The only refusal left is a read-only clip, which cannot be edited at all
+ * and says so everywhere else too.
  *
  * <h2>Local, parent-relative — because that is what a correction is</h2>
  *
@@ -107,7 +108,7 @@ public final class JointPoseHandle implements ITransform {
             return;
         }
         read();
-        recorder.capture(jointName, value, localRotation, localScale);
+        recorder.pose(jointName, value, localRotation, localScale);
     }
 
     @Override
@@ -116,7 +117,7 @@ public final class JointPoseHandle implements ITransform {
             return;
         }
         read();
-        recorder.capture(jointName, localPosition, value, localScale);
+        recorder.pose(jointName, localPosition, value, localScale);
     }
 
     @Override
@@ -125,7 +126,7 @@ public final class JointPoseHandle implements ITransform {
             return;
         }
         read();
-        recorder.capture(jointName, localPosition, localRotation, value);
+        recorder.pose(jointName, localPosition, localRotation, value);
     }
 
     @Override
@@ -138,7 +139,7 @@ public final class JointPoseHandle implements ITransform {
             return;
         }
         Vector3f local = parent.invert().transformPosition(new Vector3f(worldPosition));
-        recorder.capture(jointName, local, localRotation, localScale);
+        recorder.pose(jointName, local, localRotation, localScale);
     }
 
     @Override
@@ -152,10 +153,10 @@ public final class JointPoseHandle implements ITransform {
         }
         Quaternionf parentRotation = parent.getUnnormalizedRotation(new Quaternionf()).normalize();
         Quaternionf local = parentRotation.invert().mul(worldRotation, new Quaternionf());
-        recorder.capture(jointName, localPosition, local, localScale);
+        recorder.pose(jointName, localPosition, local, localScale);
     }
 
     private boolean writable() {
-        return state.writable && state.isRecording();
+        return state.writable;
     }
 }

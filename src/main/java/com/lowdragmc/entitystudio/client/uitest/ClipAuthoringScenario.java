@@ -76,6 +76,7 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String AWAY_TIME = "away_time";
     private static final String REBUILDS_BEFORE = "rebuilds_before";
     private static final String PAIR_BEFORE = "pair_before";
+    private static final String VERSION_BEFORE_DRAG = "version_before_drag";
     private static final String SIGNATURE_BEFORE = "signature_before";
 
     @Override
@@ -312,13 +313,13 @@ public class ClipAuthoringScenario implements UIScenario {
                 }).settleMs(300)
                 .check("one notify left", ctx -> view(ctx).state().document.notifies().size() == 1);
 
-        // ---- 3. record mode: the gizmo's pose becomes an ADDITIVE CORRECTION, not a base key
+        // ---- 3. posing a bone, and Key. Unreal's model: drag whenever you like, press Key.
         //
-        // ⚠️ Armed through the UI, not through the API. The previous version of this scenario called
+        // ⚠️ Driven through the UI, not the API. The version before this called
         // `state.setRecording(true)` and `setTransformGizmoMode(ROTATE)` itself — and passed, while
-        // the editor shipped with no record button anywhere near the timeline and no gizmo-mode
-        // control at all. A test that reaches past the controls cannot notice that they are missing.
-        s.step("aim at a joint and open a correction row for it", ctx -> {
+        // the editor shipped with no gizmo-mode control at all and a record toggle two tabs from the
+        // bone. A test that reaches past the controls cannot notice that they are missing.
+        s.step("pick a joint to pose", ctx -> {
             ClipEditorView view = view(ctx);
             SceneEditor sceneEditor = view.preview().sceneEditor();
             ctx.require("the preview has a scene editor", sceneEditor != null);
@@ -333,7 +334,7 @@ public class ClipAuthoringScenario implements UIScenario {
             String joint = (String) target[0];
             ctx.put(JOINT, joint);
             ctx.put(AWAY_TIME, (Float) target[1]);
-            ctx.log("recording onto " + joint + " at " + RECORD_TIME + "s; it is visibly elsewhere at "
+            ctx.log("posing " + joint + " at " + RECORD_TIME + "s; it is visibly elsewhere at "
                     + ctx.<Float>get(AWAY_TIME) + "s");
             view.state().setFocusedJoint(joint);
         }).settleMs(400)
@@ -345,37 +346,16 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("gizmo mode = " + mode);
                     return mode == TransformGizmo.Mode.ROTATE;
                 })
-                .step("press the '+' on Additive Layer Tracks",
-                        ctx -> pressIn(ctx, view(ctx), "es_clip_add_additive"))
-                .settleMs(400)
-                .check("a correction row opened for that joint, with no keys in it yet", ctx -> {
-                    // empty on purpose: the previous version wrote three keys the moment you pressed
-                    // "+", pinning all three axis sets for the whole clip before the author had
-                    // touched the bone
-                    var rows = view(ctx).timeline().visibleRows().stream()
-                            .map(ClipTrack::key).toList();
+                // ⚠️ NOTHING is armed, and no correction row is created first. That is the point:
+                // in Unreal a bone is dragged whenever the author likes. The row appears because the
+                // key appears, not the other way round.
+                .check("no correction exists for that joint yet", ctx -> {
                     var channel = view(ctx).state().document
                             .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
-                    ctx.log("rows = " + rows + ", rotation keys = "
-                            + (channel == null ? "no channel" : channel.keyCount()));
-                    return rows.contains("additive:" + ctx.<String>get(JOINT))
-                            && channel != null && channel.keyCount() == 0;
+                    ctx.log("rotation channel = " + (channel == null ? "none" : channel.keyCount()));
+                    return channel == null;
                 })
-                .step("press that row's record button",
-                        ctx -> pressIn(ctx, view(ctx), "es_clip_record_"))
-                .settleMs(300)
-                .check("record mode is armed, on that row", ctx -> {
-                    var recording = view(ctx).timeline().recordingRowForTest();
-                    ctx.log("recording row = " + (recording == null ? "none" : recording.key())
-                            + ", state flag = " + view(ctx).state().isRecording());
-                    return recording != null
-                            && recording.key().equals("additive:" + ctx.<String>get(JOINT))
-                            && view(ctx).state().isRecording();
-                })
-                .step("open the correction row so its three axis rows show", ctx ->
-                        pressIn(ctx, view(ctx), "es_clip_expand_additive_"))
-                .settleMs(400)
-                .screenshot("94_clip_record_armed")
+                .screenshot("94_clip_bone_selected")
                 // ⚠️ The gizmo is on a JointPoseHandle, not on the bone's own ESTransform, and
                 // that is the whole adaptation to LDLib2's ITransform: ESTransform REFUSES a
                 // world-space write while an animation drives the bone, so aiming the gizmo at it
@@ -407,7 +387,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("reference " + reference + " vs posed " + posed);
                     return !sameRotation(reference, posed);
                 })
-                .step("pose the bone the way the gizmo would, then let the poll notice", ctx -> {
+                .step("drag the bone, exactly as the gizmo does", ctx -> {
                     ClipEditorView view = view(ctx);
                     String joint = ctx.get(JOINT);
                     // the BASE rotation key count, so "the imported animation was not touched"
@@ -416,6 +396,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.put(KEYS_BEFORE, before == null ? 0 : before.keyCount());
                     ClipDocument.Channel moved = view.state().document.channel(joint, TrackPath.TRANSLATION);
                     ctx.put(TRANSLATION_KEYS_BEFORE, moved == null ? 0 : moved.keyCount());
+                    ctx.put(VERSION_BEFORE_DRAG, view.documentVersion());
                     var target = view.preview().gizmoTarget();
                     ctx.require("the gizmo has a target", target != null);
                     // turned FROM where the bone already is, which is what dragging a rotate gizmo
@@ -426,17 +407,75 @@ public class ClipAuthoringScenario implements UIScenario {
                             .rotateY((float) Math.toRadians(RECORD_DEGREES));
                     ctx.put(POSED, new Quaternionf(posed));
                     // ⚠️ Exactly what the gizmo does, and nothing else. One ITransform setter — no
-                    // callback, no direct call into the recorder. The previous version of this step
-                    // called `recorder.capture(joint)` itself, which meant it would have passed
-                    // even with the gizmo pointed at something that refuses every write.
+                    // callback, no direct call into the recorder, nothing armed first.
                     target.localRotation(posed);
                 })
-                .waitUntil("the poll keyed it", ctx -> {
+                .settleMs(400)
+                // ⭐ The drag alone moves the bone. This is complaint 2: before, a drag outside
+                // record mode did nothing at all and said nothing.
+                .check("the bone moved immediately, with nothing keyed yet", ctx -> {
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf posed = ctx.get(POSED);
                     var channel = view(ctx).state().document
                             .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
-                    return channel != null && channel.keyCount() > 0;
+                    ctx.log("bone is now " + now + ", wanted " + posed
+                            + "; keys = " + (channel == null ? "no channel" : channel.keyCount()));
+                    return sameRotation(now, posed) && channel == null;
                 })
-                .settleMs(300)
+                .check("and the viewport says one bone is waiting to be keyed", ctx -> {
+                    int count = 0;
+                    for (var pose : view(ctx).state().document.posedBones().values()) {
+                        if (!pose.isIdentity()) {
+                            count++;
+                        }
+                    }
+                    ctx.log("posed bones = " + count);
+                    return count == 1;
+                })
+                // ⚠️ An un-keyed pose is NOT an edit to the clip. It cannot be saved, so marking the
+                // tab unsaved for it would be a promise Save cannot keep.
+                //
+                // ⚠️ Compared ACROSS THE DRAG, not against the last save. The document is already
+                // dirty here from the notify edits above, so `!isDirty()` would have been asking a
+                // different question and failing for a reason that has nothing to do with posing.
+                .check("but moving a bone did not dirty the document", ctx -> {
+                    int before = ctx.get(VERSION_BEFORE_DRAG);
+                    int now = view(ctx).documentVersion();
+                    ctx.log("document version across the drag: " + before + " -> " + now);
+                    return now == before;
+                })
+                .screenshot("95_clip_bone_posed")
+                .step("press Key", ctx -> pressIn(ctx, view(ctx), "es_clip_key"))
+                .settleMs(400)
+                .check("Key turned it into a correction and cleared the pose", ctx -> {
+                    var channel = view(ctx).state().document
+                            .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.ROTATION);
+                    boolean stillPosed = view(ctx).state().document.hasPosedBones();
+                    ctx.log("rotation keys = " + (channel == null ? "no channel" : channel.keyCount())
+                            + ", still posed = " + stillPosed);
+                    return channel != null && channel.keyCount() > 0 && !stillPosed;
+                })
+                .check("and THAT changed the document — a key is an edit", ctx -> {
+                    int before = ctx.get(VERSION_BEFORE_DRAG);
+                    int now = view(ctx).documentVersion();
+                    ctx.log("document version after Key: " + before + " -> " + now);
+                    return now != before && view(ctx).isDirty();
+                })
+                .check("the bone did not move when the pose became a key", ctx -> {
+                    // ⚠️ The composition the bake uses and the one Key writes have to be the same
+                    // one, or the character twitches at the instant of keying. This is what catches
+                    // them drifting apart.
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf posed = ctx.get(POSED);
+                    ctx.log("after Key the bone is " + now + ", was " + posed);
+                    return sameRotation(now, posed);
+                })
+                .check("a correction row appeared for it, without anyone asking", ctx -> {
+                    var rows = view(ctx).timeline().visibleRows().stream()
+                            .map(ClipTrack::key).toList();
+                    ctx.log("rows = " + rows);
+                    return rows.contains("additive:" + ctx.<String>get(JOINT));
+                })
                 .check("an additive rotation correction now sits at the playhead", ctx -> {
                     ClipDocument document = view(ctx).state().document;
                     ClipDocument.AdditiveChannel channel = document
@@ -472,22 +511,20 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("base rotation keys " + before + " -> " + now);
                     return now == before;
                 })
-                .check("and the translation correction stayed empty — only what actually moved", ctx -> {
-                    // ⚠️ The poll keys what DIFFERS, not what the gizmo mode happens to be. Rotating
-                    // a bone leaves its translation correction at the identity, so nothing is
-                    // written there — and that matters: a pinned translation would stop the joint
-                    // following the curve the animator gave it.
+                .check("and the translation correction is the identity — the bone was only turned", ctx -> {
+                    // Unreal keys all three paths of a keyed bone (SetKeyImplementation writes one
+                    // FTransform), so the channel exists; what matters is that it says "no offset",
+                    // because a translation that said anything else would drag the joint off the
+                    // curve the animator gave it.
                     ClipDocument.AdditiveChannel translation = view(ctx).state().document
                             .additiveChannel(ctx.get(JOINT), ClipDocument.AdditivePath.TRANSLATION);
-                    ctx.log("translation correction keys = "
-                            + (translation == null ? "no channel" : translation.keyCount()));
-                    return translation != null && translation.keyCount() == 0;
-                })
-                .step("leave record mode", ctx -> view(ctx).timeline().setRecordingTrack(null))
-                .settleMs(300)
-                .check("leaving record mode disarmed it", ctx ->
-                        view(ctx).timeline().recordingRowForTest() == null
-                                && !view(ctx).state().isRecording());
+                    ctx.require("the translation channel was keyed too", translation != null
+                            && translation.keyCount() > 0);
+                    float[] value = translation.key(0).value();
+                    ctx.log("translation correction = " + java.util.Arrays.toString(value));
+                    return Math.abs(value[0]) < 1e-3f && Math.abs(value[1]) < 1e-3f
+                            && Math.abs(value[2]) < 1e-3f;
+                });
 
         // The one that separates a recorder from a transform write that gets overwritten: leave,
         // come back, and the pose has to be there because it is in the clip now.

@@ -184,6 +184,18 @@ public class ClipEditorScenario implements UIScenario {
                     ctx.log("copy view writable = " + (view == null ? "-" : view.state().writable));
                     return view != null && view.state().writable;
                 })
+                // ⚠️ A freshly opened document is CLEAN, and stays clean while nobody edits it.
+                // Nothing checked this before, and the editor shipped permanently dirty: the Basic
+                // Settings duration row reads the effective duration and writes the authored floor,
+                // so the widget's own rounded display came back as an edit — every rebuild, with no
+                // history entry to show for it, and Save cleared the flag for exactly one frame.
+                .settleMs(900)
+                .check("and an untouched document is not dirty", ctx -> {
+                    ClipEditorView view = copyView(ctx);
+                    ctx.require("the copy is open", view != null);
+                    ctx.log("version " + view.documentVersion() + ", saved at " + view.savedVersion());
+                    return !view.isDirty();
+                })
                 .check("while the imported original is still open and still read-only", ctx -> {
                     ClipEditorView original = EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT));
                     return original != null && !original.state().writable;
@@ -227,7 +239,21 @@ public class ClipEditorScenario implements UIScenario {
                 })
                 .check("the document is dirty and the tab says so", ctx -> copyView(ctx).isDirty())
                 .step("save it", ctx -> pressIn(ctx, copyView(ctx), "es_clip_save")).settleMs(500)
-                .check("saving cleared the dirty flag", ctx -> !copyView(ctx).isDirty())
+                .check("saving cleared the dirty flag", ctx -> {
+                    ctx.log("version " + copyView(ctx).documentVersion()
+                            + ", saved at " + copyView(ctx).savedVersion());
+                    return !copyView(ctx).isDirty();
+                })
+                // ⚠️ AND IT STAYS CLEAR. A document that bumps its own version every tick reads as
+                // "unsaved changes" forever and re-dirties the instant Save finishes — which is
+                // what an author sees, and which no check that looks once can tell from a real
+                // edit. Nothing between these two reads touched the clip.
+                .settleMs(900)
+                .check("and an idle editor does not dirty itself again", ctx -> {
+                    ctx.log("after ~18 idle ticks: version " + copyView(ctx).documentVersion()
+                            + ", saved at " + copyView(ctx).savedVersion());
+                    return !copyView(ctx).isDirty();
+                })
                 .check("and the notify is in the FILE, not just in the document", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
