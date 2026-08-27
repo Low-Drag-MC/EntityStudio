@@ -308,7 +308,7 @@ class ComponentTickTest {
         list.add(boss);
         list.end();
 
-        list.run(0f, true);
+        list.runTick();
 
         assertEquals(List.of("es_test_ordered_move", "es_test_ordered_anim"), order,
                 "the mover runs first although its tree was added second");

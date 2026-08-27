@@ -209,28 +209,22 @@ public final class ESUpdateList {
     // ---- running ----
 
     /**
-     * Advances everything in the list that is due, in order. <b>Both sides run the tick list; only a
-     * client runs the frame list.</b>
+     * Advances everything in the list that is due, in tick order. <b>Both sides run this.</b>
      *
      * <p>A handful of O(1) reads decide whether a given component runs — it is active, its own switch
-     * is on, and (for a tick) its interval has come round. None of them is a walk, and that is
-     * deliberate: this is the per-component-per-pass cost of the whole framework.
+     * is on, and its interval has come round. None of them is a walk, and that is deliberate: this is
+     * the per-component-per-pass cost of the whole framework.
      *
-     * <p>The phase is branched on <b>once</b>, outside the loop, rather than per component.
+     * <p>⚠️ Two methods rather than one taking the phase, because a list built for one pass holds the
+     * wrong components for the other and would run them perfectly happily. The check costs a branch
+     * per pass and turns "the frame components all ticked" into a throw.
      *
-     * @param deltaSeconds ignored for {@link Phase#TICK}, which computes its own from the interval.
-     *                     For {@link Phase#FRAME} it is the real time since the previous frame.
-     * @param ownerSeen    whether whatever owns these trees was drawn recently. Only consulted by the
-     *                     frame pass — see {@link ESComponentType.FrameVisibility}.
      * @return how many update calls were made, for {@code StudioProfiler}. Counted and handed back
      *         rather than added to a static, because a single-player game pumps trees on two threads
      *         and a shared counter would report a number that is neither side's.
      */
-    public int run(float deltaSeconds, boolean ownerSeen) {
-        return phase == Phase.TICK ? runTicks() : runFrames(deltaSeconds, ownerSeen);
-    }
-
-    private int runTicks() {
+    public int runTick() {
+        require(Phase.TICK);
         ESComponent[] components = list;
         int ran = 0;
         for (int i = 0; i < count; i++) {
@@ -246,7 +240,15 @@ public final class ESUpdateList {
         return ran;
     }
 
-    private int runFrames(float deltaSeconds, boolean ownerSeen) {
+    /**
+     * Advances everything in the list, in frame order. <b>Client only.</b>
+     *
+     * @param deltaSeconds real time since the previous frame
+     * @param ownerSeen    whether whatever owns these trees was drawn recently — see
+     *                     {@link ESComponentType.FrameVisibility}
+     */
+    public int runFrame(float deltaSeconds, boolean ownerSeen) {
+        require(Phase.FRAME);
         ESComponent[] components = list;
         int ran = 0;
         for (int i = 0; i < count; i++) {
@@ -258,4 +260,12 @@ public final class ESUpdateList {
         }
         return ran;
     }
+
+    private void require(Phase expected) {
+        if (phase != expected) {
+            throw new IllegalStateException("this list holds the " + phase + " components of its trees, "
+                    + "and was asked to run the " + expected + " pass over them");
+        }
+    }
+
 }

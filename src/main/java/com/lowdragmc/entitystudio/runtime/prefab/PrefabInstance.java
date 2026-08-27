@@ -300,7 +300,7 @@ public final class PrefabInstance {
                     + " and is ticked by its ESEntityRuntime, across every mount at once — "
                     + "ticking it here would run every component of it twice this tick");
         }
-        return run(ticking, 0f, true);
+        return ensure(ticking).runTick();
     }
 
     /**
@@ -316,17 +316,18 @@ public final class PrefabInstance {
      *                     {@link ESComponentType.FrameVisibility}
      */
     public int updateFrame(float deltaSeconds, boolean ownerSeen) {
-        return run(framing, deltaSeconds, ownerSeen);
+        return ensure(framing).runFrame(deltaSeconds, ownerSeen);
     }
 
-    private int run(ESUpdateList updates, float deltaSeconds, boolean ownerSeen) {
+    /** Collects the list again if the tree has changed shape since it was built. */
+    private ESUpdateList ensure(ESUpdateList updates) {
         int shape = root.structureEpoch();
         if (updates.isStale(shape)) {
             updates.begin(shape);
             updates.add(root);
             updates.end();
         }
-        return updates.run(deltaSeconds, ownerSeen);
+        return updates;
     }
 
     /**

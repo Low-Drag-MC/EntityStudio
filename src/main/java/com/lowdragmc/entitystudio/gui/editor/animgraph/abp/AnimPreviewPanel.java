@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -374,7 +373,8 @@ public class AnimPreviewPanel extends UIElement {
         // coarse as the tick. Its own driver, because a preview tree is on no entity and in no level:
         // the frame driver walks ESLevelRuntime, and this is not in it. Vanilla's own clamp for a
         // stalled frame comes along with getRealtimeDeltaTicks — see ESFrameDriver.
-        float deltaSeconds = mc.getTimer().getRealtimeDeltaTicks() * ESUpdateList.TICK_SECONDS;
+        float deltaSeconds = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver
+                .frameSeconds(mc.getTimer());
         previewTree.updateFrame(deltaSeconds, true);
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
                 LightTexture.FULL_BRIGHT, false,

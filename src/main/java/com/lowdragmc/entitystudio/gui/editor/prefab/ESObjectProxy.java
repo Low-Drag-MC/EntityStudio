@@ -61,9 +61,8 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
         super.updateFrame(partialTicks);
         if (adapter != null) {
             // partialTicks is a position between ticks; the frame pass wants an amount of time
-            adapter.updateFrame(net.minecraft.client.Minecraft.getInstance().getTimer()
-                    .getRealtimeDeltaTicks()
-                    * com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList.TICK_SECONDS);
+            adapter.updateFrame(
+                    com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frameSeconds());
         }
     }
 

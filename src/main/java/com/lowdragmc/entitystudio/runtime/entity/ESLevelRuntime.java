@@ -312,9 +312,14 @@ public final class ESLevelRuntime {
      * {@code EntityTickEvent}, so it is handed its subject. A frame arrives once for the whole game
      * and has to go and find them.
      *
-     * <p>The live collection, not a copy: the frame pass reads and does not add or remove, and a
-     * defensive copy of every carrying entity, once per frame, is exactly the kind of allocation this
-     * layer has spent two rounds removing.
+     * <p>⚠️ <b>The live collection, not a copy</b>, and the invariant that makes that safe is worth
+     * naming rather than hoping for: <b>only the tick path ever adds to or removes from this map</b>
+     * ({@link #tick}, {@link #forget}, {@link #prune}, {@link #unload}), every one of which is a
+     * different event, and on the client every one of them is on the same thread as the frame pass —
+     * so they cannot interleave with it. A component that reached one of those from inside
+     * {@code updateFrame} would be modifying a map that is being iterated, and fastutil does not
+     * promise to fail fast about it. A defensive copy of every carrying entity, once per frame, is
+     * the kind of allocation this layer has spent two rounds removing.
      */
     public static Collection<ESEntityRuntime> tracked(Level level) {
         ESLevelRuntime runtime = LEVELS.get(level);

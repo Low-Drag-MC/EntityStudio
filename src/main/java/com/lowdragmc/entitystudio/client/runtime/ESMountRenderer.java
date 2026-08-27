@@ -38,8 +38,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * ({@code ESLevelRuntime}) — and neither is <b>pose evaluation</b>, which used to be. It ran from
  * inside this method, which meant a tree drawn twice in one frame (the inventory doll) advanced
  * twice, and "an entity off screen has no moving playhead" was true because of where the call sat.
- * It is {@code ESFrameDriver}'s now, once per frame, and this method's only contribution to it is
- * {@link ESEntityRuntime#noteDrawn()} — the answer to "was anyone looking".
+ * It is {@code ESFrameDriver}'s now, once per frame. What is left here is
+ * {@link ESEntityRuntime#noteDrawn()} — the answer to "was anyone looking" — and a stamped catch-up
+ * for the entity about to be drawn, which covers the frame something comes into view.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -125,15 +126,21 @@ public final class ESMountRenderer {
         if (handle == null || handle.isEmpty()) {
             return;
         }
+        // ⚠️ A catch-up, not a driver — and the stamp inside is what makes the difference. The frame
+        // pass ran before this frame started and skipped anything nothing had drawn recently, which
+        // includes whatever is coming into view right now: without this it would be drawn once with
+        // the pose it froze at, or with the bind pose if it had never been drawn at all. Normally
+        // this does nothing, because the driver already stamped this frame.
+        handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.lastDeltaSeconds(), true);
         Entity entity = studio.esSelf();
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
         for (ESMount mount : studio.esMounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
-            // its control over the host, and only stops being drawn. ⚠️ Its playheads stop with it —
-            // pose evaluation rides on the draw (doc 16 §3.2), exactly as it does for an entity that
-            // walked off screen.
+            // its control over the host, and only stops being drawn. ⚠️ Its playhead keeps moving,
+            // unlike an entity that walked off screen: "was anyone looking" is answered per ENTITY
+            // (noteDrawn below), and a hidden mount belongs to an entity that is being drawn.
             if (instance == null || mount.hidesSelfRender()) {
                 continue;
             }

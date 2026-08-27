@@ -291,7 +291,7 @@ public final class ESEntityRuntime {
         if (ticking.isStale(shape)) {
             rebuildTicking(mounts, shape);
         }
-        int componentTicks = ticking.run(0f, true);
+        int componentTicks = ticking.runTick();
 
         // AFTER the pump, and that is the whole point: a nested prefab expands inside
         // PrefabInstanceComponent.updateTick, so a tree gains objects — and possibly replicating
@@ -631,8 +631,28 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Advances every mount by one rendered frame. <b>Client only</b>, once per frame, from
-     * {@code ESFrameDriver}.
+     * The frame this entity's trees were last advanced on, or -1. See {@link #updateFrame}.
+     *
+     * <p>⚠️ <b>This is what makes "once per frame" structural.</b> It used to be hoped for: per-frame
+     * work was called from inside the renderer, whose hook fires more than once in a frame (the
+     * inventory doll), so a player looking at their own inventory advanced their playhead twice — and
+     * it went unnoticed because each component measured "since I last ran" and quietly got ~0 the
+     * second time. With a stamp, a second ask in the same frame is a no-op that says so.
+     */
+    private int lastFrameAdvanced = -1;
+
+    /**
+     * Advances every mount by one rendered frame, <b>at most once per frame</b>. Client only.
+     *
+     * <p>Two callers, and the second is the point. {@code ESFrameDriver} calls it for every tracked
+     * entity, before the frame is drawn; the renderer calls it again for the entity it is about to
+     * draw. Normally the second call does nothing — the stamp already matches — but it is what covers
+     * <b>the frame something comes into view</b>: the driver skipped it (nothing had drawn it, so
+     * {@code seen} was false), and without a catch-up it would be drawn once with the pose it froze
+     * at, or with the bind pose if it had never been drawn at all. One frame of T-pose as a mob walks
+     * into view is exactly the kind of thing that gets reported as "the model glitches".
+     *
+     * @param frameId      monotonic, from {@code ESFrameDriver}
      *
      * <p>Per mount rather than from one list spanning them, which is where this differs from
      * {@link #tick}: the tick's order has to span mounts (a boss's mover before its wings' blueprint),
@@ -644,7 +664,11 @@ public final class ESEntityRuntime {
      * @param ownerSeen whether this entity was drawn recently — see
      *                  {@code ESComponentType.FrameVisibility}
      */
-    public int updateFrame(float deltaSeconds, boolean ownerSeen) {
+    public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen) {
+        if (frameId == lastFrameAdvanced) {
+            return 0;
+        }
+        lastFrameAdvanced = frameId;
         int ran = 0;
         for (PrefabInstance instance : instances.values()) {
             ran += instance.updateFrame(deltaSeconds, ownerSeen);

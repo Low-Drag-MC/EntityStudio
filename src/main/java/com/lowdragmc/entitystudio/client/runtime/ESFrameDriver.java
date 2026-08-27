@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -57,7 +58,38 @@ public final class ESFrameDriver {
      */
     private static final long SEEN_WINDOW_NANOS = 200_000_000L;
 
+    /** Counts frames, so a tree asked twice in one of them is advanced once. Wrapping is harmless. */
+    private static int frame;
+    /** What the current frame's {@code deltaSeconds} was, for the renderer's catch-up. */
+    private static float lastDeltaSeconds;
+
     private ESFrameDriver() {
+    }
+
+    public static int frame() {
+        return frame;
+    }
+
+    /** The seconds this frame took, as the driver measured it. */
+    public static float lastDeltaSeconds() {
+        return lastDeltaSeconds;
+    }
+
+    /**
+     * How much time the frame just drawn took, in seconds.
+     *
+     * <p>Public because the editor drives its own trees and needs the same number — a document is in
+     * no level, so the loop below never reaches it. One place computes it so that "how long was this
+     * frame" cannot be answered two different ways in one process, which is what two animators with
+     * their own {@code nanoTime} baselines were doing.
+     */
+    public static float frameSeconds(DeltaTracker deltaTracker) {
+        return deltaTracker.getRealtimeDeltaTicks() * ESUpdateList.TICK_SECONDS;
+    }
+
+    /** The same, for a caller with no {@link DeltaTracker} to hand. */
+    public static float frameSeconds() {
+        return frameSeconds(Minecraft.getInstance().getTimer());
     }
 
     @SubscribeEvent
@@ -66,11 +98,12 @@ public final class ESFrameDriver {
         if (minecraft.level == null) {
             return;
         }
-        float deltaSeconds = event.getPartialTick().getRealtimeDeltaTicks() * ESUpdateList.TICK_SECONDS;
+        frame++;
+        lastDeltaSeconds = frameSeconds(event.getPartialTick());
         long now = System.nanoTime();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < SEEN_WINDOW_NANOS;
-            handle.updateFrame(deltaSeconds, seen);
+            handle.updateFrame(frame, lastDeltaSeconds, seen);
         }
     }
 }
