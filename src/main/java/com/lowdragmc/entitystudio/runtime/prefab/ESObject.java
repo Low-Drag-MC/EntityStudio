@@ -745,6 +745,46 @@ public class ESObject {
         return componentsView;
     }
 
+    /**
+     * <b>Moves a component within this object's list</b> — Unity's Move Up / Move Down, and the
+     * counterpart of {@link #setSiblingIndex} for the other axis of the tree.
+     *
+     * <p>Objects could be reordered from the day they existed; components could not be reordered at
+     * all, and the only way to change the order was to remove one and add it back — which
+     * {@linkplain ESComponent#onDestroy() ends} it and loses everything it held.
+     *
+     * <p><b>The order is not decoration.</b> Four things read it:
+     * <ul>
+     *   <li>{@link #getComponent(Class)} answers with the <b>first</b> match, so the order decides
+     *       which of two candidates every consumer in the codebase gets;</li>
+     *   <li>{@link ESTickList} sorts by {@link ESComponentType#tickOrder()} <b>stably</b>, so within
+     *       one order this list is the tick order;</li>
+     *   <li>it is the order they are written to NBT, and so the order they come back in;</li>
+     *   <li>it is the order the Inspector stacks their groups in.</li>
+     * </ul>
+     *
+     * <p>Out-of-range indices clamp rather than throw: the caller is a menu whose "up" on the first
+     * row means "nothing to do", and making that the caller's arithmetic to get right is how an
+     * off-by-one becomes an exception in a UI event handler.
+     *
+     * @return whether anything moved
+     */
+    public boolean setComponentIndex(ESComponent component, int index) {
+        int from = components.indexOf(component);
+        if (from < 0) {
+            return false;
+        }
+        int to = Math.max(0, Math.min(index, components.size() - 1));
+        if (to == from) {
+            return false;
+        }
+        components.remove(from);
+        components.add(to, component);
+        // the ticking list and the replication slots are both built from this order
+        bumpStructure();
+        return true;
+    }
+
     @SuppressWarnings("unchecked")
     @Nullable
     public <T> T getComponent(Class<T> type) {
