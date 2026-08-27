@@ -427,11 +427,11 @@
   "es.clip.key.reset.tips": "Throws away every bone move that has not been keyed.",
   "es.clip.posed_count": "%s moved",
   "es.clip.bone.offset": "Offset",
-  "es.clip.bone.offset.tips": "Moves the bone from where the animation puts it. Along the bone's own axes, so it means the same thing whatever the pose.",
-  "es.clip.bone.turn": "Turn (deg)",
-  "es.clip.bone.turn.tips": "Turns the bone from where the animation puts it, in euler degrees.",
+  "es.clip.bone.offset.tips": "Moves the bone from where the animation puts it, along the bone's own axes so it means the same thing whatever the pose. Press Key to make it a keyframe.",
+  "es.clip.bone.turn": "Turn",
+  "es.clip.bone.turn.tips": "Turns the bone from where the animation puts it, in euler degrees (XYZ). Press Key to make it a keyframe.",
   "es.clip.bone.resize": "Resize",
-  "es.clip.bone.resize.tips": "Scales the bone relative to the animation. 1 is no change.",
+  "es.clip.bone.resize.tips": "Scales the bone relative to the animation; 1 is no change. Press Key to make it a keyframe.",
   "es.clip.details.pick_bone": "Select a bone in the Skeleton Tree to pose it.",
   "es.clip.details.read_only": "This clip is read-only. Create an editable copy to pose it."
 }

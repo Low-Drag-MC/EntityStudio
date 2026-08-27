@@ -145,7 +145,10 @@ public class ClipPreviewPanel extends UIElement {
                 () -> Component.translatable("es.clip.posed_count", posedCount())));
         posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color));
         posed.layout(l -> l.width(58).heightPercent(100));
-        posed.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
+        // ⚠️ The tick listener is on the BAR, not on the label. A hidden element stops receiving
+        // ticks, so a label that hides itself can never decide to come back — it went dark on the
+        // first frame (nothing posed yet) and stayed dark forever, which reads as "I moved nothing".
+        bar.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
 
         Button key = new Button();
         key.setText("es.clip.key.button").setOnClick(e -> onKey.run())

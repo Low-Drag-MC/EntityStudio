@@ -429,8 +429,14 @@ public class ClipAuthoringScenario implements UIScenario {
                             count++;
                         }
                     }
-                    ctx.log("posed bones = " + count);
-                    return count == 1;
+                    // ⚠️ The label too, not just the model. It is the only thing on screen that
+                    // says "you have moves that are not keyed yet", and a label that quietly fails
+                    // to render looks exactly like having moved nothing.
+                    var badge = EsUiTest.descendantsWithIdPrefix(view(ctx).preview(), "es_clip_posed_count");
+                    boolean shown = !badge.isEmpty() && badge.get(0).isDisplayed()
+                            && badge.get(0).getSizeWidth() > 0f;
+                    ctx.log("posed bones = " + count + ", badge shown = " + shown);
+                    return count == 1 && shown;
                 })
                 // ⚠️ An un-keyed pose is NOT an edit to the clip. It cannot be saved, so marking the
                 // tab unsaved for it would be a promise Save cannot keep.
