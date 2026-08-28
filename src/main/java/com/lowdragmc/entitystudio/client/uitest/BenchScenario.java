@@ -125,6 +125,21 @@ public class BenchScenario implements UIScenario {
         }
     }
 
+    /**
+     * Pool sizes, swept at the heaviest tier only.
+     *
+     * <p>⚠️ <b>Because more threads once made the frame rate worse.</b> Kept in the bench rather
+     * than settled once: the right number depends on the machine, and the last time it was assumed
+     * rather than measured the assumption was wrong twice — first "all but one core", then a
+     * {@code ForkJoinPool} that turned out to run eight slices on one thread.
+     */
+    private static final Mode[] WORKER_SWEEP = {
+            new Mode("workers=2", true, true, 2),
+            new Mode("workers=4", true, true, 4),
+            new Mode("workers=8", true, true, 8),
+            new Mode("workers=16", true, true, 16),
+    };
+
     private static final Mode[] MODES = {
             new Mode("baseline", false, false),
             new Mode("uro", true, false),
@@ -152,6 +167,11 @@ public class BenchScenario implements UIScenario {
             for (int pass = 1; pass <= 2; pass++) {
                 for (Mode mode : MODES) {
                     benchMode(g, count, mode, pass);
+                }
+            }
+            if (count == TIERS[TIERS.length - 1]) {
+                for (Mode mode : WORKER_SWEEP) {
+                    benchMode(g, count, mode, 2);
                 }
             }
             g.step("restore the defaults", ctx -> MODES[MODES.length - 1].apply());

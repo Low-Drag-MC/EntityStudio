@@ -481,6 +481,42 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return (updates & PARALLEL) != 0;
     }
 
+    /**
+     * Whether this <b>instance</b> allows its worker half to leave the render thread.
+     *
+     * <p>Per instance and authorable, where {@link #participatesInParallelFrame()} is per class:
+     * Unreal has the same pair ({@code bUseMultiThreadedAnimationUpdate} is set by the compiler and
+     * then editable per instance). Off means {@link #evaluateFrame()} runs inline, immediately after
+     * {@link #updateFrame}, exactly as if the class had never declared a split.
+     *
+     * <h2>⚠️ When to turn it off</h2>
+     *
+     * <p>The contract on {@link #evaluateFrame()} is "touch nothing outside this component's own
+     * tree". Nothing can check that for a component this project did not write, so this is the escape
+     * hatch — and it is the first thing to try if a modded blueprint misbehaves only in a crowd.
+     * Concretely, turn it off when the worker half:
+     *
+     * <ul>
+     *   <li><b>writes anything shared</b> — another entity, a level, a static cache, a particle or
+     *       sound queue. Reading the world is safe (nothing is writing it during the render);
+     *       writing it is not, because two workers can do it at once;</li>
+     *   <li>calls into a library that is documented as main-thread only;</li>
+     *   <li>is being debugged — a breakpoint in a worker is a breakpoint in eight of them. Unreal
+     *       forces the game thread for exactly this reason
+     *       ({@code UAnimInstance::NeedsImmediateUpdate} checks for breakpoints).</li>
+     * </ul>
+     */
+    public final boolean isParallelFrameEnabled() {
+        return parallelFrameEnabled;
+    }
+
+    public final void setParallelFrameEnabled(boolean enabled) {
+        this.parallelFrameEnabled = enabled;
+    }
+
+    /** @see #isParallelFrameEnabled() */
+    private boolean parallelFrameEnabled = true;
+
     // ---- the two switches ----
 
     /**

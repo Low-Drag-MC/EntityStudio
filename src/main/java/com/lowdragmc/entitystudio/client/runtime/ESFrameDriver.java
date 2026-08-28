@@ -118,12 +118,29 @@ public final class ESFrameDriver {
             boolean seen = now - handle.lastDrawnNanos() < SEEN_WINDOW_NANOS;
             handle.updateFrame(frame, lastDeltaSeconds, seen, parallel ? WORKERS : null);
         }
-        // ⚠️ Joins before returning, which is what makes reading the world from a worker safe: the
-        // client tick IS this thread, so nothing can be writing what they read. See ESAnimParallel.
+        // ⚠️ Started, NOT waited for. The render thread goes on to draw the sky and all the opaque
+        // terrain before anything reads a pose; whoever reads one first calls
+        // {@link ESAnimParallel#await()}. See there for why letting it walk away is safe.
         if (parallel) {
-            ESAnimParallel.run(WORKERS);
-            WORKERS.clear();
+            ESAnimParallel.submit(WORKERS);
         }
         com.lowdragmc.entitystudio.runtime.StudioProfiler.endPass(started);
+    }
+
+    /**
+     * The backstop join.
+     *
+     * <p>Everything that reads a pose awaits first, so by here there is normally nothing outstanding.
+     * This is for the frame where nothing read one — every subject off screen, a GUI over the whole
+     * window — because work left running into the next frame would be writing poses while the next
+     * frame's pass is deciding what to do with them.
+     *
+     * <p>The list is cleared here rather than at the top of the next frame for the same reason: it is
+     * the point at which nothing is looking at it any more.
+     */
+    @SubscribeEvent
+    public static void onRenderFrameEnd(RenderFrameEvent.Post event) {
+        ESAnimParallel.await();
+        WORKERS.clear();
     }
 }

@@ -67,6 +67,71 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Configurable(name = "speed")
     private float speed = 1f;
 
+    /**
+     * Whether this blueprint may be evaluated less often when it is small on screen — Unreal's
+     * {@code bEnableUpdateRateOptimizations}, per component and on by default.
+     *
+     * <p>The rate itself belongs to the entity ({@code ESUpdateRate}, shared by every mount so a
+     * character and its cape cannot drift apart); this says whether <i>this</i> blueprint obeys it.
+     *
+     * <h2>⚠️ When to turn it off</h2>
+     *
+     * <ul>
+     *   <li><b>The animation drives gameplay, not looks.</b> Root motion under a lower rate travels
+     *       in coarser steps — the same distance in total, because the skipped time is handed over,
+     *       but sampled less finely, so a précised landing or a step-on-a-ledge can differ.</li>
+     *   <li><b>Something must fire on an exact frame.</b> Clip events are not lost (their windows are
+     *       computed from the time actually advanced, so a whole skipped step is still searched) but
+     *       their <i>timing</i> is quantised to the update rate — up to two frames late at the
+     *       default tiers. A footstep is fine; a frame-perfect hit window is not.</li>
+     *   <li><b>The subject is always close.</b> It would run at full rate anyway, so the switch buys
+     *       nothing and the tier arithmetic is pure overhead.</li>
+     * </ul>
+     *
+     * <p>Never applies to an editor preview: a tree with no entity has no measured size on screen,
+     * and "unmeasured" must not read as "distant".
+     */
+    @Configurable(name = "es.abp.update_rate")
+    private boolean updateRateOptimization = true;
+
+    /**
+     * Whether the <b>pose graph</b> — states, blends, playheads, interpolation, the local → model
+     * pass — may be evaluated on a worker thread. On by default.
+     *
+     * <p>Pure maths over this entity's own state and an immutable shared binding, which is why it is
+     * the half that could always go. See {@link ESComponent#isParallelFrameEnabled()} for when to say
+     * no; for this component specifically, the case is a <b>custom pose node</b> that reaches outside
+     * its own instance.
+     */
+    @Configurable(name = "es.abp.parallel_pose")
+    private boolean parallelPoseGraph = true;
+
+    /**
+     * Whether the <b>Event Graph</b> may run on a worker thread. On by default.
+     *
+     * <p>Separate from {@link #parallelPoseGraph} because it is a completely different risk. The pose
+     * graph is this project's own code over its own data; the Event Graph is <b>whatever an author
+     * wired up</b>, including native functions any mod can register.
+     *
+     * <h2>⚠️ When to turn it off</h2>
+     *
+     * <ul>
+     *   <li><b>A node in it writes something shared.</b> Reading the world, the entity or the mover is
+     *       safe — nothing is writing them during the render. Writing anything another entity can see
+     *       is not: spawning a particle, playing a sound, setting a field on another entity, filling a
+     *       static cache. Unreal draws exactly this line and enforces it with a compile-time marker
+     *       ({@code BlueprintThreadSafe}); we do not have that yet, so this switch is the honest
+     *       substitute.</li>
+     *   <li><b>You are debugging the graph.</b></li>
+     * </ul>
+     *
+     * <p>⚠️ Turning this off does <b>not</b> turn off {@link #parallelPoseGraph} — the Event Graph
+     * simply runs on the render thread first, as it did before any of this, and the pose graph still
+     * goes to a worker afterwards reading what it wrote.
+     */
+    @Configurable(name = "es.abp.parallel_event")
+    private boolean parallelEventGraph = true;
+
     // ---- playback state (never serialized) ----
     private boolean playing = true;
 
@@ -456,7 +521,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         float owed = rate == null ? 0f : rate.additionalTime();
         frameStep = playing ? Math.max(seconds + owed, 0f) * speed : 0f;
         if (frameUpdate) {
-            current.prepareFrame(frameStep);
+            current.prepareFrame(frameStep, parallelEventGraph);
         }
         framePrepared = true;
     }
@@ -1146,7 +1211,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
         var tree = owner.tree();
         boolean running = isPlaying() && tree != null && tree.isPlaying();
-        prepareFrame(running ? deltaSeconds : 0f, tree == null ? null : tree.updateRate());
+        // the author's switch, applied where the frame pass reads it — one line rather than a second
+        // flag the list would have to learn about
+        setParallelFrameEnabled(parallelPoseGraph);
+        prepareFrame(running ? deltaSeconds : 0f,
+                tree == null || !updateRateOptimization ? null : tree.updateRate());
         StudioProfiler.endPrepare(started);
     }
 

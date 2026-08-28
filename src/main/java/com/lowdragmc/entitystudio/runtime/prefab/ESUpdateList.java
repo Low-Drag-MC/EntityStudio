@@ -268,7 +268,8 @@ public final class ESUpdateList {
                 component.updateFrame(deltaSeconds);
                 ran++;
                 if (component.participatesInParallelFrame()) {
-                    if (workers == null) {
+                    // the class declared a worker half; the instance decides whether it uses one
+                    if (workers == null || !component.isParallelFrameEnabled()) {
                         component.evaluateFrame();
                     } else {
                         workers.add(component);

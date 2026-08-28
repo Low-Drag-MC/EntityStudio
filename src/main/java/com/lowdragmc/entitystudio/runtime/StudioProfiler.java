@@ -59,14 +59,15 @@ public final class StudioProfiler {
      * @param evaluationsPerFrame how many animators produced a pose. Against {@code animatorsPerFrame},
      *                        this is the throttling actually happening rather than being configured
      */
-    public record Sample(int frames, int entities, double passMsPerFrame, double prepMsPerFrame,
+    public record Sample(int frames, int entities, double passMsPerFrame, double waitMsPerFrame,
+                         double prepMsPerFrame,
                          double evalMsPerFrame, double poseMsPerFrame, double eventMsPerFrame,
                          double skinMsPerFrame, double submitMsPerFrame, double drawCallsPerFrame,
                          double animatorsPerFrame, double evaluationsPerFrame,
                          double windowSeconds) {
-        /** What the whole mod cost this frame, in wall clock. */
+        /** What the whole mod cost this frame, in wall clock — <b>including the wait</b>. */
         public double totalMsPerFrame() {
-            return passMsPerFrame + skinMsPerFrame + submitMsPerFrame;
+            return passMsPerFrame + waitMsPerFrame + skinMsPerFrame + submitMsPerFrame;
         }
 
         /** The work done, summed over threads — larger than {@link #totalMsPerFrame} when parallel. */
@@ -87,10 +88,11 @@ public final class StudioProfiler {
         public String toString() {
             // event is a SLICE of prep and pose is a SLICE of eval, not further terms
             return String.format(
-                    "entities=%d frames=%d pass=%.3fms [prep=%.3fms (event=%.3fms) eval=%.3fms "
-                            + "(pose=%.3fms)] skin=%.3fms submit=%.3fms total=%.3fms "
+                    "entities=%d frames=%d pass=%.3fms wait=%.3fms [prep=%.3fms (event=%.3fms) "
+                            + "eval=%.3fms (pose=%.3fms)] skin=%.3fms submit=%.3fms total=%.3fms "
                             + "anim=%.0f eval=%.0f (1:%.2f) draws=%.1f fps=%.1f",
-                    entities, frames, passMsPerFrame, prepMsPerFrame, eventMsPerFrame, evalMsPerFrame,
+                    entities, frames, passMsPerFrame, waitMsPerFrame, prepMsPerFrame, eventMsPerFrame,
+                    evalMsPerFrame,
                     poseMsPerFrame, skinMsPerFrame, submitMsPerFrame, totalMsPerFrame(),
                     animatorsPerFrame, evaluationsPerFrame, evaluationRatio(), drawCallsPerFrame, fps());
         }
@@ -177,6 +179,15 @@ public final class StudioProfiler {
 
     /** Wall clock of the whole frame pass, taken on the render thread. See {@link Sample}. */
     private static long passNanos;
+    /**
+     * How long the render thread ended up <b>waiting</b> for the workers it started.
+     *
+     * <p>Its own number, and not folded into {@link #passNanos}, because the two answer different
+     * questions: the pass is what the frame spent starting the work, the wait is what it spent
+     * finding out the terrain took less time than the animation did. A version that reported only
+     * the pass would look like it had made the work free by deferring the join.
+     */
+    private static long waitNanos;
     private static long skinNanos;
     private static long submitNanos;
     private static long drawCalls;
@@ -215,6 +226,7 @@ public final class StudioProfiler {
         ANIMATORS.set(0);
         EVALUATIONS.set(0);
         passNanos = 0;
+        waitNanos = 0;
         skinNanos = 0;
         submitNanos = 0;
         drawCalls = 0;
@@ -353,10 +365,17 @@ public final class StudioProfiler {
         }
     }
 
-    /** Wall clock of the whole frame pass, including whatever it waited for. Render thread only. */
+    /** Wall clock of the frame pass on the render thread. Does not include {@link #endWait}. */
     public static void endPass(long start) {
         if (start != 0L) {
             passNanos += System.nanoTime() - start;
+        }
+    }
+
+    /** How long the render thread blocked for workers it had already started. */
+    public static void endWait(long start) {
+        if (start != 0L) {
+            waitNanos += System.nanoTime() - start;
         }
     }
 
@@ -415,6 +434,7 @@ public final class StudioProfiler {
                 .takeEventGraphNanos();
         Sample sample = new Sample(frames, peakEntities,
                 passNanos / 1_000_000.0 / f,
+                waitNanos / 1_000_000.0 / f,
                 PREP_NANOS.get() / 1_000_000.0 / f,
                 EVAL_NANOS.get() / 1_000_000.0 / f,
                 POSE_NANOS.get() / 1_000_000.0 / f,

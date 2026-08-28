@@ -95,13 +95,23 @@ public final class EntityAnimator {
      * @param dt the step this frame will advance by, including any time owed from skipped frames
      */
     public void prepareFrame(float dt) {
+        prepareFrame(dt, true);
+    }
+
+    /**
+     * @param eventGraphMayLeave whether the author allows this blueprint's Event Graph onto a worker.
+     *                           False runs it here, which is where every Event Graph ran before any
+     *                           of this — see {@code AnimationBlueprintComponent#parallelEventGraph}
+     *                           for the cases that need it
+     */
+    public void prepareFrame(float dt, boolean eventGraphMayLeave) {
         context.applyTo(sink);
         applyContextToLinkedLayers();
         // ⚠️ Asked here and answered here, on the render thread, because saying yes is what SEALS the
         // shared structure the workers are about to read — and a seal has to be released before the
         // fork, not during it. A graph that is not ready runs now instead, exactly as all of them did
         // before KilaGraph could be sealed.
-        if (!instance.eventGraphsReadyForWorker()) {
+        if (!eventGraphMayLeave || !instance.eventGraphsReadyForWorker()) {
             instance.runEventGraphs(dt);
         }
     }

@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 
 import java.util.List;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * <b>Runs the worker half of a frame on more than one core</b> — Unreal's
@@ -20,20 +23,33 @@ import java.util.concurrent.ForkJoinTask;
  *
  * <h2>⚠️ Why joining inside the frame is what makes this safe</h2>
  *
- * <p>Minecraft's client tick runs <b>on the render thread</b>. So for as long as this method has not
- * returned, nothing is mutating client-side entities, levels or blocks: a worker reading an entity's
- * position or a mover's state cannot be racing the writer, because the writer is the thread blocked
- * in here. A fire-and-forget version that collected results next frame would lose exactly that, and
- * would lose it silently.
+ * <p>Minecraft's client tick runs <b>on the render thread</b>, and it has already run by the time the
+ * frame pass starts ({@code Minecraft.runTick:1167} against {@code fireRenderFramePre:1199}). So for
+ * the whole of the render, nothing is mutating client-side entities, levels or blocks: a worker
+ * reading an entity's position cannot be racing the writer, because the writer is this thread and it
+ * is busy drawing. What must not happen is work outliving the frame — the next tick would then be
+ * writing what a worker is still reading — which is what {@link #await()} at every pose reader, and
+ * the backstop in {@code ESFrameDriver}, are for.
  *
- * <p>That is also why this is a fork-join and not a queue: the poses have to be finished before
- * anything draws them, and the drawing is a few hundred microseconds later on this same thread.
+ * <p>⚠️ It is therefore <b>not</b> a blocking fork-join any more. {@link #submit} starts the work and
+ * returns, the render thread goes off to draw the sky and the opaque terrain, and the first thing to
+ * want a pose waits. On the measured scene that hid most of the remaining cost behind chunk draws.
  *
  * <h2>The pool</h2>
  *
  * <p>Its own, rather than {@code Util.backgroundExecutor()}: that one is shared with chunk
  * serialisation, texture loading and whatever else, and a frame that blocks on a queue behind a
  * multi-second task would be a stutter with no visible cause.
+ *
+ * <p>⚠️ <b>A fixed pool with its threads already started, not a {@code ForkJoinPool}.</b> A
+ * fork-join pool creates workers on demand and hands a submission to whichever one is awake; with
+ * five milliseconds of work split eight ways it ran <b>all of it on one thread</b>, repeatably — and
+ * a recursive split, which is the shape fork-join is meant for, made no difference. The submitter
+ * blocks immediately, so nothing was ever active enough to signal the other seven awake. This is a
+ * flat parallel-for over independent items, which has nothing for work stealing to do anyway, so a
+ * pool that simply has N threads already waiting is both simpler and the one that actually spreads.
+ * ⚠️ It went unnoticed for a whole round of measurements because a pool that silently uses one
+ * thread still produces correct poses — only the numbers were wrong.
  *
  * <p>⚠️ <b>Deliberately far smaller than the machine</b> — see {@link #setWorkerCount}. The caller
  * takes a slice itself rather than waiting idle.
@@ -61,7 +77,7 @@ public final class ESAnimParallel {
                 .setWorkerExecutionAllowed(enabled);
     }
     @org.jetbrains.annotations.Nullable
-    private static ForkJoinPool pool;
+    private static ThreadPoolExecutor pool;
     /** One complaint per session: work that throws does it for every entity, every frame. */
     private static boolean reported;
 
@@ -86,7 +102,7 @@ public final class ESAnimParallel {
 
     /** How many threads are available besides the caller's. 0 means everything runs inline. */
     public static int workerCount() {
-        return enabled ? poolOf().getParallelism() : 0;
+        return enabled ? poolOf().getCorePoolSize() : 0;
     }
 
     /** 0 = choose from the core count. See {@link #setWorkerCount}. */
@@ -95,18 +111,27 @@ public final class ESAnimParallel {
     /**
      * How many worker threads to use, or 0 to choose automatically.
      *
-     * <p>⚠️ <b>More is not better, and this exists because measuring said so.</b> On a 24-core
-     * machine a pool of 23 evaluated 1510 subjects with an effective parallelism of <b>3.8×</b> —
-     * the work is memory-bound, every subject touching its own cold executor state and pose buffers,
-     * so past a handful of threads the extra ones add no throughput and take cores away from the
-     * render and chunk threads that still have a frame to finish. The frame pass got faster and the
-     * frame rate got <i>slower</i>, which is the whole reason wall clock and summed work are reported
-     * as different numbers.
+     * <p><b>This is a knob because the right answer moved twice while it was being measured.</b> On a
+     * 24-core machine, 1510 subjects (frame cost = pass + wait, fps beside it):
+     *
+     * <pre>
+     *   2 threads → 2.73 ms,  91 fps
+     *   4 threads → 1.95 ms, 104 fps
+     *   8 threads → 1.73 ms, 102 fps
+     *  16 threads → 1.48 ms, 107 fps
+     * </pre>
+     *
+     * <p>So it flattens after about four, and going wider is not the problem it first looked like.
+     * ⚠️ An earlier sweep said a wide pool was <i>much</i> worse — that measurement was of a
+     * {@code ForkJoinPool} that was not distributing the work at all, and the lesson from it is about
+     * the pool implementation rather than about thread counts. Eight is the default because it is on
+     * the flat part with the smallest footprint; the work is memory-bound, so the returns past it are
+     * small and the cores are worth more to the render and chunk threads.
      */
     public static void setWorkerCount(int count) {
         if (count != requestedWorkers) {
             requestedWorkers = count;
-            ForkJoinPool old = pool;
+            ThreadPoolExecutor old = pool;
             pool = null;
             if (old != null) {
                 old.shutdown();
@@ -114,24 +139,26 @@ public final class ESAnimParallel {
         }
     }
 
-    private static ForkJoinPool poolOf() {
-        ForkJoinPool current = pool;
+    private static ThreadPoolExecutor poolOf() {
+        ThreadPoolExecutor current = pool;
         if (current == null) {
             int requested = requestedWorkers;
-            // Half the machine, capped at eight. Not "all but one": see setWorkerCount for the
-            // measurement that ruled that out.
-            // 8 is where the sweep flattened on a 24-core machine: 2 → 3.03 ms / 72.6 fps,
-            // 4 → 2.07 / 90.0, 8 → 1.69 / 100.8, 16 → 1.69 / 94.7. Past eight there is no more
-            // throughput to buy and the cores come out of the render thread's frame.
+            // Half the machine, capped at eight — on the flat part of the sweep in setWorkerCount,
+            // and the smallest count that is on it.
             int threads = requested > 0 ? requested
                     : Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8);
-            current = new ForkJoinPool(threads, forkJoinPool -> {
-                var thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(forkJoinPool);
-                thread.setName("es-anim-" + thread.getPoolIndex());
+            final int[] index = {0};
+            current = new ThreadPoolExecutor(threads, threads, 0L, TimeUnit.MILLISECONDS,
+                    new LinkedBlockingQueue<>(), runnable -> {
+                var thread = new Thread(runnable, "es-anim-" + index[0]++);
                 // daemon so a hung evaluation can never keep the game from closing
                 thread.setDaemon(true);
                 return thread;
-            }, null, false);
+            });
+            // ⚠️ Started now, not on first use. A pool that grows lazily gives the first frames to
+            // whichever thread exists at that moment, and the first frames of a crowd appearing are
+            // exactly the ones that need the help.
+            current.prestartAllCoreThreads();
             pool = current;
         }
         return current;
@@ -147,6 +174,41 @@ public final class ESAnimParallel {
      * @return how many threads shared the work, including the caller's — 1 means it ran inline
      */
     public static int run(List<ESComponent> work) {
+        int slices = submit(work);
+        await();
+        return slices;
+    }
+
+    /** In flight between {@link #submit} and {@link #await}; null when nothing is outstanding. */
+    @org.jetbrains.annotations.Nullable
+    private static Future<?>[] inFlight;
+
+    /**
+     * Starts the work and <b>returns before it has finished</b>. Pair with {@link #await}.
+     *
+     * <h2>⚠️ Why it is safe to let the render thread walk away</h2>
+     *
+     * <p>Look at where this is called from. {@code Minecraft.runTick} processes network tasks
+     * ({@code :1161}), then runs the client tick ({@code :1167}), and only then fires
+     * {@code RenderFrameEvent.Pre} ({@code :1199}) and renders ({@code :1201}). <b>Every write to the
+     * client world has already happened</b> by the time this is called, and the next one cannot start
+     * until the render thread comes back round to {@code runTick}. So the workers have the world to
+     * themselves for the whole of the render, not merely for the length of a blocking call.
+     *
+     * <p>And there is real work in between. {@code LevelRenderer.renderLevel} draws the sky
+     * ({@code :964}) and all three opaque terrain layers ({@code :972–976}) before it touches the
+     * first entity ({@code :1041}) — several milliseconds of chunk draws that used to happen
+     * <i>after</i> the render thread had finished waiting for poses nobody had asked for yet.
+     *
+     * <p>Unreal does the same thing for the same reason: it kicks
+     * {@code ParallelAnimationEvaluationTask} off and calls
+     * {@code CompleteParallelAnimationEvaluation} when the pose is actually needed, rather than at
+     * the point it was requested.
+     *
+     * @return how many slices the work was split into; 1 means it ran inline and there is nothing to
+     *         await
+     */
+    public static int submit(List<ESComponent> work) {
         int size = work.size();
         if (size == 0) {
             return 1;
@@ -155,27 +217,57 @@ public final class ESAnimParallel {
             runRange(work, 0, size);
             return 1;
         }
-        ForkJoinPool workers = poolOf();
-        int slices = Math.min(workers.getParallelism() + 1, size / MIN_PER_SLICE);
+        ExecutorService workers = poolOf();
+        int parallelism = poolOf().getCorePoolSize();
+        int slices = Math.min(parallelism, size / MIN_PER_SLICE);
         if (slices <= 1) {
             runRange(work, 0, size);
             return 1;
         }
-        ForkJoinTask<?>[] submitted = new ForkJoinTask<?>[slices - 1];
-        for (int slice = 1; slice < slices; slice++) {
+        // Contiguous slices, one per thread. Even by count rather than by cost — a subject at full
+        // rate does three times the work of one being throttled — but they are interleaved in the
+        // list by entity, not sorted by rate, so the imbalance averages out across a crowd.
+        Future<?>[] submitted = new Future<?>[slices];
+        for (int slice = 0; slice < slices; slice++) {
             int from = size * slice / slices;
             int to = size * (slice + 1) / slices;
-            submitted[slice - 1] = workers.submit(() -> runRange(work, from, to));
+            submitted[slice] = workers.submit(() -> runRange(work, from, to));
         }
-        // the caller takes the first slice instead of blocking straight away: at four cores that is
-        // a quarter of the work that would otherwise be waiting on the other three
-        runRange(work, 0, size / slices);
-        for (ForkJoinTask<?> task : submitted) {
-            // quietly: runRange already caught anything the components threw, so a failure here is
-            // the pool itself, and taking the frame down over it helps nobody
-            task.quietlyJoin();
-        }
+        inFlight = submitted;
         return slices;
+    }
+
+    /**
+     * Blocks until everything {@link #submit} started has finished. Idempotent, and free when there
+     * is nothing outstanding — which is the common case, since it is called defensively from
+     * everywhere a pose can be read.
+     *
+     * <p><b>Every reader of a pose must go through here first</b>, and it is deliberately cheap
+     * rather than clever: one null check. The alternative — remembering which call sites can see a
+     * half-written pose — is the sort of thing that is right until somebody adds a call site.
+     */
+    public static void await() {
+        Future<?>[] tasks = inFlight;
+        if (tasks == null) {
+            return;
+        }
+        inFlight = null;
+        long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
+        for (Future<?> task : tasks) {
+            try {
+                task.get();
+            } catch (Exception e) {
+                // runRange already caught anything the components threw, so a failure here is the
+                // pool itself, and taking the frame down over it helps nobody
+                Thread.currentThread().interrupt();
+            }
+        }
+        com.lowdragmc.entitystudio.runtime.StudioProfiler.endWait(started);
+    }
+
+    /** Whether work is still outstanding — for the profiler, which times the wait separately. */
+    public static boolean pending() {
+        return inFlight != null;
     }
 
     /**

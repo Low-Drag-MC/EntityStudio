@@ -125,10 +125,18 @@ class ParallelEvaluationTest {
 
         @Override
         public void evaluateFrame() {
-            animator.advanceFrame(step, null);
+            for (int i = 0; i < repeats; i++) {
+                animator.advanceFrame(step, null);
+            }
             evaluations.incrementAndGet();
             THREADS.add(Thread.currentThread().getName());
         }
+
+        /**
+         * How much work one subject is. One for the correctness tests; a lot for the one that asks
+         * whether the pool really spread it — see {@link #theWorkIsActuallySpreadOverThreads}.
+         */
+        int repeats = 1;
 
         float[] pose() {
             ModelPose model = animator.modelPose();
@@ -182,6 +190,13 @@ class ParallelEvaluationTest {
     }
 
     /** And it really was more than one thread, or the test above proves nothing. */
+    /**
+     * ⚠️ <b>With a real amount of work in it</b>, and the first version of this test is why. Two
+     * hundred subjects of three joints each finish in tens of microseconds — one worker drained the
+     * whole queue before the others were even scheduled, and the test called that a bug in the pool.
+     * It was a bug in the test: a scheduler is allowed to decide one thread is enough for work that
+     * is over before it can hand it out. Spreading is only a meaningful claim about work that lasts.
+     */
     @Test
     void theWorkIsActuallySpreadOverThreads() {
         Assumptions.assumeTrue(Runtime.getRuntime().availableProcessors() > 2,
@@ -189,12 +204,20 @@ class ParallelEvaluationTest {
         THREADS.clear();
         ESAnimParallel.setEnabled(true);
         List<Subject> subjects = crowd(binding());
+        for (Subject subject : subjects) {
+            subject.repeats = 60;
+        }
 
-        frame(subjects, 1f / 60f);
+        // several frames rather than one, so a slow first hand-off cannot decide the answer
+        for (int i = 0; i < 4; i++) {
+            frame(subjects, 1f / 60f);
+        }
 
-        assertTrue(THREADS.size() > 1, "everything ran on " + THREADS);
         assertTrue(THREADS.stream().anyMatch(name -> name.startsWith("es-anim-")),
                 "the pool never got any of it: " + THREADS);
+        assertTrue(THREADS.size() > 1, "everything ran on " + THREADS + " (cpus="
+                + Runtime.getRuntime().availableProcessors() + " pool="
+                + ESAnimParallel.workerCount() + ")");
     }
 
     @Test

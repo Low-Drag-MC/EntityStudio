@@ -127,6 +127,10 @@ public final class ESMountRenderer {
         if (handle == null || handle.isEmpty()) {
             return;
         }
+        // ⚠️ FIRST, before the catch-up below touches a tree and before anything reads a pose. The
+        // frame pass starts its workers and walks away, so this is where the frame finally waits for
+        // them — normally a null check, because the terrain drawn in between took longer than they did.
+        ESAnimParallel.await();
         // ⚠️ A catch-up, not a driver — and the stamp inside is what makes the difference. The frame
         // pass ran before this frame started and skipped anything nothing had drawn recently, which
         // includes whatever is coming into view right now: without this it would be drawn once with
