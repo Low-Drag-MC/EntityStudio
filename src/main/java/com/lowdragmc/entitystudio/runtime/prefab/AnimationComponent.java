@@ -256,7 +256,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         this.liveClipInstance = null;
         invalidate();
         // Eagerly, unlike everything else here: resolution is lazy because a consumer always asks
-        // (ClipAnimator calls clip() every frame), but CLEARING a live clip has no consumer of its
+        // (updateFrame calls clip() every frame), but CLEARING a live clip has no consumer of its
         // own — without this the component would go on posing the document it was just detached
         // from until something unrelated happened to resolve it.
         resolve();

@@ -128,7 +128,7 @@ class AnimationComponentLiveClipTest {
     void aLiveClipOutranksTheAssetReference() {
         AnimationComponent component = mounted(clipAt(2f));
         component.setClipName("asset");
-        component.clip();   // the asset path is lazy; ClipAnimator is what asks in production
+        component.clip();   // the asset path is lazy; updateFrame is what asks in production
         component.setTime(0f);
         assertEquals(2f, posedX(component), EPS);
 

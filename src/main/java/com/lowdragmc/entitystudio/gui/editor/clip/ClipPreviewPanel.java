@@ -250,8 +250,10 @@ public class ClipPreviewPanel extends UIElement {
         AnimationComponent current = driver;
         if (current != null) {
             if (state.isPlaying()) {
-                // the adapter's per-frame walk advances it (ClipAnimator); the playhead follows it
-                // rather than the other way round, or the two would fight over one number.
+                // PrefabSceneAdapter's per-frame walk advances it — an editor document is on
+                // neither ESLevelRuntime nor ESFrameDriver, so the adapter is what pumps it, and
+                // AnimationComponent.updateFrame is where the time lands. The playhead follows the
+                // component rather than the other way round, or the two would fight over one number.
                 // NORMALISED, because a looping clip's playhead is raw monotonic time and keeps
                 // counting past the duration — the ruler would show it stuck at the end forever.
                 state.setPlayhead(state.document.toAsset().normalizeTime(current.getTime()));
