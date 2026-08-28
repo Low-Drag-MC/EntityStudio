@@ -27,7 +27,7 @@ package com.lowdragmc.entitystudio.runtime.animation;
  *       because evaluating a graph that was not advanced produces the pose it already had.</li>
  *   <li><b>interpolation</b> — on the frames in between, the displayed pose is blended towards the
  *       last evaluated one. This is why a third of the evaluations does not look like a third of the
- *       frame rate. Off beyond {@link #maxRateForInterpolation}: interpolating across more than four
+ *       frame rate. Off beyond {@link #MAX_RATE_FOR_INTERPOLATION}: interpolating across more than four
  *       frames looks worse than freezing, because the character visibly lags where it is.</li>
  * </ul>
  *
@@ -100,8 +100,6 @@ public final class ESUpdateRate {
     private final int shift;
 
     private float[] thresholds = DEFAULT_THRESHOLDS;
-    private int unseenRate = UNSEEN_RATE;
-    private int maxRateForInterpolation = MAX_RATE_FOR_INTERPOLATION;
 
     private int updateRate = 1;
     private int evaluationRate = 1;
@@ -118,6 +116,10 @@ public final class ESUpdateRate {
 
     /** Whether anything drew this entity on the previous pass — a false→true edge forces a full one. */
     private boolean wasSeen;
+    /**
+     * The first pass is always a full one: nothing has drawn this entity yet, so there is no
+     * measurement to choose a tier from and no pose worth trailing towards.
+     */
     private boolean forceFull = true;
 
     public ESUpdateRate(int shift) {
@@ -144,24 +146,6 @@ public final class ESUpdateRate {
         this.thresholds = descendingScreenRadiiSquared.clone();
     }
 
-    public void setUnseenRate(int rate) {
-        this.unseenRate = Math.max(1, rate);
-    }
-
-    public void setMaxRateForInterpolation(int rate) {
-        this.maxRateForInterpolation = Math.max(1, rate);
-    }
-
-    /**
-     * The next pass runs at full rate whatever the measurement says.
-     *
-     * <p>For the frame something comes into view: it has no pose worth interpolating from, and the
-     * measurement that would choose its tier was taken while nothing was drawing it.
-     */
-    public void forceFullNextFrame() {
-        this.forceFull = true;
-    }
-
     // ---- the decision ----
 
     /**
@@ -185,7 +169,7 @@ public final class ESUpdateRate {
             return;
         }
         if (!seen) {
-            setTrailMode(deltaSeconds, unseenRate, unseenRate, false, frameCounter, false);
+            setTrailMode(deltaSeconds, UNSEEN_RATE, UNSEEN_RATE, false, frameCounter, false);
             return;
         }
         int desired = thresholds.length + 1;
@@ -212,7 +196,7 @@ public final class ESUpdateRate {
         // a multiple, so a frame that evaluates has always just been updated — evaluating a graph
         // that was not advanced produces the pose it already had, at the price of producing it
         evaluationRate = Math.max((newEvaluationRate / updateRate) * updateRate, 1);
-        interpolate = interpolateSkipped && evaluationRate < maxRateForInterpolation;
+        interpolate = interpolateSkipped && evaluationRate < MAX_RATE_FOR_INTERPOLATION;
 
         long counter = Integer.toUnsignedLong(frameCounter) + shift;
         skipUpdate = counter % updateRate > 0;

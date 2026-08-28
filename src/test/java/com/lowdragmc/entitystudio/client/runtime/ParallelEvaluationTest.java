@@ -163,7 +163,8 @@ class ParallelEvaluationTest {
         for (Subject subject : subjects) {
             subject.updateFrame(dt);
         }
-        ESAnimParallel.run(new ArrayList<>(subjects));
+        ESAnimParallel.submit(new ArrayList<>(subjects));
+        ESAnimParallel.await();
     }
 
     // ---- the property ----
@@ -255,7 +256,8 @@ class ParallelEvaluationTest {
             subject.updateFrame(1f / 60f);
         }
 
-        ESAnimParallel.run(work);
+        ESAnimParallel.submit(work);
+        ESAnimParallel.await();
 
         for (Subject subject : subjects) {
             assertEquals(1, subject.evaluations.get());
@@ -270,6 +272,7 @@ class ParallelEvaluationTest {
         for (int i = 0; i < 4; i++) {
             few.add(new Subject(shared, i));
         }
-        assertEquals(1, ESAnimParallel.run(few));
+        assertEquals(1, ESAnimParallel.submit(few));
+        ESAnimParallel.await();
     }
 }

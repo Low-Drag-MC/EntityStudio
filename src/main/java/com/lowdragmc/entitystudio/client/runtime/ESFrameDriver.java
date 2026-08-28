@@ -97,13 +97,19 @@ public final class ESFrameDriver {
      *
      * <p>One list for the whole pass, not one per entity: the point of collecting them is to have
      * every piece of splittable work in one place before deciding how many threads to spread it over.
-     * Only ever touched on the render thread, and only between the collection loop and the join.
+     * Written only on the render thread; read by the workers between the fork and the join, which is
+     * why nothing may touch it again until {@link ESAnimParallel#await()} has returned.
      */
     private static final java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> WORKERS =
             new java.util.ArrayList<>();
 
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
+        // ⚠️ First, before the early return and before the list is touched. Post normally clears up
+        // after the previous frame, but it is an event and events can be missed — a level unloading
+        // mid-render is enough. Clearing a list workers are still reading is the one way this goes
+        // wrong quietly, so the wait is unconditional rather than merely usual.
+        ESAnimParallel.await();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return;
@@ -135,8 +141,9 @@ public final class ESFrameDriver {
      * window — because work left running into the next frame would be writing poses while the next
      * frame's pass is deciding what to do with them.
      *
-     * <p>The list is cleared here rather than at the top of the next frame for the same reason: it is
-     * the point at which nothing is looking at it any more.
+     * <p>The list is cleared here <i>and</i> at the top of the next pass. Not belt and braces for its
+     * own sake: this is the point at which nothing is looking at it any more, and that one is the
+     * point at which it matters that nothing is.
      */
     @SubscribeEvent
     public static void onRenderFrameEnd(RenderFrameEvent.Post event) {

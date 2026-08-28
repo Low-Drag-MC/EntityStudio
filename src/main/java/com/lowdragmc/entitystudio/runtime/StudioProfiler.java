@@ -42,12 +42,15 @@ public final class StudioProfiler {
      *
      * <h2>⚠️ Which of these are wall clock and which are work</h2>
      *
-     * <p>{@link #passMsPerFrame} is measured once, on the render thread, around the whole frame pass:
-     * it is <b>how much longer a frame took because of this mod</b>, and it is the only number to
-     * quote as a cost. Everything else is summed across whatever threads did the work, so with
-     * parallel evaluation on, {@code prep + eval} exceeds {@code pass} — by design, and by roughly the
-     * factor the parallelism achieved. Reporting only the sum would have made the parallel version
-     * look slower than the serial one it beats.
+     * <p><b>{@link #totalMsPerFrame()} is the cost</b> — {@code pass + wait + skin + submit}, all of
+     * it measured on the render thread. {@code pass} alone is not: the frame pass starts its workers
+     * and walks away, so quoting it would report the deferral as if it were a saving. {@code wait} is
+     * what the deferral did <i>not</i> hide.
+     *
+     * <p>Everything else is summed across whatever threads did the work, so with parallel evaluation
+     * on, {@code prep + eval} exceeds the wall clock — by design, and by roughly the factor the
+     * parallelism achieved. Reporting only that sum would have made the parallel version look slower
+     * than the serial one it beats.
      *
      * @param prepMsPerFrame  the render-thread half: asset resolution, layer upkeep, and the Event
      *                        Graph. {@code eventMsPerFrame} is a slice of this
@@ -68,11 +71,6 @@ public final class StudioProfiler {
         /** What the whole mod cost this frame, in wall clock — <b>including the wait</b>. */
         public double totalMsPerFrame() {
             return passMsPerFrame + waitMsPerFrame + skinMsPerFrame + submitMsPerFrame;
-        }
-
-        /** The work done, summed over threads — larger than {@link #totalMsPerFrame} when parallel. */
-        public double workMsPerFrame() {
-            return prepMsPerFrame + evalMsPerFrame + skinMsPerFrame + submitMsPerFrame;
         }
 
         public double fps() {

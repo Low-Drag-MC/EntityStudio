@@ -230,6 +230,75 @@ class EntityAnimatorTest {
         assertEquals(1f + (3f - 1f) / 3f, spineX(interpolated), EPS);
     }
 
+    // ---- where the Event Graph runs
+
+    /**
+     * ⚠️ <b>The author's Event Graph switch, at the seam it actually decides.</b> A blueprint whose
+     * graph writes something shared has to be able to keep it on the render thread — and "keeps it on
+     * the render thread" must mean it still runs, in {@code prepareFrame}, before the pose graph reads
+     * what it wrote. A switch that quietly skipped it instead would be a character that stops
+     * reacting, which is the failure this is worth a test for.
+     */
+    @Test
+    void theEventGraphSwitchDecidesWhichHalfRunsIt() {
+        EntityAnimator animator = new EntityAnimator(binding());
+        CountingRunner runner = new CountingRunner(true);
+        animator.instance().setEventGraph(runner);
+
+        // allowed to leave, and it says it is ready: prepare does not run it — the tree walk will
+        animator.prepareFrame(0.1f, true);
+        assertEquals(0, runner.runsInPrepare);
+        animator.advanceFrame(0.1f, null);
+        assertEquals(1, runner.runs);
+
+        // refused: it runs here instead, and the tree walk must not run it a second time
+        animator.prepareFrame(0.1f, false);
+        assertEquals(2, runner.runs);
+        animator.advanceFrame(0.1f, null);
+        assertEquals(2, runner.runs, "⚠️ once per step, whichever half ran it");
+    }
+
+    /** A runner that is not ready stays on the render thread whatever the switch says. */
+    @Test
+    void aRunnerThatIsNotReadyIsNeverHandedOver() {
+        EntityAnimator animator = new EntityAnimator(binding());
+        CountingRunner runner = new CountingRunner(false);
+        animator.instance().setEventGraph(runner);
+
+        animator.prepareFrame(0.1f, true);
+
+        assertEquals(1, runner.runsInPrepare, "not ready, so prepare ran it");
+    }
+
+    private static final class CountingRunner
+            implements com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner {
+        private final boolean ready;
+        int runs;
+        int runsInPrepare;
+        private boolean inPrepare;
+
+        CountingRunner(boolean ready) {
+            this.ready = ready;
+        }
+
+        @Override
+        public void run(com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance,
+                        float deltaSeconds) {
+            runs++;
+            if (inPrepare) {
+                runsInPrepare++;
+            }
+        }
+
+        @Override
+        public boolean readyForWorker() {
+            // asked exactly once per prepare, and only from prepare — which is what makes it a usable
+            // marker for "the call that follows came from there"
+            inPrepare = true;
+            return ready;
+        }
+    }
+
     // ---- binding cache
 
     @Test

@@ -31,8 +31,8 @@ public class BenchScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "bench", "perf").guiScale(2)
-                // three configurations per tier now, so the whole sweep is about three times what it
-                // was — it is the only way to get a before and an after off one machine on one day
+                // three configurations per tier, twice each, plus a pool-size sweep at the top tier
+                // — which is the only way to get a before and an after off one machine on one day
                 .scenarioTimeoutMs(1_200_000)
                 // a bench frame at 2000 entities is not a fast frame; the default would trip on the
                 // spawn step alone

@@ -164,21 +164,6 @@ public final class ESAnimParallel {
         return current;
     }
 
-    /**
-     * Runs {@link ESComponent#evaluateFrame()} on every component in {@code work}, and does not
-     * return until all of them have finished.
-     *
-     * <p>The list is consumed but not cleared — the caller owns it and reuses it, so that a crowd
-     * does not allocate a new one sixty times a second.
-     *
-     * @return how many threads shared the work, including the caller's — 1 means it ran inline
-     */
-    public static int run(List<ESComponent> work) {
-        int slices = submit(work);
-        await();
-        return slices;
-    }
-
     /** In flight between {@link #submit} and {@link #await}; null when nothing is outstanding. */
     @org.jetbrains.annotations.Nullable
     private static Future<?>[] inFlight;
@@ -245,6 +230,13 @@ public final class ESAnimParallel {
      * <p><b>Every reader of a pose must go through here first</b>, and it is deliberately cheap
      * rather than clever: one null check. The alternative — remembering which call sites can see a
      * half-written pose — is the sort of thing that is right until somebody adds a call site.
+     *
+     * <p>In practice there are two: {@code ESMountRenderer.drawMounts}, which covers every draw of
+     * every tree including {@code StudioEntity}'s own renderer, and the backstop in
+     * {@code ESFrameDriver} for the frame where nothing drew anything. Which gives the invariant
+     * anything else can rely on: <b>whenever the render thread is not inside
+     * {@code gameRenderer.render}, no work is outstanding</b> — so a test step or an editor panel
+     * reading a pose between frames does not have to know any of this exists.
      */
     public static void await() {
         Future<?>[] tasks = inFlight;
@@ -263,11 +255,6 @@ public final class ESAnimParallel {
             }
         }
         com.lowdragmc.entitystudio.runtime.StudioProfiler.endWait(started);
-    }
-
-    /** Whether work is still outstanding — for the profiler, which times the wait separately. */
-    public static boolean pending() {
-        return inFlight != null;
     }
 
     /**

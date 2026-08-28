@@ -217,6 +217,79 @@ public final class FramePassGameTest {
         helper.succeed();
     }
 
+    // ---- the author's switches ----
+
+    /**
+     * <b>All three default to on, and each of them really turns its own thing off.</b>
+     *
+     * <p>They exist because nothing can verify that a blueprint an author wired up keeps to the
+     * worker-thread contract, or that its animation is only decorative. So the answer is not to guess
+     * — it is to make the default the fast one and give the author a way to say no.
+     *
+     * <p>Asserted through the <i>mechanism</i> each one drives rather than through the field: a
+     * switch that is stored and never read is exactly the failure this is guarding against.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void eachSwitchTurnsOffItsOwnHalf(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        var abp = ESGameTestHelpers.giveBlueprintReading(pig, "Speed");
+        assertTrue(helper, "the blueprint resolved", abp != null);
+
+        assertTrue(helper, "update rate optimization is on by default", abp.isUpdateRateOptimization());
+        assertTrue(helper, "the pose graph goes to a worker by default", abp.isParallelPoseGraph());
+        assertTrue(helper, "so does the Event Graph", abp.isParallelEventGraph());
+
+        // the pose-graph switch drives the base class's per-instance one, which is what the frame
+        // pass actually reads when it decides whether to collect this component
+        abp.updateFrame(1f / 60f);
+        assertTrue(helper, "on: the frame pass may take it away", abp.isParallelFrameEnabled());
+        abp.setParallelPoseGraph(false);
+        abp.updateFrame(1f / 60f);
+        assertTrue(helper, "off: the frame pass must run it inline", !abp.isParallelFrameEnabled());
+        abp.setParallelPoseGraph(true);
+
+        // and the rate switch decides whether this component obeys the rate its tree hands it.
+        //
+        // ⚠️ The tree's rate, not the entity's, and that is not a shortcut: `giveBlueprintReading`
+        // re-adopts the root into a second PrefabInstance to give it the clip library, so this
+        // component is not on the mounted tree any more and reads a private full-rate object. The
+        // entity-level plumbing is covered by howBigItWasDrawnDecidesHowOftenItIsEvaluated; this is
+        // about the switch. (Asserting through the entity here silently tested nothing.)
+        var rate = abp.owner().tree().updateRate();
+        // ⚠️ Five tiers, so a distant subject lands PAST the interpolation cap. With interpolation on
+        // a skipped frame still re-poses — it blends towards the last evaluated pose — so counting
+        // poses could not tell a throttled component from an unthrottled one, and the first version
+        // of this assertion could not fail.
+        rate.setThresholds(0.24f, 0.12f, 0.06f, 0.03f);
+        for (int frame = 1; frame <= 2; frame++) {
+            rate.advance(frame, 0.016f, true, 0.001f);
+        }
+        assertEq(helper, "the tree is in the slowest tier", 5, rate.evaluationRate());
+        assertTrue(helper, "and past the cap, so nothing is interpolated", !rate.interpolating());
+
+        int before = abp.poseVersion();
+        for (int frame = 3; frame <= 6; frame++) {
+            rate.advance(frame, 0.016f, true, 0.001f);
+            abp.updateFrame(0.016f);
+            abp.evaluateFrame();
+        }
+        assertTrue(helper, "obeying the rate: it did not re-pose on all four frames (got "
+                + (abp.poseVersion() - before) + ")", abp.poseVersion() - before < 4);
+
+        abp.setUpdateRateOptimization(false);
+        before = abp.poseVersion();
+        for (int frame = 7; frame <= 10; frame++) {
+            rate.advance(frame, 0.016f, true, 0.001f);
+            abp.updateFrame(0.016f);
+            abp.evaluateFrame();
+        }
+        assertEq(helper, "opted out: it re-poses on every frame regardless of the tier",
+                before + 4, abp.poseVersion());
+        helper.succeed();
+    }
+
     /** The default visibility, so the two can be compared on one entity. */
     public static final class WhenDrawn extends ESComponent {
         public int frames;

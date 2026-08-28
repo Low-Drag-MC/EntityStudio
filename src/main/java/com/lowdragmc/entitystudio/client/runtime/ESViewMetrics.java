@@ -42,14 +42,6 @@ public final class ESViewMetrics {
     }
 
     /**
-     * @return the projection scale of the world view, or 0 before anything has drawn one. Callers
-     *         must treat 0 as "do not throttle" rather than as "very small"
-     */
-    public static float screenMultiple() {
-        return screenMultiple;
-    }
-
-    /**
      * Captured on the first stage of each frame rather than on a named one.
      *
      * <p>Stage order is not something to depend on: it differs between versions, and a shader mod may

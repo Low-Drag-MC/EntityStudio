@@ -132,6 +132,39 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Configurable(name = "es.abp.parallel_event")
     private boolean parallelEventGraph = true;
 
+    /**
+     * The three switches above, readable and settable at runtime as well as authorable.
+     *
+     * <p>Gameplay has a legitimate reason to move them: a boss that has just become the thing the
+     * player is looking at wants its update rate back whatever its size on screen says, and a
+     * blueprint about to be stepped through in a debugger wants off the workers. Plain accessors
+     * rather than {@code @ConfigSetter}s because nothing has to be re-resolved when they change —
+     * each is read fresh at the top of the next frame.
+     */
+    public boolean isUpdateRateOptimization() {
+        return updateRateOptimization;
+    }
+
+    public void setUpdateRateOptimization(boolean enabled) {
+        this.updateRateOptimization = enabled;
+    }
+
+    public boolean isParallelPoseGraph() {
+        return parallelPoseGraph;
+    }
+
+    public void setParallelPoseGraph(boolean enabled) {
+        this.parallelPoseGraph = enabled;
+    }
+
+    public boolean isParallelEventGraph() {
+        return parallelEventGraph;
+    }
+
+    public void setParallelEventGraph(boolean enabled) {
+        this.parallelEventGraph = enabled;
+    }
+
     // ---- playback state (never serialized) ----
     private boolean playing = true;
 

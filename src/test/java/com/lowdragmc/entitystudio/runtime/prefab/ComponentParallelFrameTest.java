@@ -84,6 +84,39 @@ class ComponentParallelFrameTest {
         assertEquals(List.of("prepare", "evaluate"), calls);
     }
 
+    /**
+     * ⚠️ <b>The escape hatch, and it has to work per instance.</b> Nothing can verify that a
+     * component this project did not write really keeps to the {@code evaluateFrame} contract, so an
+     * author has to be able to say no — and saying no must mean "runs where it always did", not
+     * "does not run".
+     */
+    @Test
+    void theInstanceSwitchKeepsItOffTheWorkerWithoutSkippingIt() {
+        List<String> calls = new ArrayList<>();
+        ESObject root = new ESObject("root");
+        Split split = root.addComponent(new Split(calls));
+        PrefabInstance tree = adopt(root);
+        List<ESComponent> workers = new ArrayList<>();
+
+        split.setParallelFrameEnabled(false);
+        tree.updateFrame(0.1f, true, workers);
+
+        assertTrue(workers.isEmpty(), "it was not handed to a worker");
+        assertEquals(List.of("prepare", "evaluate"), calls, "and it still ran, right here");
+
+        split.setParallelFrameEnabled(true);
+        calls.clear();
+        tree.updateFrame(0.1f, true, workers);
+        assertEquals(1, workers.size(), "and back on again");
+        assertEquals(List.of("prepare"), calls);
+    }
+
+    /** The default is on — a component that says nothing gets the parallelism. */
+    @Test
+    void theSwitchDefaultsToOn() {
+        assertTrue(new Split().isParallelFrameEnabled());
+    }
+
     @Test
     void aComponentWithNoWorkerHalfIsNeverCollected() {
         ESObject root = new ESObject("root");
