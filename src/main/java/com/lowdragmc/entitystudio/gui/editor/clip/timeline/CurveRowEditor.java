@@ -1206,6 +1206,98 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
      * <p>Keyed by <b>identity</b> and de-duplicated: nine curves of an additive correction are three
      * channels, and snapshotting one of them three times would make undo restore it three times.
      */
+    // ---- copy / paste --------------------------------------------------------------------------
+
+    /**
+     * One copied keyframe: which of the row's curves it came from, how far after the earliest
+     * copied key it sat, and its whole shape.
+     *
+     * <p>⚠️ The <b>curve index</b>, not the channel. A channel is an object in one document; an
+     * index is "the second of this row's curves", which is what lets a key copied from one clip's
+     * Y curve land on another clip's Y curve. Holding the channel would make cross-clip paste either
+     * impossible or, worse, write into the document the key came from.
+     */
+    private record CopiedKey(int curve, float offset, float[] value, float[] inTangent, float[] outTangent) {
+    }
+
+    /**
+     * ⚠️ Static and shared by every curve row of every open clip — see
+     * {@link PointLaneEditor}'s clipboard for why. Copying a shaped curve out of one clip and into
+     * another is the reason this exists.
+     */
+    private static final List<CopiedKey> KEY_CLIPBOARD = new ArrayList<>();
+
+    @Override
+    public boolean copySubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        CurveRowUIState st = (CurveRowUIState) state;
+        if (st.selectedKeys.isEmpty()) {
+            return false;
+        }
+        List<CurveRef> curves = curvesOf(ctx, track);
+        float earliest = Float.MAX_VALUE;
+        for (long id : st.selectedKeys) {
+            int c = curveOf(id);
+            int k = keyOf(id);
+            if (c < curves.size() && k < curves.get(c).channel().keyCount()) {
+                earliest = Math.min(earliest, curves.get(c).channel().key(k).time());
+            }
+        }
+        if (earliest == Float.MAX_VALUE) {
+            return false;
+        }
+        KEY_CLIPBOARD.clear();
+        for (long id : st.selectedKeys) {
+            int c = curveOf(id);
+            int k = keyOf(id);
+            if (c >= curves.size() || k >= curves.get(c).channel().keyCount()) {
+                continue;
+            }
+            ClipDocument.Key key = curves.get(c).channel().key(k);
+            KEY_CLIPBOARD.add(new CopiedKey(c, key.time() - earliest, key.value().clone(),
+                    key.inTangent().clone(), key.outTangent().clone()));
+        }
+        KEY_CLIPBOARD.sort(java.util.Comparator.comparingDouble(CopiedKey::offset));
+        return !KEY_CLIPBOARD.isEmpty();
+    }
+
+    @Override
+    public boolean pasteSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        if (KEY_CLIPBOARD.isEmpty() || !editable(ctx, track)) {
+            return false;
+        }
+        CurveRowUIState st = (CurveRowUIState) state;
+        List<CurveRef> curves = curvesOf(ctx, track);
+        ClipDocument document = ctx.state().document;
+        Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> before = snapshot(curves);
+        float at = Math.max(0f, ctx.playhead());
+        boolean any = false;
+        st.selectedKeys.clear();
+        for (CopiedKey copied : KEY_CLIPBOARD) {
+            // ⚠️ A row with fewer curves than the one copied from takes what it can and drops the
+            // rest, rather than refusing outright: pasting a three-component correction onto a
+            // one-component curve is a thing an author will do by accident, and losing the two that
+            // do not fit is a smaller surprise than nothing happening.
+            if (copied.curve() >= curves.size()) {
+                continue;
+            }
+            ClipDocument.KeyChannel channel = curves.get(copied.curve()).channel();
+            float[] value = channel.components() == copied.value().length
+                    ? copied.value().clone()
+                    : java.util.Arrays.copyOf(copied.value(), channel.components());
+            document.insertKey(channel, at + copied.offset(), value);
+            any = true;
+        }
+        if (!any) {
+            return false;
+        }
+        Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> after = snapshot(curves);
+        // one history entry for the whole paste, and structural because the key count changed
+        pushKeyEdit(ctx, "es.clip.edit.paste_keys", before, after, true);
+        ctx.setActiveTrack(track);
+        ctx.refreshPreview();
+        return true;
+    }
+
     private Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> snapshot(List<CurveRef> curves) {
         Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> out = new IdentityHashMap<>();
         for (CurveRef curve : curves) {

@@ -1268,6 +1268,52 @@ public class ClipAuthoringScenario implements UIScenario {
                     var marker = view(ctx).state().document.markers().get(0);
                     view(ctx).state().document.setMarkerName(marker, "LeftFoot");
                 }).settleMs(200)
+                // ---- Ctrl+C / Ctrl+V, through the real keyboard path
+                //
+                // ⚠️ Asserted on the NAME as well as the count. Paste that re-adds a point with the
+                // lane's default name ("Marker") rather than the copied one produces exactly the
+                // right number of exactly the wrong things, and a count-only check passes.
+                .step("copy the marker and paste it a second later", ctx -> {
+                    // ⚠️ Click the marker itself, not empty lane space: the click is what focuses
+                    // the timeline so Ctrl+C reaches it at all, and a click on empty space would
+                    // clear the very selection about to be copied. Clicking an already-selected
+                    // point keeps it selected, which is what makes this safe.
+                    var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(),
+                            "es_clip_lane_sync_marker");
+                    ctx.require("the sync marker lane is on screen", !lanes.isEmpty());
+                    UIElement lane = lanes.get(0);
+                    float x = view(ctx).timeline().timeToScreenX(MARKER_TIME);
+                    float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+                    ctx.input().mouseDown(x, y, 0);
+                    ctx.input().mouseUp(x, y, 0);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_C, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_C, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                }).settleMs(200)
+                .step("move the playhead and paste", ctx -> {
+                    view(ctx).state().setPlayhead(MARKER_TIME + 1f);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_V, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_V, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                }).settleMs(400)
+                .check("the pasted marker landed at the playhead, keeping its name", ctx -> {
+                    var markers = view(ctx).state().document.markers();
+                    ctx.log("markers = " + markers.stream()
+                            .map(m -> m.name() + "@" + m.time()).toList());
+                    return markers.size() == 2
+                            && markers.stream().allMatch(m -> "LeftFoot".equals(m.name()))
+                            && markers.stream().anyMatch(m ->
+                                    Math.abs(m.time() - (MARKER_TIME + 1f)) < 1e-3f);
+                })
+                .step("undo the paste", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
+                .check("the paste undid as ONE action, not one per point", ctx -> {
+                    var markers = view(ctx).state().document.markers();
+                    ctx.log("after one undo: " + markers.size());
+                    return markers.size() == 1;
+                })
+                .step("put the playhead back", ctx -> view(ctx).state().setPlayhead(MARKER_TIME))
                 .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
                 .check("the sync marker is in the FILE, with its name", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));

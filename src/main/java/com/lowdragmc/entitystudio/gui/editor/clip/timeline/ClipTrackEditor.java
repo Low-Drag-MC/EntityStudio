@@ -126,6 +126,29 @@ public abstract class ClipTrackEditor {
         return false;
     }
 
+    /**
+     * Copy this row's sub-selection to the editor's clipboard.
+     *
+     * <p>Photon's {@code copySubSelection}: the host asks the row that owns a selection before
+     * falling back to anything of its own ({@code FXTimelineView:1739}).
+     *
+     * @return false when there is nothing selected here
+     */
+    public boolean copySubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        return false;
+    }
+
+    /**
+     * Paste the clipboard into this row, <b>anchored at the playhead</b> — the earliest copied item
+     * lands there and the rest keep their spacing, which is Photon's rule
+     * ({@code pasteSubSelectionAt}) and the only one that makes copying two things worth doing.
+     *
+     * @return false when the clipboard holds nothing this row can take
+     */
+    public boolean pasteSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        return false;
+    }
+
     /** Entries appended to this row's menu and its lane's right-click-on-empty menu. */
     public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
                                ClipTrackUIState state) {

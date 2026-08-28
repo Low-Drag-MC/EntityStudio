@@ -331,6 +331,7 @@
   "es.clip.marker.time": "Time",
   "es.clip.marker.at": "at %s",
   "es.clip.menu.add_marker": "Add sync marker at %s",
+  "es.clip.edit.paste_keys": "Paste keyframes",
   "es.clip.edit.add_marker": "Add sync marker",
   "es.clip.edit.remove_marker": "Remove sync marker",
   "es.clip.edit.move_marker": "Move sync marker",

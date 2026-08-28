@@ -1011,7 +1011,34 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         } else if (CommandEvents.SAVE.equals(event.command)) {
             view.saveDocument();
             event.stopPropagation();
+        } else if (CommandEvents.COPY.equals(event.command)) {
+            if (routeToRow(row -> row.editor().copySubSelection(this, row, stateFor(row)))) {
+                event.stopPropagation();
+            }
+        } else if (CommandEvents.PASTE.equals(event.command)) {
+            if (routeToRow(row -> row.editor().pasteSubSelection(this, row, stateFor(row)))) {
+                event.stopPropagation();
+            }
         }
+    }
+
+    /**
+     * Hands a command to whichever row owns the author's attention — the same two-reference rule
+     * {@link #deleteSelection} uses, and for the same reason: {@link #activeTrack} is "the row the
+     * last click was inside" and {@link #selectedTrack} is "the row drawn highlighted", and clicking
+     * a notify sets the first without setting the second.
+     *
+     * <p>⚠️ Paste asks the active row too, not just a row with a selection — copying two markers,
+     * clicking elsewhere in the same lane and pasting has to work, and after a paste the active row
+     * is the one that was pasted into, which is what makes a second paste go to the same place.
+     */
+    private boolean routeToRow(java.util.function.Predicate<ClipTrack> action) {
+        ClipTrack active = activeTrack;
+        if (active != null && rows.contains(active) && action.test(active)) {
+            return true;
+        }
+        ClipTrack selected = selectedTrack;
+        return selected != null && rows.contains(selected) && selected != active && action.test(selected);
     }
 
     /**

@@ -502,6 +502,93 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         return false;   // points are drawn, so nothing has to be rebuilt
     }
 
+    // ---- copy / paste --------------------------------------------------------------------------
+
+    /**
+     * One copied point: what it is, and how far it sat after the earliest one copied with it.
+     *
+     * <p>⚠️ Offsets rather than absolute times, which is what makes pasting two markers a quarter of
+     * a second apart give you two markers a quarter of a second apart wherever you put them. Storing
+     * absolute times and adding a delta at paste is the same arithmetic done later and one place
+     * more to get it wrong.
+     */
+    protected record Copied(float offset, String label, @Nullable net.minecraft.nbt.CompoundTag extra) {
+    }
+
+    /**
+     * ⚠️ <b>Static, and shared by every lane of every open clip.</b> That is deliberate: copying a
+     * footstep out of one clip and pasting it into another is the reason an author reaches for
+     * Ctrl+C at all, and a per-tab clipboard would silently make the useful case the broken one.
+     *
+     * <p>Keyed by the concrete editor, so a marker cannot be pasted into the notify lane — the two
+     * look identical on screen and mean entirely different things, and a paste that silently
+     * converted one into the other would be worse than one that does nothing.
+     */
+    private static final Map<Class<?>, List<Copied>> CLIPBOARD = new HashMap<>();
+
+    /** What a subclass wants remembered beyond name and time; null for a lane with nothing else. */
+    @Nullable
+    protected net.minecraft.nbt.CompoundTag extraOf(T point) {
+        return null;
+    }
+
+    /** Puts back what {@link #extraOf} saved, on a point that has just been added. */
+    protected void applyExtra(ClipDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {
+    }
+
+    /** Renames a freshly pasted point to the label it was copied under. */
+    protected abstract void relabel(ClipDocument document, T point, String label);
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean copySubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        PointUIState<T> st = (PointUIState<T>) state;
+        if (st.selected.isEmpty()) {
+            return false;
+        }
+        float earliest = Float.MAX_VALUE;
+        for (T point : st.selected) {
+            earliest = Math.min(earliest, timeOf(point));
+        }
+        List<Copied> copied = new java.util.ArrayList<>();
+        for (T point : st.selected) {
+            copied.add(new Copied(timeOf(point) - earliest, labelOf(point), extraOf(point)));
+        }
+        copied.sort(java.util.Comparator.comparingDouble(Copied::offset));
+        CLIPBOARD.put(getClass(), copied);
+        return true;
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean pasteSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        List<Copied> copied = CLIPBOARD.get(getClass());
+        if (copied == null || copied.isEmpty() || !ctx.writable()) {
+            return false;
+        }
+        PointUIState<T> st = (PointUIState<T>) state;
+        ClipDocument document = ctx.state().document;
+        Object before = snapshot(document);
+        float at = Math.max(0f, ctx.playhead());
+        st.selected.clear();
+        for (Copied entry : copied) {
+            T created = addPoint(document, at + entry.offset());
+            relabel(document, created, entry.label());
+            applyExtra(document, created, entry.extra());
+            st.selected.add(created);
+        }
+        st.explicitSelection = true;
+        Object after = snapshot(document);
+        // ⚠️ ONE history entry for the whole paste. addPoint pushes nothing itself — that is
+        // addAt's job, and this deliberately does not call addAt: pasting three markers has to
+        // undo as one action, not three.
+        ctx.pushApplied(addKey(), () -> restore(document, after), () -> restore(document, before));
+        ctx.setActiveTrack(track);
+        inspect(ctx, track, st);
+        ctx.refreshPreview();
+        return true;
+    }
+
     // ---- inspector -----------------------------------------------------------------------------
 
     /**

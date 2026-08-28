@@ -124,6 +124,11 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
         group.addConfigurator(at);
     }
 
+    @Override
+    protected void relabel(ClipDocument document, ClipDocument.Marker point, String label) {
+        document.setMarkerName(point, label);
+    }
+
     // ---- undo snapshot -------------------------------------------------------------------------
 
     private record MarkerSnapshot(List<float[]> times, List<String> names) {

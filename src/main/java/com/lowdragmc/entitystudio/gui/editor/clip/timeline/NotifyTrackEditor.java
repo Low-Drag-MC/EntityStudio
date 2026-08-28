@@ -133,6 +133,22 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
         group.addConfigurator(at);
     }
 
+    @Override
+    protected void relabel(ClipDocument document, ClipDocument.Notify point, String label) {
+        document.setNotifyId(point, label);
+    }
+
+    /** A notify's arguments travel with it — a copied footstep that lost its surface is not one. */
+    @Override
+    protected CompoundTag extraOf(ClipDocument.Notify point) {
+        return point.args().copy();
+    }
+
+    @Override
+    protected void applyExtra(ClipDocument document, ClipDocument.Notify point, CompoundTag extra) {
+        document.setNotifyArgs(point, extra);
+    }
+
     // ---- undo snapshot -------------------------------------------------------------------------
 
     /**
