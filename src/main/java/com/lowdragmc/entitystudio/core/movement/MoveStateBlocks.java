@@ -86,4 +86,51 @@ public final class MoveStateBlocks {
     public static synchronized int generation() {
         return generation;
     }
+
+    /**
+     * <b>Registers every built-in block type, on both dists, before a packet can arrive.</b>
+     *
+     * <p>⚠️ <b>The bug this exists for is only visible with two clients.</b> A block registers as a
+     * side effect of its declaring class being loaded — {@code CharacterMoveBlock.TYPE} is touched
+     * the first time a {@code WalkingMode} runs. {@link MoveState#schema()} is built from
+     * {@link #sorted()}, so a copy that has not run a mode yet has a <b>shorter schema</b> than one
+     * that has, and the field indices of everything after the missing block do not line up.
+     *
+     * <p>A watcher is exactly that copy: it never runs a mode, it is told the answer. So the state
+     * message describing a walking character arrived with the block's bits set and was decoded
+     * against a schema that had no room for them. The block was never allocated,
+     * {@code isGrounded()} answered false for ever, and every animation blueprint reading
+     * {@code Grounded} put a walking body into its in-air state — <b>a model that drifts without
+     * animating</b>. Nothing threw and nothing was logged: the shape digest that would have caught
+     * it is only written on a <i>full</i> message, and a delta carries no shape at all.
+     *
+     * <p>{@code LayeredMoves} had the same shape and was fixed the same way; its javadoc said this
+     * class "has the same shape and is protected only by accident — the schema digest catches a
+     * block-count mismatch". That was the accident, and this is it not being one.
+     *
+     * <p>Called from {@code EntityStudio}'s common setup. Idempotent, so a second call — a test, a
+     * reload — costs a map probe per kind.
+     */
+    public static synchronized void bootstrap() {
+        // Named rather than scanned, for the reason LayeredMoves.bootstrap gives: a pure-core class
+        // cannot have the mod list, and a hand-written list is checked by
+        // MoveStateBlocksBootstrapTest against the compiled classes.
+        touch(CharacterMoveBlock.TYPE);
+    }
+
+    /** Forces a type's declaring class to initialise, which is what registers it. */
+    private static void touch(MoveStateBlockType<?> type) {
+        if (BY_ID.get(type.id()) != type) {
+            throw new IllegalStateException("a move state block was built without registering: "
+                    + type.id());
+        }
+        bootstrapped.add(type.id());
+    }
+
+    /** The ids {@link #bootstrap()} touched — what its test compares against the compiled classes. */
+    public static synchronized java.util.Set<String> bootstrapped() {
+        return java.util.Set.copyOf(bootstrapped);
+    }
+
+    private static final java.util.Set<String> bootstrapped = new java.util.LinkedHashSet<>();
 }

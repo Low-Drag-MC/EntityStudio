@@ -38,9 +38,10 @@ public final class LayeredMoves {
      *
      * <p>Registration by class-load is what caused it, and it cannot be relied on: which classes a
      * side has touched depends on what that side has happened to <i>do</i>, and a decoder runs before
-     * anything has done anything. {@code MoveStateBlocks} has the same shape and is protected only by
-     * accident — the schema digest catches a block-count mismatch, while a layered move lives inside
-     * one opaque {@code custom} field where a count mismatch is invisible.
+     * anything has done anything. {@code MoveStateBlocks} has the same shape and this javadoc used to
+     * say it was "protected only by accident — the schema digest catches a block-count mismatch".
+     * ⚠️ It was not: the digest is only written on a <i>full</i> message, so a delta decoded against a
+     * short schema silently dropped a walking character's legs. It bootstraps too now.
      *
      * <p>Called from {@code EntityStudio}'s common setup, on both dists, before a packet can arrive.
      * Idempotent, so a second call — a test, a reload — costs a map probe per kind.

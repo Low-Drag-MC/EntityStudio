@@ -27,6 +27,12 @@ public class EntityStudio {
                     // never touched LinearVelocityMove has an empty registry and silently discards
                     // every shove the server sends it. See LayeredMoves.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves.bootstrap();
+                    // ⚠️ Same reason, same sentence, a different registry. A MoveState block also
+                    // registers by class-load, and MoveState's schema is built from that registry —
+                    // so a watcher that has never run a movement mode decodes a walking character
+                    // against a schema with no room for its legs, and animates it as airborne for
+                    // ever. See MoveStateBlocks.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.MoveStateBlocks.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

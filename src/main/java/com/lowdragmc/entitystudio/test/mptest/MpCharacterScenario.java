@@ -73,6 +73,7 @@ public class MpCharacterScenario implements MPScenario {
     private static final String SERVER_YAW = "es.mp.character.server_yaw";
     private static final String SERVER_SPEED = "es.mp.character.server_speed";
     private static final String SERVER_DELTA = "es.mp.character.server_delta";
+    private static final String FRAME_BEFORE = "frame_before";
     private static final String POSE_BEFORE = "es.mp.character.pose_before";
 
     /** What to say when the library has not been seeded, so nobody has to go and find out. */
@@ -175,20 +176,34 @@ public class MpCharacterScenario implements MPScenario {
                 // resolved the blueprint, compiled it, ran it, and read its own SIMULATED mover
                 return speed > 1f;
             });
-            b.step("sample the pose", ctx -> ctx.put(POSE_BEFORE,
-                    EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME)));
-            b.settleMs(400).check("and the pose it is drawn in is moving", ctx -> {
+            b.step("sample the pose", ctx -> {
+                ctx.put(POSE_BEFORE, EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME));
+                ctx.put(FRAME_BEFORE,
+                        com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame());
+            });
+            // ⚠️ Wait for FRAMES, not milliseconds. `settleMs(400)` delivered eight rendered frames
+            // — about 90 ms of animation — so the window depended on how fast this client happened
+            // to be drawing, and the threshold below would have meant something different on every
+            // machine.
+            b.timeoutMs(30_000).waitUntil("sixty frames of it", ctx ->
+                    com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame()
+                            - (int) ctx.get(FRAME_BEFORE) >= 60);
+            b.check("and the pose it is drawn in is moving like a walk", ctx -> {
                 double before = ctx.get(POSE_BEFORE);
                 double now = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
-                ctx.log("bone matrices " + before + " -> " + now);
-                // These are the skinning matrices the shader is handed. Equal means one pose held,
-                // which is what a rig with no graph at all looks like.
+                double moved = Math.abs(now - before);
+                ctx.log("bone matrices " + before + " -> " + now + " (moved " + moved + ")");
+                // These are the skinning matrices the shader is handed.
                 //
-                // ⚠️ Weaker than the check above and worth being honest about: when the mover read
-                // zero, this still PASSED - an idle animation moves, just barely (0.08 against the
-                // 4.3 a walk gives). It rules out a frozen bind pose and nothing finer. The check
-                // that actually caught "the graph is running on the wrong input" is the Speed one.
-                return !Double.isNaN(before) && !Double.isNaN(now) && Math.abs(now - before) > 1e-4;
+                // ⚠️⚠️ The threshold used to be 1e-4, and this comment used to admit it was weak and
+                // shrug: an idle animation moves 0.08 over this window where a walk moves 4.3. So a
+                // remote body that had silently dropped to its IN-AIR state passed for as long as
+                // that was true — which is exactly what a person then reported seeing, "the other
+                // client's animation does not play, it is a model drifting", against five green
+                // scenarios. The cause was MoveStateBlocks registering by class-load; see its
+                // bootstrap. A check that cannot distinguish a walk from a hover was what let it
+                // ship, and 1.0 sits between the two.
+                return !Double.isNaN(before) && !Double.isNaN(now) && moved > 1.0;
             });
 
             b.check("and this copy holds the server's body angle", ctx -> {
