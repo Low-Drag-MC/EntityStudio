@@ -232,6 +232,14 @@ public final class EsMpClient {
      * Graph writes {@code Speed} from the mover, so a non-zero value here means this client resolved
      * the blueprint, compiled it, ran it, and read its <i>own</i> {@code SIMULATED} mover to do so.
      */
+    /** The blueprint component on a named player's tree, for anything that wants more than one value. */
+    @org.jetbrains.annotations.Nullable
+    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent blueprintOf(
+            TestContext ctx, String username) {
+        var player = playerNamed(ctx, username);
+        return player == null ? null : EsUiTest.blueprintOf(player);
+    }
+
     public static float graphFloat(TestContext ctx, String username, String variable) {
         Player player = playerNamed(ctx, username);
         var blueprint = player == null ? null

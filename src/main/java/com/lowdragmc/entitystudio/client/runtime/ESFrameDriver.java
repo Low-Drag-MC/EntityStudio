@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -75,21 +74,65 @@ public final class ESFrameDriver {
         return lastDeltaSeconds;
     }
 
+    /** When the previous frame pass ran, on {@code System.nanoTime()}'s clock; 0 before the first. */
+    private static long lastPassNanos;
+
     /**
-     * How much time the frame just drawn took, in seconds.
+     * How long it has been since the previous frame pass, in seconds.
      *
-     * <p>Public because the editor drives its own trees and needs the same number — a document is in
-     * no level, so the loop below never reaches it. One place computes it so that "how long was this
-     * frame" cannot be answered two different ways in one process, which is what two animators with
-     * their own {@code nanoTime} baselines were doing.
+     * <p><b>Measured here, between two consecutive runs of this method</b> — which sounds like the
+     * long way round and is the only correct one.
+     *
+     * <h2>⚠️ It used to read {@code DeltaTracker.getRealtimeDeltaTicks()}, and that clock counts a
+     * different event</h2>
+     *
+     * <p>{@code Minecraft.runTick} advances the timer at {@code :1158} <b>unconditionally</b> and
+     * fires {@code RenderFrameEvent.Pre} at {@code :1199} only {@code if (!this.noRender)}. So
+     * {@code getRealtimeDeltaTicks()} is "time since the last runTick", while this pass wants "time
+     * since the last <i>frame</i>". The two are equal exactly when every tick renders — which is the
+     * case a developer watches, and is not the case for a window that is unfocused, throttled, or
+     * otherwise ticking faster than it draws.
+     *
+     * <p>Measured on a client ticking at 110 Hz and rendering at 20: the pass was handed <b>9 ms per
+     * frame instead of 50</b>, so every animation on that client played at 18% speed. Which looks
+     * like — and was reported as — <b>"the model drifts but does not animate"</b>. Nothing threw and
+     * nothing was skipped; the graph ran, posed, and was simply told almost no time had passed.
+     *
+     * <p>⚠️ This is a regression the two-clock rework introduced. Before it, each animator kept its
+     * own {@code System.nanoTime()} baseline and therefore measured the right interval by
+     * construction; consolidating them was right, and reaching for a clock that counts something else
+     * on the way was not. The consolidation stands — there is still exactly one of these — it just
+     * has to time its own event.
+     *
+     * <p>The stall ceiling is kept, because vanilla's is no longer doing it for us:
+     * {@code DeltaTracker} clamps anything over 7 ticks to half a tick
+     * ({@code DeltaTracker.java:124}), and this is that rule in seconds.
      */
-    public static float frameSeconds(DeltaTracker deltaTracker) {
-        return deltaTracker.getRealtimeDeltaTicks() * ESUpdateList.TICK_SECONDS;
+    private static float measurePassSeconds() {
+        long now = System.nanoTime();
+        long previous = lastPassNanos;
+        lastPassNanos = now;
+        if (previous == 0L) {
+            return 0f;   // the first pass has no interval to report, and zero is the honest answer
+        }
+        float seconds = (now - previous) / 1_000_000_000f;
+        return seconds > MAX_FRAME_SECONDS ? STALLED_FRAME_SECONDS : seconds;
     }
 
-    /** The same, for a caller with no {@link DeltaTracker} to hand. */
+    /** Vanilla's own ceiling for a stalled frame: 7 ticks, replaced by half a tick. */
+    private static final float MAX_FRAME_SECONDS = 7f * ESUpdateList.TICK_SECONDS;
+    private static final float STALLED_FRAME_SECONDS = 0.5f * ESUpdateList.TICK_SECONDS;
+
+    /**
+     * How long the frame just drawn took, in seconds.
+     *
+     * <p>Public because the editor drives its own trees and needs the same number — a document is in
+     * no level, so the loop below never reaches it. One place measures it so that "how long was this
+     * frame" cannot be answered two different ways in one process, which is what several animators
+     * with their own {@code nanoTime} baselines were doing.
+     */
     public static float frameSeconds() {
-        return frameSeconds(Minecraft.getInstance().getTimer());
+        return lastDeltaSeconds;
     }
 
     /**
@@ -115,7 +158,7 @@ public final class ESFrameDriver {
             return;
         }
         frame++;
-        lastDeltaSeconds = frameSeconds(event.getPartialTick());
+        lastDeltaSeconds = measurePassSeconds();
         long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
         long now = System.nanoTime();
         boolean parallel = ESAnimParallel.enabled();

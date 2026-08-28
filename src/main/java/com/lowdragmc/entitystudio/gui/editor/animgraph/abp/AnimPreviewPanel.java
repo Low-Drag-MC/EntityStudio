@@ -374,7 +374,7 @@ public class AnimPreviewPanel extends UIElement {
         // the frame driver walks ESLevelRuntime, and this is not in it. Vanilla's own clamp for a
         // stalled frame comes along with getRealtimeDeltaTicks — see ESFrameDriver.
         float deltaSeconds = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver
-                .frameSeconds(mc.getTimer());
+                .frameSeconds();
         previewTree.updateFrame(deltaSeconds, true);
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
                 LightTexture.FULL_BRIGHT, false,
