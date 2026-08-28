@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -71,6 +72,54 @@ public abstract class EntityMixin implements IESEntity {
         if (mover != null) {
             mover.absorbReplicatedPosition(self, x, y, z, yRot, steps);
             callback.cancel();
+        }
+    }
+
+    /**
+     * <b>What the blocks a body is standing in did to its velocity.</b>
+     *
+     * <p>{@code checkInsideBlocks} is vanilla's own name for "every block this entity overlaps now
+     * gets to touch it": bubble columns, honey, cobwebs, berry bushes, soul sand's own push. Every
+     * one of them works by writing {@code deltaMovement}, and for a driven body that write has to
+     * become a layered move or it is simply overwritten by the mover on the same tick.
+     *
+     * <h2>⚠️ Why here and not at the tick boundary</h2>
+     *
+     * <p>{@code MovementComponent.absorbExternalPush} already diffs {@code deltaMovement} across the
+     * tick, and it catches knockback, explosions and fireworks — everything written <i>between</i>
+     * ticks. It could never catch these, because they are written <b>inside the mover's own
+     * {@code Entity.move}</b>: the mover published a velocity, vanilla edited it, and the baseline
+     * taken afterwards recorded the edit as the mover's own. The push was absorbed into the
+     * comparison instead of into the body. Measured: a player in a bubble column <b>sank</b>.
+     *
+     * <p>Bracketing this method and nothing else is what makes the answer exact rather than close.
+     * Vanilla's collision zeroing runs <i>before</i> it ({@code Entity.move}, the
+     * {@code horizontalCollision} branch) and the block speed multiplier runs <i>after</i> it — and
+     * the solver already models both, so folding either into a "push" would double-count it. What is
+     * left between the two is exactly the set of writes nothing else accounts for.
+     */
+    @Unique
+    private net.minecraft.world.phys.Vec3 entitystudio$beforeBlocksTouched;
+
+    @Inject(method = "checkInsideBlocks", at = @At("HEAD"))
+    private void entitystudio$rememberBeforeBlocksTouch(CallbackInfo callback) {
+        Entity self = (Entity) (Object) this;
+        entitystudio$beforeBlocksTouched =
+                com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.isDriven(self)
+                        ? self.getDeltaMovement() : null;
+    }
+
+    @Inject(method = "checkInsideBlocks", at = @At("TAIL"))
+    private void entitystudio$absorbWhatTheBlocksDid(CallbackInfo callback) {
+        net.minecraft.world.phys.Vec3 before = entitystudio$beforeBlocksTouched;
+        if (before == null) {
+            return;
+        }
+        entitystudio$beforeBlocksTouched = null;
+        Entity self = (Entity) (Object) this;
+        MovementComponent mover = ESEntityRuntime.drivingMover(self);
+        if (mover != null) {
+            mover.absorbBlockPush(self.getDeltaMovement().subtract(before));
         }
     }
 }

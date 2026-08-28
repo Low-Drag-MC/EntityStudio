@@ -258,23 +258,31 @@ public final class ExternalPushGameTest {
     }
 
     /**
-     * <b>A copy that is predicting does not guess at pushes.</b>
+     * <b>A copy that runs the solver simulates the push itself</b> — including a client predicting
+     * its own body.
      *
-     * <p>It could — a current or a firework is computed identically on both sides — and the reason
-     * it does not is a choice rather than a limitation: a guess the server has not made yet is a
-     * guess the next correction has to undo, so the version that ships first is the one whose
-     * failure mode is "the push arrives a round trip late" rather than "the body twitches whenever
-     * the two ends disagree".
+     * <p>⚠️ <b>This used to assert the opposite, and it was wrong twice over.</b> The rule was
+     * "a predicting copy does not guess, it waits for the correction", on the grounds that a guess
+     * the server has not made is a guess the correction has to undo. But a current, a bubble column
+     * or a firework is not a guess: it is the same block, on the same tick, running the same vanilla
+     * method on both sides, and arriving at the same answer is what prediction <i>is</i>. Excluding
+     * it did not make the client cautious — it made the client wrong on purpose and left the
+     * correction to drag it back, which measured as <b>58 blocks of correction in 60 ticks</b> with
+     * a player sinking in a bubble column that was lifting the server's copy.
      *
-     * <p>⚠️ <b>This is the only test that can tell the two halves of that guard apart.</b> On a
-     * server, "does not own its target" and "is not the authority" are the same set of movers —
-     * mutation testing found each half individually removable — and they diverge for exactly one
-     * copy: the one driving its own body from a client. A GameTest cannot make a {@code LocalPlayer},
-     * but it can make a mover autonomous, which is the half of that copy this condition reads.
+     * <p>⚠️ <b>And the old test could not have caught the change either way.</b> It asserted
+     * {@code layered.size() == 0} five ticks after the shove — but an absorbed push is a
+     * <i>one-tick</i> layered move, so the list is empty by then whatever the rule is. It passed
+     * before this change and passed after it. Asserting the displacement is what makes it a test:
+     * the body either moved or it did not.
+     *
+     * <p>What a client genuinely cannot predict is a push the <b>server decided</b> from information
+     * the client does not have. Those never reach this path and not by a rule — they are written by
+     * server-side code, so a client-side diff cannot see one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPredictingCopyDoesNotGuessAtPushes(GameTestHelper helper) {
+    public static void aPredictingCopySimulatesThePushItself(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         pig.setNoAi(true);
@@ -283,6 +291,7 @@ public final class ExternalPushGameTest {
             ESGameTestHelpers.tick(pig);
         }
         mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+        double startZ = pig.getZ();
 
         pig.push(0.0, 0.0, 0.5);
         for (int i = 0; i < 5; i++) {
@@ -290,8 +299,101 @@ public final class ExternalPushGameTest {
         }
 
         assertEq(helper, "it owns the body it is driving", true, mover.ownsTarget());
-        assertEq(helper, "and still queued nothing, because the server has not said so",
-                0, mover.state().layered.size());
+        double shoved = pig.getZ() - startZ;
+        assertTrue(helper, "and the shove moved it (" + shoved + ")", shoved > 0.5);
         helper.succeed();
     }
+
+    /**
+     * <b>A copy that is told the answer does not invent one.</b>
+     *
+     * <p>The other side of the same predicate, and the one that has to stay: a proxy takes its
+     * velocity <i>from</i> {@code deltaMovement} ({@code SimulatedBackend}), so it would read every
+     * one of its own readings as a shove and accelerate itself. {@code MovementRole.simulates()} is
+     * the whole condition — "does this copy run the solver" — where it used to be
+     * "is this copy the server", which excluded the predicting client for no reason that survived
+     * contact with a bubble column.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProxyDoesNotAbsorbItsOwnReadings(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        pig.setNoAi(true);
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+
+        // ⚠️ Not "it did not move" — a proxy IS moved by deltaMovement; replaying what it is told is
+        // its entire job. What absorbing its own readings would do is COMPOUND them: every tick it
+        // would read the velocity it just applied as a fresh shove and add it again, so the body
+        // would accelerate away instead of coasting to a stop. That is the falsifiable difference,
+        // and the first version of this test asserted a bound on total drift instead — which the
+        // correct behaviour also fails, because coasting five ticks covers two blocks.
+        pig.push(0.0, 0.0, 0.5);
+        double[] perTick = new double[5];
+        double last = pig.getZ();
+        for (int i = 0; i < perTick.length; i++) {
+            ESGameTestHelpers.tick(pig);
+            perTick[i] = pig.getZ() - last;
+            last = pig.getZ();
+        }
+
+        assertTrue(helper, "a proxy replays what it is told rather than working it out",
+                !mover.role().simulates());
+        assertTrue(helper, "the shove reached it (" + perTick[0] + ")", perTick[0] > 0.1);
+        assertTrue(helper, "and it coasted rather than compounding ("
+                        + java.util.Arrays.toString(perTick) + ")",
+                perTick[perTick.length - 1] < perTick[0]);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A bubble column lifts a driven body.</b>
+     *
+     * <p>The reported bug, and a different channel from every other test in this file. Knockback, an
+     * explosion and one entity shoving another all write {@code deltaMovement} <i>between</i> ticks,
+     * where {@code absorbExternalPush} sees them. A block writes it from <b>inside</b> the mover's own
+     * {@code Entity.move} — {@code checkInsideBlocks} — where the baseline taken afterwards recorded
+     * the shove as the mover's own work and swallowed it. So the whole family of blocks that push
+     * (bubble columns, honey, cobweb, berry bushes) reached a driven body not at all, while
+     * everything in a straight line above this passed.
+     *
+     * <p>{@code EntityMixin} brackets that one method and hands the difference to
+     * {@code MovementComponent.absorbBlockPush}. Asserted as displacement rather than as a queued
+     * move: an absorbed push is a one-tick layered move, so a list checked afterwards is empty
+     * whatever the answer — which is exactly how the old prediction test managed to pass under both
+     * rules.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBubbleColumnLiftsADrivenBody(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        BlockPos soul = new BlockPos(1, 2, 1);
+        // ⚠️ The column block placed directly, not soul sand under water. Vanilla forms one through
+        // BubbleColumnBlock.updateColumn on a neighbour update, and a structure built with setBlock
+        // does not run that path — the water simply stayed water and the first version of this test
+        // measured a pig sinking in a pond. What is under test is the push, not the formation.
+        helper.setBlock(soul, net.minecraft.world.level.block.Blocks.SOUL_SAND);
+        for (int y = 1; y <= 4; y++) {
+            helper.setBlock(soul.above(y), net.minecraft.world.level.block.Blocks.BUBBLE_COLUMN
+                    .defaultBlockState().setValue(
+                            net.minecraft.world.level.block.BubbleColumnBlock.DRAG_DOWN, false));
+        }
+        Pig pig = ESGameTestHelpers.pig(helper, soul.above(2));
+        pig.setNoAi(true);
+        MoverPrefabs.give(pig);
+        double startY = pig.getY();
+
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        double lifted = pig.getY() - startY;
+        assertTrue(helper, "the column carried it up (" + lifted + ")", lifted > 0.5);
+        helper.succeed();
+    }
+
 }

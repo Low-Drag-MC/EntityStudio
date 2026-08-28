@@ -939,7 +939,37 @@ public abstract class MovementComponent extends ESComponent
                     "correction for move {} arrived after its history expired", correction.seq());
         }
         noteVisualDisplacement(entity, wasX, wasY, wasZ);
+        correctionsApplied++;
+        correctionDistance += Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
+                + (entity.getY() - wasY) * (entity.getY() - wasY)
+                + (entity.getZ() - wasZ) * (entity.getZ() - wasZ));
+        correctionRise += entity.getY() - wasY;
     }
+
+    /**
+     * How many corrections this copy has taken, and how far they moved it in total.
+     *
+     * <p>Diagnostics, and they exist because "the server disagreed" has no other symptom a person can
+     * see: a correction that lands every few ticks is a body that visibly stutters, and a correction
+     * that never lands is a body the world cannot touch. Neither one throws, logs or fails a test,
+     * so until these were counted the only way to tell them apart was to guess.
+     */
+    public int correctionsApplied() {
+        return correctionsApplied;
+    }
+
+    public double correctionDistance() {
+        return correctionDistance;
+    }
+
+    /** Signed, so "the server keeps pulling it up" and "…down" are different readings. */
+    public double correctionRise() {
+        return correctionRise;
+    }
+
+    private int correctionsApplied;
+    private double correctionDistance;
+    private double correctionRise;
 
     /**
      * Asks every producer on this mover's own tree what it wants, in tree order.
@@ -1164,28 +1194,42 @@ public abstract class MovementComponent extends ESComponent
      * Additive and one tick long — a push adds to whatever the mode decided, and it is an event
      * rather than a force applied over time.
      *
-     * <p><b>{@link MovementRole#AUTHORITY} only</b>, and that one condition covers three separate
-     * reasons:
+     * <p><b>Every copy that runs the solver</b> — {@link MovementRole#simulates()} — which is the
+     * server and the client predicting its own player, and not a proxy.
      *
      * <ul>
      *   <li>A <b>proxy</b> takes its velocity <i>from</i> {@code deltaMovement}
-     *       ({@code SimulatedBackend}), so it would read every one of its own readings as a push.</li>
+     *       ({@code SimulatedBackend}), so it would read every one of its own readings as a push.
+     *       That is the whole of what this condition excludes.</li>
      *   <li>A mover merely <b>watching</b> a host — wings on a pig — must not decide the pig was
      *       shoved. It does not need its own check: {@link #adoptProxyRoleIfNotOurs}, one line
      *       above the call site, has already demoted any mover that does not own what it is
      *       attached to. ⚠️ There <i>was</i> an {@code ownsTarget} term here as well and mutation
      *       testing found it dead — neither half could be removed without the other still passing
      *       every test, which is the shape of one condition written twice.</li>
-     *   <li>A <b>predicting client</b> does not guess. It could — a current or a rocket is computed
-     *       identically on both sides — but a guess the server has not made yet is a guess the next
-     *       correction has to undo, and starting with the round trip is the version whose failure
-     *       mode is "late" rather than "twitchy". The two conditions above are indistinguishable on
-     *       a server; this is the one that makes them different, and it is what
-     *       {@code aPredictingCopyDoesNotGuessAtPushes} pins.</li>
      * </ul>
+     *
+     * <h2>⚠️ It used to be {@code role == AUTHORITY}, and that was the bubble-column bug</h2>
+     *
+     * <p>The argument for excluding a predicting client was that it "does not guess". But a bubble
+     * column is not a guess: it is the same block, on the same tick, running the same vanilla method
+     * on both sides, and reaching the same answer is what prediction <i>is</i>. Excluding it did not
+     * make the client cautious, it made the client <b>wrong on purpose</b> — and then the correction
+     * had to drag it back, which measured as <b>58 blocks of correction in 60 ticks</b> with the
+     * player sinking while the server rose.
+     *
+     * <p>What a client genuinely cannot predict is a push the <i>server decided</i> from information
+     * the client does not have — combat knockback. Those never appear here, and not by a rule: they
+     * are written into {@code deltaMovement} by server-side code, so a client-side diff cannot see
+     * one. The distinction falls out of where the write happens rather than having to be maintained.
+     *
+     * <p>Which leaves one real obligation on the suppression: every vanilla write to
+     * {@code deltaMovement} that we have <b>reimplemented</b> must actually be suppressed, or the
+     * client will now absorb it as a push. That is what {@code PlayerMixin} and
+     * {@code LocalPlayerMixin} are for, and it is why they use the same predicate this does.
      */
     private void absorbExternalPush(Entity entity) {
-        if (!pushedByTheWorld || role != MovementRole.AUTHORITY) {
+        if (!mayAbsorbPushes()) {
             haveWrittenVelocity = false;   // whatever it holds now is not ours to compare against
             return;
         }
@@ -1203,6 +1247,44 @@ public abstract class MovementComponent extends ESComponent
         queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
                 new Vector3f(dx * 20f, dy * 20f, dz * 20f), 0f,
                 com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
+    }
+
+    /**
+     * A shove written by a block the body is standing in, handed over by {@code EntityMixin} at the
+     * one moment it can be told apart from everything else vanilla does inside {@code Entity.move}.
+     *
+     * <p>The same channel as {@link #absorbExternalPush} — an additive, one-tick layered move — for
+     * the same reason: a replayed tick is reproduced from a snapshot, a {@code MoveInput} and the
+     * world, and a velocity written in from the side is in none of them.
+     *
+     * <p>Gated the same way, too: {@link #pushedByTheWorld} is the author's switch, and a copy that
+     * does not run the solver is told the answer rather than working one out.
+     *
+     * @param push the difference the blocks made, per tick, in world space
+     */
+    public void absorbBlockPush(Vec3 push) {
+        if (!mayAbsorbPushes()) {
+            return;
+        }
+        if (push.lengthSqr() < PUSH_EPSILON * PUSH_EPSILON) {
+            return;
+        }
+        queueLayeredMove(com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove.push(
+                new Vector3f((float) push.x * 20f, (float) push.y * 20f, (float) push.z * 20f), 0f,
+                com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.ADDITIVE_VELOCITY));
+    }
+
+    /**
+     * Whether this copy may turn a write it did not make into a layered move.
+     *
+     * <p>One method rather than the same two terms in both absorbers, and that is not tidiness: the
+     * two channels see different <i>moments</i> — between ticks, and inside {@code Entity.move} — but
+     * there is only one question about who is allowed to conclude anything, and a copy that answered
+     * it differently in the two places would absorb a bubble column while refusing a firework.
+     * It also means the condition has one test rather than one tested and one copied.
+     */
+    private boolean mayAbsorbPushes() {
+        return pushedByTheWorld && role.simulates();
     }
 
     /** The other half of {@link #absorbExternalPush}: what we leave is what we compare against. */

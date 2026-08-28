@@ -54,6 +54,17 @@ public final class HeldKeys {
         return new Held(0f, 0f, true, false);
     }
 
+    /**
+     * Shift, held.
+     *
+     * <p>One key, two requests, and which one a mode reads is the mode's business: it is
+     * {@code MoveFlags.SNEAK} to a body on the ground and {@code MoveFlags.DESCEND} to one that is
+     * flying or swimming. A scenario that wants to sink had no way to say so.
+     */
+    public static Input descend() {
+        return new Held(0f, 0f, false, true);
+    }
+
     /** W and space together — walking forward while gaining height. */
     public static Input forwardAndJump() {
         return new Held(1f, 0f, true, false);
