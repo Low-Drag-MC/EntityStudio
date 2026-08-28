@@ -60,6 +60,13 @@ public class ClipPreviewPanel extends UIElement {
 
     @Nullable
     private ESObject previewRoot;
+    /** Segments the travel curve is drawn with — it is a polyline, not a key-per-vertex trace. */
+    private static final int TRAJECTORY_SEGMENTS = 64;
+    private static final int TRAJECTORY_COLOR = 0xFFFFC24A;
+    private static final int TRAJECTORY_HEAD_COLOR = 0xFFFFFFFF;
+    /** Where {@link RootMotionPreview.Process#LOOP} has walked to; reset by the other two modes. */
+    private final Vector3f rootMotionAccumulated = new Vector3f();
+    private float rootMotionPrevTime;
     /** The tree's owner — held so it can be freed; see {@link #rebuild}. */
     @Nullable
     private PrefabInstance previewTree;
@@ -180,7 +187,49 @@ public class ClipPreviewPanel extends UIElement {
                 .layout(l -> l.height(14));
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
-        header.addChildren(spacer, posed, key, reset);
+        header.addChildren(rootMotionProcessSelector(), rootMotionShowSelector(),
+                spacer, posed, key, reset);
+    }
+
+    /**
+     * Unreal's two root motion viewport radio groups, as the two selectors this toolkit has
+     * ({@code AnimViewportShowCommands.cpp:18-24}).
+     *
+     * <p>They sit at the <b>left</b> of the header, beside the projection selector that is already
+     * there — these say what the viewport is doing, while Key / Reset on the right act on the clip.
+     * Grouping them by what they affect rather than by what they look like is the same reason the
+     * gizmo toggles were deleted from here and left on {@code SceneEditor.gizmoBar}.
+     */
+    private UIElement rootMotionProcessSelector() {
+        return new com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<RootMotionPreview.Process>()
+                .setCandidates(java.util.List.of(RootMotionPreview.Process.values()))
+                .setValue(state.rootMotionProcess(), false)
+                .setOnValueChanged(state::setRootMotionProcess)
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style -> style
+                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
+                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setId("es_clip_root_motion_process")
+                .layout(l -> l.width(62).height(14))
+                .style(style -> style.tooltips(Component.translatable("es.clip.root_motion.process.tips")))
+                .moveInlineAsDefault();
+    }
+
+    private UIElement rootMotionShowSelector() {
+        return new com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<RootMotionPreview.Visualize>()
+                .setCandidates(java.util.List.of(RootMotionPreview.Visualize.values()))
+                .setValue(state.rootMotionShow(), false)
+                .setOnValueChanged(state::setRootMotionShow)
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style -> style
+                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
+                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setId("es_clip_root_motion_show")
+                .layout(l -> l.width(62).height(14))
+                .style(style -> style.tooltips(Component.translatable("es.clip.root_motion.show.tips")))
+                .moveInlineAsDefault();
     }
 
     /** The wireframe ground plane, inside the scene's render pass. See the constructor. */
@@ -188,10 +237,89 @@ public class ClipPreviewPanel extends UIElement {
         if (sceneEditor == null) {
             return;
         }
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(
-                new com.mojang.blaze3d.vertex.PoseStack(),
-                Minecraft.getInstance().renderBuffers().bufferSource(),
+        com.mojang.blaze3d.vertex.PoseStack poseStack = new com.mojang.blaze3d.vertex.PoseStack();
+        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(poseStack, buffers,
                 sceneEditor.scene.getCenter(), sceneEditor.scene.getZoom());
+        drawRootMotionTrajectory(poseStack, buffers);
+    }
+
+    /**
+     * The travel curve, drawn on the ground — Unreal's {@code VisualizeRootMotionTrajectory}.
+     *
+     * <p><b>This is the whole point of the feature.</b> The importer lifts a clip's horizontal
+     * travel out of the pose, so the preview plays on the spot no matter how far the clip moves.
+     * Without a line on the floor, "walks across the room" and "walks on the spot" are the same
+     * picture, and the curve that tells them apart is in the file where nobody can see it.
+     *
+     * <p>Drawn from the curve rather than from where the mesh ends up, deliberately: it is then
+     * still the answer when {@link RootMotionPreview.Process#IGNORE} is selected and the mesh is not
+     * moving at all, which is the default and the case that needed the line most.
+     */
+    private void drawRootMotionTrajectory(com.mojang.blaze3d.vertex.PoseStack poseStack,
+                                          net.minecraft.client.renderer.MultiBufferSource buffers) {
+        if (state.rootMotionShow() != RootMotionPreview.Visualize.TRAJECTORY) {
+            return;
+        }
+        var motion = state.document.toAsset().rootMotion();
+        if (motion == null) {
+            return;   // nothing was extracted; there is no second half to show
+        }
+        float duration = Math.max(1e-4f, state.document.toAsset().duration());
+        var consumer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines());
+        var pose = poseStack.last();
+        Vector3f prev = motion.samplePosition(0f, new Vector3f());
+        Vector3f next = new Vector3f();
+        for (int i = 1; i <= TRAJECTORY_SEGMENTS; i++) {
+            motion.samplePosition(duration * i / TRAJECTORY_SEGMENTS, next);
+            trajectoryVertex(consumer, pose, prev, next, TRAJECTORY_COLOR);
+            prev.set(next);
+        }
+        // where the playhead is on that path, so scrubbing reads as a position and not just a shape
+        motion.samplePosition(state.playhead(), next);
+        float tick = 0.06f * Math.max(1f, sceneEditor.scene.getZoom());
+        trajectoryVertex(consumer, pose, new Vector3f(next.x - tick, next.y, next.z),
+                new Vector3f(next.x + tick, next.y, next.z), TRAJECTORY_HEAD_COLOR);
+        trajectoryVertex(consumer, pose, new Vector3f(next.x, next.y, next.z - tick),
+                new Vector3f(next.x, next.y, next.z + tick), TRAJECTORY_HEAD_COLOR);
+    }
+
+    /** ⚠️ The lines shader reads the normal as the line DIRECTION — see {@code PreviewGrid.vertex}. */
+    private static void trajectoryVertex(com.mojang.blaze3d.vertex.VertexConsumer consumer,
+                                         com.mojang.blaze3d.vertex.PoseStack.Pose pose,
+                                         Vector3f from, Vector3f to, int color) {
+        Vector3f direction = new Vector3f(to).sub(from);
+        if (direction.lengthSquared() < 1e-12f) {
+            return;   // a clip that stands still would otherwise hand the shader a zero normal
+        }
+        direction.normalize();
+        consumer.addVertex(pose, from.x, from.y, from.z).setColor(color)
+                .setNormal(pose, direction.x, direction.y, direction.z);
+        consumer.addVertex(pose, to.x, to.y, to.z).setColor(color)
+                .setNormal(pose, direction.x, direction.y, direction.z);
+    }
+
+    /**
+     * Moves the preview by the clip's extracted travel — Unreal's {@code ProcessRootMotion*}.
+     *
+     * <p>Applied to the preview <b>root object</b> rather than pushed back onto the root joint's
+     * pose: the pose is what the author is editing and what Key writes, and writing travel into it
+     * here would make the gizmo, the Details rows and the bake all see a bone that has been moved by
+     * the viewport's display setting.
+     */
+    private void applyRootMotionToPreview() {
+        ESObject root = previewRoot;
+        AnimationComponent current = driver;
+        if (root == null || current == null) {
+            return;
+        }
+        // ⚠️ getTime(), not state.playhead(). The playhead is normalized for the ruler's benefit;
+        // lap counting needs the raw monotonic clock — see RootMotionPreview.offset.
+        float raw = current.getTime();
+        root.transform().localPosition(RootMotionPreview.offset(
+                state.rootMotionProcess(), state.document.toAsset(),
+                rootMotionPrevTime, raw, rootMotionAccumulated, new Vector3f()));
+        rootMotionPrevTime = raw;
     }
 
     private int posedCount() {
@@ -246,6 +374,9 @@ public class ClipPreviewPanel extends UIElement {
             } else {
                 current.setTime(state.playhead());
             }
+            // AFTER the playhead is settled for this frame, or LOOP integrates against last frame's
+            // time and the travel lags the pose by one frame at every speed.
+            applyRootMotionToPreview();
         }
         if (adapter != null) {
             // structure changes register scene objects into the very map the scene iterates while

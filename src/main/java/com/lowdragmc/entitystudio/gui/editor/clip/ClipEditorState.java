@@ -154,13 +154,42 @@ public final class ClipEditorState {
     }
 
     // ------------------------------------------------------------------ preview subject
-    //
-    // There is deliberately no "in place" toggle here, unlike the blueprint preview's. A single
-    // clip is played by AnimationComponent, which samples tracks and never consumes a
-    // RootMotionTrack — and the importer originalizes the root track when it extracts one. So a
-    // clip with root motion is already in place, and a clip without it has its travel authored
-    // into the pose, where it belongs. A switch that did nothing for either would be the third
-    // field in this project sampled for months with no reader.
+
+    /**
+     * What the viewport does with the clip's extracted travel, and whether it draws it.
+     *
+     * <p><b>Viewport preferences, not clip data</b>, so they are deliberately not in the document
+     * and not in the file. Unreal keeps the same two in {@code UPersonaOptions} rather than on the
+     * asset, and for the same reason: how you are looking at a clip today is not a property of the
+     * clip. They therefore last as long as the tab, which is the closest thing this editor has to an
+     * options store — unlike the preview mesh and skeleton, which <i>are</i> in the file because
+     * "what to show this on" is a fact about the clip.
+     *
+     * <p>⚠️ This replaces a comment claiming a toggle here would be dead ("a clip with root motion
+     * is already in place"). That was true of {@code AnimationComponent} and it was the bug: the
+     * travel curve existed, moved nothing, and was drawn nowhere, so the editor showed a clip that
+     * crosses a room exactly as it shows one that walks on the spot.
+     */
+    private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.IGNORE;
+    private RootMotionPreview.Visualize rootMotionShow = RootMotionPreview.Visualize.TRAJECTORY;
+
+    public RootMotionPreview.Process rootMotionProcess() {
+        return rootMotionProcess;
+    }
+
+    public void setRootMotionProcess(RootMotionPreview.Process process) {
+        this.rootMotionProcess = process;
+        notifyChanged();
+    }
+
+    public RootMotionPreview.Visualize rootMotionShow() {
+        return rootMotionShow;
+    }
+
+    public void setRootMotionShow(RootMotionPreview.Visualize show) {
+        this.rootMotionShow = show;
+        notifyChanged();
+    }
 
     public String previewMeshRef() {
         return document.previewMeshRef();

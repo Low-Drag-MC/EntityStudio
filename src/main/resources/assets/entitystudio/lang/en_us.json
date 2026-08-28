@@ -429,6 +429,13 @@
   "es.clip.key.reset": "Reset Pose",
   "es.clip.key.reset.button": "Reset",
   "es.clip.key.reset.tips": "Throws away every bone move that has not been keyed.",
+  "es.clip.root_motion.process.ignore": "RM: Ignore",
+  "es.clip.root_motion.process.loop_reset": "RM: Reset",
+  "es.clip.root_motion.process.loop": "RM: Loop",
+  "es.clip.root_motion.process.tips": "What the preview does with the travel the importer lifted out of this clip. Ignore plays it on the spot; Reset shows where the playhead is and snaps back each lap; Loop keeps walking.",
+  "es.clip.root_motion.show.none": "Path: off",
+  "es.clip.root_motion.show.trajectory": "Path: on",
+  "es.clip.root_motion.show.tips": "Draws the extracted travel curve on the ground, with a cross at the playhead. Nothing is drawn for a clip the importer extracted no motion from.",
   "es.clip.posed_count": "%s moved",
   "es.clip.details.pick_bone": "Select a bone in the Skeleton Tree to pose it.",
   "es.clip.details.read_only": "This clip is read-only. Create an editable copy to pose it."
