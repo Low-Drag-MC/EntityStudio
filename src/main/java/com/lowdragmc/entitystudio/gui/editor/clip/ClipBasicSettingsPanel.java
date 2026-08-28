@@ -2,9 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -125,17 +124,29 @@ public class ClipBasicSettingsPanel extends UIElement {
             group.addConfigurator(readOnlyRow("es.clip.summary", this::summary));
 
             // --- view settings: not the clip's, written nowhere, available read-only or not
-            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_source",
-                    state::previewSourceRef,
-                    state::setPreviewSourceRef,
-                    SourceModelResource.INSTANCE, SourceModel.class,
+            //
+            // ⚠️ TWO references, not one imported file. Unreal has one because a USkeletalMesh
+            // carries its own USkeleton; ours are separate assets, so a mesh with no rig and a rig
+            // with no mesh are both ordinary things to have imported.
+            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_mesh",
+                    state::previewMeshRef,
+                    state::setPreviewMeshRef,
+                    MeshResource.INSTANCE, com.lowdragmc.entitystudio.core.mesh.Mesh.class,
                     ref -> Icons.MESH));
+            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_skeleton",
+                    state::previewSkeletonRef,
+                    state::setPreviewSkeletonRef,
+                    SkeletonResource.INSTANCE, com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
+                    ref -> Icons.MODEL));
 
-            ButtonConfigurator autoDetect = new ButtonConfigurator("es.clip.preview_source.auto",
-                    "es.clip.preview_source.auto.button",
-                    button -> state.setPreviewSourceRef(
+            // ⚠️ Kept, and renamed to say what it does. The panel infers both references on its own
+            // when the tab opens; once either has been set by hand there is otherwise no way back to
+            // that answer, and "Detect / Auto" said nothing about which direction it went.
+            ButtonConfigurator autoDetect = new ButtonConfigurator("es.clip.preview_auto",
+                    "es.clip.preview_auto.button",
+                    button -> state.setPreviewRig(
                             ClipPreviewSource.infer(view.assetPath(), document.toAsset())));
-            autoDetect.setTips(Component.translatable("es.clip.preview_source.auto.tips"));
+            autoDetect.setTips(Component.translatable("es.clip.preview_auto.tips"));
             group.addConfigurator(autoDetect);
 
             NumberConfigurator frameRate = new NumberConfigurator("es.clip.frame_rate",
@@ -170,16 +181,21 @@ public class ClipBasicSettingsPanel extends UIElement {
     /**
      * A labelled row that only reports — no control, so nothing looks editable that is not.
      *
-     * <p>Bound to a supplier rather than given a string, because this panel is deliberately not
-     * rebuilt on every edit (see {@link #rebuildPending}); a fixed string would go stale the moment
-     * the author added a key and would only catch up on an undo.
+     * <p>⚠️ The value label needs {@code adaptiveWidth} and a vertical alignment of its own.
+     * {@link Configurator} gives its NAME both ({@code Configurator:68-73}) and the inline container
+     * is {@code flex(1)}, so a bare Label handed to it is stretched across the row and draws its
+     * text at the top-left of that box — beside a name that is centred in 14 pixels. That is the
+     * whole of "the text is not centred".
      */
     private static Configurator readOnlyRow(String nameKey, java.util.function.Supplier<String> value) {
         Configurator row = new Configurator(nameKey);
         Label label = new Label();
         label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
                 () -> Component.literal(value.get())));
-        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .adaptiveWidth(true)
+                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        label.layout(l -> l.height(14));
         row.addInlineChild(label);
         return row;
     }
@@ -192,10 +208,5 @@ public class ClipBasicSettingsPanel extends UIElement {
         }
         return state.document.animatedJoints().size() + " joints, " + keys + " keys, "
                 + state.document.notifies().size() + " notifies";
-    }
-
-    /** The source model the viewport resolved, for labels — empty when nothing resolves. */
-    public String previewSourceName() {
-        return AssetLookup.displayName(state.previewSourceRef());
     }
 }

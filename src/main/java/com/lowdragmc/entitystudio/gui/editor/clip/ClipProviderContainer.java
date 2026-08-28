@@ -117,7 +117,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
         ClipEditorState state = new ClipEditorState(document, isWritable(path));
-        state.setPreviewSourceRef(ClipPreviewSource.infer(path, clip));
+        state.setPreviewRig(ClipPreviewSource.infer(path, clip));
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);

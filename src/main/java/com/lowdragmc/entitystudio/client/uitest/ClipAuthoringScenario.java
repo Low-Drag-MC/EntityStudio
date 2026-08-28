@@ -82,8 +82,13 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String ROWS_HERE = "bone_rows_here";
     /** The joint clicked in the skeleton tree — the rig's root, the row certain to be on screen. */
     private static final String TREE_JOINT = "tree_joint";
+    /** A euler far outside the range a decomposition would hand back unchanged. See the check. */
+    private static final float AWKWARD_YAW = 100f;
+    private static final String POSE_VERSION = "pose_history_size";
     /** Where the marquee drag started. */
     private static final String MARQUEE_FROM = "marquee_from";
+    /** The off-grid keyframe time a notify has to snap onto. */
+    private static final String SNAP_TARGET = "snap_target";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -385,8 +390,21 @@ public class ClipAuthoringScenario implements UIScenario {
                     + ctx.<Float>get(AWAY_TIME) + "s");
             view.state().setFocusedJoint(joint);
         }).settleMs(400)
-                .step("press the rotate gizmo button in the preview toolbar",
-                        ctx -> pressIn(ctx, view(ctx), "es_clip_gizmo_rotate"))
+                // ⚠️ The SCENE EDITOR's own gizmo bar, found by position rather than by id, because
+                // it has none: SceneEditor.initGizmos() adds translate / rotate / scale / space, in
+                // that order. This editor used to add three letter-toggles of its own beside them,
+                // which is what a test could name — and having a name is not a reason for a control
+                // to exist. Clicking the real one is still clicking the real one.
+                .step("press the viewport's rotate gizmo toggle", ctx -> {
+                    var bar = view(ctx).preview().sceneEditor().gizmoBar;
+                    ctx.require("the gizmo bar is shown for the focused bone",
+                            bar.isDisplayed() && bar.getChildren().size() > 1);
+                    UIElement rotate = bar.getChildren().get(1);
+                    ctx.input().mouseDown(rotate.getPositionX() + rotate.getSizeWidth() / 2f,
+                            rotate.getPositionY() + rotate.getSizeHeight() / 2f, 0);
+                    ctx.input().mouseUp(rotate.getPositionX() + rotate.getSizeWidth() / 2f,
+                            rotate.getPositionY() + rotate.getSizeHeight() / 2f, 0);
+                })
                 .settleMs(200)
                 .check("the viewport is in rotate mode", ctx -> {
                     var mode = view(ctx).preview().sceneEditor().getTransformGizmoMode();
@@ -660,6 +678,98 @@ public class ClipAuthoringScenario implements UIScenario {
                             && lane[0] <= -1f && lane[1] >= 1f;
                 })
                 .screenshot("95b_clip_correction_rows");
+
+        // ---- 3a-bis. the Details rows: a euler that survives being typed, and an undo that takes it
+        // back. ⚠️ Both were reported and both were real.
+        s.step("focus the bone again and note the history depth", ctx -> {
+            ClipEditorView view = view(ctx);
+            view.state().setFocusedJoint(ctx.get(JOINT));
+            view.details().inspectDefault();
+            ctx.put(POSE_VERSION, EsUiTest.editor(ctx).historyView.getUndoStack().size());
+        }).settleMs(400)
+                .step("type an awkward yaw into the rotation row", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.require("the Details pane is showing the bone", subject != null);
+                    org.joml.Vector3f shown = new org.joml.Vector3f();
+                    subject.rowEuler(shown);
+                    ctx.put(ROWS_HERE, new Quaternionf());   // reused slot; only the euler matters
+                    // exactly what the configurator's consumer does: the other two components as
+                    // displayed, the edited one replaced
+                    subject.setRowRotation(new org.joml.Vector3f(shown.x, AWKWARD_YAW, shown.z));
+                })
+                .settleMs(600)
+                // ⭐ The row still says what was typed. A Quaternionf field would have been drawn by
+                // QuaternionAccessor, which displays getEulerAnglesXYZ and writes rotateXYZ — and
+                // that round trip is only the identity inside Y ∈ [-90, 90]. At 100 it came back as
+                // an equivalent triple and the row jumped to it, which is "值会被飞".
+                .check("the rotation row still reads the number that was typed", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.require("the Details pane is still showing the bone", subject != null);
+                    org.joml.Vector3f shown = new org.joml.Vector3f();
+                    subject.rowEuler(shown);
+                    ctx.log("rotation row = " + shown + ", typed yaw " + AWKWARD_YAW);
+                    return Math.abs(shown.y - AWKWARD_YAW) < 0.01f;
+                })
+                .check("and the bone actually turned to it", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.require("the Details pane is still showing the bone", subject != null);
+                    // through the RIG, not the field: the field agreeing with itself proves nothing
+                    Quaternionf posed = posedRotation(ctx);
+                    org.joml.Vector3f shown = new org.joml.Vector3f();
+                    subject.rowEuler(shown);
+                    ctx.log("rig says " + posed + ", row says " + shown);
+                    return sameRotation(posed, new Quaternionf().rotateXYZ(
+                            (float) Math.toRadians(shown.x), (float) Math.toRadians(shown.y),
+                            (float) Math.toRadians(shown.z)));
+                })
+                // ⭐ And it is one undo step. A pose is not in the document snapshot, so the editor's
+                // snapshot-based history cannot see one — `edit()` would compare two identical
+                // snapshots and push nothing, which is what "改 transform 根本没法 ctrl+z" was.
+                .check("typing into a row pushed exactly one history entry", ctx -> {
+                    int before = ctx.get(POSE_VERSION);
+                    int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                    ctx.log("history " + before + " -> " + now);
+                    return now == before + 1;
+                })
+                .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(600)
+                .check("undo put the bone back", ctx -> {
+                    var subject = view(ctx).details().boneSubject();
+                    ctx.require("the Details pane is still showing the bone", subject != null);
+                    org.joml.Vector3f shown = new org.joml.Vector3f();
+                    subject.rowEuler(shown);
+                    ctx.log("rotation row after undo = " + shown);
+                    return Math.abs(shown.y - AWKWARD_YAW) > 1f;
+                })
+                .step("and clear whatever is left posed",
+                        ctx -> view(ctx).recorder().resetPosed())
+                .settleMs(300);
+
+        // ---- 3a-ter. the skeleton tree's grey. ⚠️ Unreal's rule, which is about the MESH:
+        // `IsBoneWeighted` — does any vertex give this bone a non-zero weight
+        // (SkeletonTreeBoneItem.cpp:290-337). "This clip does not animate it" is a different
+        // question and gets a different shade; see ClipSkeletonTreePanel.rowColour.
+        s.check("the tree can tell a bone the mesh is skinned to from one it is not", ctx -> {
+            var skeleton = view(ctx).preview().skeleton();
+            ctx.require("the preview has a rig", skeleton != null);
+            var tree = view(ctx).skeletonTree();
+            int weighted = 0;
+            int unweighted = 0;
+            String exampleUnweighted = null;
+            for (int i = 0; i < skeleton.jointCount(); i++) {
+                if (tree.isWeightedForTest(skeleton.joint(i).name())) {
+                    weighted++;
+                } else {
+                    unweighted++;
+                    exampleUnweighted = skeleton.joint(i).name();
+                }
+            }
+            ctx.log("of " + skeleton.jointCount() + " joints, " + weighted + " are skinned to and "
+                    + unweighted + " are not (e.g. " + exampleUnweighted + ")");
+            // both halves: an empty set would grey the whole tree, and a full one would grey none —
+            // either way the row colour would carry no information at all
+            return weighted > 0 && unweighted > 0;
+        });
 
         // The one that separates a recorder from a transform write that gets overwritten: leave,
         // come back, and the pose has to be there because it is in the clip now.
@@ -995,6 +1105,84 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("marquee after release = " + java.util.Arrays.toString(box));
                     return box == null;
                 });
+
+        // ---- 4a. magnetic snapping. Photon's snapKeyTick offers the whole timeline as candidates —
+        // every clip edge, EVERY KEYFRAME, every signal, zero and the playhead
+        // (FXTimelineView:1310-1356). Ours offered the frame grid, the playhead, zero and the
+        // duration: a key could snap to a number but never to another key.
+        //
+        // ⚠️ Asserted on snapKeyTime rather than through a drag, and that is a deliberate choice
+        // rather than a shortcut. What changed is the CANDIDATE LIST; the drag itself is covered by
+        // "the notify moved along the lane" above. Driving it through a synthetic drag instead made
+        // the check depend on converting a pixel to a time at whatever zoom the clip happened to fit
+        // at — one pixel is a twenty-fifth of a second there — so it failed twice for reasons that
+        // had nothing to do with snapping.
+        s.step("put a keyframe exactly half a frame off the grid", ctx -> {
+            ClipEditorView view = view(ctx);
+            // half a frame is the furthest from the grid a time can be, so "it snapped to the key"
+            // and "it rounded to a frame" are as far apart as they can be made
+            float frame = 1f / view.state().frameRate();
+            float offGrid = view.state().snap(CURVE_TIME + 0.5f) + frame / 2f;
+            ClipDocument.Curve curve = view.state().document.curves().get(0);
+            view.edit("es.clip.edit.add_key",
+                    () -> view.state().document.insertKey(curve, offGrid, new float[]{0.25f}));
+            ctx.put(SNAP_TARGET, offGrid);
+        }).settleMs(400)
+                .check("a time nearer that key than any frame snaps ONTO the key", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    float target = ctx.get(SNAP_TARGET);
+                    float frame = 1f / view.state().frameRate();
+                    float from = target - frame / 8f;   // a quarter of the way to either neighbour
+                    float snapped = view.timeline().snapKeyTime(from, false, null);
+                    ctx.log("from " + from + "s -> " + snapped + "s; key at " + target
+                            + "s, nearest frame " + view.state().snap(from));
+                    return Math.abs(snapped - target) < 1e-4f;
+                })
+                .check("a notify is a candidate too", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    var notifies = view.state().document.notifies();
+                    ctx.require("there is a notify to snap to", !notifies.isEmpty());
+                    float target = notifies.get(0).time();
+                    float frame = 1f / view.state().frameRate();
+                    // the notify itself sits on a frame, so nudge the SOURCE off the grid and check
+                    // it comes back to the notify rather than to the frame it is standing on
+                    float snapped = view.timeline().snapKeyTime(target + frame / 8f, false, null);
+                    ctx.log("notify at " + target + "s, snapped to " + snapped + "s");
+                    return Math.abs(snapped - target) < 1e-4f;
+                })
+                .check("and the thing being dragged is not a candidate for itself", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    float target = ctx.get(SNAP_TARGET);
+                    float frame = 1f / view.state().frameRate();
+                    ClipDocument.Curve curve = view.state().document.curves().get(0);
+                    ClipDocument.Key self = view.state().document.keyAt(curve, target);
+                    ctx.require("the key is still there", self != null);
+                    float from = target - frame / 8f;
+                    float snapped = view.timeline().snapKeyTime(from, false, java.util.Set.of(self));
+                    ctx.log("excluding itself, " + from + "s -> " + snapped
+                            + "s (it must NOT come back to " + target + "s)");
+                    // without the exclusion a dragged item snaps to where it already is and will not
+                    // move at all — Photon passes the same exclusion for the sub-clip it is resizing
+                    return Math.abs(snapped - target) > 1e-4f;
+                })
+                .check("Ctrl turns all of it off", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    float target = ctx.get(SNAP_TARGET);
+                    float from = target - 1f / view.state().frameRate() / 8f;
+                    float snapped = view.timeline().snapKeyTime(from, true, null);
+                    ctx.log("with ctrl, " + from + "s -> " + snapped + "s");
+                    return Math.abs(snapped - from) < 1e-6f;
+                })
+                // ⚠️ Taken away again: the curve's key count is asserted against the FILE further
+                // down, and a step that quietly leaves an extra key behind breaks a check that is
+                // about something else entirely. This project has been caught by that before.
+                .step("remove the key this block added", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    ClipDocument.Curve curve = document.curves().get(0);
+                    ClipDocument.Key added = document.keyAt(curve, ctx.<Float>get(SNAP_TARGET));
+                    ctx.require("the key this block added is still there", added != null);
+                    view(ctx).edit("es.clip.edit.remove_key", () -> document.removeKey(curve, added));
+                }).settleMs(300);
 
         s.step("click where the marker is drawn", ctx -> {
             float[] at = notifyPoint(ctx);

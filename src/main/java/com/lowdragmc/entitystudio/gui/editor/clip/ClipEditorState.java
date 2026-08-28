@@ -44,7 +44,21 @@ public final class ClipEditorState {
     /** Timeline snapping, and the denominator of the frame numbers on the ruler. */
     private int frameRate = 30;
     private boolean snapToFrames = true;
-    private String previewSourceRef = "";
+    /**
+     * What the viewport draws and what it poses — <b>two</b> settings, not one imported file.
+     *
+     * <p>Unreal's Persona has one ({@code SetPreviewMesh(USkeletalMesh*)}) and gets away with it
+     * because a {@code USkeletalMesh} carries its own {@code USkeleton}. Ours are separate assets in
+     * separate providers, so a mesh with no rig and a rig with no mesh are both ordinary things to
+     * have imported, and pairing them is the author's to state.
+     *
+     * <p>⚠️ Nothing checks that they belong together, and nothing can: a mesh's skin table is
+     * resolved against the skeleton by joint <b>name</b>, so a mismatched pair is a character with
+     * some of its vertices collapsed onto the origin rather than an error. See
+     * {@code PrefabBuilder.instantiate(parent, meshRef, skeletonRef)}.
+     */
+    private String previewMeshRef = "";
+    private String previewSkeletonRef = "";
 
     @Nullable
     private String focusedJoint;
@@ -156,17 +170,36 @@ public final class ClipEditorState {
     // into the pose, where it belongs. A switch that did nothing for either would be the third
     // field in this project sampled for months with no reader.
 
-    public String previewSourceRef() {
-        return previewSourceRef;
+    public String previewMeshRef() {
+        return previewMeshRef;
     }
 
-    public void setPreviewSourceRef(@Nullable String ref) {
+    public void setPreviewMeshRef(@Nullable String ref) {
         String next = ref == null ? "" : ref;
-        if (next.equals(previewSourceRef)) {
+        if (next.equals(previewMeshRef)) {
             return;
         }
-        previewSourceRef = next;
+        previewMeshRef = next;
         notifyChanged();
+    }
+
+    public String previewSkeletonRef() {
+        return previewSkeletonRef;
+    }
+
+    public void setPreviewSkeletonRef(@Nullable String ref) {
+        String next = ref == null ? "" : ref;
+        if (next.equals(previewSkeletonRef)) {
+            return;
+        }
+        previewSkeletonRef = next;
+        notifyChanged();
+    }
+
+    /** Both at once — what inference produces; see {@link ClipPreviewSource#infer}. */
+    public void setPreviewRig(ClipPreviewSource.Rig rig) {
+        setPreviewMeshRef(rig.meshRef());
+        setPreviewSkeletonRef(rig.skeletonRef());
     }
 
     // ------------------------------------------------------------------ notifies firing in preview

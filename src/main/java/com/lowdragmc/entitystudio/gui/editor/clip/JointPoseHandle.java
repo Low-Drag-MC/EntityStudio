@@ -47,9 +47,9 @@ import org.joml.Vector3f;
  *
  * <h2>It is also what the Details pane shows — Unreal's {@code UBoneProxy}</h2>
  *
- * <p>⚠️ The three fields are {@link Configurable}, so the pane draws the bone's <b>pose</b>: where
- * the bone actually is at the playhead, in its parent's space. That is what Unreal's bone details
- * shows and where it shows it — {@code UBoneProxy::Tick} copies
+ * <p>⚠️ Three fields are {@link Configurable}, so the pane draws the bone's <b>pose</b>: where the
+ * bone actually is at the playhead, in its parent's space. That is what Unreal's bone details shows
+ * and where it shows it — {@code UBoneProxy::Tick} copies
  * {@code Component->GetBoneSpaceTransforms()[BoneIndex]} into {@code Location/Rotation/Scale} every
  * frame ({@code BoneProxy.cpp:52-105}), and editing one applies the difference to the modify-bone
  * override ({@code :561-629}).
@@ -67,19 +67,44 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
 
     /**
      * The joint's local pose. Scratch for the read accessors — handed straight back, per
-     * {@link ITransform}'s local rule — and the rows the Details pane draws.
+     * {@link ITransform}'s local rule — and, for two of the three, the rows the Details pane draws.
      *
      * <p>LDLib2's own {@code transform.*} keys, so a bone's transform is labelled and laid out
      * exactly like every other transform in this editor rather than being a second, uglier answer to
-     * the same question. The rotation is a quaternion for the same reason: LDLib2 shows one as euler
-     * degrees, which is what an author types.
+     * the same question.
      */
     @Configurable(name = "transform.position", tips = "transform.position.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localPosition = new Vector3f();
+    // ⚠️ Declaration order is ROW order — ConfiguratorParser walks the declared fields — so these
+    // three stay in the order every other transform in the editor shows them: position, rotation,
+    // scale.
+
+    /** Not {@link Configurable}: the pane edits {@link #rotationDegrees}. See there. */
+    private final Quaternionf localRotation = new Quaternionf();
+
+    /**
+     * ⚠️⚠️ <b>The rotation the pane edits is euler degrees, and it is the authority while it is
+     * being edited.</b> A {@code Quaternionf} field would be drawn by LDLib2's
+     * {@code QuaternionAccessor}, which reads {@code getEulerAnglesXYZ} to display and rebuilds a
+     * quaternion with {@code rotateXYZ} to write. That round trip is not the identity: a decomposition
+     * is only unique inside {@code X,Z ∈ [-180,180], Y ∈ [-90,90]}, so typing 100 into Y produced a
+     * perfectly good rotation that came back out as a different triple — and the row jumped to it on
+     * the next poll, which is "值会被飞".
+     *
+     * <p>Photon has no such problem for exactly one reason: it stores rotations as euler
+     * {@code Vector3f} and never decomposes one ({@code ShapeSetting.rotation} and friends). Unreal
+     * does the same — {@code UBoneProxy::Rotation} is an {@code FRotator}. So the field is the euler,
+     * and {@link #refreshFromRig()} only overwrites it when the rig means something else; see there.
+     *
+     * <p>Same convention as everything else in this editor: degrees, XYZ, applied in that order
+     * ({@code AdditiveBake.eulerToQuaternion}), which is also what {@code QuaternionAccessor} showed —
+     * so the numbers on screen did not change meaning.
+     */
     @Configurable(name = "transform.rotation", tips = "transform.rotation.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE}, wheel = 1)
-    private final Quaternionf localRotation = new Quaternionf();
+    private final Vector3f rotationDegrees = new Vector3f();
+
     @Configurable(name = "transform.scale", tips = "transform.scale.tips")
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localScale = new Vector3f(1, 1, 1);
@@ -109,7 +134,26 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
      * pane that draws it; a bone nobody is looking at is not read at all.
      */
     public void refreshFromRig() {
-        read();
+        if (!read()) {
+            return;
+        }
+        // ⚠️ The euler is rewritten only when the rig actually means a different rotation from the
+        // one already shown. Decomposing unconditionally is what made a typed value jump: the author
+        // writes Y=100, the pose becomes exactly that, and the next poll re-decomposes it into the
+        // equivalent canonical triple and displays THAT. This is Unreal's `bManipulating` guard
+        // ({@code BoneProxy.cpp:54}) without needing a mode — "it already says this" is a question
+        // the values can answer on their own.
+        if (!sameRotation(AdditiveBake.eulerToQuaternion(
+                new float[]{rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}), localRotation)) {
+            float[] euler = AdditiveBake.quaternionToEuler(localRotation);
+            rotationDegrees.set(euler[0], euler[1], euler[2]);
+        }
+    }
+
+    /** q and -q are the same rotation, so compare the axis-angle rather than the components. */
+    private static boolean sameRotation(Quaternionf a, Quaternionf b) {
+        float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+        return Math.abs(dot) > 1f - 1e-5f;
     }
 
     /**
@@ -120,10 +164,72 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
      * the same thing only while something keeps calling {@link #refreshFromRig()}, which is the part
      * worth being able to check.
      */
+    /**
+     * The <b>euler degrees the rotation row is showing</b> — a test hook, and the only thing that can
+     * catch the bug it exists for. {@link #rowValues} hands back a quaternion, and a re-canonicalised
+     * triple is the <i>same rotation</i>: a test comparing rotations cannot tell "100 about Y" from
+     * the equivalent triple it used to jump to. The numbers on screen are the symptom.
+     */
+    public void rowEuler(Vector3f dest) {
+        dest.set(rotationDegrees);
+    }
+
     public void rowValues(Vector3f position, Quaternionf rotation, Vector3f scale) {
         position.set(localPosition);
-        rotation.set(localRotation);
+        rotation.set(AdditiveBake.eulerToQuaternion(
+                new float[]{rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}));
         scale.set(localScale);
+    }
+
+    // ------------------------------------------------------------------ what the Details rows write
+
+    // ⚠️ Separate methods from the ITransform setters below, and that separation is load-bearing
+    // twice over.
+    //
+    // The gizmo writes `position(v)`, `rotation(q)` and `localScale(v)` (TransformGizmo:363/383/405)
+    // — many times per frame, for the length of a drag. These are called once, when a field is
+    // committed. So this is the only path that can honestly push ONE undo entry per edit; doing it in
+    // the shared setters would push a few hundred per drag.
+    //
+    // And the rotation row hands back EULER, which is the value the author typed rather than a
+    // decomposition of a quaternion nobody asked to be re-canonicalised. See rotationDegrees.
+
+    @ConfigSetter(field = "localPosition")
+    public void setRowPosition(Vector3f value) {
+        if (!writable()) {
+            return;
+        }
+        recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
+            read();
+            recorder.pose(jointName, value, localRotation, localScale,
+                    ClipDocument.AdditivePath.TRANSLATION);
+        });
+    }
+
+    @ConfigSetter(field = "rotationDegrees")
+    public void setRowRotation(Vector3f degrees) {
+        if (!writable()) {
+            return;
+        }
+        recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
+            read();
+            rotationDegrees.set(degrees);
+            recorder.pose(jointName, localPosition, AdditiveBake.eulerToQuaternion(
+                            new float[]{degrees.x, degrees.y, degrees.z}), localScale,
+                    ClipDocument.AdditivePath.ROTATION);
+        });
+    }
+
+    @ConfigSetter(field = "localScale")
+    public void setRowScale(Vector3f value) {
+        if (!writable()) {
+            return;
+        }
+        recorder.poseUndoable("es.clip.edit.pose_bone", jointName, () -> {
+            read();
+            recorder.pose(jointName, localPosition, localRotation, value,
+                    ClipDocument.AdditivePath.SCALE);
+        });
     }
 
     @Override
@@ -159,17 +265,12 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
 
     // ------------------------------------------------------------------ writing
 
-    // ⚠️ @ConfigSetter, so a number typed into the Details pane goes down the same path a gizmo drag
-    // does — one writer for "put this bone here", not two. The read() first is what keeps the other
-    // two axis sets at the pose rather than at whatever the fields last held.
-    //
-    // ⚠️ And each one names the axis set it is allowed to change. Every one of these gets the other
-    // two out of a decomposed pose matrix, which does not survive being recomposed exactly — so
-    // without the limit, turning a bone wrote a few parts in 10⁵ of translation as well, onto a
-    // channel the author had never touched. See ClipRecorder.pose.
+    // ⚠️ Each one names the axis set it is allowed to change. Every one of these gets the other two
+    // out of a decomposed pose matrix, which does not survive being recomposed exactly — so without
+    // the limit, turning a bone wrote a few parts in 10⁵ of translation as well, onto a channel the
+    // author had never touched. See ClipRecorder.pose.
 
     @Override
-    @ConfigSetter(field = "localPosition")
     public void localPosition(Vector3f value) {
         if (!writable()) {
             return;
@@ -180,7 +281,6 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
     }
 
     @Override
-    @ConfigSetter(field = "localRotation")
     public void localRotation(Quaternionf value) {
         if (!writable()) {
             return;
@@ -191,7 +291,6 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
     }
 
     @Override
-    @ConfigSetter(field = "localScale")
     public void localScale(Vector3f value) {
         if (!writable()) {
             return;

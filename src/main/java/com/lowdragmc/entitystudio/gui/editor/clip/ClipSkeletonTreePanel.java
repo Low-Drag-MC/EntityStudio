@@ -44,6 +44,8 @@ public class ClipSkeletonTreePanel extends UIElement {
     private Skeleton builtFrom;
     /** Animated joints as of the last build — the highlight has to follow keys being added. */
     private Set<String> animatedWhenBuilt = Set.of();
+    /** Joints the previewed meshes are skinned to, as of the last build. See {@link #rowColour}. */
+    private Set<String> weightedWhenBuilt = Set.of();
 
     public ClipSkeletonTreePanel(ClipEditorState state, ClipEditorView view, ClipPreviewPanel preview) {
         this.state = state;
@@ -68,16 +70,13 @@ public class ClipSkeletonTreePanel extends UIElement {
             });
             Label label = new Label();
             label.setValue(Component.literal(node.getKey()));
-            // A joint this clip does not animate is subdued, and says why on hover — Unreal greys a
-            // bone the same way and for the same purpose, though on a different question: its rule
-            // is "the mesh does not use this bone at this LOD" (`SkeletonTreeBoneItem.cpp:318-337`,
-            // `UseSubduedForeground` when not weighted or not required), where the question worth
-            // answering in a CLIP editor is "this clip does not touch this bone". A clip authored
-            // for another rig otherwise looks exactly like a working one.
+            boolean weighted = weightedWhenBuilt.isEmpty() || weightedWhenBuilt.contains(node.getKey());
             boolean animated = animatedWhenBuilt.contains(node.getKey());
-            label.textStyle(style -> style.textColor(
-                    animated ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
-            if (!animated) {
+            label.textStyle(style -> style.textColor(rowColour(weighted, animated)));
+            if (!weighted) {
+                label.style(style -> style.tooltips(
+                        Component.translatable("es.clip.skeleton.not_weighted")));
+            } else if (!animated) {
                 label.style(style -> style.tooltips(
                         Component.translatable("es.clip.skeleton.not_animated")));
             }
@@ -118,6 +117,33 @@ public class ClipSkeletonTreePanel extends UIElement {
         addEventListener(UIEvents.TICK, e -> rebuildIfRigChanged());
     }
 
+    /**
+     * Three states, two independent questions, one row.
+     *
+     * <ul>
+     *   <li><b>Dark</b> — <i>nothing is skinned to this bone</i>. Unreal's own rule for greying a
+     *       bone in its skeleton tree: {@code !bWeightedBone} (no vertex gives it a non-zero weight)
+     *       or {@code !bRequiredBone} → {@code UseSubduedForeground}
+     *       ({@code SkeletonTreeBoneItem.cpp:290-337}). This is the one that answers "这根骨头有用
+     *       吗" — an exporter's helper, an IK target, a leftover from another rig.</li>
+     *   <li><b>Grey</b> — skinned, but <i>this clip does not animate it</i>. Not a question Unreal's
+     *       tree asks, and worth asking here: a clip authored for another rig otherwise looks
+     *       exactly like a working one. It is still perfectly reasonable to add a correction on
+     *       one — which is why it is grey rather than dark.</li>
+     *   <li><b>White</b> — skinned and animated.</li>
+     * </ul>
+     *
+     * <p>⚠️ An <b>empty</b> weighted set means "no skinned mesh is being previewed at all", not
+     * "no bone is weighted" — an animation-only import, or a rig shown before its meshes resolve.
+     * Greying the entire tree for that would be a confident wrong answer, so the question is skipped.
+     */
+    private static int rowColour(boolean weighted, boolean animated) {
+        if (!weighted) {
+            return ColorPattern.DARK_GRAY.color;
+        }
+        return animated ? ColorPattern.WHITE.color : ColorPattern.GRAY.color;
+    }
+
     /** What the tree itself has selected — a test hook; see the click handling above. */
     public java.util.List<String> selectionForTest() {
         return tree.getSelected().stream().map(JointNode::getKey).toList();
@@ -132,13 +158,24 @@ public class ClipSkeletonTreePanel extends UIElement {
         }
     }
 
+    /** True when the previewed meshes skin to this joint — a test hook; see {@link #rowColour}. */
+    public boolean isWeightedForTest(String jointName) {
+        return preview.weightedJoints().contains(jointName);
+    }
+
     private void rebuildIfRigChanged() {
         Skeleton skeleton = preview.skeleton();
-        if (skeleton == builtFrom) {
+        // ⚠️ The rig and the meshes do not resolve on the same frame. Watching only the skeleton
+        // meant the tree could be built while nothing was skinned yet, and every bone would stay
+        // "no mesh is skinned to this" for the life of the tab. The weighted set is cached against
+        // the tree that produced it, so asking every tick is a reference compare after the first.
+        Set<String> weighted = preview.weightedJoints();
+        if (skeleton == builtFrom && weighted.equals(weightedWhenBuilt)) {
             return;
         }
         builtFrom = skeleton;
         animatedWhenBuilt = state.document.animatedJoints();
+        weightedWhenBuilt = weighted;
         emptyMessage.setDisplay(skeleton == null);
         tree.setDisplay(skeleton != null);
         if (skeleton == null) {

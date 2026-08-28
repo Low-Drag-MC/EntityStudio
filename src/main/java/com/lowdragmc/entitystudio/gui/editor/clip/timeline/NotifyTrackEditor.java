@@ -136,10 +136,9 @@ public class NotifyTrackEditor extends ClipTrackEditor {
                 // An overlay texture escapes its own element's overflow scissor, so a rectangle
                 // dragged past the bottom of this lane spilled out and was painted over by the rows
                 // below it. See ClipTimelineContext.setMarquee.
-                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
-                    ctx.drawPlayhead(graphics, x, y, w, h);
-                    drawTooltip(ctx, graphics, mx, my, x, y, w, h);
-                }));
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
+                        ctx.drawPlayhead(graphics, x, y, w, h)));
+        lane.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onHoverTooltips(ctx, lane, e));
         lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));
         lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onDoubleClick(ctx, track, st, e));
@@ -192,19 +191,32 @@ public class NotifyTrackEditor extends ClipTrackEditor {
         }
     }
 
-    /** The hovered notify's name, drawn by hand next to the cursor — Photon's arrangement. */
-    private void drawTooltip(ClipTimelineContext ctx, GuiGraphics graphics, float mx, float my,
-                             float x, float y, float width, float height) {
-        ClipDocument.Notify hit = hitNotify(ctx, mx);
+    /**
+     * The hovered notify's name and time, through LDLib2's own tooltip layer.
+     *
+     * <p>⚠️ <b>Not drawn by hand in the overlay.</b> Photon draws its signal tooltip that way
+     * ({@code SignalTrackEditor.drawSignalTooltip}) and it has two faults this inherited verbatim.
+     * An overlay is painted by the element itself, so anything drawn later — the rows below, a
+     * floating panel — covers it. And an {@code overlayTexture} callback runs <b>every frame with
+     * the current cursor position whether or not the cursor is anywhere near this element</b>, so a
+     * hit test on x alone lit the tooltip from the far side of the editor. {@code HOVER_TOOLTIPS}
+     * fires only while this lane is the hovered element, which fixes the second by construction and
+     * hands the text to the tooltip layer, which fixes the first.
+     */
+    private void onHoverTooltips(ClipTimelineContext ctx, UIElement lane, UIEvent event) {
+        var ui = lane.getModularUI();
+        if (ui == null) {
+            return;
+        }
+        ClipDocument.Notify hit = hitNotify(ctx, ui.getLastMouseX());
         if (hit == null) {
             return;
         }
-        String text = hit.id() + "  " + String.format(Locale.ROOT, "%.3fs", hit.time());
-        int tw = Minecraft.getInstance().font.width(text);
-        float tx = mx + 6 + tw > x + width ? mx - 6 - tw : mx + 6;
-        float ty = Math.max(y, my - 10);
-        DrawerHelper.drawSolidRect(graphics, tx - 1, ty - 1, tw + 2, 10, ColorPattern.BLACK.color);
-        DrawerHelper.drawText(graphics, text, tx, ty, 1f, ColorPattern.WHITE.color);
+        event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+                List.of(Component.literal(hit.id()),
+                        Component.translatable("es.clip.notify.at",
+                                String.format(Locale.ROOT, "%.3f", hit.time()))),
+                null, null, null);
     }
 
     /** The notify whose marker is within {@link ClipTimelineContext#KEY_HIT_PX} of the cursor's x. */
@@ -328,7 +340,10 @@ public class NotifyTrackEditor extends ClipTrackEditor {
         if (anchorOrigin == null) {
             return;
         }
-        float target = ctx.snapKeyTime(ctx.xToTime(e.x) - st.grabOffset, e.isCtrlDown());
+        // ⚠️ the whole moving selection is excluded: every one of their times is a candidate, and
+        // the anchor's is under the cursor, so a notify would otherwise snap to itself and stick
+        float target = ctx.snapKeyTime(ctx.xToTime(e.x) - st.grabOffset, e.isCtrlDown(),
+                st.dragOrigins.keySet());
         float delta = target - anchorOrigin;
         float earliest = Float.MAX_VALUE;
         for (float origin : st.dragOrigins.values()) {

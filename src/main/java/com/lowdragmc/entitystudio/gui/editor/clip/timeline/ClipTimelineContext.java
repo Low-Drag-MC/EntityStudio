@@ -105,6 +105,17 @@ public interface ClipTimelineContext {
      */
     float snapKeyTime(float time, boolean ctrl);
 
+    /**
+     * The same, with some items excluded — the ones being dragged, which must not snap to where they
+     * already are. Photon passes the same kind of exclusion for the sub-clips it is resizing
+     * ({@code FXTimelineView.snapKeyTick(tick, ctrl, excludeSubClips)}), and for the same reason: a
+     * dragged item's own time is still in the candidate list, sitting right under the cursor, so
+     * without this it snaps to itself and will not move at all.
+     *
+     * @param exclude {@link ClipDocument.Key} and {@link ClipDocument.Notify} instances, by identity
+     */
+    float snapKeyTime(float time, boolean ctrl, @Nullable java.util.Set<?> exclude);
+
     // ------------------------------------------------------------------ history / preview
 
     /**

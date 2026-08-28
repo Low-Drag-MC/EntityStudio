@@ -413,10 +413,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                         drawGraph(ctx, graphics, track, st, x, y, w, h))
                 // ⚠️ The marquee is NOT drawn here; the host draws it over the whole lane column.
                 // See ClipTimelineContext.setMarquee — an overlay escapes its own overflow scissor.
-                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
-                    ctx.drawPlayhead(graphics, x, y, w, h);
-                    drawKeyTooltip(ctx, graphics, track, st, mx, my, x, y, w, h);
-                }));
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
+                        ctx.drawPlayhead(graphics, x, y, w, h)));
         container.addChild(box);
 
         for (int c = 0; c < curves.size(); c++) {
@@ -612,23 +610,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return Math.max(1e-3f, Math.abs(channel.key(other).time() - key.time()) / 3f);
     }
 
-    private void drawKeyTooltip(ClipTimelineContext ctx, GuiGraphics graphics, ClipTrack track,
-                                CurveRowUIState st, float mx, float my,
-                                float x, float y, float width, float height) {
-        long hit = hitKey(ctx, track, st, y, height, mx, my);
-        if (hit < 0) {
-            return;
-        }
-        CurveRef curve = curvesOf(ctx, track).get(curveOf(hit));
-        ClipDocument.Key key = curve.channel().key(keyOf(hit));
-        String text = String.format(Locale.ROOT, "%.3fs  %.3f", key.time(), key.value()[curve.component()]);
-        int tw = Minecraft.getInstance().font.width(text);
-        float tx = mx + 6 + tw > x + width ? mx - 6 - tw : mx + 6;
-        float ty = Math.max(y, my - 10);
-        DrawerHelper.drawSolidRect(graphics, tx - 1, ty - 1, tw + 2, 10, ColorPattern.BLACK.color);
-        DrawerHelper.drawText(graphics, text, tx, ty, 1f, ColorPattern.WHITE.color);
-    }
-
     // ------------------------------------------------------------------ value ↔ pixel
 
     private static float valueToY(float value, float boxY, float boxH, float min, float max) {
@@ -661,6 +642,26 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             DrawerHelper.drawSolidRect(graphics, x + w / 2f - 2, y + h / 2f - 2, 4, 4,
                     selected ? KEY_SELECTED : KEY_COLOR);
         }));
+        // ⚠️ On the KEY, not on the box. `collectHoverTooltips` does not walk up to parents, and a
+        // keyframe is a real element, so the box would never be the hovered one over a key anyway.
+        // This also replaces a hand-drawn overlay tooltip that fired on x-distance alone, from
+        // anywhere on screen — see NotifyTrackEditor.onHoverTooltips.
+        el.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> {
+            List<CurveRef> curves = curvesOf(ctx, track);
+            if (curveIndex >= curves.size()) {
+                return;
+            }
+            CurveRef curve = curves.get(curveIndex);
+            if (keyIndex >= curve.channel().keyCount()) {
+                return;
+            }
+            ClipDocument.Key key = curve.channel().key(keyIndex);
+            e.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+                    List.of(curve.label(),
+                            Component.literal(String.format(Locale.ROOT, "%.3fs   %.4f",
+                                    key.time(), key.value()[curve.component()]))),
+                    null, null, null);
+        });
         el.addEventListener(UIEvents.MOUSE_DOWN,
                 e -> onKeyMouseDown(ctx, track, st, curveIndex, keyIndex, el, e));
         el.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> onDrag(ctx, track, st, e));
@@ -1051,7 +1052,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
                 return;
             }
             ClipDocument.Key key = curve.channel().key(st.dragKey);
-            float time = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown());
+            // ⚠️ excluding the key being dragged: its own time is a snap candidate sitting exactly
+            // under the cursor, so without this it sticks to where it started and never moves
+            float time = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), java.util.Set.of(key));
             float lo = st.dragKey > 0 ? curve.channel().key(st.dragKey - 1).time() + MIN_KEY_GAP : 0f;
             float hi = st.dragKey < curve.channel().keyCount() - 1
                     ? curve.channel().key(st.dragKey + 1).time() - MIN_KEY_GAP : Float.MAX_VALUE;
@@ -1093,7 +1096,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             document.restoreKeys(entry.getKey(), entry.getValue());
         }
         List<CurveRef> curves = curvesOf(ctx, track);
-        float dTime = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown()) - anchor.x;
+        float dTime = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), draggedKeys(st, curves)) - anchor.x;
         float dValue = yToValue(e.y, boxY, boxH, st) - anchor.y;
         float lo = -Float.MAX_VALUE;
         float hi = Float.MAX_VALUE;
@@ -1127,6 +1130,19 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
             document.setKeyValue(curve.channel(), key, curve.component(), origin.y + dValue);
         }
         e.stopPropagation();
+    }
+
+    /** The keys a group drag is moving, so none of them is a snap candidate for the others. */
+    private static java.util.Set<Object> draggedKeys(CurveRowUIState st, List<CurveRef> curves) {
+        java.util.Set<Object> moving = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        for (long id : st.selectedKeys) {
+            int c = curveOf(id);
+            int k = keyOf(id);
+            if (c < curves.size() && k < curves.get(c).channel().keyCount()) {
+                moving.add(curves.get(c).channel().key(k));
+            }
+        }
+        return moving;
     }
 
     private void onDragEnd(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st) {

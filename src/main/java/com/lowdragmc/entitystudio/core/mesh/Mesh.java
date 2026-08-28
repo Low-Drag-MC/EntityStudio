@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.mesh;
 
 import org.joml.Matrix4f;
 
+import java.util.Set;
+
 /**
  * A renderable mesh asset: submeshes (one per material slot) plus, when skinned, the local
  * joint table and its inverse bind matrices. Inverse binds live on the mesh — not on the
@@ -52,4 +54,35 @@ public final class Mesh {
     public int submeshCount() { return submeshes.length; }
     public SubMesh submesh(int index) { return submeshes[index]; }
     public boolean isSkinned() { return skinJoints.length > 0; }
+
+    /**
+     * The joints any vertex actually gives a non-zero weight to — Unreal's
+     * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which is what its skeleton tree greys a bone on
+     * ({@code SkeletonTreeBoneItem.cpp:290-337, 550-565}).
+     *
+     * <p>⚠️ <b>Not the same as the skin table.</b> {@link #skinJointName} lists what the exporter put
+     * in the skin, and glTF exporters routinely include joints no vertex is bound to — a helper, an
+     * IK target, a whole unused limb. A tree that greys on the table would call those bones useful.
+     *
+     * <p>Names rather than indices because the indices are the mesh's own: {@code JOINTS_0} bytes
+     * index this table, not a skeleton, and the two are matched by name.
+     *
+     * @param into added to and returned, so a caller can union several meshes
+     */
+    public Set<String> weightedJointNames(Set<String> into) {
+        for (SubMesh submesh : submeshes) {
+            byte[] joints = submesh.joints();
+            float[] weights = submesh.weights();
+            if (joints == null || weights == null) {
+                continue;
+            }
+            for (int i = 0; i < joints.length && i < weights.length; i++) {
+                int index = joints[i] & 0xFF;
+                if (weights[i] > 0f && index < skinJoints.length) {
+                    into.add(skinJoints[index]);
+                }
+            }
+        }
+        return into;
+    }
 }

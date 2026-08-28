@@ -6,18 +6,17 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
-import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -31,8 +30,8 @@ import org.joml.Vector3f;
 /**
  * The clip editor's viewport — Persona's Preview Scene, one per open clip.
  *
- * <p>It owns its own {@link ESObject} tree, instantiated from the source model
- * {@link ClipEditorState#previewSourceRef} names, and drives that tree's own
+ * <p>It owns its own {@link ESObject} tree, instantiated from the mesh and skeleton the
+ * {@link ClipEditorState}'s two preview references name, and drives that tree's own
  * {@link AnimationComponent} from the <b>live, unsaved</b> document via
  * {@link AnimationComponent#setLiveClip}. Nothing here reads the open prefab.
  *
@@ -46,6 +45,8 @@ import org.joml.Vector3f;
 public class ClipPreviewPanel extends UIElement {
 
     private static final int PLATFORM_RANGE = 3;
+    /** A row of buttons: `Button` is 14 tall by default, and a bar has to leave room for one. */
+    static final float BAR_HEIGHT = 18f;
     /**
      * No source ref can equal this, so the first tick always builds — including for {@code ""}.
      *
@@ -73,6 +74,11 @@ public class ClipPreviewPanel extends UIElement {
     /** What {@link #focusJoint} last put the gizmo on; see {@link #gizmoTarget()}. */
     @Nullable
     private com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget;
+
+    /** @see #weightedJoints() */
+    @Nullable
+    private ESObject weightedFor;
+    private java.util.Set<String> weighted = java.util.Set.of();
 
     /** Counts down to the frame the camera is framed on — bone poses must exist first. */
     private int framesPending;
@@ -108,14 +114,14 @@ public class ClipPreviewPanel extends UIElement {
     }
 
     /**
-     * Move / Rotate / Scale, then <b>Key</b> and <b>Reset</b> — Unreal's animation viewport toolbar.
+     * <b>Key</b> and <b>Reset</b>, and a count of what is waiting for them.
      *
-     * <p>⚠️ Two separate things used to be missing here and each made the gizmo look broken. There
-     * was no way to choose a gizmo mode at all, and the scene editor defaults to none, so a drag did
-     * nothing and nothing on screen suggested why. And keying was a toggle to arm on a timeline row,
-     * which is Photon's shape for recording a live object and is not Unreal's for editing an
-     * animation: there, you move a bone whenever you like and press Key
-     * ({@code UAnimPreviewInstance::SetKey}).
+     * <p>⚠️ <b>No Move / Rotate / Scale toggles.</b> There were three here, drawn as the letters
+     * M/R/S, under a comment claiming LDLib2 has no gizmo glyphs. It has them —
+     * {@code Icons.TRANSFORM_TRANSLATE/ROTATE/SCALE} — and {@code SceneEditor.initGizmos()} already
+     * builds that exclusive toggle group, with a local/global space toggle beside it, in the
+     * viewport's own gizmo bar. So these were a second, uglier set of controls for a setting the
+     * scene editor already owns, kept in sync by polling it every tick.
      */
     private UIElement buildGizmoBar() {
         UIElement bar = new UIElement();
@@ -123,16 +129,12 @@ public class ClipPreviewPanel extends UIElement {
         bar.addClass("es-clip-gizmo-bar");
         bar.layout(l -> {
             l.widthPercent(100);
-            l.height(13);
+            l.height(BAR_HEIGHT);
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
-            l.gapAll(2);
-            l.paddingHorizontal(2);
+            l.gapAll(3);
+            l.paddingHorizontal(3);
         });
-        bar.addChildren(
-                gizmoButton("es_clip_gizmo_move", "es.clip.gizmo.move", "M", TransformGizmo.Mode.TRANSLATE),
-                gizmoButton("es_clip_gizmo_rotate", "es.clip.gizmo.rotate", "R", TransformGizmo.Mode.ROTATE),
-                gizmoButton("es_clip_gizmo_scale", "es.clip.gizmo.scale", "S", TransformGizmo.Mode.SCALE));
 
         UIElement spacer = new UIElement();
         spacer.layout(l -> l.flex(1));
@@ -143,29 +145,28 @@ public class ClipPreviewPanel extends UIElement {
         posed.setId("es_clip_posed_count");
         posed.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
                 () -> Component.translatable("es.clip.posed_count", posedCount())));
-        posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color));
+        // ⚠️ textAlignVertical, not just alignItems on the row. A Label draws its text at the TOP
+        // of whatever box it is given unless told otherwise, so a full-height label reads as sitting
+        // above the buttons beside it.
+        posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color)
+                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
         posed.layout(l -> l.width(58).heightPercent(100));
         // ⚠️ The tick listener is on the BAR, not on the label. A hidden element stops receiving
         // ticks, so a label that hides itself can never decide to come back — it went dark on the
         // first frame (nothing posed yet) and stayed dark forever, which reads as "I moved nothing".
         bar.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
 
+    // ⚠️ Buttons here take NO layout override. `Button`'s own constructor already sets height 14,
+    // padding 2, justify CENTER and `adaptiveWidth` on its text — so a bare Button is exactly
+    // "14 tall, as wide as its label". Every width/height this file used to pass was fighting that
+    // default, which is why the text sat cramped against the edges.
         Button key = new Button();
-        key.setText("es.clip.key.button").setOnClick(e -> onKey.run())
-                .setId("es_clip_key")
-                .layout(l -> {
-                    l.width(24);
-                    l.height(11);
-                });
+        key.setText("es.clip.key.button").setOnClick(e -> onKey.run()).setId("es_clip_key");
         key.style(style -> style.tooltips(Component.translatable("es.clip.key.tips")));
 
         Button reset = new Button();
         reset.setText("es.clip.key.reset.button").setOnClick(e -> onReset.run())
-                .setId("es_clip_key_reset")
-                .layout(l -> {
-                    l.width(28);
-                    l.height(11);
-                });
+                .setId("es_clip_key_reset");
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
         bar.addChildren(spacer, posed, key, reset);
@@ -193,32 +194,6 @@ public class ClipPreviewPanel extends UIElement {
         this.onReset = onReset;
     }
 
-    private Toggle gizmoButton(String id, String tooltip, String letter, TransformGizmo.Mode mode) {
-        Toggle toggle = new Toggle();
-        toggle.noText().setOn(false, false).setOnToggleChanged(on -> {
-            if (sceneEditor != null) {
-                sceneEditor.setTransformGizmoMode(on ? mode : TransformGizmo.Mode.NONE);
-            }
-        });
-        // a letter rather than an icon: LDLib2's icon set has no move/rotate/scale glyphs, and three
-        // identical blank squares is worse than three legible letters with tooltips. `false` because
-        // "M" is a label, not a translation key — passing it as one shows the key itself.
-        toggle.setText(letter, false);
-        toggle.getToggleStyle()
-                .markTexture(ColorPattern.T_GREEN.rectTexture())
-                .unmarkTexture(ColorPattern.T_GRAY.rectTexture());
-        // the three are exclusive, and the scene editor holds the answer — so each one reads it back
-        // every tick rather than the three of them keeping their own copy and disagreeing
-        toggle.addEventListener(UIEvents.TICK, e -> toggle.setOn(
-                sceneEditor != null && sceneEditor.getTransformGizmoMode() == mode, false));
-        toggle.setId(id).layout(l -> {
-            l.width(11);
-            l.height(11);
-        });
-        toggle.style(style -> style.tooltips(Component.translatable(tooltip)));
-        return toggle;
-    }
-
     /** Checker platform at y=-1, the same one the main viewport uses, so a model rests on it. */
     private void buildPlatform(TrackedDummyWorld level) {
         int i = 0;
@@ -242,10 +217,12 @@ public class ClipPreviewPanel extends UIElement {
         // needs it for a correction on a joint the animation does not animate. Set every tick and
         // compared by identity, so this is one reference check until the model actually changes.
         state.document.setBakeSkeleton(skeleton());
-        String source = state.previewSourceRef();
-        if (!source.equals(builtFrom)) {
-            builtFrom = source;
-            rebuild(source);
+        // one string for two references, so "did either change" is one compare. A ref can never
+        // contain a newline — it is a resource path — so the pair round-trips unambiguously.
+        String rig = state.previewMeshRef() + "\n" + state.previewSkeletonRef();
+        if (!rig.equals(builtFrom)) {
+            builtFrom = rig;
+            rebuild(state.previewMeshRef(), state.previewSkeletonRef());
         }
         AnimationComponent current = driver;
         if (current != null) {
@@ -332,7 +309,7 @@ public class ClipPreviewPanel extends UIElement {
 
     // ------------------------------------------------------------------ the private preview world
 
-    private void rebuild(String sourceRef) {
+    private void rebuild(String meshRef, String skeletonRef) {
         // ⚠️ Told, not dropped. Assigning null over the old tree frees nothing a component can
         // notice: no onDisable, no onDestroy, and a pose source that never hands its bones back — so
         // changing the preview model left the previous rig frozen on a pose nothing would evaluate
@@ -346,12 +323,7 @@ public class ClipPreviewPanel extends UIElement {
         if (adapter != null) {
             adapter.show(null);
         }
-        if (sourceRef.isEmpty()) {
-            return;
-        }
-        SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
-        if (source == null) {
-            EntityStudio.LOGGER.warn("clip preview: source model '{}' does not resolve", sourceRef);
+        if (meshRef.isEmpty()) {
             return;
         }
         ESObject root = new ESObject("Preview");
@@ -359,19 +331,18 @@ public class ClipPreviewPanel extends UIElement {
         // follow the Scene view's. Adopted BEFORE the model is built into it — a child inherits the
         // tree from its parent, so objects added to an unowned root resolve nothing.
         PrefabInstance tree = PrefabInstance.forEditor(state::isPlaying).adopt(root);
-        ESObject modelRoot = PrefabBuilder.instantiate(root, source);
+        ESObject modelRoot = PrefabBuilder.instantiate(root, meshRef, skeletonRef);
         if (modelRoot == null) {
-            // the only way this happens is a source that imported no meshes — an animation-only
-            // export. ClipPreviewSource will not suggest one, so getting here means the author
-            // picked it by hand, and an empty viewport with no explanation is the worst answer.
-            EntityStudio.LOGGER.warn("clip preview: '{}' has no meshes to pose, so there is nothing"
-                    + " to show. Pick a model that shares this clip's joint names.", source.fileName());
+            // the mesh reference does not resolve. An empty viewport with no explanation is the
+            // worst answer, so say which of the two settings could not be met.
+            EntityStudio.LOGGER.warn("clip preview: mesh '{}' does not resolve, so there is nothing"
+                    + " to draw. Pick one in Basic Settings.", meshRef);
             return;
         }
-        // An import leaves exactly the component this editor wants: a single-clip player already
-        // wired to the rig it created. It is taken over rather than replaced — its bones[] were
-        // written by the importer, and rebuilding that by name is the guessing this project keeps
-        // deleting.
+        // PrefabBuilder leaves exactly the component this editor wants: a clip player already wired
+        // to the bones it just made. It is taken over rather than replaced — that bones[] array was
+        // written while both halves were in hand, and rebuilding it by name here would be the
+        // guessing this project keeps deleting.
         AnimationComponent component = modelRoot.getComponent(AnimationComponent.class);
         if (component == null) {
             return;
@@ -487,6 +458,47 @@ public class ClipPreviewPanel extends UIElement {
             return null;
         }
         return bones[jointIndex].resolve(root);
+    }
+
+    /**
+     * The joints the previewed meshes are actually <b>skinned to</b> — Unreal's
+     * {@code FSkeletonTreeBoneItem::IsBoneWeighted}, which is the question its skeleton tree greys a
+     * bone on ({@code SkeletonTreeBoneItem.cpp:290-337, 550-565}): does any vertex give this bone a
+     * non-zero weight.
+     *
+     * <p>Read off the renderers rather than off the source asset, so it answers for the model that
+     * is on screen. A mesh's {@code JOINTS_0} bytes index the mesh's <b>own</b> joint-name table
+     * (glTF's skin order), which is why the answer is a set of names and not of indices.
+     *
+     * <p>Cached against the tree that produced it: this walks every vertex of every submesh, which
+     * is fine once per model and not fine once per frame.
+     */
+    public java.util.Set<String> weightedJoints() {
+        ESObject root = previewRoot;
+        if (root == null) {
+            return java.util.Set.of();
+        }
+        // ⚠️ An EMPTY answer is never cached. A renderer resolves its mesh lazily, so the first few
+        // ticks after a tree is built report nothing skinned to anything — latching that would grey
+        // the whole skeleton tree for the life of the tab, which is exactly what it did.
+        if (root == weightedFor && !weighted.isEmpty()) {
+            return weighted;
+        }
+        java.util.Set<String> found = new java.util.HashSet<>();
+        root.forEachInSubtree(object -> {
+            var renderer = object.getComponent(
+                    com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+            Mesh mesh = renderer == null ? null : renderer.mesh();
+            if (mesh == null || !mesh.isSkinned()) {
+                return;
+            }
+            mesh.weightedJointNames(found);
+        });
+        if (!found.isEmpty()) {
+            weightedFor = root;
+            weighted = found;
+        }
+        return found;
     }
 
     /** Joint index of a name in the previewed rig, or -1. */

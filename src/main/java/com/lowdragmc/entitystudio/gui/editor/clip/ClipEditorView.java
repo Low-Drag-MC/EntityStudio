@@ -96,6 +96,8 @@ public class ClipEditorView extends View {
         this.skeletonTree = new ClipSkeletonTreePanel(state, this, preview);
         this.details = new ClipDetailsPanel(state, this);
         this.recorder = ClipRecorder.attach(state, preview);
+        // a pose is not in the document snapshot, so it needs its own kind of history entry
+        this.recorder.setPoseHistory(this::pushPoseEdit);
         // the viewport's Key / Reset, wired once the recorder exists
         preview.setPoseActions(this::keyPosedBones,
                 () -> {
@@ -187,21 +189,21 @@ public class ClipEditorView extends View {
         row.addClass("es-clip-toolbar");
         row.layout(l -> {
             l.widthPercent(100);
-            l.height(16);
+            l.height(18);
             l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
             l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
             l.gapAll(3);
             l.paddingHorizontal(3);
         });
 
+        // ⚠️ No layout override on any button here. `Button`'s constructor already sets height 14,
+        // padding 2 and `adaptiveWidth` on its text, so a bare Button is "14 tall, as wide as its
+        // label". Every width/height this editor used to pass was fighting that, which is what made
+        // the text sit cramped against the edges.
         Button save = new Button();
         save.setText("es.clip.save")
                 .setOnClick(e -> saveDocument())
-                .setId("es_clip_save")
-                .layout(l -> {
-                    l.width(26);
-                    l.height(12);
-                });
+                .setId("es_clip_save");
         save.style(style -> style.tooltips(Component.translatable(
                 state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
         save.setActive(state.writable);
@@ -209,11 +211,7 @@ public class ClipEditorView extends View {
         Button copy = new Button();
         copy.setText("es.clip.make_copy")
                 .setOnClick(e -> onCreateCopy.run())
-                .setId("es_clip_make_copy")
-                .layout(l -> {
-                    l.width(56);
-                    l.height(12);
-                });
+                .setId("es_clip_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.clip.make_copy.tips")));
 
         Label status = new Label();
@@ -223,8 +221,9 @@ public class ClipEditorView extends View {
                         ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
                         : "es.clip.status.read_only")));
         status.textStyle(style -> style.textColor(state.writable
-                ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color));
-        status.layout(l -> l.flex(1));
+                ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
+                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        status.layout(l -> l.flex(1).heightPercent(100));
 
         row.addChildren(save, copy, status);
         return row;
@@ -368,6 +367,31 @@ public class ClipEditorView extends View {
     /** Document version as of the last {@link #editRow}; see there. */
     public int lastRowEditVersion() {
         return lastRowEditVersion;
+    }
+
+    /**
+     * Records an already-applied bone pose as one undo step.
+     *
+     * <p>⚠️ Not {@link #edit}: that snapshots the <b>document</b>, and an un-keyed pose is
+     * deliberately not in a document snapshot (it cannot be saved). {@code commitEdit} would compare
+     * two identical snapshots and push nothing, which is exactly what "改 transform 根本没法 ctrl+z"
+     * was. This restores the pose object instead.
+     */
+    private void pushPoseEdit(String nameKey, String joint, BonePose before, BonePose after) {
+        Editor editor = getEditor();
+        if (editor == null) {
+            return;
+        }
+        editor.historyView.pushHistory(Component.translatable(nameKey),
+                EditAction.of(() -> applyPose(joint, after), () -> applyPose(joint, before)),
+                null, false);   // execute = false: the pose already happened
+    }
+
+    private void applyPose(String joint, BonePose value) {
+        state.document.posedBone(joint).set(value);
+        state.document.posesChanged();
+        state.notifyChanged();
+        preview.refresh();
     }
 
     private void applySnapshot(CompoundTag snapshot) {

@@ -216,17 +216,18 @@ public class ClipDetailsPanel extends UIElement {
      * no copying back, and a number typed here does exactly what dragging the bone there does.
      */
     private void buildDefault(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+        // ⚠️ ONE row, not a "Bone" header with a "Joint <name>" row under it. Two lines said the
+        // same thing twice and the first of them carried no information at all.
         String joint = state.focusedJoint();
-        group.addConfigurator(header("es.clip.details.bone"));
         if (joint == null) {
-            group.addConfigurator(readOnlyRow("es.clip.details.pick_bone", ""));
+            group.addConfigurator(readOnlyRow("es.clip.details.bone", "es.clip.details.pick_bone"));
             return;
         }
-        group.addConfigurator(readOnlyRow("es.clip.details.joint", joint));
+        group.addConfigurator(readOnlyRow("es.clip.details.bone", joint));
         ClipRecorder recorder = view.recorder();
         JointPoseHandle handle = focusedHandle();
         if (recorder == null || handle == null || view.preview().skeleton() == null) {
-            group.addConfigurator(readOnlyRow("es.clip.details.no_preview", ""));
+            group.addConfigurator(readOnlyRow("es.clip.details.bone", "es.clip.details.no_preview"));
             return;
         }
 
@@ -235,7 +236,7 @@ public class ClipDetailsPanel extends UIElement {
         if (!state.writable) {
             // the numbers are worth seeing on a cache clip; the writes are refused by the handle
             // itself, and this says so rather than leaving a row that silently does nothing
-            group.addConfigurator(readOnlyRow("es.clip.details.read_only", ""));
+            group.addConfigurator(readOnlyRow("es.clip.details.bone", "es.clip.details.read_only"));
             return;
         }
 
@@ -247,17 +248,25 @@ public class ClipDetailsPanel extends UIElement {
 
     // ------------------------------------------------------------------ small helpers
 
-    private static Configurator header(String nameKey) {
-        Configurator row = new Configurator(nameKey);
-        row.addClass("es-clip-details-header");
-        return row;
-    }
-
+    /**
+     * A labelled row that only reports.
+     *
+     * <p>⚠️ The value label needs {@code adaptiveWidth} and a vertical alignment of its own.
+     * {@link Configurator} gives its NAME both ({@code Configurator:68-73}) and the inline container
+     * is {@code flex(1)}, so a bare Label handed to it is stretched across the row and draws its
+     * text at the top-left of that box, beside a name centred in 14 pixels.
+     *
+     * @param value a literal when it names something (a joint), a lang key when it is a sentence
+     */
     private static Configurator readOnlyRow(String nameKey, String value) {
         Configurator row = new Configurator(nameKey);
         Label label = new Label();
-        label.setValue(Component.literal(value));
-        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        label.setValue(value.startsWith("es.clip.")
+                ? Component.translatable(value) : Component.literal(value));
+        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .adaptiveWidth(true)
+                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        label.layout(l -> l.height(14));
         row.addInlineChild(label);
         return row;
     }

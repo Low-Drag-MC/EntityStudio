@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -62,7 +63,8 @@ import java.util.Map;
  */
 public class ClipTimelineView extends UIElement implements ClipTimelineContext {
 
-    private static final float TRANSPORT_HEIGHT = 14f;
+    /** Tall enough for a {@code Button}, which is 14 by default and no longer overridden. */
+    private static final float TRANSPORT_HEIGHT = 18f;
     private static final float RULER_HEIGHT = 14f;
     private static final float HSCROLL_HEIGHT = 8f;
     private static final float ROW_GAP = 1f;
@@ -160,31 +162,25 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
             l.paddingHorizontal(2);
         });
 
+        // ⚠️ No layout override on any button in this bar; see ClipEditorView.buildToolbar.
         Button play = new Button();
-        play.setOnClick(e -> togglePlay()).setId("es_clip_play")
-                .layout(l -> {
-                    l.width(30);
-                    l.height(11);
-                });
+        play.setOnClick(e -> togglePlay()).setId("es_clip_play");
         // the label flips live rather than being rebuilt, the way Photon's transport does it
         play.addEventListener(UIEvents.TICK, e -> play.text.setText(Component.translatable(
                 state.isPlaying() ? "es.clip.transport.pause" : "es.clip.transport.play")));
 
         Button stop = new Button();
         stop.setText("es.clip.transport.stop").setOnClick(e -> view.preview().stop())
-                .setId("es_clip_stop")
-                .layout(l -> {
-                    l.width(28);
-                    l.height(11);
-                });
+                .setId("es_clip_stop");
 
         Label readout = new Label();
         readout.setId("es_clip_time");
         readout.bindDataSource(SupplierDataSource.of(() -> Component.literal(
                 String.format(Locale.ROOT, "%.3f / %.3fs  f%d",
                         state.playhead(), state.document.duration(), state.frameOf(state.playhead())))));
-        readout.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-        readout.layout(l -> l.width(104));
+        readout.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+        readout.layout(l -> l.width(104).heightPercent(100));
 
         Toggle snap = new Toggle();
         snap.noText().setOn(state.snapToFrames(), false).setOnToggleChanged(state::setSnapToFrames)
@@ -203,25 +199,13 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         spacer.layout(l -> l.flex(1));
 
         Button fit = new Button();
-        fit.setText("es.clip.transport.fit").setOnClick(e -> fitToClip()).setId("es_clip_fit")
-                .layout(l -> {
-                    l.width(20);
-                    l.height(11);
-                });
+        fit.setText("es.clip.transport.fit").setOnClick(e -> fitToClip()).setId("es_clip_fit");
         Button zoomOut = new Button();
         zoomOut.setText("es.clip.transport.zoom_out")
-                .setOnClick(e -> zoomBy(1f / 1.4f)).setId("es_clip_zoom_out")
-                .layout(l -> {
-                    l.width(12);
-                    l.height(11);
-                });
+                .setOnClick(e -> zoomBy(1f / 1.4f)).setId("es_clip_zoom_out");
         Button zoomIn = new Button();
         zoomIn.setText("es.clip.transport.zoom_in")
-                .setOnClick(e -> zoomBy(1.4f)).setId("es_clip_zoom_in")
-                .layout(l -> {
-                    l.width(12);
-                    l.height(11);
-                });
+                .setOnClick(e -> zoomBy(1.4f)).setId("es_clip_zoom_in");
 
         bar.addChildren(play, stop, readout, snap, spacer, fit, zoomOut, zoomIn);
         return bar;
@@ -854,31 +838,68 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
     }
 
     /**
-     * Where a dragged key or notify lands: the nearest frame, but also the playhead and zero.
+     * Where a dragged key or notify lands: the nearest frame, and <b>anything else already on the
+     * timeline</b> — every other key, every notify, the playhead, zero and the clip's end.
      *
-     * <p>Frames because that is the unit the ruler is labelled in and the unit an animator thinks
-     * in; the playhead because "line this up with where I am looking" is the single most common
-     * thing anyone does with a marker, and Photon's {@code snapKeyTick} snaps to features for
-     * exactly that reason. Whichever candidate is nearest within a few pixels wins, and Ctrl turns
-     * all of it off.
+     * <p>Photon's {@code snapKeyTick} is the shape being copied, and its candidate list is the whole
+     * timeline: every clip's start and end, <b>every keyframe time of every property</b>, every
+     * signal, plus zero and the playhead ({@code FXTimelineView:1310-1356}). Ours used to offer only
+     * the frame grid, the playhead, zero and the duration — which snaps a key to a <i>number</i> and
+     * never to another key. Lining a rotation key up with the translation key beside it, or with the
+     * footstep notify above it, was then a matter of hitting the same pixel twice.
+     *
+     * <p>⚠️ The frame grid is the <b>base</b> answer, not a candidate: with Snap to Frames on, a key
+     * lands on a frame unless something within a few pixels is worth more. Whichever candidate is
+     * nearest wins, and Ctrl turns all of it off.
+     *
+     * @param exclude items that must not snap to themselves; see {@link ClipTimelineContext}
      */
     @Override
     public float snapKeyTime(float time, boolean ctrl) {
+        return snapKeyTime(time, ctrl, null);
+    }
+
+    @Override
+    public float snapKeyTime(float time, boolean ctrl, @Nullable java.util.Set<?> exclude) {
         float raw = Math.max(0f, time);
         if (ctrl) {
             return raw;
         }
         float tolerance = SNAP_PX / Math.max(1e-4f, scale);
-        float best = state.snap(raw);
-        float bestDist = Math.abs(best - raw);
-        for (float candidate : new float[]{state.playhead(), 0f, state.document.duration()}) {
-            float d = Math.abs(candidate - raw);
-            if (d < bestDist && d <= tolerance) {
-                bestDist = d;
-                best = candidate;
+        float[] best = {state.snap(raw), Math.abs(state.snap(raw) - raw)};
+        consider(best, raw, tolerance, state.playhead());
+        consider(best, raw, tolerance, 0f);
+        consider(best, raw, tolerance, state.document.duration());
+        for (ClipDocument.Notify notify : state.document.notifies()) {
+            if (exclude == null || !exclude.contains(notify)) {
+                consider(best, raw, tolerance, notify.time());
             }
         }
-        return Math.max(0f, best);
+        for (ClipDocument.Curve curve : state.document.curves()) {
+            considerKeys(best, raw, tolerance, curve, exclude);
+        }
+        for (ClipDocument.AdditiveChannel channel : state.document.additiveChannels()) {
+            considerKeys(best, raw, tolerance, channel, exclude);
+        }
+        return Math.max(0f, best[0]);
+    }
+
+    private static void considerKeys(float[] best, float raw, float tolerance,
+                                     ClipDocument.KeyChannel channel, @Nullable java.util.Set<?> exclude) {
+        for (ClipDocument.Key key : channel.keys()) {
+            if (exclude == null || !exclude.contains(key)) {
+                consider(best, raw, tolerance, key.time());
+            }
+        }
+    }
+
+    /** Takes {@code candidate} if it is inside the tolerance and nearer than {@code best}. */
+    private static void consider(float[] best, float raw, float tolerance, float candidate) {
+        float d = Math.abs(candidate - raw);
+        if (d < best[1] && d <= tolerance) {
+            best[1] = d;
+            best[0] = candidate;
+        }
     }
 
     private void scrubTo(UIEvent event) {

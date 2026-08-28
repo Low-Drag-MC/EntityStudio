@@ -197,6 +197,42 @@ public final class ClipRecorder {
         state.notifyChanged();
     }
 
+    /**
+     * How an already-applied pose becomes one undo step. Installed by {@link ClipEditorView}.
+     *
+     * <p>⚠️ A pose is not a document edit — it cannot be saved, and {@code ClipDocument.snapshot()}
+     * deliberately does not carry it — so the editor's snapshot-based history cannot see one. It is
+     * still something the author did and expects Ctrl+Z to take back, which is Unreal's position
+     * too: a bone-details edit opens a real transaction on the preview instance
+     * ({@code BoneProxy.cpp:501-532}). So this records the pose itself, before and after.
+     */
+    public interface PoseHistory {
+        void record(String nameKey, String joint, BonePose before, BonePose after);
+    }
+
+    private PoseHistory poseHistory = (nameKey, joint, before, after) -> {
+    };
+
+    public void setPoseHistory(PoseHistory history) {
+        this.poseHistory = history;
+    }
+
+    /**
+     * Runs a pose change and records <b>one</b> undo step for it.
+     *
+     * <p>⚠️ Only the Details rows go through this, not the gizmo. A drag writes many times per frame
+     * for as long as it lasts; one entry per write would bury the history under a few hundred
+     * indistinguishable steps. Unreal brackets its slider drags with an explicit begin/end
+     * ({@code OnSliderMovementStateChanged}); the transform gizmo here offers no such pair, so
+     * dragging a bone remains outside the history until it does.
+     */
+    public void poseUndoable(String nameKey, String jointName, Runnable apply) {
+        BonePose before = new BonePose(state.document.posedBone(jointName));
+        apply.run();
+        poseHistory.record(nameKey, jointName, before,
+                new BonePose(state.document.posedBone(jointName)));
+    }
+
     /** Drops every un-keyed pose — Unreal's Reset. */
     public void resetPosed() {
         state.document.clearPosed();
