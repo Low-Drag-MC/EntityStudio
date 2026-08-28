@@ -571,6 +571,26 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
                 // already open beside this. Nothing happens when nothing is focused, which is what
                 // the button's tooltip says.
                 writable() ? () -> AdditiveTrackEditor.addJoint(this, state.focusedJoint()) : null));
+        // ⚠️ LAST, and its own root rather than a second lane under "Notifies".
+        //
+        // Its own root because putting a thing that never fires under a heading that means "these
+        // fire" is how an author comes to believe a marker does something — Unreal draws markers in
+        // its notify panel, but its notify root is not a group with an add-button labelled Notify;
+        // ours is.
+        //
+        // Last because Notifies / Curves / Additive Layer Tracks is Unreal's set in Unreal's order,
+        // and a clip using no sync markers should not have the three rows it does use pushed down by
+        // two it does not. That is not hypothetical: inserted second, this pushed the correction row
+        // past the bottom of the viewport and the authoring scenario stopped being able to click it.
+        roots.add(new ClipTrack.Group("sync_markers",
+                Component.translatable("es.clip.timeline.sync_markers"),
+                "es.clip.timeline.add_marker", 0,
+                List.of(new MarkerTrack()),
+                writable() ? () -> {
+                    ClipTrack lane = new MarkerTrack();
+                    MarkerTrackEditor.INSTANCE.addAt(this, lane, stateFor(lane),
+                            snapKeyTime(playhead(), false));
+                } : null));
         return roots;
     }
 

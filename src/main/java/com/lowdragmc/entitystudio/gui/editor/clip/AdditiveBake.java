@@ -113,8 +113,13 @@ public final class AdditiveBake {
         for (String joint : joints) {
             bakeJoint(base, layer, posed.get(joint), joint, skeleton, bind, tracks);
         }
+        // ⚠️ Everything the bake does not touch has to be carried across BY NAME. This rebuilds the
+        // clip from its tracks, so anything the constructor is not handed is simply gone — and gone
+        // silently, because the result is a perfectly valid clip that just lacks it. Sync markers
+        // were dropped here for exactly as long as it took the authoring scenario to look in the
+        // saved file for one it had just placed.
         return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
-                copyEvents(base), copyCurves(base), base.rootMotion());
+                copyEvents(base), copyCurves(base), copyMarkers(base), base.rootMotion());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */
@@ -500,6 +505,14 @@ public final class AdditiveBake {
             events[i] = clip.event(i);
         }
         return events;
+    }
+
+    private static com.lowdragmc.entitystudio.core.clip.SyncMarker[] copyMarkers(Clip clip) {
+        var markers = new com.lowdragmc.entitystudio.core.clip.SyncMarker[clip.syncMarkerCount()];
+        for (int i = 0; i < markers.length; i++) {
+            markers[i] = clip.syncMarker(i);
+        }
+        return markers;
     }
 
     private static ClipCurve[] copyCurves(Clip clip) {

@@ -67,6 +67,8 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String PLAYING_BEFORE = "playing_before";
     /** Where the curve's first key goes — clear of the notify and of the recorded correction. */
     private static final float CURVE_TIME = 4f;
+    /** Where the sync marker goes — clear of the notify so a drag of one cannot snap onto it. */
+    private static final float MARKER_TIME = 3f;
     /**
      * The value a click a quarter down the graph must produce: the default range is {@code [-1, 1]},
      * so a quarter down is {@code -1 + 2 * 0.75}. See {@link #graphPoint}.
@@ -1236,7 +1238,51 @@ public class ClipAuthoringScenario implements UIScenario {
                     return notifies.size() == 1
                             && Math.abs(notifies.get(0).time() - expected) < 1e-3f;
                 })
+                // ---- sync markers: the OTHER kind of point, which fires nothing
+                //
+                // ⚠️ Its own lane, its own selection, its own undo — and it shares every line of
+                // that machinery with the notify lane above (PointLaneEditor). Adding it here rather
+                // than in a scenario of its own is deliberate: this is where a marker leaking into
+                // the notify list, or a notify into the marker list, would show up.
+                // ⚠️ Scrolled to first. Twenty-four filler curves went in further up to make the
+                // timeline overflow, and the Sync Markers group is the last root — its add button is
+                // a long way below the fold, and pressing a button that is not on screen does
+                // nothing at all rather than failing, which is how this check first passed for the
+                // wrong reason.
+                .step("scroll down to the Sync Markers group and put a marker on the playhead", ctx -> {
+                    view(ctx).state().setPlayhead(MARKER_TIME);
+                    view(ctx).timeline().verticalScroller().setNormalizedValue(1f);
+                }).settleMs(300)
+                .step("press Add Sync Marker",
+                        ctx -> pressIn(ctx, view(ctx), "es_clip_add_sync_markers")).settleMs(300)
+                .check("one marker landed, and the notify lane did not gain anything", ctx -> {
+                    var markers = view(ctx).state().document.markers();
+                    int notifies = view(ctx).state().document.notifies().size();
+                    ctx.log("markers = " + markers.size()
+                            + (markers.isEmpty() ? "" : " '" + markers.get(0).name() + "' at "
+                            + markers.get(0).time()) + ", notifies = " + notifies);
+                    return markers.size() == 1 && notifies == 1
+                            && Math.abs(markers.get(0).time() - MARKER_TIME) < 1e-3f;
+                })
+                .step("name it LeftFoot, which is the whole of what a marker means", ctx -> {
+                    var marker = view(ctx).state().document.markers().get(0);
+                    view(ctx).state().document.setMarkerName(marker, "LeftFoot");
+                }).settleMs(200)
                 .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
+                .check("the sync marker is in the FILE, with its name", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    ctx.log("on disk: " + fromDisk.syncMarkerCount() + " marker(s)"
+                            + (fromDisk.syncMarkerCount() == 0 ? "" : " '"
+                            + fromDisk.syncMarker(0).name() + "' at " + fromDisk.syncMarker(0).time()));
+                    // ⚠️ And the events are still one: markers and notifies are separate arrays in
+                    // the file, and a codec that wrote one into the other would round-trip happily
+                    // while making every marker fire.
+                    return fromDisk.syncMarkerCount() == 1
+                            && "LeftFoot".equals(fromDisk.syncMarker(0).name())
+                            && Math.abs(fromDisk.syncMarker(0).time() - MARKER_TIME) < 1e-3f
+                            && fromDisk.eventCount() == 1;
+                })
                 .check("the notify is in the FILE at the time the drag left it", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);

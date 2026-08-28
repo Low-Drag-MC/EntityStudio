@@ -6,6 +6,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.clip.SyncMarker;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -166,6 +170,119 @@ public class SyncGroupTest {
         instance.update(0.5f);
         assertEquals(0.5f, players.get(0).playbackRatio(instance), 0.02f,
                 "walk's own 1s cycle sets the rate");
+    }
+
+    // ---- marker sync (Unreal's FAnimSyncMarker), layered on top of the phase sync above
+
+    /**
+     * ⚠️ The markers are at <b>different fractions</b> of the two cycles, and that is the whole
+     * point of the fixture: walk steps at 10% and 60% of its second, run at 30% and 80% of its half
+     * second. Put them at the same fractions and phase sync and marker sync agree everywhere, so a
+     * completely absent implementation passes.
+     */
+    private static AnimGraphInstance markedInstance(String runRole) {
+        Clip walk = marked("walk", 1f, 0.1f, 0.6f);
+        Clip run = marked("run", 0.5f, 0.15f, 0.4f);
+        return AnimGraphBinding.bind(compileOk(twoPlayers(runRole)), skeleton3(),
+                resolver(walk, run)).newInstance();
+    }
+
+    private static Clip marked(String name, float duration, float left, float right) {
+        return new Clip(name, duration, true,
+                new Track[]{linearXTrack("spine", 0f, 1f, duration)},
+                new ClipEvent[0],
+                new ClipCurve[0],
+                new SyncMarker[]{
+                        new SyncMarker(left, "LeftFoot"),
+                        new SyncMarker(right, "RightFoot")},
+                null);
+    }
+
+    /**
+     * <b>The payoff.</b> With markers, the two players sit at different fractions of their own
+     * cycles — because that is what it takes for their feet to be in the same place.
+     *
+     * <p>Phase sync's guarantee is exactly that the two ratios are equal, which
+     * {@link #groupedPlayersStayOnOnePhase} asserts. So this asserting they are <i>un</i>equal is
+     * not a weaker statement of the same thing: the two tests cannot both pass by accident, and if
+     * marker sync silently stopped engaging this one fails immediately.
+     */
+    @Test
+    void markersPutTheFeetTogetherRatherThanThePhases() {
+        // ⚠️ alpha 0.5, not 0: a fully faded-out player is pruned and never updated at all, so its
+        // playhead sits at 0 and every assertion about where it is passes or fails for that reason
+        // instead. ALWAYS_FOLLOWER is what pins the walk as leader while both still carry weight.
+        AnimGraphInstance instance = markedInstance("ALWAYS_FOLLOWER");
+        List<PhasedPlayer> players = players(instance);
+        setAlpha(instance, 0.5f);
+
+        instance.update(0f);
+        for (int i = 0; i < 12; i++) {
+            instance.update(0.03f);
+        }
+
+        float walkRatio = players.get(0).playbackRatio(instance);
+        float runRatio = players.get(1).playbackRatio(instance);
+        // Asserted as the invariant rather than by recomputing the follower's time from the
+        // leader's: timeFor() takes the follower's current playhead to break ties, so feeding it
+        // back in would be checking the implementation against itself.
+        MarkerSync.Position walkAt = MarkerSync.positionAt(marked("walk", 1f, 0.1f, 0.6f), walkRatio);
+        MarkerSync.Position runAt = MarkerSync.positionAt(marked("run", 0.5f, 0.15f, 0.4f),
+                runRatio * 0.5f);
+
+        assertEquals(walkAt.previousName(), runAt.previousName(), "both are past the same foot");
+        assertEquals(walkAt.nextName(), runAt.nextName(), "and heading for the same one");
+        assertEquals(walkAt.alpha(), runAt.alpha(), 0.02f,
+                "and the same fraction of the way between them — which is where the feet are");
+
+        assertNotEquals(walkRatio, runRatio, 0.05f,
+                "and that is emphatically NOT the same fraction of the two cycles, which is all "
+                        + "phase sync can offer and the whole reason markers exist");
+    }
+
+    /**
+     * A group whose clips carry no markers keeps doing exactly what it did before — the feature is
+     * opt-in by data, so every blueprint written before markers existed is untouched.
+     */
+    @Test
+    void withoutMarkersTheGroupIsStillPhaseSynced() {
+        AnimGraphInstance instance = instance(twoPlayers("CAN_BE_LEADER"));
+        List<PhasedPlayer> players = players(instance);
+        setAlpha(instance, 0.5f);
+
+        instance.update(0f);
+        for (int i = 0; i < 12; i++) {
+            instance.update(0.03f);
+        }
+
+        assertEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance),
+                EPS, "no markers anywhere, so the phase is still the whole contract");
+    }
+
+    /**
+     * ⚠️ One clip marked up and the other not is the state a project passes through while an author
+     * is doing the work, and it must not be worse than neither being marked.
+     *
+     * <p>The unmarked follower cannot honour a position it has no names for, so it stays on phase
+     * sync rather than being handed a guess.
+     */
+    @Test
+    void aFollowerWithNoMarkersFallsBackToPhaseRatherThanGuessing() {
+        Clip walk = marked("walk", 1f, 0.1f, 0.6f);
+        Clip run = constX("run", "spine", 2f, 0.5f, true);   // no markers at all
+        AnimGraphInstance instance = AnimGraphBinding
+                .bind(compileOk(twoPlayers("ALWAYS_FOLLOWER")), skeleton3(), resolver(walk, run))
+                .newInstance();
+        List<PhasedPlayer> players = players(instance);
+        setAlpha(instance, 0.5f);
+
+        instance.update(0f);
+        for (int i = 0; i < 12; i++) {
+            instance.update(0.03f);
+        }
+
+        assertEquals(players.get(0).playbackRatio(instance), players.get(1).playbackRatio(instance),
+                EPS, "the unmarked run stayed on the group phase");
     }
 
     @Test

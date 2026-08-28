@@ -147,6 +147,18 @@ public final class AnimGraphInstance {
     private final float[] syncLeaderDuration;
     private final float[] syncBestWeight;
     private final float[] syncNextDuration;
+    /**
+     * The clip the current leader of each group is playing, and next frame's candidate — the marker
+     * half of {@link #syncLeaderDuration}, adopted at the same moment and by the same rule.
+     *
+     * <p>Holding the leader's <b>clip</b> rather than its node is what makes marker sync independent
+     * of the order the tree happens to be walked in. The group already knows where the leader is
+     * ({@link #syncPhase} × its duration), so any member can ask for the leader's marker position at
+     * any point in the walk and get the same answer — whereas Unreal solves the same problem by
+     * sorting the tick records so the leader ticks first, which a fixed graph topology cannot do.
+     */
+    private final com.lowdragmc.entitystudio.core.clip.Clip[] syncLeaderClip;
+    private final com.lowdragmc.entitystudio.core.clip.Clip[] syncNextClip;
 
     AnimGraphInstance(AnimGraphBinding binding) {
         this.binding = binding;
@@ -175,6 +187,8 @@ public final class AnimGraphInstance {
         this.syncLeaderDuration = new float[groups];
         this.syncBestWeight = new float[groups];
         this.syncNextDuration = new float[groups];
+        this.syncLeaderClip = new com.lowdragmc.entitystudio.core.clip.Clip[groups];
+        this.syncNextClip = new com.lowdragmc.entitystudio.core.clip.Clip[groups];
         int cacheCount = graph.cacheCount();
         this.cachePoses = new LocalPose[cacheCount];
         this.cacheEvaluated = new boolean[cacheCount];
@@ -315,15 +329,60 @@ public final class AnimGraphInstance {
 
     /** A leader candidate offers its weight and its natural cycle length for next frame's choice. */
     public void reportSyncCandidate(int group, float weight, float duration) {
+        reportSyncCandidate(group, weight, duration, null);
+    }
+
+    /**
+     * @param clip what this candidate is playing, so the group can read the leader's sync markers.
+     *             Null from a candidate with no single clip — a blend space is playing several, and
+     *             which one's markers would be the group's is a question with no answer. Such a
+     *             candidate can still lead; the group simply falls back to phase sync under it.
+     */
+    public void reportSyncCandidate(int group, float weight, float duration,
+                                    @org.jetbrains.annotations.Nullable
+                                    com.lowdragmc.entitystudio.core.clip.Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
-            syncHost.reportSyncCandidate(hosted, weight, duration);
+            syncHost.reportSyncCandidate(hosted, weight, duration, clip);
             return;
         }
         if (weight > syncBestWeight[group] && duration > 1e-6f) {
             syncBestWeight[group] = weight;
             syncNextDuration[group] = duration;
+            syncNextClip[group] = clip;
         }
+    }
+
+    /**
+     * Where the group's leader is, as a marker position — or {@link MarkerSync#NONE} when this
+     * group is not marker-synced this frame.
+     *
+     * <p><b>Derived, not published.</b> The leader does not report this; the group works it out from
+     * the phase it already owns and the clip it adopted last frame, so the answer does not depend on
+     * whether the leader's node has been walked yet. That is the one thing our fixed tree topology
+     * cannot borrow from Unreal, which sorts its tick records to put the leader first
+     * ({@code FAnimGroupInstance::GroupLeaderIndex}).
+     *
+     * <p>Marker sync is therefore <b>opt-in by data</b>: a group whose leader's clip carries no
+     * markers gets {@code NONE} and every member runs on phase, which is what every existing
+     * blueprint does today and what they keep doing until somebody marks a clip up.
+     */
+    public MarkerSync.Position syncMarkerPosition(int group) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            return syncHost.syncMarkerPosition(hosted);
+        }
+        if (group < 0 || group >= syncLeaderClip.length) {
+            return MarkerSync.NONE;
+        }
+        var leader = syncLeaderClip[group];
+        float duration = syncLeaderDuration[group];
+        if (leader == null || leader.syncMarkerCount() == 0 || duration <= 1e-6f) {
+            return MarkerSync.NONE;
+        }
+        // The leader's own playhead, in its own clip's seconds. syncPhase is already this frame's —
+        // beginSyncFrame advanced it — so this is where the leader IS, not where it was.
+        return MarkerSync.positionAt(leader, leader.normalizeTime(syncPhase[group] * leader.duration()));
     }
 
     /**
@@ -348,11 +407,13 @@ public final class AnimGraphInstance {
             syncPhase[g] = wrapPhase(syncPhase[g] + syncPhaseDelta[g]);
             syncBestWeight[g] = -1f;
             syncNextDuration[g] = duration;   // keep the current rate when nothing is relevant
+            syncNextClip[g] = syncLeaderClip[g];   // and the same leader's clip with it
         }
     }
 
     private void endSyncFrame() {
         System.arraycopy(syncNextDuration, 0, syncLeaderDuration, 0, syncLeaderDuration.length);
+        System.arraycopy(syncNextClip, 0, syncLeaderClip, 0, syncLeaderClip.length);
     }
 
     private static float wrapPhase(float phase) {

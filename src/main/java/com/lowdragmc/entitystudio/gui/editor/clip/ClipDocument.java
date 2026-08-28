@@ -76,6 +76,11 @@ public final class ClipDocument {
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
     private final List<Notify> notifies = new ArrayList<>();
+    /**
+     * Sync markers — landmarks other clips line themselves up against, not things that fire.
+     * See {@link com.lowdragmc.entitystudio.core.clip.SyncMarker}.
+     */
+    private final List<Marker> markers = new ArrayList<>();
     private final List<Curve> curves = new ArrayList<>();
     private final List<AdditiveChannel> additive = new ArrayList<>();
     @Nullable
@@ -318,6 +323,9 @@ public final class ClipDocument {
             ClipEvent event = clip.event(e);
             doc.notifies.add(new Notify(event.time(), event.id(), event.args()));   // args() copies
         }
+        for (int m = 0; m < clip.syncMarkerCount(); m++) {
+            doc.markers.add(new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
+        }
         for (int c = 0; c < clip.curveCount(); c++) {
             ClipCurve source = clip.curve(c);
             Curve curve = new Curve(source.name(), source.interp());
@@ -456,8 +464,15 @@ public final class ClipDocument {
             }
             built.add(buildCurve(curve));
         }
+        com.lowdragmc.entitystudio.core.clip.SyncMarker[] syncMarkers =
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[markers.size()];
+        for (int i = 0; i < syncMarkers.length; i++) {
+            Marker marker = markers.get(i);
+            syncMarkers[i] = new com.lowdragmc.entitystudio.core.clip.SyncMarker(
+                    Math.min(marker.time, duration), marker.name);
+        }
         return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events,
-                built.toArray(new ClipCurve[0]), rootMotion);
+                built.toArray(new ClipCurve[0]), syncMarkers, rootMotion);
     }
 
     private Track buildTrack(Channel channel) {
@@ -591,6 +606,9 @@ public final class ClipDocument {
         }
         for (Notify notify : notifies) {
             end = Math.max(end, notify.time);
+        }
+        for (Marker marker : markers) {
+            end = Math.max(end, marker.time);
         }
         for (Curve curve : curves) {
             end = Math.max(end, curve.endTime());
@@ -1115,6 +1133,76 @@ public final class ClipDocument {
         AdditiveBake.sampleChannel(channel, path, Math.max(0f, time), out);
     }
 
+    /**
+     * An editable sync marker. Mirrors {@link Notify}'s shape because the lane is the same shape —
+     * a named point in time you can drag — and differs in what it is <i>for</i>: crossing a notify
+     * makes something happen, crossing a marker makes nothing happen at all. It is a landmark, and
+     * the only thing that reads it is another clip trying to line itself up.
+     */
+    public static final class Marker {
+        private float time;
+        private String name;
+
+        private Marker(float time, String name) {
+            this.time = time;
+            this.name = name;
+        }
+
+        public float time() { return time; }
+        public String name() { return name; }
+    }
+
+    // ------------------------------------------------------------------ sync markers
+
+    /** Live view, ordered by time. */
+    public List<Marker> markers() { return markers; }
+
+    public Marker addMarker(float time, String name) {
+        Marker marker = new Marker(Math.max(0f, time), name == null || name.isEmpty() ? "Marker" : name);
+        markers.add(marker);
+        sortMarkers();
+        touch();
+        return marker;
+    }
+
+    /** Puts an existing marker back — see {@link #insertNotify} for why it is the same instance. */
+    public void insertMarker(Marker marker) {
+        if (markers.contains(marker)) {
+            return;
+        }
+        markers.add(marker);
+        sortMarkers();
+        touch();
+    }
+
+    public boolean removeMarker(Marker marker) {
+        if (!markers.remove(marker)) return false;
+        touch();
+        return true;
+    }
+
+    public void moveMarker(Marker marker, float time) {
+        float at = Math.max(0f, time);
+        if (at == marker.time) return;
+        marker.time = at;
+        sortMarkers();
+        touch();
+    }
+
+    public void setMarkerName(Marker marker, String name) {
+        // ⚠️ Never empty: SyncMarker refuses an unnamed one, because a marker with no name cannot be
+        // matched against anything and matching is the only thing markers do. Rejecting it here
+        // rather than at toAsset() keeps the failure at the keystroke that caused it.
+        String next = name == null || name.isEmpty() ? "Marker" : name;
+        if (next.equals(marker.name)) return;
+        marker.name = next;
+        touch();
+    }
+
+    private void sortMarkers() {
+        markers.sort(Comparator.comparingDouble(Marker::time));
+    }
+
     // ------------------------------------------------------------------ notifies
 
     /** Live view, ordered by time. */
@@ -1201,6 +1289,16 @@ public final class ClipDocument {
         touch();
     }
 
+    /** The marker half of {@link #replaceNotifies}, and what a marker lane's undo restores. */
+    public void replaceMarkers(List<float[]> times, List<String> names) {
+        markers.clear();
+        for (int i = 0; i < times.size(); i++) {
+            markers.add(new Marker(times.get(i)[0], i < names.size() ? names.get(i) : "Marker"));
+        }
+        sortMarkers();
+        touch();
+    }
+
     // ------------------------------------------------------------------ undo snapshots / disk
 
     /**
@@ -1233,6 +1331,8 @@ public final class ClipDocument {
         channels.addAll(other.channels);
         notifies.clear();
         notifies.addAll(other.notifies);
+        markers.clear();
+        markers.addAll(other.markers);
         curves.clear();
         curves.addAll(other.curves);
         applyEditorSegment(tag.contains(EDITOR_TAG, Tag.TAG_COMPOUND) ? tag.getCompound(EDITOR_TAG) : null);

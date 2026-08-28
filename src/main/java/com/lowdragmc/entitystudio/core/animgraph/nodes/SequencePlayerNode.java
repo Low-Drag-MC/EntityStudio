@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.MarkerSync;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
@@ -155,7 +156,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     private float advance(AnimGraphInstance instance, Clip clip, float dt) {
         if (syncGroup >= 0) {
             if (syncRole == SyncRole.CAN_BE_LEADER) {
-                instance.reportSyncCandidate(syncGroup, state(instance).lastWeight, naturalDuration(instance));
+                instance.reportSyncCandidate(syncGroup, state(instance).lastWeight,
+                        naturalDuration(instance), clip);
+            }
+            float marker = markerDelta(instance, clip);
+            if (!Float.isNaN(marker)) {
+                return marker;
             }
             float delta = instance.syncPhaseDelta(syncGroup);
             if (delta >= 0f) {
@@ -164,6 +170,55 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             // no rate yet (first frame of the group): run free until a leader is picked
         }
         return dt * playRate.eval(instance);
+    }
+
+    /**
+     * The step that puts this player where the group's leader says it should be, in <b>marker</b>
+     * terms — or {@code NaN} when this frame has no such answer and phase sync should run.
+     *
+     * <p>Phase sync keeps two clips at the same fraction of their own cycles, which is only the same
+     * thing as "in step" when both cycles have the same internal shape. A walk whose left foot lands
+     * at 8% and a run whose left foot lands at 15% are both "18% through" and their feet are
+     * nowhere near each other. Markers name the instants instead, so this player finds <i>its own</i>
+     * {@code LeftFoot} and sits the same fraction of the way past it.
+     *
+     * <p><b>Still returned as a delta</b>, like every other branch of {@code advance}, because the
+     * raw playhead has to stay a running total: the exit-time windows and the notify collection
+     * window both ask "did I cross X since last frame", and a player that assigned an absolute time
+     * would answer that question wrongly for ever after.
+     *
+     * <p>⚠️ The delta is the <b>shortest signed</b> way round, so it can be slightly negative when
+     * this player has drifted ahead of where the leader now says it should be. A negative step means
+     * {@code collectEvents} sees {@code cur <= prev} and emits nothing for that frame, so a notify
+     * sitting exactly in the overshoot can be skipped. That is the same trade Unreal makes for a
+     * follower, and it is the right one: a foot that lands in the wrong place is visible, and one
+     * skipped footstep sound is not.
+     */
+    private float markerDelta(AnimGraphInstance instance, Clip clip) {
+        if (clip.syncMarkerCount() == 0) {
+            return Float.NaN;
+        }
+        var position = instance.syncMarkerPosition(syncGroup);
+        if (position.isEmpty()) {
+            return Float.NaN;
+        }
+        float current = clip.normalizeTime(state(instance).raw);
+        float target = MarkerSync.timeFor(clip, position, current);
+        if (target < 0f) {
+            // this clip has no marker of one of those names — it cannot honour the position, and
+            // guessing would look synced and be wrong. Phase sync is the honest weaker answer.
+            return Float.NaN;
+        }
+        float delta = target - current;
+        if (clip.loop()) {
+            float half = clip.duration() * 0.5f;
+            if (delta > half) {
+                delta -= clip.duration();
+            } else if (delta < -half) {
+                delta += clip.duration();
+            }
+        }
+        return delta;
     }
 
     /**

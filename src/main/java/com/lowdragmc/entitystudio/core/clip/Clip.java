@@ -18,6 +18,7 @@ public final class Clip {
     private final Track[] tracks;
     private final ClipEvent[] events;
     private final ClipCurve[] curves;
+    private final SyncMarker[] syncMarkers;
     private final RootMotionTrack rootMotion;   // nullable
 
     /**
@@ -35,6 +36,11 @@ public final class Clip {
 
     public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
                 ClipCurve[] curves, RootMotionTrack rootMotion) {
+        this(name, duration, loop, tracks, events, curves, NO_MARKERS, rootMotion);
+    }
+
+    public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
+                ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -56,17 +62,31 @@ public final class Clip {
                         + " > duration " + duration);
             }
         }
+        for (SyncMarker marker : syncMarkers) {
+            // the same rule events obey: a landmark outside the clip is one no follower could ever
+            // be positioned against, and a leader would publish a pair nothing can resolve
+            if (marker.time() < 0 || marker.time() > duration) {
+                throw new IllegalArgumentException("sync marker '" + marker.name() + "' at "
+                        + marker.time() + " outside [0, " + duration + "]");
+            }
+        }
         this.name = name;
         this.duration = duration;
         this.loop = loop;
         this.tracks = tracks.clone();
         this.events = events.clone();
         this.curves = curves.clone();
+        this.syncMarkers = syncMarkers.clone();
         Arrays.sort(this.events, Comparator.comparingDouble(ClipEvent::time));
+        // ⚠️ Sorted, and every lookup depends on it: the follower search walks forward from a
+        // matched previous marker to find the next one, so an out-of-order array would hand back a
+        // pair that brackets nothing and a position between them that means nothing.
+        Arrays.sort(this.syncMarkers);
         this.rootMotion = rootMotion;
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
+    private static final SyncMarker[] NO_MARKERS = new SyncMarker[0];
 
     public String name() { return name; }
     public float duration() { return duration; }
@@ -75,6 +95,10 @@ public final class Clip {
     public Track track(int index) { return tracks[index]; }
     public int eventCount() { return events.length; }
     public ClipEvent event(int index) { return events[index]; }
+
+    /** Sorted by time. See {@link SyncMarker} for why these are not events. */
+    public int syncMarkerCount() { return syncMarkers.length; }
+    public SyncMarker syncMarker(int index) { return syncMarkers[index]; }
     public int curveCount() { return curves.length; }
     public ClipCurve curve(int index) { return curves[index]; }
     public RootMotionTrack rootMotion() { return rootMotion; }

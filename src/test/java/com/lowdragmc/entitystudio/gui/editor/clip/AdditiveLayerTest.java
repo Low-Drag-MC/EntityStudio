@@ -391,6 +391,38 @@ class AdditiveLayerTest {
     }
 
     /**
+     * ⚠️ The bake rebuilds the clip from its tracks, so <b>everything it does not touch has to be
+     * carried across by name</b> — and anything left out is gone silently, because what comes out is
+     * a perfectly valid clip that merely lacks it.
+     *
+     * <p>Sync markers were dropped here, and every existing test stayed green: they all read the
+     * baked <i>tracks</i>, which is what the bake is about. An author placed a marker, saved, and got
+     * a file with no marker in it, with nothing anywhere to say so.
+     */
+    @Test
+    void theBakeCarriesAcrossEverythingItDoesNotTouch() {
+        Clip base = new Clip("c", 1f, true,
+                new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f},
+                        new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
+                new ClipEvent[]{new ClipEvent(0.4f, "footstep")},
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[]{
+                        new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")},
+                null);
+        ClipDocument doc = ClipDocument.fromAsset(base);
+        var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
+        key(doc, channel, 0f, 3f, 3f, 3f);
+
+        Clip baked = doc.toAsset();
+
+        assertEquals(6f, scaleAt(baked, "bone", 0f).x, EPS, "the correction still baked");
+        assertEquals(1, baked.eventCount(), "and the notify survived");
+        assertEquals(1, baked.syncMarkerCount(), "and so did the sync marker");
+        assertEquals("LeftFoot", baked.syncMarker(0).name());
+        assertEquals(0.2f, baked.syncMarker(0).time(), EPS);
+    }
+
+    /**
      * An undo snapshot records the source and the layer, so undoing does not fold the correction
      * into the base — the same double-application hazard, one level up.
      */

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
@@ -56,6 +57,18 @@ public final class ClipCodec {
             }
             tag.put("curves", curves);
         }
+        // Same shape and the same reason as curves above: absent reads back as "no markers", so
+        // every clip written before markers existed loads unchanged with no converter.
+        if (clip.syncMarkerCount() > 0) {
+            ListTag markers = new ListTag();
+            for (int i = 0; i < clip.syncMarkerCount(); i++) {
+                CompoundTag markerTag = new CompoundTag();
+                markerTag.putFloat("time", clip.syncMarker(i).time());
+                markerTag.putString("name", clip.syncMarker(i).name());
+                markers.add(markerTag);
+            }
+            tag.put("syncMarkers", markers);
+        }
 
         if (clip.rootMotion() != null) {
             CompoundTag rootTag = new CompoundTag();
@@ -103,7 +116,13 @@ public final class ClipCodec {
                             ? readTrack(rootTag.getCompound("rotation")) : null,
                     duration);
         }
-        return new Clip(name, duration, loop, tracks, events, curves, rootMotion);
+        ListTag markersTag = tag.getList("syncMarkers", Tag.TAG_COMPOUND);
+        SyncMarker[] syncMarkers = new SyncMarker[markersTag.size()];
+        for (int i = 0; i < syncMarkers.length; i++) {
+            CompoundTag markerTag = markersTag.getCompound(i);
+            syncMarkers[i] = new SyncMarker(markerTag.getFloat("time"), markerTag.getString("name"));
+        }
+        return new Clip(name, duration, loop, tracks, events, curves, syncMarkers, rootMotion);
     }
 
     private static CompoundTag writeCurve(ClipCurve curve) {
