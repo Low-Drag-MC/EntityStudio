@@ -232,6 +232,131 @@ public class ClipNotifyDispatchTest {
         assertEquals(1, runs[0]);
     }
 
+    // ---- the half a host takes with runEventGraphs -------------------------------------------
+
+    /**
+     * A host that runs the Event Graph itself owns its notify handlers too.
+     *
+     * <p><b>Why this is not a nicety.</b> {@code runEventGraphs} exists so the half of an update
+     * that touches structure shared between entities can stay on the render thread while the pose
+     * walk goes to a worker. A notify handler is an entry into the <i>same</i> Event Graph — same
+     * executor, same shared KilaGraph prepared structure, same author-written nodes that may play a
+     * sound. Firing it from {@code update} would leave exactly that on the worker, and a host only
+     * hoists {@code run} when the graph has said it is <b>not</b> ready to be shared — so the
+     * structure it would be running over is the unsealed one.
+     *
+     * <p>Nothing about the pose changes either way, and no exception is thrown, so this assertion is
+     * the only thing standing between the two arrangements.
+     */
+    @Test
+    void aHostThatRunsTheEventGraphItselfDispatchesTheNotifiesItself() {
+        AnimGraphInstance inst = instanceWithEvents(footsteps());
+        RecordingRunner runner = new RecordingRunner();
+        inst.setEventGraph(runner);
+
+        inst.runEventGraphs(0.5f);
+        inst.update(0.5f);
+
+        assertEquals(1, runner.runs, "the host ran the derive half, and update did not run it again");
+        assertTrue(runner.events.isEmpty(),
+                "the notify crossed on this update and was NOT fired from inside it");
+        List<GraphEvent> drained = new ArrayList<>();
+        inst.drainEvents(drained::add);
+        assertEquals(1, drained.size(), "it is in the buffer, waiting");
+
+        inst.dispatchDeferredEvents();
+
+        assertEquals(1, runner.events.size(), "and the host's call is what fires it");
+        assertEquals("footstep_l", runner.events.get(0).name());
+        assertEquals("left", runner.events.get(0).args().getString("foot"),
+                "with the author's args intact after the wait");
+    }
+
+    /** The pairing: a caller that never hoists the derive half keeps dispatch inline, as always. */
+    @Test
+    void aHostThatDoesNotHoistTheEventGraphStillGetsDispatchInline() {
+        AnimGraphInstance inst = instanceWithEvents(footsteps());
+        RecordingRunner runner = new RecordingRunner();
+        inst.setEventGraph(runner);
+
+        inst.update(0.5f);
+
+        assertEquals(1, runner.events.size(), "fired from inside the update, where it always was");
+        inst.dispatchDeferredEvents();
+        assertEquals(1, runner.events.size(), "and the host's call finds nothing left to do");
+    }
+
+    /**
+     * Held-back events are cleared as they are dispatched, and again as they are recorded.
+     *
+     * <p>Two separate ways the same list could grow without bound: a host that dispatches twice, and
+     * a host that defers frame after frame and never dispatches at all. The second is the one worth
+     * a test — losing a frame's notifies is a bug an author can see, and a list that grows all
+     * session is one nobody sees until the profile is taken.
+     */
+    @Test
+    void heldEventsAreFiredOnceAndOnlyTheLastUpdatesSurvive() {
+        AnimGraphInstance inst = instanceWithEvents(footsteps());
+        RecordingRunner runner = new RecordingRunner();
+        inst.setEventGraph(runner);
+
+        inst.runEventGraphs(0.5f);
+        inst.update(0.5f);            // crosses 0.25 — footstep_l, held
+        inst.runEventGraphs(0.5f);
+        inst.update(0.5f);            // crosses 0.75 — footstep_r, held; the first is gone
+        inst.dispatchDeferredEvents();
+
+        assertEquals(1, runner.events.size(),
+                "a frame nobody dispatched is dropped, not carried forward");
+        assertEquals("footstep_r", runner.events.get(0).name());
+
+        inst.dispatchDeferredEvents();
+        assertEquals(1, runner.events.size(), "and dispatching again fires nothing a second time");
+    }
+
+    /**
+     * A layer's held-back notify still fires in the layer's own blueprint.
+     *
+     * <p>⚠️ The reason the held events are a <b>separate list</b> rather than a count of how many of
+     * {@code events} were this graph's own: a layer's events are <i>moved</i> into its parent as its
+     * frame closes, so a moment later the layer's own buffer is empty and the parent's holds them.
+     * A count into {@code events} would therefore make the parent fire the layer's footstep — the
+     * exact double-dispatch in the wrong blueprint that
+     * {@link #aLayersNotifyFiresInItsOwnBlueprintExactlyOnce} pins for the inline path, reappearing
+     * on the deferred one where nothing else would catch it.
+     */
+    @Test
+    void aLayersHeldNotifyStillFiresInItsOwnBlueprintExactlyOnce() {
+        Skeleton skeleton = skeleton3();
+        Clip base = linearX("base", "spine", 0, 10, 1f, true);
+        Clip swing = withEvents("swing", "spine", 1f, true, new ClipEvent(0.25f, "hit"));
+
+        AnimGraphInstance caller = AnimGraphBinding
+                .bind(compileOk(callerGraph()), skeleton, resolver(base, swing)).newInstance();
+        AnimGraphInstance overlay = AnimGraphBinding
+                .bind(compileOk(overlayGraph()), skeleton, resolver(base, swing)).newInstance();
+        assertEquals(1, caller.linkLayers(overlay), "the overlay implements the layer the base calls");
+
+        RecordingRunner callerRunner = new RecordingRunner();
+        RecordingRunner overlayRunner = new RecordingRunner();
+        caller.setEventGraph(callerRunner);
+        overlay.setEventGraph(overlayRunner);
+
+        caller.runEventGraphs(0.5f);   // recurses into the overlay, as the host's half does
+        caller.update(0.5f);
+
+        assertTrue(overlayRunner.events.isEmpty(), "held, not fired from inside the walk");
+        assertEquals(1, callerRunner.runs, "and both derive halves ran on the host's call");
+        assertEquals(1, overlayRunner.runs);
+
+        caller.dispatchDeferredEvents();
+
+        assertEquals(1, overlayRunner.events.size(), "the overlay's own Event Graph handled it");
+        assertEquals("hit", overlayRunner.events.get(0).name());
+        assertTrue(callerRunner.events.isEmpty(),
+                "and the base did NOT fire it, though it is holding the hoisted copy");
+    }
+
     /** A one-key argument compound, so a fixture can say what it is carrying. */
     private static CompoundTag args(String key, String value) {
         CompoundTag tag = new CompoundTag();

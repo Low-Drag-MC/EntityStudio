@@ -61,6 +61,31 @@ public final class AnimGraphInstance {
     private final PosePool pool;
     private final List<GraphEvent> events = new ArrayList<>();
     /**
+     * This instance's own events, held back for {@link #dispatchDeferredEvents} — non-empty only in
+     * the frames where the host ran the Event Graph itself.
+     *
+     * <p>A second list rather than an index into {@link #events}, because a layer's events are
+     * <b>moved</b> into its parent as its frame closes ({@code endLinkedFrame}), so by the time a
+     * deferred dispatch runs there is nothing left in the layer's own buffer to point at — and
+     * firing the parent's handlers for a layer's notify is exactly what {@link #dispatchOwnEvents}
+     * exists to prevent.
+     *
+     * <p>Cleared as it is filled, so a host that defers and then never dispatches drops one frame's
+     * events rather than accumulating them for ever.
+     */
+    private final List<GraphEvent> deferredOwnEvents = new ArrayList<>();
+    /**
+     * Whether this update's notifies are the host's to dispatch.
+     *
+     * <p>Set from {@link #eventGraphRanAhead} as the frame opens: a host that took the Event Graph
+     * onto the render thread has to take its notify handlers too, because a handler <i>is</i> the
+     * Event Graph — same blueprint, same executor, same shared prepared structure, and the same
+     * author-written nodes that may play a sound or spawn a particle. Dispatching them from inside
+     * the tree walk would put all of that on a worker thread while the switch that was supposed to
+     * keep it off one reads "off".
+     */
+    private boolean eventDispatchIsHosts;
+    /**
      * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
      * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
      *
@@ -522,6 +547,8 @@ public final class AnimGraphInstance {
      * roots run, and Main is not one of them.
      */
     private void beginFrame(float dt) {
+        // Whoever ran the Event Graph owns its notify handlers as well, for the whole of this frame.
+        eventDispatchIsHosts = eventGraphRanAhead;
         if (eventGraphRanAhead) {
             eventGraphRanAhead = false;   // this step's Event Graph already ran — see runEventGraphs
         } else {
@@ -561,8 +588,15 @@ public final class AnimGraphInstance {
     private void endFrame() {
         endSyncFrame();
         // BEFORE the layers hand theirs up, because at this point `events` holds exactly the ones
-        // this graph produced — see dispatchOwnEvents.
-        dispatchOwnEvents();
+        // this graph produced — see dispatchOwnEvents. Which of the two happens here is the only
+        // thing the host's choice changes; "exactly the ones this graph produced" is read at the
+        // same moment either way.
+        if (eventDispatchIsHosts) {
+            deferredOwnEvents.clear();
+            deferredOwnEvents.addAll(events);
+        } else {
+            dispatchOwnEvents();
+        }
         for (AnimGraphInstance linked : linkedInstances) {
             linked.endLinkedFrame(this);
         }
@@ -1151,6 +1185,49 @@ public final class AnimGraphInstance {
         int count = events.size();
         for (int i = 0; i < count; i++) {
             eventGraph.onEvent(this, events.get(i));
+        }
+    }
+
+    /**
+     * Fires the notify handlers for the events the <b>previous</b> update produced, for a host that
+     * took {@link #runEventGraphs} on itself.
+     *
+     * <p><b>The other half of {@code runEventGraphs}, and it is not optional for a host that calls
+     * that one.</b> A notify handler is an entry into the same Event Graph {@code run} enters: same
+     * executor, same shared prepared structure, same author-written nodes. Splitting {@code run}
+     * onto the render thread and leaving dispatch inside the tree walk would leave the half that
+     * runs arbitrary graph code on a worker — over a structure nothing sealed, since a host only
+     * hoists {@code run} when the graph said it was <i>not</i> ready for a worker. A caller that
+     * only calls {@link #update} is unaffected: dispatch stays inline, where it always was.
+     *
+     * <p><b>Call it before {@code runEventGraphs}, not after.</b> That puts a handler in the same
+     * place in the causal order it has always occupied — after the update that found the notify,
+     * before the next {@code run} that reads what it wrote — and in the same memo generation, since
+     * nothing has cleared the executor's cache yet. Dispatching after {@code run} instead would make
+     * every handler re-pull inputs it could have had for free, and a variable it writes would be
+     * read a frame later than it is now.
+     *
+     * <p>⚠️ The handler therefore runs at the top of the frame <i>after</i> the one that found the
+     * notify, rather than at the bottom of that one. That is one frame, and only for a blueprint
+     * whose author turned {@code parallelEventGraph} off or whose graph refused to seal — which is
+     * to say, only where somebody asked for the Event Graph to be kept on the render thread. The
+     * default path still dispatches inline, in the frame the notify was found.
+     */
+    public void dispatchDeferredEvents() {
+        if (!deferredOwnEvents.isEmpty()) {
+            if (eventGraph != null) {
+                // Indexed and bounded for the same reason dispatchOwnEvents is: a handler may push.
+                int count = deferredOwnEvents.size();
+                for (int i = 0; i < count; i++) {
+                    eventGraph.onEvent(this, deferredOwnEvents.get(i));
+                }
+            }
+            deferredOwnEvents.clear();
+        }
+        // Parent first, then layers, which is the order the inline path unwinds in — endFrame
+        // dispatches this graph's own before endLinkedFrame closes any layer.
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.dispatchDeferredEvents();
         }
     }
 
