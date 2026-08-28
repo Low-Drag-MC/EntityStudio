@@ -33,8 +33,10 @@ import java.util.concurrent.ForkJoinTask;
  *
  * <p>Its own, rather than {@code Util.backgroundExecutor()}: that one is shared with chunk
  * serialisation, texture loading and whatever else, and a frame that blocks on a queue behind a
- * multi-second task would be a stutter with no visible cause. Sized to leave the render thread a
- * core of its own, and it takes a slice itself rather than waiting idle.
+ * multi-second task would be a stutter with no visible cause.
+ *
+ * <p>⚠️ <b>Deliberately far smaller than the machine</b> — see {@link #setWorkerCount}. The caller
+ * takes a slice itself rather than waiting idle.
  */
 public final class ESAnimParallel {
 
@@ -48,6 +50,16 @@ public final class ESAnimParallel {
     private static final int MIN_PER_SLICE = 16;
 
     private static volatile boolean enabled = true;
+
+    static {
+        // ⚠️ Pushed rather than defaulted on both sides. The Event Graph half lives in `runtime`,
+        // which a dedicated server loads and which has no frame pass at all, so its own default has
+        // to be "no" — and two independent defaults that have to agree is exactly how a switch ends
+        // up half on. This class is loaded by the frame driver's first `enabled()`, before anything
+        // has asked a runner whether it is ready.
+        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution
+                .setWorkerExecutionAllowed(enabled);
+    }
     @org.jetbrains.annotations.Nullable
     private static ForkJoinPool pool;
     /** One complaint per session: work that throws does it for every entity, every frame. */
@@ -66,6 +78,10 @@ public final class ESAnimParallel {
      */
     public static void setEnabled(boolean value) {
         enabled = value;
+        // the Event Graph half only leaves the render thread when there is a worker to leave it for,
+        // because getting it there means sealing a structure that is otherwise free to grow
+        com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution
+                .setWorkerExecutionAllowed(value);
     }
 
     /** How many threads are available besides the caller's. 0 means everything runs inline. */
@@ -73,12 +89,42 @@ public final class ESAnimParallel {
         return enabled ? poolOf().getParallelism() : 0;
     }
 
+    /** 0 = choose from the core count. See {@link #setWorkerCount}. */
+    private static volatile int requestedWorkers;
+
+    /**
+     * How many worker threads to use, or 0 to choose automatically.
+     *
+     * <p>⚠️ <b>More is not better, and this exists because measuring said so.</b> On a 24-core
+     * machine a pool of 23 evaluated 1510 subjects with an effective parallelism of <b>3.8×</b> —
+     * the work is memory-bound, every subject touching its own cold executor state and pose buffers,
+     * so past a handful of threads the extra ones add no throughput and take cores away from the
+     * render and chunk threads that still have a frame to finish. The frame pass got faster and the
+     * frame rate got <i>slower</i>, which is the whole reason wall clock and summed work are reported
+     * as different numbers.
+     */
+    public static void setWorkerCount(int count) {
+        if (count != requestedWorkers) {
+            requestedWorkers = count;
+            ForkJoinPool old = pool;
+            pool = null;
+            if (old != null) {
+                old.shutdown();
+            }
+        }
+    }
+
     private static ForkJoinPool poolOf() {
         ForkJoinPool current = pool;
         if (current == null) {
-            // one core left for the render thread, which is about to be blocked here but still has
-            // the rest of the frame to draw
-            int threads = Math.max(1, Runtime.getRuntime().availableProcessors() - 1);
+            int requested = requestedWorkers;
+            // Half the machine, capped at eight. Not "all but one": see setWorkerCount for the
+            // measurement that ruled that out.
+            // 8 is where the sweep flattened on a 24-core machine: 2 → 3.03 ms / 72.6 fps,
+            // 4 → 2.07 / 90.0, 8 → 1.69 / 100.8, 16 → 1.69 / 94.7. Past eight there is no more
+            // throughput to buy and the cores come out of the render thread's frame.
+            int threads = requested > 0 ? requested
+                    : Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8);
             current = new ForkJoinPool(threads, forkJoinPool -> {
                 var thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(forkJoinPool);
                 thread.setName("es-anim-" + thread.getPoolIndex());

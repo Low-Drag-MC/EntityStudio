@@ -113,9 +113,14 @@ public class BenchScenario implements UIScenario {
      * code, and this project has a scar from exactly that (a distance assertion that went red three
      * times for being run on a busy computer).
      */
-    private record Mode(String name, boolean updateRate, boolean parallel) {
+    private record Mode(String name, boolean updateRate, boolean parallel, int workers) {
+        Mode(String name, boolean updateRate, boolean parallel) {
+            this(name, updateRate, parallel, 0);
+        }
+
         void apply() {
             com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.setEnabled(updateRate);
+            com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setWorkerCount(workers);
             com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setEnabled(parallel);
         }
     }
@@ -139,22 +144,29 @@ public class BenchScenario implements UIScenario {
             // against 2.4 ms one tier down, which is a benchmark measuring its own setup.
             g.settleMs(6000).step("warm up", ctx -> {
             });
-            for (Mode mode : MODES) {
-                benchMode(g, count, mode);
+            // ⚠️ TWICE, and the second pass is the one to read. Modes run in sequence, and a
+            // sequence measured once flatters whichever ran last: the frames counted in equal
+            // windows climbed 69 → 96 → 109 → 122 across one tier's modes, which is the JIT warming
+            // up, not the configurations differing. Running the list again once everything is hot
+            // makes the ordering bias visible instead of silently crediting it to the last mode.
+            for (int pass = 1; pass <= 2; pass++) {
+                for (Mode mode : MODES) {
+                    benchMode(g, count, mode, pass);
+                }
             }
             g.step("restore the defaults", ctx -> MODES[MODES.length - 1].apply());
             g.screenshot("bench_" + count);
         });
     }
 
-    private static void benchMode(ScenarioBuilder g, int count, Mode mode) {
+    private static void benchMode(ScenarioBuilder g, int count, Mode mode, int pass) {
         // switched, then given a second to settle before the window opens: the first frames after
         // turning update rates on are all forced full ones (nothing had been drawn at the new
         // setting), and counting those would report the baseline twice
-        g.step("configure " + mode.name(), ctx -> mode.apply());
-        g.settleMs(1200).step("start the profiler (" + mode.name() + ")",
+        g.step("configure " + mode.name() + " #" + pass, ctx -> mode.apply());
+        g.settleMs(1200).step("start the profiler (" + mode.name() + " #" + pass + ")",
                 ctx -> StudioProfiler.start());
-        g.settleMs(3000).step("read the window (" + mode.name() + ")", ctx -> {
+        g.settleMs(3000).step("read the window (" + mode.name() + " #" + pass + ")", ctx -> {
             StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
             // ⚠️ BOTH sides of the tick clock, and the server's is the one that matters most:
             // it is the whole cost of this mod on a dedicated server, and until 2026-08-25
@@ -165,7 +177,7 @@ public class BenchScenario implements UIScenario {
             StudioProfiler.stop();
             // reported once per tier, from the LAST window: the tick clock is untouched by any of
             // these modes, and by then the scene has had the longest to settle
-            if (mode == MODES[MODES.length - 1]) {
+            if (mode == MODES[MODES.length - 1] && pass == 2) {
                 ctx.log("N=" + count + " tick -> " + serverTicks);
                 ctx.log("N=" + count + " tick -> " + clientTicks);
                 ctx.attach("serverTicks", String.valueOf(serverTicks));
@@ -174,12 +186,12 @@ public class BenchScenario implements UIScenario {
             // normalised by ENTITY count, not by draw calls: with instancing one call covers a
             // whole group, so a per-draw figure would flatter the result instead of describing it
             double each = Math.max(1.0, sample.entities());
-            ctx.log("N=" + count + " [" + mode.name() + "] -> " + sample
+            ctx.log("N=" + count + " #" + pass + " [" + mode.name() + "] -> " + sample
                     + " | per entity: pass=" + Math.round(sample.passMsPerFrame() / each * 1000)
                     + "us skin=" + Math.round(sample.skinMsPerFrame() / each * 1000)
                     + "us submit=" + Math.round(sample.submitMsPerFrame() / each * 1000) + "us");
             ctx.attach("N", String.valueOf(count));
-            ctx.attach("sample:" + mode.name(), String.valueOf(sample));
+            ctx.attach("sample:" + mode.name() + "#" + pass, String.valueOf(sample));
         });
     }
 

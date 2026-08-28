@@ -429,6 +429,38 @@ public final class AnimGraphInstance {
     }
 
     /**
+     * Whether every Event Graph in this tree says it can run on a worker
+     * ({@link EventGraphRunner#readyForWorker()}).
+     *
+     * <p><b>All or nothing, and that is the point.</b> A base graph and the layers linked into it
+     * update as one tree, in one order; running half of them ahead on the render thread and half
+     * inside the tree walk would mean an overlay reading the base's parameters from the wrong side
+     * of its own update. So one unready runner anywhere keeps the whole tree on the render thread —
+     * which costs a frame of the saving and cannot cost correctness.
+     *
+     * <p>Asked every frame rather than cached: readiness is a state machine that can move in either
+     * direction (an asset is re-saved, a seal is breached), and a cache of it here would be a second
+     * thing to invalidate.
+     */
+    /** This instance's Event Graph runner, or null when the blueprint carries none. */
+    @org.jetbrains.annotations.Nullable
+    public EventGraphRunner eventGraph() {
+        return eventGraph;
+    }
+
+    public boolean eventGraphsReadyForWorker() {
+        if (eventGraph != null && !eventGraph.readyForWorker()) {
+            return false;
+        }
+        for (AnimGraphInstance linked : linkedInstances) {
+            if (!linked.eventGraphsReadyForWorker()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * FIRST, and inside update() rather than as something callers must remember: a variable the Event
      * Graph computes has to be the value this same update reads, or the character reacts one frame
      * late to everything it derives.

@@ -31,6 +31,33 @@ public final class EventGraphExecution implements EventGraphRunner {
     /** One complaint per instance: a graph that throws does it every update for every entity. */
     private boolean failed;
 
+    /**
+     * Whether the host is running frame work on worker threads at all.
+     *
+     * <p>Off by default and set by the client's parallel driver. Sealing a graph nobody is going to
+     * run concurrently would be a behaviour change bought for nothing: a sealed graph refuses to
+     * admit a node it does not have, and the whole point of the {@link #warmUp} check below is that
+     * we only make that trade when there is something to gain.
+     */
+    private static volatile boolean workerExecutionAllowed;
+
+    /** What this runner has worked out about running on a worker. */
+    private enum WorkerState {
+        /** Has not run yet, or has run but the seal has not been attempted. */
+        WARMING,
+        /** Sealed and safe to hand to a worker. */
+        READY,
+        /** Something said no — and it will not be asked again. */
+        REFUSED
+    }
+
+    private WorkerState workerState = WorkerState.WARMING;
+
+    /** Lets the host say whether anything will ever run this off the render thread. */
+    public static void setWorkerExecutionAllowed(boolean allowed) {
+        workerExecutionAllowed = allowed;
+    }
+
     private EventGraphExecution(EsEventGraph graph, NodeModel entry, boolean frozen) {
         this.graph = graph;
         this.entry = entry;
@@ -82,6 +109,95 @@ public final class EventGraphExecution implements EventGraphRunner {
         }
     }
 
+    /**
+     * Whether this runner may go to a worker — and, on the way to saying yes, the thing that makes
+     * it true.
+     *
+     * <p><b>Called on the render thread, before anything forks</b>, which is not a nicety: sealing
+     * releases everything {@code build()} and the warm-up produced, and the workers' happens-before
+     * comes from the fork. Sealing during the fork would publish half of it.
+     *
+     * <h2>Why a graph cannot simply be run on a worker</h2>
+     *
+     * <p>KilaGraph resolves a graph's structure into a {@code PreparedGraph} that is <b>shared by
+     * every executor over the same graph model</b> — which is what makes a crowd of entities playing
+     * one blueprint cheap — and that structure can still <b>grow during a run</b>: a pull that
+     * reaches a node the discovery pass did not see appends to it. One entity growing it while
+     * another reads it is a data race on an {@code IdentityHashMap}.
+     *
+     * <p>{@code seal()} is KilaGraph's answer: the structure stops growing, and a sealed graph asked
+     * for a node it does not have records {@code sealBreached()} instead of adding one. So the
+     * sequence is <b>warm up serially, prove nothing was admitted, seal, then fork</b> — after which
+     * every reader sees a structure that cannot change under it.
+     *
+     * <h2>The two ways this answers no</h2>
+     *
+     * <ul>
+     *   <li><b>{@code admitCount() != 0}</b> — this graph reached a node its build pass never saw, so
+     *       sealing it would be a bet rather than a statement. It stays on the render thread.</li>
+     *   <li><b>{@code sealBreached()}</b> — it happened anyway, on some frame, to some entity. The
+     *       seal is released and this runner never goes back. ⚠️ The frame that breached produced one
+     *       null where a value was expected, so <b>one frame of that entity's animation was wrong</b>.
+     *       Checked here, at the top of the next frame, rather than swept for after every join: this
+     *       is a pose, one bad frame of it is a flicker, and a per-frame sweep over every graph would
+     *       cost more than the failure it is looking for. A blueprint whose node set is incomplete is
+     *       a permanent fact and will be caught on its first occurrence either way.</li>
+     * </ul>
+     */
+    @Override
+    public boolean readyForWorker() {
+        // ⚠️ The host switch is checked FIRST, not only on the way in. A runner that sealed while
+        // parallel evaluation was on must go back to the render thread the moment it is turned off,
+        // or the switch only works for graphs that had not warmed up yet — which is the kind of
+        // half-off switch that looks like it works everywhere it is tested.
+        if (!workerExecutionAllowed || workerState == WorkerState.REFUSED) {
+            return false;
+        }
+        if (workerState == WorkerState.READY) {
+            if (!prepared.sealBreached()) {
+                return true;
+            }
+            // sticky, and unsealing is not optional — a sealed graph keeps answering null on the
+            // serial retry too
+            prepared.unseal();
+            refuse("its prepared node set turned out to be incomplete (a sealed lookup missed)");
+            return false;
+        }
+        return warmUp();
+    }
+
+    /** The prepared structure this runner sealed, so the breach check does not re-resolve it. */
+    @Nullable
+    private com.lowdragmc.kilagraph.graph.exec.PreparedGraph prepared;
+
+    /**
+     * One attempt to move from "has run at least once" to "sealed". Returns false while there is
+     * still nothing to seal, which is the ordinary answer on the first frame of an entity's life.
+     */
+    private boolean warmUp() {
+        var graph = executor.preparedGraph();
+        if (graph == null) {
+            return false;   // has not run yet; this frame runs it on the render thread and then it has
+        }
+        if (graph.admitCount() != 0) {
+            refuse("its prepared node set grew during the warm-up run (" + graph.admitCount()
+                    + " node(s) the build pass had not found)");
+            return false;
+        }
+        graph.seal();
+        prepared = graph;
+        workerState = WorkerState.READY;
+        return true;
+    }
+
+    private void refuse(String why) {
+        workerState = WorkerState.REFUSED;
+        prepared = null;
+        // once per runner, and it is worth saying: it is the difference between this blueprint
+        // costing a share of a worker and costing the render thread
+        EntityStudio.LOGGER.warn("Event Graph stays on the render thread: {}", why);
+    }
+
     /** The graph this runs, for tooling that wants to look at it. */
     public EsEventGraph graph() {
         return graph;
@@ -95,6 +211,14 @@ public final class EventGraphExecution implements EventGraphRunner {
      * than an error, so this is not optional on that path.
      */
     public void graphEdited() {
+        // ⚠️ Before invalidating, not after: the seal has to come off the instance this runner
+        // sealed, and invalidating drops the reference to it. A graph left sealed keeps answering
+        // null for anything the edit added, for ever, in every other executor over it.
+        if (prepared != null) {
+            prepared.unseal();
+            prepared = null;
+        }
+        workerState = WorkerState.WARMING;
         executor.invalidatePrepared();
         failed = false;
     }

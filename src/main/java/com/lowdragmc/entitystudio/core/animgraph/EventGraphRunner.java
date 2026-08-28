@@ -39,4 +39,19 @@ public interface EventGraphRunner {
      *                     the moment a host turns the rate down.
      */
     void run(AnimGraphInstance instance, float deltaSeconds);
+
+    /**
+     * Whether {@link #run} may be called from a worker thread this frame.
+     *
+     * <p>False by default, which is the honest answer for an implementation that has not thought
+     * about it: the host then keeps running it where the world is single-threaded. Saying yes is a
+     * statement about the whole call tree, so only an implementation that can <i>check</i> should —
+     * see {@code EventGraphExecution}, where the check is that KilaGraph's shared prepared structure
+     * has been sealed against the late growth that would otherwise race.
+     *
+     * <p>Asked once per instance per frame on the render thread, before anything forks.
+     */
+    default boolean readyForWorker() {
+        return false;
+    }
 }

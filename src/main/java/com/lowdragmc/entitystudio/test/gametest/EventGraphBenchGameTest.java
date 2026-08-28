@@ -86,10 +86,10 @@ public final class EventGraphBenchGameTest {
 
     // ---- harness
 
-    private record Shape(String label, int nodes, CompiledAnimGraph compiled, CompoundTag eventTag) {
+    record Shape(String label, int nodes, CompiledAnimGraph compiled, CompoundTag eventTag) {
     }
 
-    private static Shape shape(String label, int nodes, Consumer<AnimationBlueprint> wiring) {
+    static Shape shape(String label, int nodes, Consumer<AnimationBlueprint> wiring) {
         AnimationBlueprint blueprint = bareBlueprint();
         wiring.accept(blueprint);
         CompiledAnimGraph compiled = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler
@@ -100,7 +100,7 @@ public final class EventGraphBenchGameTest {
     }
 
     /** Builds {@code count} instances, each with its own executor over one shared graph. */
-    private static List<AnimGraphInstance> crowd(Shape shape, int count, boolean frozen) {
+    static List<AnimGraphInstance> crowd(Shape shape, int count, boolean frozen) {
         EsEventGraph graph = SharedEventGraphs.deserializeStandalone(shape.eventTag(), shape.compiled().params());
         List<AnimGraphInstance> instances = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
@@ -178,7 +178,7 @@ public final class EventGraphBenchGameTest {
     }
 
     /** The shape a real locomotion graph has — the same one the client benchmark runs. */
-    private static void wireLocomotion(AnimationBlueprint blueprint) {
+    static void wireLocomotion(AnimationBlueprint blueprint) {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
 

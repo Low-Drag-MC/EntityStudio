@@ -97,7 +97,13 @@ public final class EntityAnimator {
     public void prepareFrame(float dt) {
         context.applyTo(sink);
         applyContextToLinkedLayers();
-        instance.runEventGraphs(dt);
+        // ⚠️ Asked here and answered here, on the render thread, because saying yes is what SEALS the
+        // shared structure the workers are about to read — and a seal has to be released before the
+        // fork, not during it. A graph that is not ready runs now instead, exactly as all of them did
+        // before KilaGraph could be sealed.
+        if (!instance.eventGraphsReadyForWorker()) {
+            instance.runEventGraphs(dt);
+        }
     }
 
     /**
