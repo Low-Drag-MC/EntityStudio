@@ -198,7 +198,8 @@ public class UpperLowerBodyScenario implements UIScenario {
         // evaluate here rather than waiting for the next frame: the pose the frame produces is the
         // one this call makes, and reading it later would race the settle
         AnimationBlueprintComponent driver = driver(ctx);
-        driver.updateFrame(0f);
+        // both halves — updateFrame alone only prepares; see AnimationBlueprintComponent#advance
+        driver.advance(0f);
         ModelPose pose = driver.modelPose();
         Vector3f[] positions = new Vector3f[pose.size()];
         for (int joint = 0; joint < pose.size(); joint++) {

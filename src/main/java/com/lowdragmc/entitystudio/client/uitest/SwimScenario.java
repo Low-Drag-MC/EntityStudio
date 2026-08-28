@@ -214,7 +214,13 @@ public class SwimScenario implements UIScenario {
 
         // ---- and out again, which is the mode's own half of the rule ----
 
-        s.server("drain the tub", SwimScenario::restore).ticks(20);
+        // ⚠️ Waited for, not counted. This was `.ticks(20)` and it went red only in a full sweep —
+        // twenty ticks is enough on an idle machine and not always enough behind seventeen other
+        // scenarios, so the assertion was measuring how busy the computer was. Same shape, and the
+        // same fix, as the distance assertion that went red three times before it became a wait.
+        s.server("drain the tub", SwimScenario::restore);
+        s.timeoutMs(20_000).waitUntilServer("the water is gone and the mode has left it",
+                sc -> mover(sc) != null && !mover(sc).isSwimming());
 
         s.checkServer("out of the water it is not swimming any more", sc -> {
             var mover = mover(sc);

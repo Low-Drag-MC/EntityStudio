@@ -1228,10 +1228,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * is measured — a scene full of paused subjects that reported as free is how the profiler lied
      * once already.
      *
-     * <p><b>This is only the render-thread half.</b> It decides what this frame will be — the step,
-     * whether to evaluate at all, how far to interpolate — and runs the parts that cannot leave this
-     * thread. {@link #evaluateFrame()} does the rest, and the driver may run it on a worker or skip
-     * straight past it.
+     * <p>⚠️ <b>This is only the render-thread half, and on its own it produces no pose.</b> It decides
+     * what this frame will be — the step, whether to evaluate at all, how far to interpolate — and
+     * runs the parts that cannot leave this thread. {@link #evaluateFrame()} does the rest, and the
+     * driver may run it on a worker or skip straight past it.
+     *
+     * <p><b>A caller holding this component and wanting a pose out of it wants {@link #advance}</b>,
+     * which is both halves. Two scenarios called this one and read the pose immediately after,
+     * because before the split it was the whole thing — and got the previous frame's pose with
+     * nothing to say so.
      */
     @Override
     public void updateFrame(float deltaSeconds) {

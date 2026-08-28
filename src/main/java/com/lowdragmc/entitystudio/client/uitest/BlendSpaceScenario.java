@@ -328,7 +328,11 @@ public class BlendSpaceScenario implements UIScenario {
         }
         AnimationBlueprintComponent driver = driver(ctx);
         if (driver != null) {
-            driver.updateFrame(0f);   // re-evaluate now
+            // ⚠️ advance(), not updateFrame(). updateFrame is the render-thread HALF — it decides
+            // what the frame will be and runs the Event Graph; the pose comes out of
+            // evaluateFrame(). Calling the half here left both fingerprints below reading the same
+            // stale pose, which says "the blend does nothing" about a blend that works.
+            driver.advance(0f);   // both halves, now
         }
     }
 

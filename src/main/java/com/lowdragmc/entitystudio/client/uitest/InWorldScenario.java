@@ -143,9 +143,21 @@ public class InWorldScenario implements UIScenario {
             });
             // Sample across a window rather than at one instant: the moment the subject settles
             // shifts between runs, so a single probe is a coin flip.
-            g.repeat(5, r -> r.settleMs(400).step("sample the graph's speed", ctx ->
-                    ctx.put(PEAK_SPEED, Math.max(ctx.<Float>get(PEAK_SPEED),
-                            Math.max(0f, graphSpeed(ctx))))));
+            //
+            // ⚠️ Waited for, not settled for. This was `repeat(5, settleMs(400))`, which reads as two
+            // seconds and is not one: under a full sweep `settleMs` delivers a fraction of what it
+            // says — two thousand milliseconds measured as about five hundred of actual ticks — so
+            // the distance asserted below was a measurement of how busy the machine was. It went red
+            // only in full runs, which is the same shape as the distance assertion that went red
+            // three times before it became a wait.
+            g.timeoutMs(30_000).waitUntil("it walks a block, sampling the graph on the way", ctx -> {
+                ctx.put(PEAK_SPEED, Math.max(ctx.<Float>get(PEAK_SPEED),
+                        Math.max(0f, graphSpeed(ctx))));
+                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                double travelled = entity == null ? 0
+                        : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));
+                return travelled > 1.0;
+            });
             g.check("the authored walk speed moved the entity", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
                 double travelled = entity == null ? 0 : Math.abs(entity.getZ() - ctx.<Double>get(START_Z));

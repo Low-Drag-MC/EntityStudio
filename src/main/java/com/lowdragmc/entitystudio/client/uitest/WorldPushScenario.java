@@ -42,6 +42,7 @@ public class WorldPushScenario implements UIScenario {
     private static final String SAMPLES = "y_samples";
     private static final String BUILT = "built_character";
     private static final String TIMES = "y_times";
+    private static final String LAST_STATE = "last_state";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -85,6 +86,10 @@ public class WorldPushScenario implements UIScenario {
         creativeFlightDescends(s);
         aBubbleColumnLifts(s);
 
+        // ⚠️ Also in teardown, not only as a step. A scenario that fails before "stop sampling" would
+        // otherwise leave a listener registered on the global event bus, holding this run's context
+        // alive and sampling into it for the rest of the session.
+        s.teardown("stop sampling", WorldPushScenario::stopSampling);
         s.teardown("back to first person", ctx ->
                 ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
         s.teardown("give the keyboard back", ctx -> {
@@ -144,9 +149,17 @@ public class WorldPushScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 boolean flying = MovementModes.FLYING.equals(modeOf(ctx));
                 if (!flying && player != null) {
-                    ctx.log("mode=" + modeOf(ctx) + " abilities.flying="
-                            + player.getAbilities().flying + " y=" + String.format("%.1f", player.getY())
-                            + " onGround=" + player.onGround());
+                    // ⚠️ Only when the answer CHANGES. A waitUntil polls many times a second, and the
+                    // first version of this logged every poll — twenty seconds of identical lines,
+                    // which is the same as no diagnostic at all. What is worth reading is the
+                    // sequence of states it went through on the way to giving up.
+                    String state = "mode=" + modeOf(ctx) + " abilities.flying="
+                            + player.getAbilities().flying + " y=" + String.format("%.0f", player.getY())
+                            + " onGround=" + player.onGround();
+                    if (!state.equals(ctx.get(LAST_STATE))) {
+                        ctx.put(LAST_STATE, state);
+                        ctx.log(state);
+                    }
                 }
                 return flying;
             });
