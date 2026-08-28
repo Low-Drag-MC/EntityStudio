@@ -21,9 +21,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -44,9 +42,7 @@ import org.joml.Vector3f;
  */
 public class ClipPreviewPanel extends UIElement {
 
-    private static final int PLATFORM_RANGE = 3;
-    /** A row of buttons: `Button` is 14 tall by default, and a bar has to leave room for one. */
-    static final float BAR_HEIGHT = 18f;
+
     /**
      * No source ref can equal this, so the first tick always builds — including for {@code ""}.
      *
@@ -103,39 +99,56 @@ public class ClipPreviewPanel extends UIElement {
             layout.widthPercent(100);
             layout.flex(1);
         });
-        TrackedDummyWorld level = new TrackedDummyWorld();
-        sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
-        buildPlatform(level);
+        sceneEditor.scene.createScene(new TrackedDummyWorld()).setTickWorld(true).useCacheBuffer();
+        // ⚠️ A wireframe ground plane, not a floor made of concrete blocks. The blend space and
+        // blueprint previews both draw PreviewGrid; a checkerboard of real blocks made this one the
+        // odd viewport out, and it put a lit, shadowed, world-shaded surface under a model that is
+        // being judged on its silhouette.
+        //
+        // ⚠️⚠️ Through setBeforeWorldRender, and BOTH halves of that matter.
+        //
+        // Not `renderer.setAfterWorldRender`: Scene.createScene has already claimed that slot for
+        // `renderBlockOverLay` (Scene:267), which is what ends by calling the scene's own
+        // afterWorldRender — which is what SceneEditor hangs its entire scene-object pass on. Taking
+        // it silently stopped every object in the viewport from being drawn or advanced, so nothing
+        // animated and no notify ever fired, with no error anywhere.
+        //
+        // Not `scene.setAfterWorldRender` either, for the same reason from the other end: that one
+        // is SceneEditor's. Before is free, and drawing the ground before the model is what the
+        // blueprint preview wants anyway — the model's translucent passes then sort over it.
+        sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
+        // ⚠️ One invisible block, purely so there IS a core. The world renderer skips its pass
+        // entirely when nothing is registered, and that pass is where renderBlockOverLay — and so
+        // the whole scene-object pass above — is invoked from. The position is left as air, so the
+        // core renders nothing; see the blueprint preview, which needs no core because it draws its
+        // tree by hand rather than through scene objects.
+        sceneEditor.scene.setRenderedCore(java.util.List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
-        addChild(buildGizmoBar());
         addChild(sceneEditor);
+        // ⚠️ In the SCENE EDITOR's own header, not in a bar of this panel's own. It already has one,
+        // with the projection selector in it and the gizmo toggles below — a second strip above it
+        // was a second place to look for controls of the same viewport.
+        buildViewportActions(sceneEditor.topBar);
 
         addEventListener(UIEvents.TICK, e -> tick());
     }
 
     /**
-     * <b>Key</b> and <b>Reset</b>, and a count of what is waiting for them.
+     * <b>Key</b> and <b>Reset</b>, and a count of what is waiting for them — appended to the scene
+     * editor's own header, hard right.
      *
-     * <p>⚠️ <b>No Move / Rotate / Scale toggles.</b> There were three here, drawn as the letters
-     * M/R/S, under a comment claiming LDLib2 has no gizmo glyphs. It has them —
+     * <p>⚠️ <b>No Move / Rotate / Scale toggles, and no bar of our own.</b> There were three
+     * letter-toggles here once, under a comment claiming LDLib2 has no gizmo glyphs. It has them —
      * {@code Icons.TRANSFORM_TRANSLATE/ROTATE/SCALE} — and {@code SceneEditor.initGizmos()} already
-     * builds that exclusive toggle group, with a local/global space toggle beside it, in the
-     * viewport's own gizmo bar. So these were a second, uglier set of controls for a setting the
-     * scene editor already owns, kept in sync by polling it every tick.
+     * builds that exclusive toggle group with a local/global toggle beside it. What was left after
+     * deleting them was a strip holding three things, sitting above a header that already existed.
+     *
+     * <p>⚠️ Buttons take NO layout override. {@code Button}'s constructor already sets height 14,
+     * padding 2, justify CENTER and {@code adaptiveWidth} on its text, so a bare one is exactly
+     * "14 tall, as wide as its label". The header is 16 tall, so they are asked for 14 explicitly
+     * rather than overflowing it.
      */
-    private UIElement buildGizmoBar() {
-        UIElement bar = new UIElement();
-        bar.setId("es_clip_gizmo_bar");
-        bar.addClass("es-clip-gizmo-bar");
-        bar.layout(l -> {
-            l.widthPercent(100);
-            l.height(BAR_HEIGHT);
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
-            l.gapAll(3);
-            l.paddingHorizontal(3);
-        });
-
+    private void buildViewportActions(UIElement header) {
         UIElement spacer = new UIElement();
         spacer.layout(l -> l.flex(1));
 
@@ -151,26 +164,34 @@ public class ClipPreviewPanel extends UIElement {
         posed.textStyle(style -> style.textColor(ColorPattern.YELLOW.color)
                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
         posed.layout(l -> l.width(58).heightPercent(100));
-        // ⚠️ The tick listener is on the BAR, not on the label. A hidden element stops receiving
+        // ⚠️ The tick listener is on the HEADER, not on the label. A hidden element stops receiving
         // ticks, so a label that hides itself can never decide to come back — it went dark on the
         // first frame (nothing posed yet) and stayed dark forever, which reads as "I moved nothing".
-        bar.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
+        header.addEventListener(UIEvents.TICK, e -> posed.setDisplay(posedCount() > 0));
 
-    // ⚠️ Buttons here take NO layout override. `Button`'s own constructor already sets height 14,
-    // padding 2, justify CENTER and `adaptiveWidth` on its text — so a bare Button is exactly
-    // "14 tall, as wide as its label". Every width/height this file used to pass was fighting that
-    // default, which is why the text sat cramped against the edges.
         Button key = new Button();
-        key.setText("es.clip.key.button").setOnClick(e -> onKey.run()).setId("es_clip_key");
+        key.setText("es.clip.key.button").setOnClick(e -> onKey.run()).setId("es_clip_key")
+                .layout(l -> l.height(14));
         key.style(style -> style.tooltips(Component.translatable("es.clip.key.tips")));
 
         Button reset = new Button();
         reset.setText("es.clip.key.reset.button").setOnClick(e -> onReset.run())
-                .setId("es_clip_key_reset");
+                .setId("es_clip_key_reset")
+                .layout(l -> l.height(14));
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
-        bar.addChildren(spacer, posed, key, reset);
-        return bar;
+        header.addChildren(spacer, posed, key, reset);
+    }
+
+    /** The wireframe ground plane, inside the scene's render pass. See the constructor. */
+    private void drawGrid() {
+        if (sceneEditor == null) {
+            return;
+        }
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(
+                new com.mojang.blaze3d.vertex.PoseStack(),
+                Minecraft.getInstance().renderBuffers().bufferSource(),
+                sceneEditor.scene.getCenter(), sceneEditor.scene.getZoom());
     }
 
     private int posedCount() {
@@ -192,21 +213,6 @@ public class ClipPreviewPanel extends UIElement {
     public void setPoseActions(Runnable onKey, Runnable onReset) {
         this.onKey = onKey;
         this.onReset = onReset;
-    }
-
-    /** Checker platform at y=-1, the same one the main viewport uses, so a model rests on it. */
-    private void buildPlatform(TrackedDummyWorld level) {
-        int i = 0;
-        for (int x = -PLATFORM_RANGE + 1; x < PLATFORM_RANGE; x++) {
-            for (int z = -PLATFORM_RANGE + 1; z < PLATFORM_RANGE; z++) {
-                var block = i++ % 2 == 0 ? Blocks.GRAY_CONCRETE : Blocks.LIGHT_GRAY_CONCRETE;
-                level.setBlockAndUpdate(new BlockPos(x, -1, z), block.defaultBlockState());
-            }
-        }
-        if (sceneEditor != null) {
-            sceneEditor.scene.setRenderedCore(
-                    level.getFilledBlocks().longStream().mapToObj(BlockPos::of).toList());
-        }
     }
 
     // ------------------------------------------------------------------ per-tick
@@ -323,7 +329,9 @@ public class ClipPreviewPanel extends UIElement {
         if (adapter != null) {
             adapter.show(null);
         }
-        if (meshRef.isEmpty()) {
+        // ⚠️ Either half is enough. A skeleton with no mesh is an animation-only import, and it
+        // still has a rig worth listing, posing and correcting — see PrefabBuilder.instantiate.
+        if (meshRef.isEmpty() && skeletonRef.isEmpty()) {
             return;
         }
         ESObject root = new ESObject("Preview");
@@ -333,10 +341,10 @@ public class ClipPreviewPanel extends UIElement {
         PrefabInstance tree = PrefabInstance.forEditor(state::isPlaying).adopt(root);
         ESObject modelRoot = PrefabBuilder.instantiate(root, meshRef, skeletonRef);
         if (modelRoot == null) {
-            // the mesh reference does not resolve. An empty viewport with no explanation is the
-            // worst answer, so say which of the two settings could not be met.
-            EntityStudio.LOGGER.warn("clip preview: mesh '{}' does not resolve, so there is nothing"
-                    + " to draw. Pick one in Basic Settings.", meshRef);
+            // neither reference resolves. An empty viewport with no explanation is the worst answer,
+            // so say which settings could not be met.
+            EntityStudio.LOGGER.warn("clip preview: neither mesh '{}' nor skeleton '{}' resolves, so"
+                    + " there is nothing to show. Pick them in Basic Settings.", meshRef, skeletonRef);
             return;
         }
         // PrefabBuilder leaves exactly the component this editor wants: a clip player already wired

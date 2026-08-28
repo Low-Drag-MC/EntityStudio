@@ -44,21 +44,13 @@ public final class ClipEditorState {
     /** Timeline snapping, and the denominator of the frame numbers on the ruler. */
     private int frameRate = 30;
     private boolean snapToFrames = true;
-    /**
-     * What the viewport draws and what it poses — <b>two</b> settings, not one imported file.
-     *
-     * <p>Unreal's Persona has one ({@code SetPreviewMesh(USkeletalMesh*)}) and gets away with it
-     * because a {@code USkeletalMesh} carries its own {@code USkeleton}. Ours are separate assets in
-     * separate providers, so a mesh with no rig and a rig with no mesh are both ordinary things to
-     * have imported, and pairing them is the author's to state.
-     *
-     * <p>⚠️ Nothing checks that they belong together, and nothing can: a mesh's skin table is
-     * resolved against the skeleton by joint <b>name</b>, so a mismatched pair is a character with
-     * some of its vertices collapsed onto the origin rather than an error. See
-     * {@code PrefabBuilder.instantiate(parent, meshRef, skeletonRef)}.
-     */
-    private String previewMeshRef = "";
-    private String previewSkeletonRef = "";
+    // ⚠️ The preview rig is NOT here. It lives on ClipDocument, because it is saved with the clip
+    // — see ClipDocument.previewMeshRef. Holding it here meant it lasted exactly as long as the tab.
+    //
+    // Two references and not one because a mesh with no rig and a rig with no mesh are both ordinary
+    // things to have imported. ⚠️ Nothing checks that a pair belongs together, and nothing can: a
+    // mesh's skin table is resolved against the skeleton by joint NAME, so a mismatch is a character
+    // with some of its vertices collapsed onto the origin rather than an error.
 
     @Nullable
     private String focusedJoint;
@@ -171,35 +163,33 @@ public final class ClipEditorState {
     // field in this project sampled for months with no reader.
 
     public String previewMeshRef() {
-        return previewMeshRef;
+        return document.previewMeshRef();
     }
 
     public void setPreviewMeshRef(@Nullable String ref) {
-        String next = ref == null ? "" : ref;
-        if (next.equals(previewMeshRef)) {
-            return;
-        }
-        previewMeshRef = next;
+        document.setPreviewMeshRef(ref);
         notifyChanged();
     }
 
     public String previewSkeletonRef() {
-        return previewSkeletonRef;
+        return document.previewSkeletonRef();
     }
 
     public void setPreviewSkeletonRef(@Nullable String ref) {
-        String next = ref == null ? "" : ref;
-        if (next.equals(previewSkeletonRef)) {
-            return;
-        }
-        previewSkeletonRef = next;
+        document.setPreviewSkeletonRef(ref);
         notifyChanged();
     }
 
-    /** Both at once — what inference produces; see {@link ClipPreviewSource#infer}. */
+    /** Both at once, as an edit — the "Reset to Auto" button. */
     public void setPreviewRig(ClipPreviewSource.Rig rig) {
         setPreviewMeshRef(rig.meshRef());
         setPreviewSkeletonRef(rig.skeletonRef());
+    }
+
+    /** Both at once, only if the clip carried none — opening a tab; see {@code setPreviewRigIfUnset}. */
+    public void setPreviewRigIfUnset(ClipPreviewSource.Rig rig) {
+        document.setPreviewRigIfUnset(rig.meshRef(), rig.skeletonRef());
+        notifyChanged();
     }
 
     // ------------------------------------------------------------------ notifies firing in preview

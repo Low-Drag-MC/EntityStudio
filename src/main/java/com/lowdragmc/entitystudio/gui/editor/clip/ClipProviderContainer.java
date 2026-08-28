@@ -117,7 +117,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
         ClipEditorState state = new ClipEditorState(document, isWritable(path));
-        state.setPreviewRig(ClipPreviewSource.infer(path, clip));
+        // ⚠️ IfUnset, and quietly: a clip that already recorded a preview rig keeps it, and one
+        // that did not is not marked unsaved for a guess it never asked for.
+        state.setPreviewRigIfUnset(ClipPreviewSource.infer(path, clip));
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);

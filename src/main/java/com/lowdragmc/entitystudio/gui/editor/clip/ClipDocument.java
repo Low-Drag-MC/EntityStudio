@@ -81,6 +81,21 @@ public final class ClipDocument {
     @Nullable
     private RootMotionTrack rootMotion;
     /**
+     * What the editor previews this clip on — <b>saved with the clip</b>, in the editor-only segment.
+     *
+     * <p>These went in {@code ClipEditorState} at first, which meant they lasted exactly as long as
+     * the tab: picking a mesh, saving, and reopening put you back where you started. They belong in
+     * the file for the same reason the additive layer does — the file is what Save writes, and
+     * {@link #EDITOR_TAG} is the part of it the runtime never reads, so a preview choice costs
+     * nothing at load time and cannot rot into anything the game depends on.
+     *
+     * <p>⚠️ Changing one <b>is</b> an edit and dirties the tab. What is not an edit is the
+     * <i>inference</i> that fills them when a clip is opened without them — see
+     * {@link #setPreviewRigIfUnset}.
+     */
+    private String previewMeshRef = "";
+    private String previewSkeletonRef = "";
+    /**
      * The rig the additive layer is baked against, when one is known.
      *
      * <p>Only needed for a correction on a joint the base animation does not already animate: a
@@ -589,6 +604,44 @@ public final class ClipDocument {
 
     @Nullable
     public RootMotionTrack rootMotion() { return rootMotion; }
+
+    // ------------------------------------------------------------------ preview rig
+
+    public String previewMeshRef() { return previewMeshRef; }
+
+    public void setPreviewMeshRef(@Nullable String ref) {
+        String next = ref == null ? "" : ref;
+        if (next.equals(previewMeshRef)) return;
+        previewMeshRef = next;
+        touch();
+    }
+
+    public String previewSkeletonRef() { return previewSkeletonRef; }
+
+    public void setPreviewSkeletonRef(@Nullable String ref) {
+        String next = ref == null ? "" : ref;
+        if (next.equals(previewSkeletonRef)) return;
+        previewSkeletonRef = next;
+        touch();
+    }
+
+    /**
+     * Fills the preview rig only if the clip did not already carry one, <b>without</b> counting as
+     * an edit.
+     *
+     * <p>⚠️ The version must not move here, and the reason is the bug this editor has already had
+     * twice: something that runs by itself when a tab opens marks the document unsaved before the
+     * author has done anything, Save clears it, and reopening sets it again. Inference is a guess
+     * offered on arrival; choosing a mesh is an edit. Only the second moves the version.
+     */
+    public void setPreviewRigIfUnset(String meshRef, String skeletonRef) {
+        if (previewMeshRef.isEmpty()) {
+            previewMeshRef = meshRef == null ? "" : meshRef;
+        }
+        if (previewSkeletonRef.isEmpty()) {
+            previewSkeletonRef = skeletonRef == null ? "" : skeletonRef;
+        }
+    }
 
     /**
      * Points the additive bake at a rig, for corrections on joints the animation does not animate.
@@ -1205,12 +1258,22 @@ public final class ClipDocument {
             list.add(entry);
         }
         tag.put("additive", list);
+        // ⚠️ Written even when empty is pointless, so they are omitted — an older file simply has no
+        // preview rig recorded and gets one inferred, which is what it did before this existed.
+        if (!previewMeshRef.isEmpty()) {
+            tag.putString("previewMesh", previewMeshRef);
+        }
+        if (!previewSkeletonRef.isEmpty()) {
+            tag.putString("previewSkeleton", previewSkeletonRef);
+        }
         return tag;
     }
 
     /** Installs an {@link #editorSegment()}. Missing or empty means "no corrections", not an error. */
     public void applyEditorSegment(@Nullable CompoundTag tag) {
         additive.clear();
+        previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
+        previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {

@@ -25,13 +25,16 @@ public class ButtonConfigurator extends Configurator {
      */
     public ButtonConfigurator(String name, String buttonText, Consumer<Button> onClick) {
         super(name);
+        // ⚠️ No height and no minWidth. `Button` already sets height 14, padding 2 and
+        // `adaptiveWidth` on its text, so a bare one is "14 tall, as wide as its label" — the 12 here
+        // squashed it and the 46 forced it wider than the row when the pane was narrow, which is how
+        // its text ended up outside it. maxWidthPercent is the only thing worth saying: a label
+        // longer than the row has to be clipped by the row rather than drawn past it.
         Button button = new Button();
         button.setText(buttonText)
                 .setOnClick(event -> onClick.accept(button))
-                .layout(layout -> {
-                    layout.height(12);
-                    layout.minWidth(46);
-                });
+                .layout(layout -> layout.maxWidthPercent(100));
+        button.setOverflowVisible(false);
         addInlineChild(button);
     }
 

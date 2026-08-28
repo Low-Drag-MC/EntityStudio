@@ -89,6 +89,8 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String MARQUEE_FROM = "marquee_from";
     /** The off-grid keyframe time a notify has to snap onto. */
     private static final String SNAP_TARGET = "snap_target";
+    private static final String RIG_BEFORE = "rig_before";
+    private static final String RIG_AFTER = "rig_after";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -124,7 +126,23 @@ public class ClipAuthoringScenario implements UIScenario {
 
         s.waitUntil("the preview resolved a rig to pose it on",
                 ctx -> view(ctx) != null && view(ctx).preview().skeleton() != null)
-                .check("it opened writable", ctx -> view(ctx).state().writable);
+                .check("it opened writable", ctx -> view(ctx).state().writable)
+                // ⚠️ A freshly opened clip is CLEAN. Inference fills in a preview rig on arrival and
+                // that must not count as an edit — this editor has had "unsaved from the moment it
+                // opened" twice, and both times something that ran by itself moved the version.
+                .check("and clean, with Save inactive", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    Boolean active = saveIsActive(ctx);
+                    ctx.log("dirty = " + view.isDirty() + ", Save active = " + active
+                            + ", preview mesh = '" + view.state().previewMeshRef()
+                            + "', skeleton = '" + view.state().previewSkeletonRef() + "'");
+                    return !view.isDirty() && Boolean.FALSE.equals(active);
+                })
+                .check("inference filled the preview rig anyway", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    return !view.state().previewMeshRef().isEmpty()
+                            && !view.state().previewSkeletonRef().isEmpty();
+                });
 
         // ---- 0. the shell's own layout. ⚠️ Worth a check of its own, because nothing about it is
         // visible in a screenshot of the middle: this view is a toolbar row ABOVE a
@@ -174,6 +192,11 @@ public class ClipAuthoringScenario implements UIScenario {
         }).settleMs(300)
                 .step("press Add Notify", ctx -> pressIn(ctx, view(ctx), "es_clip_add_notifies"))
                 .settleMs(300)
+                .check("Save lit up once there was something to save", ctx -> {
+                    Boolean active = saveIsActive(ctx);
+                    ctx.log("dirty = " + view(ctx).isDirty() + ", Save active = " + active);
+                    return view(ctx).isDirty() && Boolean.TRUE.equals(active);
+                })
                 .check("one notify landed on the playhead", ctx -> {
                     var notifies = view(ctx).state().document.notifies();
                     ctx.log("notifies = " + notifies.size()
@@ -1265,6 +1288,68 @@ public class ClipAuthoringScenario implements UIScenario {
                     return once != null && again != null && sameRotation(once, again);
                 });
 
+        // ---- 6. the preview rig is part of the clip, and Save says so
+        s.check("saving cleared the dirty flag and put Save out again", ctx -> {
+            Boolean active = saveIsActive(ctx);
+            ctx.log("after save: dirty = " + view(ctx).isDirty() + ", Save active = " + active);
+            return !view(ctx).isDirty() && Boolean.FALSE.equals(active);
+        }).step("point the preview at a different skeleton, then save again", ctx -> {
+            ClipEditorView view = view(ctx);
+            ctx.put(RIG_BEFORE, view.state().previewSkeletonRef());
+            // any other skeleton in the library will do; this is about the reference surviving,
+            // not about the rig being usable
+            String other = "";
+            for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.listRefs(
+                    com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource.INSTANCE)) {
+                if (!entry.getKey().equals(view.state().previewSkeletonRef())) {
+                    other = entry.getKey();
+                    break;
+                }
+            }
+            ctx.require("the library has a second skeleton to point at", !other.isEmpty());
+            ctx.put(RIG_AFTER, other);
+            view.state().setPreviewSkeletonRef(other);
+        }).settleMs(300)
+                .check("changing it IS an edit", ctx -> {
+                    Boolean active = saveIsActive(ctx);
+                    ctx.log("dirty = " + view(ctx).isDirty() + ", Save active = " + active);
+                    return view(ctx).isDirty() && Boolean.TRUE.equals(active);
+                })
+                .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
+                // ⭐ the whole of complaint 2: it used to live on the view, so it lasted exactly as
+                // long as the tab and reopening put you back where you started
+                .check("and the FILE carries the preview rig", ctx -> {
+                    ClipDocument reopened = ClipFiles.read(ctx.get(COPY_FILE));
+                    ctx.require("the file re-read as a document", reopened != null);
+                    String wanted = ctx.get(RIG_AFTER);
+                    ctx.log("on disk: mesh '" + reopened.previewMeshRef() + "', skeleton '"
+                            + reopened.previewSkeletonRef() + "', expected skeleton '" + wanted + "'");
+                    return wanted.equals(reopened.previewSkeletonRef())
+                            && !reopened.previewMeshRef().isEmpty();
+                })
+                .step("put the rig back", ctx ->
+                        view(ctx).state().setPreviewSkeletonRef(ctx.get(RIG_BEFORE)))
+                .settleMs(600)
+                // ⚠️ An animation-only import has a rig and no geometry. Refusing to build anything
+                // for one left the Skeleton Tree empty and the gizmo with nothing to aim at, so the
+                // clip could not be worked on at all.
+                .step("clear the mesh, keeping the skeleton", ctx -> {
+                    ctx.put(RIG_AFTER, view(ctx).state().previewMeshRef());
+                    view(ctx).state().setPreviewMeshRef("");
+                })
+                .waitUntil("the rig is still there with nothing to draw",
+                        ctx -> view(ctx).preview().skeleton() != null)
+                .check("the skeleton tree still has bones to list", ctx -> {
+                    var skeleton = view(ctx).preview().skeleton();
+                    ctx.log("mesh = '" + view(ctx).state().previewMeshRef() + "', rig joints = "
+                            + (skeleton == null ? -1 : skeleton.jointCount()));
+                    return skeleton != null && skeleton.jointCount() > 0;
+                })
+                .screenshot("99_clip_rig_without_mesh")
+                .step("put the mesh back", ctx ->
+                        view(ctx).state().setPreviewMeshRef(ctx.get(RIG_AFTER)))
+                .settleMs(600);
+
         s.teardown("remove the clip this scenario wrote", ctx -> {
             File copy = ctx.get(COPY_FILE);
             if (copy != null && copy.isFile() && !copy.delete()) {
@@ -1394,6 +1479,13 @@ public class ClipAuthoringScenario implements UIScenario {
         // and the middle of a short one is still over the label rather than past it
         return new float[]{row.getPositionX() + Math.min(6f, Math.max(1f, row.getSizeWidth() / 2f)),
                 row.getPositionY() + row.getSizeHeight() / 2f};
+    }
+
+    /** Whether the toolbar's Save button is active, or null when it is not on screen. */
+    @Nullable
+    private static Boolean saveIsActive(TestContext ctx) {
+        var found = EsUiTest.descendantsWithIdPrefix(view(ctx), "es_clip_save");
+        return found.isEmpty() ? null : found.get(0).isActive();
     }
 
     /** What the Basic Settings "Snap to Frames" row is showing, or null when it is not on screen. */

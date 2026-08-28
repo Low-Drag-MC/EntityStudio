@@ -116,24 +116,32 @@ public final class PrefabBuilder {
      * path into {@code cache/<uuid>/mesh/}, so its cache directory is two levels up. Without that the
      * model draws untextured, which reads as a broken import rather than a deliberately split preview.
      *
-     * @return the created root (already parented), or null when the mesh does not resolve
+     * <p>⚠️ <b>A skeleton with no mesh still builds.</b> An animation-only import — a Mixamo
+     * {@code idle.glb}, a clip saved on its own — has a rig and no geometry, and refusing to build
+     * anything for it left the Skeleton Tree empty and the gizmo with nothing to aim at, so the clip
+     * could not be worked on at all. There is nothing to draw and that is honest; there is still a
+     * rig to pose, list and correct.
+     *
+     * @return the created root (already parented), or null when neither half resolves
      */
     @Nullable
     public static ESObject instantiate(ESObject parent, String meshRef, String skeletonRef) {
         Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
-        if (mesh == null) {
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
+        if (mesh == null && skeleton == null) {
             return null;
         }
-        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
-        ESObject modelRoot = new ESObject(mesh.name());
+        ESObject modelRoot = new ESObject(mesh != null ? mesh.name() : "Rig");
         ESObject[] bones = buildBones(modelRoot, skeleton);
 
-        ESObject meshObject = new ESObject(mesh.name());
-        var renderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
-        renderer.setMeshName(meshRef);
-        renderer.setMaterials(manifestMaterials(meshRef, mesh.name()));
-        modelRoot.addChild(meshObject);
-        modelRoot.setUnitHeight(bindRenderer(renderer, meshRef, skeleton, bones));
+        if (mesh != null) {
+            ESObject meshObject = new ESObject(mesh.name());
+            var renderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
+            renderer.setMeshName(meshRef);
+            renderer.setMaterials(manifestMaterials(meshRef, mesh.name()));
+            modelRoot.addChild(meshObject);
+            modelRoot.setUnitHeight(bindRenderer(renderer, meshRef, skeleton, bones));
+        }
 
         var animation = modelRoot.addComponent(new AnimationComponent());
         animation.setSkeletonRef(skeletonRef);

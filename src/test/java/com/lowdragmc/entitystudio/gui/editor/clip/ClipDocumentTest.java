@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -269,6 +270,68 @@ class ClipDocumentTest {
 
         doc.insertKey(channel, 0.5f, new float[]{0f, 12f, 0f});
         assertTrue(doc.animatedJoints().contains("Tail"));
+    }
+
+    // ------------------------------------------------------------------ the preview rig
+
+    /**
+     * Which mesh and skeleton the editor previews this clip on is saved <b>with the clip</b>, in the
+     * editor-only segment the runtime never reads. It lived on the view before, which meant picking
+     * one, saving, and reopening put you back where you started.
+     */
+    @Test
+    void thePreviewRigSurvivesBeingSavedAndReopened() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.setPreviewMeshRef("file:mesh/amy.es_mesh");
+        doc.setPreviewSkeletonRef("file:skeleton/amy.es_skeleton");
+
+        ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
+
+        assertEquals("file:mesh/amy.es_mesh", reopened.previewMeshRef());
+        assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
+    }
+
+    /** A clip that never recorded one reads back empty rather than inventing something. */
+    @Test
+    void aClipWithNoPreviewRigRecordedComesBackWithNone() {
+        ClipDocument reopened = ClipDocument.fromFileTag(ClipDocument.fromAsset(walk()).toFileTag());
+
+        assertEquals("", reopened.previewMeshRef());
+        assertEquals("", reopened.previewSkeletonRef());
+    }
+
+    /**
+     * ⚠️ Choosing a preview mesh is an edit; the inference that fills one in when a tab opens is not.
+     *
+     * <p>This editor has had the "unsaved from the moment it opened" bug twice, and both times the
+     * cause was the same shape: something that runs by itself on arrival moved the version, so Save
+     * cleared a flag that came straight back. Inference is a guess offered on arrival.
+     */
+    @Test
+    void inferringAPreviewRigIsNotAnEditButChoosingOneIs() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        int opened = doc.version();
+
+        doc.setPreviewRigIfUnset("file:mesh/amy.es_mesh", "file:skeleton/amy.es_skeleton");
+
+        assertEquals(opened, doc.version(), "inference must not dirty a clip nobody has touched");
+        assertEquals("file:mesh/amy.es_mesh", doc.previewMeshRef());
+
+        doc.setPreviewMeshRef("file:mesh/other.es_mesh");
+        assertNotEquals(opened, doc.version(), "picking one by hand is an edit and has to be saved");
+    }
+
+    /** And it only fills what is missing — a clip that recorded one keeps it. */
+    @Test
+    void inferenceDoesNotOverwriteAPreviewRigTheClipAlreadyCarries() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.setPreviewMeshRef("file:mesh/chosen.es_mesh");
+
+        doc.setPreviewRigIfUnset("file:mesh/guessed.es_mesh", "file:skeleton/guessed.es_skeleton");
+
+        assertEquals("file:mesh/chosen.es_mesh", doc.previewMeshRef());
+        assertEquals("file:skeleton/guessed.es_skeleton", doc.previewSkeletonRef(),
+                "the half that was missing is still filled in");
     }
 
     @Test

@@ -37,10 +37,6 @@
   background: #2B2B2B;
 }
 
-.es-clip-gizmo-bar {
-  background: #2B2B2B;
-}
-
 // One lane band, shared by every row kind.
 .es-clip-lane {
   background: #262626;

@@ -206,7 +206,10 @@ public class ClipEditorView extends View {
                 .setId("es_clip_save");
         save.style(style -> style.tooltips(Component.translatable(
                 state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
-        save.setActive(state.writable);
+        // ⚠️ Follows the dirty flag, on the ROW's tick. It used to be set once at build time, so a
+        // saved document still offered a live Save button — which reads as "it is still dirty, my
+        // save did nothing". The row is always present; the button is not always active.
+        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
         copy.setText("es.clip.make_copy")
