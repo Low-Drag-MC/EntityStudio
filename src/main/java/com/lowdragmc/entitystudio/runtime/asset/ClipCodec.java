@@ -32,8 +32,9 @@ public final class ClipCodec {
             CompoundTag eventTag = new CompoundTag();
             eventTag.putFloat("time", event.time());
             eventTag.putString("id", event.id());
-            if (!event.args().isEmpty()) {
-                eventTag.putString("args", event.args());
+            CompoundTag args = event.argsView();
+            if (!args.isEmpty()) {
+                eventTag.put("args", args);
             }
             events.add(eventTag);
         }
@@ -78,7 +79,8 @@ public final class ClipCodec {
         ClipEvent[] events = new ClipEvent[eventsTag.size()];
         for (int i = 0; i < events.length; i++) {
             CompoundTag eventTag = eventsTag.getCompound(i);
-            events[i] = new ClipEvent(eventTag.getFloat("time"), eventTag.getString("id"), eventTag.getString("args"));
+            events[i] = new ClipEvent(eventTag.getFloat("time"), eventTag.getString("id"),
+                    readEventArgs(eventTag));
         }
 
         ListTag tracksTag = tag.getList("tracks", Tag.TAG_COMPOUND);
@@ -130,6 +132,29 @@ public final class ClipCodec {
         tag.putIntArray("values", FloatPacking.pack(track.copyValues()));
         return tag;
     }
+
+    /**
+     * A notify's arguments, from either shape this key has had.
+     *
+     * <p>⚠️ {@code args} used to be a plain string. {@code getCompound} on one returns an empty
+     * compound, so reading the new way alone would drop an old author's arguments without a word.
+     * They come back under {@link #LEGACY_ARGS} instead — a name that says where they came from, so
+     * a graph reading it is reading something stated rather than guessing what the string meant.
+     */
+    private static CompoundTag readEventArgs(CompoundTag eventTag) {
+        if (eventTag.contains("args", Tag.TAG_STRING)) {
+            String legacy = eventTag.getString("args");
+            CompoundTag args = new CompoundTag();
+            if (!legacy.isEmpty()) {
+                args.putString(LEGACY_ARGS, legacy);
+            }
+            return args;
+        }
+        return eventTag.getCompound("args");
+    }
+
+    /** Where a pre-NBT notify argument string lands. See {@link #readEventArgs}. */
+    public static final String LEGACY_ARGS = "value";
 
     private static Track readTrack(CompoundTag tag) {
         return new Track(

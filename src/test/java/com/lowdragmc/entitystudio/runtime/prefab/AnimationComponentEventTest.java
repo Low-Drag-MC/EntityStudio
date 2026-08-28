@@ -72,7 +72,7 @@ class AnimationComponentEventTest {
     @Test
     void playingAcrossANotifyFiresItOnce() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep", "left")));
+        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep", args("foot", "left"))));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -98,7 +98,7 @@ class AnimationComponentEventTest {
     @Test
     void scrubbingFiresNothing() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep", "")));
+        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep")));
         List<String> fired = listen(component);
 
         component.setTime(0f);
@@ -119,7 +119,7 @@ class AnimationComponentEventTest {
     @Test
     void aNotifyAtTheStartFiresWhenPlaybackBegins() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0f, "start", "")));
+        component.setLiveClip(() -> clipWith(false, new ClipEvent(0f, "start")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -133,7 +133,7 @@ class AnimationComponentEventTest {
     @Test
     void aLoopingClipFiresOncePerLap() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep", "")));
+        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -149,10 +149,18 @@ class AnimationComponentEventTest {
     @Test
     void aComponentWithNoListenerJustPlays() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep", "")));
+        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep")));
         component.setTime(0f);
         component.play();
         component.advance(0.9f);
         assertEquals(0.9f, component.getTime(), 1e-5f);
     }
+
+    /** A one-key argument compound, so a fixture can say what it is carrying. */
+    private static CompoundTag args(String key, String value) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString(key, value);
+        return tag;
+    }
+
 }

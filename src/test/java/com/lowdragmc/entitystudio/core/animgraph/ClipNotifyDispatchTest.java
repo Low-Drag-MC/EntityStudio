@@ -14,6 +14,7 @@ import java.util.List;
 
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.*;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * The far end of a clip notify: {@link AnimGraphInstance} hands what an update produced to the
@@ -51,8 +52,8 @@ public class ClipNotifyDispatchTest {
 
     private static Clip footsteps() {
         return withEvents("walk", "spine", 1f, true,
-                new ClipEvent(0.25f, "footstep_l", "left"),
-                new ClipEvent(0.75f, "footstep_r", "right"));
+                new ClipEvent(0.25f, "footstep_l", args("foot", "left")),
+                new ClipEvent(0.75f, "footstep_r", args("foot", "right")));
     }
 
     @Test
@@ -66,7 +67,8 @@ public class ClipNotifyDispatchTest {
         assertEquals(1, runner.events.size(), "one notify crossed, one dispatched");
         assertEquals(GraphEvent.Kind.CLIP_EVENT, runner.events.get(0).kind());
         assertEquals("footstep_l", runner.events.get(0).name());
-        assertEquals("left", runner.events.get(0).args(), "the author's args travel with it");
+        assertEquals("left", runner.events.get(0).args().getString("foot"),
+                "the author's args travel with it, as a compound rather than a string");
 
         inst.update(0.5f);   // crosses 0.75
         assertEquals(2, runner.events.size());
@@ -156,7 +158,7 @@ public class ClipNotifyDispatchTest {
     void aLayersNotifyFiresInItsOwnBlueprintExactlyOnce() {
         Skeleton skeleton = skeleton3();
         Clip base = linearX("base", "spine", 0, 10, 1f, true);
-        Clip swing = withEvents("swing", "spine", 1f, true, new ClipEvent(0.25f, "hit", ""));
+        Clip swing = withEvents("swing", "spine", 1f, true, new ClipEvent(0.25f, "hit"));
 
         AnimGraphInstance caller = AnimGraphBinding
                 .bind(compileOk(callerGraph()), skeleton, resolver(base, swing)).newInstance();
@@ -229,4 +231,12 @@ public class ClipNotifyDispatchTest {
         assertDoesNotThrow(() -> inst.update(0.5f));
         assertEquals(1, runs[0]);
     }
+
+    /** A one-key argument compound, so a fixture can say what it is carrying. */
+    private static CompoundTag args(String key, String value) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString(key, value);
+        return tag;
+    }
+
 }

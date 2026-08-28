@@ -16,6 +16,7 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -418,7 +419,7 @@ public class NotifyTrackEditor extends ClipTrackEditor {
         NotifyUIState st = (NotifyUIState) state;
         ClipDocument document = ctx.state().document;
         CompoundSnapshot before = CompoundSnapshot.of(document);
-        ClipDocument.Notify created = document.addNotify(Math.max(0f, time), "event", "");
+        ClipDocument.Notify created = document.addNotify(Math.max(0f, time), "event", null);
         CompoundSnapshot after = CompoundSnapshot.of(document);
         ctx.pushApplied("es.clip.edit.add_notify", () -> after.restore(document), () -> before.restore(document));
         st.selected.clear();
@@ -454,15 +455,17 @@ public class NotifyTrackEditor extends ClipTrackEditor {
      * sidesteps the object-identity trap the previous version fell into: an undo that re-created a
      * notify left every other history entry pointing at an object the document no longer held.
      */
-    private record CompoundSnapshot(List<float[]> times, List<String> ids, List<String> args) {
+    private record CompoundSnapshot(List<float[]> times, List<String> ids, List<CompoundTag> args) {
         static CompoundSnapshot of(ClipDocument document) {
             List<float[]> times = new ArrayList<>();
             List<String> ids = new ArrayList<>();
-            List<String> args = new ArrayList<>();
+            List<CompoundTag> args = new ArrayList<>();
             for (ClipDocument.Notify notify : document.notifies()) {
                 times.add(new float[]{notify.time()});
                 ids.add(notify.id());
-                args.add(notify.args());
+                // ⚠️ copied: the snapshot is what an undo restores, and a live reference to the
+                // very compound the author is editing would restore whatever it had become
+                args.add(notify.args().copy());
             }
             return new CompoundSnapshot(times, ids, args);
         }
@@ -530,8 +533,18 @@ public class NotifyTrackEditor extends ClipTrackEditor {
                         document.setNotifyId(notify, value);
                         ctx.refreshPreview();
                     }, notify.id(), readOnly));
-            group.addConfigurator(new StringConfigurator("es.clip.notify.args",
-                    notify::args, value -> document.setNotifyArgs(notify, value), notify.args(), readOnly));
+            // ⚠️ A tag field, not a text field. A notify's arguments are a CompoundTag — see
+            // ClipEvent — so the author edits NBT here and the Event Graph reads it with KilaGraph's
+            // mc/nbt nodes, rather than both ends inventing a way to parse one string.
+            var args = new com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator(
+                    "es.clip.notify.args", notify::args,
+                    value -> document.setNotifyArgs(notify,
+                            value instanceof CompoundTag compound ? compound : new CompoundTag()),
+                    new CompoundTag(), false);
+            args.setTips(Component.translatable("es.clip.notify.args.tips"));
+            args.tagField.setCompoundTagOnly();
+            args.tagField.setActive(!readOnly);
+            group.addConfigurator(args);
             NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
                     notify::time, value -> {
                         document.moveNotify(notify, value.floatValue());

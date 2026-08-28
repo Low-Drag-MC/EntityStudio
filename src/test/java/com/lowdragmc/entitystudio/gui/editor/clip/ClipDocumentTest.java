@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * The clip editor's document layer. {@link Clip} throws on invalid data and a throw in a UI
@@ -55,7 +56,7 @@ class ClipDocumentTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         return new Clip("walk", 2f, true,
                 new Track[]{cubicTranslation(), linearRotation()},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep", "left")},
+                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args("foot", "left"))},
                 rootMotion);
     }
 
@@ -105,7 +106,7 @@ class ClipDocumentTest {
         assertEquals(2, back.trackCount());
         assertEquals(1, back.eventCount());
         assertEquals("footstep", back.event(0).id());
-        assertEquals("left", back.event(0).args());
+        assertEquals("left", back.event(0).args().getString("foot"));
         assertNotNull(back.rootMotion(), "root motion is carried through verbatim, not re-extracted");
         assertSamplesEqual(original, back, twoJoints());
     }
@@ -416,8 +417,8 @@ class ClipDocumentTest {
     void notifiesStaySortedAndInsideTheClip() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
 
-        ClipDocument.Notify late = doc.addNotify(1.5f, "land", "");
-        doc.addNotify(0.2f, "anticipate", "");
+        ClipDocument.Notify late = doc.addNotify(1.5f, "land", null);
+        doc.addNotify(0.2f, "anticipate", null);
         doc.moveNotify(late, -3f);
 
         assertEquals(0f, late.time(), EPS, "a negative event time is outside [0, duration] and would throw");
@@ -431,7 +432,7 @@ class ClipDocumentTest {
     void aNotifyPastTheLastKeyStretchesTheClipRatherThanBeingClipped() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
 
-        doc.addNotify(4f, "late", "");
+        doc.addNotify(4f, "late", null);
 
         assertEquals(4f, doc.duration(), EPS);
         assertEquals(4f, doc.toAsset().event(1).time(), EPS);
@@ -446,7 +447,7 @@ class ClipDocumentTest {
 
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
         doc.moveKey(channel, channel.key(0), 0.75f);
-        doc.addNotify(1f, "extra", "");
+        doc.addNotify(1f, "extra", null);
         doc.setLoop(false);
 
         doc.restore(before);
@@ -518,4 +519,12 @@ class ClipDocumentTest {
         assertEquals(1, Interpolation.LINEAR.ordinal());
         assertEquals(2, Interpolation.CUBIC.ordinal());
     }
+
+    /** A one-key argument compound, so a fixture can say what it is carrying. */
+    private static CompoundTag args(String key, String value) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString(key, value);
+        return tag;
+    }
+
 }

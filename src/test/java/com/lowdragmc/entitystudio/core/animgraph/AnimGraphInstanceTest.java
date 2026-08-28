@@ -129,7 +129,7 @@ public class AnimGraphInstanceTest {
         g.var("rate", VarType.FLOAT, 1f);
 
         Clip clip = withEvents("walk", "spine", 1f, true,
-                new ClipEvent(0f, "start", ""), new ClipEvent(0.5f, "half", ""));
+                new ClipEvent(0f, "start"), new ClipEvent(0.5f, "half"));
         AnimGraphInstance inst = instance(g.build(), clip);
 
         inst.update(0.3f); // (−ε, 0.3]: fires "start" only

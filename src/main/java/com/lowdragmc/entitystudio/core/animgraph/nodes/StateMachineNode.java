@@ -199,10 +199,10 @@ public final class StateMachineNode extends AnimNode {
         int target = tr.target;
         sm.states[target].poseRoot.initializeSubtree(instance);
         s.stateTime[target] = 0f;
-        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name, ""));
+        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name));
         if (tr.duration <= 0f) {
             s.current = target;
-            instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[cur].name, ""));
+            instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[cur].name));
             // register weights at the start position without advancing time
             sm.states[target].poseRoot.update(instance, weight, 0f);
         } else {
@@ -215,7 +215,7 @@ public final class StateMachineNode extends AnimNode {
     }
 
     private void finishTransition(AnimGraphInstance instance, State s) {
-        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[s.from].name, ""));
+        instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_EXIT, sm.states[s.from].name));
         s.current = s.to;
         s.inTransition = false;
         s.from = -1;

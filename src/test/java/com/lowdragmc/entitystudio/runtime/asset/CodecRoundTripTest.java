@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class CodecRoundTripTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         Clip clip = new Clip("walk", 2f, true,
                 new Track[]{cubic, rot},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep", "left")},
+                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args("foot", "left"))},
                 rootMotion);
 
         Clip back = ClipCodec.read(ClipCodec.write(clip));
@@ -77,7 +78,7 @@ class CodecRoundTripTest {
         assertEquals(true, back.loop());
         assertEquals(1, back.eventCount());
         assertEquals("footstep", back.event(0).id());
-        assertEquals("left", back.event(0).args());
+        assertEquals("left", back.event(0).args().getString("foot"));
         assertNotNull(back.rootMotion());
 
         // sampling equivalence beats field-by-field comparison
@@ -102,4 +103,52 @@ class CodecRoundTripTest {
         back.rootMotion().deltaBetween(1.5f, 2.5f, true, delta);
         assertEquals(1f, delta.x, 1e-5f);
     }
+
+    /**
+     * ⚠️ A notify's {@code args} used to be a plain string on disk. {@code getCompound} on a string
+     * tag returns an empty compound, so reading the new way alone would drop an old author's
+     * arguments without a word — this is the migration that stops it, and the key it lands under is
+     * stated rather than guessed at.
+     */
+    @Test
+    void aNotifyArgumentWrittenAsAStringStillComesBack() {
+        CompoundTag clipTag = ClipCodec.write(new Clip("legacy", 1f, false,
+                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0})},
+                new ClipEvent[]{new ClipEvent(0.5f, "footstep")}, null));
+
+        // rewrite the event's args the way an older build wrote it
+        CompoundTag event = clipTag.getList("events", Tag.TAG_COMPOUND).getCompound(0);
+        event.putString("args", "left");
+
+        Clip back = ClipCodec.read(clipTag);
+
+        assertEquals("left", back.event(0).args().getString(ClipCodec.LEGACY_ARGS),
+                "an argument string written before args became a compound is kept, not dropped");
+    }
+
+    /** And a compound written the new way is not mistaken for one. */
+    @Test
+    void aNotifyArgumentCompoundRoundTripsWhole() {
+        CompoundTag args = new CompoundTag();
+        args.putString("surface", "stone");
+        args.putFloat("volume", 0.8f);
+        Clip clip = new Clip("modern", 1f, false,
+                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0})},
+                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args)}, null);
+
+        Clip back = ClipCodec.read(ClipCodec.write(clip));
+
+        assertEquals("stone", back.event(0).args().getString("surface"));
+        assertEquals(0.8f, back.event(0).args().getFloat("volume"), 1e-6f);
+    }
+
+    /** A one-key argument compound, so a fixture can say what it is carrying. */
+    private static CompoundTag args(String key, String value) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString(key, value);
+        return tag;
+    }
+
 }

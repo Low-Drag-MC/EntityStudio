@@ -290,17 +290,18 @@ public final class ClipDocument {
     public static final class Notify {
         private float time;
         private String id;
-        private String args;
+        /** Structured arguments; see {@link ClipEvent}. Live — mutate through the document. */
+        private CompoundTag args;
 
-        private Notify(float time, String id, String args) {
+        private Notify(float time, String id, CompoundTag args) {
             this.time = time;
             this.id = id;
-            this.args = args;
+            this.args = args == null ? new CompoundTag() : args;
         }
 
         public float time() { return time; }
         public String id() { return id; }
-        public String args() { return args; }
+        public CompoundTag args() { return args; }
     }
 
     // ------------------------------------------------------------------ construction
@@ -315,7 +316,7 @@ public final class ClipDocument {
         }
         for (int e = 0; e < clip.eventCount(); e++) {
             ClipEvent event = clip.event(e);
-            doc.notifies.add(new Notify(event.time(), event.id(), event.args()));
+            doc.notifies.add(new Notify(event.time(), event.id(), event.args()));   // args() copies
         }
         for (int c = 0; c < clip.curveCount(); c++) {
             ClipCurve source = clip.curve(c);
@@ -1119,8 +1120,9 @@ public final class ClipDocument {
     /** Live view, ordered by time. */
     public List<Notify> notifies() { return notifies; }
 
-    public Notify addNotify(float time, String id, String args) {
-        Notify notify = new Notify(Math.max(0f, time), id == null ? "" : id, args == null ? "" : args);
+    public Notify addNotify(float time, String id, @Nullable CompoundTag args) {
+        Notify notify = new Notify(Math.max(0f, time), id == null ? "" : id,
+                args == null ? new CompoundTag() : args.copy());
         notifies.add(notify);
         sortNotifies();
         touch();
@@ -1166,8 +1168,8 @@ public final class ClipDocument {
         touch();
     }
 
-    public void setNotifyArgs(Notify notify, String args) {
-        String next = args == null ? "" : args;
+    public void setNotifyArgs(Notify notify, @Nullable CompoundTag args) {
+        CompoundTag next = args == null ? new CompoundTag() : args.copy();
         if (next.equals(notify.args)) return;
         notify.args = next;
         touch();
@@ -1188,12 +1190,12 @@ public final class ClipDocument {
      * <p>New {@link Notify} instances every time, deliberately. Nothing outside a single interaction
      * may hold one across an undo, and that is easier to guarantee than to remember.
      */
-    public void replaceNotifies(List<float[]> times, List<String> ids, List<String> args) {
+    public void replaceNotifies(List<float[]> times, List<String> ids, List<CompoundTag> args) {
         notifies.clear();
         for (int i = 0; i < times.size(); i++) {
             notifies.add(new Notify(times.get(i)[0],
                     i < ids.size() ? ids.get(i) : "",
-                    i < args.size() ? args.get(i) : ""));
+                    i < args.size() ? args.get(i).copy() : new CompoundTag()));
         }
         sortNotifies();
         touch();

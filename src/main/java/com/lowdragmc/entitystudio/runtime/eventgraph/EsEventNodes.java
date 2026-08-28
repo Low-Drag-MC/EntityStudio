@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import org.joml.Vector3f;
 
 import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * The nodes an Event Graph needs that a general-purpose blueprint library has no reason to have.
@@ -122,9 +123,16 @@ public final class EsEventNodes {
         /** The id that fired — the useful half when the filter is left empty. */
         @OutputPort
         public String name = "";
-        /** The free-form argument string the author put on the notify. */
+        /**
+         * The arguments the author put on the notify, as a compound.
+         *
+         * <p>⚠️ A {@code CompoundTag} rather than a string, so a footstep can say which surface and
+         * how loud without every consumer inventing its own way to parse one line. KilaGraph already
+         * has the readers — {@code mc/nbt}'s Get / Path Get / Has / Keys — so nothing here has to
+         * grow a parser.
+         */
         @OutputPort
-        public String args = "";
+        public CompoundTag args = new CompoundTag();
 
         /** Which notify this listens for — public so {@link EsEventGraph} can index the handlers. */
         public String notifyFilter() {
@@ -138,7 +146,7 @@ public final class EsEventNodes {
             // Null is normal, not a failure: the editor pulls these pins to draw them long before
             // any entity exists, and every node here has to answer its declared default instead.
             ctx.setOutput("name", event == null ? "" : event.name());
-            ctx.setOutput("args", event == null ? "" : event.args());
+            ctx.setOutput("args", event == null ? new CompoundTag() : event.args());
             ctx.flow("next");
         }
     }

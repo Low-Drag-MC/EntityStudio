@@ -324,6 +324,7 @@
   "es.clip.details.joint": "Joint",
   "es.clip.notify.id": "Id",
   "es.clip.notify.args": "Args",
+  "es.clip.notify.args.tips": "Structured arguments for this notify, as NBT. Read them in the Event Graph with the mc/nbt nodes (Get, Path Get, Has, Keys) - a footstep can carry a surface and a volume without anything having to parse one line of text.",
   "es.clip.notify.time": "Time",
   "es.clip.notify.at": "at %ss",
   "es.clip.remove": "Remove",

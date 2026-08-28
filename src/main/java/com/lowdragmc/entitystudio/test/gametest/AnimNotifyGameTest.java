@@ -63,7 +63,7 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, handler, 42f);
 
         AnimGraphInstance instance = running(helper, blueprint, "notify entry",
-                clipWithNotifies(new ClipEvent(0.5f, "footstep", "")));
+                clipWithNotifies(new ClipEvent(0.5f, "footstep")));
 
         instance.update(0.25f);
         assertEq(helper, "nothing has crossed the notify yet",
@@ -90,8 +90,8 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, addHandler(blueprint, "footstep_r"), 2f);
 
         AnimGraphInstance instance = running(helper, blueprint, "notify filter",
-                clipWithNotifies(new ClipEvent(0.25f, "footstep_l", ""),
-                        new ClipEvent(0.75f, "footstep_r", "")));
+                clipWithNotifies(new ClipEvent(0.25f, "footstep_l"),
+                        new ClipEvent(0.75f, "footstep_r")));
 
         instance.update(0.4f);
         assertEq(helper, "the left handler ran", 1f,
@@ -102,7 +102,7 @@ public final class AnimNotifyGameTest {
 
         // a name no handler listens for changes nothing
         AnimGraphInstance other = running(helper, blueprint, "unmatched notify",
-                clipWithNotifies(new ClipEvent(0.25f, "footstep_x", "")));
+                clipWithNotifies(new ClipEvent(0.25f, "footstep_x")));
         other.update(0.4f);
         assertEq(helper, "an unmatched notify runs no handler", 0f,
                 other.getParam(other.paramIndex("Speed")), EPS);
@@ -147,7 +147,7 @@ public final class AnimNotifyGameTest {
         wire(event, branch, "falseExec", onLeft, "trigger");
 
         AnimGraphInstance instance = running(helper, blueprint, "two notifies one frame",
-                clipWithNotifies(new ClipEvent(0.2f, "left", ""), new ClipEvent(0.6f, "right", "")));
+                clipWithNotifies(new ClipEvent(0.2f, "left"), new ClipEvent(0.6f, "right")));
 
         // ONE update crossing both, in that order
         instance.update(0.8f);
@@ -156,7 +156,7 @@ public final class AnimNotifyGameTest {
 
         // and the reverse order, so the assertion cannot be passing on "the last write happens to win"
         AnimGraphInstance reversed = running(helper, blueprint, "two notifies reversed",
-                clipWithNotifies(new ClipEvent(0.2f, "right", ""), new ClipEvent(0.6f, "left", "")));
+                clipWithNotifies(new ClipEvent(0.2f, "right"), new ClipEvent(0.6f, "left")));
         reversed.update(0.8f);
         assertEq(helper, "and in the other order the other arm ran last",
                 1f, reversed.getParam(reversed.paramIndex("Speed")), EPS);
@@ -182,7 +182,7 @@ public final class AnimNotifyGameTest {
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved notify handler");
         AnimGraphInstance instance = instantiate(compiled,
-                clipWithNotifies(new ClipEvent(0.5f, "footstep", "")));
+                clipWithNotifies(new ClipEvent(0.5f, "footstep")));
         EsEventGraph graph = SharedEventGraphs.get("test:notify", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         assertTrue(helper, "and the handler came back with it",
