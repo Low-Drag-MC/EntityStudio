@@ -27,13 +27,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Shared fixtures for animgraph tests: a tiny skeleton, hand-built clips and an IR builder. */
-final class TestGraphs {
+public final class TestGraphs {
 
     private TestGraphs() {
     }
 
     /** root → spine → arm, identity bind pose. */
-    static Skeleton skeleton3() {
+    public static Skeleton skeleton3() {
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
         return new Skeleton(joints, new LocalPose(3));
     }
@@ -58,7 +58,7 @@ final class TestGraphs {
         return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, 0, 10, duration)}, events, null);
     }
 
-    static ClipResolver resolver(Clip... clips) {
+    public static ClipResolver resolver(Clip... clips) {
         Map<String, Clip> byName = new HashMap<>();
         for (Clip clip : clips) {
             byName.put(clip.name(), clip);
@@ -75,14 +75,14 @@ final class TestGraphs {
     }
 
     /** Compiles and asserts success, printing the report on failure. */
-    static CompiledAnimGraph compileOk(IRGraph ir) {
+    public static CompiledAnimGraph compileOk(IRGraph ir) {
         CompileResult result = AnimGraphCompiler.compile(ir);
         assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
         return result.graph();
     }
 
     /** A minimal ANIMGRAPH body playing one clip (used as state bodies). */
-    static IRGraph clipBody(String clipName) {
+    public static IRGraph clipBody(String clipName) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", clipName));

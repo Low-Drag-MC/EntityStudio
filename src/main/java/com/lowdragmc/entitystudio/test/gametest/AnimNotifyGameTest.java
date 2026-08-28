@@ -19,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -213,6 +215,91 @@ public final class AnimNotifyGameTest {
             instance.update(1f / 20f);
         }
         assertEq(helper, "a clip with no notifies never entered the handler",
+                0f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The author's arguments reach a node, not just the dispatcher.
+     *
+     * <p>⚠️ <b>This is the pin nothing was proving.</b> {@code args} became a {@link CompoundTag} so
+     * a footstep could say which surface and how loud, and every assertion about it stopped at a
+     * boundary: a fake {@code EventGraphRunner} in the unit tests, the codec in the round-trip
+     * tests, the document in the editor tests. None of them run a KilaGraph executor, so
+     * {@code OnAnimNotify.execute}'s {@code setOutput("args", ...)} could have been writing into a
+     * pin no wire could ever attach to — a missing {@code TypeHandle} for {@code CompoundTag} would
+     * look exactly like this, with the whole suite green.
+     *
+     * <p>So it is read the way an author would read it: through {@code mc/nbt}'s Get, which is the
+     * reason for choosing a compound over a string in the first place. If that node cannot be wired
+     * to this pin, the feature does not exist however well the tag round-trips.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNotifysArgumentsCanBeReadByANodeInTheGraph(GameTestHelper helper) {
+        AnimationBlueprint blueprint = playerBlueprint();
+        NodeModel handler = addHandler(blueprint, "footstep");
+        var event = blueprint.eventGraph().graphModel;
+
+        // Get(args, "volume") as a float -> Speed
+        NodeModel get = addNode(event, NbtGetNode.class, new Vector2f(-700, 200));
+        setOption(get, "valueType", NbtValueType.FLOAT);
+        setInputConstant(get, "key", "volume");
+        wire(event, handler, "args", get, "tag");
+
+        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-500, 200));
+        setOption(set, "var", "Speed");
+        wire(event, get, "out", set, "value");
+        wire(event, handler, "next", set, "trigger");
+
+        CompoundTag args = new CompoundTag();
+        args.putString("surface", "stone");
+        args.putFloat("volume", 7f);
+        AnimGraphInstance instance = running(helper, blueprint, "notify args",
+                clipWithNotifies(new ClipEvent(0.5f, "footstep", args)));
+
+        instance.update(0.75f);
+        assertEq(helper, "the handler read the author's own argument out of the compound",
+                7f, instance.getParam(instance.paramIndex("Speed")), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A notify carrying no arguments hands the node an empty compound, not null.
+     *
+     * <p>The pin's declared default. Without it the first author to place a bare footstep would get
+     * whatever a null tag does inside somebody else's node, which for {@code NbtGetNode} is the type
+     * default and for the next node might not be.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNotifyWithNoArgumentsReadsAsTheTypeDefault(GameTestHelper helper) {
+        AnimationBlueprint blueprint = playerBlueprint();
+        NodeModel handler = addHandler(blueprint, "footstep");
+        var event = blueprint.eventGraph().graphModel;
+
+        NodeModel get = addNode(event, NbtGetNode.class, new Vector2f(-700, 200));
+        setOption(get, "valueType", NbtValueType.FLOAT);
+        setInputConstant(get, "key", "volume");
+        wire(event, handler, "args", get, "tag");
+
+        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-500, 200));
+        setOption(set, "var", "Speed");
+        wire(event, get, "out", set, "value");
+        wire(event, handler, "next", set, "trigger");
+
+        // the (time, id) constructor — an author who typed no arguments at all
+        AnimGraphInstance instance = running(helper, blueprint, "notify without args",
+                clipWithNotifies(new ClipEvent(0.5f, "footstep")));
+
+        // ⚠️ Seeded to a sentinel first. The value being asserted is the FLOAT default, which is
+        // also 0 — the same number this variable would hold if the handler had never run, if the
+        // wire had never been made, or if the notify had never fired. Without something else in
+        // there beforehand this test passes for four different reasons and distinguishes none.
+        instance.setFloat(instance.paramIndex("Speed"), 99f);
+
+        instance.update(0.75f);
+        assertEq(helper, "the handler ran, and reading a key that is not there gave 0 rather than throwing",
                 0f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
     }

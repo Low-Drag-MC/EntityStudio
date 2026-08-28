@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.TestGraphs;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -341,6 +343,51 @@ class AdditiveLayerTest {
         // and again, because a fixed point that only holds for one hop is not a fixed point
         ClipDocument twice = ClipDocument.fromFileTag(reopened.toFileTag());
         assertEquals(6f, scaleAt(twice.toAsset(), "bone", 0f).x, EPS);
+    }
+
+    /**
+     * The correction reaches a <b>posed skeleton</b>, through the file, through the binding, through
+     * a graph — not just a track somebody looked up by the same name that wrote it.
+     *
+     * <p>⚠️ <b>Every other assertion in this file reads the baked track directly</b>
+     * ({@code scaleAt} → {@code trackOf} → {@code Track.sample}), which finds a track by the joint
+     * name and never asks a skeleton whether that name is one of its joints. The bake <i>creates</i>
+     * tracks for joints that had none ({@link #aJointWithNoTrackGetsOneComposedAgainstTheBindPose}),
+     * so a bake writing a name the skeleton cannot resolve would drop the whole correction at
+     * {@code ClipBinding} — and every test here would still pass, because they look the track up by
+     * the same string the bake wrote.
+     *
+     * <p>The other half of why this seam is worth its own test: <b>the editor previews the live
+     * document, the game plays the bake</b>. A discrepancy between the two shows up nowhere in the
+     * editor, which is the definition of a bug found by a player.
+     */
+    @Test
+    void theBakedCorrectionSurvivesTheFileAndReachesAPoseAGraphProduces() {
+        ClipDocument doc = document(track("bone", TrackPath.SCALE,
+                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
+        key(doc, channel, 0f, 3f, 3f, 3f);
+
+        // through the file, exactly as saving and reopening does
+        Clip baked = ClipDocument.fromFileTag(doc.toFileTag()).toAsset();
+        Skeleton skeleton = rig();
+
+        var graph = TestGraphs.compileOk(TestGraphs.clipBody(baked.name()));
+        var instance = AnimGraphBinding.bind(graph, skeleton, TestGraphs.resolver(baked)).newInstance();
+        assertTrue(instance.binding().diagnostics().isEmpty(),
+                "the baked clip bound to the rig without a single dropped track: "
+                        + instance.binding().diagnostics());
+
+        LocalPose pose = new LocalPose(skeleton.jointCount());
+        instance.update(0f);
+        instance.evaluate(pose);
+
+        Vector3f scale = pose.getScale(1, new Vector3f());
+        // 2 (base) * 3 (correction) — not 2, which is what a dropped correction gives, and not 3,
+        // which is what a correction that replaced the base instead of composing onto it gives
+        assertEquals(6f, scale.x, EPS, "the posed bone carries base x correction");
+        assertEquals(6f, scale.y, EPS);
+        assertEquals(6f, scale.z, EPS);
     }
 
     /**
