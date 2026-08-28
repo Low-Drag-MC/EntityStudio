@@ -28,8 +28,18 @@ public final class EntityAnimator {
     private final AnimContext context = new AnimContext();
     private final AnimContext.ParameterSink sink;
 
-    /** Seconds of animation owed but not yet played, when the update rate is being throttled. */
-    private float pendingTime;
+    /**
+     * Where the graph writes when the displayed pose is trailing it — Unreal's
+     * {@code CachedBoneSpaceTransforms}.
+     *
+     * <p>Null until the first frame this animator is actually throttled, which is most of them: a
+     * second pose is about a kilobyte for a 25-joint rig, and a character nobody is throttling never
+     * pays for one. {@link #localPose} is then the displayed pose that trails towards it, which is
+     * exactly Unreal's pair and exactly the direction Unreal lerps in
+     * ({@code SkeletalMeshComponent.cpp:3262} — displayed towards cached, not the reverse).
+     */
+    @org.jetbrains.annotations.Nullable
+    private LocalPose targetPose;
 
     public EntityAnimator(AnimGraphBinding binding) {
         this.binding = binding;
@@ -71,11 +81,92 @@ public final class EntityAnimator {
      * frame rate the client is running, while gameplay stays on the tick (doc 16 §3.2).
      */
     public void update(float dt) {
+        prepareFrame(dt);
+        advanceFrame(dt, null);
+    }
+
+    /**
+     * The half of a frame that has to happen where the world is: parameters in, Event Graphs run.
+     *
+     * <p>Split from {@link #advanceFrame} so the expensive half can be handed to a worker thread.
+     * What stays here is everything that reads gameplay or touches structure shared between
+     * entities — see {@link AnimGraphInstance#runEventGraphs}.
+     *
+     * @param dt the step this frame will advance by, including any time owed from skipped frames
+     */
+    public void prepareFrame(float dt) {
         context.applyTo(sink);
         applyContextToLinkedLayers();
-        instance.update(dt);
-        instance.evaluate(localPose);
+        instance.runEventGraphs(dt);
+    }
+
+    /**
+     * The half of a frame that is pure pose maths, and may run on any thread.
+     *
+     * <p>Touches nothing but this animator's own state: the graph instance is per entity, the
+     * binding under it is immutable once bound, and the Event Graph — the one part that is neither —
+     * already ran in {@link #prepareFrame}.
+     *
+     * <p>Three cases, which is Unreal's update-rate shape exactly
+     * ({@code USkeletalMeshComponent::PostAnimEvaluation}):
+     *
+     * <ul>
+     *   <li><b>evaluate, no interpolation</b> — the ordinary full-rate frame. The graph writes
+     *       straight into the displayed pose.</li>
+     *   <li><b>evaluate, interpolating</b> — the graph writes into {@link #targetPose} and the
+     *       displayed pose starts moving towards it.</li>
+     *   <li><b>skipped</b> — either keep moving towards the last evaluated pose, or, when
+     *       interpolation is off, hold. Holding costs <b>nothing at all</b>: no blend and no local →
+     *       model pass either, since neither input moved.</li>
+     * </ul>
+     *
+     * @param dt   seconds to advance the graph by
+     * @param rate what this frame is allowed to do, or <b>null for "everything, at full rate"</b> —
+     *             an editor preview, a test, or anything else with no measured size on screen
+     * @return whether the displayed pose changed
+     */
+    public boolean advanceFrame(float dt, @org.jetbrains.annotations.Nullable ESUpdateRate rate) {
+        boolean update = rate == null || rate.shouldUpdate();
+        boolean evaluate = rate == null || rate.shouldEvaluate();
+        // ⚠️ Asked as its own question, not inferred from the alpha being 1. On the last frame before
+        // the next evaluation the alpha IS 1 — that is how the displayed pose arrives — so reading
+        // "alpha == 1" as "not trailing" would skip precisely the frame that lands it, and a distant
+        // character would animate for ever at a reduced amplitude.
+        boolean trailing = rate != null && rate.interpolating();
+        if (update) {
+            instance.update(dt);
+        }
+        if (evaluate) {
+            instance.evaluate(trailing ? target() : localPose);
+        } else if (!trailing) {
+            return false;
+        }
+        long poseStart = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
+        if (trailing) {
+            // nlerp on the shorter arc per joint, which is what LerpBoneTransforms does — a
+            // component-wise lerp of the quaternions would shorten the arm as it swung
+            localPose.blendWith(target(), rate.interpolationAlpha());
+        }
         modelPose.computeFrom(binding.skeleton(), localPose);
+        com.lowdragmc.entitystudio.runtime.StudioProfiler.endPose(poseStart);
+        return true;
+    }
+
+    /**
+     * The trailing target, seeded from the pose currently displayed.
+     *
+     * <p>Seeded rather than left at identity: the first interpolated frame blends towards this, and
+     * a fresh {@code LocalPose} is the bind pose — so an entity would visibly snap towards a T-pose
+     * on the frame it first became distant enough to throttle.
+     */
+    private LocalPose target() {
+        LocalPose target = targetPose;
+        if (target == null) {
+            target = new LocalPose(localPose.size());
+            target.copyFrom(localPose);
+            targetPose = target;
+        }
+        return target;
     }
 
     /**
@@ -109,28 +200,6 @@ public final class EntityAnimator {
     @org.jetbrains.annotations.Nullable
     private java.util.List<AnimContext.ParameterSink> linkedSinks;
     private int linkGeneration = -1;
-
-    /**
-     * Advances only every {@code everyNFrames}-th call, accumulating the skipped time so the
-     * animation still runs at the right speed (doc 08 §3).
-     *
-     * <p>The skipped time is <b>accumulated, not discarded</b>: a throttled animator plays the
-     * same amount of animation as an unthrottled one, just in coarser steps. Discarding it would
-     * make distant characters walk in slow motion, and would silently swallow clip events, whose
-     * windows are computed from the time actually advanced.
-     *
-     * @return true when this call evaluated
-     */
-    public boolean updateThrottled(float dt, int everyNFrames, long frameCounter) {
-        pendingTime += dt;
-        if (everyNFrames > 1 && frameCounter % everyNFrames != 0) {
-            return false;
-        }
-        float step = pendingTime;
-        pendingTime = 0f;
-        update(step);
-        return true;
-    }
 
     /** Adapts a graph instance to what {@link AnimContext} needs, keeping core free of runtime. */
     private record InstanceSink(AnimGraphInstance instance) implements AnimContext.ParameterSink {

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.state.*;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.animation.EntityAnimator;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
@@ -409,18 +410,83 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * assets are re-checked on a cooldown, and a link that could not be made is retried on another.
      * Both are counted in calls rather than in seconds, so they behave the same however this is
      * driven.
+     *
+     * <p><b>Both halves in one call, at full rate.</b> The frame pass drives the two separately —
+     * {@link #updateFrame} then {@link #evaluateFrame()}, possibly on different threads and possibly
+     * skipping the second — but a preview, a test or anything else holding this component directly
+     * wants "advance it and pose it, now", which is what this is.
      */
     public void advance(float seconds) {
+        prepareFrame(seconds, null);
+        evaluateFrame();
+    }
+
+    // ---- what prepareFrame decided, for the evaluateFrame that follows it ----
+
+    private transient boolean framePrepared;
+    private transient float frameStep;
+    private transient boolean frameUpdate;
+    @Nullable
+    private transient ESUpdateRate frameRate;
+
+    /**
+     * The render-thread half of {@link #advance}: upkeep, wiring, and the Event Graph.
+     *
+     * <p>Everything here either reads the world or touches something shared between entities, which
+     * is precisely why it is separated from the pose maths that follows it. See
+     * {@link ESComponent#evaluateFrame()} and {@code AnimGraphInstance.runEventGraphs}.
+     *
+     * @param rate the entity's update rate, or null for "every frame, fully" — an editor preview, a
+     *             test, or anything else with no measured size on screen
+     */
+    private void prepareFrame(float seconds, @Nullable ESUpdateRate rate) {
+        framePrepared = false;
         maintainLayers();
         EntityAnimator current = animator;
         if (current == null || owner == null) {
             return;
         }
         bindGraphToTree(current);
-        float dt = playing ? Math.max(seconds, 0f) * speed : 0f;
-        current.update(dt);
-        poseVersion++;
-        applyRootMotion();
+        frameRate = rate;
+        frameUpdate = rate == null || rate.shouldUpdate();
+        // ⚠️ The owed time goes in BEFORE the speed multiplier, because it is real elapsed time like
+        // the frame's own, and it goes in at all because dropping it is how a throttled character
+        // ends up walking slower than an unthrottled one — an error that grows with distance and
+        // that no test counting evaluations would ever see.
+        float owed = rate == null ? 0f : rate.additionalTime();
+        frameStep = playing ? Math.max(seconds + owed, 0f) * speed : 0f;
+        if (frameUpdate) {
+            current.prepareFrame(frameStep);
+        }
+        framePrepared = true;
+    }
+
+    /**
+     * The worker-thread half: advance the pose graph, interpolate, compose, and travel.
+     *
+     * <p>Root motion moves this tree's own root object, which nothing else touches while this runs —
+     * and the driver joins before anything draws, so what it wrote is visible to the render pass.
+     */
+    @Override
+    public void evaluateFrame() {
+        if (!framePrepared) {
+            return;
+        }
+        framePrepared = false;
+        EntityAnimator current = animator;
+        if (current == null) {
+            return;
+        }
+        long started = StudioProfiler.begin();
+        boolean posed = current.advanceFrame(frameStep, frameRate);
+        StudioProfiler.endEval(started);
+        StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
+        if (posed) {
+            poseVersion++;
+        }
+        if (frameUpdate) {
+            applyRootMotion();
+        }
     }
 
     /**
@@ -1059,23 +1125,29 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * epoch it was stamped with and the hand-rolled 0.25 s ceiling all went with it.
      *
      * <p>⚠️ <b>A paused blueprint still advances by zero rather than not advancing.</b> That is not
-     * pedantry: {@code advance(0)} maintains the layer links and re-poses, which is what keeps a
+     * pedantry: advancing by zero maintains the layer links and re-poses, which is what keeps a
      * paused preview showing the pose it is paused on. It also still costs what a pose costs, so it
      * is measured — a scene full of paused subjects that reported as free is how the profiler lied
      * once already.
+     *
+     * <p><b>This is only the render-thread half.</b> It decides what this frame will be — the step,
+     * whether to evaluate at all, how far to interpolate — and runs the parts that cannot leave this
+     * thread. {@link #evaluateFrame()} does the rest, and the driver may run it on a worker or skip
+     * straight past it.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
+        long started = StudioProfiler.begin();
         resolveNow();
         var owner = owner();
         if (owner == null) {
+            StudioProfiler.endPrepare(started);
             return;
         }
         var tree = owner.tree();
         boolean running = isPlaying() && tree != null && tree.isPlaying();
-        StudioProfiler.beginEval();
-        advance(running ? deltaSeconds : 0f);
-        StudioProfiler.endEval();
+        prepareFrame(running ? deltaSeconds : 0f, tree == null ? null : tree.updateRate());
+        StudioProfiler.endPrepare(started);
     }
 
 }

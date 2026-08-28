@@ -37,6 +37,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     static final int TICKS = 1;
     /** {@link #updates} bit: this class overrides {@link #updateFrame}. */
     static final int FRAMES = 2;
+    /** {@link #updates} bit: this class overrides {@link #evaluateFrame}. */
+    static final int PARALLEL = 4;
 
     /**
      * <b>Which update hooks a class overrides</b>, worked out once per class and never declared.
@@ -58,24 +60,24 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     private static final ClassValue<Integer> OVERRIDDEN_HOOKS = new ClassValue<>() {
         @Override
         protected Integer computeValue(Class<?> type) {
-            return (overrides(type, "updateTick") ? TICKS : 0)
-                    | (overrides(type, "updateFrame") ? FRAMES : 0);
+            return (overrides(type, "updateTick", float.class) ? TICKS : 0)
+                    | (overrides(type, "updateFrame", float.class) ? FRAMES : 0)
+                    | (overrides(type, "evaluateFrame") ? PARALLEL : 0);
         }
     };
 
     /**
-     * Whether anything between {@code type} and {@link ESComponent} declares {@code name(float)}.
+     * Whether anything between {@code type} and {@link ESComponent} declares {@code name(params)}.
      *
      * <p>Walked rather than asked with {@code getMethod}, which would find the base class's own and
      * answer yes for everybody. Abstract intermediates count: {@code MovementComponent} declares
      * {@code updateTick} and {@code CharacterMovementComponent} inherits it.
      */
-    private static boolean overrides(Class<?> type, String name) {
+    private static boolean overrides(Class<?> type, String name, Class<?>... params) {
         for (Class<?> c = type; c != null && c != ESComponent.class; c = c.getSuperclass()) {
             for (var method : c.getDeclaredMethods()) {
                 if (method.getName().equals(name)
-                        && method.getParameterCount() == 1
-                        && method.getParameterTypes()[0] == float.class) {
+                        && java.util.Arrays.equals(method.getParameterTypes(), params)) {
                     return true;
                 }
             }
@@ -432,6 +434,36 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * The rest of this component's frame, <b>on whatever thread the driver has spare</b>.
+     *
+     * <p>Called immediately after {@link #updateFrame} and only for the same frame — so a component
+     * that overrides both is really declaring a split: what has to happen on the render thread, and
+     * what does not. A component that overrides only {@code updateFrame} is unaffected and keeps
+     * running exactly where it always did.
+     *
+     * <p>The split exists because pose evaluation was 5.98 ms of a 6.17 ms frame at 1726 entities,
+     * on one core, while the others were idle. Unreal splits in the same place
+     * ({@code ParallelAnimationEvaluation}) and for the same reason.
+     *
+     * <h2>⚠️ The contract, which nothing can check for you</h2>
+     *
+     * <p>This runs concurrently with the same method on <b>other</b> components — never with anything
+     * else, because the driver joins before the frame is drawn and Minecraft's client tick is the
+     * render thread. So:
+     *
+     * <ul>
+     *   <li><b>Reading</b> the world, the entity, or another tree is safe: nothing is writing them
+     *       while this runs.</li>
+     *   <li><b>Writing</b> anything outside this component's own tree is not. That includes lazily
+     *       filling a shared cache, which is the way this goes wrong without looking like it.</li>
+     *   <li>Anything that has to touch shared state belongs in {@link #updateFrame}, which is exactly
+     *       why the two are separate calls rather than a flag.</li>
+     * </ul>
+     */
+    public void evaluateFrame() {
+    }
+
+    /**
      * Whether this component's class takes part in the simulation tick — see {@link #OVERRIDDEN_HOOKS}.
      * A field read; never reflection at run time.
      */
@@ -442,6 +474,11 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     /** Whether this component's class takes part in the frame update. */
     public final boolean participatesInFrame() {
         return (updates & FRAMES) != 0;
+    }
+
+    /** Whether this component's class has a worker-thread half — see {@link #evaluateFrame()}. */
+    public final boolean participatesInParallelFrame() {
+        return (updates & PARALLEL) != 0;
     }
 
     // ---- the two switches ----

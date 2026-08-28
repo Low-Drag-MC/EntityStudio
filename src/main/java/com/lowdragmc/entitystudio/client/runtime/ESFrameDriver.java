@@ -92,6 +92,16 @@ public final class ESFrameDriver {
         return frameSeconds(Minecraft.getInstance().getTimer());
     }
 
+    /**
+     * The worker halves collected during a pass, reused rather than allocated.
+     *
+     * <p>One list for the whole pass, not one per entity: the point of collecting them is to have
+     * every piece of splittable work in one place before deciding how many threads to spread it over.
+     * Only ever touched on the render thread, and only between the collection loop and the join.
+     */
+    private static final java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> WORKERS =
+            new java.util.ArrayList<>();
+
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -100,10 +110,20 @@ public final class ESFrameDriver {
         }
         frame++;
         lastDeltaSeconds = frameSeconds(event.getPartialTick());
+        long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
         long now = System.nanoTime();
+        boolean parallel = ESAnimParallel.enabled();
+        WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < SEEN_WINDOW_NANOS;
-            handle.updateFrame(frame, lastDeltaSeconds, seen);
+            handle.updateFrame(frame, lastDeltaSeconds, seen, parallel ? WORKERS : null);
         }
+        // ⚠️ Joins before returning, which is what makes reading the world from a worker safe: the
+        // client tick IS this thread, so nothing can be writing what they read. See ESAnimParallel.
+        if (parallel) {
+            ESAnimParallel.run(WORKERS);
+            WORKERS.clear();
+        }
+        com.lowdragmc.entitystudio.runtime.StudioProfiler.endPass(started);
     }
 }

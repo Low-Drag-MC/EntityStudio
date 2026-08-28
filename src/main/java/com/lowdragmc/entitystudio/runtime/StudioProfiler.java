@@ -37,26 +37,62 @@ package com.lowdragmc.entitystudio.runtime;
  */
 public final class StudioProfiler {
 
-    /** One window of the frame clock, already averaged per frame. Client only — a server has none. */
-    public record Sample(int frames, int entities, double evalMsPerFrame, double eventMsPerFrame,
+    /**
+     * One window of the frame clock, already averaged per frame. Client only — a server has none.
+     *
+     * <h2>⚠️ Which of these are wall clock and which are work</h2>
+     *
+     * <p>{@link #passMsPerFrame} is measured once, on the render thread, around the whole frame pass:
+     * it is <b>how much longer a frame took because of this mod</b>, and it is the only number to
+     * quote as a cost. Everything else is summed across whatever threads did the work, so with
+     * parallel evaluation on, {@code prep + eval} exceeds {@code pass} — by design, and by roughly the
+     * factor the parallelism achieved. Reporting only the sum would have made the parallel version
+     * look slower than the serial one it beats.
+     *
+     * @param prepMsPerFrame  the render-thread half: asset resolution, layer upkeep, and the Event
+     *                        Graph. {@code eventMsPerFrame} is a slice of this
+     * @param evalMsPerFrame  advancing the pose graph and producing a pose
+     * @param poseMsPerFrame  a <b>slice of</b> {@code evalMsPerFrame}: interpolation and the local →
+     *                        model space pass. Split out because it is the part update-rate
+     *                        throttling cannot skip, so the ratio between it and the rest is what
+     *                        decides how much throttling can ever be worth
+     * @param evaluationsPerFrame how many animators produced a pose. Against {@code animatorsPerFrame},
+     *                        this is the throttling actually happening rather than being configured
+     */
+    public record Sample(int frames, int entities, double passMsPerFrame, double prepMsPerFrame,
+                         double evalMsPerFrame, double poseMsPerFrame, double eventMsPerFrame,
                          double skinMsPerFrame, double submitMsPerFrame, double drawCallsPerFrame,
+                         double animatorsPerFrame, double evaluationsPerFrame,
                          double windowSeconds) {
+        /** What the whole mod cost this frame, in wall clock. */
         public double totalMsPerFrame() {
-            return evalMsPerFrame + skinMsPerFrame + submitMsPerFrame;
+            return passMsPerFrame + skinMsPerFrame + submitMsPerFrame;
+        }
+
+        /** The work done, summed over threads — larger than {@link #totalMsPerFrame} when parallel. */
+        public double workMsPerFrame() {
+            return prepMsPerFrame + evalMsPerFrame + skinMsPerFrame + submitMsPerFrame;
         }
 
         public double fps() {
             return windowSeconds <= 0 ? 0 : frames / windowSeconds;
         }
 
+        /** How many animators one evaluation covers — 1.0 means nothing is being throttled. */
+        public double evaluationRatio() {
+            return evaluationsPerFrame <= 0 ? 0 : animatorsPerFrame / evaluationsPerFrame;
+        }
+
         @Override
         public String toString() {
-            // event is a SLICE of eval, not another term: the Event Graph runs inside update()
+            // event is a SLICE of prep and pose is a SLICE of eval, not further terms
             return String.format(
-                    "entities=%d frames=%d eval=%.3fms (event=%.3fms) skin=%.3fms submit=%.3fms "
-                            + "total=%.3fms draws=%.1f fps=%.1f",
-                    entities, frames, evalMsPerFrame, eventMsPerFrame, skinMsPerFrame,
-                    submitMsPerFrame, totalMsPerFrame(), drawCallsPerFrame, fps());
+                    "entities=%d frames=%d pass=%.3fms [prep=%.3fms (event=%.3fms) eval=%.3fms "
+                            + "(pose=%.3fms)] skin=%.3fms submit=%.3fms total=%.3fms "
+                            + "anim=%.0f eval=%.0f (1:%.2f) draws=%.1f fps=%.1f",
+                    entities, frames, passMsPerFrame, prepMsPerFrame, eventMsPerFrame, evalMsPerFrame,
+                    poseMsPerFrame, skinMsPerFrame, submitMsPerFrame, totalMsPerFrame(),
+                    animatorsPerFrame, evaluationsPerFrame, evaluationRatio(), drawCallsPerFrame, fps());
         }
     }
 
@@ -119,7 +155,28 @@ public final class StudioProfiler {
     /** Volatile: the server thread reads what the client thread wrote when the bench starts. */
     private static volatile boolean enabled;
 
-    private static long evalNanos;
+    /**
+     * The frame-clock accumulators that a worker thread can reach.
+     *
+     * <p>⚠️ <b>Atomic because the frame pass is not single-threaded any more.</b> These used to be
+     * plain {@code static long}s with a matching {@code static long} start stamp, which under parallel
+     * evaluation would not have thrown or corrupted anything — it would have quietly reported a
+     * <i>wrong number</i>, which is the failure mode a profiler must not have. The start stamp is now
+     * the caller's local instead of a field, which removes the interleaving rather than tolerating it.
+     */
+    private static final java.util.concurrent.atomic.AtomicLong PREP_NANOS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong EVAL_NANOS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong POSE_NANOS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong ANIMATORS =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong EVALUATIONS =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    /** Wall clock of the whole frame pass, taken on the render thread. See {@link Sample}. */
+    private static long passNanos;
     private static long skinNanos;
     private static long submitNanos;
     private static long drawCalls;
@@ -127,7 +184,6 @@ public final class StudioProfiler {
     private static int peakEntities;
     private static long windowStartNanos;
 
-    private static long evalStart;
     private static long skinStart;
     private static long submitStart;
 
@@ -153,7 +209,12 @@ public final class StudioProfiler {
     }
 
     private static void reset() {
-        evalNanos = 0;
+        PREP_NANOS.set(0);
+        EVAL_NANOS.set(0);
+        POSE_NANOS.set(0);
+        ANIMATORS.set(0);
+        EVALUATIONS.set(0);
+        passNanos = 0;
         skinNanos = 0;
         submitNanos = 0;
         drawCalls = 0;
@@ -240,15 +301,62 @@ public final class StudioProfiler {
 
     // ---- the frame clock: client only ----
 
-    public static void beginEval() {
-        if (enabled) {
-            evalStart = System.nanoTime();
+    /**
+     * A start stamp for one of the {@code end*} calls below, or 0 when profiling is off.
+     *
+     * <p>Returned rather than stored, so that two threads bracketing the same phase cannot overwrite
+     * each other's start — see the note on the accumulators.
+     */
+    public static long begin() {
+        return enabled ? System.nanoTime() : 0L;
+    }
+
+    /**
+     * The render-thread half of one animator's frame: resolution, layer upkeep, the Event Graph.
+     *
+     * @param start from {@link #begin()}; 0 is ignored, which is the disabled case
+     */
+    public static void endPrepare(long start) {
+        if (start != 0L) {
+            PREP_NANOS.addAndGet(System.nanoTime() - start);
         }
     }
 
-    public static void endEval() {
+    /** Advancing the pose graph and producing a pose — the half that can run on a worker. */
+    public static void endEval(long start) {
+        if (start != 0L) {
+            EVAL_NANOS.addAndGet(System.nanoTime() - start);
+        }
+    }
+
+    /**
+     * The slice of {@link #endEval} spent turning a local pose into a model-space one.
+     *
+     * <p>Its own counter because it is the part <b>update-rate throttling cannot skip</b>: skipping
+     * an evaluation still leaves a pose to interpolate and compose every frame. Until this was split
+     * out, "evaluation costs 5.98 ms" gave no way to tell whether throttling could remove five of
+     * them or one — every rate tier chosen before measuring it would have been a guess.
+     */
+    public static void endPose(long start) {
+        if (start != 0L) {
+            POSE_NANOS.addAndGet(System.nanoTime() - start);
+        }
+    }
+
+    /** One animator was asked for a frame, and whether it actually produced a pose. */
+    public static void countAnimator(boolean evaluated) {
         if (enabled) {
-            evalNanos += System.nanoTime() - evalStart;
+            ANIMATORS.incrementAndGet();
+            if (evaluated) {
+                EVALUATIONS.incrementAndGet();
+            }
+        }
+    }
+
+    /** Wall clock of the whole frame pass, including whatever it waited for. Render thread only. */
+    public static void endPass(long start) {
+        if (start != 0L) {
+            passNanos += System.nanoTime() - start;
         }
     }
 
@@ -306,9 +414,14 @@ public final class StudioProfiler {
         long eventNanos = com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance
                 .takeEventGraphNanos();
         Sample sample = new Sample(frames, peakEntities,
-                evalNanos / 1_000_000.0 / f, eventNanos / 1_000_000.0 / f,
+                passNanos / 1_000_000.0 / f,
+                PREP_NANOS.get() / 1_000_000.0 / f,
+                EVAL_NANOS.get() / 1_000_000.0 / f,
+                POSE_NANOS.get() / 1_000_000.0 / f,
+                eventNanos / 1_000_000.0 / f,
                 skinNanos / 1_000_000.0 / f,
-                submitNanos / 1_000_000.0 / f, (double) drawCalls / f, seconds);
+                submitNanos / 1_000_000.0 / f, (double) drawCalls / f,
+                (double) ANIMATORS.get() / f, (double) EVALUATIONS.get() / f, seconds);
         reset();
         return sample;
     }

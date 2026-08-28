@@ -129,33 +129,105 @@ class EntityAnimatorTest {
         assertEquals(2f, spineX(animator), EPS);   // 0.25 of the way from 0 to 8
     }
 
-    // ---- update-rate throttling (doc 08 §3)
+    // ---- update-rate throttling (doc 08 §3, and ESUpdateRate)
+
+    /** One frame as the frame driver runs it: ask the rate, then hand the animator what it said. */
+    private static boolean frame(EntityAnimator animator, ESUpdateRate rate, int frameId,
+                                 float deltaSeconds, boolean seen, float screenRadiusSquared) {
+        rate.advance(frameId, deltaSeconds, seen, screenRadiusSquared);
+        float step = deltaSeconds + rate.additionalTime();
+        if (rate.shouldUpdate()) {
+            animator.prepareFrame(step);
+        }
+        animator.advanceFrame(step, rate);
+        return rate.shouldEvaluate();
+    }
 
     /**
      * A throttled animator must play the SAME amount of animation, in coarser steps. Discarding the
      * skipped time would make distant characters move in slow motion and would silently shorten the
      * event windows, which are computed from the time actually advanced.
+     *
+     * <p>Driven off screen, where the rate is 1 in 4 and interpolation is off — the case where the
+     * displayed pose has to land exactly where a full-rate one did, with no blend to hide a
+     * discrepancy.
      */
     @Test
     void throttlingCoarsensStepsWithoutLosingTime() {
         EntityAnimator full = new EntityAnimator(binding());
         EntityAnimator throttled = new EntityAnimator(binding());
+        ESUpdateRate rate = new ESUpdateRate(0);
 
         full.update(0.4f);
-        assertFalse(throttled.updateThrottled(0.1f, 4, 1));
-        assertFalse(throttled.updateThrottled(0.1f, 4, 2));
-        assertFalse(throttled.updateThrottled(0.1f, 4, 3));
-        assertTrue(throttled.updateThrottled(0.1f, 4, 4));
+        boolean[] evaluated = new boolean[5];
+        for (int id = 1; id <= 4; id++) {
+            evaluated[id] = frame(throttled, rate, id, 0.1f, false, 0f);
+        }
 
+        // the first is forced (nothing had been drawn before it), then 1 in 4
+        assertTrue(evaluated[1]);
+        assertFalse(evaluated[2]);
+        assertFalse(evaluated[3]);
+        assertTrue(evaluated[4]);
         assertEquals(spineX(full), spineX(throttled), EPS);
     }
 
+    /** Something filling the screen is never throttled, whatever the frame counter says. */
     @Test
-    void throttleOfOneEvaluatesEveryFrame() {
+    void aSubjectFillingTheScreenEvaluatesEveryFrame() {
         EntityAnimator animator = new EntityAnimator(binding());
-        assertTrue(animator.updateThrottled(0.1f, 1, 1));
-        assertTrue(animator.updateThrottled(0.1f, 1, 2));
-        assertEquals(2f, spineX(animator), EPS);
+        ESUpdateRate rate = new ESUpdateRate(0);
+
+        for (int id = 1; id <= 4; id++) {
+            assertTrue(frame(animator, rate, id, 0.1f, true, 0.9f), "frame " + id);
+        }
+        assertEquals(4f, spineX(animator), EPS);
+    }
+
+    /**
+     * ⚠️ <b>The interpolated pose has to arrive.</b> A trailing blend whose alpha did not open up as
+     * the next evaluation approached would ease towards the target for ever and never reach it, so a
+     * distant character would animate at a permanently reduced amplitude — which reads as "the
+     * animation is wrong at a distance", not as a rate problem.
+     */
+    @Test
+    void anInterpolatedPoseArrivesBeforeTheNextEvaluation() {
+        EntityAnimator interpolated = new EntityAnimator(binding());
+        ESUpdateRate rate = new ESUpdateRate(0);
+        float distant = 0.05f;   // under both thresholds: two frames of skip, interpolated
+
+        // 1 forced, 2 skipped, 3 evaluated (and owed the skipped tenth), 4 and 5 skipped
+        boolean[] evaluated = new boolean[6];
+        for (int id = 1; id <= 5; id++) {
+            evaluated[id] = frame(interpolated, rate, id, 0.1f, true, distant);
+        }
+        assertTrue(evaluated[1]);
+        assertFalse(evaluated[2]);
+        assertTrue(evaluated[3]);
+        assertFalse(evaluated[4]);
+        assertFalse(evaluated[5]);
+
+        // The graph is at 0.3 s — a third of the loop, so 3.0 — because the time skipped at frames
+        // 2, 4 and 5 was owed and handed over rather than dropped. And the DISPLAYED pose is there
+        // too: frame 5 is the last one before the next evaluation, so its alpha was 1.
+        EntityAnimator full = new EntityAnimator(binding());
+        full.update(0.3f);
+        assertEquals(3f, spineX(full), EPS);
+        assertEquals(spineX(full), spineX(interpolated), EPS);
+    }
+
+    /** ⚠️ It really does trail, which is the price: mid-way it is behind, and that is the design. */
+    @Test
+    void anInterpolatedPoseTrailsInBetween() {
+        EntityAnimator interpolated = new EntityAnimator(binding());
+        ESUpdateRate rate = new ESUpdateRate(0);
+        float distant = 0.05f;
+
+        for (int id = 1; id <= 3; id++) {
+            frame(interpolated, rate, id, 0.1f, true, distant);
+        }
+        // frame 3 evaluated to 3.0 but only moved a third of the way there from 1.0
+        assertEquals(1f + (3f - 1f) / 3f, spineX(interpolated), EPS);
     }
 
     // ---- binding cache

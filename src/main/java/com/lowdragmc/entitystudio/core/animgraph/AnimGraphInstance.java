@@ -398,29 +398,72 @@ public final class AnimGraphInstance {
     }
 
     /**
+     * Set by {@link #runEventGraphs} and consumed by the next {@link #beginFrame}, so a step whose
+     * Event Graph was run ahead of the tree walk is not charged for it twice.
+     */
+    private boolean eventGraphRanAhead;
+
+    /**
+     * Runs this graph's Event Graph, and every linked layer's, <b>ahead of</b> the tree walk that
+     * would otherwise do it — after which {@link #update} skips that step for the same {@code dt}.
+     *
+     * <p><b>This exists so that the tree walk can leave the render thread and the Event Graph cannot.</b>
+     * An Event Graph is a KilaGraph blueprint, and KilaGraph resolves a graph's structure lazily into
+     * a {@code PreparedGraph} that is <i>shared by every executor over that graph</i> and can still
+     * grow during a run ({@code PreparedGraph.node} → {@code admit}, and the static {@code CACHE}).
+     * Two entities evaluating the same blueprint on two threads would race on that structure — so the
+     * half that reads the world and mutates shared state stays where the world is single-threaded,
+     * and only the pure pose maths is handed out. Unreal draws the line in the same place and for a
+     * related reason: {@code BlueprintUpdateAnimation} is game thread, and the node tree goes to a
+     * worker through a proxy.
+     *
+     * <p>Calling this is optional. A caller that just calls {@link #update} gets exactly the previous
+     * behaviour — the Event Graph runs first, inside it.
+     */
+    public void runEventGraphs(float dt) {
+        tickEventGraph(dt);
+        eventGraphRanAhead = true;
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.runEventGraphs(dt);
+        }
+    }
+
+    /**
+     * FIRST, and inside update() rather than as something callers must remember: a variable the Event
+     * Graph computes has to be the value this same update reads, or the character reacts one frame
+     * late to everything it derives.
+     */
+    private void tickEventGraph(float dt) {
+        eventPendingDt += dt;
+        if (--eventUpdateCountdown > 0) {
+            return;
+        }
+        eventUpdateCountdown = eventUpdateInterval;
+        float owed = eventPendingDt;
+        eventPendingDt = 0f;
+        if (eventGraph == null) {
+            return;
+        }
+        if (profileEventGraph) {
+            long started = System.nanoTime();
+            eventGraph.run(this, owed);
+            EVENT_GRAPH_NANOS.addAndGet(System.nanoTime() - started);
+        } else {
+            eventGraph.run(this, owed);
+        }
+    }
+
+    /**
      * Everything an update does around the tree walk itself. Split out because an instance running
      * as somebody's <b>linked layer</b> needs all of it — its own Event Graph, its own sync frame,
      * its own pose caches — but must NOT have its Main root walked: the host decides which of its
      * roots run, and Main is not one of them.
      */
     private void beginFrame(float dt) {
-        // FIRST, and inside update() rather than as something callers must remember: a variable the
-        // Event Graph computes has to be the value this same update reads, or the character reacts
-        // one frame late to everything it derives.
-        eventPendingDt += dt;
-        if (--eventUpdateCountdown <= 0) {
-            eventUpdateCountdown = eventUpdateInterval;
-            float owed = eventPendingDt;
-            eventPendingDt = 0f;
-            if (eventGraph != null) {
-                if (profileEventGraph) {
-                    long started = System.nanoTime();
-                    eventGraph.run(this, owed);
-                    EVENT_GRAPH_NANOS.addAndGet(System.nanoTime() - started);
-                } else {
-                    eventGraph.run(this, owed);
-                }
-            }
+        if (eventGraphRanAhead) {
+            eventGraphRanAhead = false;   // this step's Event Graph already ran — see runEventGraphs
+        } else {
+            tickEventGraph(dt);
         }
         events.clear();
         updatedLayerRootCount = 0;

@@ -136,6 +136,87 @@ public final class FramePassGameTest {
         helper.succeed();
     }
 
+    // ---- update rate: what the renderer measured decides what the next frame costs ----
+
+    /**
+     * <b>How big it was drawn is how often it is evaluated</b> — Unreal's Update Rate Optimization,
+     * keyed off the same screen-projection measurement Unreal picks mesh LODs with.
+     *
+     * <p>Here rather than beside {@code ESUpdateRateTest} because the <i>plumbing</i> is what only an
+     * entity has: the renderer writes a size, the frame pass takes it, and the rate is advanced once
+     * per frame per entity. The arithmetic itself is unit-tested; this is the wire between the two
+     * halves, which is where a measurement that never arrives would look exactly like a policy that
+     * decided not to throttle.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void howBigItWasDrawnDecidesHowOftenItIsEvaluated(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        give(pig);
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+
+        // the first frame something is seen on is always a full one, whatever it measured
+        handle.noteDrawn(0.01f);
+        handle.updateFrame(1, 0.016f, true);
+        assertEq(helper, "the frame it comes into view is full", 1,
+                handle.updateRate().evaluationRate());
+
+        handle.noteDrawn(0.01f);
+        handle.updateFrame(2, 0.016f, true);
+        assertEq(helper, "a distant subject evaluates one frame in three", 3,
+                handle.updateRate().evaluationRate());
+
+        handle.noteDrawn(0.9f);
+        handle.updateFrame(3, 0.016f, true);
+        assertEq(helper, "and one filling the screen, every frame", 1,
+                handle.updateRate().evaluationRate());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>The size is consumed, not remembered.</b> An entity that stopped being drawn would
+     * otherwise keep reporting how big it was when it last was — and would keep its full update rate
+     * for as long as it existed, which is the saving inverted.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSizeIsTheLargestSinceTheLastFrameAndThenItIsGone(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        give(pig);
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+
+        // an entity wearing several prefabs is drawn several times; the biggest is the one that counts
+        handle.noteDrawn(0.1f);
+        handle.noteDrawn(0.4f);
+        handle.noteDrawn(0.2f);
+        assertTrue(helper, "the largest of the three",
+                Math.abs(handle.takeScreenRadiusSquared() - 0.4f) < 1e-6f);
+        assertTrue(helper, "and nothing is left behind for the next frame",
+                handle.takeScreenRadiusSquared() == 0f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>One rate per entity, shared by every mount.</b> Unreal shares its tracker across an Actor's
+     * skinned components for the same reason: a character and the cape hanging off it evaluating on
+     * different frames is how a cape starts swimming.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyTreeOnOneEntityIsOnTheSameRate(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        give(pig);
+        ESEntityRuntime handle = ESEntityRuntime.of(pig);
+        var tree = handle.instance(MoverPrefabs.MOUNT);
+
+        assertTrue(helper, "the tree reads the entity's rate, not one of its own",
+                tree != null && tree.updateRate() == handle.updateRate());
+        helper.succeed();
+    }
+
     /** The default visibility, so the two can be compared on one entity. */
     public static final class WhenDrawn extends ESComponent {
         public int frames;

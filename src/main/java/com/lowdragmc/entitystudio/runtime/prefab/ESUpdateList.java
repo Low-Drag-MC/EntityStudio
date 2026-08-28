@@ -248,6 +248,17 @@ public final class ESUpdateList {
      *                     {@link ESComponentType.FrameVisibility}
      */
     public int runFrame(float deltaSeconds, boolean ownerSeen) {
+        return runFrame(deltaSeconds, ownerSeen, null);
+    }
+
+    /**
+     * @param workers where to put the components that also have a worker half
+     *                ({@link ESComponent#evaluateFrame()}), so the driver can run them all at once
+     *                on several threads. <b>Null runs each one inline, immediately</b> — which is the
+     *                serial path, and is what the renderer's catch-up and every test take
+     */
+    public int runFrame(float deltaSeconds, boolean ownerSeen,
+                        @org.jetbrains.annotations.Nullable java.util.List<ESComponent> workers) {
         require(Phase.FRAME);
         ESComponent[] components = list;
         int ran = 0;
@@ -256,6 +267,13 @@ public final class ESUpdateList {
             if (component.pollFrame(ownerSeen)) {
                 component.updateFrame(deltaSeconds);
                 ran++;
+                if (component.participatesInParallelFrame()) {
+                    if (workers == null) {
+                        component.evaluateFrame();
+                    } else {
+                        workers.add(component);
+                    }
+                }
             }
         }
         return ran;

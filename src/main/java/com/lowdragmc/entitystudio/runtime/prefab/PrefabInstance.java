@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -267,7 +268,23 @@ public final class PrefabInstance {
     /** Set by {@link ESEntityRuntime} when it builds this tree; nothing else may call it. */
     public void setEntity(@Nullable ESEntityRuntime entity) {
         this.entity = entity;
+        // one rate object per ENTITY, shared by every mount on it: a character and the cape hanging
+        // off it evaluating on different frames is exactly how a cape starts swimming
+        this.updateRate = entity == null ? new ESUpdateRate(0) : entity.updateRate();
     }
+
+    /**
+     * How often the graphs on this tree are allowed to skip a frame.
+     *
+     * <p>The entity's when this tree is mounted on one, and a private full-rate one otherwise — an
+     * editor preview and a test fixture are never throttled, because nothing has measured how big
+     * they are on screen and "unmeasured" must not mean "distant".
+     */
+    public ESUpdateRate updateRate() {
+        return updateRate;
+    }
+
+    private ESUpdateRate updateRate = new ESUpdateRate(0);
 
     // ---- lifecycle ----
 
@@ -316,7 +333,13 @@ public final class PrefabInstance {
      *                     {@link ESComponentType.FrameVisibility}
      */
     public int updateFrame(float deltaSeconds, boolean ownerSeen) {
-        return ensure(framing).runFrame(deltaSeconds, ownerSeen);
+        return updateFrame(deltaSeconds, ownerSeen, null);
+    }
+
+    /** @param workers see {@link ESUpdateList#runFrame(float, boolean, java.util.List)} */
+    public int updateFrame(float deltaSeconds, boolean ownerSeen,
+                           @Nullable java.util.List<ESComponent> workers) {
+        return ensure(framing).runFrame(deltaSeconds, ownerSeen, workers);
     }
 
     /** Collects the list again if the tree has changed shape since it was built. */

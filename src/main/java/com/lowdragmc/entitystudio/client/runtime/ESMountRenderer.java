@@ -39,8 +39,9 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  * inside this method, which meant a tree drawn twice in one frame (the inventory doll) advanced
  * twice, and "an entity off screen has no moving playhead" was true because of where the call sat.
  * It is {@code ESFrameDriver}'s now, once per frame. What is left here is
- * {@link ESEntityRuntime#noteDrawn()} — the answer to "was anyone looking" — and a stamped catch-up
- * for the entity about to be drawn, which covers the frame something comes into view.
+ * {@link ESEntityRuntime#noteDrawn(float)} — the answer to "was anyone looking", and now also "how
+ * big was it", which is what the update rate is chosen from — and a stamped catch-up for the entity
+ * about to be drawn, which covers the frame something comes into view.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESMountRenderer {
@@ -133,6 +134,9 @@ public final class ESMountRenderer {
         // this does nothing, because the driver already stamped this frame.
         handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.lastDeltaSeconds(), true);
         Entity entity = studio.esSelf();
+        // How big this is on screen, for the next frame's update rate. Measured here rather than in
+        // the driver because here the camera is set up and the entity is in hand — see ESViewMetrics.
+        float screenRadiusSquared = ESViewMetrics.screenRadiusSquaredOf(entity);
         // one per call rather than one per mount: an entity wearing four prefabs faces one way
         Quaternionf orientation = new Quaternionf();
         for (ESMount mount : studio.esMounts()) {
@@ -178,7 +182,7 @@ public final class ESMountRenderer {
             // preview passes false for exactly this reason.
             PrefabRenderWalk.render(instance.root(),
                     new PrefabRenderContext(poseStack, bufferSource, packedLight, allowInstancing));
-            handle.noteDrawn();
+            handle.noteDrawn(screenRadiusSquared);
             poseStack.popPose();
         }
     }

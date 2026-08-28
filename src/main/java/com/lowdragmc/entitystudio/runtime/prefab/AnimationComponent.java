@@ -216,6 +216,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      */
     @Override
     public void updateFrame(float deltaSeconds) {
+        frameStep = 0f;
         clip();   // lazy resolution; every consumer goes through this
         var owner = owner();
         if (owner == null) {
@@ -225,7 +226,30 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         if (!isPlaying() || tree == null || !tree.isPlaying()) {
             return;
         }
-        advance(deltaSeconds);
+        frameStep = deltaSeconds;
+    }
+
+    /** How much {@link #evaluateFrame()} will advance by, decided on the render thread. */
+    private transient float frameStep;
+
+    /**
+     * Sampling and posing, on whatever thread the driver has spare — see
+     * {@link ESComponent#evaluateFrame()}.
+     *
+     * <p>Everything it reads is either this component's own ({@code pose}, {@code trackCursors},
+     * {@code scratch}) or immutable and already resolved (the clip, the skeleton). Resolution itself
+     * stays in {@link #updateFrame} because it goes to the shared asset library.
+     *
+     * <p><b>No update-rate throttling here, deliberately.</b> A single clip is a track sample per
+     * joint; the graph this sits beside is a tree walk, a blend stack and an Event Graph. Throttling
+     * this would buy a fraction of a percent and cost the same second pose buffer and interpolation
+     * that make throttling look right on the expensive one.
+     */
+    @Override
+    public void evaluateFrame() {
+        if (frameStep > 0f) {
+            advance(frameStep);
+        }
     }
 
     /**

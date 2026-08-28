@@ -79,6 +79,9 @@ public final class ESEntityRuntime {
 
     ESEntityRuntime(Entity entity) {
         this.entity = entity;
+        // here rather than at the field, because a field initialiser runs before the constructor
+        // body and would read the entity this line is still assigning
+        this.updateRate = new com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate(entity.getId());
     }
 
     public Entity entity() {
@@ -626,8 +629,49 @@ public final class ESEntityRuntime {
      */
     private long lastDrawnNanos;
 
-    public void noteDrawn() {
+    /**
+     * How big this entity was on screen the last time something drew it — see
+     * {@link com.lowdragmc.entitystudio.runtime.animation.ESScreenProjection}.
+     *
+     * <p>Written by the renderer and read (and cleared) by the frame driver, which is why it is
+     * taken rather than got: an entity that stopped being drawn must not keep reporting the size it
+     * had when it was, or it would keep its full update rate for as long as it existed.
+     *
+     * <p>Measured at draw time rather than computed in the driver on purpose. The driver runs at
+     * {@code RenderFrameEvent.Pre}, before {@code Camera.setup} — so it would be reading the previous
+     * frame's camera, and a future reader would have to rediscover why. The renderer already has the
+     * entity and a set-up camera in hand, and it is the same one-frame-old signal as
+     * {@link #lastDrawnNanos}, which keeps the two consistent instead of subtly different.
+     */
+    private float pendingScreenRadiusSquared;
+
+    /**
+     * How often this entity's animation may skip a frame — one per entity, shared by every mount.
+     *
+     * <p>The id is the stagger key: without one, every entity in a crowd would evaluate on the same
+     * frame and the saving would arrive as a spike every N frames rather than as a lower flat cost.
+     */
+    private final com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate updateRate;
+
+    public com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate updateRate() {
+        return updateRate;
+    }
+
+    /** @param screenRadiusSquared how big it was drawn — {@code ESScreenProjection.radiusSquared} */
+    public void noteDrawn(float screenRadiusSquared) {
         lastDrawnNanos = System.nanoTime();
+        // max, because an entity wearing four prefabs is drawn four times and the biggest of them is
+        // what a player can see detail in
+        if (screenRadiusSquared > pendingScreenRadiusSquared) {
+            pendingScreenRadiusSquared = screenRadiusSquared;
+        }
+    }
+
+    /** The largest size reported since the last call, and clears it. */
+    public float takeScreenRadiusSquared() {
+        float size = pendingScreenRadiusSquared;
+        pendingScreenRadiusSquared = 0f;
+        return size;
     }
 
     /**
@@ -665,13 +709,25 @@ public final class ESEntityRuntime {
      *                  {@code ESComponentType.FrameVisibility}
      */
     public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen) {
+        return updateFrame(frameId, deltaSeconds, ownerSeen, null);
+    }
+
+    /**
+     * @param workers where the worker halves go, or null to run them inline — see
+     *                {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#evaluateFrame()}
+     */
+    public int updateFrame(int frameId, float deltaSeconds, boolean ownerSeen,
+                           @Nullable java.util.List<com.lowdragmc.entitystudio.runtime.prefab.ESComponent> workers) {
         if (frameId == lastFrameAdvanced) {
             return 0;
         }
         lastFrameAdvanced = frameId;
+        // once per entity per frame, before any mount reads it — the rate is a property of the
+        // entity, so two mounts on one boss cannot end up evaluating on different frames
+        updateRate.advance(frameId, deltaSeconds, ownerSeen, takeScreenRadiusSquared());
         int ran = 0;
         for (PrefabInstance instance : instances.values()) {
-            ran += instance.updateFrame(deltaSeconds, ownerSeen);
+            ran += instance.updateFrame(deltaSeconds, ownerSeen, workers);
         }
         return ran;
     }

@@ -31,7 +31,9 @@ public class BenchScenario implements UIScenario {
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "bench", "perf").guiScale(2)
-                .scenarioTimeoutMs(600_000)
+                // three configurations per tier now, so the whole sweep is about three times what it
+                // was — it is the only way to get a before and an after off one machine on one day
+                .scenarioTimeoutMs(1_200_000)
                 // a bench frame at 2000 entities is not a fast frame; the default would trip on the
                 // spawn step alone
                 .defaultTimeoutMs(30_000);
@@ -102,6 +104,28 @@ public class BenchScenario implements UIScenario {
                         sc -> sc.player().setGameMode(GameType.CREATIVE));
     }
 
+    /**
+     * The three configurations every tier is measured in, so "how much did the optimisation buy" is
+     * a number from one run of one scene rather than a comparison across two builds on two days.
+     *
+     * <p>⚠️ Measured <b>in this order and in one window each</b>. Anything else — two builds, two
+     * sessions, a remembered figure from last week — compares the machine's mood as much as the
+     * code, and this project has a scar from exactly that (a distance assertion that went red three
+     * times for being run on a busy computer).
+     */
+    private record Mode(String name, boolean updateRate, boolean parallel) {
+        void apply() {
+            com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate.setEnabled(updateRate);
+            com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.setEnabled(parallel);
+        }
+    }
+
+    private static final Mode[] MODES = {
+            new Mode("baseline", false, false),
+            new Mode("uro", true, false),
+            new Mode("uro+parallel", true, true),
+    };
+
     private static void benchTier(ScenarioBuilder s, int count) {
         s.group("N = " + count, g -> {
             EsUiTest.esCommand(g, "clear");
@@ -109,34 +133,53 @@ public class BenchScenario implements UIScenario {
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es bench " + sc.get(EsFixtures.SUBJECT_PREFAB) + " \""
                             + sc.<String>get(EsFixtures.LOCOMOTION_ABP) + "\" " + count));
-            // let every animator build and the frame rate settle before the window opens
-            g.settleMs(2500).step("warm up", ctx -> {
+            // ⚠️ Long, and it has to be. Trees are built on the entity tick, so at two thousand
+            // subjects the spawn is still resolving blueprints seconds later — and that cost lands
+            // in whichever window is open. A 3.7 s warm-up reported the server tick at 280 ms
+            // against 2.4 ms one tier down, which is a benchmark measuring its own setup.
+            g.settleMs(6000).step("warm up", ctx -> {
             });
-            g.settleMs(3000).step("start the profiler", ctx -> StudioProfiler.start());
-            g.step("read the window", ctx -> {
-                StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
-                // ⚠️ BOTH sides of the tick clock, and the server's is the one that matters most:
-                // it is the whole cost of this mod on a dedicated server, and until 2026-08-25
-                // nothing measured it at all. A single-player run pumps trees on two threads, so
-                // these are two separate windows rather than one shared total.
-                StudioProfiler.TickSample serverTicks = StudioProfiler.sampleTicksAndReset(false);
-                StudioProfiler.TickSample clientTicks = StudioProfiler.sampleTicksAndReset(true);
-                StudioProfiler.stop();
+            for (Mode mode : MODES) {
+                benchMode(g, count, mode);
+            }
+            g.step("restore the defaults", ctx -> MODES[MODES.length - 1].apply());
+            g.screenshot("bench_" + count);
+        });
+    }
+
+    private static void benchMode(ScenarioBuilder g, int count, Mode mode) {
+        // switched, then given a second to settle before the window opens: the first frames after
+        // turning update rates on are all forced full ones (nothing had been drawn at the new
+        // setting), and counting those would report the baseline twice
+        g.step("configure " + mode.name(), ctx -> mode.apply());
+        g.settleMs(1200).step("start the profiler (" + mode.name() + ")",
+                ctx -> StudioProfiler.start());
+        g.settleMs(3000).step("read the window (" + mode.name() + ")", ctx -> {
+            StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
+            // ⚠️ BOTH sides of the tick clock, and the server's is the one that matters most:
+            // it is the whole cost of this mod on a dedicated server, and until 2026-08-25
+            // nothing measured it at all. A single-player run pumps trees on two threads, so
+            // these are two separate windows rather than one shared total.
+            StudioProfiler.TickSample serverTicks = StudioProfiler.sampleTicksAndReset(false);
+            StudioProfiler.TickSample clientTicks = StudioProfiler.sampleTicksAndReset(true);
+            StudioProfiler.stop();
+            // reported once per tier, from the LAST window: the tick clock is untouched by any of
+            // these modes, and by then the scene has had the longest to settle
+            if (mode == MODES[MODES.length - 1]) {
                 ctx.log("N=" + count + " tick -> " + serverTicks);
                 ctx.log("N=" + count + " tick -> " + clientTicks);
                 ctx.attach("serverTicks", String.valueOf(serverTicks));
                 ctx.attach("clientTicks", String.valueOf(clientTicks));
-                // normalised by ENTITY count, not by draw calls: with instancing one call covers a
-                // whole group, so a per-draw figure would flatter the result instead of describing it
-                double each = Math.max(1.0, sample.entities());
-                ctx.log("N=" + count + " -> " + sample
-                        + " | per entity: eval=" + Math.round(sample.evalMsPerFrame() / each * 1000)
-                        + "us skin=" + Math.round(sample.skinMsPerFrame() / each * 1000)
-                        + "us submit=" + Math.round(sample.submitMsPerFrame() / each * 1000) + "us");
-                ctx.attach("N", String.valueOf(count));
-                ctx.attach("sample", String.valueOf(sample));
-            });
-            g.screenshot("bench_" + count);
+            }
+            // normalised by ENTITY count, not by draw calls: with instancing one call covers a
+            // whole group, so a per-draw figure would flatter the result instead of describing it
+            double each = Math.max(1.0, sample.entities());
+            ctx.log("N=" + count + " [" + mode.name() + "] -> " + sample
+                    + " | per entity: pass=" + Math.round(sample.passMsPerFrame() / each * 1000)
+                    + "us skin=" + Math.round(sample.skinMsPerFrame() / each * 1000)
+                    + "us submit=" + Math.round(sample.submitMsPerFrame() / each * 1000) + "us");
+            ctx.attach("N", String.valueOf(count));
+            ctx.attach("sample:" + mode.name(), String.valueOf(sample));
         });
     }
 
