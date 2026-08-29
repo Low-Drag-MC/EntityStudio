@@ -43,9 +43,6 @@ public final class AdditiveTrackEditor {
     private AdditiveTrackEditor() {
     }
 
-    /** Below this, a correction is the identity and record mode has nothing to write. */
-    private static final float RECORD_EPSILON = 1e-4f;
-
     private static final String[] AXIS_KEYS = {"x", "y", "z"};
     private static final String[] ROTATION_KEYS = {"roll", "pitch", "yaw"};
 

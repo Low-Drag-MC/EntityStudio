@@ -934,28 +934,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         e.stopPropagation();
     }
 
-    /** The key under the cursor in the graph, encoded, or -1. */
-    private long hitKey(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st,
-                        float boxY, float boxH, float mx, float my) {
-        List<CurveRef> curves = curvesOf(ctx, track);
-        for (int c = 0; c < curves.size(); c++) {
-            if (!shows(st, c)) {
-                continue;
-            }
-            CurveRef curve = curves.get(c);
-            for (int k = 0; k < curve.channel().keyCount(); k++) {
-                ClipDocument.Key key = curve.channel().key(k);
-                float kx = ctx.timeToScreenX(key.time());
-                float ky = valueToY(key.value()[curve.component()], boxY, boxH, st);
-                if (Math.abs(mx - kx) <= ClipTimelineContext.KEY_HIT_PX
-                        && Math.abs(my - ky) <= ClipTimelineContext.KEY_HIT_PX) {
-                    return encode(c, k);
-                }
-            }
-        }
-        return -1;
-    }
-
     private void finishMarquee(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st, UIElement box) {
         st.marquee = false;
         ctx.clearMarquee();
