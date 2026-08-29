@@ -70,13 +70,6 @@ public final class MoveState {
      * load has lost simulation state, and vanilla will not restore it — it rebuilds {@code yBodyRot}
      * from the head angle.
      *
-     * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not by registration
-     * order, because the mask addresses them by position and two installations that agree on every
-     * block can still have loaded them in different orders.
-     */
-    /**
-     * <b>The shape of one kind of mover's state — the header, plus the blocks that kind keeps.</b>
-     *
      * <p>⚠️ <b>Per mover kind, not one global schema, and that is the whole point.</b> It used to
      * fold in <i>every</i> block anybody had registered, so a dragon's state carried a character's
      * grounded flag, floor normal and jump count — written as defaults on every correction, every

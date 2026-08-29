@@ -17,6 +17,9 @@ import org.joml.Vector3f;
  */
 public final class CharacterMoveBlock implements MoveStateBlock {
 
+    /** The bit {@link MoveFlags#PRONE_ID} claimed. Static, so no instance field carries it. */
+    private static final int PRONE = MoveFlags.register(MoveFlags.PRONE_ID);
+
     /**
      * <b>Which of these a watcher is told, decided field by field.</b>
      *
@@ -46,9 +49,6 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      *       ever told. An animation graph cannot have a crouch state it cannot ask about.</li>
      * </ul>
      */
-    /** The bit {@link MoveFlags#PRONE_ID} claimed. Static, so no instance field carries it. */
-    private static final int PRONE = MoveFlags.register(MoveFlags.PRONE_ID);
-
     public static final ESStateSchema<CharacterMoveBlock> SCHEMA =
             ESStateSchema.<CharacterMoveBlock>builder()
                     .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)

@@ -310,49 +310,28 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * The modes this kind of mover can be in. Override, add, and hand the table back.
+     * <b>Which state blocks this kind of mover keeps.</b>
      *
-     * <p><b>Declared at the level that knows nothing about floors or legs</b>, because having
-     * several ways to move is orthogonal to being steered: a homing sword is armed, seeking or
-     * returning, and nothing drives it. This used to be implemented on
-     * {@link CharacterMovementComponent}, which meant anything wanting a mode machine had to inherit
-     * a jump budget and a walk speed it would never read. That is the same mistake Unreal made by
-     * welding its mode machine to {@code UCharacterMovementComponent} and {@code ACharacter}, and the
-     * reason a floating boss there ends up routing around the component instead of using it.
+     * <p>Derived from the modes it builds, so adding a mode brings its block with it and the two
+     * cannot drift into the failure that shape exists to prevent: a mode reaching for a block it did
+     * not declare keeps it in memory and never replicates it, which is a divergence with nothing to
+     * see.
      *
-     * <p>Modes are constructed here, per mover, not taken from a shared singleton — that is what
-     * lets a boss walk faster than the zombie beside it and what gives the inspector something to
-     * edit. Calling {@code super} is the extension path: a dragon adds a glide to whatever a
-     * character already had.
+     * <p><b>Override to say something else</b> — a mover that keeps state no mode of its own asks
+     * for, or one that would rather list its blocks outright than derive them.
+     *
+     * <p>⚠️ <b>Override this rather than {@link #moveStateSchema()}, which is why that one is
+     * final.</b> Returning a built schema would put the generation check and the id ordering into
+     * every subclass, and both fail silently when got wrong: a schema cached in a {@code static
+     * final} goes stale the moment another mod registers a block, and every correction after that
+     * is dropped for a shape mismatch with the mover looking perfectly correct.
      */
-    /**
-     * <b>What every mover tells a watching client, and what a rollback correction carries.</b>
-     *
-     * <p>One embed, because {@link MoveState} already describes itself — including the blocks that
-     * features brought with them, so a third-party {@code MoveStateBlock} is replicated by declaring
-     * itself and nothing else. The {@code NET} filter narrows it: a correction gets
-     * {@link com.lowdragmc.entitystudio.core.state.ESStateSchema#allMask()} because a replay has to
-     * reproduce everything, and a watcher gets only the fields that were declared worth its while.
-     */
-    /**
-     * <b>Which state blocks this kind of mover keeps — the union over the modes it builds.</b>
-     *
-     * <p>Derived rather than listed, so adding a mode brings its block with it and the two cannot
-     * drift: a mode that reaches for a block it did not declare would keep it in memory and never
-     * replicate it, which is a divergence with nothing to see.
-     *
-     * <p>⚠️ <b>A property of the mover <i>class</i>, because the schema is cached per class</b>
-     * ({@code ESComponent.stateSchema}). {@link #buildModes} is a class-level override, so asking a
-     * throwaway table which modes exist is a question about the kind rather than about this
-     * instance — and it has to be, or two movers of one class would disagree about their own shape.
-     */
-    public final ESStateSchema<MoveState> moveStateSchema() {
-        return MoveState.schema(stateBlocks());
-    }
-
-    protected final List<MoveStateBlockType<?>> stateBlocks() {
+    protected List<MoveStateBlockType<?>> stateBlocks() {
         List<MoveStateBlockType<?>> found = new ArrayList<>(2);
-        for (MovementMode mode : buildModes(new ModeTable()).all()) {
+        // this mover's own table rather than a throwaway one: buildModes constructs a mode per
+        // entry, and asking "which blocks" by building six of them and dropping them again was six
+        // allocations for a question with a constant answer
+        for (MovementMode mode : modes().all()) {
             for (MoveStateBlockType<?> type : mode.stateBlocks()) {
                 if (!found.contains(type)) {
                     found.add(type);
@@ -362,11 +341,54 @@ public abstract class MovementComponent extends ESComponent
         return found;
     }
 
+    /**
+     * <b>The shape of this kind of mover's state — computed once per class.</b>
+     *
+     * <p>⚠️ <b>Cached, and it has to be.</b> This is asked on the correction path, and it used to
+     * walk the mode table and rebuild the block list on every call — so writing a correction
+     * allocated a list per mode, a stream and a list, to arrive at an answer that cannot change for
+     * the lifetime of the class.
+     *
+     * <p>Per <b>class</b>, keyed exactly as {@code ESComponent.stateSchema} is and for the same
+     * reason: what a kind of mover keeps is a fact about the kind, and two instances of one class
+     * that disagreed about their own shape would be two entities the same watcher decodes
+     * differently.
+     *
+     * <p>The generation is part of the key because a block can register late — a third party's mode
+     * class loading for the first time — and the id ordering that decides field positions changes
+     * with it.
+     */
+    public final ESStateSchema<MoveState> moveStateSchema() {
+        int generation = ESStateSchema.generation();
+        CachedMoveSchema cached = MOVE_SCHEMAS.get(getClass());
+        if (cached == null || cached.generation() != generation) {
+            cached = new CachedMoveSchema(generation, MoveState.schema(stateBlocks()));
+            MOVE_SCHEMAS.put(getClass(), cached);
+        }
+        return cached.schema();
+    }
+
+    private record CachedMoveSchema(int generation, ESStateSchema<MoveState> schema) {
+    }
+
+    /** One per mover class. Concurrent because trees are pumped on two threads in single player. */
+    private static final java.util.Map<Class<?>, CachedMoveSchema> MOVE_SCHEMAS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * <b>What every mover tells a watching client, and what a rollback correction carries.</b>
+     *
+     * <p>One embed of {@link #moveStateSchema()}, which is the same shape the correction channel
+     * writes — so a watcher and a replay are two masks over one description rather than two
+     * descriptions that can drift. The {@code NET} filter narrows it: a correction gets
+     * {@link ESStateSchema#allMask()} because a replay has to reproduce everything, and a watcher
+     * gets only the fields that were declared worth its while.
+     */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MovementComponent.class)
-                .embed("", MoveState.schema(stateBlocks()), ESStateField.NET,
+                .embed("", moveStateSchema(), ESStateField.NET,
                 mover -> mover.state, mover -> mover.state);
     }
 
@@ -473,6 +495,22 @@ public abstract class MovementComponent extends ESComponent
     // stops the body and waits, because a connection that dropped for a moment should not read as
     // letting go.
 
+    /**
+     * The modes this kind of mover can be in. Override, add, and hand the table back.
+     *
+     * <p><b>Declared at the level that knows nothing about floors or legs</b>, because having
+     * several ways to move is orthogonal to being steered: a homing sword is armed, seeking or
+     * returning, and nothing drives it. This used to be implemented on
+     * {@link CharacterMovementComponent}, which meant anything wanting a mode machine had to inherit
+     * a jump budget and a walk speed it would never read. That is the same mistake Unreal made by
+     * welding its mode machine to {@code UCharacterMovementComponent} and {@code ACharacter}, and the
+     * reason a floating boss there ends up routing around the component instead of using it.
+     *
+     * <p>Modes are constructed here, per mover, not taken from a shared singleton — that is what
+     * lets a boss walk faster than the zombie beside it and what gives the inspector something to
+     * edit. Calling {@code super} is the extension path: a dragon adds a glide to whatever a
+     * character already had.
+     */
     protected abstract ModeTable buildModes(ModeTable table);
 
     /**
@@ -870,23 +908,6 @@ public abstract class MovementComponent extends ESComponent
 
     // ---- the tick ----
 
-    /**
-     * The prefab tree's tick hook — <b>only</b> when this component is on a tree.
-     *
-     * <p>Two things could otherwise reach a mover in one tick: the entity that holds it directly,
-     * and the tree walk if it is also mounted on one. Solving twice would just move it at double
-     * speed with nothing to indicate why, so which driver owns it is decided by where it is
-     * attached rather than by a counter. An earlier version guarded on {@code Entity.tickCount},
-     * which is incremented by {@code ServerLevel.tickNonPassenger} and not by {@code Entity.tick()}
-     * — so it silently skipped every tick in any test that drove an entity by hand.
-     *
-     * <p><b>Branches on the role, which is what Unreal does.</b>
-     * {@code UCharacterMovementComponent::TickComponent} routes a locally-controlled character to
-     * {@code ControlledCharacterMove}, a remotely-driven one to {@code ServerAutonomousProxyTick},
-     * and a proxy to {@code SimulatedTick} — because "how many times does this run, and driven by
-     * what" is a fact about whose copy this is. Ours needs only one of those branches spelled out
-     * here: see {@link #ticksItself}.
-     */
     /**
      * <b>Pull the input, then simulate.</b> Once per tick, from the tree pump.
      *
