@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -136,6 +138,34 @@ public final class EditorAssetBridge {
                     ? event : null;
         }
 
+        @Nullable
+        @Override
+        public InputActionDef inputAction(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(InputActionResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
+        public InputContextDef inputContext(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(InputContextResource.INSTANCE, ref);
+        }
+
+        @Override
+        public java.util.List<String> inputActionIds() {
+            ensureLibrary();
+            return AssetLookup.listRefs(InputActionResource.INSTANCE).stream()
+                    .map(java.util.Map.Entry::getKey).toList();
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag script(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(ScriptResource.INSTANCE, ref);
+        }
+
         /**
          * The shared template of a prefab.
          *
@@ -192,6 +222,13 @@ public final class EditorAssetBridge {
                     AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
             case BLEND_SPACE -> new AssetRefConfigurator<>(name, getter, setter,
                     BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
+            case INPUT_ACTION -> new AssetRefConfigurator<>(name, getter, setter,
+                    InputActionResource.INSTANCE, InputActionDef.class, ref -> Icons.LEFT_CLICK);
+            case INPUT_CONTEXT -> new AssetRefConfigurator<>(name, getter, setter,
+                    InputContextResource.INSTANCE, InputContextDef.class,
+                    ref -> Icons.WIDGET_SETTING);
+            case SCRIPT -> new AssetRefConfigurator<>(name, getter, setter,
+                    ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         };
     }
 

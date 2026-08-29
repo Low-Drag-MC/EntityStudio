@@ -118,7 +118,11 @@ public final class ServerPrediction {
                 if (move.seq() <= lastAppliedSeq) {
                     continue;   // already simulated; one of the redundant copies
                 }
-                pending.put(move.seq(), move.sanitised());
+                // in place, on the decoded object nothing else has seen. The old form returned a
+                // sanitised copy, which reads as safer and is not: a caller that dropped the result
+                // queued the hostile one and nothing said so
+                move.sanitise();
+                pending.put(move.seq(), move);
             }
             while (pending.size() > MAX_PENDING) {
                 pending.pollFirstEntry();

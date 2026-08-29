@@ -153,8 +153,10 @@ class OrientationTest {
     @Test
     void aPushAlongTheBodyIsTheBodysOwnYaw() {
         for (float yaw : new float[]{0f, 30f, 120f, -95f}) {
-            Vector3f push = new MoveIntent(0, 1f, 0f, yaw, 0f, 0f, MoveFlags.NONE)
-                    .worldPush(new Vector3f());
+            CharacterIntentBlock asked = new CharacterIntentBlock();
+            asked.forward = 1f;
+            asked.yaw = yaw;
+            Vector3f push = asked.worldPush(new Vector3f());
             assertEquals(yaw, Orientation.yawOf(push.x, push.z), 1e-3f,
                     "walking straight forward goes where the body is pointing");
         }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
@@ -12,11 +13,9 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * The Animation Blueprint asset (design doc 14 §2.2) — one asset = one animation blueprint
@@ -50,7 +49,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.NODE;
+        return ESIcons.ABP;
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.google.common.collect.Maps;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -35,7 +36,7 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(AnimationBlueprintResource.INSTANCE.getIcon())));
+        }).style(style -> style.backgroundTexture(ESIcons.ABP_BG)));
         setOnEdit(this::openBlueprintForEdit);
     }
 

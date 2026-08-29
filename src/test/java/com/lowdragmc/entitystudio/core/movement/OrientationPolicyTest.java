@@ -171,6 +171,6 @@ class OrientationPolicyTest {
 
     /** {@link MoveIntentBuilder#build} is the only place the orientation can be read back. */
     private static float orientation(MoveIntentBuilder out) {
-        return out.build(0).orientationYaw();
+        return CharacterIntentBlock.of(out.build(0)).orientationYaw;
     }
 }

@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
-import com.lowdragmc.entitystudio.client.control.PlayerInputSampler;
+import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -46,7 +46,7 @@ public abstract class LocalPlayerMixin {
 
     @Inject(method = "isControlledCamera", at = @At("HEAD"), cancellable = true)
     private void entitystudio$moverDrivesTheBody(CallbackInfoReturnable<Boolean> callback) {
-        if (PlayerInputSampler.isDrivingLocalPlayer()) {
+        if (ESClientInput.isDrivingLocalPlayer()) {
             callback.setReturnValue(false);
         }
     }
@@ -79,7 +79,7 @@ public abstract class LocalPlayerMixin {
     @Inject(method = "serverAiStep", at = @At("TAIL"))
     private void entitystudio$theFirstPersonHandStillFollowsTheCamera(CallbackInfo callback) {
         LocalPlayer self = (LocalPlayer) (Object) this;
-        if (!PlayerInputSampler.isDrivingLocalPlayer()
+        if (!ESClientInput.isDrivingLocalPlayer()
                 || Minecraft.getInstance().getCameraEntity() != self) {
             return;
         }

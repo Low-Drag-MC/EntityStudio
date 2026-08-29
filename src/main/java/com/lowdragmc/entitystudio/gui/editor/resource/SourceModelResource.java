@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
@@ -62,7 +63,7 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.OPEN_FILE;
+        return ESIcons.PREFAB;
     }
 
     @Override
@@ -384,7 +385,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             var icon = new UIElement().layout(layout -> {
                 layout.flex(1);
                 layout.widthPercent(100);
-            }).style(style -> style.backgroundTexture(Icons.OPEN_FILE));
+            }).style(style -> style.backgroundTexture(ESIcons.PREFAB_BG));
             tile.addChildren(icon);
             return tile;
         });

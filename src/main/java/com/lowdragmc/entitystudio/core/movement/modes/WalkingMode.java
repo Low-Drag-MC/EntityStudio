@@ -33,6 +33,17 @@ public class WalkingMode implements MovementMode {
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     protected float sneakMultiplier = 0.3f;
 
+    /**
+     * Multiplier applied while prone. Vanilla has no equivalent — this is ours.
+     *
+     * <p>Slower than a sneak, which is what makes the stance worth having: an author who wants a
+     * crawl that reads as a crawl needs it distinctly below the crouch, and a number is the honest
+     * way to say how far.
+     */
+    @Configurable(name = "es.movement.prone_multiplier")
+    @ConfigNumber(range = {0, 5}, wheel = 0.05)
+    protected float proneMultiplier = 0.15f;
+
     @Override
     public String id() {
         return MovementModes.WALKING;
@@ -62,7 +73,9 @@ public class WalkingMode implements MovementMode {
         // told and an animation graph blends on cannot drift apart.
         CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
         float speed = settings.maxWalkSpeed;
-        if (stance.sprinting) {
+        if (stance.prone) {
+            speed *= proneMultiplier;
+        } else if (stance.sprinting) {
             speed *= sprintMultiplier;
         } else if (stance.crouching) {
             speed *= sneakMultiplier;

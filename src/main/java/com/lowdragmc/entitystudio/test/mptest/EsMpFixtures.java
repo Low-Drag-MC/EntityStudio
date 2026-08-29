@@ -73,26 +73,62 @@ public final class EsMpFixtures {
     }
 
     /**
-     * The tree: a mover, and the thing that fills in what was pressed. Nothing else.
+     * The tree: a mover, a script that says what the keys mean, and which key set is live.
      *
-     * <p>Two components is the whole of "this player is EntityStudio's now" — there is no player
+     * <p>Three components is the whole of "this player is EntityStudio's now" — there is no player
      * class, no possession record and no special case anywhere in the movement code. It is the same
-     * pair {@code EsFixtures.createPlayerPrefab} writes for the solo suite, and it is kept a
+     * trio {@code EsFixtures.createPlayerPrefab} writes for the solo suite, and it is kept a
      * separate asset rather than shared with it because that one is authored by a client-only
      * fixture class the dedicated server cannot load.
+     *
+     * <p>⚠️ <b>The script reference is filled in on a client and left empty on the server</b>, and
+     * that asymmetry is correct rather than a hole: a script runs on the machine producing input and
+     * nowhere else, and the server simulates from the request it is sent. The component set is
+     * identical on both, which is what the replication slots are keyed by.
+     *
+     * <p>⚠️ It is also the thing that broke first. An input component with no script contributes
+     * nothing at all, so a fixture missing it mounts fine, predicts fine, reports a mover — and
+     * never moves. Two multi-client scenarios went red on the <i>watcher</i> with "the driver is not
+     * strafing", which reads as a replication fault and was an authoring one.
      */
     private static void write(ResourceLocation id, float bodyLookLeash) {
         ESObject root = new ESObject("PlayerControl");
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().bodyLookLeash = bodyLookLeash;
         root.addComponent(mover);
-        root.addComponent(new PlayerInputComponent());
+
+        var input = clientInputAssets();
+        PlayerInputComponent keys = new PlayerInputComponent();
+        if (input != null) {
+            keys.setScriptRef(input.scriptRef());
+        }
+        root.addComponent(keys);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        if (input != null) {
+            controls.setContextRef(input.contextRef());
+        }
+        root.addComponent(controls);
         if (!PrefabLoader.write(id, root)) {
             throw new IllegalStateException("could not write the fixture prefab " + id
                     + " into " + PrefabLoader.fileFor(id));
         }
         EntityStudio.LOGGER.info("[mptest] wrote {} (leash {}) to {}", id, bodyLookLeash,
                 PrefabLoader.fileFor(id));
+    }
+
+    /**
+     * The controls, on a client. Null on the server — see {@link #write}.
+     *
+     * <p>Behind a dist check and in a class of its own, because the writer goes through the editor's
+     * asset library and this class is loaded by the dedicated server.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built
+            clientInputAssets() {
+        if (!net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+            return null;
+        }
+        return com.lowdragmc.entitystudio.client.uitest.mp.MpInputAssets.get();
     }
 
     /**

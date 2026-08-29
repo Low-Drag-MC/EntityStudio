@@ -1,172 +1,268 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import org.joml.Vector3f;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The two things done to a number that arrived from a client before it is allowed to move anything.
+ * <b>A request is a collection of blocks, and the point of that is that somebody else can add one.</b>
  *
- * <p>This record is the boundary between "somebody pressed a key on another machine" and "an entity
- * moved". Provable without a server on purpose — it deliberately imports no Minecraft — because a
- * direction that is a quarter turn out looks like a bug in the movement solver, which is the wrong
- * place to spend a day.
+ * <p>So the tests here are mostly written from the position of a third party: a block this package
+ * has never heard of is declared below, and every assertion is about it surviving the trip a request
+ * makes — authored, recorded, encoded, decoded, handed to the solver, replayed. That is deliberate.
+ * A test that only exercised {@link CharacterIntentBlock} would pass just as happily on a
+ * {@code MoveIntent} with six fixed fields, which is exactly the design this replaced.
  */
 class MoveIntentTest {
 
-    private static Vector3f push(float forward, float strafe, float yaw) {
-        return new MoveIntent(0, forward, strafe, yaw, 0f, 0f, MoveFlags.NONE)
-                .worldPush(new Vector3f());
-    }
-
-    /** Yaw 0 faces +Z in Minecraft, and grows clockwise. Everything else follows from that. */
-    @Test
-    void forwardFollowsTheYawItWasSentWith() {
-        Vector3f north = push(1f, 0f, 0f);
-        assertEquals(0f, north.x, 1e-5f);
-        assertEquals(1f, north.z, 1e-5f, "yaw 0 walks +Z");
-
-        Vector3f west = push(1f, 0f, 90f);
-        assertEquals(-1f, west.x, 1e-5f, "yaw 90 walks -X");
-        assertEquals(0f, west.z, 1e-5f);
-
-        Vector3f back = push(-1f, 0f, 0f);
-        assertEquals(-1f, back.z, 1e-5f, "and S walks the other way");
-    }
-
     /**
-     * Strafe goes where vanilla's A key goes, and the expectations are derived from vanilla.
+     * A block nothing in {@code core} knows about — <b>the whole extension point, as a test double.</b>
      *
-     * <p>Written as a table of what {@code Entity.getInputVector} produces for the same numbers,
-     * <b>not</b> from reading our implementation back. The first version of this test did the
-     * latter, and duly certified an implementation with both strafe terms negated: A strafed right
-     * and D strafed left, which is invisible in every straight-line test — the character still
-     * walks, still at the right speed, just into the wall on the wrong side.
-     *
-     * <p>The ground truth: {@code A} sets {@code leftImpulse = +1}, which vanilla puts in
-     * {@code xxa}, and {@code getInputVector} is {@code (xxa·cos − zza·sin, y, zza·cos + xxa·sin)}.
-     * Facing +Z (south), your left hand points east, which is +X.
+     * <p>Registered once, statically, exactly the way a mod would. It is deliberately not a
+     * variation on the character block: it has a bool and a float and no relationship to legs.
      */
-    @Test
-    void strafeGoesWhereVanillaSendsIt() {
-        Vector3f left = push(0f, 1f, 0f);
-        assertEquals(1f, left.x, 1e-5f, "facing +Z, strafing left goes +X — east is on your left");
-        assertEquals(0f, left.z, 1e-5f);
+    static final class ParryBlock implements MoveIntentBlock {
 
-        Vector3f right = push(0f, -1f, 0f);
-        assertEquals(-1f, right.x, 1e-5f);
+        static final ESStateSchema<ParryBlock> SCHEMA = ESStateSchema.<ParryBlock>builder()
+                .bool("held", ESStateField.NET, b -> b.held, (b, v) -> b.held = v)
+                .f32("charge", ESStateField.NET, b -> b.charge, (b, v) -> b.charge = v)
+                .build();
 
-        // and it stays a quarter turn once the yaw moves
-        Vector3f leftFacingWest = push(0f, 1f, 90f);
-        assertEquals(0f, leftFacingWest.x, 1e-5f);
-        assertEquals(1f, leftFacingWest.z, 1e-5f, "facing -X, strafing left goes +Z");
-    }
+        static final MoveIntentBlockType<ParryBlock> TYPE =
+                MoveIntentBlocks.register("estest:parry", ParryBlock::new, SCHEMA);
 
-    /**
-     * The whole mapping, checked against vanilla's own formula rather than against itself.
-     *
-     * <p>A second opinion computed from {@code Entity.getInputVector} inline. It is the same three
-     * lines, which is exactly the point: the bug it exists to catch was a sign, and a sign survives
-     * any test whose expectations were read off the code that has it.
-     */
-    @Test
-    void everyDirectionMatchesVanillasInputVector() {
-        for (float yaw : new float[]{0f, 45f, 90f, 137f, -90f, 180f}) {
-            for (float forward : new float[]{-1f, 0f, 0.5f, 1f}) {
-                for (float strafe : new float[]{-1f, 0f, 0.5f, 1f}) {
-                    float radians = yaw * ((float) Math.PI / 180f);
-                    float sin = (float) Math.sin(radians);
-                    float cos = (float) Math.cos(radians);
-                    // net.minecraft.world.entity.Entity#getInputVector, with xxa = strafe, zza = forward
-                    float expectedX = strafe * cos - forward * sin;
-                    float expectedZ = forward * cos + strafe * sin;
+        boolean held;
+        float charge;
 
-                    Vector3f actual = push(forward, strafe, yaw);
-                    String at = "yaw " + yaw + " forward " + forward + " strafe " + strafe;
-                    assertEquals(expectedX, actual.x, 1e-5f, at);
-                    assertEquals(expectedZ, actual.z, 1e-5f, at);
-                }
-            }
+        @Override
+        public void copyFrom(MoveIntentBlock other) {
+            ParryBlock source = (ParryBlock) other;
+            held = source.held;
+            charge = source.charge;
+        }
+
+        @Override
+        public boolean matches(MoveIntentBlock other) {
+            ParryBlock source = (ParryBlock) other;
+            return held == source.held && Float.compare(charge, source.charge) == 0;
+        }
+
+        @Override
+        public void reset() {
+            held = false;
+            charge = 0f;
+        }
+
+        @Override
+        public void sanitise() {
+            charge = Float.isFinite(charge) ? Math.max(0f, Math.min(1f, charge)) : 0f;
         }
     }
 
-    /** Diagonals keep their magnitude; the solver, not this, decides what a magnitude of √2 means. */
+    /**
+     * ⚠️ <b>The one that would have failed against the old design, and it is the reason for all of
+     * this.</b>
+     *
+     * <p>A block declared outside this package is written by the same schema the character block is,
+     * comes back with its values, and needed no edit to {@link MoveIntent}, to {@code MoveBatch}'s
+     * encoder or to the wire format to do it.
+     */
     @Test
-    void aDiagonalIsNotNormalisedHere() {
-        Vector3f diagonal = push(1f, 1f, 0f);
-        assertEquals(Math.sqrt(2), diagonal.length(), 1e-5f,
-                "clamping to 1 is the solver's job, and it does it after applying settings");
-    }
+    void aThirdPartyBlockSurvivesTheWire() {
+        MoveIntent sent = new MoveIntent(41);
+        sent.block(CharacterIntentBlock.TYPE).forward = 0.5f;
+        ParryBlock parry = sent.block(ParryBlock.TYPE);
+        parry.held = true;
+        parry.charge = 0.75f;
 
-    /** Never vertical: a mover's ground intent must not gain a Y from the player looking up. */
-    @Test
-    void lookingUpDoesNotPushAMoverUpward() {
-        Vector3f steep = new MoveIntent(0, 1f, 0f, 0f, -89f, 0f, MoveFlags.NONE)
-                .worldPush(new Vector3f());
-        assertEquals(0f, steep.y, 0f, "pitch must not reach the push at all");
+        MoveIntent received = roundTrip(sent);
+
+        assertEquals(0.5f, CharacterIntentBlock.of(received).forward, 1e-5f);
+        ParryBlock arrived = received.peek(ParryBlock.TYPE);
+        assertNotNull(arrived, "the block must survive decoding");
+        assertTrue(arrived.held);
+        assertEquals(0.75f, arrived.charge, 1e-5f);
     }
 
     /**
-     * Everything in the record came off the network, so everything in it is clamped.
+     * A request that carries nothing decodes as a request that asks for nothing.
      *
-     * <p>The NaN case is the one that matters: it is not merely large, it is sticky. A NaN velocity
-     * fails every comparison, so no downstream clamp ever fires and the mover is broken for the rest
-     * of its life rather than for a tick.
+     * <p>Absence is not a case on the wire — every field is written every time, a block nobody
+     * allocated writing its defaults — which is the decision {@code MoveStateCodec} already records.
+     * What has to hold is that the two forms are <i>equivalent</i>, and that is what
+     * {@link MoveIntent#matches} says.
      */
     @Test
-    void hostileNumbersAreClampedOnArrival() {
-        MoveIntent absurd = new MoveIntent(0, 1e9f, -1e9f, 100000f, 500f, -900f, MoveFlags.JUMP);
-        MoveIntent safe = absurd.sanitised();
+    void anEmptyRequestRoundTripsAsEquivalent() {
+        MoveIntent empty = new MoveIntent(3);
+        MoveIntent received = roundTrip(empty);
+        assertTrue(empty.matches(received), "defaults on the wire must read back as nothing asked");
+        assertTrue(received.matches(empty), "and the comparison must not depend on which side");
+    }
 
-        assertEquals(1f, safe.forward(), 1e-5f);
-        assertEquals(-1f, safe.strafe(), 1e-5f);
-        // [-180, 180), which is Mth.wrapDegrees' range and therefore ours: 180 folds to -180 and
-        // -180 stays. Asserting (-180, 180] instead passes for almost every input and fails for the
-        // one that lands on the boundary, which is exactly the input a hostile client would pick
-        assertTrue(safe.yaw() >= -180f && safe.yaw() < 180f, "yaw wraps, got " + safe.yaw());
-        assertEquals(90f, safe.pitch(), 1e-5f, "pitch cannot exceed straight down");
-        assertEquals(-180f, safe.orientationYaw(), 0f,
-                "and so does the orientation — -900 folds onto the closed end of the range");
-        assertTrue(safe.has(MoveFlags.JUMP), "and the flags survive");
+    /** Both are "asked for nothing", so they must compare equal however they were built. */
+    @Test
+    void anAbsentBlockEqualsOneHoldingItsDefaults() {
+        MoveIntent absent = new MoveIntent(0);
+        MoveIntent present = new MoveIntent(0);
+        present.block(ParryBlock.TYPE);   // allocated, untouched
 
-        // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
-        // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
-        // malformed packet into full deflection
-        MoveIntent poisoned = new MoveIntent(0, Float.NaN, Float.POSITIVE_INFINITY,
-                Float.NEGATIVE_INFINITY, Float.NaN, Float.NaN, 0).sanitised();
-        assertEquals(0f, poisoned.forward(), 0f);
-        assertEquals(0f, poisoned.strafe(), 0f);
-        assertEquals(0f, poisoned.yaw(), 0f);
-        assertEquals(0f, poisoned.pitch(), 0f);
-        assertEquals(0f, poisoned.orientationYaw(), 0f);
-        assertTrue(poisoned.isIdle(), "a packet of nonsense asks for nothing");
-        assertTrue(Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
-                "and nothing NaN may reach a velocity — it never comes back out");
+        assertTrue(absent.matches(present));
+        assertTrue(present.matches(absent));
+
+        present.block(ParryBlock.TYPE).held = true;
+        assertFalse(absent.matches(present), "and a value in it is a difference");
     }
 
     /**
-     * A bit this version does not know is passed through, not stripped.
+     * ⚠️ A block the source does not carry must be <b>cleared</b>, not left standing.
      *
-     * <p>{@link MoveFlags#CUSTOM_0} exists so a third-party movement mode can claim one. Masking
-     * arriving flags to the known set would drop exactly that bit, and the mode would simply never
-     * fire for a possessed entity while working perfectly for every other driver.
+     * <p>A recorded move is replayed by copying it back over the live one. Keeping a block the
+     * replayed request never had would reproduce a button that was not held, and it would do so only
+     * on the machine that had seen the earlier press — which reads as a network fault.
      */
     @Test
-    void anUnknownFlagBitSurvivesSanitising() {
-        MoveIntent custom = new MoveIntent(0, 0f, 0f, 0f, 0f, 0f,
-                MoveFlags.CUSTOM_0 | MoveFlags.SPRINT).sanitised();
-        assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
-        assertTrue(custom.has(MoveFlags.SPRINT));
-        assertFalse(custom.has(MoveFlags.JUMP));
+    void copyingClearsWhatTheSourceNeverCarried() {
+        MoveIntent target = new MoveIntent(1);
+        target.block(ParryBlock.TYPE).held = true;
+
+        target.copyFrom(new MoveIntent(2));
+
+        assertNull(target.peek(ParryBlock.TYPE), "a request without the block clears it");
+        assertEquals(2, target.seq());
+    }
+
+    /** Renumbering a resend must not hand out the recorded request's own blocks. */
+    @Test
+    void renumberingIsADeepCopy() {
+        MoveIntent recorded = new MoveIntent(10);
+        recorded.block(ParryBlock.TYPE).charge = 0.25f;
+
+        MoveIntent resent = recorded.withSeq(11);
+        resent.block(ParryBlock.TYPE).charge = 0.9f;
+
+        assertEquals(0.25f, recorded.peek(ParryBlock.TYPE).charge, 1e-6f,
+                "the recorded request is history and may not be rewritten by a resend");
+        assertEquals(10, recorded.seq());
+        assertEquals(11, resent.seq());
+    }
+
+    /** Sanitising is per block, so a third party's clamp runs too. */
+    @Test
+    void sanitisingReachesEveryBlock() {
+        MoveIntent hostile = new MoveIntent(0);
+        hostile.block(CharacterIntentBlock.TYPE).forward = 1e9f;
+        hostile.block(ParryBlock.TYPE).charge = Float.NaN;
+
+        hostile.sanitise();
+
+        assertEquals(1f, hostile.peek(CharacterIntentBlock.TYPE).forward, 1e-5f);
+        assertEquals(0f, hostile.peek(ParryBlock.TYPE).charge, 0f,
+                "a block whose sanitise() was never called is a hole the size of that block");
+    }
+
+    /**
+     * ⚠️ <b>Custom flag bits reach the mover.</b>
+     *
+     * <p>{@link MoveIntent#applyTo} used to set four named flags, so a bit claimed from
+     * {@link MoveFlags#CUSTOM_0} could be authored, recorded and sent and then silently stop at the
+     * mover's door. {@code LOOK} and {@code ORIENT} are the deliberate exceptions — the two calls
+     * above them are the authoritative statement of those.
+     */
+    @Test
+    void applyingHandsOverEveryFlagAndEveryBlock() {
+        MoveIntent intent = new MoveIntent(0);
+        CharacterIntentBlock character = intent.block(CharacterIntentBlock.TYPE);
+        character.flags = MoveFlags.SPRINT | MoveFlags.CUSTOM_0 | MoveFlags.LOOK;
+        character.yaw = 90f;
+        character.forward = 1f;
+        intent.block(ParryBlock.TYPE).held = true;
+
+        RecordingTarget target = new RecordingTarget();
+        intent.applyTo(target);
+
+        assertTrue(MoveFlags.has(target.flags, MoveFlags.SPRINT));
+        assertTrue(MoveFlags.has(target.flags, MoveFlags.CUSTOM_0),
+                "a third party's bit must survive the last step too");
+        assertFalse(MoveFlags.has(target.flags, MoveFlags.LOOK),
+                "LOOK is said by setControlRotation, and saying it twice is two sources of truth");
+        assertEquals(90f, target.controlYaw, 1e-5f);
+        assertNotNull(target.received, "and the blocks have to arrive");
+        assertTrue(target.received.peek(ParryBlock.TYPE).held);
+    }
+
+    /** A request with no character block is a lift or a cutscene rig, not a broken one. */
+    @Test
+    void applyingARequestWithNoCharacterBlockPushesNothing() {
+        MoveIntent intent = new MoveIntent(0);
+        intent.block(ParryBlock.TYPE).held = true;
+
+        RecordingTarget target = new RecordingTarget();
+        intent.applyTo(target);
+
+        assertTrue(target.pushes.isEmpty());
+        assertEquals(0, target.flagWrites, "nothing about legs was said, so nothing is asserted");
+        assertTrue(target.received.peek(ParryBlock.TYPE).held, "but its own block still arrives");
     }
 
     @Test
-    void nothingPressedIsIdle() {
-        assertTrue(MoveIntent.NONE.isIdle());
-        assertFalse(new MoveIntent(0, 0f, 0.1f, 0f, 0f, 0f, 0).isIdle());
+    void theEmptyRequestCarriesNothing() {
+        assertNull(MoveIntent.NONE.peek(CharacterIntentBlock.TYPE));
+        assertNull(MoveIntent.NONE.peek(ParryBlock.TYPE));
+    }
+
+    private static MoveIntent roundTrip(MoveIntent intent) {
+        ESStateSchema<MoveIntent> schema = MoveIntent.schema();
+        ESStateBytes out = new ESStateBytes(32);
+        schema.write(intent, schema.allMask(), out);
+        MoveIntent received = new MoveIntent(intent.seq());
+        schema.read(received, schema.allMask(), ESStateBytes.reading(out.toByteArray()));
+        return received;
+    }
+
+    /** Records what a request did to it, so the two halves of {@code applyTo} can be told apart. */
+    private static final class RecordingTarget implements MoveIntent.MoveTarget {
+
+        private float controlYaw;
+        private int flags;
+        private int flagWrites;
+        private MoveIntent received;
+        private final List<Vector3fc> pushes = new ArrayList<>();
+
+        @Override
+        public void setControlRotation(float yaw, float pitch) {
+            controlYaw = yaw;
+        }
+
+        @Override
+        public void setOrientationIntent(float yaw, boolean present) {
+        }
+
+        @Override
+        public void setIntentFlags(int flags) {
+            this.flags = flags;
+            flagWrites++;
+        }
+
+        @Override
+        public void addInputVector(Vector3fc push) {
+            pushes.add(push);
+        }
+
+        @Override
+        public void receiveIntentBlocks(MoveIntent intent) {
+            received = intent.copy();
+        }
     }
 }

@@ -22,30 +22,49 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ArchitectureGuardTest {
 
     /**
-     * core/** may only depend on java.*, JOML, lombok-generated code — and configurator
-     * <i>annotations</i>.
+     * <b>The simulation must be replayable, so it may not name Minecraft or any of LDLib2's code.</b>
      *
-     * <p>The annotation exception is deliberate and is the narrowest thing that works.
-     * {@code MoveSettings} and the movement modes carry numbers an author tunes, and the alternative
-     * to letting them say so is what this project already had: a runtime-side component declaring
-     * the same five fields a second time and copying them across
-     * ({@code CharacterMovementComponent.applySettings}). Two declarations of one number is how they
-     * come to disagree.
+     * <p>⚠️ <b>Scoped to the packages a rollback actually re-runs</b>, which is the whole of what
+     * this is protecting. {@code MoveSolver.step} is executed again for every tick a correction
+     * rewinds, so it must reach the same answer from the same inputs: no clock, no world, no RNG. A
+     * ban on naming Minecraft is a coarse proxy for that, but it is a cheap one and it holds the
+     * line where the line matters.
      *
-     * <p>What purity is actually protecting is that {@code MoveSolver.step} cannot read a clock, a
-     * world or an RNG — because client prediction replays it. An annotation type has no behaviour at
-     * all, so it cannot threaten that; every executable part of LDLib2 stays forbidden, and so does
-     * the whole of Minecraft. The allowance is by exact package, not by prefix, so
-     * {@code lowdraglib2.configurator.ConfiguratorParser} — which is code — is still a violation.
+     * <p>⚠️⚠️ <b>It used to cover all of {@code core}, and that cost far more than it bought.</b>
+     * {@code core/input} was under it, and input is <i>not</i> replayed — a trigger runs once, on the
+     * machine with the keyboard, and what a rollback replays is the request it produced
+     * ({@code InputTrigger} says so in as many words). The rule nonetheless stopped an input action
+     * from implementing {@code IConfigurable} or being the type of a {@code Resource}, so the asset
+     * was stored as a raw tag, decoded at every lookup, and given ~470 lines of hand-written
+     * inspector. Moving that package to {@code runtime} deleted all of it. <b>A guard that is not
+     * scoped to the property it defends will be paid for by code that never threatened it.</b>
+     *
+     * <p>The annotation exception below is the same argument at a smaller scale: {@code MoveSettings}
+     * and the modes carry numbers an author tunes, and the alternative is what this project already
+     * had — a runtime component declaring the same five fields again and copying them across. An
+     * annotation type has no behaviour, so it cannot make a replay diverge.
      */
     @Test
-    void coreLayerIsPure() throws Exception {
-        List<String> violations = scan("core", ANNOTATIONS,
-                "net/minecraft", "net/neoforged", "com/mojang",
-                "com/lowdragmc/lowdraglib2", "com/lowdragmc/kilagraph", "com/lowdragmc/photon",
-                "de/javagl", "kotlin/");
-        assertTrue(violations.isEmpty(), "core layer purity violations:\n" + String.join("\n", violations));
+    void theReplayedSimulationIsPure() throws Exception {
+        List<String> violations = new ArrayList<>();
+        for (String replayed : REPLAYED) {
+            violations.addAll(scan(replayed, ANNOTATIONS,
+                    "net/minecraft", "net/neoforged", "com/mojang",
+                    "com/lowdragmc/lowdraglib2", "com/lowdragmc/kilagraph", "com/lowdragmc/photon",
+                    "de/javagl", "kotlin/"));
+        }
+        assertTrue(violations.isEmpty(), "replay purity violations:" + String.join(" | ", violations));
     }
+
+    /**
+     * The packages a rollback re-runs.
+     *
+     * <p>{@code core/movement} is the solver and its modes; {@code core/state} is the encoding a
+     * correction travels in, which has to produce identical bytes on both ends. Everything else
+     * under {@code core} is data or arithmetic that nothing replays, and is free to name whatever
+     * makes it simplest.
+     */
+    private static final List<String> REPLAYED = List.of("core/movement", "core/state");
 
     /**
      * The only LDLib2 packages {@code core} may name — {@code @Configurable}, {@code @ConfigNumber},

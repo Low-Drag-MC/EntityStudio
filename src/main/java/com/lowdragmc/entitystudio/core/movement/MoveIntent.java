@@ -1,121 +1,237 @@
 package com.lowdragmc.entitystudio.core.movement;
 
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-// (applyTo lives at the bottom of this file)
+import org.joml.Vector3fc;
 
 /**
  * What a driving client asked for, in the client's own terms.
  *
- * <p>Deliberately <b>not</b> a {@link com.lowdragmc.entitystudio.core.movement.MoveInput}: this is
- * the wire shape, and the wire shape is a request. Forward/strafe rather than a world-space vector,
- * because turning a stick deflection into a direction needs a yaw and there must be exactly one of
- * those — the same yaw that becomes the control rotation. Letting the client send both would let the
- * two disagree, and the symptom would be a character walking somewhere other than it is looking.
+ * <p><b>A collection of typed blocks and nothing else.</b> Every field a request carries — where to
+ * walk, where to look, whether jump is held — lives in a {@link MoveIntentBlock}; this class holds
+ * the blocks and the number that names them. That is a stronger statement than {@link MoveState}
+ * makes, and it is copied from the stronger statement Unreal makes: {@code FMoverInputCmdContext}
+ * ({@code MoverSimulationTypes.h:187}) declares exactly one member, {@code FMoverDataCollection
+ * InputCollection}, while {@code FMoverSyncState} keeps fixed members beside its collection.
+ * {@code FCharacterDefaultInputs} is a block in that collection like any other — see
+ * {@link CharacterIntentBlock}.
  *
- * <p>No Minecraft in here, on purpose: everything this record does — clamping hostile numbers,
- * turning a yaw into a direction — is arithmetic that can be wrong, and arithmetic that can be wrong
- * should be provable without a server.
+ * <p>The reason it matters here is the one this project ran into: a prefab that wants a button
+ * nobody anticipated used to have nowhere to put it. The fields were fixed, the wire format was
+ * fixed, and the honest answer to "how do I make holding C go prone" was "edit six files in
+ * {@code core}". Now it is "declare a block", and the request carries it end to end — authored,
+ * recorded, sent, replayed — with no edit here at all.
  *
- * <p><b>{@code seq} is what a correction names.</b> The client stamps each request with a number it
+ * <p>No Minecraft in here, on purpose: everything this class and its blocks do — clamping hostile
+ * numbers, turning a yaw into a direction — is arithmetic that can be wrong, and arithmetic that can
+ * be wrong should be provable without a server.
+ *
+ * <p><b>{@link #seq} is what a correction names.</b> The client stamps each request with a number it
  * increments once per tick, applies it locally, and keeps it; the server applies each number exactly
  * once and reports back what it got. Without it there is nothing for "at that moment you were here"
- * to refer to, and every request looks like every other.
+ * to refer to, and every request looks like every other. It is the envelope rather than the content,
+ * which is why it survived the move to blocks while every other field did not.
+ *
+ * <p><b>Treat an instance as immutable once built.</b> A predicting client keeps every request it
+ * sent so a rollback can replay them, so mutating one after the fact rewrites history — the replay
+ * would reach a state the original run never had. The two exceptions are both on freshly created
+ * instances nobody else has seen: {@link MoveIntentBuilder#build} fills one in, and
+ * {@link #sanitise()} scrubs one that has just come off a wire.
  */
-public record MoveIntent(int seq, float forward, float strafe, float yaw, float pitch,
-                               float orientationYaw, int flags) {
+public final class MoveIntent {
 
-    public static final MoveIntent NONE =
-            new MoveIntent(-1, 0f, 0f, 0f, 0f, 0f, MoveFlags.NONE);
+    /**
+     * A request that asks for nothing, carrying no blocks — what an unsteered mover has.
+     *
+     * <p>⚠️ <b>Read only.</b> It is shared, and {@link #block} <i>creates</i>: one call on this
+     * would give every "nothing was asked for" in the process somebody else's button. Emptying a
+     * request you own is {@link #clear}; comparing against nothing is {@link #matches}.
+     */
+    public static final MoveIntent NONE = new MoveIntent(-1);
+
+    private static ESStateSchema<MoveIntent> schema;
+    private static int schemaGeneration = -1;
+
+    /**
+     * <b>The one description of a request on the wire.</b>
+     *
+     * <p>Built by folding in every registered block {@linkplain MoveIntentBlocks#sorted() by id},
+     * not by registration order, because the mask addresses fields by position and two installations
+     * that agree on every block can still have loaded them in different orders.
+     *
+     * <p>Every field is asked for ({@link ESStateSchema#allMask()}), so the {@code NET}/{@code SAVE}
+     * flags a block declares are not consulted: a request has one channel and the server has to
+     * reproduce a simulation the client already ran, so there is no such thing as a field of a
+     * request that is somebody else's business.
+     *
+     * <p>⚠️ <b>{@link ESStateSchema#MAX_FIELDS} is 64</b> — the mask is a {@code long} — and that
+     * ceiling is shared by every block anyone registers, exactly as it is for {@link MoveState}. A
+     * block that needs a lot of room should carry a custom field rather than thirty declared ones.
+     */
+    public static synchronized ESStateSchema<MoveIntent> schema() {
+        int generation = ESStateSchema.generation();
+        if (schema == null || schemaGeneration != generation) {
+            var builder = ESStateSchema.<MoveIntent>builder();
+            for (MoveIntentBlockType<?> type : MoveIntentBlocks.sorted()) {
+                embed(builder, type);
+            }
+            schema = builder.build();
+            schemaGeneration = generation;
+        }
+        return schema;
+    }
+
+    private static <T extends MoveIntentBlock> void embed(ESStateSchema.Builder<MoveIntent> builder,
+                                                          MoveIntentBlockType<T> type) {
+        builder.embed(type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE,
+                intent -> intent.block(type),
+                intent -> {
+                    T block = intent.peek(type);
+                    // a request that never carried this block writes the block's defaults, which is
+                    // exactly what matches() already means by an empty slot. Absence is therefore
+                    // not a case on the wire, the same decision MoveStateCodec records
+                    return block == null ? type.defaults() : block;
+                });
+    }
+
+    /**
+     * The tick this request is the input for.
+     *
+     * <p>Not final only so {@link #withSeq} can stamp a copy; nothing renumbers a request in place,
+     * because a redundant resend that shared blocks with the recorded original would let the two
+     * drift apart.
+     */
+    private int seq;
+
+    /** Blocks, indexed by {@link MoveIntentBlockType#index()}; null where this asked for nothing. */
+    private MoveIntentBlock[] blocks = new MoveIntentBlock[0];
+
+    public MoveIntent(int seq) {
+        this.seq = seq;
+    }
+
+    public int seq() {
+        return seq;
+    }
+
+    /**
+     * This request's slice of the named kind, created if it does not carry one yet.
+     *
+     * <p>Typed, and reached through a registered type rather than an index the caller picked, so two
+     * independently written features cannot claim the same storage.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends MoveIntentBlock> T block(MoveIntentBlockType<T> type) {
+        int index = type.index();
+        if (index >= blocks.length) {
+            MoveIntentBlock[] grown = new MoveIntentBlock[MoveIntentBlocks.count()];
+            System.arraycopy(blocks, 0, grown, 0, blocks.length);
+            blocks = grown;
+        }
+        MoveIntentBlock block = blocks[index];
+        if (block == null) {
+            block = type.create();
+            blocks[index] = block;
+        }
+        return (T) block;
+    }
+
+    /** The slice, or null when this request carries none. Avoids creating it just to look. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public <T extends MoveIntentBlock> T peek(MoveIntentBlockType<T> type) {
+        int index = type.index();
+        return index < blocks.length ? (T) blocks[index] : null;
+    }
 
     /** Same request, different number — what redundant resends of one tick's input are. */
     public MoveIntent withSeq(int seq) {
-        return new MoveIntent(seq, forward, strafe, yaw, pitch, orientationYaw, flags);
+        MoveIntent copy = copy();
+        copy.seq = seq;
+        return copy;
+    }
+
+    public MoveIntent copy() {
+        MoveIntent copy = new MoveIntent(seq);
+        copy.copyFrom(this);
+        return copy;
     }
 
     /**
-     * The same request with every field forced into a range the simulation can survive.
+     * Empties this — back to asking for nothing at all.
      *
-     * <p>A client can send anything. Unclamped, {@code forward = 1e9} is a teleport with extra steps,
-     * and a NaN is worse than large: it propagates into the velocity and stays there, because every
-     * comparison against it is false, so nothing downstream ever decides to clamp it back.
+     * <p>Keeps the allocated block objects out of the way rather than reusing them, because a
+     * half-cleared block is worse than a fresh one: {@link #matches} would report a request that
+     * carries a stale slot as different from the empty one it is supposed to be.
      */
-    public MoveIntent sanitised() {
-        return new MoveIntent(seq,
-                clamp(finite(forward), 1f), clamp(finite(strafe), 1f),
-                wrapDegrees(finite(yaw)), clamp(finite(pitch), 90f),
-                wrapDegrees(finite(orientationYaw)),
-                flags);
-        // flags are deliberately not masked: unknown bits are inert, because everything that reads
-        // them asks for one bit by name. Masking to the bits this version knows would silently drop
-        // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
+    public void clear(int seq) {
+        this.seq = seq;
+        java.util.Arrays.fill(blocks, null);
+    }
+
+    public void copyFrom(MoveIntent other) {
+        seq = other.seq;
+        // including emptying a slot the source never carried: ours must not survive the copy, or a
+        // replay would reproduce a request that was never made. See MoveIntentBlocks.mirror
+        blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
+    }
+
+    /** The raw slots, for {@link MoveIntentBlocks#mirror}. Package-private; nothing else may index. */
+    MoveIntentBlock[] blocks() {
+        return blocks;
     }
 
     /**
-     * The world-space push this request means, given its own yaw.
+     * Forces every block into a range the simulation can survive — see
+     * {@link MoveIntentBlock#sanitise()}.
      *
-     * <p><b>This is {@code Entity.getInputVector}, term for term</b>, with {@code strafe} in the
-     * place of {@code xxa} and {@code forward} in the place of {@code zza}:
-     * {@code (strafe·cos − forward·sin, 0, forward·cos + strafe·sin)}. Copying it rather than
-     * deriving it is the point — an earlier version negated both strafe terms, which walks forward
-     * correctly and strafes the wrong way, so A went right and D went left while every other entity
-     * in the game did the opposite. Nothing about that is visible in a straight line, and the unit
-     * test written alongside it asserted the mirrored answer as correct.
-     *
-     * <p>Horizontal, deliberately: pitch does not appear. Taking the look vector instead would give
-     * a mover a vertical component for looking up, and a character that walks into the sky when the
-     * player glances upward reads as a physics failure rather than an input one.
-     *
-     * <p>Not normalised: half a stick means half speed, and the solver clamps the total to 1.
-     *
-     * <p><b>{@link StrictMath}, not {@link Math}.</b> Both ends of a connection compute this now —
-     * the client to predict, the server to decide — and {@code Math.sin} is only required to be
-     * within one ulp, which a JVM is free to satisfy differently on a different machine or a
-     * different architecture. One ulp of disagreement per tick is a position error that grows until
-     * it crosses the correction threshold, so a player on one platform would be corrected constantly
-     * while the developer's machine looked perfect. {@code StrictMath} is bit-for-bit specified.
+     * <p>In place, and the caller is {@code ServerPrediction.receive}: one place trusts nothing,
+     * rather than one place per way in. This used to return a new value, which read as safer and was
+     * not — a caller that forgot to use the result got the unsanitised one and nothing said so.
      */
-    public Vector3f worldPush(Vector3f dest) {
-        float radians = yaw * ((float) StrictMath.PI / 180f);
-        float sin = (float) StrictMath.sin(radians);
-        float cos = (float) StrictMath.cos(radians);
-        return dest.set(strafe * cos - forward * sin, 0f, forward * cos + strafe * sin);
-    }
-
-    public boolean has(int flag) {
-        return MoveFlags.has(flags, flag);
-    }
-
-    public boolean isIdle() {
-        return forward == 0f && strafe == 0f;
-    }
-
-    private static float clamp(float value, float limit) {
-        return value < -limit ? -limit : Math.min(value, limit);
-    }
-
-    /**
-     * Into <b>[-180, 180)</b> — {@code Mth.wrapDegrees}' range, arithmetic for arithmetic, written
-     * here rather than taken from it to keep this class Minecraft-free.
-     *
-     * <p>Half-open at the top, so 180 folds to -180 and -180 stays put. Worth stating because the
-     * obvious reading of the code is the other interval, and a caller that assumes it will be wrong
-     * for exactly one input.
-     */
-    private static float wrapDegrees(float degrees) {
-        float wrapped = degrees % 360f;
-        if (wrapped >= 180f) {
-            wrapped -= 360f;
+    public void sanitise() {
+        for (MoveIntentBlock block : blocks) {
+            if (block != null) {
+                block.sanitise();
+            }
         }
-        if (wrapped < -180f) {
-            wrapped += 360f;
-        }
-        return wrapped;
     }
 
-    private static float finite(float value) {
-        return Float.isFinite(value) ? value : 0f;
+    /**
+     * Exact comparison, ignoring {@link #seq} — which is the only thing two resends of one tick's
+     * input differ in.
+     *
+     * <p><b>Nothing in the runtime calls this today</b>, and the honest reason to keep it is that it
+     * is the only statement of what "these two requests are the same" means, and that statement is
+     * not obvious: an absent block and one holding its defaults are <i>equal</i>, because both mean
+     * "asked for nothing". Every equality on this path — folding a redundant resend, asserting a
+     * replay reproduced its original — has to agree with that or it will report a difference where a
+     * request merely took a different route to the same meaning. Its javadoc used to claim two
+     * callers that do not exist; the tests are the callers.
+     */
+    public boolean matches(MoveIntent other) {
+        int width = Math.max(blocks.length, other.blocks.length);
+        for (int i = 0; i < width; i++) {
+            MoveIntentBlock mine = i < blocks.length ? blocks[i] : null;
+            MoveIntentBlock theirs = i < other.blocks.length ? other.blocks[i] : null;
+            if (mine == null || theirs == null) {
+                // one of them never carried this block. That is only a difference if the other one
+                // holds something other than its starting value — which is what defaults() is. Read
+                // only, and only read here: allocating a fresh block to compare against would be a
+                // per-slot allocation on the one path that exists to be cheap.
+                MoveIntentBlock present = mine == null ? theirs : mine;
+                if (present != null && !present.matches(MoveIntentBlocks.byIndex(i).defaults())) {
+                    return false;
+                }
+                continue;
+            }
+            if (!mine.matches(theirs)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -127,6 +243,11 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      * rotation, or converted the push itself, would diverge every tick and be corrected every tick,
      * and the code would read as correct on both sides.
      *
+     * <p><b>Two halves, and only one of them is about legs.</b> Every block is handed over first, so
+     * a mode can read the one its own feature declared; then the character block — if this request
+     * carries one — is translated into the universal intent the solver reads. A request with no
+     * character block is not an error: a lift or a cutscene rig has no stick and no crouch.
+     *
      * <p><b>No shared buffer.</b> There was one, on the argument that "the server calls this on the
      * server thread and a client on the client thread, and no process is both" — false for every
      * single-player world, where an integrated server runs in the same JVM as the client that is
@@ -135,22 +256,30 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      * worth reasoning about.
      */
     public void applyTo(MoveTarget mover) {
-        if (has(MoveFlags.LOOK)) {
+        mover.receiveIntentBlocks(this);
+
+        CharacterIntentBlock character = peek(CharacterIntentBlock.TYPE);
+        if (character == null) {
+            return;
+        }
+        if (character.has(MoveFlags.LOOK)) {
             // Only when somebody was actually looking. The yaw travels either way — it is the frame
             // forward/strafe were measured in and the push cannot be reconstructed without it — but
             // latching it as a control rotation when it is merely the body's own facing makes every
             // mover in the world report itself as steered, which turns the body-to-look leash into
             // "may not turn away from where you already are".
-            mover.setControlRotation(yaw(), pitch());
+            mover.setControlRotation(character.yaw, character.pitch);
         }
-        mover.setOrientationIntent(orientationYaw(), has(MoveFlags.ORIENT));
-        mover.setIntentFlag(MoveFlags.JUMP, has(MoveFlags.JUMP));
-        mover.setIntentFlag(MoveFlags.SPRINT, has(MoveFlags.SPRINT));
-        mover.setIntentFlag(MoveFlags.SNEAK, has(MoveFlags.SNEAK));
-        mover.setIntentFlag(MoveFlags.DESCEND, has(MoveFlags.DESCEND));
+        mover.setOrientationIntent(character.orientationYaw, character.has(MoveFlags.ORIENT));
+        // The whole word, absolutely. It used to be four named bits, which meant a flag claimed from
+        // MoveFlags.CUSTOM_0 — the one extension point a third party had — could be authored, sent
+        // and recorded, and then silently never reached the solver. LOOK and ORIENT are masked out
+        // because the two calls above are already the authoritative statement of them, and the mover
+        // rebuilds those two bits from what it was told rather than from what it was passed.
+        mover.setIntentFlags(character.flags & ~(MoveFlags.LOOK | MoveFlags.ORIENT));
 
-        if (!isIdle()) {
-            mover.addInputVector(worldPush(new Vector3f()));
+        if (!character.isIdle()) {
+            mover.addInputVector(character.worldPush(new Vector3f()));
         }
     }
 
@@ -159,7 +288,8 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
      *
      * <p>An interface rather than the component itself because {@link MoveIntent} lives in
      * {@code core}, which may not name anything that touches Minecraft. It is also the honest
-     * surface: a request is allowed to say where to go and what is being held down, and nothing else.
+     * surface: a request is allowed to say where to go, what is being held down, and what its own
+     * features asked for — and nothing else.
      */
     public interface MoveTarget {
         void setControlRotation(float yaw, float pitch);
@@ -167,8 +297,19 @@ public record MoveIntent(int seq, float forward, float strafe, float yaw, float 
         /** @param present false = "no opinion this tick"; the mover falls back to its settings */
         void setOrientationIntent(float yaw, boolean present);
 
-        void setIntentFlag(int flag, boolean on);
+        /** Assigns this tick's intent flags outright — the producer is authoritative for all of them. */
+        void setIntentFlags(int flags);
 
-        void addInputVector(org.joml.Vector3fc push);
+        void addInputVector(Vector3fc push);
+
+        /**
+         * Hands over every block the request carries, so a mode can read the one its own feature
+         * declared.
+         *
+         * <p>Copied rather than referenced: the request is kept for replay and the mover's copy is
+         * overwritten every tick, so sharing the objects would have a replay advance the very
+         * request it might need to replay again.
+         */
+        void receiveIntentBlocks(MoveIntent intent);
     }
 }

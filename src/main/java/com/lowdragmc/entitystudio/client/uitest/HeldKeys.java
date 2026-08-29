@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
@@ -8,39 +10,56 @@ import net.minecraft.client.player.LocalPlayer;
 /**
  * <b>A movement key, held down, for as long as it is installed.</b>
  *
- * <p>{@code Input#tick} is where vanilla samples the keyboard, so replacing {@code player.input}
- * with one of these is the only way a test presses anything that moves a body: the harness's own
- * {@code KeyState} covers the keys the <i>UI</i> reads, and movement keys are not among them —
- * {@code LocalPlayer.aiStep} reads this object, not the key mapping.
+ * <h2>It presses two things, and it has to</h2>
  *
- * <p>Four scenarios had grown a private copy of the same eight-line class. Extracting it is not
- * tidiness for its own sake: the multi-process scenarios need a version reachable from a class the
- * <b>dedicated server</b> also loads, and a copy nested inside each scenario cannot be. Here it is a
- * plain client class named only from inside step bodies, which is the shape the dist rule asks for.
+ * <p>⚠️ <b>The input path moved.</b> It used to be enough to replace {@code player.input}, because
+ * {@code Input#tick} was where the movement keys were sampled. It is not any more: a key now reaches
+ * a body through {@code ClientKeys} → an action → a script → the request, and none of that has ever
+ * heard of {@code player.input}. A version of this class that only swapped the {@code Input} would
+ * leave every movement scenario asserting against a character that does not move — and it would do
+ * so <i>quietly</i>, because "the body did not move" is exactly what a broken scenario and a broken
+ * feature look like.
  *
- * <p>⚠️ Both the impulses <b>and</b> the {@code up}/{@code left} booleans have to be set. The
- * impulses are what {@code aiStep} turns into movement; the booleans are what sprint detection and
- * the "is anything held" checks read, and a version that set only the impulses walks without ever
- * being able to sprint.
+ * <p>So both are pressed:
+ *
+ * <ul>
+ *   <li><b>{@link ClientKeys#hold}</b> — what the actions read, and therefore what moves the body.
+ *       The whole chain runs on it: the mapping's modifiers, the action's triggers, the
+ *       accumulation, the script. That is more of the real path than the old version ever touched.
+ *   </li>
+ *   <li><b>{@code player.input}</b> — what <i>vanilla</i> still reads for the things we did not take
+ *       over: the sprint flag, the crouch pose, the field of view. A scenario asserting on any of
+ *       those would go red without it, and the fault would look like ours.</li>
+ * </ul>
+ *
+ * <p>⚠️ Both the impulses <b>and</b> the {@code up}/{@code left} booleans have to be set on the
+ * {@code Input} half. The impulses are what {@code aiStep} turns into movement; the booleans are
+ * what sprint detection and the "is anything held" checks read, and a version that set only the
+ * impulses walks without ever being able to sprint.
  *
  * <p>⚠️ <b>Only the keys something presses live here.</b> One of the four copies this replaced was a
  * {@code HeldJump} that no scenario ever used, and the first version of this class faithfully
- * carried it forward as {@code jump()} — extracting dead code preserves it. Add a key when a
- * scenario holds it.
+ * carried it forward — extracting dead code preserves it. Add a key when a scenario holds it.
  */
 public final class HeldKeys {
+
+    /** The vanilla mappings the example's context binds. */
+    private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
+    private static final KeySpec LEFT = KeySpec.vanilla("key.left");
+    private static final KeySpec JUMP = KeySpec.vanilla("key.jump");
+    private static final KeySpec SNEAK = KeySpec.vanilla("key.sneak");
 
     private HeldKeys() {
     }
 
     /** W. */
-    public static Input forward() {
-        return new Held(1f, 0f);
+    public static void forward(LocalPlayer player) {
+        press(player, new Held(1f, 0f), FORWARD);
     }
 
     /** A — the key that makes the body angle and the look angle two different numbers. */
-    public static Input left() {
-        return new Held(0f, 1f);
+    public static void left(LocalPlayer player) {
+        press(player, new Held(0f, 1f), LEFT);
     }
 
     /**
@@ -48,10 +67,10 @@ public final class HeldKeys {
      *
      * <p>Not a jump: it is the key that climbs a ladder and the one that gains height in creative
      * flight, and in both of those {@code MoveFlags.JUMP} means "keep going up" rather than "leave
-     * the ground once". A scenario that wanted either had no way to say so.
+     * the ground once".
      */
-    public static Input jump() {
-        return new Held(0f, 0f, true, false);
+    public static void jump(LocalPlayer player) {
+        press(player, new Held(0f, 0f, true, false), JUMP);
     }
 
     /**
@@ -59,20 +78,33 @@ public final class HeldKeys {
      *
      * <p>One key, two requests, and which one a mode reads is the mode's business: it is
      * {@code MoveFlags.SNEAK} to a body on the ground and {@code MoveFlags.DESCEND} to one that is
-     * flying or swimming. A scenario that wants to sink had no way to say so.
+     * flying or swimming.
      */
-    public static Input descend() {
-        return new Held(0f, 0f, false, true);
+    public static void descend(LocalPlayer player) {
+        press(player, new Held(0f, 0f, false, true), SNEAK);
     }
 
     /** W and space together — walking forward while gaining height. */
-    public static Input forwardAndJump() {
-        return new Held(1f, 0f, true, false);
+    public static void forwardAndJump(LocalPlayer player) {
+        press(player, new Held(1f, 0f, true, false), FORWARD, JUMP);
+    }
+
+    /** A raw key, for an action bound outside the options screen — the example's prone, say. */
+    public static void raw(String inputConstantsName) {
+        ClientKeys.hold(KeySpec.raw(inputConstantsName), 1f);
     }
 
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */
     public static void release(LocalPlayer player) {
         player.input = new KeyboardInput(Minecraft.getInstance().options);
+        ClientKeys.clearOverrides();
+    }
+
+    private static void press(LocalPlayer player, Input input, KeySpec... keys) {
+        player.input = input;
+        for (KeySpec key : keys) {
+            ClientKeys.hold(key, 1f);
+        }
     }
 
     private static final class Held extends Input {

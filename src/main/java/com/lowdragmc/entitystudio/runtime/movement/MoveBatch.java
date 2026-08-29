@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,20 +45,27 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      * key than of value. Nothing needs to read it out of order, nothing needs to merge two of them,
      * and both ends ship together — so the field order <i>is</i> the schema.
      *
+     * <p><b>The shape header is written once per message, not once per move.</b> Every move in a
+     * batch is encoded against the same {@link MoveIntent#schema()}, so repeating the description
+     * three times would be three copies of an answer that cannot differ. It is here at all for the
+     * reason {@code MoveStateCodec} states: both ends run the same build but do not necessarily load
+     * the same classes at the same moment, and a request decoded against a schema one field shorter
+     * puts a crouch bit into somebody's aim axis with nothing thrown.
+     *
      * <p>Seq is a plain {@code i32} rather than a varint: it counts up without bound, so the varint
-     * saves three bytes for the first few minutes of a session and costs one for ever after.
+     * saves three bytes for the first few minutes of a session and costs one for ever after. It is
+     * also the one thing outside the schema, because it names the request rather than being part of
+     * it — see {@link MoveIntent}.
      */
     public void write(ESStateOut out) {
+        ESStateSchema<MoveIntent> schema = MoveIntent.schema();
         out.varInt(moves.size());
+        out.varInt(schema.size());
+        out.i16(schema.digest(schema.size()));
         for (int i = 0; i < moves.size(); i++) {
             MoveIntent move = moves.get(i);
             out.i32(move.seq());
-            out.f32(move.forward());
-            out.f32(move.strafe());
-            out.f32(move.yaw());
-            out.f32(move.pitch());
-            out.f32(move.orientationYaw());
-            out.varInt(move.flags());
+            schema.write(move, schema.allMask(), out);
         }
         out.f64(clientX);
         out.f64(clientY);
@@ -78,18 +87,40 @@ public record MoveBatch(List<MoveIntent> moves, double clientX, double clientY,
      * <p>A declared count larger than {@link #MAX_MOVES} is <b>rejected outright</b> rather than
      * truncated. Truncating would leave the rest of the buffer unread and the next field would be
      * decoded from the middle of a move — a hostile client could then choose what the position
-     * claim came out as.
+     * claim came out as. A shape this side does not share is rejected the same way and for the same
+     * reason: there is no safe number of bytes to skip when you do not know how wide a move is.
      */
     public static MoveBatch read(ESStateIn in) {
+        ESStateSchema<MoveIntent> schema = MoveIntent.schema();
         int count = in.varInt();
         if (count < 0 || count > MAX_MOVES) {
-            return new MoveBatch(List.of(), 0, 0, 0);
+            return empty();
+        }
+        int fields = in.varInt();
+        short digest = (short) in.i16();
+        if (fields != schema.size() || schema.digest(fields) != digest) {
+            EntityStudio.LOGGER.error("[es] a movement request was written against {} fields whose "
+                    + "shape this side does not share — dropping it rather than decoding it into "
+                    + "the wrong ones", fields);
+            return empty();
         }
         List<MoveIntent> moves = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            moves.add(new MoveIntent(in.i32(), in.f32(), in.f32(), in.f32(), in.f32(), in.f32(),
-                    in.varInt()));
+            MoveIntent move = new MoveIntent(in.i32());
+            schema.read(move, schema.allMask(), in);
+            moves.add(move);
         }
         return new MoveBatch(moves, in.f64(), in.f64(), in.f64());
+    }
+
+    /**
+     * Nothing asked for, and no position claimed.
+     *
+     * <p>Safe to hand back from a rejected read because a zero position is only ever <i>compared</i>
+     * against the server's own, and an empty move list makes the server reuse the last request it
+     * accepted — which is what a dropped packet already does.
+     */
+    private static MoveBatch empty() {
+        return new MoveBatch(List.of(), 0, 0, 0);
     }
 }

@@ -19,7 +19,13 @@ public final class InspectorFields {
 
     /** Which library a reference field points into. */
     public enum AssetKind {
-        MESH, MATERIAL, CLIP, SKELETON, BLUEPRINT, BLEND_SPACE
+        MESH, MATERIAL, CLIP, SKELETON, BLUEPRINT, BLEND_SPACE,
+        /** An input action — see {@code InputActionResource}. */
+        INPUT_ACTION,
+        /** A set of key bindings — see {@code InputContextResource}. */
+        INPUT_CONTEXT,
+        /** A prefab script graph — see {@code ScriptResource}. */
+        SCRIPT
     }
 
     public interface Factory {

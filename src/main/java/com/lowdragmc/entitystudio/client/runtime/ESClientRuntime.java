@@ -35,6 +35,10 @@ public final class ESClientRuntime {
             com.lowdragmc.entitystudio.runtime.animation.SharedBindings.invalidateAll();
             // and the render side, which had no caller at all — see ESRenderCaches
             com.lowdragmc.entitystudio.client.render.ESRenderCaches.releaseAll();
+            // and the input stack: a context pushed by a prefab in a world we have left would keep
+            // its bindings, so the first key pressed in the next world would still be bound to an
+            // action from the previous one
+            com.lowdragmc.entitystudio.client.input.ESClientInput.reset();
         }
     }
 
@@ -61,6 +65,9 @@ public final class ESClientRuntime {
                 // and how those components find assets and draw their reference rows: the runtime
                 // declares what it needs, the editor layer supplies it (design doc 17 §3)
                 com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge.install();
+                // and how a prefab script asks what an action is worth: the component declares the
+                // question, the side with a keyboard answers it
+                com.lowdragmc.entitystudio.client.input.ESClientInput.install();
             });
         }
 

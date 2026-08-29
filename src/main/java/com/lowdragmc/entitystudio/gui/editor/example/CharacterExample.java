@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
@@ -53,12 +54,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.connect;
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.require;
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.gui.editor.animgraph.GraphAuthoring.wire;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.connect;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>The example: a whole character, authored in code, written into the project as ordinary assets.</b>
@@ -196,7 +197,8 @@ public final class CharacterExample {
                             @Nullable String flySpaceRef,
                             boolean twoDimensional, boolean climbState, boolean glideState,
                             float bodyLookLeash,
-                            List<String> missingClips) {
+                            List<String> missingClips,
+                            InputExample.Built input) {
     }
 
 
@@ -244,7 +246,13 @@ public final class CharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        var prefabRef = writePrefab(name, buildPrefab(name, source, blueprintRef, bodyLookLeash));
+        // The other half of a character: what the keys mean, and what it does about them. Written
+        // as ordinary assets for the same reason the blueprint is — an example nobody can open and
+        // edit is a binary blob with a recipe next to it.
+        InputExample.Built input = InputExample.build(name);
+
+        var prefabRef = writePrefab(name,
+                buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
 
         if (!resolved.missing.isEmpty()) {
             EntityStudio.LOGGER.warn("[es] the {} example was built without {} — those states fall "
@@ -252,7 +260,7 @@ public final class CharacterExample {
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
                 twoDimensional, climbState, glideState, bodyLookLeash,
-                List.copyOf(resolved.missing));
+                List.copyOf(resolved.missing), input);
     }
 
     // ---- clips ----
@@ -886,7 +894,7 @@ public final class CharacterExample {
      * (doc 17), so leaving both on would be an ambiguity rather than a layering.
      */
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef,
-                                        float bodyLookLeash) {
+                                        float bodyLookLeash, InputExample.Built input) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -912,7 +920,16 @@ public final class CharacterExample {
         // steering, so the same file spawned as an NPC faces where it walks whatever this says.
         mover.settings().bodyLookLeash = bodyLookLeash;
         root.addComponent(mover);
-        root.addComponent(new PlayerInputComponent());
+        // What a person able to move it looks like: a script that says what the keys mean, and a
+        // declaration of which key set is live while this prefab is on somebody. Two components,
+        // because they are two decisions — a weapon prefab mounted on a hand contributes a context
+        // and no script at all.
+        PlayerInputComponent keys = new PlayerInputComponent();
+        keys.setScriptRef(input.scriptRef());
+        root.addComponent(keys);
+        InputContextComponent controls = new InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
         return root;
     }
 
@@ -943,7 +960,7 @@ public final class CharacterExample {
         return writeAsset(BlendSpaceResource.INSTANCE, name, space);
     }
 
-    private static <T> String writeAsset(Resource<T> resource, String name, T value) {
+    static <T> String writeAsset(Resource<T> resource, String name, T value) {
         IResourceProvider<T> provider = fileProvider(resource);
         if (provider == null) {
             throw new IllegalStateException("no writable provider for " + resource.getName());

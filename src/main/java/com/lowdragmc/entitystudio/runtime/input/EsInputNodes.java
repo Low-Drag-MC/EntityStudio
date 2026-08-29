@@ -1,0 +1,533 @@
+package com.lowdragmc.entitystudio.runtime.input;
+
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The nodes that turn input into a movement request.</b>
+ *
+ * <p>Two families, and the split is structural rather than a naming convention:
+ *
+ * <ul>
+ *   <li><b>Readers</b> ask what an action is worth. Pure, no exec pin, safe anywhere.</li>
+ *   <li><b>Writers</b> put something into the request. Exec pins, and every one of them ends up in
+ *       the {@link MoveIntentBuilder} — which is the only output of a script that crosses the wire
+ *       and survives a rollback.</li>
+ * </ul>
+ *
+ * <p>There is deliberately no node here that <i>does</i> anything: no "jump", no "play montage", no
+ * "set velocity". A script runs on the driving client alone and is never re-run during a replay, so
+ * anything it did rather than asked for would happen on one machine and nowhere else. What the
+ * author wants is expressed as a field of the request, and something on both ends reads it — a
+ * movement mode, a transition, a blueprint. That is Unreal's arrangement too: {@code OnProduceInput}
+ * fills in an input struct and the comment above it says, in as many words, that the code does not
+ * run on the server and is not re-run during reconcile.
+ */
+public final class EsInputNodes {
+
+    /** Group id shared by every node here, so they sort together in the node library. */
+    private static final String GROUP = "es_input";
+
+    private EsInputNodes() {
+    }
+
+    /** Class-load trigger; the registry scan finds the nested classes by annotation. */
+    public static void init() {
+    }
+
+    @Nullable
+    private static ScriptInputHost hostOf(EvalContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.host(ScriptInputHost.class);
+    }
+
+    @Nullable
+    private static ScriptInputHost hostOf(ExecContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.host(ScriptInputHost.class);
+    }
+
+    @Nullable
+    private static MoveIntentBuilder intentOf(ExecContext ctx) {
+        ScriptInputHost host = hostOf(ctx);
+        return host == null ? null : host.intent();
+    }
+
+    // ---- the entry: one node per action, five events ----
+
+    /**
+     * <b>An input action happened.</b> Unreal's {@code K2Node_EnhancedInputAction}, which is an
+     * <i>entry point</i> — the graph runs <b>from</b> here when the action fires, and not otherwise.
+     *
+     * <p>Five exec outputs, one per {@link TriggerEvent}, plus the action's value typed by the
+     * asset. That is the whole difference from what this replaced: there was a
+     * {@code ProduceInputEntry} that ran every tick regardless, and beside it a pure node called
+     * {@code es_action_event} that returned a <i>boolean</i>. A node with no exec pin cannot be an
+     * event — it is a value being pulled — so "the blueprint responds to input" was a poll wearing
+     * an event's name, the whole graph ran twenty times a second whether or not anything was
+     * pressed, and there was no way to tell a press from a release from a hold reaching its time.
+     *
+     * <h2>Which pins fire</h2>
+     *
+     * <ul>
+     *   <li><b>Started</b> — the action began being evaluated. A press.</li>
+     *   <li><b>Triggered</b> — the condition is met. <b>Fires every tick while it stays met</b>,
+     *       which is what makes "hold W to walk" a request that is restated every tick without any
+     *       per-tick machinery.</li>
+     *   <li><b>Ongoing</b> — being evaluated, not yet met. A hold on its way.</li>
+     *   <li><b>Canceled</b> — given up before it was met. Released a hold too early.</li>
+     *   <li><b>Completed</b> — was met, and has stopped.</li>
+     * </ul>
+     *
+     * <p>⚠️ A press that both starts and triggers on the same tick fires <b>both</b> pins, in that
+     * order, each chain run to completion before the next — see {@link TriggerEvent.Internal}.
+     * Without it, a plain button bound to {@code Started} would never fire at all.
+     */
+    @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class InputActionEvent extends AnnotatedNode {
+
+        /** The input action asset. */
+        @Option
+        public String action = "";
+
+        @ExecOutputPort
+        public ExecutionFlow started;
+        @ExecOutputPort
+        public ExecutionFlow triggered;
+        @ExecOutputPort
+        public ExecutionFlow ongoing;
+        @ExecOutputPort
+        public ExecutionFlow canceled;
+        @ExecOutputPort
+        public ExecutionFlow completed;
+
+        /** Ongoing plus triggered — the whole attempt. What a charge bar reads. */
+        @OutputPort
+        public float elapsedSeconds;
+        /** Triggered only. */
+        @OutputPort
+        public float triggeredSeconds;
+
+        /** Which action this waits on — what the host indexes to know whether to run it. */
+        public String actionId() {
+            return optionValue("action", String.class, "");
+        }
+
+        /**
+         * The value pin follows the <b>asset's</b> declared type, exactly as Unreal's does.
+         *
+         * <p>So a 2D Move action publishes a vector an author can wire straight into a vector input,
+         * and a button publishes a bool. Fixing the pin at one type is what forced the node this
+         * replaced to hand out a boolean and made a second "get the value" node necessary beside it.
+         */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addOutputPort("value", valuePinFor(actionId())).build();
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            ActionInstance instance = host == null ? ActionSource.SILENT
+                    : host.action(ctx.getOption("action", String.class, ""));
+            publishValue(ctx::setOutput, instance);
+            ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
+            ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
+
+            List<String> fired = new ArrayList<>(2);
+            // Unreal's order, and it is the useful one: whatever a press sets up runs before
+            // whatever the held state does with it
+            if (instance.fires(TriggerEvent.STARTED)) {
+                fired.add("started");
+            }
+            if (instance.fires(TriggerEvent.TRIGGERED)) {
+                fired.add("triggered");
+            }
+            if (instance.fires(TriggerEvent.ONGOING)) {
+                fired.add("ongoing");
+            }
+            if (instance.fires(TriggerEvent.CANCELED)) {
+                fired.add("canceled");
+            }
+            if (instance.fires(TriggerEvent.COMPLETED)) {
+                fired.add("completed");
+            }
+            if (fired.size() == 1) {
+                ctx.flow(fired.get(0));
+            } else if (!fired.isEmpty()) {
+                // run to completion in order rather than interleaved: two chains sharing a pure node
+                // must not see each other's half-finished statements
+                ctx.pushSequence(fired);
+            }
+        }
+
+    }
+
+    /**
+     * Publishes an action's value on the {@code value} pin in the shape the pin was defined with.
+     *
+     * <p>Takes the sink as a function because the two nodes that do this sit on opposite sides of
+     * KilaGraph's exec/eval split ({@code ExecContext} and {@code EvalContext} share no supertype),
+     * and the alternative is the same five lines twice — which is where a bool published as a float
+     * comes from, on one of the two paths only.
+     */
+    private static void publishValue(BiConsumer<String, Object> sink, ActionInstance instance) {
+        InputValue value = instance.value();
+        switch (value.type()) {
+            case BOOL -> sink.accept("value", value.x() != 0f);
+            case AXIS1 -> sink.accept("value", value.x());
+            case AXIS2 -> sink.accept("value", new Vector2f(value.x(), value.y()));
+            case AXIS3 -> sink.accept("value", new Vector3f(value.x(), value.y(), value.z()));
+        }
+    }
+
+    /**
+     * The pin type an action's value arrives on, read from the asset.
+     *
+     * <p>Answers {@code FLOAT} for a reference this side cannot resolve — a dedicated server, or an
+     * asset an author has not assigned yet. The pin is redefined when the option changes, so picking
+     * the action is what gives it its real type.
+     */
+    private static TypeHandle valuePinFor(String actionRef) {
+        InputValueType type = actionValueType(actionRef);
+        return switch (type) {
+            case BOOL -> TypeHandles.BOOL;
+            case AXIS1 -> TypeHandles.FLOAT;
+            case AXIS2 -> KGTypeHandles.VEC2;
+            case AXIS3 -> KGTypeHandles.VEC3;
+        };
+    }
+
+    private static InputValueType actionValueType(String actionRef) {
+        if (actionRef == null || actionRef.isEmpty()) {
+            return InputValueType.AXIS1;
+        }
+        InputActionDef action = InputAssets.action(actionRef);
+        return action == null ? InputValueType.AXIS1 : action.valueType();
+    }
+
+    // ---- readers ----
+
+    /**
+     * What <b>another</b> action is worth right now — Unreal's {@code GetInputActionValue}.
+     *
+     * <p>The event node already publishes its own action's value, so this is for asking about a
+     * <i>different</i> one from inside a handler: "on Jump triggered, if Sprint is held, jump
+     * further". A pull, deliberately, because that question has no event of its own.
+     *
+     * <p>Typed from the asset, exactly as the event node's value pin is — see {@link #valuePinFor}.
+     *
+     * <p>⚠️ <b>The value is reported whatever the action is doing</b>: a hold that is halfway
+     * through has a value. Whether it <i>fired</i> is which exec pin ran.
+     */
+    @NodeAttribute(name = "es_get_action_value", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetActionValue extends AnnotatedNode {
+
+        @Option
+        public String action = "";
+
+        @OutputPort
+        public float magnitude;
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addOutputPort("value", valuePinFor(optionValue("action", String.class, ""))).build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            String id = ctx.getOption("action", String.class, "");
+            ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
+            publishValue(ctx::setOutput, instance);
+            ctx.setOutput("magnitude", instance.value().magnitude());
+        }
+    }
+
+    /**
+     * How long the action has been going, and how long it has been firing.
+     *
+     * <p>What a charge bar reads, and what a "hold longer for a bigger jump" rule reads. Kept by the
+     * action rather than by the script, so it survives the script being reloaded and so two scripts
+     * asking get the same answer.
+     */
+    @NodeAttribute(name = "es_action_time", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetActionTime extends AnnotatedNode {
+
+        @Option
+        public String action = "";
+
+        /** Ongoing plus triggered — the whole attempt. */
+        @OutputPort
+        public float elapsed;
+        /** Triggered only. */
+        @OutputPort
+        public float triggered;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            String id = ctx.getOption("action", String.class, "");
+            ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
+            ctx.setOutput("elapsed", instance.elapsedSeconds());
+            ctx.setOutput("triggered", instance.triggeredSeconds());
+        }
+    }
+
+    /**
+     * Where the controller is looking.
+     *
+     * <p>Not an action, because it is not a thing that was pressed: it is the frame everything else
+     * is measured in. A script that wants "how much did the camera move" binds a {@code axis:look.*}
+     * mapping instead.
+     */
+    @NodeAttribute(name = "es_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetControlRotation extends AnnotatedNode {
+
+        @OutputPort
+        public float yaw;
+        @OutputPort
+        public float pitch;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            ctx.setOutput("yaw", host == null ? 0f : host.controlYaw());
+            ctx.setOutput("pitch", host == null ? 0f : host.controlPitch());
+        }
+    }
+
+    // ---- writers ----
+
+    /**
+     * Adds to the request's analogue push, in the frame the look direction defines.
+     *
+     * <p>Forward is the direction the control rotation faces; strafe is to its left, which is
+     * vanilla's sign. Added rather than assigned, so two statements in one script compose the same
+     * way two producers on one tree do.
+     */
+    @NodeAttribute(name = "es_set_move_input", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetMoveInput extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /**
+         * X is forward, Y is strafe — <b>one pin, so a 2D Move action wires straight in</b>.
+         *
+         * <p>It was two floats, which made the primary path (an {@code Axis2D} action's value pin
+         * into this) need a break node between them for no reason. A producer that genuinely has
+         * two separate scalars uses {@code vector_make2}, which is the rarer case and the one that
+         * should carry the extra node.
+         */
+        @InputPort
+        public Vector2f move;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx);
+            if (intent != null) {
+                Vector2f value = ctx.getInput("move", Vector2f.class, ZERO_2);
+                intent.move(value.x, value.y);
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** Handed out when a {@code move} pin is unwired. Never mutated — {@code move()} only reads. */
+    private static final Vector2f ZERO_2 = new Vector2f();
+
+    /**
+     * States where the controller is looking — <b>and that there is a controller at all</b>.
+     *
+     * <p>⚠️ The second half is the part that is easy to miss. The yaw travels either way, because
+     * forward and strafe are measured against it and the push cannot be reconstructed without it;
+     * calling this is what raises {@code MoveFlags.LOOK}, which is how everything downstream tells
+     * "somebody is aiming here" from "this is just where the body happens to face". Without it the
+     * body-to-look leash becomes "may not turn away from where you already are".
+     */
+    @NodeAttribute(name = "es_set_look", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetLook extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @InputPort
+        public float yaw;
+        @InputPort
+        public float pitch;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx);
+            if (intent != null) {
+                intent.look(ctx.getInput("yaw", Float.class, 0f),
+                        ctx.getInput("pitch", Float.class, 0f));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Asks the body to face a direction, overriding the prefab's orientation settings for this tick.
+     *
+     * <p>Most scripts should not: the settings already turn the body toward its movement, leashed to
+     * the look direction, which is what vanilla does. This is for the cases that are genuinely
+     * different — an AI turning to watch something, a strafing lock-on.
+     */
+    @NodeAttribute(name = "es_orient_to", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OrientTo extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @InputPort
+        public float yaw;
+
+        /** Off means "deliberately do not turn", which is a third state — see the builder. */
+        @InputPort
+        public boolean enabled;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx);
+            if (intent != null) {
+                if (ctx.getInput("enabled", Boolean.class, true)) {
+                    intent.orientTo(ctx.getInput("yaw", Float.class, 0f));
+                } else {
+                    intent.orientToNothing();
+                }
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Sets one of the request's built-in flags.
+     *
+     * <p>⚠️ <b>Never clears.</b> The combination rule across everything that contributes to one
+     * request is OR, so "I do not want to jump" is said by not saying anything — a producer that
+     * could veto would be able to silence another one it has never heard of.
+     *
+     * <p><b>And nothing needs to clear it</b>, which is what makes the event model work: the request
+     * is rebuilt from nothing every tick, so a flag that is not set this tick is simply absent. An
+     * author wires this to {@code Triggered} and writes no release handler at all.
+     */
+    @NodeAttribute(name = "es_set_flag", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetFlag extends AnnotatedNode {
+
+        /** {@code JUMP}, {@code SPRINT}, {@code SNEAK}, {@code DESCEND}. */
+        @Option
+        public String flag = "JUMP";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /**
+         * ⚠️ Defaults to <b>true</b>, because reaching this node at all means the event fired.
+         * Defaulting to false made an unwired node a silent no-op — the author drew "on Triggered,
+         * set JUMP" and got nothing, with the graph looking exactly right.
+         */
+        @InputPort
+        public boolean value = true;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MoveIntentBuilder intent = intentOf(ctx);
+            if (intent != null) {
+                int bit = builtInFlag(ctx.getOption("flag", String.class, ""));
+                if (bit != 0) {
+                    intent.flag(bit, ctx.getInput("value", Boolean.class, true));
+                }
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Sets a flag this prefab declared — the data-only half of extending a request.
+     *
+     * <p>The name is looked up in {@link MoveFlags}, where a feature claimed a bit above
+     * {@link MoveFlags#CUSTOM_0} by calling {@code register} from a static initialiser. Both ends of
+     * a connection agree because both registered the same set of names and the bits are handed out
+     * {@linkplain MoveFlags#register in id order} rather than in the order anybody happened to load.
+     *
+     * <p>⚠️ <b>Not a list on this component, which is what the first draft had.</b> That version
+     * numbered the names by their position in a prefab's field, so inserting one in the middle
+     * renumbered every name after it and a world already running decoded a crouch as somebody's aim
+     * flag — and worse, {@code core} could not read it at all, which is the half that has to.
+     *
+     * <p>⚠️ An unregistered name is a no-op rather than an error: renaming a flag should stop the
+     * node doing anything, visibly, and not take the character's movement down with it.
+     */
+    @NodeAttribute(name = "es_set_custom_flag", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetCustomFlag extends AnnotatedNode {
+
+        @Option
+        public String flag = "";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** True by default — see {@link SetFlag#value}. */
+        @InputPort
+        public boolean value = true;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            MoveIntentBuilder intent = host == null ? null : host.intent();
+            if (intent != null) {
+                int bit = host.customFlagBit(ctx.getOption("flag", String.class, ""));
+                if (bit != 0) {
+                    intent.flag(bit, ctx.getInput("value", Boolean.class, true));
+                }
+            }
+            ctx.flow("next");
+        }
+    }
+
+    // ---- helpers ----
+
+    private static int builtInFlag(String name) {
+        return switch (name) {
+            case "JUMP" -> MoveFlags.JUMP;
+            case "SPRINT" -> MoveFlags.SPRINT;
+            case "SNEAK" -> MoveFlags.SNEAK;
+            case "DESCEND" -> MoveFlags.DESCEND;
+            default -> 0;
+        };
+    }
+}

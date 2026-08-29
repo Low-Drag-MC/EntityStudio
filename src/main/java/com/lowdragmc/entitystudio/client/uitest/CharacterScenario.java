@@ -110,6 +110,10 @@ public class CharacterScenario implements UIScenario {
 
         // ---- as an NPC: the state machine driven by a mover nobody is steering ----
 
+        // ⚠️ Before spawning, not after: everything below asks for "the" subject, and that phrase
+        // only means anything in a world with one. See EsUiTest.clearSubjects.
+        EsUiTest.clearSubjects(s);
+
         s.setGameMode(GameType.SPECTATOR)
                 .server("spawn it", sc -> {
                     var source = sc.player().createCommandSourceStack().withPermission(4)
@@ -274,7 +278,7 @@ public class CharacterScenario implements UIScenario {
             g.settleMs(2000).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = HeldKeys.forward();
+                    HeldKeys.forward(player);
                 }
             });
             g.check("the player walked", ctx -> {
@@ -408,7 +412,7 @@ public class CharacterScenario implements UIScenario {
                     // solid green rectangle. 180 is north, which is where the vines are.
                     player.setYRot(180f);
                     player.setXRot(0f);
-                    player.input = HeldKeys.jump();
+                    HeldKeys.jump(player);
                 }
             });
             g.timeoutMs(20_000).waitUntil("the graph enters the climb state", ctx -> {
@@ -468,7 +472,7 @@ public class CharacterScenario implements UIScenario {
             g.settleMs(1000).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = HeldKeys.forward();
+                    HeldKeys.forward(player);
                 }
             });
             g.timeoutMs(20_000).waitUntil("the graph enters the flight state", ctx -> {

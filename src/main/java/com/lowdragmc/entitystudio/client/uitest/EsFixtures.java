@@ -845,20 +845,66 @@ public final class EsFixtures {
     /**
      * <b>A prefab that makes whoever wears it drive themselves.</b>
      *
-     * <p>Two components and nothing else: a mover, and the thing that fills in what was pressed.
-     * That is the whole of "the player is EntityStudio's now" — there is no player class, no
-     * possession record and no special case in the movement code. Mounting this with a policy that
-     * drives the host is the switch; taking it off gives the player back to vanilla.
+     * <p>Three components and nothing else: a mover, a script that says what the keys mean, and a
+     * declaration of which key set is live. That is the whole of "the player is EntityStudio's now"
+     * — there is no player class, no possession record and no special case in the movement code.
+     * Mounting this with a policy that drives the host is the switch; taking it off gives the player
+     * back to vanilla.
+     *
+     * <p>⚠️ <b>The script and the context are not optional.</b> An input component with no script
+     * contributes nothing at all, so a prefab that has only the first two components mounts fine,
+     * predicts fine, reports a mover — and never moves. That is what this fixture was for one
+     * commit, and every movement assertion below it went red at once with no clue which end was
+     * wrong. They come from {@link InputExample}, which is the same builder the shipped character
+     * uses, so what this fixture exercises and what a player gets cannot drift apart.
      *
      * <p>No mesh and no graph on purpose: this one exists so a movement assertion cannot be blamed
-     * on a rig. The character prefab that gets drawn is a different asset with the same two
-     * components on it.
+     * on a rig. The character prefab that gets drawn is a different asset with the same components.
      */
     public static ResourceLocation createPlayerPrefab() {
+        var input = playerControls();
         ESObject root = new ESObject("PlayerControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
-        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        var keys = new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent();
+        keys.setScriptRef(input.scriptRef());
+        root.addComponent(keys);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
         return writePrefab("PlayerControl", root);
+    }
+
+    /** The actions, context and script the player prefab points at. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built playerControls;
+
+    /**
+     * Built once per process.
+     *
+     * <p>⚠️ <b>Every build writes fresh assets into the library</b>, under names the browser has
+     * disambiguated — so a second scenario calling this would leave a second copy of five actions, a
+     * context and a script behind, and the prefab would point at whichever was last. The multi-client
+     * fixtures already learned this ({@code MpInputAssets}); this is the same memo for the same
+     * reason, and it is also what lets {@link #playerContextRef()} name a stable asset.
+     */
+    private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built playerControls() {
+        if (playerControls == null) {
+            playerControls = com.lowdragmc.entitystudio.gui.editor.example.InputExample
+                    .build("PlayerControl");
+        }
+        return playerControls;
+    }
+
+    /**
+     * The input context the player prefab declares — what the client's stack should be holding while
+     * it is mounted, and nothing at all once it is not.
+     *
+     * <p>Empty before {@link #createPlayerPrefab()} has run, which a scenario asserting on it should
+     * treat as a failure rather than as "no context": an empty reference matches nothing pushed, so a
+     * check written against it would pass for the wrong reason.
+     */
+    public static String playerContextRef() {
+        return playerControls == null ? "" : playerControls.contextRef();
     }
 
     /**

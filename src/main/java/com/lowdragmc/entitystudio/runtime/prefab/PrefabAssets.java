@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -87,6 +89,56 @@ public final class PrefabAssets {
          */
         @Nullable
         ESObject prefabTemplate(ResourceLocation ref);
+
+        /**
+         * An input action asset, as its stored tag — {@code InputCodecs.readAction} decodes it.
+         *
+         * <p><b>A {@code default} returning null, unlike every asset type above it, and the
+         * asymmetry is the point.</b> The others are abstract so that adding one forces every
+         * resolver to decide what it answers; an input asset is different because "nothing" is the
+         * <i>correct</i> answer almost everywhere. Only the machine with a keyboard evaluates input,
+         * so a dedicated server, a headless fixture and a proxy client all genuinely have no
+         * business resolving one, and making each of them write a null would be eight copies of a
+         * decision that has one answer.
+         *
+         * <p>⚠️ <b>The same identity rule {@link #script} states, and it is load-bearing here in a
+         * way that is easy to miss.</b> {@code ESInputRuntime} re-reads an asset when the object it
+         * is handed is a different one, and rebuilds the action's runtime when it does — timers and
+         * all. A resolver that returned a fresh copy per call would therefore restart every hold on
+         * every tick, so no hold would ever complete and "hold C to go prone" would simply never
+         * fire, with nothing logged and every asset perfectly correct on disk.
+         */
+        @Nullable
+        default InputActionDef inputAction(String ref) {
+            return null;
+        }
+
+        /** An input context asset. Same identity rule — see {@link #inputAction}. */
+        @Nullable
+        default InputContextDef inputContext(String ref) {
+            return null;
+        }
+
+        /** Every input action this side can offer, for the editor's "which action" menu. */
+        default java.util.List<String> inputActionIds() {
+            return java.util.List.of();
+        }
+
+        /**
+         * A prefab script's graph model, as its stored tag.
+         *
+         * <p>⚠️ <b>The identity of the returned tag changes when the asset is re-saved</b>, which is
+         * how a component notices an edit without diffing anything — the same property
+         * {@link #blueprintIr} relies on, and the reason a resolver must not hand back a fresh copy
+         * per call.
+         *
+         * <p>A {@code default} for the reason {@link #inputAction} gives: a script only ever runs on
+         * the machine that produces input, so answering nothing is right nearly everywhere.
+         */
+        @Nullable
+        default CompoundTag script(String ref) {
+            return null;
+        }
 
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
@@ -194,6 +246,15 @@ public final class PrefabAssets {
      *
      * <p>Applied once at install, not per lookup: {@code resolve()} runs per component per frame,
      * and a wrapper allocated there would be garbage at exactly the rate the renderer draws.
+     *
+     * <p>⚠️⚠️ <b>It enumerates every method, and forgetting one is silent.</b> A method left out
+     * falls through to whatever {@link Resolver} declares as a default — {@code null} — so the
+     * installed resolver is <b>never asked</b>, and what the caller sees is an asset that does not
+     * exist. That is indistinguishable from a genuinely missing asset, which is a state the whole
+     * class is built to tolerate quietly. It has happened once, to {@link Resolver#script}, and cost
+     * an afternoon: the graph deserialised, the runner ran, the component contributed nothing.
+     * {@code PrefabAssetsGuardTest} now compares this wrapper against the interface by reflection,
+     * so the next omission is a red test rather than a character that will not move.
      */
     private static Resolver guard(Resolver inner) {
         return new Resolver() {
@@ -237,6 +298,29 @@ public final class PrefabAssets {
             @Override
             public CompoundTag blueprintEventGraph(String ref) {
                 return isBlank(ref) ? null : inner.blueprintEventGraph(ref);
+            }
+
+            @Nullable
+            @Override
+            public InputActionDef inputAction(String ref) {
+                return isBlank(ref) ? null : inner.inputAction(ref);
+            }
+
+            @Nullable
+            @Override
+            public InputContextDef inputContext(String ref) {
+                return isBlank(ref) ? null : inner.inputContext(ref);
+            }
+
+            @Override
+            public java.util.List<String> inputActionIds() {
+                return inner.inputActionIds();
+            }
+
+            @Nullable
+            @Override
+            public CompoundTag script(String ref) {
+                return isBlank(ref) ? null : inner.script(ref);
             }
 
             @Nullable

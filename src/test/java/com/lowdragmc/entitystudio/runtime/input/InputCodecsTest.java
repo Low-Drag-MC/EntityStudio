@@ -1,0 +1,187 @@
+package com.lowdragmc.entitystudio.runtime.input;
+
+import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.DeadZoneModifier;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>What an author typed has to come back exactly, including the numbers inside a trigger.</b>
+ *
+ * <p>⚠️ Every failure this can catch is silent. A hold time that comes back as its default is an
+ * action that fires immediately; a dropped {@code Negate} is a key that walks the wrong way; a
+ * dropped dead zone is a stick that never quite centres. In every one of those the character still
+ * moves, the log says nothing, and the asset on disk still <i>looks</i> right in the editor —
+ * because the editor re-encodes what it decoded.
+ *
+ * <p>The chain is only exercised end-to-end by the UI scenarios, and those would report every one of
+ * these as "the movement feels wrong".
+ */
+class InputCodecsTest {
+
+    /**
+     * ⚠️ Without this every test here fails with {@code "No payload found for class float"} —
+     * a message about LDLib2 having no accessor for a primitive, which says nothing at all about
+     * whether the field was written. In a launched game the accessors are registered at mod init,
+     * which is why the whole chain works end to end in {@code es_player} while this file could not
+     * encode a single trigger.
+     */
+    @BeforeAll
+    static void registerAccessors() {
+        HeadlessAccessors.registerAll();
+    }
+
+    @Test
+    void anActionKeepsItsTypeAndItsChains() {
+        HoldTrigger hold = new HoldTrigger();
+        hold.holdSeconds = 0.42f;
+        hold.oneShot = true;
+        hold.actuationThreshold = 0.25f;
+
+        DeadZoneModifier zone = new DeadZoneModifier();
+        zone.lower = 0.15f;
+        zone.upper = 0.9f;
+        zone.shape = DeadZoneModifier.Shape.UNSCALED_RADIAL;
+
+        InputActionDef written = new InputActionDef("estest:aim")
+                .valueType(InputValueType.AXIS2)
+                .accumulation(ActionAccumulation.CUMULATIVE)
+                .trigger(hold)
+                .modifier(zone);
+
+        InputActionDef read = InputCodecs.readAction("estest:aim",
+                InputCodecs.writeAction(written));
+
+        assertEquals(InputValueType.AXIS2, read.valueType());
+        assertEquals(ActionAccumulation.CUMULATIVE, read.accumulation());
+
+        assertEquals(1, read.triggers().size());
+        HoldTrigger readHold = assertInstanceOf(HoldTrigger.class, read.triggers().get(0));
+        assertEquals(0.42f, readHold.holdSeconds, 1e-6f);
+        assertTrue(readHold.oneShot);
+        // ⚠️ the inherited field too: it lives on InputTrigger, and a parser that only walked the
+        // declared class would drop every threshold an author ever set
+        assertEquals(0.25f, readHold.actuationThreshold, 1e-6f);
+
+        assertEquals(1, read.modifiers().size());
+        DeadZoneModifier readZone = assertInstanceOf(DeadZoneModifier.class, read.modifiers().get(0));
+        assertEquals(0.15f, readZone.lower, 1e-6f);
+        assertEquals(0.9f, readZone.upper, 1e-6f);
+        assertEquals(DeadZoneModifier.Shape.UNSCALED_RADIAL, readZone.shape);
+    }
+
+    /** The default-valued case, which is the one a naive "only write what differs" codec breaks. */
+    @Test
+    void anActionWithNothingOnItRoundTrips() {
+        InputActionDef read = InputCodecs.readAction("estest:plain",
+                InputCodecs.writeAction(new InputActionDef("estest:plain")));
+        assertEquals(InputValueType.BOOL, read.valueType());
+        assertEquals(ActionAccumulation.HIGHEST_ABSOLUTE, read.accumulation());
+        assertTrue(read.triggers().isEmpty());
+        assertTrue(read.modifiers().isEmpty());
+    }
+
+    /**
+     * A context keeps its keys, its priority, and <b>each mapping's own</b> chain.
+     *
+     * <p>The per-mapping chain is the half worth asserting: it is what makes four keys feed one
+     * action, and a codec that hung the modifiers off the action instead would produce a Move that
+     * negates and swizzles <i>everything</i> — so W would strafe.
+     */
+    @Test
+    void aContextKeepsItsBindingsAndTheirChains() {
+        NegateModifier negate = new NegateModifier();
+        negate.y = false;
+        negate.z = false;
+
+        InputContextDef written = new InputContextDef("estest:onfoot").priority(7);
+        written.bind(new InputBinding(KeySpec.vanilla("key.forward"),
+                new InputMappingDef("estest:move")));
+        written.bind(new InputBinding(KeySpec.vanilla("key.back"),
+                new InputMappingDef("estest:move").modifier(negate)));
+        written.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
+                new InputMappingDef("estest:prone").modifier(new SwizzleModifier())));
+
+        InputContextDef read = InputCodecs.readContext("estest:onfoot",
+                InputCodecs.writeContext(written));
+
+        assertEquals(7, read.priority());
+        assertEquals(3, read.bindings().size());
+
+        assertEquals("vanilla:key.forward", read.bindings().get(0).key().id());
+        assertEquals("estest:move", read.bindings().get(0).actionId());
+        assertTrue(read.bindings().get(0).mapping().modifiers().isEmpty(),
+                "the first binding had none, and must not inherit the second's");
+
+        NegateModifier readNegate = assertInstanceOf(NegateModifier.class,
+                read.bindings().get(1).mapping().modifiers().get(0));
+        assertTrue(readNegate.x);
+        assertTrue(!readNegate.y, "and the axes it was told NOT to flip stay off");
+
+        assertEquals("raw:key.keyboard.c", read.bindings().get(2).key().id());
+        assertEquals("estest:prone", read.bindings().get(2).actionId());
+    }
+
+    /** A binding may qualify itself, and the qualifier survives with its reference intact. */
+    @Test
+    void aMappingsOwnTriggerRoundTripsWithItsReference() {
+        ChordTrigger chord = new ChordTrigger();
+        chord.chordAction = "estest:sneak";
+
+        InputContextDef written = new InputContextDef("estest:c");
+        written.bind(new InputBinding(KeySpec.vanilla("key.jump"),
+                new InputMappingDef("estest:dodge").trigger(chord)));
+
+        InputContextDef read = InputCodecs.readContext("estest:c",
+                InputCodecs.writeContext(written));
+        ChordTrigger readChord = assertInstanceOf(ChordTrigger.class,
+                read.bindings().get(0).mapping().triggers().get(0));
+        assertEquals("estest:sneak", readChord.chordAction);
+    }
+
+    /**
+     * ⚠️ An id nothing registered is <b>dropped, and the rest survives</b>.
+     *
+     * <p>A context authored against a mod that is no longer installed must still load: the other
+     * bindings are still meaningful, and refusing the whole asset would take a character's movement
+     * with it. Asserted by editing the tag directly, because there is no way to build an
+     * unregistered trigger through the API — which is the point.
+     */
+    @Test
+    void anUnknownTriggerIsDroppedAndTheRestLoads() {
+        InputActionDef written = new InputActionDef("estest:x").trigger(new HoldTrigger());
+        CompoundTag tag = InputCodecs.writeAction(written);
+
+        ListTag triggers = tag.getList("triggers", Tag.TAG_COMPOUND);
+        CompoundTag ghost = new CompoundTag();
+        ghost.putString("id", "somemod:trigger_from_a_mod_that_is_gone");
+        triggers.add(0, ghost);
+
+        InputActionDef read = InputCodecs.readAction("estest:x", tag);
+        assertEquals(1, read.triggers().size(), "the ghost is gone");
+        assertInstanceOf(HoldTrigger.class, read.triggers().get(0), "and the real one is not");
+    }
+
+    /** Likewise for a value the enum no longer has: fall back, do not throw. */
+    @Test
+    void anUnknownValueTypeFallsBackRatherThanThrowing() {
+        CompoundTag tag = InputCodecs.writeAction(new InputActionDef("estest:y"));
+        tag.putString("valueType", "AXIS7D");
+        assertEquals(InputValueType.BOOL, InputCodecs.readAction("estest:y", tag).valueType());
+    }
+}

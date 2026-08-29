@@ -128,6 +128,27 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * <b>Every</b> component of the type, across every mount, in mount then document order.
+     *
+     * <p>The plural of {@link #find}, and the two answer different questions on purpose. {@code find}
+     * asks "which one describes this entity", so it ranks a driving mount above an observing one and
+     * stops. This asks "what has this entity got", which is the right question when the components
+     * are <i>additive</i> — three prefabs each contributing an input context all mean it, and
+     * picking a winner would silently drop two of them.
+     *
+     * <p>Only running components, for the reason {@code find} gives: a switched-off component is not
+     * contributing anything, and a caller that had to filter afterwards would be the place the
+     * filter got forgotten.
+     */
+    public <T> List<T> findAll(Class<T> type, List<T> into) {
+        for (PrefabInstance instance : instances.values()) {
+            instance.root().getComponentsInChildren(type, into);
+        }
+        into.removeIf(found -> found instanceof ESComponent component && !component.isActive());
+        return into;
+    }
+
+    /**
      * The mover describing this entity's movement, or null when nothing attached to it has one.
      *
      * <p><b>The only route to an entity's mover.</b> A movement component lives on a prefab, like
@@ -209,6 +230,11 @@ public final class ESEntityRuntime {
     public static <T> T find(Entity entity, Class<T> type) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.find(type);
+    }
+
+    public static <T> List<T> findAll(Entity entity, Class<T> type, List<T> into) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? into : runtime.findAll(type, into);
     }
 
     @Nullable

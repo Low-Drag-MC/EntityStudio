@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.movement;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,6 +23,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * compressed input flags, {@code bIsCrouched} is a replicated property on {@code ACharacter}.
  */
 class StanceTest {
+
+    /**
+     * ⚠️ The third stance's bit is <b>claimed</b> rather than declared, so nothing here can name it
+     * as a constant. This is the production call, made for the production reason: which bit
+     * {@code es:prone} gets depends on which names are registered, so both ends have to register the
+     * same set before anything decodes a request.
+     */
+    @BeforeAll
+    static void registerFlags() {
+        MoveFlags.bootstrap();
+    }
+
+    private static int prone() {
+        return MoveFlags.bit(MoveFlags.PRONE_ID);
+    }
 
     private static final class FlatWorld implements MoveExecutor {
         float y;
@@ -108,6 +124,60 @@ class StanceTest {
     }
 
     /**
+     * ⚠️ <b>The stance a bit nothing in this package hard-codes produces.</b>
+     *
+     * <p>{@code es:prone} claims one of the spare sixteen at bootstrap, and this block reads
+     * whichever one it got. That indirection is the point of the whole input refactor — a button
+     * nobody anticipated reaching the simulation — and it is also the thing that can break without
+     * anybody noticing: if the bit shifts because something else registered first, or if the
+     * registration never happens on one side, {@link #prone()} answers {@code NONE} and
+     * {@code has(flags, 0)} is quietly false. So the request is built from the registry rather than
+     * from a literal, exactly as production builds it.
+     */
+    @Test
+    void askingToGoProneMakesTheBodyProne() {
+        assertTrue(legs(run(input(1f, prone()), 1)).prone);
+        assertFalse(legs(run(input(1f, MoveFlags.NONE), 1)).prone);
+    }
+
+    /**
+     * Prone beats crouch beats sprint, decided once — the same single-place rule sneak and sprint
+     * already follow.
+     *
+     * <p>All three at once is not a silly input: it is shift plus control plus the crawl key, which
+     * a player will hold by accident within a minute of being given all three. Two of the three
+     * booleans being true is a locomotion graph blending a crouch over a crawl.
+     */
+    @Test
+    void proneBeatsEverythingElse() {
+        CharacterMoveBlock stance =
+                legs(run(input(1f, MoveFlags.SPRINT | MoveFlags.SNEAK | prone()), 1));
+        assertTrue(stance.prone);
+        assertFalse(stance.crouching, "a body lying down is not also crouching");
+        assertFalse(stance.sprinting);
+    }
+
+    /**
+     * And it is slower than a crouch, which is the whole reason for having a third stance.
+     *
+     * <p>Asserted as a ratio against the walk, like the other two, so the numbers say what an author
+     * typed rather than what the acceleration curve happened to reach. ⚠️ The comparison against the
+     * <i>crouch</i> is the load-bearing one: a prone that merely differs from walking would be
+     * satisfied by the sneak multiplier, and "hold C to crouch again" is not a feature.
+     */
+    @Test
+    void proneIsSlowerThanACrouch() {
+        float walk = run(input(1f, MoveFlags.NONE), 40).horizontalSpeed();
+        float crouched = run(input(1f, MoveFlags.SNEAK), 40).horizontalSpeed();
+        float crawling = run(input(1f, prone()), 40).horizontalSpeed();
+
+        assertTrue(crawling > 0f, "a crawl is still movement");
+        assertTrue(crawling < crouched, "crawling is slower than crouching: "
+                + crawling + " vs " + crouched);
+        assertEquals(0.15f, crawling / walk, 0.02f, "WalkingMode's authored prone multiplier");
+    }
+
+    /**
      * The stance is what scales the speed, so the number and the boolean cannot disagree.
      *
      * <p>Walking used to read the flags a second time. Two readings of the same request is one place
@@ -154,6 +224,30 @@ class StanceTest {
     }
 
     /**
+     * ⚠️ …and so does the third one, which is a separate assertion because it is a separate line in
+     * {@code copyFrom} and another in {@code matches}.
+     *
+     * <p>A stance missing from {@code matches} is the worst shape of this failure: the replay
+     * produces a body that is not prone, the comparison says the two agree, and nothing corrects.
+     * What a player sees is standing up at random on a bad connection, once, with no log line
+     * anywhere.
+     */
+    @Test
+    void aRollbackRestoresTheProneStanceToo() {
+        CharacterMoveBlock saved = new CharacterMoveBlock();
+        saved.copyFrom(legs(run(input(1f, prone()), 3)));
+        assertTrue(saved.prone, "captured while prone");
+
+        CharacterMoveBlock live = legs(run(input(1f, MoveFlags.NONE), 3));
+        assertFalse(live.prone);
+        assertFalse(saved.matches(live), "prone against upright is a difference matches must see");
+
+        live.copyFrom(saved);
+        assertTrue(live.prone, "restored");
+        assertTrue(saved.matches(live));
+    }
+
+    /**
      * A watcher is told both — they are the two stance bits a locomotion graph blends on.
      *
      * <p>Read out of the declared schema rather than from a packet, because what is being asserted
@@ -165,6 +259,9 @@ class StanceTest {
         long net = CharacterMoveBlock.SCHEMA.netMask();
         assertTrue((net & bit("crouching")) != 0, "crouching must be replicated");
         assertTrue((net & bit("sprinting")) != 0, "sprinting must be replicated");
+        // and the third, which has nothing to be derived from: a watcher cannot infer a crawl from
+        // a speed, because a crawl and a slow walk are the same number
+        assertTrue((net & bit("prone")) != 0, "prone must be replicated");
     }
 
     private static long bit(String field) {

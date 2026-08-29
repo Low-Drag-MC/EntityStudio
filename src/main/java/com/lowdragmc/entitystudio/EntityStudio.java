@@ -33,6 +33,14 @@ public class EntityStudio {
                     // against a schema with no room for its legs, and animates it as airborne for
                     // ever. See MoveStateBlocks.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveStateBlocks.bootstrap();
+                    // ⚠️ And a third, whose exposure is the worst of the three: a MoveIntent block
+                    // is decoded by the SERVER, which never runs a producer and so has no reason to
+                    // have touched the class at all. See MoveIntentBlocks.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks.bootstrap();
+                    // ⚠️ And a fourth. A named flag's BIT is decided by which names are registered,
+                    // so a name that registers lazily shifts every other name's bit on one machine
+                    // and not the other. See MoveFlags.bootstrap.
+                    com.lowdragmc.entitystudio.core.movement.MoveFlags.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

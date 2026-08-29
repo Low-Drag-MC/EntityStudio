@@ -46,6 +46,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      *       ever told. An animation graph cannot have a crouch state it cannot ask about.</li>
      * </ul>
      */
+    /** The bit {@link MoveFlags#PRONE_ID} claimed. Static, so no instance field carries it. */
+    private static final int PRONE = MoveFlags.register(MoveFlags.PRONE_ID);
+
     public static final ESStateSchema<CharacterMoveBlock> SCHEMA =
             ESStateSchema.<CharacterMoveBlock>builder()
                     .bool("grounded", ESStateField.NET, b -> b.grounded, (b, v) -> b.grounded = v)
@@ -55,6 +58,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                     .bool("jumpWasHeld", 0, b -> b.jumpWasHeld, (b, v) -> b.jumpWasHeld = v)
                     .bool("crouching", ESStateField.NET, b -> b.crouching, (b, v) -> b.crouching = v)
                     .bool("sprinting", ESStateField.NET, b -> b.sprinting, (b, v) -> b.sprinting = v)
+                    // NET like the other two: a watcher across the map has to animate it, and there
+                    // is nothing it could derive it from
+                    .bool("prone", ESStateField.NET, b -> b.prone, (b, v) -> b.prone = v)
                     .build();
 
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
@@ -116,6 +122,21 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public boolean sprinting;
 
     /**
+     * Lying down — a third stance beside {@link #crouching} and {@link #sprinting}.
+     *
+     * <p>⚠️ <b>Driven by a registered custom flag, not by a hard-coded bit.</b>
+     * {@link MoveFlags#PRONE_ID} claims one of the spare sixteen at bootstrap and this reads
+     * whichever one it got, so a mod that registers its own stance flag alongside gets a different
+     * bit and neither has to know about the other. Reading {@code CUSTOM_0} directly would work
+     * exactly until something else registered first.
+     *
+     * <p>A stance rather than a mode, for the reason crouching is one: a prone body is still
+     * walking, just slower and lower, and a mode of its own would have to reimplement every rule
+     * walking already has about floors, friction and steps.
+     */
+    public boolean prone;
+
+    /**
      * Turns this tick's request into a stance. Called by the solver before any mode runs.
      *
      * <p>Sneak beats sprint, which is the order walking already applied to its speed multipliers and
@@ -123,8 +144,11 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     @Override
     public void observeInput(MoveInput input) {
-        crouching = input.has(MoveFlags.SNEAK);
-        sprinting = !crouching && input.has(MoveFlags.SPRINT)
+        prone = input.has(PRONE);
+        // prone beats crouch beats sprint, which is the order the speed multipliers apply in and is
+        // now stated once rather than three times
+        crouching = !prone && input.has(MoveFlags.SNEAK);
+        sprinting = !prone && !crouching && input.has(MoveFlags.SPRINT)
                 && (input.intent.x != 0f || input.intent.z != 0f);
     }
 
@@ -137,6 +161,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         airTicks = source.airTicks;
         jumpWasHeld = source.jumpWasHeld;
         crouching = source.crouching;
+        prone = source.prone;
         sprinting = source.sprinting;
     }
 
@@ -150,6 +175,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && airTicks == source.airTicks
                 && jumpWasHeld == source.jumpWasHeld
                 && crouching == source.crouching
+                && prone == source.prone
                 && sprinting == source.sprinting
                 && groundNormal.equals(source.groundNormal, 0f);
     }
@@ -162,6 +188,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         airTicks = 0;
         jumpWasHeld = false;
         crouching = false;
+        prone = false;
         sprinting = false;
     }
 

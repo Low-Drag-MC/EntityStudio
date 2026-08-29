@@ -3,6 +3,13 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -51,6 +58,68 @@ public final class InputProducerGameTest {
     }
 
     /**
+     * ⚠️ <b>Registered at class load, before any test in this run executes.</b>
+     *
+     * <p>A block registration changes {@link MoveIntent#schema()} for the whole process — every
+     * request gains that block's fields — so doing it lazily, the first time a producer wrote one,
+     * would widen the schema <i>between</i> another test's encode and its decode. Game tests inside
+     * one batch run concurrently, so that is a real interleaving and not a theoretical one; the
+     * symptom would be a shape-digest mismatch in a test that has nothing to do with this file.
+     * Holder classes are loaded when the test registry scans them, which is before the first test
+     * runs.
+     */
+    static {
+        MoveIntentBlocks.bootstrap();
+        ParryIntentBlock.register();
+    }
+
+    /**
+     * <b>A block this package has no business knowing about — the extension point, as a fixture.</b>
+     *
+     * <p>Declared here rather than in {@code core} on purpose: the claim being tested is that a
+     * feature nobody anticipated can put a field in a request and read it back out at the solver,
+     * and a block living next to {@link CharacterIntentBlock} would prove that only for blocks that
+     * ship with the mod.
+     */
+    public static final class ParryIntentBlock implements MoveIntentBlock {
+
+        static final ESStateSchema<ParryIntentBlock> SCHEMA = ESStateSchema
+                .<ParryIntentBlock>builder()
+                .bool("held", ESStateField.NET, b -> b.held, (b, v) -> b.held = v)
+                .f32("charge", ESStateField.NET, b -> b.charge, (b, v) -> b.charge = v)
+                .build();
+
+        public static final MoveIntentBlockType<ParryIntentBlock> TYPE =
+                MoveIntentBlocks.register("estest:parry", ParryIntentBlock::new, SCHEMA);
+
+        /** Forces this class to initialise, which is what registers it. See the static block above. */
+        static void register() {
+        }
+
+        public boolean held;
+        public float charge;
+
+        @Override
+        public void copyFrom(MoveIntentBlock other) {
+            ParryIntentBlock source = (ParryIntentBlock) other;
+            held = source.held;
+            charge = source.charge;
+        }
+
+        @Override
+        public boolean matches(MoveIntentBlock other) {
+            ParryIntentBlock source = (ParryIntentBlock) other;
+            return held == source.held && Float.compare(charge, source.charge) == 0;
+        }
+
+        @Override
+        public void reset() {
+            held = false;
+            charge = 0f;
+        }
+    }
+
+    /**
      * A producer that records that it was asked, and asks for what it was configured with.
      *
      * <p>{@code @Persisted} rather than plain fields because of the deep copy above: without it the
@@ -72,6 +141,27 @@ public final class InputProducerGameTest {
         private float strafe;
         @Persisted
         private int flags;
+        /**
+         * Where this producer claims to be looking, and whether it claims at all.
+         *
+         * <p>⚠️ Load-bearing for anything about turning. {@code forward}/{@code strafe} are measured
+         * against the yaw in the request, and a producer that states none leaves the seed standing —
+         * which is the body's <b>own</b> facing, and therefore moves as the body turns. "Walk
+         * backwards" then means "backwards from wherever you are now", a target that runs away from
+         * the body chasing it, and the body converges somewhere short of where a test expects.
+         */
+        @Persisted
+        private boolean hasLook;
+        @Persisted
+        private float lookYaw;
+        @Persisted
+        private float lookPitch;
+
+        /** Whether this producer writes a {@link ParryIntentBlock}, and what into it. */
+        @Persisted
+        private boolean parrying;
+        @Persisted
+        private float parryCharge;
 
         public ScriptedProducer named(String label) {
             this.label = label;
@@ -85,6 +175,26 @@ public final class InputProducerGameTest {
             return this;
         }
 
+        /** Claims a look direction, which is the frame forward and strafe are measured in. */
+        public ScriptedProducer looking(float yaw, float pitch) {
+            this.hasLook = true;
+            this.lookYaw = yaw;
+            this.lookPitch = pitch;
+            return this;
+        }
+
+        /**
+         * Asks for something no built-in field can carry.
+         *
+         * <p>{@code held == false} means the block is not written at all this tick, which is the
+         * case that matters: it is what a released button looks like.
+         */
+        public ScriptedProducer parrying(boolean held, float charge) {
+            this.parrying = held;
+            this.parryCharge = charge;
+            return this;
+        }
+
         @Override
         public String type() {
             return TYPE;
@@ -93,8 +203,16 @@ public final class InputProducerGameTest {
         @Override
         public void produceInput(int simTick, MoveIntentBuilder out) {
             CALLS.add(label);
+            if (hasLook) {
+                out.look(lookYaw, lookPitch);
+            }
             out.move(forward, strafe);
             out.flag(flags, true);
+            if (parrying) {
+                ParryIntentBlock parry = out.block(ParryIntentBlock.TYPE);
+                parry.held = true;
+                parry.charge = parryCharge;
+            }
         }
     }
 
@@ -120,14 +238,14 @@ public final class InputProducerGameTest {
     public static void aProducerReachesTheSameTickItWasSampledIn(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
         MovementComponent mover = ESEntityRuntime.mover(entity);
-        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        ScriptedProducer keys = ESEntityRuntime.find(entity, ScriptedProducer.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;
         }
 
         assertEq(helper, "standing still to begin with", 0f, mover.horizontalSpeed(), 1e-4f);
-        keys.sample(1f, 0f, 0f, 0f, MoveFlags.NONE);
+        keys.asking(1f, 0f, MoveFlags.NONE);
         ESGameTestHelpers.tick(entity);
 
         assertTrue(helper, "one tick after the key was read it is moving, got "
@@ -294,7 +412,7 @@ public final class InputProducerGameTest {
     public static void releasingTheStickMidTurnLetsTheBodyFinishTurning(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
         MovementComponent mover = ESEntityRuntime.mover(entity);
-        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        ScriptedProducer keys = ESEntityRuntime.find(entity, ScriptedProducer.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;
@@ -307,10 +425,13 @@ public final class InputProducerGameTest {
         mover.settings().turnRate = 200f;   // slow enough that a 180 takes eighteen ticks
         mover.state().yaw = 0f;
         entity.setYRot(0f);
+        // a fixed frame to measure "backwards" against — without one, forward/strafe are relative to
+        // the body's own facing and the target turns with it
+        keys.looking(0f, 0f);
 
         // ask for "straight backwards", which is a 180 degree turn
         for (int i = 0; i < 2; i++) {
-            keys.sample(-1f, 0f, 0f, 0f, MoveFlags.NONE);
+            keys.asking(-1f, 0f, MoveFlags.NONE);
             ESGameTestHelpers.tick(entity);
         }
         float partWayRound = Math.abs(mover.state().yaw);
@@ -319,7 +440,7 @@ public final class InputProducerGameTest {
 
         // and now nothing is pressed at all, for long enough to finish
         for (int i = 0; i < 30; i++) {
-            keys.sample(0f, 0f, 0f, 0f, MoveFlags.NONE);
+            keys.asking(0f, 0f, MoveFlags.NONE);
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "the body finished the turn it had started",
@@ -339,7 +460,7 @@ public final class InputProducerGameTest {
     public static void aPredictingMoverIsTickedByItsTreeExactlyOnce(GameTestHelper helper) {
         StudioEntity entity = spawnWithKeys(helper);
         MovementComponent mover = ESEntityRuntime.mover(entity);
-        PlayerInputComponent keys = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        ScriptedProducer keys = ESEntityRuntime.find(entity, ScriptedProducer.class);
         if (mover == null || keys == null) {
             helper.fail("the tree did not build");
             return;
@@ -349,7 +470,7 @@ public final class InputProducerGameTest {
         mover.setBackend(replay);
 
         for (int i = 0; i < 5; i++) {
-            keys.sample(1f, 0f, 0f, 0f, MoveFlags.NONE);
+            keys.asking(1f, 0f, MoveFlags.NONE);
             ESGameTestHelpers.tick(entity);
         }
         assertEq(helper, "one recorded frame per tick", 5, replay.recorded());
@@ -359,18 +480,125 @@ public final class InputProducerGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️⚠️ <b>A block a producer wrote arrives at the solver — the half of the extension point that
+     * had no reader at all.</b>
+     *
+     * <p>The write half is covered several times over: {@code MoveIntentTest} takes a third-party
+     * block through the schema and back, and the prone demo takes a registered flag from a key to a
+     * movement mode. What nothing exercised is the last hop — {@code MoveIntent.applyTo} →
+     * {@code MovementComponent.receiveIntentBlocks} → {@code MoveInput.copyIntentBlocksFrom} →
+     * {@code MoveInput.intentBlock}. Both of those {@code MoveInput} methods had <b>zero callers in
+     * the entire tree, production and test alike</b>: the blocks were being copied into an array
+     * every tick and nothing had ever looked at one.
+     *
+     * <p>That is not a hypothetical gap. {@code copyIntentBlocksFrom} grows an array, indexes by a
+     * registration-order slot and creates missing entries; every one of those is a place to be off
+     * by one, and the failure mode is a mode reading somebody else's block — the exact fault the
+     * bootstrap registries exist to prevent, arriving through a different door.
+     *
+     * <p>Written from the position of a third party throughout: the block is declared in this file,
+     * the producer writes it through {@link MoveIntentBuilder#block}, and the assertion reads it
+     * through the type. Nothing in {@code core} knows it exists.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockAProducerWroteReachesTheSolver(GameTestHelper helper) {
+        StudioEntity entity = spawnWithKeys(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        ScriptedProducer keys = ESEntityRuntime.find(entity, ScriptedProducer.class);
+        if (mover == null || keys == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+
+        // ⚠️ Asserted before anything asks, so the assertion below cannot pass because the block was
+        // there all along. This is also the only statement that "carries nothing" is expressible.
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "nothing asked for it, so the request carries none",
+                mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) == null);
+        assertEq(helper, "and reading it anyway answers the block's defaults rather than throwing",
+                0f, mover.consumedInput().intentBlock(ParryIntentBlock.TYPE).charge, 0f);
+
+        keys.parrying(true, 0.75f);
+        ESGameTestHelpers.tick(entity);
+
+        ParryIntentBlock arrived = mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE);
+        if (arrived == null) {
+            helper.fail("the block a producer wrote never reached the solver's input");
+            return;
+        }
+        assertTrue(helper, "and it is the one that was asked for", arrived.held);
+        assertEq(helper, "with the value it was asked for", 0.75f, arrived.charge, 1e-5f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>…and stops arriving the moment nobody asks, which is the harder half.</b>
+     *
+     * <p>A request is the complete statement of what was wanted that tick, so a block left standing
+     * from the previous one is a button that was pressed once and is held for ever. It would show up
+     * only on the machine that saw the press — the driving client — so what a player reports is
+     * "the server keeps yanking me back", and the mover would be behaving perfectly on both ends
+     * according to two different requests.
+     *
+     * <p>{@code copyIntentBlocksFrom} nulls a slot the request does not carry for exactly this, and
+     * that line had never been executed against an assertion.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockStopsArrivingWhenTheProducerStopsAskingForIt(GameTestHelper helper) {
+        StudioEntity entity = spawnWithKeys(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        ScriptedProducer keys = ESEntityRuntime.find(entity, ScriptedProducer.class);
+        if (mover == null || keys == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+
+        keys.parrying(true, 1f);
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "it was asked for to begin with, or the release proves nothing",
+                mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) != null);
+
+        // ⚠️ The producer keeps producing — it just stops writing this block. "Nobody is steering"
+        // is a different branch entirely (gatherAndApply skips an untouched builder), and taking it
+        // here would test that instead and pass for the wrong reason.
+        keys.parrying(false, 0f).asking(1f, 0f, MoveFlags.NONE);
+        ESGameTestHelpers.tick(entity);
+
+        assertTrue(helper, "and the block is gone, not held over from the tick before",
+                mover.consumedInput().peekIntentBlock(ParryIntentBlock.TYPE) == null);
+        assertTrue(helper, "while the producer is demonstrably still steering",
+                mover.consumedInput().intent.length() > 0.1f);
+        helper.succeed();
+    }
+
     private static StudioEntity spawn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         return helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
     }
 
     /** An entity whose prefab carries a mover and a keyboard-shaped producer. */
+    /**
+     * A body steered by a producer a test can dictate to.
+     *
+     * <p>⚠️ It used to be a {@code PlayerInputComponent} with numbers poked straight into it. That
+     * stopped being possible when the component became "run a script over whatever actions are
+     * bound" — and it should have: none of the tests below is about a keyboard. They are about the
+     * <b>pull</b>: that it happens inside the mover's own tick, in tree order, exactly once. Driving
+     * it from a scripted producer says that, and says it without a client.
+     *
+     * <p>The keyboard's own path is covered where it can be: {@code ClientKeys.hold} drives the whole
+     * chain from a key downwards in the {@code es_player} scenario.
+     */
     private static StudioEntity spawnWithKeys(GameTestHelper helper) {
         StudioEntity entity = spawn(helper);
+        registerTestTypes();
         MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
-            root.addComponent(new PlayerInputComponent());
+            root.addComponent(new ScriptedProducer().named("keys"));
             return root;
         });
         return entity;

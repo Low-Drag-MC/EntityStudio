@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -24,10 +25,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
  *
  * <p>Doc 21's milestone, and the half no GameTest can reach. A GameTest can hand a
  * {@code ServerPrediction} a batch and watch the server simulate it; what it cannot do is press a
- * key, because the only thing that ever sets {@code MoveFlags.JUMP} in production is a key held on
- * this machine, sampled by {@code PlayerInputSampler}, produced by a component inside the mover's
- * own tick, sent upstream, and applied on the other side of a connection. Every step of that is
- * client-only or wire-only.
+ * key, because the only thing that ever sets {@code MoveFlags.JUMP} in production is a key read by
+ * {@code ClientKeys} on this machine, turned into an action by {@code ESInputRuntime}, turned into a
+ * request by the prefab's script inside the mover's own tick, sent upstream, and applied on the
+ * other side of a connection. Every step of that is client-only or wire-only.
  *
  * <p>It is also the scenario where <b>two things moving one body</b> would show up. That failure
  * throws nothing and logs nothing — it presents as a player travelling at roughly twice the speed
@@ -58,6 +59,7 @@ public class PlayerScenario implements UIScenario {
 
     /** Shorter than a walk: a strafe is measured as a direction, and it reaches one in half a second. */
     private static final int STRAFE_MS = 1200;
+    private static final String UPRIGHT_SPEED = "uprightSpeed";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -108,7 +110,27 @@ public class PlayerScenario implements UIScenario {
                         ctx -> clientMover(ctx) != null
                                 && clientMover(ctx).role() == MovementRole.AUTONOMOUS)
                 .checkServer("the server has a mover for the player", sc ->
-                        serverMover(sc) != null));
+                        serverMover(sc) != null)
+                // ⚠️ The keys are bound because a component on the tree said so, and this is the only
+                // assertion anywhere that the declaration reaches the stack. Everything below it
+                // measures movement, and movement stops the moment this stops — so a broken
+                // reconciler presents as "the character does not walk", with the fault four layers
+                // from where it would be looked for.
+                .timeoutMs(10_000)
+                .waitUntil("and the context the prefab declares is pushed", ctx -> {
+                    String ref = EsFixtures.playerContextRef();
+                    return !ref.isEmpty() && ESInputRuntime.get().isPushed(ref);
+                })
+                .check("exactly once, because the reconciler pushes on a change and not per tick",
+                        ctx -> {
+                            int count = ESInputRuntime.get()
+                                    .pushCount(EsFixtures.playerContextRef());
+                            ctx.log("push count " + count);
+                            // ⚠️ A reconciler that pushed every tick would still work — the stack is
+                            // counted, so the bindings would be right — and would climb by twenty a
+                            // second for as long as the world is open. Nothing else would ever say so.
+                            return count == 1;
+                        }));
 
         s.group("holding forward walks", g -> {
             g.step("record where the player started", ctx -> {
@@ -124,7 +146,7 @@ public class PlayerScenario implements UIScenario {
             g.settleMs(WALK_MS).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = HeldKeys.forward();
+                    HeldKeys.forward(player);
                 }
             });
             g.step("measure the walk", ctx -> {
@@ -183,11 +205,26 @@ public class PlayerScenario implements UIScenario {
             // Ahead of the server by a tick or two and no more. A standing backlog is the fault
             // ServerPrediction's credit exists to prevent, and it is invisible from the client: the
             // path stays perfectly right and happens permanently late.
-            g.checkServer("with nothing piling up", sc -> {
-                MovementComponent mover = serverMover(sc);
+            //
+            // ⚠️ A WAIT, not a single sample, and the difference is the whole meaning of the check.
+            // The backlog is a jittery quantity — the client and the server tick on two threads, so
+            // the client is routinely a tick or two ahead of the moment the assertion happens to
+            // read. What is being asserted is that it comes back down, which is exactly what a
+            // standing backlog never does: ServerPrediction trims to MAX_PENDING and a real pile-up
+            // sits pegged there for ever. Sampling once measured thread scheduling and reported it
+            // as a movement fault.
+            g.timeoutMs(10_000).waitUntil("with nothing piling up", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                LocalPlayer player = ctx.mc().player;
+                if (server == null || player == null) {
+                    return false;
+                }
+                ServerPlayer mirror = server.getPlayerList().getPlayer(player.getUUID());
+                MovementComponent mover = mirror == null ? null
+                        : ESEntityRuntime.drivingMover(mirror);
                 return mover != null && mover.isDriven() && mover.prediction().backlog() <= 1;
             });
-            g.check("and the two ends agree about where it is", ctx -> {
+            g.timeoutMs(10_000).waitUntil("and the two ends agree about where it is", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var server = ctx.mc().getSingleplayerServer();
                 if (player == null || server == null) {
@@ -200,7 +237,8 @@ public class PlayerScenario implements UIScenario {
                 double apart = Math.hypot(mirror.getX() - player.getX(),
                         mirror.getZ() - player.getZ());
                 ctx.log("client and server " + apart + " blocks apart");
-                // one tick of walking is 0.216 blocks; a predicting client is a tick or two ahead
+                // one tick of walking is 0.216 blocks; a predicting client is a tick or two ahead,
+                // and this waits for it to be so rather than asserting it already was
                 return apart < 1.0;
             });
             g.screenshot("90_player_walking");
@@ -256,12 +294,91 @@ public class PlayerScenario implements UIScenario {
             }).screenshot("91_player_stopped");
         });
 
+        // ⚠️ THE scenario for the input refactor. Everything above it would have passed before it
+        // too — the same five keys doing the same five things. This one presses a key nothing in
+        // core, in the request, in the wire format or in the solver has ever heard of, and watches
+        // it come out the far end as a stance the server agrees with.
+        //
+        // The chain: a raw key → an action with a Hold trigger → the script's Set Custom Flag →
+        // a registered bit in MoveFlags → the request → CharacterMoveBlock's stance → WalkingMode's
+        // speed. Not one link of it is special-cased for prone.
+        s.group("a button nobody anticipated: hold C to go prone", g -> {
+            g.step("walk first, so there is a speed to compare against", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.forward(player);
+                }
+            });
+            g.settleMs(WALK_MS).step("record the upright speed", ctx -> {
+                MovementComponent mover = clientMover(ctx);
+                ctx.put(UPRIGHT_SPEED, mover == null ? 0f : mover.horizontalSpeed());
+                ctx.log("upright at " + ctx.<Float>get(UPRIGHT_SPEED) + " b/s");
+            });
+            g.check("it was walking to begin with", ctx -> ctx.<Float>get(UPRIGHT_SPEED) > 1f);
+
+            g.step("and now hold C as well", ctx -> HeldKeys.raw("key.keyboard.c"));
+            // ⚠️ Longer than the trigger's hold time, and by a margin. The action is authored with a
+            // 0.3 s Hold, so a settle that merely matches it measures the tick it fires on — which
+            // is one tick of a stance that has not reached the speed yet.
+            g.timeoutMs(15_000).waitUntil("the stance arrives", ctx -> {
+                MovementComponent mover = clientMover(ctx);
+                var stance = mover == null ? null : mover.state()
+                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                return stance != null && stance.prone;
+            });
+
+            g.settleMs(WALK_MS).check("and it is crawling, not walking", ctx -> {
+                MovementComponent mover = clientMover(ctx);
+                float now = mover == null ? 0f : mover.horizontalSpeed();
+                float before = ctx.get(UPRIGHT_SPEED);
+                ctx.log("upright " + before + " b/s, prone " + now + " b/s");
+                // authored at 0.15 of the walk speed; anything under half says the stance reached
+                // the mode rather than merely reaching the state
+                return now < before * 0.5f && now > 0f;
+            });
+
+            // ⚠️ The half that could not be faked locally. The script runs on THIS client and
+            // nowhere else; the server only ever sees the request. So a server that agrees the body
+            // is prone is a server that decoded a bit it was told about — which is the whole claim.
+            g.checkServer("and the server agrees, from the request alone", sc -> {
+                MovementComponent mover = serverMover(sc);
+                var stance = mover == null ? null : mover.state()
+                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                sc.log("server stance prone=" + (stance != null && stance.prone)
+                        + ", speed " + (mover == null ? "none" : mover.horizontalSpeed()));
+                return stance != null && stance.prone;
+            });
+            g.screenshot("92_player_prone");
+
+            g.step("stand back up", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("and the stance goes away when the key does", ctx -> {
+                MovementComponent mover = clientMover(ctx);
+                var stance = mover == null ? null : mover.state()
+                        .peek(com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+                return stance == null || !stance.prone;
+            });
+        });
+
         s.group("taking the prefab off gives the player back to vanilla", g -> {
             g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es unmount @s " + MOUNT));
             g.timeoutMs(15_000).waitUntil("the client drops the mover",
                     ctx -> clientMover(ctx) == null);
+            // ⚠️ …and the keys go with it. A context left pushed after its prefab is gone is a leak
+            // with teeth: it keeps claiming its keys, so the next prefab's lower-priority bindings
+            // for the same keys are masked out and simply never fire. Nothing throws, nothing logs,
+            // and the symptom arrives in whatever is mounted next.
+            g.timeoutMs(10_000).waitUntil("and the context it pushed is released", ctx -> {
+                String ref = EsFixtures.playerContextRef();
+                return !ref.isEmpty() && !ESInputRuntime.get().isPushed(ref)
+                        && ESInputRuntime.get().pushCount(ref) == 0;
+            });
             g.settleMs(600).check("and vanilla is moving the body again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 return player != null
@@ -332,7 +449,7 @@ public class PlayerScenario implements UIScenario {
             g.settleMs(STRAFE_MS).step("hold A", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = HeldKeys.left();
+                    HeldKeys.left(player);
                 }
             });
             g.step("measure which way it is going and which way it is pointing", ctx -> {

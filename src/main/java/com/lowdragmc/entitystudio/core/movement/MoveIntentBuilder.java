@@ -20,6 +20,9 @@ package com.lowdragmc.entitystudio.core.movement;
  *   <tr><td>{@code yaw} / {@code pitch} / {@code orientationYaw}</td><td><b>last writer wins</b>
  *       </td><td>an angle has no addition that means anything. Two producers with an opinion about
  *       where to look is an authoring mistake, not a case to blend</td></tr>
+ *   <tr><td>anything in a {@linkplain #block custom block}</td><td><b>last writer wins</b></td>
+ *       <td>the block's own fields, written directly. Unreal is the same — producers call
+ *       {@code FindOrAddMutableDataByType} on one collection and write into it in turn</td></tr>
  * </table>
  *
  * <p>Reused across ticks and {@link #reset} before each gather, because this runs once per driven
@@ -31,12 +34,15 @@ package com.lowdragmc.entitystudio.core.movement;
  */
 public final class MoveIntentBuilder {
 
-    private float forward;
-    private float strafe;
-    private float yaw;
-    private float pitch;
-    private float orientationYaw;
-    private int flags;
+    /**
+     * What is being written, reused. {@link #build} hands out an independent copy, so what a
+     * predicting client keeps for replay is never this object.
+     */
+    private final MoveIntent staging = new MoveIntent(0);
+
+    /** The body's own facing, seeded at {@link #reset} — see {@link #character()}. */
+    private float seedYaw;
+    private float seedPitch;
 
     /** Whether anything at all wrote to this — see {@link #touched()}. */
     private boolean touched;
@@ -52,21 +58,22 @@ public final class MoveIntentBuilder {
     private boolean orientationDecided;
 
     /**
-     * Empties this and seeds the look direction, <b>without</b> counting as a contribution.
+     * Empties this and remembers the body's facing, <b>without</b> counting as a contribution.
      *
-     * <p>The seed is the body's own facing, and it matters because {@code forward}/{@code strafe} are
-     * relative to {@link #yaw()}: a producer that only says "walk forward" — an AI, a conveyor —
-     * means forward along the body, not along world +Z. Leaving the seed at zero made the same
-     * component walk north on a body facing south, which looks like a movement bug and is an input
-     * one. A producer with an opinion about where to look overwrites it with {@link #look}.
+     * <p>The seed matters because {@code forward}/{@code strafe} are relative to {@link #yaw()}: a
+     * producer that only says "walk forward" — an AI, a conveyor — means forward along the body, not
+     * along world +Z. Leaving the seed at zero made the same component walk north on a body facing
+     * south, which looks like a movement bug and is an input one. A producer with an opinion about
+     * where to look overwrites it with {@link #look}.
+     *
+     * <p><b>The character block is not created here.</b> It is minted by the first thing that writes
+     * something character-shaped, so a mover whose producers only speak in blocks of their own never
+     * puts a strafe axis and a crouch bit on the wire.
      */
     public void reset(float bodyYaw, float bodyPitch) {
-        forward = 0f;
-        strafe = 0f;
-        yaw = bodyYaw;
-        pitch = bodyPitch;
-        orientationYaw = 0f;
-        flags = MoveFlags.NONE;
+        staging.clear(0);
+        seedYaw = bodyYaw;
+        seedPitch = bodyPitch;
         touched = false;
         orientationDecided = false;
     }
@@ -82,11 +89,40 @@ public final class MoveIntentBuilder {
         return touched;
     }
 
+    /**
+     * A feature's own slice of this request, to write into. <b>The extension point.</b>
+     *
+     * <p>Writing to it counts as a contribution, because a producer that only sets its own block is
+     * still steering: without that, a prefab whose whole input is one custom flag would be treated
+     * as unsteered and its request never applied.
+     */
+    public <T extends MoveIntentBlock> T block(MoveIntentBlockType<T> type) {
+        touched = true;
+        return staging.block(type);
+    }
+
+    /**
+     * The character slice, minted and seeded with the body's facing on first use.
+     *
+     * <p>Public because a producer with something to say that these convenience methods do not cover
+     * — a suggested movement mode, say — should reach the same block they write to rather than
+     * inventing a second one.
+     */
+    public CharacterIntentBlock character() {
+        boolean fresh = staging.peek(CharacterIntentBlock.TYPE) == null;
+        CharacterIntentBlock block = block(CharacterIntentBlock.TYPE);
+        if (fresh) {
+            block.yaw = seedYaw;
+            block.pitch = seedPitch;
+        }
+        return block;
+    }
+
     /** Adds to the analogue push. Forward is +Z at yaw 0, strafe is +X — vanilla's {@code zza}/{@code xxa}. */
     public MoveIntentBuilder move(float forward, float strafe) {
-        this.forward += forward;
-        this.strafe += strafe;
-        touched = true;
+        CharacterIntentBlock block = character();
+        block.forward += forward;
+        block.strafe += strafe;
         return this;
     }
 
@@ -100,26 +136,25 @@ public final class MoveIntentBuilder {
      * out says so.
      */
     public MoveIntentBuilder look(float yaw, float pitch) {
-        this.yaw = yaw;
-        this.pitch = pitch;
-        this.flags |= MoveFlags.LOOK;
-        touched = true;
+        CharacterIntentBlock block = character();
+        block.yaw = yaw;
+        block.pitch = pitch;
+        block.flags |= MoveFlags.LOOK;
         return this;
     }
 
     /** Which way the body should try to face. See {@code MoveInput.orientationYaw}. */
     public MoveIntentBuilder orientTo(float yaw) {
-        this.orientationYaw = yaw;
-        this.flags |= MoveFlags.ORIENT;
-        touched = true;
+        CharacterIntentBlock block = character();
+        block.orientationYaw = yaw;
+        block.flags |= MoveFlags.ORIENT;
         orientationDecided = true;
         return this;
     }
 
     /** Deliberately do not turn the body this tick, whatever the settings say. */
     public MoveIntentBuilder orientToNothing() {
-        this.flags &= ~MoveFlags.ORIENT;
-        touched = true;
+        character().flags &= ~MoveFlags.ORIENT;
         orientationDecided = true;
         return this;
     }
@@ -130,52 +165,70 @@ public final class MoveIntentBuilder {
     }
 
     public MoveIntentBuilder flag(int flag, boolean on) {
+        CharacterIntentBlock block = character();
         if (on) {
-            flags |= flag;
+            block.flags |= flag;
         }
         // deliberately never clears: OR is the combination rule, so a producer that does not want a
         // flag says nothing rather than vetoing a producer that does
-        touched = true;
         return this;
     }
 
+    // ---- readers ----
+    //
+    // ⚠️ These must NOT go through character(): minting the block is a contribution, so a reader
+    // that did would turn "has anybody steered this" true merely by being asked. The answer when no
+    // producer has written anything character-shaped is the seed, which is what the block would have
+    // been created holding.
+
     public float forward() {
-        return forward;
+        CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
+        return block == null ? 0f : block.forward;
     }
 
     public float strafe() {
-        return strafe;
+        CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
+        return block == null ? 0f : block.strafe;
     }
 
     public float yaw() {
-        return yaw;
+        CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
+        return block == null ? seedYaw : block.yaw;
     }
 
     public float pitch() {
-        return pitch;
+        CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
+        return block == null ? seedPitch : block.pitch;
     }
 
     public int flags() {
-        return flags;
+        CharacterIntentBlock block = staging.peek(CharacterIntentBlock.TYPE);
+        return block == null ? MoveFlags.NONE : block.flags;
     }
 
     /**
      * Freezes what was gathered into the request that will be sent, applied and — if this is a
      * predicting client — replayed.
      *
-     * <p>Clamped <b>here</b> and once. Clamping in {@link #move} would make the result depend on the
-     * order producers ran in, since two contributions of 0.8 would become 1.0 + 0.8 rather than 1.6
-     * normalised.
+     * <p>An independent copy, always: what comes out is kept for the length of a rollback window,
+     * and handing back the staging object would let the next tick's gather rewrite a request that
+     * has already been sent.
+     *
+     * <p>The push is clamped <b>here</b> and once. Clamping in {@link #move} would make the result
+     * depend on the order producers ran in, since two contributions of 0.8 would become 1.0 + 0.8
+     * rather than 1.6 normalised.
      */
     public MoveIntent build(int seq) {
-        float lengthSq = forward * forward + strafe * strafe;
-        float f = forward;
-        float s = strafe;
-        if (lengthSq > 1f) {
-            float inverse = 1f / (float) Math.sqrt(lengthSq);
-            f *= inverse;
-            s *= inverse;
+        MoveIntent built = staging.withSeq(seq);
+        CharacterIntentBlock block = built.peek(CharacterIntentBlock.TYPE);
+        if (block != null) {
+            float lengthSq = block.forward * block.forward + block.strafe * block.strafe;
+            if (lengthSq > 1f) {
+                float inverse = 1f / (float) Math.sqrt(lengthSq);
+                block.forward *= inverse;
+                block.strafe *= inverse;
+            }
         }
-        return new MoveIntent(seq, f, s, yaw, pitch, orientationYaw, flags);
+        return built;
     }
 }

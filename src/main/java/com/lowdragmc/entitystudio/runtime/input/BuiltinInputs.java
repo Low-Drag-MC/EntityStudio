@@ -1,0 +1,189 @@
+package com.lowdragmc.entitystudio.runtime.input;
+
+import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * <b>The actions every character already has, and the key bindings that feed them.</b>
+ *
+ * <p>Walking, looking, jumping, sneaking, sprinting. These are not things an author should have to
+ * invent: every Minecraft character has them, they mean the same thing in every prefab, and a
+ * project where each one had authored its own would have five incompatible "Jump"s and no way for a
+ * shared script to name one.
+ *
+ * <p>⚠️ <b>They are built in rather than written into the project's folder, and the difference is
+ * not cosmetic.</b> The first version of this had {@code InputExample} <i>author</i> them — so they
+ * existed only if that code had run, they were duplicated once per call, an author could delete them
+ * out from under a prefab, and nothing outside the editor could resolve one. A built-in is a
+ * constant: same id everywhere, on both dists, resolvable by a client that has never opened the
+ * editor, and undeletable because there is nothing to delete.
+ *
+ * <h2>They are ordinary assets in every other respect</h2>
+ *
+ * <p>They appear in the Resources panel under {@code built-in}, they are picked from the same field
+ * as an authored one, and a script names one by the same reference. An author who wants different
+ * behaviour copies one and edits the copy — {@link #DEFAULT_CONTROLS} is a starting point, not a
+ * rule.
+ *
+ * <p><b>Every binding here is a {@code vanilla:} key</b>, which is what makes the player's own
+ * controls screen work: rebinding W rebinds this, key conflicts are detected, and a mapping that is
+ * inactive in a GUI is inactive here. See {@link KeySpec} for why a {@code raw:} binding cannot say
+ * any of that.
+ */
+public final class BuiltinInputs {
+
+    // ---- actions ----
+
+    /**
+     * Walking, as one two-dimensional axis. X is forward, Y is strafe.
+     *
+     * <p>One action rather than four, which is the arrangement the modifier chain exists for and is
+     * what lets a script read "where is the stick pointing" instead of four booleans it has to
+     * combine itself. Cumulative, so W and S <b>cancel</b>.
+     */
+    public static final String MOVE = "es:move";
+
+    /**
+     * Where the camera is pointing, as a delta.
+     *
+     * <p>⚠️ Not what steers the body — vanilla still turns the player and
+     * {@code PlayerInputComponent} states the resulting angles every tick without any action being
+     * involved. This is for a script that wants to <i>react</i> to the camera moving: a lean, a
+     * flick-to-dodge. It is here because it cannot be authored (no key names an axis) and because a
+     * project that needed it would otherwise have to be told the {@code axis:} syntax.
+     */
+    public static final String LOOK = "es:look";
+
+    public static final String JUMP = "es:jump";
+    public static final String SNEAK = "es:sneak";
+    public static final String SPRINT = "es:sprint";
+
+    /** The context binding all of the above to the player's own key mappings. */
+    public static final String DEFAULT_CONTROLS = "es:default_controls";
+
+    private static final Map<String, InputActionDef> ACTIONS = new LinkedHashMap<>();
+    private static final Map<String, InputContextDef> CONTEXTS = new LinkedHashMap<>();
+
+    private BuiltinInputs() {
+    }
+
+    /**
+     * A built-in action, or null when the id is not one.
+     *
+     * <p>⚠️ <b>The same object every time</b>, which is the identity {@code ESInputRuntime} compares
+     * to decide whether an asset has been edited. A fresh copy per call would make every built-in
+     * look freshly edited on every tick, and the runtime would rebuild the action — timers and all —
+     * so no hold on a built-in would ever complete.
+     *
+     * <p>⚠️ It is therefore <b>shared and must not be mutated</b>. Nothing does: the runtime reads
+     * it, and the editor refuses to edit a built-in.
+     */
+    @Nullable
+    public static synchronized InputActionDef action(String ref) {
+        ensureBuilt();
+        return ACTIONS.get(ref);
+    }
+
+    /** Likewise for the built-in context. Same identity rule, same read-only warning. */
+    @Nullable
+    public static synchronized InputContextDef context(String ref) {
+        ensureBuilt();
+        return CONTEXTS.get(ref);
+    }
+
+    public static synchronized Set<String> actionIds() {
+        ensureBuilt();
+        return Set.copyOf(ACTIONS.keySet());
+    }
+
+    /** Every built-in action, in declaration order — what the Resources panel lists. */
+    public static synchronized Map<String, InputActionDef> actions() {
+        ensureBuilt();
+        return Map.copyOf(ACTIONS);
+    }
+
+    public static synchronized Map<String, InputContextDef> contexts() {
+        ensureBuilt();
+        return Map.copyOf(CONTEXTS);
+    }
+
+    /**
+     * Builds the definitions, once.
+     *
+     * <p>⚠️ They used to be built and then <b>encoded to NBT</b> here, because this class could not
+     * name an {@code InputActionDef} and a tag at the same time — the definitions lived in
+     * {@code core}, which may not name Minecraft. Now they are simply the objects, which is what
+     * every caller wanted: no encode here and no decode at each of the two lookup sites.
+     */
+    private static void ensureBuilt() {
+        if (!ACTIONS.isEmpty()) {
+            return;
+        }
+        ACTIONS.put(MOVE, new InputActionDef(MOVE)
+                .valueType(InputValueType.AXIS2)
+                // ⚠️ Cumulative, not highest-absolute: W and S must CANCEL. With the default rule,
+                // holding both leaves whichever key was folded in last deciding the direction, and
+                // which one that is depends on the order the bindings happen to be in.
+                .accumulation(ActionAccumulation.CUMULATIVE));
+        ACTIONS.put(LOOK, new InputActionDef(LOOK)
+                .valueType(InputValueType.AXIS2)
+                .accumulation(ActionAccumulation.CUMULATIVE));
+        ACTIONS.put(JUMP, button(JUMP));
+        ACTIONS.put(SNEAK, button(SNEAK));
+        ACTIONS.put(SPRINT, button(SPRINT));
+
+        CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
+    }
+
+    private static InputActionDef button(String id) {
+        return new InputActionDef(id).valueType(InputValueType.BOOL);
+    }
+
+    /**
+     * The bindings.
+     *
+     * <p>The four movement keys all feed {@link #MOVE}: <b>W is the identity, S is negated, A is
+     * swizzled onto the other axis, and D is negated then swizzled.</b>
+     *
+     * <p>⚠️ <b>Negate before swizzle for D.</b> The other order negates X — which the swizzle has
+     * not written to yet — and then moves the untouched value onto Y, so D comes out identical to A
+     * and the two never cancel. The chain runs in the author's order and the author has to mean it.
+     */
+    private static InputContextDef defaultControls() {
+        InputContextDef context = new InputContextDef(DEFAULT_CONTROLS);
+        context.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef(MOVE)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.back"),
+                new InputMappingDef(MOVE).modifier(negateX())));
+        context.bind(new InputBinding(KeySpec.vanilla("key.left"),
+                new InputMappingDef(MOVE).modifier(swizzle())));
+        context.bind(new InputBinding(KeySpec.vanilla("key.right"),
+                new InputMappingDef(MOVE).modifier(negateX()).modifier(swizzle())));
+
+        context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(JUMP)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.sneak"), new InputMappingDef(SNEAK)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.sprint"), new InputMappingDef(SPRINT)));
+
+        context.bind(new InputBinding(KeySpec.axis("look.yaw"), new InputMappingDef(LOOK)));
+        context.bind(new InputBinding(KeySpec.axis("look.pitch"),
+                new InputMappingDef(LOOK).modifier(swizzle())));
+        return context;
+    }
+
+    private static NegateModifier negateX() {
+        NegateModifier negate = new NegateModifier();
+        negate.y = false;
+        negate.z = false;
+        return negate;
+    }
+
+    private static SwizzleModifier swizzle() {
+        SwizzleModifier swizzle = new SwizzleModifier();
+        swizzle.order = SwizzleModifier.Order.YXZ;
+        return swizzle;
+    }
+}

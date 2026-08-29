@@ -159,6 +159,23 @@ public abstract class MovementComponent extends ESComponent
      */
     private boolean ownershipFollowsMount;
 
+    /**
+     * The input the solver last ran on. <b>Read only.</b>
+     *
+     * <p>The other half of {@link #state()}, and the answer to "what was this mover actually asked
+     * for" — which before this existed could only be inferred from what it did. That inference is
+     * exactly wrong when the question is being asked <i>because</i> what it did was unexpected: a
+     * body that is not moving may have been asked for nothing, or asked for something and had it
+     * refused, and those are different faults with different fixes.
+     *
+     * <p>Live rather than a copy, because it is reused every tick and copying it for every debug
+     * read would be an allocation on a path that exists to be cheap. A caller that keeps it keeps a
+     * window onto next tick's input.
+     */
+    public MoveInput consumedInput() {
+        return pending;
+    }
+
     public MoveState state() {
         return state;
     }
@@ -604,6 +621,49 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * Assigns every intent flag at once — what a gathered request does.
+     *
+     * <p>Wholesale rather than bit by bit, because the producers <i>are</i> the statement of what is
+     * held this tick: a bit they did not set is a bit nothing is asking for. It used to be four
+     * named calls, which meant a flag claimed from {@link MoveFlags#CUSTOM_0} could be authored,
+     * sent and recorded and then never reach the solver.
+     *
+     * <p>{@code commandedFlags} is deliberately unaffected: {@code gatherAndApply} ORs it back in
+     * afterwards, so {@code /es hold} and the tests still work on a mover that also has producers.
+     */
+    @Override
+    public void setIntentFlags(int flags) {
+        if (!ignoreInput) {
+            pendingFlags = flags;
+        }
+    }
+
+    /**
+     * Takes the blocks off a gathered request, to be handed to the solver at {@link #consumeInput}.
+     *
+     * <p>Held rather than written straight into {@code pending}, for the reason every other part of
+     * the intent is: {@link #consumeInput} clears that object at the start of the tick it builds,
+     * and a block written before then would be wiped by the very call that was supposed to deliver
+     * it. Symptom: a custom button that works in a unit test and does nothing in the world.
+     */
+    @Override
+    public void receiveIntentBlocks(MoveIntent intent) {
+        if (!ignoreInput) {
+            pendingIntent.copyFrom(intent);
+        }
+    }
+
+    /**
+     * The blocks of the last request applied to this mover, held between ticks.
+     *
+     * <p>Held state like {@link #pendingFlags}, not an edge: a request arrives once per tick and the
+     * solver reads it once per tick, but a mover whose producers went quiet keeps asking for what it
+     * was last asked for, which is what makes {@code gatherAndApply}'s "nobody is steering" branch
+     * mean anything.
+     */
+    private final MoveIntent pendingIntent = new MoveIntent(0);
+
+    /**
      * Where the controller is looking — separate from where the body is facing.
      *
      * <p>They are different quantities and conflating them is a mistake that is expensive to undo:
@@ -697,6 +757,9 @@ public abstract class MovementComponent extends ESComponent
             pendingInput.zero();
             pendingFlags = MoveFlags.NONE;
             pendingHasOrientation = false;
+            // and the blocks, for the same reason: a stunned body that keeps carrying "parry is
+            // held" is still parrying, in the one state that exists to mean it is not doing anything
+            pendingIntent.clear(0);
         }
     }
 
@@ -723,6 +786,11 @@ public abstract class MovementComponent extends ESComponent
         input.set(MoveFlags.LOOK, controlRotationSet);
         input.orientationYaw = pendingOrientationYaw;
         input.set(MoveFlags.ORIENT, pendingHasOrientation);
+        // ⚠️ Whatever the last request's own features asked for, and this call is not optional:
+        // clear() above deliberately leaves the block slots holding last tick's objects so they can
+        // be reused, and this is what assigns every one of them. Skipping it would leave the solver
+        // reading the previous tick's blocks.
+        input.copyIntentBlocksFrom(pendingIntent);
 
         pendingInput.zero();
         pendingHasOrientation = false;

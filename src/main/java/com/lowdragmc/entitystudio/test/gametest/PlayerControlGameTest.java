@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -275,10 +278,160 @@ public final class PlayerControlGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>The upstream message survives a round trip, blocks and all.</b>
+     *
+     * <p>The schema does the fields — {@code MoveIntentTest} proves that, including for a block this
+     * package has never heard of. What {@link MoveBatch} adds on top is what is asserted here: the
+     * sequence number lives <i>outside</i> the schema because it names the request rather than being
+     * part of it, and the shape header is written once for the whole message rather than once per
+     * move. Both are easy to get subtly wrong in a way that still decodes — a seq read after the
+     * fields instead of before still produces numbers, just not these ones.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUplinkMessageRoundTrips(GameTestHelper helper) {
+        MoveIntent first = forward(7);
+        CharacterIntentBlock look = first.block(CharacterIntentBlock.TYPE);
+        look.yaw = 137.5f;
+        look.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
+
+        MoveBatch sent = new MoveBatch(List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5);
+        ESStateBytes out = new ESStateBytes(64);
+        sent.write(out);
+        MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
+
+        assertEq(helper, "every move arrives", 3, back.moves().size());
+        assertEq(helper, "and keeps its number", 7, back.moves().get(0).seq());
+        assertEq(helper, "and the last one keeps its own", 9, back.moves().get(2).seq());
+        CharacterIntentBlock arrived = CharacterIntentBlock.of(back.moves().get(0));
+        assertEq(helper, "the push survives", 1f, arrived.forward, 1e-5f);
+        assertEq(helper, "and the frame it was measured in", 137.5f, arrived.yaw, 1e-3f);
+        assertTrue(helper, "and a third party's flag bit",
+                MoveFlags.has(arrived.flags, MoveFlags.CUSTOM_0));
+        assertEq(helper, "and the position claim", 1.5f, (float) back.clientX(), 1e-6f);
+        assertEq(helper, "and its Z", -3.5f, (float) back.clientZ(), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A stance the server was never configured for, arriving as a bit it decoded off the
+     * wire.</b>
+     *
+     * <p>This is the far end of the demonstration the input refactor exists for, and it is the half
+     * that cannot be faked: the script that decides to go prone runs on the <b>client</b> and nowhere
+     * else, so a server that ends up with a crawling body did it from the request alone. Nothing here
+     * is special-cased for prone — the bit is claimed by name from {@link MoveFlags}, carried by the
+     * character block like any other flag, turned into a stance by {@code CharacterMoveBlock} and
+     * into a speed by {@code WalkingMode}.
+     *
+     * <p><b>Two bodies, one request apart.</b> A single body crawling proves nothing on its own: a
+     * mover can be slow because the floor is wrong, because it never got going, or because the batch
+     * was dropped. The plain one is the control, and it is fed the identical request with the bit
+     * cleared.
+     *
+     * <p>The UI scenario asserts the same thing through a real keyboard and a real connection. This
+     * one runs headless and deterministically, which is what makes it the version that fails on
+     * somebody else's machine.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStanceTheServerOnlyLearnsFromTheWireReachesTheMode(GameTestHelper helper) {
+        MoveFlags.bootstrap();
+        int prone = MoveFlags.bit(MoveFlags.PRONE_ID);
+        if (prone == MoveFlags.NONE) {
+            helper.fail("es:prone claimed no bit, so this would assert nothing: bootstrap "
+                    + "did not run, and every request would carry an inert zero");
+            return;
+        }
+
+        StudioEntity crawler = drivable(helper, new BlockPos(2, 2, 2));
+        StudioEntity walker = drivable(helper, new BlockPos(6, 2, 2));
+        MovementComponent crawlMover = ESEntityRuntime.mover(crawler);
+        MovementComponent walkMover = ESEntityRuntime.mover(walker);
+        if (crawlMover == null || walkMover == null) {
+            helper.fail("the trees did not build");
+            return;
+        }
+        double crawlStart = crawler.getZ();
+        double walkStart = walker.getZ();
+
+        for (int seq = 0; seq < 20; seq++) {
+            // ⚠️ Through the codec, not handed over as an object. The claim is that the server
+            // learns the stance from the message, and a request passed straight to the queue would
+            // hold just as true if the bit never survived being written down.
+            crawlMover.prediction().receive(overTheWire(batch(crawler, forward(seq, prone))));
+            walkMover.prediction().receive(overTheWire(batch(walker, forward(seq, MoveFlags.NONE))));
+            ESGameTestHelpers.tick(crawler);
+            ESGameTestHelpers.tick(walker);
+        }
+
+        CharacterMoveBlock crawlStance = crawlMover.state().peek(CharacterMoveBlock.TYPE);
+        CharacterMoveBlock walkStance = walkMover.state().peek(CharacterMoveBlock.TYPE);
+        if (crawlStance == null || walkStance == null) {
+            helper.fail("a body that walked has no character block");
+            return;
+        }
+        assertTrue(helper, "the server decoded the bit into a stance", crawlStance.prone);
+        assertTrue(helper, "and the control did not somehow acquire one", !walkStance.prone);
+
+        double crawled = crawler.getZ() - crawlStart;
+        double walked = walker.getZ() - walkStart;
+        assertTrue(helper, "the control really walked, got " + walked, walked > 1.0);
+        assertTrue(helper, "the crawler moved at all, got " + crawled, crawled > 0.0);
+        // authored at 0.15 of the walk speed; half is a wide margin that still cannot be reached by
+        // a body the flag never slowed down
+        assertTrue(helper, "and crawled rather than walked: " + crawled + " against " + walked,
+                crawled < walked * 0.5);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A message written against a shape this side does not share is dropped, not decoded.</b>
+     *
+     * <p>This is the guard the state side had to learn the hard way: a block registered on one end
+     * and not the other shifts every field after it, and the decode produces perfectly plausible
+     * numbers in the wrong slots. On this side the decoder is the <i>server</i>, which never runs a
+     * producer, so it is the end most likely to be missing a block —
+     * {@code MoveIntentBlocks.bootstrap()} is what stops that happening and this is what proves the
+     * fallback is a refusal rather than a guess.
+     *
+     * <p>Dropping the whole message is safe: another follows next tick, and the server reusing the
+     * last request it accepted is what a dropped packet already does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMessageOfAnotherShapeIsDroppedRatherThanDecoded(GameTestHelper helper) {
+        ESStateBytes out = new ESStateBytes(64);
+        out.varInt(1);          // one move
+        out.varInt(MoveIntent.schema().size() + 1);   // …described by a schema one field wider
+        out.i16(0x1234);
+        out.i32(3);
+        out.f32(1f);
+        out.f64(0);
+        out.f64(0);
+        out.f64(0);
+
+        MoveBatch back = MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
+        assertTrue(helper, "a shape we do not share must yield no moves", back.moves().isEmpty());
+        assertEq(helper, "and no position claim either", 0f, (float) back.clientX(), 0f);
+        helper.succeed();
+    }
+
     /** An entity carrying a mover and a keyboard-shaped producer, ready to be driven remotely. */
     private static StudioEntity drivable(GameTestHelper helper) {
+        return drivable(helper, new BlockPos(2, 2, 2));
+    }
+
+    /**
+     * The same, somewhere else on the floor — for the tests that need a control to compare against.
+     *
+     * <p>The floor {@code buildFloor} lays runs to x = 8, so two bodies four blocks apart both have
+     * ground under them and neither is standing where the other will walk.
+     */
+    private static StudioEntity drivable(GameTestHelper helper, BlockPos at) {
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
         MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
@@ -290,7 +443,23 @@ public final class PlayerControlGameTest {
 
     /** "Hold forward", numbered. */
     private static MoveIntent forward(int seq) {
-        return new MoveIntent(seq, 1f, 0f, 0f, 0f, 0f, MoveFlags.NONE);
+        MoveIntent intent = new MoveIntent(seq);
+        intent.block(CharacterIntentBlock.TYPE).forward = 1f;
+        return intent;
+    }
+
+    /** …and holding something else at the same time. */
+    private static MoveIntent forward(int seq, int flags) {
+        MoveIntent intent = forward(seq);
+        intent.block(CharacterIntentBlock.TYPE).flags = flags;
+        return intent;
+    }
+
+    /** A message that has actually been written down and read back, as one from a client has. */
+    private static MoveBatch overTheWire(MoveBatch sent) {
+        ESStateBytes out = new ESStateBytes(64);
+        sent.write(out);
+        return MoveBatch.read(ESStateBytes.reading(out.toByteArray()));
     }
 
     /** One message, claiming the entity is exactly where the server currently has it. */

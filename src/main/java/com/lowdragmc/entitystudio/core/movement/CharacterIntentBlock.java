@@ -1,0 +1,194 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import org.joml.Vector3f;
+
+/**
+ * What a thing with legs and a camera asks for — <b>a block like any other</b>.
+ *
+ * <p>Unreal's {@code FCharacterDefaultInputs} ({@code MoverDataModelTypes.h:34}), which is likewise
+ * a plain {@code FMoverDataStructBase} in the input collection with no privilege over the ability
+ * block sitting next to it. These fields were {@link MoveIntent}'s own until the request became a
+ * collection; a flying sword, a lift and a cutscene rig all send requests and none of them has a
+ * strafe axis or a crouch bit.
+ *
+ * <p><b>Forward/strafe rather than a world-space vector</b>, because turning a stick deflection into
+ * a direction needs a yaw and there must be exactly one of those — the same yaw that becomes the
+ * control rotation. Letting the client send both would let the two disagree, and the symptom would
+ * be a character walking somewhere other than it is looking.
+ */
+public final class CharacterIntentBlock implements MoveIntentBlock {
+
+    /**
+     * <b>All of it travels.</b> Unlike {@link CharacterMoveBlock}'s, this schema draws no
+     * {@code NET}/{@code SAVE} distinction: a request has one channel and the server has to
+     * reproduce a simulation the client already ran, so a field it was not told about is a field the
+     * two ends quietly disagree about.
+     *
+     * <p>Flags are a {@code varInt}, so the sixteen reserved bits and whatever a third party claimed
+     * above them cost nothing until something sets one.
+     */
+    public static final ESStateSchema<CharacterIntentBlock> SCHEMA =
+            ESStateSchema.<CharacterIntentBlock>builder()
+                    .f32("forward", ESStateField.NET, b -> b.forward, (b, v) -> b.forward = v)
+                    .f32("strafe", ESStateField.NET, b -> b.strafe, (b, v) -> b.strafe = v)
+                    .f32("yaw", ESStateField.NET, b -> b.yaw, (b, v) -> b.yaw = v)
+                    .f32("pitch", ESStateField.NET, b -> b.pitch, (b, v) -> b.pitch = v)
+                    .f32("orientationYaw", ESStateField.NET, b -> b.orientationYaw,
+                            (b, v) -> b.orientationYaw = v)
+                    .varInt("flags", ESStateField.NET, b -> b.flags, (b, v) -> b.flags = v)
+                    .build();
+
+    public static final MoveIntentBlockType<CharacterIntentBlock> TYPE =
+            MoveIntentBlocks.register("es:character", CharacterIntentBlock::new, SCHEMA);
+
+    /**
+     * This request's slice, or the shared defaults when it carries none.
+     *
+     * <p>Unreal's {@code UMoverExampleAbilityInputsLibrary::GetMoverExampleAbilityInputs}, which
+     * likewise answers a default-constructed struct rather than a null: reading a block is on the
+     * simulation path and a null check there is a branch that only ever protects against an
+     * authoring mistake. <b>The returned block may be the shared {@link
+     * MoveIntentBlockType#defaults()} — do not write to it.</b> Producers write through
+     * {@link MoveIntentBuilder}.
+     */
+    public static CharacterIntentBlock of(MoveIntent intent) {
+        CharacterIntentBlock block = intent.peek(TYPE);
+        return block == null ? TYPE.defaults() : block;
+    }
+
+    /** Stick deflection along the body's forward axis at {@link #yaw}. Vanilla's {@code zza}. */
+    public float forward;
+
+    /** Stick deflection along the body's right axis at {@link #yaw}. Vanilla's {@code xxa}. */
+    public float strafe;
+
+    /**
+     * Where the controller is looking, and <b>the frame {@link #forward}/{@link #strafe} are
+     * measured in</b>. Only a control rotation when {@link MoveFlags#LOOK} is set — otherwise it is
+     * the body's own facing, carried because the push cannot be reconstructed without it.
+     */
+    public float yaw;
+
+    public float pitch;
+
+    /** Which way the body should try to face, when {@link MoveFlags#ORIENT} is set. */
+    public float orientationYaw;
+
+    /** {@link MoveFlags}. */
+    public int flags;
+
+    /**
+     * The world-space push this request means, given its own yaw.
+     *
+     * <p><b>This is {@code Entity.getInputVector}, term for term</b>, with {@link #strafe} in the
+     * place of {@code xxa} and {@link #forward} in the place of {@code zza}:
+     * {@code (strafe·cos − forward·sin, 0, forward·cos + strafe·sin)}. Copying it rather than
+     * deriving it is the point — an earlier version negated both strafe terms, which walks forward
+     * correctly and strafes the wrong way, so A went right and D went left while every other entity
+     * in the game did the opposite. Nothing about that is visible in a straight line, and the unit
+     * test written alongside it asserted the mirrored answer as correct.
+     *
+     * <p>Horizontal, deliberately: pitch does not appear. Taking the look vector instead would give
+     * a mover a vertical component for looking up, and a character that walks into the sky when the
+     * player glances upward reads as a physics failure rather than an input one.
+     *
+     * <p>Not normalised: half a stick means half speed, and the solver clamps the total to 1.
+     *
+     * <p><b>{@link StrictMath}, not {@link Math}.</b> Both ends of a connection compute this now —
+     * the client to predict, the server to decide — and {@code Math.sin} is only required to be
+     * within one ulp, which a JVM is free to satisfy differently on a different machine or a
+     * different architecture. One ulp of disagreement per tick is a position error that grows until
+     * it crosses the correction threshold, so a player on one platform would be corrected constantly
+     * while the developer's machine looked perfect. {@code StrictMath} is bit-for-bit specified.
+     */
+    public Vector3f worldPush(Vector3f dest) {
+        float radians = yaw * ((float) StrictMath.PI / 180f);
+        float sin = (float) StrictMath.sin(radians);
+        float cos = (float) StrictMath.cos(radians);
+        return dest.set(strafe * cos - forward * sin, 0f, forward * cos + strafe * sin);
+    }
+
+    public boolean has(int flag) {
+        return MoveFlags.has(flags, flag);
+    }
+
+    public boolean isIdle() {
+        return forward == 0f && strafe == 0f;
+    }
+
+    @Override
+    public void sanitise() {
+        forward = clamp(finite(forward), 1f);
+        strafe = clamp(finite(strafe), 1f);
+        yaw = wrapDegrees(finite(yaw));
+        pitch = clamp(finite(pitch), 90f);
+        orientationYaw = wrapDegrees(finite(orientationYaw));
+        // flags are deliberately not masked: unknown bits are inert, because everything that reads
+        // them asks for one bit by name. Masking to the bits this version knows would silently drop
+        // the one a third-party movement mode claimed from MoveFlags.CUSTOM_0.
+    }
+
+    @Override
+    public void copyFrom(MoveIntentBlock other) {
+        CharacterIntentBlock source = (CharacterIntentBlock) other;
+        forward = source.forward;
+        strafe = source.strafe;
+        yaw = source.yaw;
+        pitch = source.pitch;
+        orientationYaw = source.orientationYaw;
+        flags = source.flags;
+    }
+
+    @Override
+    public boolean matches(MoveIntentBlock other) {
+        CharacterIntentBlock source = (CharacterIntentBlock) other;
+        return flags == source.flags
+                && Float.compare(forward, source.forward) == 0
+                && Float.compare(strafe, source.strafe) == 0
+                && Float.compare(yaw, source.yaw) == 0
+                && Float.compare(pitch, source.pitch) == 0
+                // only when it means something: with ORIENT clear the field is leftover, and
+                // comparing it would report two identical requests as different
+                && (!has(MoveFlags.ORIENT)
+                        || Float.compare(orientationYaw, source.orientationYaw) == 0);
+    }
+
+    @Override
+    public void reset() {
+        forward = 0f;
+        strafe = 0f;
+        yaw = 0f;
+        pitch = 0f;
+        orientationYaw = 0f;
+        flags = MoveFlags.NONE;
+    }
+
+    private static float clamp(float value, float limit) {
+        return value < -limit ? -limit : Math.min(value, limit);
+    }
+
+    /**
+     * Into <b>[-180, 180)</b> — {@code Mth.wrapDegrees}' range, arithmetic for arithmetic, written
+     * here rather than taken from it to keep this class Minecraft-free.
+     *
+     * <p>Half-open at the top, so 180 folds to -180 and -180 stays put. Worth stating because the
+     * obvious reading of the code is the other interval, and a caller that assumes it will be wrong
+     * for exactly one input.
+     */
+    private static float wrapDegrees(float degrees) {
+        float wrapped = degrees % 360f;
+        if (wrapped >= 180f) {
+            wrapped -= 360f;
+        }
+        if (wrapped < -180f) {
+            wrapped += 360f;
+        }
+        return wrapped;
+    }
+
+    private static float finite(float value) {
+        return Float.isFinite(value) ? value : 0f;
+    }
+}

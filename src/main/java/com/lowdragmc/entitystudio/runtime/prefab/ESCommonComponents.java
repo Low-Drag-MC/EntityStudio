@@ -96,5 +96,13 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Declares an input context, and does nothing else — the client reconciles what is declared
+        // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab
+        // contributing two of them means two, and picking one would be a silent loss.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.input.InputContextComponent::new)
+                .category(ESComponentType.CONTROL)
+                .allowMultiple());
     }
 }

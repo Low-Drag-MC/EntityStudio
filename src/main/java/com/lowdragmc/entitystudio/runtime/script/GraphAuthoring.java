@@ -1,12 +1,12 @@
-package com.lowdragmc.entitystudio.gui.editor.animgraph;
+package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import org.jetbrains.annotations.Nullable;
@@ -24,6 +24,12 @@ import org.joml.Vector2f;
  * <p>Lifted out of the GameTest helpers, which had it first. It is production code now because
  * {@code gui.editor.example} authors a shipping asset with it — and the test helpers delegate here,
  * so what a test builds and what the example builds cannot drift apart.
+ *
+ * <p>⚠️ <b>Moved out of {@code gui/editor/animgraph} and into {@code runtime}</b>, and the move is
+ * the point: a prefab script is authored in code by the example <i>and</i> by a GameTest, and a
+ * GameTest runs on a dedicated server where nothing under {@code gui} may be loaded. Everything here
+ * touches only the graph <b>model</b> — no view, no editor — so the package it sat in was where it
+ * grew up rather than where it belongs.
  */
 public final class GraphAuthoring {
 
@@ -46,9 +52,27 @@ public final class GraphAuthoring {
         return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, nodeClass);
     }
 
-    /** Sets a node option's embedded value and re-defines the node — dynamic ports follow options. */
+    /**
+     * Sets a node option's embedded value and re-defines the node.
+     *
+     * <p>⚠️ <b>The redefine is not optional.</b> Options define ports, so a node whose option was
+     * written without one has ports describing the option it used to have — and the wire that should
+     * have failed loudly instead lands on a stale port and is dropped at save time.
+     */
     public static void setOption(NodeModel node, String optionId, Object value) {
-        AnimEditorNode.writeOption(node, optionId, value);
+        for (NodeOption option : node.getNodeOptions()) {
+            if (!option.id.equals(optionId)) {
+                continue;
+            }
+            var constant = node.getInputConstantsById().get(option.portModel.getUniqueName());
+            if (constant == null) {
+                throw new IllegalStateException("No constant for option " + optionId);
+            }
+            constant.setValue(value);
+            node.defineNode();
+            return;
+        }
+        throw new IllegalArgumentException("Unknown option: " + optionId);
     }
 
     /** Sets an unconnected input port's embedded constant. */

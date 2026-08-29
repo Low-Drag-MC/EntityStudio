@@ -166,7 +166,7 @@ public class WorldPushScenario implements UIScenario {
             g.step("hold descend", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
-                    player.input = HeldKeys.descend();
+                    HeldKeys.descend(player);
                 }
             });
             // let the exponential approach settle before anything is measured — the first few ticks

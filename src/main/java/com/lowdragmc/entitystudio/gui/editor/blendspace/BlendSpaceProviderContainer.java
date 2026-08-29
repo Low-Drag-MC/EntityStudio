@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -32,7 +33,7 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         setUiSupplier(path -> new UIElement().layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
-        }).style(style -> style.backgroundTexture(BlendSpaceResource.INSTANCE.getIcon())));
+        }).style(style -> style.backgroundTexture(ESIcons.BLEND_SPACE_BG)));
         setOnEdit(this::openForEdit);
     }
 

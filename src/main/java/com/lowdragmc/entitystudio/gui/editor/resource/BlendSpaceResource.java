@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceProviderContainer;
 import com.lowdragmc.entitystudio.runtime.asset.BlendSpaceCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -26,7 +29,7 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
 
     @Override
     public IGuiTexture getIcon() {
-        return Icons.NODE;
+        return ESIcons.BLEND_SPACE;
     }
 
     @Override
@@ -45,8 +48,7 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
     }
 
     @Override
-    public com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<BlendSpace>
-            createResourceProviderContainer(com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider<BlendSpace> provider) {
-        return new com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceProviderContainer(provider);
+    public ResourceProviderContainer<BlendSpace> createResourceProviderContainer(IResourceProvider<BlendSpace> provider) {
+        return new BlendSpaceProviderContainer(provider);
     }
 }

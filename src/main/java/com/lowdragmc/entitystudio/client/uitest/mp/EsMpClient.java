@@ -87,7 +87,7 @@ public final class EsMpClient {
     public static void holdLeft(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         if (player != null) {
-            player.input = HeldKeys.left();
+            HeldKeys.left(player);
         }
     }
 
@@ -95,7 +95,7 @@ public final class EsMpClient {
     public static void holdForward(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         if (player != null) {
-            player.input = HeldKeys.forward();
+            HeldKeys.forward(player);
         }
     }
 

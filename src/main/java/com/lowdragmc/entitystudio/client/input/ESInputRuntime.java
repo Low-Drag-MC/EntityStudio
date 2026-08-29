@@ -1,0 +1,405 @@
+package com.lowdragmc.entitystudio.client.input;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
+import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputModifier;
+import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
+import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
+import com.lowdragmc.entitystudio.runtime.input.TriggerState;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputAssets;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * <b>Which input contexts are active, and what every action they mention is worth this tick.</b>
+ *
+ * <p>Unreal's {@code UEnhancedInputLocalPlayerSubsystem} plus the {@code UEnhancedPlayerInput} it
+ * owns. One instance, because there is one keyboard: this is the same reasoning the deleted
+ * possession tables used, and it was wrong <i>there</i> for a reason that does not apply here —
+ * those were keyed by entity id in a JVM that runs both a client and a server with matching ids, so
+ * the server's records were reachable from the client thread. Nothing here is keyed by anything a
+ * server has, and the whole class is unreachable from the server dist.
+ *
+ * <h2>Contexts are reference counted</h2>
+ *
+ * <p>Two prefabs on one entity may want the same context and neither may take it from the other, so
+ * {@link #push} counts up and {@link #pop} counts down — Unreal's
+ * {@code EMappingContextRegistrationTrackingMode::CountRegistrations}, which it makes opt-in and we
+ * make the only behaviour. Nobody has yet described a case where "remove it however many times it
+ * was added" is what somebody meant.
+ *
+ * <p><b>An action nobody has pushed a context for is not evaluated at all</b>, which is the
+ * requirement this design was asked for in the first place: no listener, no work.
+ *
+ * <h2>Priority masks keys, at build time</h2>
+ *
+ * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one
+ * does not see it. Decided when the binding list is rebuilt rather than per tick, so what an action
+ * is worth does not depend on the order things were evaluated in — Unreal draws the line in the same
+ * place ({@code RebuildControlMappings}).
+ *
+ * <p>⚠️ <b>Masking is per key across contexts, never within one.</b> A context binding Space to both
+ * Jump and Dodge (one of them chorded) means both, which is the whole point of chords; a
+ * <i>lower-priority</i> context binding Space means nothing while the higher one is pushed.
+ */
+public final class ESInputRuntime {
+
+    private static final ESInputRuntime INSTANCE = new ESInputRuntime();
+
+    public static ESInputRuntime get() {
+        return INSTANCE;
+    }
+
+    private ESInputRuntime() {
+    }
+
+    /** Pushed contexts by asset reference, with how many times each was asked for. */
+    private final Map<String, Pushed> pushed = new LinkedHashMap<>();
+
+    /** One per action any pushed context mentions. Survives a rebuild — see {@link #rebuild}. */
+    private final Map<String, Bound> actions = new HashMap<>();
+
+    /** Flattened, priority-masked, with instanced trigger and modifier chains. */
+    private List<Live> live = List.of();
+
+    /** Reused so a rebuild does not throw away a hold that is halfway done. */
+    private final Map<InputBinding, Live> liveByBinding = new HashMap<>();
+
+    private boolean dirty;
+    private float now;
+
+    /**
+     * A pushed context, and the tag it was decoded from.
+     *
+     * <p>The definition is the identity {@link #refreshAssets} compares: the library hands back a
+     * different object once the author has saved over the asset.
+     */
+    private record Pushed(InputContextDef def, int count) {
+    }
+
+    /** An action being evaluated, and likewise the definition it came from. */
+    private record Bound(ActionRuntime runtime, InputActionDef def) {
+    }
+
+    /** One binding, with chains this runtime owns rather than shares with the asset. */
+    private record Live(KeySpec key, String actionId, List<InputTrigger> triggers,
+                        List<InputModifier> modifiers) {
+    }
+
+    // ---- contexts ----
+
+    /**
+     * Adds a context, or notes that something else also wants one already present.
+     *
+     * @param ref the asset reference; resolved through the client library
+     * @return whether the context is now active — false means the asset could not be resolved
+     */
+    public boolean push(String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return false;
+        }
+        Pushed existing = pushed.get(ref);
+        if (existing != null) {
+            pushed.put(ref, new Pushed(existing.def(), existing.count() + 1));
+            return true;
+        }
+        InputContextDef def = InputAssets.context(ref);
+        if (def == null) {
+            EntityStudio.LOGGER.warn("[es] an input context was pushed that this side cannot "
+                    + "resolve: {} — the actions it binds will never fire", ref);
+            return false;
+        }
+        pushed.put(ref, new Pushed(def, 1));
+        dirty = true;
+        return true;
+    }
+
+    /** Removes one claim on a context; the context goes when the last one does. */
+    public void pop(String ref) {
+        Pushed existing = pushed.get(ref);
+        if (existing == null) {
+            return;
+        }
+        if (existing.count() > 1) {
+            pushed.put(ref, new Pushed(existing.def(), existing.count() - 1));
+            return;
+        }
+        pushed.remove(ref);
+        dirty = true;
+    }
+
+    /** Whether the named context is active at all. */
+    public boolean isPushed(String ref) {
+        return pushed.containsKey(ref);
+    }
+
+    /** How many things are holding it — what a test asserts to prove counting rather than latching. */
+    public int pushCount(String ref) {
+        Pushed existing = pushed.get(ref);
+        return existing == null ? 0 : existing.count();
+    }
+
+    /**
+     * Drops everything. Leaving a world, or a test tidying up.
+     *
+     * <p>⚠️ Also drops the action runtimes, and so every hold timer with them. That is right for the
+     * two callers — a world that is gone and a test that is finished — and would be wrong for a
+     * rebuild, which is why {@link #rebuild} does not do it.
+     */
+    public void clear() {
+        pushed.clear();
+        actions.clear();
+        liveByBinding.clear();
+        live = List.of();
+        dirty = false;
+    }
+
+    // ---- reading ----
+
+    /**
+     * What the named action is worth, and what it just did.
+     *
+     * <p>Answers a silent instance for an action nothing has pushed a context for, rather than null:
+     * a blueprint asking about an action whose context is not active is asking a reasonable question
+     * with a reasonable answer, and making every read site null-check would be the same branch
+     * repeated once per node.
+     */
+    public ActionInstance state(String actionId) {
+        Bound bound = actions.get(actionId);
+        return bound == null ? SILENT : bound.runtime().instance();
+    }
+
+    /** Whether anything at all is bound — the cheap gate before doing per-tick work. */
+    public boolean isActive() {
+        return !live.isEmpty();
+    }
+
+    private static final ActionInstance SILENT = new ActionInstance();
+
+    // ---- the tick ----
+
+    /**
+     * Evaluates every active action once.
+     *
+     * <p>Called once per client tick, from {@code ESClientInput}. Not per frame: the request this
+     * feeds is per simulation tick, so evaluating more often would produce several answers where one
+     * is wanted and every trigger would then need to know which of them counted.
+     */
+    public void tick(float deltaSeconds) {
+        refreshAssets();
+        if (dirty) {
+            rebuild();
+        }
+        now += deltaSeconds;
+        if (live.isEmpty()) {
+            ClientKeyEdges.drain();
+            return;
+        }
+        for (Bound bound : actions.values()) {
+            bound.runtime().beginTick();
+        }
+        for (int i = 0; i < live.size(); i++) {
+            Live binding = live.get(i);
+            Bound bound = actions.get(binding.actionId());
+            if (bound == null) {
+                continue;
+            }
+            ClientKeys.Sample sample = ClientKeys.sample(binding.key());
+            context.edges(sample.presses(), sample.releases());
+            bound.runtime().feed(context, binding.triggers(), binding.modifiers(), sample.value(),
+                    deltaSeconds);
+        }
+        context.edges(0, 0);
+        for (Bound bound : actions.values()) {
+            bound.runtime().endTick(context, deltaSeconds);
+        }
+        ClientKeyEdges.drain();
+    }
+
+    /**
+     * What a trigger is allowed to know. See {@link TriggerContext}.
+     *
+     * <p><b>One instance, re-aimed per binding</b> rather than one per binding per tick. Safe
+     * because a trigger is handed this synchronously and may not keep it — the interface is four
+     * reads and nothing on it is worth retaining — and because there is exactly one keyboard, so
+     * this class is single-threaded by construction. It was an allocation per bound key per tick
+     * for a pair of ints.
+     */
+    private final class Context implements TriggerContext {
+        private int presses;
+        private int releases;
+
+        private void edges(int presses, int releases) {
+            this.presses = presses;
+            this.releases = releases;
+        }
+
+        @Override
+        public TriggerState stateOf(String actionId) {
+            return state(actionId).state();
+        }
+
+        @Override
+        public float now() {
+            return now;
+        }
+
+        @Override
+        public int presses() {
+            return presses;
+        }
+
+        @Override
+        public int releases() {
+            return releases;
+        }
+    }
+
+    /** Reused every tick — see {@link Context}. */
+    private final Context context = new Context();
+
+    // ---- building ----
+
+    /**
+     * Flattens the pushed contexts into one masked, instanced list.
+     *
+     * <p><b>Action runtimes survive.</b> An action still mentioned keeps the instance it had, so
+     * pushing an unrelated context does not restart a hold that is halfway to firing. Unreal has to
+     * do this by hand ({@code UInputTrigger::OnTriggerReinstanced}); here it falls out of the
+     * definitions being immutable and shared, so a binding from a context that is still pushed is
+     * literally the same object and keeps the same instanced chain.
+     */
+    private void rebuild() {
+        dirty = false;
+        List<InputContextDef> ordered = new ArrayList<>(pushed.size());
+        for (Pushed entry : pushed.values()) {
+            ordered.add(entry.def());
+        }
+        // highest priority first, so the first context to claim a key is the one that keeps it
+        ordered.sort(Comparator.comparingInt((InputContextDef def) -> def.priority()).reversed());
+
+        Set<String> claimedKeys = new HashSet<>();
+        Set<String> wantedActions = new HashSet<>();
+        List<Live> built = new ArrayList<>();
+        for (InputContextDef context : ordered) {
+            Set<String> claimedHere = new HashSet<>();
+            for (InputBinding binding : context.bindings()) {
+                String key = binding.key().id();
+                if (claimedKeys.contains(key) && !claimedHere.contains(key)) {
+                    continue;   // a higher-priority context owns this key
+                }
+                claimedHere.add(key);
+                InputActionDef action = actionDef(binding.actionId());
+                if (action == null) {
+                    EntityStudio.LOGGER.warn("[es] input context {} binds {} to an action this side "
+                            + "cannot resolve: {}", context.id(), key, binding.actionId());
+                    continue;
+                }
+                wantedActions.add(binding.actionId());
+                built.add(liveByBinding.computeIfAbsent(binding, ESInputRuntime::instantiate));
+            }
+            claimedKeys.addAll(claimedHere);
+        }
+        live = List.copyOf(built);
+
+        actions.keySet().retainAll(wantedActions);
+        liveByBinding.keySet().removeIf(binding -> !wantedActions.contains(binding.actionId()));
+    }
+
+    private static Live instantiate(InputBinding binding) {
+        List<InputTrigger> triggers = new ArrayList<>(binding.mapping().triggers().size());
+        for (InputTrigger trigger : binding.mapping().triggers()) {
+            triggers.add(trigger.copy());
+        }
+        List<InputModifier> modifiers = new ArrayList<>(binding.mapping().modifiers().size());
+        for (InputModifier modifier : binding.mapping().modifiers()) {
+            modifiers.add(modifier.copy());
+        }
+        return new Live(binding.key(), binding.actionId(), List.copyOf(triggers),
+                List.copyOf(modifiers));
+    }
+
+    /** The action's definition, loading and caching a runtime for it on first use. */
+    @Nullable
+    private InputActionDef actionDef(String ref) {
+        Bound existing = actions.get(ref);
+        if (existing != null) {
+            return existing.def();
+        }
+        InputActionDef def = InputAssets.action(ref);
+        if (def == null) {
+            return null;
+        }
+        actions.put(ref, new Bound(new ActionRuntime(def), def));
+        return def;
+    }
+
+    // ---- assets the author is still editing ----
+
+    /**
+     * <b>Picks up an asset that has been saved over since it was decoded.</b>
+     *
+     * <p>Bind a key, run, change your mind, save, keep playing: that is the workflow the whole editor
+     * is for, and without this the input assets would be the only ones needing a world reload to take
+     * effect. The test is <b>tag identity</b>, which is how the rest of the project answers the same
+     * question — {@code PlayerInputComponent} on its script, the animation component on its IR — and
+     * it works because the library hands back the stored tag rather than a copy, and stores a new one
+     * when an asset is written.
+     *
+     * <p>⚠️ <b>This replaced an {@code invalidateAssets()} that nothing ever called and that could
+     * not have worked anyway.</b> It cleared the decoded <i>actions</i> and left the pushed contexts
+     * standing, so the one thing its own comment promised — a context edited in the resource panel —
+     * was precisely what it did not do. A method with no callers is not a dormant feature; it is a
+     * claim in the shape of code, and this file made one.
+     *
+     * <p>A reference that resolves to nothing is <b>left alone</b> rather than unbound. A save is not
+     * atomic from here, and dropping a player's controls for the frame an asset happens to be
+     * missing would be a worse failure than briefly running the previous version of it.
+     */
+    private void refreshAssets() {
+        if (pushed.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, Pushed> entry : pushed.entrySet()) {
+            Pushed held = entry.getValue();
+            InputContextDef def = InputAssets.context(entry.getKey());
+            if (def == null || def == held.def()) {
+                // unchanged — including every built-in, which is a constant and answers the same
+                // object for ever, so this is also the branch that keeps them off the rebuild path
+                continue;
+            }
+            // the old bindings are about to become unreachable, and liveByBinding is keyed by them:
+            // left in, they would be instanced chains for a version of the context that no longer
+            // exists, held for as long as the runtime does
+            for (InputBinding binding : held.def().bindings()) {
+                liveByBinding.remove(binding);
+            }
+            entry.setValue(new Pushed(def, held.count()));
+            dirty = true;
+        }
+        for (Map.Entry<String, Bound> entry : actions.entrySet()) {
+            InputActionDef def = InputAssets.action(entry.getKey());
+            if (def == null || def == entry.getValue().def()) {
+                continue;
+            }
+            // ⚠️ Its timers start again, and that is the honest answer: the trigger the author just
+            // typed has been running for zero seconds. Carrying a hold across a change to how long
+            // the hold is would fire it at a duration that is in neither version of the asset.
+            entry.setValue(new Bound(new ActionRuntime(def), def));
+            dirty = true;
+        }
+    }
+}

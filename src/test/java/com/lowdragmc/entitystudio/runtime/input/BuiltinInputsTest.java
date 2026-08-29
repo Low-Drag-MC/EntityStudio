@@ -1,0 +1,177 @@
+package com.lowdragmc.entitystudio.runtime.input;
+
+import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.testsupport.EmptyLibrary;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import org.jetbrains.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>The actions every character already has: they exist without anybody authoring them, they mean
+ * the same thing everywhere, and they cannot be taken away.</b>
+ *
+ * <p>They were authored into the project's folder once, by the example builder. That version existed
+ * only if that code had run, wrote a fresh copy per call, could be deleted out from under a prefab
+ * naming it, and could not be resolved by a client that had never opened the editor. Each of those
+ * is asserted here, because each of them is silent: a missing action is an action that never fires.
+ */
+class BuiltinInputsTest {
+
+    /** {@link InputCodecs} writes through LDLib2's parser, which needs its accessors — see doc 22. */
+    @BeforeAll
+    static void registerAccessors() {
+        HeadlessAccessors.registerAll();
+    }
+
+    @AfterEach
+    void uninstall() {
+        PrefabAssets.installClient(null);
+    }
+
+    /**
+     * ⚠️ <b>The same tag object every time, and this is not a micro-optimisation.</b>
+     *
+     * <p>{@code ESInputRuntime} decides an asset has been edited by comparing tag <i>identity</i>,
+     * and re-reading an action rebuilds its runtime — timers included. A built-in that answered a
+     * fresh copy per call would therefore look freshly edited on every tick, so every hold on one
+     * would restart every tick and none would ever complete. Nothing would be logged; "hold to go
+     * prone" would simply never fire.
+     */
+    @Test
+    void aBuiltinAnswersTheSameObjectEveryTime() {
+        InputActionDef first = BuiltinInputs.action(BuiltinInputs.JUMP);
+        assertNotNull(first);
+        assertSame(first, BuiltinInputs.action(BuiltinInputs.JUMP));
+        assertSame(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS),
+                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS));
+    }
+
+    /** An id nothing declared is not a built-in, rather than an empty one. */
+    @Test
+    void anUnknownIdIsNotABuiltin() {
+        assertNull(BuiltinInputs.action("estest:not_a_builtin"));
+        assertNull(BuiltinInputs.context("estest:not_a_builtin"));
+        assertFalse(InputAssets.isBuiltin("estest:not_a_builtin"));
+    }
+
+    /**
+     * Move is the shape a script expects it to be.
+     *
+     * <p>⚠️ <b>Cumulative is the load-bearing half.</b> With the default rule (highest absolute)
+     * holding W and S leaves whichever key was folded in last deciding the direction — so the
+     * character walks off in one of them, and which one depends on the order the bindings happen to
+     * be in. Cancelling is what an author expects and it is a property of this asset alone.
+     */
+    @Test
+    void moveIsATwoDimensionalCumulativeAxis() {
+        InputActionDef move = BuiltinInputs.action(BuiltinInputs.MOVE);
+        assertEquals(InputValueType.AXIS2, move.valueType());
+        assertEquals(ActionAccumulation.CUMULATIVE, move.accumulation());
+    }
+
+    /** The buttons are buttons. A 2D jump would type the event node's value pin as a vector. */
+    @Test
+    void theButtonsAreButtons() {
+        for (String id : List.of(BuiltinInputs.JUMP, BuiltinInputs.SNEAK, BuiltinInputs.SPRINT)) {
+            assertEquals(InputValueType.BOOL, BuiltinInputs.action(id).valueType(), id);
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>Every movement key is bound to a {@code vanilla:} mapping, not to a physical key.</b>
+     *
+     * <p>This is the whole of "the player's own controls still work": a {@code KeyMapping} is where
+     * Minecraft keeps what this player bound, and where it detects two mods claiming one key. A
+     * {@code raw:} binding is invisible to both — it cannot be rebound in the options screen and it
+     * fires alongside whatever else is on that key. The two forms differ by one word in a string,
+     * they both work perfectly on the developer's machine, and only one of them respects a player
+     * who has moved W.
+     */
+    @Test
+    void everyBuiltinBindingGoesThroughThePlayersOwnControls() {
+        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+        assertFalse(controls.bindings().isEmpty(), "the default controls bind nothing at all");
+
+        for (InputBinding binding : controls.bindings()) {
+            String kind = binding.key().kind();
+            assertTrue(KeySpec.VANILLA.equals(kind) || KeySpec.AXIS.equals(kind),
+                    binding.key().id() + " is bound as '" + kind + "' — a built-in must use the "
+                            + "player's own key mapping, or an axis, and never a raw key");
+        }
+    }
+
+    /** All four movement keys feed one action, which is what makes Move a single 2D axis. */
+    @Test
+    void theFourMovementKeysFeedOneAction() {
+        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+        List<String> movementKeys = List.of("vanilla:key.forward", "vanilla:key.back",
+                "vanilla:key.left", "vanilla:key.right");
+        for (String key : movementKeys) {
+            InputBinding binding = controls.bindings().stream()
+                    .filter(b -> b.key().id().equals(key)).findFirst().orElse(null);
+            assertNotNull(binding, key + " is not bound at all");
+            assertEquals(BuiltinInputs.MOVE, binding.actionId(), key + " feeds the wrong action");
+        }
+        // ⚠️ and three of them shape the value on the way in — that per-binding chain is the only
+        // reason one action can serve four keys, and a context codec that dropped it would leave
+        // all four meaning "forward"
+        long shaped = controls.bindings().stream()
+                .filter(b -> movementKeys.contains(b.key().id()))
+                .filter(b -> !b.mapping().modifiers().isEmpty())
+                .count();
+        assertEquals(3, shaped, "W is the identity; S, A and D each need their own chain");
+    }
+
+    /**
+     * ⚠️ <b>A built-in cannot be shadowed by an authored asset of the same name.</b>
+     *
+     * <p>Otherwise a project that happened to contain something called {@code es:jump} would replace
+     * the action every shipped script names — on that project only, and with nothing to indicate
+     * why the same prefab behaves differently there.
+     */
+    @Test
+    void aBuiltinWinsOverTheLibrary() {
+        InputActionDef impostor = new InputActionDef("es:jump").valueType(InputValueType.AXIS3);
+        PrefabAssets.installClient(new EmptyLibrary() {
+            @Nullable
+            @Override
+            public InputActionDef inputAction(String ref) {
+                return impostor;
+            }
+        });
+
+        assertSame(BuiltinInputs.action(BuiltinInputs.JUMP), InputAssets.action(BuiltinInputs.JUMP));
+        assertSame(impostor, InputAssets.action("estest:something_authored"),
+                "and an authored asset still resolves");
+    }
+
+    /**
+     * ⚠️ <b>Built-ins resolve with no library installed at all</b> — a client that never opened the
+     * editor, a headless fixture, a dedicated server loading a prefab.
+     *
+     * <p>The version this replaced could not: the actions lived in the editor's asset folder, so
+     * resolving one meant the editor had been opened, and a prefab mounted on a fresh client bound
+     * nothing.
+     */
+    @Test
+    void builtinsResolveWithNoLibrary() {
+        PrefabAssets.installClient(null);
+        assertNotNull(InputAssets.action(BuiltinInputs.MOVE));
+        assertNotNull(InputAssets.context(BuiltinInputs.DEFAULT_CONTROLS));
+        assertNull(InputAssets.action("estest:authored"), "and nothing else does");
+    }
+}

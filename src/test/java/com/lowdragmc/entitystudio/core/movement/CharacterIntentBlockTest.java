@@ -1,0 +1,201 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The two things done to a number that arrived from a client before it is allowed to move anything.
+ *
+ * <p>This block is the boundary between "somebody pressed a key on another machine" and "an entity
+ * moved". Provable without a server on purpose — it deliberately imports no Minecraft — because a
+ * direction that is a quarter turn out looks like a bug in the movement solver, which is the wrong
+ * place to spend a day.
+ *
+ * <p>These assertions were {@code MoveIntentTest} until the request became a collection of blocks;
+ * the arithmetic is unchanged, it just lives with the fields it is about.
+ */
+class CharacterIntentBlockTest {
+
+    private static CharacterIntentBlock block(float forward, float strafe, float yaw, float pitch,
+                                              float orientationYaw, int flags) {
+        CharacterIntentBlock block = new CharacterIntentBlock();
+        block.forward = forward;
+        block.strafe = strafe;
+        block.yaw = yaw;
+        block.pitch = pitch;
+        block.orientationYaw = orientationYaw;
+        block.flags = flags;
+        return block;
+    }
+
+    private static Vector3f push(float forward, float strafe, float yaw) {
+        return block(forward, strafe, yaw, 0f, 0f, MoveFlags.NONE).worldPush(new Vector3f());
+    }
+
+    /** Yaw 0 faces +Z in Minecraft, and grows clockwise. Everything else follows from that. */
+    @Test
+    void forwardFollowsTheYawItWasSentWith() {
+        Vector3f north = push(1f, 0f, 0f);
+        assertEquals(0f, north.x, 1e-5f);
+        assertEquals(1f, north.z, 1e-5f, "yaw 0 walks +Z");
+
+        Vector3f west = push(1f, 0f, 90f);
+        assertEquals(-1f, west.x, 1e-5f, "yaw 90 walks -X");
+        assertEquals(0f, west.z, 1e-5f);
+
+        Vector3f back = push(-1f, 0f, 0f);
+        assertEquals(-1f, back.z, 1e-5f, "and S walks the other way");
+    }
+
+    /**
+     * Strafe goes where vanilla's A key goes, and the expectations are derived from vanilla.
+     *
+     * <p>Written as a table of what {@code Entity.getInputVector} produces for the same numbers,
+     * <b>not</b> from reading our implementation back. The first version of this test did the
+     * latter, and duly certified an implementation with both strafe terms negated: A strafed right
+     * and D strafed left, which is invisible in every straight-line test — the character still
+     * walks, still at the right speed, just into the wall on the wrong side.
+     *
+     * <p>The ground truth: {@code A} sets {@code leftImpulse = +1}, which vanilla puts in
+     * {@code xxa}, and {@code getInputVector} is {@code (xxa·cos − zza·sin, y, zza·cos + xxa·sin)}.
+     * Facing +Z (south), your left hand points east, which is +X.
+     */
+    @Test
+    void strafeGoesWhereVanillaSendsIt() {
+        Vector3f left = push(0f, 1f, 0f);
+        assertEquals(1f, left.x, 1e-5f, "facing +Z, strafing left goes +X — east is on your left");
+        assertEquals(0f, left.z, 1e-5f);
+
+        Vector3f right = push(0f, -1f, 0f);
+        assertEquals(-1f, right.x, 1e-5f);
+
+        // and it stays a quarter turn once the yaw moves
+        Vector3f leftFacingWest = push(0f, 1f, 90f);
+        assertEquals(0f, leftFacingWest.x, 1e-5f);
+        assertEquals(1f, leftFacingWest.z, 1e-5f, "facing -X, strafing left goes +Z");
+    }
+
+    /**
+     * The whole mapping, checked against vanilla's own formula rather than against itself.
+     *
+     * <p>A second opinion computed from {@code Entity.getInputVector} inline. It is the same three
+     * lines, which is exactly the point: the bug it exists to catch was a sign, and a sign survives
+     * any test whose expectations were read off the code that has it.
+     */
+    @Test
+    void everyDirectionMatchesVanillasInputVector() {
+        for (float yaw : new float[]{0f, 45f, 90f, 137f, -90f, 180f}) {
+            for (float forward : new float[]{-1f, 0f, 0.5f, 1f}) {
+                for (float strafe : new float[]{-1f, 0f, 0.5f, 1f}) {
+                    float radians = yaw * ((float) Math.PI / 180f);
+                    float sin = (float) Math.sin(radians);
+                    float cos = (float) Math.cos(radians);
+                    // net.minecraft.world.entity.Entity#getInputVector, with xxa = strafe, zza = forward
+                    float expectedX = strafe * cos - forward * sin;
+                    float expectedZ = forward * cos + strafe * sin;
+
+                    Vector3f actual = push(forward, strafe, yaw);
+                    String at = "yaw " + yaw + " forward " + forward + " strafe " + strafe;
+                    assertEquals(expectedX, actual.x, 1e-5f, at);
+                    assertEquals(expectedZ, actual.z, 1e-5f, at);
+                }
+            }
+        }
+    }
+
+    /** Diagonals keep their magnitude; the solver, not this, decides what a magnitude of √2 means. */
+    @Test
+    void aDiagonalIsNotNormalisedHere() {
+        Vector3f diagonal = push(1f, 1f, 0f);
+        assertEquals(Math.sqrt(2), diagonal.length(), 1e-5f,
+                "clamping to 1 is the solver's job, and it does it after applying settings");
+    }
+
+    /** Never vertical: a mover's ground intent must not gain a Y from the player looking up. */
+    @Test
+    void lookingUpDoesNotPushAMoverUpward() {
+        Vector3f steep = block(1f, 0f, 0f, -89f, 0f, MoveFlags.NONE).worldPush(new Vector3f());
+        assertEquals(0f, steep.y, 0f, "pitch must not reach the push at all");
+    }
+
+    /**
+     * Everything in the block came off the network, so everything in it is clamped.
+     *
+     * <p>The NaN case is the one that matters: it is not merely large, it is sticky. A NaN velocity
+     * fails every comparison, so no downstream clamp ever fires and the mover is broken for the rest
+     * of its life rather than for a tick.
+     */
+    @Test
+    void hostileNumbersAreClampedOnArrival() {
+        CharacterIntentBlock safe = block(1e9f, -1e9f, 100000f, 500f, -900f, MoveFlags.JUMP);
+        safe.sanitise();
+
+        assertEquals(1f, safe.forward, 1e-5f);
+        assertEquals(-1f, safe.strafe, 1e-5f);
+        // [-180, 180), which is Mth.wrapDegrees' range and therefore ours: 180 folds to -180 and
+        // -180 stays. Asserting (-180, 180] instead passes for almost every input and fails for the
+        // one that lands on the boundary, which is exactly the input a hostile client would pick
+        assertTrue(safe.yaw >= -180f && safe.yaw < 180f, "yaw wraps, got " + safe.yaw);
+        assertEquals(90f, safe.pitch, 1e-5f, "pitch cannot exceed straight down");
+        assertEquals(-180f, safe.orientationYaw, 0f,
+                "and so does the orientation — -900 folds onto the closed end of the range");
+        assertTrue(safe.has(MoveFlags.JUMP), "and the flags survive");
+
+        // NaN and infinity are both discarded rather than clamped: neither is a number a stick can
+        // produce, so there is nothing to preserve, and clamping infinity would quietly turn a
+        // malformed packet into full deflection
+        CharacterIntentBlock poisoned = block(Float.NaN, Float.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY, Float.NaN, Float.NaN, 0);
+        poisoned.sanitise();
+        assertEquals(0f, poisoned.forward, 0f);
+        assertEquals(0f, poisoned.strafe, 0f);
+        assertEquals(0f, poisoned.yaw, 0f);
+        assertEquals(0f, poisoned.pitch, 0f);
+        assertEquals(0f, poisoned.orientationYaw, 0f);
+        assertTrue(poisoned.isIdle(), "a packet of nonsense asks for nothing");
+        assertTrue(Float.isFinite(poisoned.worldPush(new Vector3f()).length()),
+                "and nothing NaN may reach a velocity — it never comes back out");
+    }
+
+    /**
+     * A bit this version does not know is passed through, not stripped.
+     *
+     * <p>{@link MoveFlags#CUSTOM_0} exists so a third-party movement mode can claim one. Masking
+     * arriving flags to the known set would drop exactly that bit, and the mode would simply never
+     * fire for a driven entity while working perfectly for every other driver.
+     */
+    @Test
+    void anUnknownFlagBitSurvivesSanitising() {
+        CharacterIntentBlock custom =
+                block(0f, 0f, 0f, 0f, 0f, MoveFlags.CUSTOM_0 | MoveFlags.SPRINT);
+        custom.sanitise();
+        assertTrue(custom.has(MoveFlags.CUSTOM_0), "a third-party mode's bit must reach it");
+        assertTrue(custom.has(MoveFlags.SPRINT));
+        assertFalse(custom.has(MoveFlags.JUMP));
+    }
+
+    @Test
+    void nothingPressedIsIdle() {
+        assertTrue(new CharacterIntentBlock().isIdle());
+        assertFalse(block(0f, 0.1f, 0f, 0f, 0f, 0).isIdle());
+    }
+
+    /**
+     * The block a request that never carried one is read as.
+     *
+     * <p>{@code of} is what every consumer calls, so a mover whose producers speak only in blocks of
+     * their own must read as "asked for nothing" rather than throwing — Unreal's
+     * {@code GetMoverExampleAbilityInputs} answers a default-constructed struct for the same reason.
+     */
+    @Test
+    void aRequestWithoutOneReadsAsAskingForNothing() {
+        CharacterIntentBlock absent = CharacterIntentBlock.of(new MoveIntent(7));
+        assertTrue(absent.isIdle());
+        assertEquals(MoveFlags.NONE, absent.flags);
+        assertFalse(absent.has(MoveFlags.LOOK), "and nothing is steering it");
+    }
+}

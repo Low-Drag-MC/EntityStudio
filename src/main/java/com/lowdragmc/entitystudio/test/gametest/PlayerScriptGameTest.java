@@ -1,0 +1,667 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValue;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>A graph an author drew turning key presses into a movement request.</b>
+ *
+ * <p>This is the end-to-end assertion for the input refactor, and it is deliberately not a test of
+ * any one class: it builds a script the way the editor would, hangs it on a
+ * {@link PlayerInputComponent}, hands the runtime a scripted set of action states, and looks at
+ * whether the body moved. Everything between — the entry node, the readers, the writers, the
+ * builder, the request, the wire shape, the solver — is only visible through whether that works.
+ *
+ * <p>⚠️ <b>No keyboard, and none is needed.</b> The keys are the one part that cannot exist on a
+ * server, so the test installs an {@link ActionSource} and dictates what each action is worth. That
+ * is exactly the seam the design put there for the client to fill in, used the other way round.
+ * What it does <i>not</i> cover is a real key reaching a real action — that needs
+ * {@code ClientKeys.hold} and lives in the UI scenarios.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class PlayerScriptGameTest {
+
+    private static final ResourceLocation PREFAB =
+            ResourceLocation.fromNamespaceAndPath("estest", "scripted_player");
+    private static final String MOUNT = "body";
+
+    private static final String MOVE = "estest:move";
+    private static final String JUMP = "estest:jump";
+    private static final String PRONE = com.lowdragmc.entitystudio.core.movement.MoveFlags.PRONE_ID;
+
+    private PlayerScriptGameTest() {
+    }
+
+    // ---- the scripted action source ----
+
+    /** What each action is worth, dictated by a test rather than read from a keyboard. */
+    private static final Map<String, ActionInstance> STATES = new HashMap<>();
+
+    private static ActionInstance say(String actionId, InputValue value, boolean triggered) {
+        ActionInstance instance = new ActionInstance();
+        // through the same evaluator a real action goes through, so the instance a node reads is
+        // built the way one is built in the world — not a hand-filled struct that could disagree
+        var def = new InputActionDef(actionId).valueType(value.type());
+        var runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(def);
+        var context = new ScriptedContext();
+        runtime.beginTick();
+        if (triggered) {
+            runtime.feed(context, java.util.List.of(), java.util.List.of(), value, 0.05f);
+        }
+        runtime.endTick(context, 0.05f);
+        STATES.put(actionId, runtime.instance());
+        return runtime.instance();
+    }
+
+    /**
+     * Drives one action across several ticks, so a test can reach an event that only exists as a
+     * <b>transition</b>.
+     *
+     * <p>{@code Completed} and {@code Canceled} are not states a value can be set to: they happen on
+     * the tick a held action stops being held. So the runtime is kept between ticks and fed — or not
+     * fed — exactly as the real one is, and the events fall out of the same state machine rather
+     * than being hand-written into an instance, which is the only way this can disagree with what
+     * the world does.
+     */
+    private static final class Driver {
+        private final com.lowdragmc.entitystudio.runtime.input.ActionRuntime runtime;
+        private final ScriptedContext context = new ScriptedContext();
+
+        Driver(String actionId, InputValueType type) {
+            runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(
+                    new InputActionDef(actionId).valueType(type));
+            STATES.put(actionId, runtime.instance());
+        }
+
+        /** One tick with the value held, or released when {@code value} is null. */
+        void tick(@Nullable InputValue value) {
+            runtime.beginTick();
+            if (value != null) {
+                runtime.feed(context, java.util.List.of(), java.util.List.of(), value, 0.05f);
+            }
+            runtime.endTick(context, 0.05f);
+        }
+    }
+
+    private record ScriptedContext()
+            implements com.lowdragmc.entitystudio.runtime.input.TriggerContext {
+        @Override
+        public com.lowdragmc.entitystudio.runtime.input.TriggerState stateOf(String actionId) {
+            return com.lowdragmc.entitystudio.runtime.input.TriggerState.NONE;
+        }
+
+        @Override
+        public float now() {
+            return 0f;
+        }
+
+        @Override
+        public int presses() {
+            return 0;
+        }
+
+        @Override
+        public int releases() {
+            return 0;
+        }
+    }
+
+    private static void installSource() {
+        ActionSource.Holder.install(actionId ->
+                STATES.getOrDefault(actionId, ActionSource.SILENT));
+    }
+
+    /** ⚠️ Global state; every test that installs one has to take it away again. */
+    private static void uninstallSource() {
+        ActionSource.Holder.install(null);
+        STATES.clear();
+    }
+
+    // ---- the script ----
+
+    /**
+     * The graph an author would draw: <b>one event node per action</b>, each wired to what that
+     * action means.
+     *
+     * <pre>
+     *   [Move]  Triggered ─▶ Set Move Input(value)
+     *   [Jump]  Triggered ─▶ Set Flag(JUMP)
+     *   [Prone] Triggered ─▶ Set Custom Flag(es:prone)
+     * </pre>
+     *
+     * <p>⚠️ <b>No entry node, no Set Look, and no release handlers</b> — and their absence is what
+     * this test is mostly here to prove works. The look is stated by the component every tick; the
+     * request is rebuilt from nothing every tick, so not firing <i>is</i> asking for nothing.
+     */
+    private static CompoundTag buildScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+
+        NodeModel moveEvent = event(model, MOVE, 0);
+        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class,
+                new Vector2f(320, 0));
+        GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+
+        NodeModel jumpEvent = event(model, JUMP, 200);
+        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
+                new Vector2f(320, 200));
+        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
+
+        NodeModel proneEvent = event(model, PRONE, 400);
+        NodeModel setProne = GraphAuthoring.addNode(model, EsInputNodes.SetCustomFlag.class,
+                new Vector2f(320, 400));
+        GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
+        GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static NodeModel event(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            String action, float y) {
+        NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class,
+                new Vector2f(0, y));
+        GraphAuthoring.setOption(node, "action", action);
+        return node;
+    }
+
+    // ---- tests ----
+
+    /**
+     * ⚠️ <b>The one that says the whole chain is connected.</b>
+     *
+     * <p>An action worth (1, 0) becomes a body walking forward, through a graph, in one tick. Every
+     * link is load-bearing and none of them reports its own failure: an entry that never runs, a
+     * reader that answers zero, a writer that reaches a builder nobody reads, a request that is
+     * gathered and not applied — all of them present as a character standing still.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptTurnsAnActionIntoMovement(GameTestHelper helper) {
+        installSource();
+        try {
+            // ⚠️ Nothing asked for while the tree is built. The fixture's build runs a tick, so
+            // an action set beforehand would already have moved the body by the time the "standing
+            // still" assertion below runs — and that assertion is the one that makes the next line
+            // mean anything.
+            StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            assertEq(helper, "standing still to begin with", 0f, mover.horizontalSpeed(), 1e-4f);
+
+            say(MOVE, InputValue.of(1f, 0f), true);
+            ESGameTestHelpers.tick(entity);
+            assertTrue(helper, "one tick after the action was worth something it is moving, got "
+                    + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** Nothing pressed, nothing asked for — and the body does not drift. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptWithNothingPressedAsksForNothing(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            for (int i = 0; i < 5; i++) {
+                ESGameTestHelpers.tick(entity);
+            }
+            assertEq(helper, "no action means no movement", 0f, mover.horizontalSpeed(), 1e-3f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️ <b>A flag the prefab declared reaches the solver, under a bit nothing hard-coded.</b>
+     *
+     * <p>This is the answer to "I added a button and there was nowhere to put it". The name lives on
+     * the component, the script sets it by that name, the bit is worked out from the declaration
+     * order, and it arrives in {@code MoveInput.flags} where any mode can read it. Before the
+     * refactor {@code applyTo} passed four named bits and everything else stopped at the mover.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDeclaredCustomFlagReachesTheSolver(GameTestHelper helper) {
+        installSource();
+        try {
+            say(PRONE, InputValue.of(true), true);
+            StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (mover == null || input == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            int bit = input.customFlagBit(MoveFlags.PRONE_ID);
+            assertTrue(helper, "the name claimed one of the spare bits, got "
+                    + Integer.toBinaryString(bit), bit >= MoveFlags.CUSTOM_0);
+
+            ESGameTestHelpers.tick(entity);
+            assertTrue(helper, "and the request carries it, flags="
+                            + Integer.toBinaryString(mover.consumedInput().flags),
+                    MoveFlags.has(mover.consumedInput().flags, bit));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>An action that did not fire does not run its handler — asserted through the real
+     * component, on a real entity.</b>
+     *
+     * <p>The claim the whole event redesign was made for, at the layer that decides it. Everything
+     * else here hands the runner an entry list; this makes {@code PlayerInputComponent} build one,
+     * which is the code that turns "what fired" into "what runs".
+     *
+     * <p>⚠️ <b>What actually enforces it is the event node, not the host's filter</b> — and finding
+     * that out is why this test exists. Deleting the filter and running every entry unconditionally
+     * leaves every assertion here green, because {@code InputActionEvent} flows no exec pin at all
+     * for an action that did not fire. The filter is pruning: it saves walking the entries, and
+     * removing it changes nothing observable. This is the assertion that says so.
+     *
+     * <p>The distinction matters because the two failures look identical from a distance and are
+     * repaired in different files: a handler running when it should not is a bug in the node's
+     * dispatch, and the host's list is only ever a question of how much work was avoided.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anActionThatDidNotFireDoesNotRunItsHandler(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            int proneBit = MoveFlags.bit(MoveFlags.PRONE_ID);
+            assertTrue(helper, "prone claimed a bit, or this asserts nothing",
+                    proneBit != MoveFlags.NONE);
+
+            // only Move is firing. Prone's event node is in the graph and its handler would set a
+            // flag if it ran — so the flag's absence is the filter doing its job
+            say(MOVE, InputValue.of(1f, 0f), true);
+            ESGameTestHelpers.tick(entity);
+            int flags = mover.consumedInput().flags;
+            assertTrue(helper, "the request carries what did fire, flags="
+                            + Integer.toBinaryString(flags),
+                    mover.consumedInput().intent.length() > 0.5f);
+            assertTrue(helper, "and nothing from the handler that did not, flags="
+                    + Integer.toBinaryString(flags), !MoveFlags.has(flags, proneBit));
+            assertTrue(helper, "nor from that one", !MoveFlags.has(flags, MoveFlags.JUMP));
+
+            // and the same graph does carry it the moment that action fires, so the assertion above
+            // is about the filter rather than about prone being unreachable
+            say(PRONE, InputValue.of(true), true);
+            ESGameTestHelpers.tick(entity);
+            assertTrue(helper, "and it arrives when its own action fires",
+                    MoveFlags.has(mover.consumedInput().flags, proneBit));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * The request that goes on the wire carries what the script asked for.
+     *
+     * <p>Separate from the movement assertion above because they fail differently: a body can move
+     * because something else pushed it, and a request can be built and never applied. This reads the
+     * recorded request itself.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theScriptedRequestIsWhatGetsRecorded(GameTestHelper helper) {
+        installSource();
+        try {
+            say(MOVE, InputValue.of(0.5f, 0f), true);
+            say(JUMP, InputValue.of(true), true);
+            StudioEntity entity = scripted(helper);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            ESGameTestHelpers.tick(entity);
+
+            assertTrue(helper, "jump is held", MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
+            assertTrue(helper, "and somebody is looking, which is what makes the leash apply",
+                    mover.consumedInput().hasLook());
+            assertTrue(helper, "and the push is half a stick, got " + mover.consumedInput().intent.length(),
+                    mover.consumedInput().intent.length() > 0.4f && mover.consumedInput().intent.length() < 0.6f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * The graph alone, with no entity and no tree — so a failure here is about the graph and a
+     * failure above is about the wiring.
+     *
+     * <p>Also the only place the <b>entry selection</b> is visible on its own: the runner is handed
+     * the entry nodes to start from, and this hands it the Move event only. A runner that ran
+     * everything regardless would set the jump flag too, and the assertion below says it does not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theScriptItselfWritesIntoARequest(GameTestHelper helper) {
+        installSource();
+        try {
+            say(MOVE, InputValue.of(1f, 0f), true);
+            say(JUMP, InputValue.of(true), true);
+            var graph = new EsScriptGraph();
+            graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), buildScript());
+            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(buildScript());
+            if (runner == null) {
+                helper.fail("the script did not deserialise into anything runnable");
+                return;
+            }
+            var entries = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
+            assertEq(helper, "one entry per action in the graph", 3, entries.size());
+
+            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            builder.reset(0f, 0f);
+            var host = new StubHost(builder);
+
+            // ⚠️ Only the Move entry, though Jump is firing too. The host decides which entries are
+            // live; if the runner ran every entry it was given plus the rest, JUMP would be set.
+            runner.execute(host, 0.05f, entries.subList(0, 1));
+            assertTrue(helper, "the runner did not throw", !runner.hasFailed());
+            assertTrue(helper, "something wrote into the request", builder.touched());
+            assertEq(helper, "and it was the move value", 1f, builder.forward(), 1e-4f);
+            assertTrue(helper, "and nothing else ran: JUMP was firing and was not asked for",
+                    !MoveFlags.has(builder.flags(), MoveFlags.JUMP));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>Nothing pressed runs nothing at all.</b>
+     *
+     * <p>The claim the whole event redesign was made for, and the one that cannot be seen from
+     * anywhere else: with no action firing there are no live entries, so the graph is not walked.
+     * The shape this replaced ran every node in the graph twenty times a second to discover that.
+     *
+     * <p>Asserted by handing the runner an empty entry list and proving the request stayed empty —
+     * a runner that fell back to "run everything" when given nothing would set all three.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void nothingPressedRunsNothing(GameTestHelper helper) {
+        installSource();
+        try {
+            say(MOVE, InputValue.of(1f, 0f), true);
+            say(JUMP, InputValue.of(true), true);
+            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(buildScript());
+            if (runner == null) {
+                helper.fail("the script did not deserialise into anything runnable");
+                return;
+            }
+            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            builder.reset(0f, 0f);
+            runner.execute(new StubHost(builder), 0.05f, java.util.List.of());
+
+            assertTrue(helper, "no entry was live, so nothing wrote into the request",
+                    !builder.touched());
+            assertEq(helper, "and the push is nothing", 0f, builder.forward(), 0f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** A host with nothing behind it but the builder under test. */
+    private record StubHost(com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder builder)
+            implements com.lowdragmc.entitystudio.runtime.input.ScriptInputHost {
+        @Override
+        public ActionInstance action(String actionId) {
+            return ActionSource.Holder.get().state(actionId);
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder intent() {
+            return builder;
+        }
+
+        @Override
+        public float controlYaw() {
+            return 0f;
+        }
+
+        @Override
+        public float controlPitch() {
+            return 0f;
+        }
+
+        @Override
+        public int customFlagBit(String name) {
+            return MoveFlags.bit(name);
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>The five exec pins fire on the five transitions, and only on their own.</b>
+     *
+     * <p>This is the assertion the node exists for. What it replaced was a pure node with one
+     * boolean output, so "the key went down" and "the key came up" and "the hold reached its time"
+     * were the same fact seen through a value — an author could not express "on release" at all, and
+     * the graph ran every tick to discover which of them had happened.
+     *
+     * <p>Each pin writes a <b>different flag</b>, so what ran is readable off the request. Wiring
+     * them all to one flag would pass against a node that fired every pin at once, which is the
+     * likeliest way to get this wrong.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void eachEventPinFiresOnItsOwnTransition(GameTestHelper helper) {
+        installSource();
+        try {
+            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(pinScript());
+            if (runner == null) {
+                helper.fail("the script did not deserialise into anything runnable");
+                return;
+            }
+            var entries = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+
+            // pressed: a plain button reaches Triggered on its first tick, so it Starts AND Triggers
+            driver.tick(InputValue.of(true));
+            int pressed = flagsAfter(runner, entries);
+            assertTrue(helper, "a press fires Started, flags="
+                    + Integer.toBinaryString(pressed), MoveFlags.has(pressed, MoveFlags.JUMP));
+            assertTrue(helper, "and Triggered on the same tick, which is what makes a button bound "
+                            + "to Started work at all",
+                    MoveFlags.has(pressed, MoveFlags.SPRINT));
+            assertTrue(helper, "and nothing else did", !MoveFlags.has(pressed, MoveFlags.SNEAK));
+
+            // held: still triggering, no longer starting
+            driver.tick(InputValue.of(true));
+            int held = flagsAfter(runner, entries);
+            assertTrue(helper, "holding keeps Triggered firing — which is what restates the request",
+                    MoveFlags.has(held, MoveFlags.SPRINT));
+            assertTrue(helper, "and does not start again", !MoveFlags.has(held, MoveFlags.JUMP));
+
+            // released: Completed, and nothing else
+            driver.tick(null);
+            int released = flagsAfter(runner, entries);
+            assertTrue(helper, "releasing fires Completed, flags="
+                    + Integer.toBinaryString(released), MoveFlags.has(released, MoveFlags.SNEAK));
+            assertTrue(helper, "and stops triggering",
+                    !MoveFlags.has(released, MoveFlags.SPRINT));
+
+            // idle: nothing at all, which is the tick that used to cost a whole graph walk
+            driver.tick(null);
+            assertEq(helper, "and an idle tick asks for nothing", MoveFlags.NONE,
+                    flagsAfter(runner, entries));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** Runs one tick of the script and hands back what the request ended up carrying. */
+    private static int flagsAfter(com.lowdragmc.entitystudio.runtime.script.EsScriptRunner runner,
+                                  java.util.List<NodeModel> entries) {
+        var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        runner.execute(new StubHost(builder), 0.05f, entries);
+        return builder.flags();
+    }
+
+    /** One event node, its five pins wired to five distinguishable flags. */
+    private static CompoundTag pinScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel jump = event(model, JUMP, 0);
+        wireFlag(model, jump, "started", "JUMP", 0);
+        wireFlag(model, jump, "triggered", "SPRINT", 120);
+        wireFlag(model, jump, "completed", "SNEAK", 240);
+        wireFlag(model, jump, "canceled", "DESCEND", 360);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static void wireFlag(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            NodeModel from, String pin, String flag, float y) {
+        NodeModel set = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
+                new Vector2f(320, y));
+        GraphAuthoring.setOption(set, "flag", flag);
+        GraphAuthoring.wire(model, from, pin, set, "trigger");
+    }
+
+    // ---- fixture ----
+
+    private static StudioEntity scripted(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new ScriptResolver(buildScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return entity;
+    }
+
+    /** A library holding one prefab and one script — everything this test references. */
+    private record ScriptResolver(CompoundTag script) implements PrefabAssets.Resolver {
+
+        private static final String SCRIPT_REF = "estest:player_script";
+
+        @Nullable
+        @Override
+        public ESObject prefabTemplate(ResourceLocation ref) {
+            if (!PREFAB.equals(ref)) {
+                return null;
+            }
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            PlayerInputComponent input = new PlayerInputComponent();
+            input.setScriptRef(SCRIPT_REF);
+            root.addComponent(input);
+            return root;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag script(String ref) {
+            return SCRIPT_REF.equals(ref) ? script : null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintIr(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintEventGraph(String ref) {
+            return null;
+        }
+    }
+}

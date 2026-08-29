@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -25,8 +26,8 @@ class MoveIntentBuilderTest {
         out.move(0.4f, 0.5f);
 
         MoveIntent intent = out.build(7);
-        assertEquals(0.7f, intent.forward(), 1e-5f);
-        assertEquals(0.5f, intent.strafe(), 1e-5f);
+        assertEquals(0.7f, CharacterIntentBlock.of(intent).forward, 1e-5f);
+        assertEquals(0.5f, CharacterIntentBlock.of(intent).strafe, 1e-5f);
         assertEquals(7, intent.seq());
     }
 
@@ -44,9 +45,9 @@ class MoveIntentBuilderTest {
         out.move(0f, 1f);
 
         MoveIntent intent = out.build(0);
-        float length = (float) Math.hypot(intent.forward(), intent.strafe());
+        float length = (float) Math.hypot(CharacterIntentBlock.of(intent).forward, CharacterIntentBlock.of(intent).strafe);
         assertEquals(1f, length, 1e-5f, "clamped to the unit disc");
-        assertEquals(intent.forward(), intent.strafe(), 1e-5f, "and still on the diagonal");
+        assertEquals(CharacterIntentBlock.of(intent).forward, CharacterIntentBlock.of(intent).strafe, 1e-5f, "and still on the diagonal");
     }
 
     /**
@@ -68,8 +69,8 @@ class MoveIntentBuilderTest {
         second.move(0.8f, 0.9f);
         second.move(0.8f, 0.1f);
 
-        assertEquals(first.build(0).forward(), second.build(0).forward(), 1e-6f);
-        assertEquals(first.build(0).strafe(), second.build(0).strafe(), 1e-6f);
+        assertEquals(CharacterIntentBlock.of(first.build(0)).forward, CharacterIntentBlock.of(second.build(0)).forward, 1e-6f);
+        assertEquals(CharacterIntentBlock.of(first.build(0)).strafe, CharacterIntentBlock.of(second.build(0)).strafe, 1e-6f);
     }
 
     /** Bits are or-ed: one producer wanting to jump is enough, and none of them can veto. */
@@ -82,8 +83,8 @@ class MoveIntentBuilderTest {
         out.flag(MoveFlags.SPRINT, true);
 
         MoveIntent intent = out.build(0);
-        assertTrue(intent.has(MoveFlags.JUMP));
-        assertTrue(intent.has(MoveFlags.SPRINT));
+        assertTrue(CharacterIntentBlock.of(intent).has(MoveFlags.JUMP));
+        assertTrue(CharacterIntentBlock.of(intent).has(MoveFlags.SPRINT));
     }
 
     /**
@@ -116,7 +117,63 @@ class MoveIntentBuilderTest {
         out.look(-45f, -5f);
 
         MoveIntent intent = out.build(0);
-        assertEquals(-45f, intent.yaw(), 1e-5f);
-        assertEquals(-5f, intent.pitch(), 1e-5f);
+        assertEquals(-45f, CharacterIntentBlock.of(intent).yaw, 1e-5f);
+        assertEquals(-5f, CharacterIntentBlock.of(intent).pitch, 1e-5f);
+    }
+
+    /**
+     * A producer that speaks only in its own block is still steering.
+     *
+     * <p>Without this, a prefab whose entire input is one custom button would look unsteered, and
+     * {@code gatherAndApply} would never apply the request it just built — the button would work in
+     * a unit test and do nothing in the world.
+     */
+    @Test
+    void writingOnlyACustomBlockCountsAsAContribution() {
+        MoveIntentBuilder out = new MoveIntentBuilder();
+        out.reset(0f, 0f);
+        out.block(MoveIntentTest.ParryBlock.TYPE).held = true;
+
+        assertTrue(out.touched());
+        MoveIntent intent = out.build(0);
+        assertTrue(intent.peek(MoveIntentTest.ParryBlock.TYPE).held);
+    }
+
+    /**
+     * ⚠️ <b>Reading the builder must not turn it into a contribution.</b>
+     *
+     * <p>The readers answer from the character block, which is created lazily — so a reader written
+     * to go through the same accessor the writers do would mint it, and minting is what sets
+     * {@code touched}. The symptom would be every mover in the world reporting itself as steered as
+     * soon as anything asked it a question, which is the exact fault
+     * {@code gatherAndApply}'s branch exists to avoid.
+     */
+    @Test
+    void readingTheBuilderIsNotAContribution() {
+        MoveIntentBuilder out = new MoveIntentBuilder();
+        out.reset(30f, 5f);
+
+        out.forward();
+        out.strafe();
+        out.yaw();
+        out.pitch();
+        out.flags();
+
+        assertFalse(out.touched(), "asking is not asking for something");
+        assertEquals(30f, out.yaw(), 1e-5f, "and the answer is still the seed");
+        assertEquals(MoveFlags.NONE, out.flags());
+    }
+
+    /**
+     * A request nobody wrote anything character-shaped into does not carry a character block.
+     *
+     * <p>Six fields on the wire, every tick, for a lift that has no stick — the whole reason the
+     * request became a collection was to stop paying that.
+     */
+    @Test
+    void anUntouchedBuilderMintsNoCharacterBlock() {
+        MoveIntentBuilder out = new MoveIntentBuilder();
+        out.reset(30f, 5f);
+        assertNull(out.build(0).peek(CharacterIntentBlock.TYPE));
     }
 }

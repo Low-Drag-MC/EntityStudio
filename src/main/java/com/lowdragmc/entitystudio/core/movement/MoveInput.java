@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -11,10 +12,10 @@ import org.joml.Vector3f;
  * That is what makes {@link MoveSolver#step} replayable, and replay is the whole of client
  * prediction — so this shape is fixed now even though nothing predicts yet.
  *
- * <p><b>{@link #tick} is unused today and present anyway.</b> A saved move has to be indexed by
- * something for a correction to say "you were wrong from here", and adding the field later means
- * changing a packet format that will by then have shipped. It costs four bytes to not have that
- * problem.
+ * <p><b>{@link #tick} is what a correction refers to.</b> {@code ReplayBackend} stamps each recorded
+ * frame with it so "you were wrong from here" has something to name, and {@code StandaloneBackend}
+ * fills it from the entity's own counter. It was written down as "unused today and present anyway"
+ * when the shape was first fixed, and stayed that way for two rounds after it acquired readers.
  *
  * <p>Mutable and reused: this is consumed once per entity per tick, and allocating one per entity
  * per tick is the kind of garbage that only shows up at a thousand entities.
@@ -74,6 +75,65 @@ public final class MoveInput {
     /** {@link MoveFlags}. */
     public int flags;
 
+    /**
+     * What each feature asked for this tick, indexed by {@link MoveIntentBlockType#index()}.
+     *
+     * <p><b>How a mode reads input nobody anticipated.</b> The fields above are the universal ones —
+     * every mover has a direction and a look — and everything narrower arrives here, put in by
+     * {@link MoveIntent#applyTo} from the request that was recorded and sent. A mode declares a
+     * block, a producer fills it in, and the same values reach the solver on both ends of the
+     * connection and again on every replayed tick, with nothing in this class knowing what they are.
+     *
+     * <p>Sparse: a slot is null until a request carried that block, so a walking character never
+     * allocates a flying sword's.
+     */
+    private MoveIntentBlock[] blocks = new MoveIntentBlock[0];
+
+    /**
+     * What the named feature asked for, or its defaults when this tick's request carried none.
+     *
+     * <p><b>Never null and never allocates</b>, because this is called from {@code generateMove} on
+     * every mover every tick: a mode reads its own block unconditionally and gets zeros when nobody
+     * asked for anything, which is the truth. Note the deliberate difference from
+     * {@link MoveIntent#block}, which creates — that one is for whoever is <i>writing</i> a request.
+     * Writing to what this returns may be writing to the shared
+     * {@link MoveIntentBlockType#defaults()}; a mode has no business doing so anyway, since the
+     * request is a statement about the past.
+     */
+    public <T extends MoveIntentBlock> T intentBlock(MoveIntentBlockType<T> type) {
+        T block = peekIntentBlock(type);
+        return block == null ? type.defaults() : block;
+    }
+
+    /** The block, or null when this tick's request carried none. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public <T extends MoveIntentBlock> T peekIntentBlock(MoveIntentBlockType<T> type) {
+        int index = type.index();
+        return index < blocks.length ? (T) blocks[index] : null;
+    }
+
+    /**
+     * Takes over the blocks a request carried. <b>Owns the whole block array</b> — every slot is
+     * either copied into or emptied, so what this leaves behind depends on nothing that came before.
+     *
+     * <p><b>A block the request does not carry is cleared, not kept.</b> A request is the complete
+     * statement of what was asked for that tick, so leaving last tick's block standing would make a
+     * released button look held for ever — and it would do so only on the machine that happened to
+     * have seen the press, which is the shape of a desync that reads as a network fault.
+     *
+     * <p>Copied field by field into blocks this already has, so the steady state allocates nothing.
+     * ⚠️ <b>That sentence was false for as long as it had been written down.</b> {@link #clear} used
+     * to null the array immediately before this ran, so every carried block was thrown away and
+     * rebuilt through {@code create()} — an allocation per block per driven mover per tick, on the
+     * path that exists to be cheap. Nulling there also made the branch below unreachable, so the
+     * mutation that deletes it stayed green: the guard against a held-over button was being enforced
+     * one layer up, by {@link MoveIntent#copyFrom}, and nothing said so.
+     */
+    public void copyIntentBlocksFrom(MoveIntent intent) {
+        blocks = MoveIntentBlocks.mirror(blocks, intent.blocks());
+    }
+
     /** Whether {@link #orientationYaw} means anything this tick. */
     public boolean hasOrientation() {
         return has(MoveFlags.ORIENT);
@@ -96,6 +156,18 @@ public final class MoveInput {
         return this;
     }
 
+    /**
+     * Back to asking for nothing — <b>the universal fields only</b>.
+     *
+     * <p>⚠️ <b>The block slots are deliberately left alone</b>, and this pairs with
+     * {@link #copyIntentBlocksFrom}: the sole caller ({@code MovementComponent.consumeInput}) calls
+     * that immediately afterwards, and it assigns every slot unconditionally. Emptying them here as
+     * well would be the same decision made twice, and the second copy cost a block allocation per
+     * driven mover per tick — the objects were nulled and then rebuilt a few lines later.
+     *
+     * <p>So between these two calls the block array holds last tick's objects. Nothing reads it in
+     * between, and nothing may: this is not a public two-step.
+     */
     public void clear() {
         tick = 0;
         dt = 1f / 20f;
@@ -106,6 +178,12 @@ public final class MoveInput {
         flags = 0;
     }
 
+    /**
+     * <b>Everything, blocks included.</b> The caller that matters is {@code ReplayBackend}, which
+     * saves one of these per predicted frame so a rollback can re-run it: a block left behind here
+     * is a button that was held during the original run and released during every replay of it, and
+     * the only symptom is a client that gets corrected whenever that button is used.
+     */
     public void copyFrom(MoveInput other) {
         tick = other.tick;
         dt = other.dt;
@@ -114,22 +192,6 @@ public final class MoveInput {
         controlPitch = other.controlPitch;
         orientationYaw = other.orientationYaw;
         flags = other.flags;
-    }
-
-    /**
-     * Whether two inputs are interchangeable — Unreal's {@code FSavedMove_Character::CanCombineWith}.
-     *
-     * <p>Ignores {@link #tick} on purpose: two ticks of "hold W" differ only in their sequence
-     * number, and combining them into one upstream message is the point.
-     */
-    public boolean sameAs(MoveInput other) {
-        return flags == other.flags
-                && Float.compare(dt, other.dt) == 0
-                && Float.compare(controlYaw, other.controlYaw) == 0
-                && Float.compare(controlPitch, other.controlPitch) == 0
-                // only when it means something: with ORIENT clear the field is leftover, and
-                // comparing it would report two identical requests as different
-                && (!hasOrientation() || Float.compare(orientationYaw, other.orientationYaw) == 0)
-                && intent.equals(other.intent, 1e-5f);
+        blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
     }
 }
