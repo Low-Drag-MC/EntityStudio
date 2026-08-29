@@ -535,6 +535,35 @@ public final class EsUiTest {
                 "es " + command));
     }
 
+    /**
+     * ⚠️⚠️ <b>Empties the world of subjects and waits for <i>this client</i> to agree, before a
+     * scenario spawns the one it is about to assert on.</b>
+     *
+     * <p>{@link #studioEntity} answers "the first {@code StudioEntity} in the render list", which is
+     * only "the subject" in a world that has exactly one. A scenario that spawns its subject into a
+     * world still holding somebody else's asserts about <b>theirs</b> — and the shape of that failure
+     * is the worst kind this suite produces: every "did it arrive" step passes, because an entity did
+     * arrive, and then a wait for it to do something times out because the entity being watched was
+     * never asked to do anything.
+     *
+     * <p>It has happened, and it was diagnosed as flakiness twice before it was diagnosed as this.
+     * {@code es_bench} spawns two thousand subjects and clears them in a teardown that returns the
+     * moment the <i>server</i> has removed them; the removals reach the client over the following
+     * ticks, and the next scenario starts inside that window. So it only ever went red in a full run,
+     * and only for the scenario that happened to follow the bench — which reads exactly like a busy
+     * machine and is nothing of the kind.
+     *
+     * <p>The wait is what makes this different from an {@code /es clear} on its own, and it is the
+     * whole of the fix: the command is a request to the server, and the assertion below is about the
+     * client.
+     */
+    public static ScenarioBuilder clearSubjects(ScenarioBuilder s) {
+        esCommand(s, "clear");
+        return s.timeoutMs(20_000).waitUntil(
+                "the client's world holds no subject from anything that ran before",
+                ctx -> studioEntity(ctx) == null);
+    }
+
     @Nullable
     public static StudioEntity studioEntity(TestContext ctx) {
         var level = ctx.level();

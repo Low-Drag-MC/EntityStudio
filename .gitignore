@@ -28,3 +28,4 @@ fabric/src/generated/resources/.cache/
 /docs
 AGENTS.md
 CLAUDE.md
+/.claude/

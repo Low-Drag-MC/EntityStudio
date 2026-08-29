@@ -52,6 +52,10 @@ public class InWorldScenario implements UIScenario {
                                 EsFixtures.createSubjectPrefab())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
+        // ⚠️ Before spawning: every step below reads "the" subject, and a subject somebody else left
+        // behind answers to that name just as readily. See EsUiTest.clearSubjects.
+        EsUiTest.clearSubjects(s);
+
         // Spectator, hovering: a survival or creative player teleported into the air just falls back
         // to the ground, taking the camera with it — and the subject has to stay in frame.
         s.setGameMode(GameType.SPECTATOR)

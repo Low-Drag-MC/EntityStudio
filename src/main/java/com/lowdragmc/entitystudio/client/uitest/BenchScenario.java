@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The performance bench of design doc 08 §6.
@@ -27,6 +28,9 @@ public class BenchScenario implements UIScenario {
 
     private static final int[] TIERS = {1, 100, 500, 1000, 2000};
     private static final String LAST_SAMPLE = "last_sample";
+
+    /** Where the camera stood before this scenario lifted it thirty blocks. */
+    private static final String CAMERA_HOME = "es.bench_camera_home";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -85,6 +89,7 @@ public class BenchScenario implements UIScenario {
         s.setGameMode(GameType.SPECTATOR)
                 .server("lift the camera off the ground", sc -> {
                     var player = sc.player();
+                    sc.put(CAMERA_HOME, player.position());
                     player.connection.teleport(player.getX(), player.getY() + 30, player.getZ(), 0f, 0f);
                 });
 
@@ -101,7 +106,19 @@ public class BenchScenario implements UIScenario {
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es clear"))
                 .teardownServer("put the player back in creative",
-                        sc -> sc.player().setGameMode(GameType.CREATIVE));
+                        sc -> sc.player().setGameMode(GameType.CREATIVE))
+                // ⚠️ And back where they were standing. This scenario lifts the camera thirty
+                // blocks and nothing put it down, so every scenario after it in a full run began
+                // with its player in the air — and the ones that spawn their subject relative to the
+                // caller therefore dropped it from a height. Cheap to leave wrong, and impossible to
+                // attribute afterwards: what it produces is a subject that is falling when the
+                // assertion expected it to be standing.
+                .teardownServer("and back where they were standing", sc -> {
+                    Vec3 home = sc.get(CAMERA_HOME);
+                    if (home != null) {
+                        sc.player().connection.teleport(home.x, home.y, home.z, 0f, 0f);
+                    }
+                });
     }
 
     /**
