@@ -40,12 +40,20 @@ class MoveStateCodecTest {
         return state;
     }
 
+    /** A mover of the given kind, holding {@code state}. The codec is about a kind of mover now. */
+    private static CharacterMovementComponent legged(MoveState state) {
+        CharacterMovementComponent mover = new CharacterMovementComponent();
+        mover.state().copyFrom(state);
+        return mover;
+    }
+
     @Test
     void aStateSurvivesTheRoundTripExactly() {
         MoveState sent = walking();
 
-        MoveState received = new MoveState();
-        assertTrue(MoveStateCodec.read(MoveStateCodec.write(sent), received));
+        CharacterMovementComponent receiver = new CharacterMovementComponent();
+        assertTrue(MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver));
+        MoveState received = receiver.state();
 
         assertTrue(received.matches(sent), "a correction must arrive as the state that was sent");
         assertEquals(MovementModes.WALKING, received.modeId);
@@ -63,16 +71,17 @@ class MoveStateCodecTest {
     @Test
     void aCorrectionCarriesTheFieldsAWatcherIsNotSent() {
         MoveState sent = walking();
-        MoveState received = new MoveState();
-        MoveStateCodec.read(MoveStateCodec.write(sent), received);
+        CharacterMovementComponent receiver = new CharacterMovementComponent();
+        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), receiver);
+        MoveState received = receiver.state();
 
         CharacterMoveBlock legs = received.block(CharacterMoveBlock.TYPE);
         assertEquals(7, legs.airTicks, "not replicated to watchers, but a replay needs it");
         assertTrue(legs.jumpWasHeld, "likewise the jump edge");
 
-        assertEquals(0L, MoveState.schema().netMask() & ~MoveState.schema().allMask());
-        assertTrue(Long.bitCount(MoveState.schema().netMask())
-                        < Long.bitCount(MoveState.schema().allMask()),
+        var schema = new CharacterMovementComponent().moveStateSchema();
+        assertEquals(0L, schema.netMask() & ~schema.allMask());
+        assertTrue(Long.bitCount(schema.netMask()) < Long.bitCount(schema.allMask()),
                 "a watcher is genuinely told less than a replay needs");
     }
 
@@ -97,14 +106,15 @@ class MoveStateCodecTest {
     void theOrientationIsBroadcastAndTheVelocityIsNot() {
         MoveState sent = walking();
         sent.roll = -31.5f;
-        MoveState received = new MoveState();
-        MoveStateCodec.read(MoveStateCodec.write(sent), received);
+        CharacterMovementComponent target = new CharacterMovementComponent();
+        MoveStateCodec.read(MoveStateCodec.write(legged(sent)), target);
+        MoveState received = target.state();
         assertTrue(received.velocity.equals(sent.velocity, 0f));
         assertEquals(sent.yaw, received.yaw, 0f);
         assertEquals(sent.pitch, received.pitch, 0f);
         assertEquals(sent.roll, received.roll, 0f, "the axis nothing else in the game carries");
 
-        var schema = MoveState.schema();
+        var schema = new CharacterMovementComponent().moveStateSchema();
         int found = 0;
         for (int i = 0; i < schema.size(); i++) {
             String name = schema.field(i).name();
@@ -134,8 +144,9 @@ class MoveStateCodecTest {
         MoveState bare = new MoveState();
         bare.modeId = "test:hover";
 
-        MoveState received = new MoveState();
-        MoveStateCodec.read(MoveStateCodec.write(bare), received);
+        CharacterMovementComponent target = new CharacterMovementComponent();
+        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target);
+        MoveState received = target.state();
         CharacterMoveBlock legs = received.peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded);
         assertTrue(received.matches(bare), "and it compares equal to the state that was sent");
@@ -154,14 +165,124 @@ class MoveStateCodecTest {
         MoveState bare = new MoveState();
         bare.modeId = "test:hover";
 
-        MoveState received = walking();
-        assertTrue(received.block(CharacterMoveBlock.TYPE).grounded, "set up grounded");
+        CharacterMovementComponent target = legged(walking());
+        assertTrue(target.state().block(CharacterMoveBlock.TYPE).grounded, "set up grounded");
 
-        MoveStateCodec.read(MoveStateCodec.write(bare), received);
+        // ⚠️ The SENDER is a legged mover too — it simply never allocated the block. A sender of a
+        // different kind would be a different shape and the digest would refuse the message, which
+        // is a different property and is asserted below.
+        MoveStateCodec.read(MoveStateCodec.write(legged(bare)), target);
 
-        CharacterMoveBlock legs = received.peek(CharacterMoveBlock.TYPE);
+        CharacterMoveBlock legs = target.state().peek(CharacterMoveBlock.TYPE);
         assertTrue(legs == null || !legs.grounded, "the receiver kept a state the sender never had");
         assertTrue(legs == null || legs.jumpCount == 0);
+    }
+
+    /**
+     * ⚠️⚠️ <b>A mover that cannot walk has no walking state — anywhere.</b>
+     *
+     * <p>The question this whole shape exists to answer: "I integrate this and make a dragon's
+     * mover, do I still have to carry a character's jump budget?" The schema used to fold in every
+     * block anybody had registered, so the answer was yes — as defaults, but written on every
+     * correction, every snapshot and every save, and counted against a 64-field ceiling shared by
+     * every feature in the game.
+     *
+     * <p>Asserted on <b>both</b> movers, because "the dragon has no character fields" is only half
+     * of it: a schema that dropped them from everybody would pass that assertion and break walking.
+     */
+    @Test
+    void aMoverWithoutLegsCarriesNoLegState() {
+        var legged = new CharacterMovementComponent().moveStateSchema();
+        var hovering = new HoveringMover().moveStateSchema();
+
+        assertTrue(fieldNames(legged).stream().anyMatch(n -> n.startsWith("es:character.")),
+                "a character mover keeps the character block");
+        assertTrue(fieldNames(hovering).stream().noneMatch(n -> n.startsWith("es:character.")),
+                "and a mover with no mode that walks carries none of it: " + fieldNames(hovering));
+
+        // and the saving is real rather than notional: the bytes a correction spends
+        assertTrue(hovering.size() < legged.size(),
+                "the shape is genuinely smaller, " + hovering.size() + " fields against "
+                        + legged.size());
+    }
+
+    /**
+     * <b>…and the two shapes refuse each other's corrections rather than decoding them.</b>
+     *
+     * <p>This is the half that makes the per-mover schema safe rather than dangerous. Two kinds of
+     * mover now describe their state differently, so the thing to prove is that a message from one
+     * cannot be read as the other — which is exactly what the field count and digest in front of
+     * every correction are for. Without it, a dragon's correction read as a character's would put
+     * one number into another's field with nothing thrown.
+     */
+    @Test
+    void aCorrectionFromAnotherKindOfMoverIsRefused() {
+        byte[] fromLegged = MoveStateCodec.write(legged(walking()));
+
+        HoveringMover dragon = new HoveringMover();
+        dragon.state().modeId = "test:untouched";
+        assertTrue(!MoveStateCodec.read(fromLegged, dragon),
+                "a correction describing a shape this mover does not have must be refused");
+        assertEquals("test:untouched", dragon.state().modeId, "and nothing written");
+    }
+
+    private static java.util.List<String> fieldNames(
+            com.lowdragmc.entitystudio.core.state.ESStateSchema<MoveState> schema) {
+        var names = new java.util.ArrayList<String>();
+        for (int i = 0; i < schema.size(); i++) {
+            names.add(schema.field(i).name());
+        }
+        return names;
+    }
+
+    /**
+     * A mover whose modes keep no state of their own — a lift, a cutscene rig, a dragon that only
+     * ever hovers. Declared here rather than shipped, because the point is that <b>anybody</b> can
+     * write one and it costs them nothing they do not use.
+     */
+    private static final class HoveringMover extends MovementComponent {
+        @Override
+        public String type() {
+            return "estest_hovering";
+        }
+
+        @Override
+        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
+                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+            return table.put(new HoverMode()).starting("test:hover");
+        }
+    }
+
+    /** Reads the request, writes a proposed move, remembers nothing. */
+    private static final class HoverMode
+            implements com.lowdragmc.entitystudio.core.movement.MovementMode {
+        @Override
+        public String id() {
+            return "test:hover";
+        }
+
+        @Override
+        public void generateMove(MoveState state,
+                                 com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                                 com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                                 com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+            out.delta.set(input.intent).mul(settings.maxWalkSpeed * input.dt);
+        }
+
+        /** Moves the body and keeps nothing: no floor, no jump budget, no coyote timer. */
+        @Override
+        public void simulate(MoveState state,
+                             com.lowdragmc.entitystudio.core.movement.MoveInput input,
+                             com.lowdragmc.entitystudio.core.movement.MoveEnv env,
+                             com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
+                             com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
+                             com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
+                             com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult scratch) {
+            scratch.reset();
+            executor.sweep(proposed.delta, scratch);
+            state.velocity.set(proposed.velocity);
+        }
     }
 
     /**
@@ -181,7 +302,7 @@ class MoveStateCodecTest {
                 com.lowdragmc.entitystudio.core.movement.MoveStateBlockType::id));
         assertEquals(expected, sorted);
 
-        var schema = MoveState.schema();
+        var schema = new CharacterMovementComponent().moveStateSchema();
         String previous = null;
         for (int i = 0; i < schema.size(); i++) {
             String name = schema.field(i).name();
@@ -205,12 +326,12 @@ class MoveStateCodecTest {
      */
     @Test
     void aCorrectionWrittenAgainstAnotherShapeIsDropped() {
-        byte[] correction = MoveStateCodec.write(walking());
+        byte[] correction = MoveStateCodec.write(legged(walking()));
         correction[0] = (byte) (correction[0] + 1);      // claims one more field than we have
 
-        MoveState received = new MoveState();
-        received.modeId = "test:untouched";
-        assertTrue(!MoveStateCodec.read(correction, received));
-        assertEquals("test:untouched", received.modeId, "nothing was written");
+        CharacterMovementComponent target = new CharacterMovementComponent();
+        target.state().modeId = "test:untouched";
+        assertTrue(!MoveStateCodec.read(correction, target));
+        assertEquals("test:untouched", target.state().modeId, "nothing was written");
     }
 }

@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -57,43 +61,113 @@ public final class MoveIntent {
     /**
      * <b>The one description of a request on the wire.</b>
      *
-     * <p>Built by folding in every registered block {@linkplain MoveIntentBlocks#sorted() by id},
-     * not by registration order, because the mask addresses fields by position and two installations
-     * that agree on every block can still have loaded them in different orders.
+     * <p><b>One field</b>, holding a presence list and then only the blocks in it, each identified
+     * by its position in the {@linkplain MoveIntentBlocks#sorted() id ordering} — by id and not by
+     * registration order, because two installations that agree on every block can still have loaded
+     * them in different orders.
      *
-     * <p>Every field is asked for ({@link ESStateSchema#allMask()}), so the {@code NET}/{@code SAVE}
-     * flags a block declares are not consulted: a request has one channel and the server has to
-     * reproduce a simulation the client already ran, so there is no such thing as a field of a
-     * request that is somebody else's business.
+     * <p>Every field of a block that <i>is</i> carried is written
+     * ({@link ESStateSchema#allMask()}), so the {@code NET}/{@code SAVE} flags a block declares are
+     * not consulted: a request has one channel and the server has to reproduce a simulation the
+     * client already ran, so there is no such thing as a field of a request that is somebody else's
+     * business.
      *
-     * <p>⚠️ <b>{@link ESStateSchema#MAX_FIELDS} is 64</b> — the mask is a {@code long} — and that
-     * ceiling is shared by every block anyone registers, exactly as it is for {@link MoveState}. A
-     * block that needs a lot of room should carry a custom field rather than thirty declared ones.
+     * <p>⚠️ <b>It used to fold every registered block's fields in flat.</b> A lift, a cutscene rig
+     * and an AI dragon have no stick and no crouch, and sent a character block's five floats and a
+     * flag word regardless — on every move, three times over, twenty times a second. It also put
+     * every block anybody registers under one {@link ESStateSchema#MAX_FIELDS} ceiling of 64;
+     * a block's fields are now counted against its own schema, and this one holds a single field.
      */
     public static synchronized ESStateSchema<MoveIntent> schema() {
         int generation = ESStateSchema.generation();
         if (schema == null || schemaGeneration != generation) {
             var builder = ESStateSchema.<MoveIntent>builder();
-            for (MoveIntentBlockType<?> type : MoveIntentBlocks.sorted()) {
-                embed(builder, type);
-            }
+            // ⚠️ ONE field carrying a presence list and only the blocks in it — not a flattening of
+            // every registered block. A lift, a cutscene rig and an AI dragon have no stick and no
+            // crouch, and used to send a character block's five floats and a flag word anyway, on
+            // every move, three times over (MoveBatch repeats for redundancy), twenty times a
+            // second. Simpler than MoveState's split because a request has one channel: everything
+            // in it travels, so there is nothing to partition by flag.
+            builder.custom("blocks", ESStateField.NET | ESStateField.SAVE,
+                    MoveIntent::writeBlocks, MoveIntent::readBlocks);
             schema = builder.build();
             schemaGeneration = generation;
         }
         return schema;
     }
 
-    private static <T extends MoveIntentBlock> void embed(ESStateSchema.Builder<MoveIntent> builder,
-                                                          MoveIntentBlockType<T> type) {
-        builder.embed(type.id(), type.schema(), ESStateField.NET | ESStateField.SAVE,
-                intent -> intent.block(type),
-                intent -> {
-                    T block = intent.peek(type);
-                    // a request that never carried this block writes the block's defaults, which is
-                    // exactly what matches() already means by an empty slot. Absence is therefore
-                    // not a case on the wire, the same decision MoveStateCodec records
-                    return block == null ? type.defaults() : block;
-                });
+    /** Which blocks this request carries, by position in the id ordering, each followed by its fields. */
+    private static void writeBlocks(MoveIntent intent, ESStateOut out) {
+        List<MoveIntentBlockType<?>> sorted = MoveIntentBlocks.sorted();
+        int count = 0;
+        for (MoveIntentBlockType<?> type : sorted) {
+            if (intent.peek(type) != null) {
+                count++;
+            }
+        }
+        out.varInt(count);
+        for (int i = 0; i < sorted.size(); i++) {
+            MoveIntentBlockType<?> type = sorted.get(i);
+            MoveIntentBlock block = intent.peek(type);
+            if (block != null) {
+                out.varInt(i);
+                writeOne(type, block, out);
+            }
+        }
+    }
+
+    /**
+     * Reads them, and <b>clears the ones the sender did not send</b>.
+     *
+     * <p>A request is the complete statement of what was asked for that tick, so a block kept
+     * because the receiver happened to hold one is a button the sender never pressed — reproduced
+     * only on the machine that had once seen it pressed, which is the shape of a desync that reads
+     * as a network fault.
+     *
+     * <p>⚠️ An index this side does not know is <b>fatal to the message</b> rather than skipped: the
+     * bytes after it belong to a block of unknown width. {@code MoveBatch} already refuses a message
+     * whose shape it does not share, which costs one tick of input and nothing else.
+     */
+    private static void readBlocks(MoveIntent intent, ESStateIn in) {
+        List<MoveIntentBlockType<?>> sorted = MoveIntentBlocks.sorted();
+        int count = in.varInt();
+        boolean[] present = new boolean[sorted.size()];
+        for (int i = 0; i < count; i++) {
+            int index = in.varInt();
+            if (index < 0 || index >= sorted.size()) {
+                throw new IllegalStateException("a movement request names block " + index
+                        + " and this side knows " + sorted.size() + " — the bytes after it belong "
+                        + "to a block of unknown width, so there is no safe way to continue");
+            }
+            present[index] = true;
+            MoveIntentBlockType<?> type = sorted.get(index);
+            readOne(type, intent.block(type), in);
+        }
+        for (int i = 0; i < sorted.size(); i++) {
+            if (!present[i]) {
+                intent.clearBlock(sorted.get(i));
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends MoveIntentBlock> void writeOne(MoveIntentBlockType<T> type,
+                                                             MoveIntentBlock block, ESStateOut out) {
+        type.schema().write((T) block, type.schema().allMask(), out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends MoveIntentBlock> void readOne(MoveIntentBlockType<T> type,
+                                                            MoveIntentBlock block, ESStateIn in) {
+        type.schema().read((T) block, type.schema().allMask(), in);
+    }
+
+    /** Forgets a block entirely — what a request naming fewer blocks than we hold means. */
+    private void clearBlock(MoveIntentBlockType<?> type) {
+        int index = type.index();
+        if (index < blocks.length) {
+            blocks[index] = null;
+        }
     }
 
     /**

@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.core.movement;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -36,8 +38,6 @@ import org.joml.Vector3f;
  */
 public final class MoveState {
 
-    private static ESStateSchema<MoveState> schema;
-    private static int schemaGeneration = -1;
 
     /**
      * <b>The one description of a mover's state on any wire.</b>
@@ -74,34 +74,69 @@ public final class MoveState {
      * order, because the mask addresses them by position and two installations that agree on every
      * block can still have loaded them in different orders.
      */
-    public static synchronized ESStateSchema<MoveState> schema() {
+    /**
+     * <b>The shape of one kind of mover's state — the header, plus the blocks that kind keeps.</b>
+     *
+     * <p>⚠️ <b>Per mover kind, not one global schema, and that is the whole point.</b> It used to
+     * fold in <i>every</i> block anybody had registered, so a dragon's state carried a character's
+     * grounded flag, floor normal and jump count — written as defaults on every correction, every
+     * snapshot and every save, and counted against a {@link ESStateSchema#MAX_FIELDS} ceiling of 64
+     * that every feature in the game shared. A mover now declares what it keeps
+     * ({@code MovementComponent.stateBlocks}, the union over its modes), so a dragon that cannot
+     * jump has no jump budget anywhere: not in memory, not on the wire, not on disk, and not in
+     * anybody's field budget.
+     *
+     * <p><b>This does not make the two ends easier to desync.</b> A component's schema is built once
+     * per component <i>class</i> ({@code ESComponent.stateSchema}), and both ends build the same
+     * class for the same entity because both built it from the same prefab. That is the agreement
+     * every other component already relies on, and {@code ESStateWire} sends the field count and a
+     * shape digest with every full snapshot, so a disagreement is caught rather than decoded into
+     * the wrong fields.
+     *
+     * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not in the order the
+     * caller listed them: the mask addresses fields by position, and two installations that agree on
+     * every block can still have loaded them in different orders.
+     */
+    public static synchronized ESStateSchema<MoveState> schema(List<MoveStateBlockType<?>> blocks) {
         int generation = ESStateSchema.generation();
-        if (schema == null || schemaGeneration != generation) {
-            int orientation = ESStateField.NET | ESStateField.SAVE;
-            var builder = ESStateSchema.<MoveState>builder()
-                    .vec3f("velocity", 0, state -> state.velocity)
-                    .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
-                    .f32("pitch", orientation, state -> state.pitch,
-                            (state, value) -> state.pitch = value)
-                    .f32("roll", orientation, state -> state.roll,
-                            (state, value) -> state.roll = value)
-                    .utf("mode", ESStateField.NET, state -> state.modeId,
-                            (state, value) -> state.modeId = value)
-                    // A list of instances, so it cannot be fields — this is what custom() is for.
-                    // NET because a watcher blending a hit reaction has to know the body was shoved
-                    // rather than that it merely started moving; SAVE because a body logging out
-                    // mid-dash should not land having never dashed.
-                    .custom("layered", ESStateField.NET | ESStateField.SAVE,
-                            (state, out) -> state.layered.write(out),
-                            (state, in) -> state.layered.read(in));
-            for (MoveStateBlockType<?> type : MoveStateBlocks.sorted()) {
-                embed(builder, type);
-            }
-            schema = builder.build();
-            schemaGeneration = generation;
+        List<MoveStateBlockType<?>> ordered = MoveStateBlocks.sorted().stream()
+                .filter(blocks::contains).toList();
+        Key key = new Key(generation, ordered);
+        ESStateSchema<MoveState> cached = SCHEMAS.get(key);
+        if (cached != null) {
+            return cached;
         }
-        return schema;
+        int orientation = ESStateField.NET | ESStateField.SAVE;
+        var builder = ESStateSchema.<MoveState>builder()
+                .vec3f("velocity", 0, state -> state.velocity)
+                .f32("yaw", orientation, state -> state.yaw, (state, value) -> state.yaw = value)
+                .f32("pitch", orientation, state -> state.pitch,
+                        (state, value) -> state.pitch = value)
+                .f32("roll", orientation, state -> state.roll,
+                        (state, value) -> state.roll = value)
+                .utf("mode", ESStateField.NET, state -> state.modeId,
+                        (state, value) -> state.modeId = value)
+                // A list of instances, so it cannot be fields — this is what custom() is for.
+                // NET because a watcher blending a hit reaction has to know the body was shoved
+                // rather than that it merely started moving; SAVE because a body logging out
+                // mid-dash should not land having never dashed.
+                .custom("layered", ESStateField.NET | ESStateField.SAVE,
+                        (state, out) -> state.layered.write(out),
+                        (state, in) -> state.layered.read(in));
+        for (MoveStateBlockType<?> type : ordered) {
+            embed(builder, type);
+        }
+        ESStateSchema<MoveState> built = builder.build();
+        SCHEMAS.put(key, built);
+        return built;
     }
+
+    /** One schema per (registry generation, block set). Both are needed: a block can register late. */
+    private record Key(int generation, List<MoveStateBlockType<?>> blocks) {
+    }
+
+    private static final java.util.Map<Key, ESStateSchema<MoveState>> SCHEMAS =
+            new java.util.HashMap<>();
 
     private static <T extends MoveStateBlock> void embed(ESStateSchema.Builder<MoveState> builder,
                                                          MoveStateBlockType<T> type) {

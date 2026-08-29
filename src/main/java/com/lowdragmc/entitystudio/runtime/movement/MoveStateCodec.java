@@ -36,8 +36,8 @@ public final class MoveStateCodec {
     private MoveStateCodec() {
     }
 
-    public static byte[] write(MoveState state) {
-        ESStateSchema<MoveState> schema = MoveState.schema();
+    public static byte[] write(MovementComponent mover) {
+        ESStateSchema<MoveState> schema = mover.moveStateSchema();
         ESStateBytes out = new ESStateBytes(48);
         // the shape, then the state. Both ends run the same build, but they do not necessarily load
         // the same classes at the same moment — a block registers when its mode's class is first
@@ -45,7 +45,7 @@ public final class MoveStateCodec {
         // budget into a coyote timer with nothing thrown
         out.varInt(schema.size());
         out.i16(schema.digest(schema.size()));
-        schema.write(state, schema.allMask(), out);
+        schema.write(mover.state(), schema.allMask(), out);
         return out.toByteArray();
     }
 
@@ -56,8 +56,8 @@ public final class MoveStateCodec {
      *         nothing was written. Dropping a correction is safe — another follows on the next
      *         disagreement — and decoding one field into another is not.
      */
-    public static boolean read(byte[] bytes, MoveState into) {
-        ESStateSchema<MoveState> schema = MoveState.schema();
+    public static boolean read(byte[] bytes, MovementComponent mover) {
+        ESStateSchema<MoveState> schema = mover.moveStateSchema();
         ESStateBytes in = ESStateBytes.reading(bytes);
         int fields = in.varInt();
         short digest = (short) in.i16();
@@ -67,7 +67,7 @@ public final class MoveStateCodec {
                     + "into the wrong ones", fields);
             return false;
         }
-        schema.read(into, schema.allMask(), in);
+        schema.read(mover.state(), schema.allMask(), in);
         return true;
     }
 }

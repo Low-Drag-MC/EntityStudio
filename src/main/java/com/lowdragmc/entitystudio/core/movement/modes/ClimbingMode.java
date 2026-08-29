@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
@@ -69,6 +70,12 @@ public class ClimbingMode implements MovementMode {
     @Configurable(name = "es.movement.climb_slide_speed")
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float slideSpeed = 3f;
+
+    /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
+    @Override
+    public java.util.List<MoveStateBlockType<?>> stateBlocks() {
+        return java.util.List.of(CharacterMoveBlock.TYPE);
+    }
 
     @Override
     public String id() {

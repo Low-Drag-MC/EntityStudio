@@ -37,8 +37,13 @@ public record MoveCorrection(int seq, double x, double y, double z, byte[] state
      */
     public static final double POSITION_TOLERANCE = 0.017;
 
-    public static MoveCorrection of(int seq, double x, double y, double z, MoveState state) {
-        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(state));
+    /**
+     * ⚠️ Takes the <b>mover</b> rather than its state, because the shape a correction is written in
+     * is a property of the kind of mover — see {@code MovementComponent.moveStateSchema}. A dragon's
+     * correction carries a dragon's blocks and a character's carries a character's.
+     */
+    public static MoveCorrection of(int seq, double x, double y, double z, MovementComponent mover) {
+        return new MoveCorrection(seq, x, y, z, MoveStateCodec.write(mover));
     }
 
     /** Positional bytes, for the reason {@link MoveBatch#write} gives. */
@@ -66,7 +71,7 @@ public record MoveCorrection(int seq, double x, double y, double z, byte[] state
         // entity as they are" — there is no way to say "this state, but at that position" except by
         // putting both in place and taking the picture
         entity.setPos(x, y, z);
-        if (!MoveStateCodec.read(state, mover.state())) {
+        if (!MoveStateCodec.read(state, mover)) {
             return false;
         }
         snapshot.capture(mover, entity);

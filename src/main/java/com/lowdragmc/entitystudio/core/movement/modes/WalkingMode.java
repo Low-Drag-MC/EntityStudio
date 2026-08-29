@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
@@ -43,6 +44,12 @@ public class WalkingMode implements MovementMode {
     @Configurable(name = "es.movement.prone_multiplier")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     protected float proneMultiplier = 0.15f;
+
+    /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
+    @Override
+    public java.util.List<MoveStateBlockType<?>> stateBlocks() {
+        return java.util.List.of(CharacterMoveBlock.TYPE);
+    }
 
     @Override
     public String id() {

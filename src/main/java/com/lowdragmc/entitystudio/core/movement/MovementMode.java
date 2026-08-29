@@ -32,6 +32,25 @@ package com.lowdragmc.entitystudio.core.movement;
  */
 public interface MovementMode {
 
+    /**
+     * <b>Which state blocks this mode keeps between ticks.</b>
+     *
+     * <p>What a mover declares its state to be is the union of this over the modes it builds — so a
+     * dragon's mover carries a dragon's blocks and nothing else, and adding a mode brings its block
+     * with it rather than needing a second edit somewhere.
+     *
+     * <p>⚠️ <b>A block a mode reaches for and did not declare is not replicated.</b> It exists in
+     * memory and works locally, and a watcher never hears about it — which is a divergence with
+     * nothing to see. Declaring is therefore not optional for any mode that calls
+     * {@link MoveState#block}; {@code MovementModeContractTest} checks the built-in ones.
+     *
+     * <p>Empty by default, because a mode with no memory of its own is a perfectly good mode: it
+     * reads the velocity, the settings and this tick's input and writes a proposed move.
+     */
+    default java.util.List<MoveStateBlockType<?>> stateBlocks() {
+        return java.util.List.of();
+    }
+
     /** Namespaced registry id — {@code "es:walking"}, {@code "mymod:glide"}. Stable across sides. */
     String id();
 

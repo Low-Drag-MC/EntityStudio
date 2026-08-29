@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
@@ -333,11 +334,39 @@ public abstract class MovementComponent extends ESComponent
      * {@link com.lowdragmc.entitystudio.core.state.ESStateSchema#allMask()} because a replay has to
      * reproduce everything, and a watcher gets only the fields that were declared worth its while.
      */
+    /**
+     * <b>Which state blocks this kind of mover keeps — the union over the modes it builds.</b>
+     *
+     * <p>Derived rather than listed, so adding a mode brings its block with it and the two cannot
+     * drift: a mode that reaches for a block it did not declare would keep it in memory and never
+     * replicate it, which is a divergence with nothing to see.
+     *
+     * <p>⚠️ <b>A property of the mover <i>class</i>, because the schema is cached per class</b>
+     * ({@code ESComponent.stateSchema}). {@link #buildModes} is a class-level override, so asking a
+     * throwaway table which modes exist is a question about the kind rather than about this
+     * instance — and it has to be, or two movers of one class would disagree about their own shape.
+     */
+    public final ESStateSchema<MoveState> moveStateSchema() {
+        return MoveState.schema(stateBlocks());
+    }
+
+    protected final List<MoveStateBlockType<?>> stateBlocks() {
+        List<MoveStateBlockType<?>> found = new ArrayList<>(2);
+        for (MovementMode mode : buildModes(new ModeTable()).all()) {
+            for (MoveStateBlockType<?> type : mode.stateBlocks()) {
+                if (!found.contains(type)) {
+                    found.add(type);
+                }
+            }
+        }
+        return found;
+    }
+
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(MovementComponent.class)
-                .embed("", MoveState.schema(), ESStateField.NET,
+                .embed("", MoveState.schema(stateBlocks()), ESStateField.NET,
                 mover -> mover.state, mover -> mover.state);
     }
 

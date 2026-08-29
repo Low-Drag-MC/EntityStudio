@@ -234,7 +234,7 @@ public final class ServerPrediction {
             everCorrected = true;
             lastCorrectionSeq = lastAppliedSeq;
             return MoveCorrection.of(lastAppliedSeq, entity.getX(), entity.getY(), entity.getZ(),
-                    mover.state());
+                    mover);
         }
     }
 }

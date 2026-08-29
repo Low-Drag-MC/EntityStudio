@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.modes;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
@@ -98,6 +99,12 @@ public class GlidingMode implements MovementMode {
     @Configurable(name = "es.movement.glide_steering")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     protected float steering = 0.1f;
+
+    /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
+    @Override
+    public java.util.List<MoveStateBlockType<?>> stateBlocks() {
+        return java.util.List.of(CharacterMoveBlock.TYPE);
+    }
 
     @Override
     public String id() {
