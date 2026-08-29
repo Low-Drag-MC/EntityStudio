@@ -89,16 +89,18 @@ public final class MoveState {
      * <p>Blocks are folded in {@linkplain MoveStateBlocks#sorted() by id}, not in the order the
      * caller listed them: the mask addresses fields by position, and two installations that agree on
      * every block can still have loaded them in different orders.
+     *
+     * <p>⚠️ <b>Builds every time; the caching belongs to the caller and there must be exactly one
+     * of it.</b> There was a second cache here, keyed by block set. Two caches meant two answers to
+     * "has the registry moved since this was built": {@code MovementComponent} holds the schema it
+     * was handed and re-asks only when <i>its</i> generation check fires, so an entry replaced here
+     * changed nothing for a mover already holding the old one — and the two ends of a connection
+     * could then be writing different shapes. It cost a whole multi-client scenario's remote pose to
+     * find, because that is what a mover reading somebody else's field looks like from outside.
      */
-    public static synchronized ESStateSchema<MoveState> schema(List<MoveStateBlockType<?>> blocks) {
-        int generation = ESStateSchema.generation();
+    public static ESStateSchema<MoveState> schema(List<MoveStateBlockType<?>> blocks) {
         List<MoveStateBlockType<?>> ordered = MoveStateBlocks.sorted().stream()
                 .filter(blocks::contains).toList();
-        Key key = new Key(generation, ordered);
-        ESStateSchema<MoveState> cached = SCHEMAS.get(key);
-        if (cached != null) {
-            return cached;
-        }
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 .vec3f("velocity", 0, state -> state.velocity)
@@ -119,17 +121,8 @@ public final class MoveState {
         for (MoveStateBlockType<?> type : ordered) {
             embed(builder, type);
         }
-        ESStateSchema<MoveState> built = builder.build();
-        SCHEMAS.put(key, built);
-        return built;
+        return builder.build();
     }
-
-    /** One schema per (registry generation, block set). Both are needed: a block can register late. */
-    private record Key(int generation, List<MoveStateBlockType<?>> blocks) {
-    }
-
-    private static final java.util.Map<Key, ESStateSchema<MoveState>> SCHEMAS =
-            new java.util.HashMap<>();
 
     private static <T extends MoveStateBlock> void embed(ESStateSchema.Builder<MoveState> builder,
                                                          MoveStateBlockType<T> type) {

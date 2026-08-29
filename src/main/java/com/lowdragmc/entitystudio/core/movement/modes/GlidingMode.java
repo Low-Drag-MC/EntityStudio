@@ -14,6 +14,8 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.List;
+
 /**
  * Trading height for speed on a wing — <b>the elytra</b>.
  *
@@ -102,8 +104,8 @@ public class GlidingMode implements MovementMode {
 
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
-    public java.util.List<MoveStateBlockType<?>> stateBlocks() {
-        return java.util.List.of(CharacterMoveBlock.TYPE);
+    public List<MoveStateBlockType<?>> stateBlocks() {
+        return List.of(CharacterMoveBlock.TYPE);
     }
 
     @Override

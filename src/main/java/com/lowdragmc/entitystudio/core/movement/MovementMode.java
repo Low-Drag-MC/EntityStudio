@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import java.util.List;
+
 /**
  * One way of moving — walking, falling, swimming, a dragon's glide.
  *
@@ -47,8 +49,8 @@ public interface MovementMode {
      * <p>Empty by default, because a mode with no memory of its own is a perfectly good mode: it
      * reads the velocity, the settings and this tick's input and writes a proposed move.
      */
-    default java.util.List<MoveStateBlockType<?>> stateBlocks() {
-        return java.util.List.of();
+    default List<MoveStateBlockType<?>> stateBlocks() {
+        return List.of();
     }
 
     /** Namespaced registry id — {@code "es:walking"}, {@code "mymod:glide"}. Stable across sides. */

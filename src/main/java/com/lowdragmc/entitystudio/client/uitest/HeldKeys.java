@@ -84,11 +84,6 @@ public final class HeldKeys {
         press(player, new Held(0f, 0f, false, true), SNEAK);
     }
 
-    /** W and space together — walking forward while gaining height. */
-    public static void forwardAndJump(LocalPlayer player) {
-        press(player, new Held(1f, 0f, true, false), FORWARD, JUMP);
-    }
-
     /** A raw key, for an action bound outside the options screen — the example's prone, say. */
     public static void raw(String inputConstantsName) {
         ClientKeys.hold(KeySpec.raw(inputConstantsName), 1f);

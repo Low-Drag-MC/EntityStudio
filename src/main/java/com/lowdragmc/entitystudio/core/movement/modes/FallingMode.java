@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.List;
+
 /**
  * Airborne, under gravity, with whatever air control this mode allows.
  *
@@ -45,8 +47,8 @@ public class FallingMode implements MovementMode {
 
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
-    public java.util.List<MoveStateBlockType<?>> stateBlocks() {
-        return java.util.List.of(CharacterMoveBlock.TYPE);
+    public List<MoveStateBlockType<?>> stateBlocks() {
+        return List.of(CharacterMoveBlock.TYPE);
     }
 
     @Override

@@ -3,6 +3,20 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.MovementMode;
+import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -179,6 +193,108 @@ class MoveStateCodecTest {
     }
 
     /**
+     * ⚠️⚠️ <b>A block registered after a mover's schema was built invalidates it.</b>
+     *
+     * <p>The failure this guards is the reason the schema is cached against a generation rather than
+     * in a {@code static final}. A block registers when its declaring class is first loaded — a
+     * third party's mode, the first time anything touches it — and that changes the shape every
+     * mover of that kind describes. A mover holding a schema built before that point keeps writing
+     * the old one, so <b>every correction after it is refused for a shape mismatch</b>, with the
+     * mover, the block and the asset all looking perfectly correct.
+     *
+     * <p>⚠️ The block registered here is a <b>third party's</b>, declared in this file, and it is
+     * one the mover keeps — otherwise the rebuilt schema would be identical to the stale one and a
+     * cache that never noticed would pass. That first version of this test did exactly that, and the
+     * mutation which deletes the generation check survived it.
+     */
+    @Test
+    void aBlockRegisteredLaterInvalidatesAMoversSchema() {
+        // ⚠️ The mover's schema is built and cached BEFORE the block exists. It keeps the block
+        // only once the mode is told to name it, which is the closest a test on one machine can get
+        // to "another mod's class loaded halfway through the session".
+        LateBlockMover mover = new LateBlockMover();
+        int before = mover.moveStateSchema().size();
+        assertTrue(fieldNames(mover.moveStateSchema()).stream()
+                        .noneMatch(n -> n.startsWith("estest:late.")),
+                "nothing describes the block yet: " + fieldNames(mover.moveStateSchema()));
+
+        LateMode.keepsTheBlock = true;
+        LateBlock.register();
+
+        assertTrue(mover.moveStateSchema().size() > before,
+                "the mover's shape has to grow by the block it keeps, was " + before + " and is "
+                        + mover.moveStateSchema().size());
+        assertTrue(fieldNames(mover.moveStateSchema()).stream()
+                        .anyMatch(n -> n.startsWith("estest:late.")),
+                "and the new block's fields are in it: " + fieldNames(mover.moveStateSchema()));
+    }
+
+    /**
+     * A block whose class is loaded on demand — the shape of a third party's, and the reason the
+     * registry has a generation at all.
+     */
+    static final class LateBlock implements com.lowdragmc.entitystudio.core.movement.MoveStateBlock {
+
+        static final ESStateSchema<LateBlock> SCHEMA = ESStateSchema.<LateBlock>builder()
+                .bool("charged", com.lowdragmc.entitystudio.core.state.ESStateField.NET,
+                        b -> b.charged, (b, v) -> b.charged = v)
+                .build();
+
+        static final MoveStateBlockType<LateBlock> TYPE =
+                MoveStateBlocks.register("estest:late", LateBlock::new, SCHEMA);
+
+        /** Forces this class to initialise, which is what registers it. */
+        static void register() {
+        }
+
+        boolean charged;
+
+        @Override
+        public void copyFrom(com.lowdragmc.entitystudio.core.movement.MoveStateBlock other) {
+            charged = ((LateBlock) other).charged;
+        }
+
+        @Override
+        public boolean matches(com.lowdragmc.entitystudio.core.movement.MoveStateBlock other) {
+            return charged == ((LateBlock) other).charged;
+        }
+
+        @Override
+        public void reset() {
+            charged = false;
+        }
+    }
+
+    /** A mover whose one mode keeps {@link LateBlock} — and nothing else. */
+    private static final class LateBlockMover extends MovementComponent {
+        @Override
+        public String type() {
+            return "estest_late";
+        }
+
+        @Override
+        protected ModeTable buildModes(ModeTable table) {
+            return table.put(new LateMode()).starting("test:late");
+        }
+    }
+
+    private static final class LateMode extends HoverMode {
+
+        /** Flipped by the test at the moment the block registers — see the test for why. */
+        static boolean keepsTheBlock;
+
+        @Override
+        public String id() {
+            return "test:late";
+        }
+
+        @Override
+        public List<MoveStateBlockType<?>> stateBlocks() {
+            return keepsTheBlock ? List.of(LateBlock.TYPE) : List.of();
+        }
+    }
+
+    /**
      * ⚠️⚠️ <b>A mover that cannot walk has no walking state — anywhere.</b>
      *
      * <p>The question this whole shape exists to answer: "I integrate this and make a dragon's
@@ -226,9 +342,9 @@ class MoveStateCodecTest {
         assertEquals("test:untouched", dragon.state().modeId, "and nothing written");
     }
 
-    private static java.util.List<String> fieldNames(
-            com.lowdragmc.entitystudio.core.state.ESStateSchema<MoveState> schema) {
-        var names = new java.util.ArrayList<String>();
+    private static List<String> fieldNames(
+            ESStateSchema<MoveState> schema) {
+        var names = new ArrayList<String>();
         for (int i = 0; i < schema.size(); i++) {
             names.add(schema.field(i).name());
         }
@@ -247,15 +363,14 @@ class MoveStateCodecTest {
         }
 
         @Override
-        protected com.lowdragmc.entitystudio.core.movement.ModeTable buildModes(
-                com.lowdragmc.entitystudio.core.movement.ModeTable table) {
+        protected ModeTable buildModes(
+                ModeTable table) {
             return table.put(new HoverMode()).starting("test:hover");
         }
     }
 
     /** Reads the request, writes a proposed move, remembers nothing. */
-    private static final class HoverMode
-            implements com.lowdragmc.entitystudio.core.movement.MovementMode {
+    private static class HoverMode implements MovementMode {
         @Override
         public String id() {
             return "test:hover";
@@ -263,22 +378,22 @@ class MoveStateCodecTest {
 
         @Override
         public void generateMove(MoveState state,
-                                 com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                                 com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                                 com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
-                                 com.lowdragmc.entitystudio.core.movement.ProposedMove out) {
+                                 MoveInput input,
+                                 MoveEnv env,
+                                 MoveSettings settings,
+                                 ProposedMove out) {
             out.delta.set(input.intent).mul(settings.maxWalkSpeed * input.dt);
         }
 
         /** Moves the body and keeps nothing: no floor, no jump budget, no coyote timer. */
         @Override
         public void simulate(MoveState state,
-                             com.lowdragmc.entitystudio.core.movement.MoveInput input,
-                             com.lowdragmc.entitystudio.core.movement.MoveEnv env,
-                             com.lowdragmc.entitystudio.core.movement.MoveSettings settings,
-                             com.lowdragmc.entitystudio.core.movement.ProposedMove proposed,
-                             com.lowdragmc.entitystudio.core.movement.MoveExecutor executor,
-                             com.lowdragmc.entitystudio.core.movement.MoveExecutor.SweepResult scratch) {
+                             MoveInput input,
+                             MoveEnv env,
+                             MoveSettings settings,
+                             ProposedMove proposed,
+                             MoveExecutor executor,
+                             MoveExecutor.SweepResult scratch) {
             scratch.reset();
             executor.sweep(proposed.delta, scratch);
             state.velocity.set(proposed.velocity);
@@ -296,10 +411,10 @@ class MoveStateCodecTest {
      */
     @Test
     void blocksAreFoldedInByIdOrderNotRegistrationOrder() {
-        var sorted = com.lowdragmc.entitystudio.core.movement.MoveStateBlocks.sorted();
+        var sorted = MoveStateBlocks.sorted();
         var expected = new java.util.ArrayList<>(sorted);
-        expected.sort(java.util.Comparator.comparing(
-                com.lowdragmc.entitystudio.core.movement.MoveStateBlockType::id));
+        expected.sort(Comparator.comparing(
+                MoveStateBlockType::id));
         assertEquals(expected, sorted);
 
         var schema = new CharacterMovementComponent().moveStateSchema();
