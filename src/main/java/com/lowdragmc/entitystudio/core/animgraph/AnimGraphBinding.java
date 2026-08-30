@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 
 import java.util.ArrayList;
@@ -71,19 +73,13 @@ public final class AnimGraphBinding {
         this.curveSlots = curveSlots;
     }
 
-    /** Graphs referencing no shared assets beyond clips bind exactly as before. */
+    /** Graphs with no blend space nodes bind exactly as before. */
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver) {
-        return bind(graph, skeleton, resolver, name -> null, name -> null);
+        return bind(graph, skeleton, resolver, name -> null);
     }
 
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver,
                                         BlendSpaceResolver blendSpaceResolver) {
-        return bind(graph, skeleton, resolver, blendSpaceResolver, name -> null);
-    }
-
-    public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver,
-                                        BlendSpaceResolver blendSpaceResolver,
-                                        BlendProfileResolver blendProfileResolver) {
         List<String> diagnostics = new ArrayList<>();
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
@@ -105,7 +101,7 @@ public final class AnimGraphBinding {
         float[][] profileWeights = new float[profileCount][];
         BlendProfileMode[] profileModes = new BlendProfileMode[profileCount];
         for (int i = 0; i < profileCount; i++) {
-            BlendProfile profile = resolveProfile(graph.profileSlot(i), blendProfileResolver, diagnostics);
+            BlendProfile profile = resolveProfile(graph.profileSlot(i), skeleton, diagnostics);
             profileWeights[i] = profile.expand(skeleton, diagnostics::add);
             profileModes[i] = profile.mode();
         }
@@ -130,12 +126,12 @@ public final class AnimGraphBinding {
     /**
      * The profile behind one slot: the node's own inline table, or the asset it names.
      *
-     * <p>Never null. A reference that resolves to nothing degrades to an empty profile <b>in the
+     * <p>Never null. A name the rig does not carry degrades to an empty profile <b>in the
      * usage's own natural mode</b>, so a missing mask contributes nothing and a missing transition
      * profile leaves the crossfade exactly as it was — in both cases "as if the author had not set
      * one", which is the only degradation that cannot be mistaken for an authored intent.
      */
-    private static BlendProfile resolveProfile(BlendProfileSlot slot, BlendProfileResolver resolver,
+    private static BlendProfile resolveProfile(BlendProfileSlot slot, Skeleton skeleton,
                                                List<String> diagnostics) {
         BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
                 ? BlendProfileMode.BLEND_MASK : BlendProfileMode.TIME_FACTOR;
@@ -143,19 +139,19 @@ public final class AnimGraphBinding {
         if (inline != null) {
             return inline;
         }
-        if (slot.assetRef().isEmpty()) {
+        if (slot.name().isEmpty()) {
             return BlendProfile.empty("", neutral);
         }
-        BlendProfile resolved = resolver.resolve(slot.assetRef());
+        BlendProfile resolved = skeleton.profile(slot.name());
         if (resolved == null) {
-            diagnostics.add("blend profile not found: " + slot.assetRef());
-            return BlendProfile.empty(slot.assetRef(), neutral);
+            diagnostics.add("blend profile not on this skeleton: " + slot.name());
+            return BlendProfile.empty(slot.name(), neutral);
         }
         if (!slot.accepts(resolved.mode())) {
             // Not a degradation to neutral: the author picked this asset on purpose and the numbers
             // in it are still the ones they wrote. Reading them in the wrong role is the quiet
             // failure (see BlendProfileSlot.Usage), so it is said out loud and then honoured.
-            diagnostics.add("blend profile '" + slot.assetRef() + "' is a " + resolved.mode()
+            diagnostics.add("blend profile '" + slot.name() + "' is a " + resolved.mode()
                     + " profile used as a " + slot.usage()
                     + "; unlisted bones will take " + resolved.mode().defaultScale());
         }

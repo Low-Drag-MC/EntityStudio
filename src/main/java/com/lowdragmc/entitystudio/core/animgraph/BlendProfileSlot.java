@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -10,18 +12,19 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li><b>Inline</b> — a Layered Blend Per Bone node's own branch filter, authored on the node and
  *       meaningful nowhere else. Compiled straight in (Unreal's {@code BranchFilter} blend mode).</li>
- *   <li><b>By reference</b> — an {@code es_blendprofile} asset, resolved at <b>bind</b> time like a
- *       clip or a blend space. Bind time and not compile time is the whole point of the asset: the
- *       compiler has no access to the library, and more importantly a shared table has to reach
- *       every blueprint that points at it without each one being re-saved.</li>
+ *   <li><b>By name</b> — a {@link BlendProfile} on the skeleton, looked up at <b>bind</b> time.
+ *       Bind time is not a cost here: {@code AnimGraphBinding} is holding the skeleton already, so
+ *       the lookup is a map read and no asset has to be resolved. It is also what makes the same
+ *       blueprint pick up a different rig's {@code UpperBody} when it is bound to that rig, which is
+ *       Unreal's behaviour and the reason the tables live on the skeleton at all.</li>
  * </ul>
  *
- * @param inline   the table itself, or {@code null} when this slot is a reference
- * @param assetRef the asset to resolve; empty when {@code inline} is set
- * @param usage    what the slot is for, so a profile plugged into the wrong kind of slot is
- *                 reported rather than silently reinterpreted — see {@link Usage}
+ * @param inline the table itself, or {@code null} when this slot names one
+ * @param name   the profile to look up on the bound skeleton; empty when {@code inline} is set
+ * @param usage  what the slot is for, so a profile plugged into the wrong kind of slot is
+ *               reported rather than silently reinterpreted — see {@link Usage}
  */
-public record BlendProfileSlot(@Nullable BlendProfile inline, String assetRef, Usage usage) {
+public record BlendProfileSlot(@Nullable BlendProfile inline, String name, Usage usage) {
 
     /**
      * What reads this slot.
@@ -41,15 +44,15 @@ public record BlendProfileSlot(@Nullable BlendProfile inline, String assetRef, U
     }
 
     public BlendProfileSlot {
-        assetRef = assetRef == null ? "" : assetRef;
+        name = name == null ? "" : name;
     }
 
     public static BlendProfileSlot inline(BlendProfile profile, Usage usage) {
         return new BlendProfileSlot(profile, "", usage);
     }
 
-    public static BlendProfileSlot asset(String assetRef, Usage usage) {
-        return new BlendProfileSlot(null, assetRef, usage);
+    public static BlendProfileSlot named(String name, Usage usage) {
+        return new BlendProfileSlot(null, name, usage);
     }
 
     /** Whether the mode of a resolved profile is one this slot can actually read. */

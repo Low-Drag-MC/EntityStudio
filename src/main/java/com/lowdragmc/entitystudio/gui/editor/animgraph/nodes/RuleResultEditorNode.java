@@ -1,11 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
-import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -40,12 +37,11 @@ public class RuleResultEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(new AssetRefConfigurator<>(
-                                "es.transition.blend_profile",
+                        group.addConfigurator(BlendProfileOptions.selector(
+                                "es.transition.blend_profile", this,
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue,
-                                BlendProfileResource.INSTANCE, BlendProfile.class,
-                                ref -> Icons.NODE))))
+                                BlendProfileMode.TIME_FACTOR))))
                 .build();
     }
 

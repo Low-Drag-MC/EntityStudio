@@ -9,8 +9,6 @@ public final class ESIcons {
     public static SpriteTexture ABP_BG = Icons.icon(EntityStudio.MODID, "abp_bg");
     public static SpriteTexture ANIMATION_CLIP = Icons.icon(EntityStudio.MODID, "animation_clip");
     public static SpriteTexture ANIMATION_CLIP_BG = Icons.icon(EntityStudio.MODID, "animation_clip_bg");
-    public static SpriteTexture BLEND_PROFILE = Icons.icon(EntityStudio.MODID, "blend_profile");
-    public static SpriteTexture BLEND_PROFILE_BG = Icons.icon(EntityStudio.MODID, "blend_profile_bg");
     public static SpriteTexture BLEND_SPACE = Icons.icon(EntityStudio.MODID, "blend_space");
     public static SpriteTexture BLEND_SPACE_BG = Icons.icon(EntityStudio.MODID, "blend_space_bg");
     public static SpriteTexture BLUEPRINT = Icons.icon(EntityStudio.MODID, "blueprint");

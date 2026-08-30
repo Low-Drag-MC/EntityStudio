@@ -4,17 +4,23 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonProviderContainer;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
-/** Project container for {@link Skeleton} assets (.esskel payloads). Import-only; no add menu. */
+/**
+ * Project container for {@link Skeleton} assets.
+ *
+ * <p>Rigs arrive by import and live in {@code cache/}, so there is no add menu — but they are not
+ * inert: {@link SkeletonProviderContainer} opens one read-only and LDLib2's Copy entry forks it into
+ * a writable provider, which is where an author adds the per-bone tables Unreal keeps on a Skeleton.
+ */
 public class SkeletonResource extends Resource<Skeleton> {
     public static final SkeletonResource INSTANCE = new SkeletonResource();
 
@@ -43,10 +49,6 @@ public class SkeletonResource extends Resource<Skeleton> {
 
     @Override
     public ResourceProviderContainer<Skeleton> createResourceProviderContainer(IResourceProvider<Skeleton> provider) {
-        return super.createResourceProviderContainer(provider)
-                .setUiSupplier(path -> new UIElement().layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                }).style(style -> style.backgroundTexture(ESIcons.SKELETON_BG)));
+        return new SkeletonProviderContainer(provider);
     }
 }

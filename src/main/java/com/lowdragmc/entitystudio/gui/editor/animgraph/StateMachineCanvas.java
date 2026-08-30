@@ -309,13 +309,11 @@ public class StateMachineCanvas extends com.lowdragmc.lowdraglib2.gui.ui.element
                     0, false).setWheel(1));
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
-            group.addConfigurator(new com.lowdragmc.entitystudio.gui.editor.configurator
-                    .AssetRefConfigurator<>("es.transition.blend_profile",
-                    () -> result.readStringOption("blendProfile", ""),
-                    ref -> AnimEditorNode.writeOption(resultModel, "blendProfile", ref),
-                    com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource.INSTANCE,
-                    com.lowdragmc.entitystudio.core.animgraph.BlendProfile.class,
-                    ref -> com.lowdragmc.lowdraglib2.gui.texture.Icons.NODE));
+            group.addConfigurator(com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                    .BlendProfileOptions.selector("es.transition.blend_profile", result,
+                            () -> result.readStringOption("blendProfile", ""),
+                            name -> AnimEditorNode.writeOption(resultModel, "blendProfile", name),
+                            com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode.TIME_FACTOR));
             father.addConfigurator(group);
         });
     }

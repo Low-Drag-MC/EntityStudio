@@ -281,6 +281,11 @@ public final class PrefabBuilder {
         return file.isFile() ? refOf(file) : materialName;
     }
 
+    /** The skeleton asset a source imported — what a graph's tables are looked up on. */
+    public static String skeletonRefOf(SourceModel source) {
+        return skeletonRefOf(SourceCache.cacheDir(source.uuid()));
+    }
+
     /** The skeleton asset this source imported. */
     private static String skeletonRefOf(File cacheDir) {
         File[] files = new File(cacheDir, "skeleton").listFiles((d, name) -> name.endsWith(".nbt"));

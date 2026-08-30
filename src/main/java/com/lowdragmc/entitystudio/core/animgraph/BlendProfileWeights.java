@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+
 /**
  * Turns a transition's single alpha into one alpha per bone — Unreal's
  * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-470}), specialised to the

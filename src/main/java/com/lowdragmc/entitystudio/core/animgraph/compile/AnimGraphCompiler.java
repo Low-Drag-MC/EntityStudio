@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.compile;
 
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
@@ -544,13 +544,13 @@ public final class AnimGraphCompiler {
         return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
     }
 
-    /** A layer's Blend Mask asset reference, resolved at bind time. */
+    /** A layer's Blend Mask, named on the node and looked up on the bound skeleton. */
     private BlendProfileSlot maskAssetSlot(IRNode node, int layer) {
-        String ref = node.stringOption("layer" + layer + ".mask", "");
-        if (ref.isEmpty()) {
+        String name = node.stringOption("layer" + layer + ".mask", "");
+        if (name.isEmpty()) {
             report.warning(node.id(), "layer " + layer + " has no blend mask (layer has no effect)");
         }
-        return BlendProfileSlot.asset(ref, BlendProfileSlot.Usage.MASK);
+        return BlendProfileSlot.named(name, BlendProfileSlot.Usage.MASK);
     }
 
     /**
@@ -737,7 +737,7 @@ public final class AnimGraphCompiler {
                         + " so it is a hard cut and the profile can change nothing");
             }
             profileIndex = profileSlots.size();
-            profileSlots.add(BlendProfileSlot.asset(profileRef, BlendProfileSlot.Usage.TRANSITION));
+            profileSlots.add(BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
         }
         CompiledTransition transition = new CompiledTransition(
                 target,

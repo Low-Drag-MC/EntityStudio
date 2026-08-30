@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.gui.editor.blendprofile;
+package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
@@ -48,18 +48,18 @@ import java.util.function.Predicate;
  * reason: one click here can add an entry, change a mode and reorder the list, and hand-written
  * inverses for that are how an undo stack comes to disagree with the document it is undoing.
  */
-public class BlendProfileEditorView extends View {
+public class SkeletonEditorView extends View {
 
-    private static final String VIEW_NAME = "es.blendprofile.title";
+    private static final String VIEW_NAME = "es.skeleton.title";
 
-    private final BlendProfileEditorState state;
+    private final SkeletonEditorState state;
     /** @return true when the profile reached disk — a failed save must not clear the dirty flag. */
-    private final Predicate<BlendProfileDocument> onSave;
+    private final Predicate<SkeletonDocument> onSave;
     private final Runnable onCreateCopy;
 
-    private final BlendProfilePreviewPanel preview;
+    private final SkeletonPreviewPanel preview;
     private final BoneWeightTreePanel boneTree;
-    private final BlendProfileDetailsPanel details;
+    private final SkeletonDetailsPanel details;
     private final Button saveButton = new Button();
 
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -72,17 +72,17 @@ public class BlendProfileEditorView extends View {
     @Nullable
     private CompoundTag pendingBefore;
 
-    public BlendProfileEditorView(BlendProfileEditorState state,
-                                  Predicate<BlendProfileDocument> onSave, Runnable onCreateCopy) {
+    public SkeletonEditorView(SkeletonEditorState state,
+                                  Predicate<SkeletonDocument> onSave, Runnable onCreateCopy) {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
         this.onSave = onSave;
         this.onCreateCopy = onCreateCopy;
         this.savedVersion = state.document.version();
 
-        this.preview = new BlendProfilePreviewPanel(state);
+        this.preview = new SkeletonPreviewPanel(state);
         this.boneTree = new BoneWeightTreePanel(state, preview);
-        this.details = new BlendProfileDetailsPanel(state, preview);
+        this.details = new SkeletonDetailsPanel(state, preview);
         boneTree.setEditor(this::edit).setOnBonePicked(details::refresh).setEditorHost(this::getEditor);
         details.setEditor(this::edit);
 
@@ -106,8 +106,8 @@ public class BlendProfileEditorView extends View {
         SplittableWindow previewWindow = mainArea.getFirst().setImmortal(true);
         SplittableWindow detailsWindow = mainArea.getSecond().setImmortal(true);
 
-        dock(treeWindow, pane("es.blendprofile.pane.bones", Icons.MODEL, boneTree));
-        dock(previewWindow, pane("es.blendprofile.pane.preview", Icons.MESH, preview));
+        dock(treeWindow, pane("es.skeleton.pane.bones", Icons.MODEL, boneTree));
+        dock(previewWindow, pane("es.skeleton.pane.preview", Icons.MESH, preview));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
         addChild(rootWindow);
 
@@ -154,7 +154,7 @@ public class BlendProfileEditorView extends View {
 
     private UIElement buildToolbar() {
         UIElement row = new UIElement();
-        row.addClass("es-blendprofile-toolbar");
+        row.addClass("es-skeleton-toolbar");
         row.layout(l -> {
             l.widthPercent(100);
             l.height(18);
@@ -166,27 +166,27 @@ public class BlendProfileEditorView extends View {
 
         // ⚠️ No layout override on any button. Button's constructor already sets height 14, padding
         // 2 and adaptiveWidth on its text, so a bare Button is "14 tall, as wide as its label".
-        saveButton.setText("es.blendprofile.save")
+        saveButton.setText("es.skeleton.save")
                 .setOnClick(e -> saveDocument())
-                .setId("es_blendprofile_save");
+                .setId("es_skeleton_save");
         saveButton.style(style -> style.tooltips(Component.translatable(
-                state.writable ? "es.blendprofile.save.tips" : "es.blendprofile.save.read_only")));
+                state.writable ? "es.skeleton.save.tips" : "es.skeleton.save.read_only")));
         // follows the dirty flag on the ROW's tick: a saved document offering a live Save button
         // reads as "it is still dirty, my save did nothing"
         row.addEventListener(UIEvents.TICK, e -> saveButton.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
-        copy.setText("es.blendprofile.make_copy")
+        copy.setText("es.skeleton.make_copy")
                 .setOnClick(e -> onCreateCopy.run())
-                .setId("es_blendprofile_make_copy");
-        copy.style(style -> style.tooltips(Component.translatable("es.blendprofile.make_copy.tips")));
+                .setId("es_skeleton_make_copy");
+        copy.style(style -> style.tooltips(Component.translatable("es.skeleton.make_copy.tips")));
 
         Label status = new Label();
-        status.setId("es_blendprofile_status");
+        status.setId("es_skeleton_status");
         status.bindDataSource(SupplierDataSource.of(
                 () -> Component.translatable(state.writable
-                        ? (isDirty() ? "es.blendprofile.status.unsaved" : "es.blendprofile.status.saved")
-                        : "es.blendprofile.status.read_only")));
+                        ? (isDirty() ? "es.skeleton.status.unsaved" : "es.skeleton.status.saved")
+                        : "es.skeleton.status.read_only")));
         status.textStyle(style -> style.textColor(state.writable
                         ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                 .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
@@ -208,7 +208,7 @@ public class BlendProfileEditorView extends View {
 
     // ------------------------------------------------------------------ document lifecycle
 
-    public BlendProfileEditorState state() {
+    public SkeletonEditorState state() {
         return state;
     }
 
@@ -226,23 +226,15 @@ public class BlendProfileEditorView extends View {
     }
 
     /**
-     * The library path this document was opened from; also the title of its tab.
+     * The library path this rig was opened from; also the title of its tab.
      *
-     * <p>⚠️ Taking the file's name into the document bumps its version, and renaming a file is not
-     * an edit of its contents — so the saved version is moved with it, or a freshly opened document
-     * would claim to have unsaved changes. But <b>only when there were none</b>: this is also the
-     * rename path, and a document renamed while dirty would otherwise be marked clean, which throws
-     * the author's edits away with no prompt at close.
+     * <p>⚠️ Nothing is written into the document here. A rig has no name of its own — the file it
+     * lives in is its name — so a rename is not an edit and must not touch the version the dirty
+     * flag is measured against. The clip and blend profile editors <i>do</i> carry a name field, and
+     * taking a rename into one of those marked a dirty document clean and threw the edits away.
      */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
-        if (assetPath != null) {
-            boolean wasDirty = isDirty();
-            state.document.setName(assetPath.getResourceName());
-            if (!wasDirty) {
-                savedVersion = state.document.version();
-            }
-        }
     }
 
     @Nullable
@@ -251,7 +243,8 @@ public class BlendProfileEditorView extends View {
     }
 
     private Component tabName() {
-        String name = assetPath == null ? state.document.name()
+        String name = assetPath == null
+                ? Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
                         assetPath.getPathWithType());
         if (!state.writable) {
@@ -268,8 +261,8 @@ public class BlendProfileEditorView extends View {
         if (!onSave.test(state.document)) {
             Editor editor = getEditor();
             if (editor != null) {
-                Dialog.showNotification("es.blendprofile.save.failed",
-                        "es.blendprofile.save.write_error", null).show(editor);
+                Dialog.showNotification("es.skeleton.save.failed",
+                        "es.skeleton.save.write_error", null).show(editor);
             }
             return false;
         }
@@ -376,12 +369,12 @@ public class BlendProfileEditorView extends View {
     }
 
     /** The viewport — used by the client autotest harness. */
-    public BlendProfilePreviewPanel preview() {
+    public SkeletonPreviewPanel preview() {
         return preview;
     }
 
     /** The Details pane — used by the client autotest harness. */
-    public BlendProfileDetailsPanel details() {
+    public SkeletonDetailsPanel details() {
         return details;
     }
 }

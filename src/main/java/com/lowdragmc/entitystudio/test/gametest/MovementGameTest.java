@@ -688,11 +688,6 @@ public final class MovementGameTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-            return null;
-        }
-
-        @Override
         public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
             calls++;
             return null;

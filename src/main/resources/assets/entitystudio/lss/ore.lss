@@ -87,32 +87,32 @@
   background: #3E4A5A;
 }
 
-// ---------------------------------------------------------------- blend profile editor
+// ---------------------------------------------------------------- skeleton editor
 //
 // ⚠️ The bone rows' COLOURS are not here and cannot be: a swatch is tinted by the weight that bone
 // ends up with, which is data rather than state, so it is a per-element style set in
 // BoneWeightTreePanel.buildRow. What is styled here is what the clip timeline styles — a row band,
 // a panel, a toolbar: a rectangle with a state.
 
-.es-blendprofile-toolbar {
+.es-skeleton-toolbar {
   background: #2B2B2B;
 }
 
-.es-blendprofile-tree {
+.es-skeleton-tree {
   background: #1E1E1E;
 }
 
-.es-blendprofile-details {
+.es-skeleton-details {
   background: #1E1E1E;
 }
 
 // One bone. Hover and selection are the tree's own states; this only gives them a surface to read
 // on, against a panel that is otherwise exactly the row's colour.
-.es-blendprofile-bone-row:hovered {
+.es-skeleton-bone-row:hovered {
   background: #343434;
 }
 
-.es-blendprofile-bone-row:selected {
+.es-skeleton-bone-row:selected {
   background: #3E4A5A;
 }
 
@@ -122,17 +122,17 @@
 // per element from the bone's weight), so a background rule here would be a stylesheet and an
 // element arguing over one slot. An outline drawn over it is what keeps a chip at weight 0 — which
 // is nearly the panel's own colour — visible at all, and it composes with any fill.
-.es-blendprofile-swatch {
+.es-skeleton-swatch {
   overlay: border(1, #00000060);
 }
 
 // The number column. Its own class so the value can be dimmed independently of the bone name, which
 // carries the "authored here vs inherited" distinction.
-.es-blendprofile-value {
+.es-skeleton-value {
   color: #C8C8C8;
 }
 
 // The viewport, darker than the panels either side like every other 3D pane here.
-.es-blendprofile-preview {
+.es-skeleton-preview {
   background: #151515;
 }

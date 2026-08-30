@@ -386,11 +386,6 @@ public final class ESGameTestHelpers {
             }
 
             @Override
-            public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-                return null;
-            }
-
-            @Override
             public CompoundTag blueprintIr(String ref) {
                 return null;
             }

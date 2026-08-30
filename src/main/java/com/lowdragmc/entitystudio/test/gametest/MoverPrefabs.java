@@ -199,12 +199,6 @@ public final class MoverPrefabs {
             return null;
         }
 
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-            return null;
-        }
-
         @Override
         public CompoundTag blueprintIr(String ref) {
             return null;
@@ -260,12 +254,6 @@ public final class MoverPrefabs {
             return null;
         }
 
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-            return null;
-        }
-
         @Override
         public CompoundTag blueprintIr(String ref) {
             return null;
@@ -317,12 +305,6 @@ public final class MoverPrefabs {
 
         @Override
         public BlendSpace blendSpace(String ref) {
-            return null;
-        }
-
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
             return null;
         }
 

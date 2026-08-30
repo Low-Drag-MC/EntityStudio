@@ -462,19 +462,19 @@ public final class EsUiTest {
         return fallback;
     }
 
-    /** The blend profile under test is the FRONT tab; several can be open at once. */
+    /** The skeleton under test is the FRONT tab; several can be open at once. */
     @Nullable
-    public static com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfileEditorView
-            blendProfileView(TestContext ctx) {
-        com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfileEditorView fallback = null;
+    public static com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView
+            skeletonView(TestContext ctx) {
+        com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView fallback = null;
         for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.blendprofile
-                    .BlendProfileEditorView profile) {
-                var host = profile.getViewContainer();
-                if (host != null && host.isViewSelected(profile)) {
-                    return profile;
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.skeleton
+                    .SkeletonEditorView skeleton) {
+                var host = skeleton.getViewContainer();
+                if (host != null && host.isViewSelected(skeleton)) {
+                    return skeleton;
                 }
-                fallback = profile;
+                fallback = skeleton;
             }
         }
         return fallback;

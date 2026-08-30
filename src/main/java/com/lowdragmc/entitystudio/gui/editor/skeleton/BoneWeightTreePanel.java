@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.gui.editor.blendprofile;
+package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -33,16 +33,17 @@ import java.util.List;
  *       default inherited from an ancestor's {@code includeChildren} or from the mode itself;</li>
  *   <li>the bone <b>name</b>, brightened when this bone carries an entry of its own. That is the
  *       difference between "this value was authored here" and "this value arrived from somewhere
- *       else", and without it a profile of five entries looks the same as one of fifty.</li>
+ *       else", and without it a table of five entries looks the same as one of fifty.</li>
  * </ul>
  *
- * <p>The rig comes from the <b>preview</b>, exactly as the clip editor's skeleton tree does: a
- * profile binds to bones by name, late, so it has no skeleton of its own to list.
+ * <p>⚠️ The rows are built from the <b>previewed</b> rig, not from the document's own joints, so
+ * that what an author clicks is what they can see. Normally the same rig; when the preview model has
+ * not resolved yet there is nothing to list, which is what the empty message says.
  */
 public class BoneWeightTreePanel extends UIElement {
 
-    private final BlendProfileEditorState state;
-    private final BlendProfilePreviewPanel preview;
+    private final SkeletonEditorState state;
+    private final SkeletonPreviewPanel preview;
     private final TreeList<BoneNode> tree = new TreeList<>();
     private final Label emptyMessage = new Label();
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
@@ -62,17 +63,19 @@ public class BoneWeightTreePanel extends UIElement {
     private Skeleton builtFrom;
     /** Document version the rows were built at — every value on screen depends on it. */
     private int builtVersion = -1;
+    /** And which table, because that decides every number and every colour. */
+    private String builtProfile = " ";
 
-    public BoneWeightTreePanel(BlendProfileEditorState state, BlendProfilePreviewPanel preview) {
+    public BoneWeightTreePanel(SkeletonEditorState state, SkeletonPreviewPanel preview) {
         this.state = state;
         this.preview = preview;
-        addClass("es-blendprofile-tree");
+        addClass("es-skeleton-tree");
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
         });
 
-        emptyMessage.setValue(Component.translatable("es.blendprofile.tree.none"));
+        emptyMessage.setValue(Component.translatable("es.skeleton.tree.none"));
         emptyMessage.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         emptyMessage.layout(l -> l.widthPercent(100));
 
@@ -131,10 +134,11 @@ public class BoneWeightTreePanel extends UIElement {
         Skeleton skeleton = preview.skeleton();
         int joint = skeleton == null ? -1 : skeleton.indexOf(bone);
         float weight = preview.weightOf(joint);
-        boolean authored = state.document.hasEntry(bone);
+        String profile = state.selectedProfile();
+        boolean authored = profile != null && state.document.hasEntry(profile, bone);
 
         UIElement row = new UIElement();
-        row.addClass("es-blendprofile-bone-row");
+        row.addClass("es-skeleton-bone-row");
         row.layout(l -> {
             l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
             l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
@@ -142,8 +146,8 @@ public class BoneWeightTreePanel extends UIElement {
         });
 
         UIElement swatch = new UIElement();
-        swatch.addClass("es-blendprofile-swatch");
-        swatch.setId("es_bp_swatch_" + bone);
+        swatch.addClass("es-skeleton-swatch");
+        swatch.setId("es_skel_swatch_" + bone);
         swatch.layout(l -> {
             l.width(6);
             l.height(6);
@@ -151,11 +155,11 @@ public class BoneWeightTreePanel extends UIElement {
         // the colour is per-bone data, so it is a style on the element rather than a stylesheet rule
         swatch.style(style -> style.backgroundTexture(
                 new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(
-                        BlendProfilePreviewPanel.colorFor(weight))));
+                        SkeletonPreviewPanel.colorFor(weight))));
 
         Label value = new Label();
-        value.addClass("es-blendprofile-value");
-        value.setValue(Component.literal(format(weight)));
+        value.addClass("es-skeleton-value");
+        value.setValue(Component.literal(profile == null ? "-" : format(weight)));
         value.textStyle(style -> style.textColor(authored
                 ? ColorPattern.WHITE.color : ColorPattern.DARK_GRAY.color));
         value.layout(l -> l.width(22));
@@ -165,11 +169,11 @@ public class BoneWeightTreePanel extends UIElement {
         label.textStyle(style -> style.textColor(authored
                 ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
         label.style(style -> style.tooltips(Component.translatable(authored
-                ? "es.blendprofile.bone.authored" : "es.blendprofile.bone.inherited",
+                ? "es.skeleton.bone.authored" : "es.skeleton.bone.inherited",
                 format(weight))));
 
         row.addChildren(swatch, value, label);
-        row.setId("es_bp_bone_" + bone);
+        row.setId("es_skel_bone_" + bone);
         return row;
     }
 
@@ -194,11 +198,15 @@ public class BoneWeightTreePanel extends UIElement {
 
     private void rebuildIfStale() {
         Skeleton skeleton = preview.skeleton();
-        if (skeleton == builtFrom && builtVersion == state.document.version()) {
+        String profile = state.selectedProfile();
+        String key = profile == null ? "" : profile;
+        if (skeleton == builtFrom && builtVersion == state.document.version()
+                && key.equals(builtProfile)) {
             return;
         }
         builtFrom = skeleton;
         builtVersion = state.document.version();
+        builtProfile = key;
         emptyMessage.setDisplay(skeleton == null);
         tree.setDisplay(skeleton != null);
         if (skeleton == null) {
@@ -222,23 +230,23 @@ public class BoneWeightTreePanel extends UIElement {
      *
      * <p>"Include with children" is one click because it is the shape almost every mask is made of —
      * Unreal gives {@code SetBoneBlendScale} a {@code bRecurse} flag for the same reason
-     * ({@code BlendProfile.h:148}). It sets one entry rather than one per descendant, so the mask
+     * ({@code BlendProfile.h:148}). It sets one entry rather than one per descendant, so the table
      * still means "the whole arm" on a rig with more finger joints.
      */
     private void openMenu(String bone, float x, float y) {
         var editorUi = editorHost.get();
-        if (editorUi == null || !state.writable) {
-            return;
+        if (editorUi == null || !state.writable || state.selectedProfile() == null) {
+            return;   // read-only, or there is no table to put the bone in yet
         }
         state.setFocusedBone(bone);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_subtree", () -> includeSubtree(bone));
-        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_bone", () -> includeBone(bone));
+        menu.leaf(Icons.CHECK, "es.skeleton.menu.include_subtree", () -> includeSubtree(bone));
+        menu.leaf(Icons.CHECK, "es.skeleton.menu.include_bone", () -> includeBone(bone));
         menu.crossLine();
-        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_subtree", () -> excludeSubtree(bone));
-        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_bone", () -> excludeBone(bone));
+        menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_subtree", () -> excludeSubtree(bone));
+        menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_bone", () -> excludeBone(bone));
         menu.crossLine();
-        menu.leaf(Icons.DELETE, "es.blendprofile.menu.clear_bone", () -> clearBone(bone));
+        menu.leaf(Icons.DELETE, "es.skeleton.menu.clear_bone", () -> clearBone(bone));
         editorUi.openMenu(this, x, y, menu);
     }
 
@@ -250,19 +258,26 @@ public class BoneWeightTreePanel extends UIElement {
 
     /** Includes a bone and everything below it: one entry, expanded against whatever rig it meets. */
     public void includeSubtree(String bone) {
-        editor.accept("es.blendprofile.edit.include", () -> state.document.set(bone, 1f, true));
+        set(bone, 1f, true, "es.skeleton.edit.include");
     }
 
     public void includeBone(String bone) {
-        editor.accept("es.blendprofile.edit.include", () -> state.document.set(bone, 1f, false));
+        set(bone, 1f, false, "es.skeleton.edit.include");
     }
 
     public void excludeSubtree(String bone) {
-        editor.accept("es.blendprofile.edit.exclude", () -> state.document.set(bone, 0f, true));
+        set(bone, 0f, true, "es.skeleton.edit.exclude");
     }
 
     public void excludeBone(String bone) {
-        editor.accept("es.blendprofile.edit.exclude", () -> state.document.set(bone, 0f, false));
+        set(bone, 0f, false, "es.skeleton.edit.exclude");
+    }
+
+    private void set(String bone, float scale, boolean children, String undoKey) {
+        String profile = state.selectedProfile();
+        if (profile != null) {
+            editor.accept(undoKey, () -> state.document.set(profile, bone, scale, children));
+        }
     }
 
     /**
@@ -272,7 +287,10 @@ public class BoneWeightTreePanel extends UIElement {
      * subtree entry reach this bone again, and the two differ everywhere it matters.
      */
     public void clearBone(String bone) {
-        editor.accept("es.blendprofile.edit.clear", () -> state.document.remove(bone));
+        String profile = state.selectedProfile();
+        if (profile != null) {
+            editor.accept("es.skeleton.edit.clear", () -> state.document.remove(profile, bone));
+        }
     }
 
     // ------------------------------------------------------------------ tree model

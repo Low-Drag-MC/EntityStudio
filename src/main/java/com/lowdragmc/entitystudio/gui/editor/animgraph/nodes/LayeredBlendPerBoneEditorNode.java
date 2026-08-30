@@ -1,13 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
-import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -28,7 +25,7 @@ import java.util.List;
  *       node in the {@code filters} option, one layer per {@code ';'} segment, entries as
  *       {@code bone:depth} ({@code depth 0} = include the subtree, {@code -1} = exclude), e.g.
  *       {@code "arm_l:0, arm_r:0; head:0"}. Right for a one-off that means nothing anywhere else.</li>
- *   <li>{@link #MODE_BLEND_MASK} — a shared {@code es_blendprofile} asset per layer. Right for a
+ *   <li>{@link #MODE_BLEND_MASK} — a table <b>on the skeleton</b>, named per layer. Right for a
  *       mask two layers have to agree on, and the only way to get a <b>graded</b> per-bone alpha:
  *       a branch filter has one bit per bone by construction.</li>
  * </ul>
@@ -84,13 +81,12 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                     int layers = layerCount();
                     for (int i = 0; i < layers; i++) {
                         int layer = i;
-                        group.addConfigurator(new AssetRefConfigurator<>(
-                                "es.node.option.blend_mask",
+                        group.addConfigurator(BlendProfileOptions.selector(
+                                "es.node.option.blend_mask", this,
                                 () -> maskAt(value.getValue() instanceof String s ? s : "", layer),
-                                ref -> value.setValue(withMaskAt(
-                                        value.getValue() instanceof String s ? s : "", layer, ref, layers)),
-                                BlendProfileResource.INSTANCE, BlendProfile.class,
-                                ref -> Icons.NODE));
+                                name -> value.setValue(withMaskAt(
+                                        value.getValue() instanceof String s ? s : "", layer, name, layers)),
+                                BlendProfileMode.BLEND_MASK));
                     }
                 }))
                 .build();

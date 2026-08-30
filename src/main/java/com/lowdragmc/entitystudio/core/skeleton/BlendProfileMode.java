@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.animgraph;
+package com.lowdragmc.entitystudio.core.skeleton;
 
 /**
  * What a {@link BlendProfile}'s per-bone number <i>means</i> — Unreal's {@code EBlendProfileMode}

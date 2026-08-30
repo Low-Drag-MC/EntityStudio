@@ -1,0 +1,259 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+/**
+ * The registration-dependent half of per-bone tables — what JUnit cannot reach.
+ *
+ * <p>The JUnit suite drives the compiler and the binding directly, with IR built by hand. What it
+ * therefore never exercises is the part that only exists once the mod is loaded: the node's option
+ * definitions (which come out of the annotation scan) and the {@code Resource} wrapper the editor
+ * saves a skeleton through. Either can be wrong on its own while every JUnit test stays green — and
+ * the symptom of both is the same: the layer contributes nothing, which looks exactly like a mask an
+ * author simply has not filled in.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class SkeletonProfileGameTest {
+
+    private static final float EPS = 1e-3f;
+
+    private SkeletonProfileGameTest() {
+    }
+
+    /** The first node of a class in a graph model — the fixed Output Pose, in practice. */
+    private static NodeModel findNodeOf(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            Class<?> nodeClass) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+
+    /** {@code skeleton3()} with one table on it. */
+    private static Skeleton riggedWith(BlendProfile profile) {
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
+        return new Skeleton(joints, new LocalPose(3), Map.of(profile.name(), profile), "");
+    }
+
+    // ---- the asset itself
+
+    /**
+     * The Resource layer's save/load, which is what the editor's Save actually goes through.
+     *
+     * <p>The JUnit codec test covers the tags; this covers the registration-dependent wrapper around
+     * them — and, more to the point, the two things a map-shaped serialisation would silently lose:
+     * duplicate bone names and their order.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSkeletonsTablesSurviveTheResourceRoundTrip(GameTestHelper helper) {
+        BlendProfile original = new BlendProfile("Upper Body", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 2f, true),
+                        new BlendProfile.Entry("arm", 0.25f, false),
+                        new BlendProfile.Entry("spine", 0.5f, false)));
+        Skeleton rig = riggedWith(original);
+
+        var resource = SkeletonResource.INSTANCE;
+        var registries = Platform.getFrozenRegistry();
+        Skeleton loaded = resource.deserializeResource(
+                resource.serializeResource(rig, registries), registries);
+
+        assertEq(helper, "the joints came through", 3, loaded.jointCount());
+        BlendProfile profile = loaded.profile("Upper Body");
+        assertTrue(helper, "and so did the table", profile != null);
+        assertEq(helper, "mode survived", BlendProfileMode.WEIGHT_FACTOR, profile.mode());
+        assertEq(helper, "every entry survived, duplicates included", 3, profile.entries().size());
+        assertEq(helper, "in order", "spine", profile.entries().get(2).bone());
+        assertEq(helper, "with its own value", 0.5f, profile.entries().get(2).scale(), EPS);
+        assertTrue(helper, "and its own subtree flag", !profile.entries().get(2).includeChildren());
+        helper.succeed();
+    }
+
+    /** A rig with no tables writes and reads back as one with no tables, not as one with an empty map. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSkeletonWithNoTablesRoundTripsUnchanged(GameTestHelper helper) {
+        var resource = SkeletonResource.INSTANCE;
+        var registries = Platform.getFrozenRegistry();
+        Skeleton loaded = resource.deserializeResource(
+                resource.serializeResource(skeleton3(), registries), registries);
+        assertEq(helper, "no tables", 0, loaded.profiles().size());
+        assertEq(helper, "joints intact", 3, loaded.jointCount());
+        helper.succeed();
+    }
+
+    // ---- the node's options, which only exist after the annotation scan
+
+    /**
+     * The node defaults to the inline branch filter, and switching it to Blend Mask changes what the
+     * compiler reads. Both halves matter: a node that silently defaulted to Blend Mask would make
+     * every existing saved graph's filter stop applying.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layeredBlendDefaultsToTheInlineFilter(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+        assertTrue(helper, "a fresh node is in branch filter mode", !layered.usesBlendMasks());
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        assertTrue(helper, "and switching the mode sticks", layered.usesBlendMasks());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ The packed mask list, which is the one piece of encoding an author never sees.
+     *
+     * <p>Names for several layers live in one {@code '\n'}-joined option because the option set is
+     * fixed when the node is defined and the layer count is not. Setting layer 2 alone has to pad —
+     * writing a one-element list would land the name on layer 0, and the mask would apply to the
+     * wrong pose while looking perfectly authored in the details pane.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void maskNamesAreKeptPerLayer(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 3);
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+
+        setOption(node, "masks", LayeredBlendPerBoneEditorNode.withMaskAt("", 2, "Third", 3));
+        assertEq(helper, "layer 2 got the name", "Third", layered.maskRef(2));
+        assertEq(helper, "layer 0 stayed empty", "", layered.maskRef(0));
+        assertEq(helper, "layer 1 stayed empty", "", layered.maskRef(1));
+
+        setOption(node, "masks",
+                LayeredBlendPerBoneEditorNode.withMaskAt(layered.readStringOption("masks", ""),
+                        0, "First", 3));
+        assertEq(helper, "setting layer 0 left layer 2 alone", "Third", layered.maskRef(2));
+        assertEq(helper, "and layer 0 took its own", "First", layered.maskRef(0));
+        helper.succeed();
+    }
+
+    // ---- the full path: authored graph -> IR -> compile -> bind -> pose
+
+    /**
+     * A Blend Mask node, translated by the real front-end and resolved against the bound rig, poses
+     * only the bones the table names.
+     *
+     * <p>This is the join the other suites each cover half of: JUnit builds the IR by hand, the UI
+     * scenario stops at the name on the node. Between them sits
+     * {@code AnimGraphFrontend.putMaskRefs}, which unpacks that name into the per-layer IR key the
+     * compiler reads — and a mistake there produces a layer that does nothing at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAuthoredBlendMaskReachesThePose(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findNodeOf(model, OutputPoseEditorNode.class);
+        NodeModel base = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel layer = addNode(model, SequencePlayerEditorNode.class);
+        setOption(base, "clip", "base");
+        setOption(layer, "clip", "layer");
+
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        setOption(layered, "layers", 1);
+        setOption(layered, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        setOption(layered, "masks", "upper");
+        wire(model, base, "pose", layered, "base");
+        wire(model, layer, "pose", layered, "blend0");
+        wire(model, layered, "pose", output, "result");
+
+        var blueprint = new AnimationBlueprint(graph);
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
+                AnimGraphFrontend.translate(blueprint));
+        assertTrue(helper, "the authored graph compiles: " + result.report().messages(),
+                result.success());
+        CompiledAnimGraph compiled = result.graph();
+
+        // the table covers the arm, not the spine, and it lives ON the rig
+        Skeleton rig = riggedWith(new BlendProfile("upper", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("arm", 1f, true))));
+        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+                compiled, rig,
+                name -> "base".equals(name) ? constX("base", "spine", 1f, 1f, true)
+                        : constX("layer", "spine", 9f, 1f, true));
+        assertTrue(helper, "and binds cleanly: " + binding.diagnostics(),
+                binding.diagnostics().isEmpty());
+
+        var instance = binding.newInstance();
+        instance.update(0f);
+        var pose = new LocalPose(rig.jointCount());
+        instance.evaluate(pose);
+        assertEq(helper, "the masked-out bone kept the base pose", 1f, pose.tx(1), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ The same graph on a rig that has no such table.
+     *
+     * <p>The whole reason tables live on the skeleton is that a blueprint follows the rig — so this
+     * has to be a reported degradation and not a crash, and the layer has to contribute nothing
+     * rather than everything.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRigWithoutTheTableIsReportedAndDegrades(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findNodeOf(model, OutputPoseEditorNode.class);
+        NodeModel base = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel layer = addNode(model, SequencePlayerEditorNode.class);
+        setOption(base, "clip", "base");
+        setOption(layer, "clip", "layer");
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        setOption(layered, "layers", 1);
+        setOption(layered, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        setOption(layered, "masks", "upper");
+        wire(model, base, "pose", layered, "base");
+        wire(model, layer, "pose", layered, "blend0");
+        wire(model, layered, "pose", output, "result");
+
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
+                AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
+        assertTrue(helper, "compiles", result.success());
+        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+                result.graph(), skeleton3(),   // a bare rig: no tables at all
+                name -> "base".equals(name) ? constX("base", "spine", 1f, 1f, true)
+                        : constX("layer", "spine", 9f, 1f, true));
+        assertTrue(helper, "the missing table is reported: " + binding.diagnostics(),
+                binding.diagnostics().stream().anyMatch(d -> d.contains("upper")));
+        var instance = binding.newInstance();
+        instance.update(0f);
+        var pose = new LocalPose(3);
+        instance.evaluate(pose);
+        assertEq(helper, "and the layer contributes nothing", 1f, pose.tx(1), EPS);
+        helper.succeed();
+    }
+}

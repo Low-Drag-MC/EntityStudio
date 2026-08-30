@@ -196,12 +196,6 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-            asked.add("blendProfile");
-            return null;
-        }
-
-        @Override
         public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
             asked.add("blueprintIr");
             return null;

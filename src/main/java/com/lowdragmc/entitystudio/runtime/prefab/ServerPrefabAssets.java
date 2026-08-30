@@ -103,13 +103,6 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         return null;
     }
 
-    /** Per-bone tables are only read while evaluating a pose, which the server does not do. */
-    @Nullable
-    @Override
-    public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-        return null;
-    }
-
     /** The compiled pose graph. The server does not run one — doc 16 §4.1, and that rule stands. */
     @Nullable
     @Override

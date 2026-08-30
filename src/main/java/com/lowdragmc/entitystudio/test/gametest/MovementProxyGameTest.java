@@ -245,12 +245,6 @@ public final class MovementProxyGameTest {
             return null;
         }
 
-        @Nullable
-        @Override
-        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
-            return null;
-        }
-
         @Override
         public net.minecraft.nbt.CompoundTag blueprintIr(String r) {
             return null;

@@ -3,8 +3,6 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
-import com.lowdragmc.entitystudio.core.animgraph.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
@@ -27,8 +25,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEdito
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
@@ -1021,22 +1019,64 @@ public final class EsFixtures {
         return id;
     }
 
-    // ---- blend profiles ----
+    // ---- skeletons ----
 
     /**
-     * An <b>empty</b> blend mask on the fox's rig, opened for edit.
+     * Opens the fox's imported rig for edit, through the resource container an author double-clicks.
      *
-     * <p>Empty on purpose: the scenario's job is to author it through the UI — right-clicking a bone
-     * and picking "include with children" is the gesture being tested, and a fixture that arrived
-     * with entries already in it would let every later assertion pass without that gesture working.
-     * The preview source is filled in because picking a model from an asset dialog is a different
-     * test, and without one there is no rig and therefore no tree to click.
+     * <p>⚠️ Opened <b>read-only</b>, because that is what an imported rig is: it lives in
+     * {@code cache/}, which the importer owns. A scenario that wants to author tables has to copy it
+     * out first, which is the gesture worth testing.
      */
-    public static IResourcePath createAndOpenBlendProfile(TestContext ctx, String name,
-                                                          BlendProfileMode mode) {
-        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
-        BlendProfile profile = new BlendProfile(name, mode, List.of(), source == null ? "" : source);
-        return EsUiTest.addAndOpen(ctx, BlendProfileResource.INSTANCE, name, profile);
+    public static IResourcePath openImportedSkeleton(TestContext ctx, String sourceName) {
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, sourceName);
+        if (source == null) {
+            throw new IllegalStateException("no source model named " + sourceName);
+        }
+        var model = AssetLookup.findByRef(SourceModelResource.INSTANCE, source);
+        String ref = model == null ? "" : PrefabBuilder.skeletonRefOf(model);
+        if (ref.isEmpty()) {
+            throw new IllegalStateException(sourceName + " imported no skeleton");
+        }
+        var provider = EsUiTest.cacheProvider(SkeletonResource.INSTANCE);
+        if (provider == null) {
+            throw new IllegalStateException("no cache provider for skeletons");
+        }
+        IResourcePath path = null;
+        for (var entry : provider) {
+            if (entry.getKey().getPathWithType().equals(ref)) {
+                path = entry.getKey();
+                break;
+            }
+        }
+        if (path == null) {
+            throw new IllegalStateException("the cache provider does not list " + ref);
+        }
+        var container = SkeletonResource.INSTANCE.createResourceProviderContainer(provider);
+        container.setEditor(EsUiTest.editor(ctx));
+        container.editResource(path);
+        return path;
+    }
+
+    /**
+     * The writable copy of a rig, made the way LDLib2's Copy menu entry makes one, and opened.
+     *
+     * <p>The provider-and-name choice is what {@code copyResource} prompts for; a scenario driving
+     * that dialog would be testing a tree widget, so this does what its confirm handler does.
+     */
+    public static IResourcePath copySkeletonOut(TestContext ctx, IResourcePath from, String name) {
+        var writable = EsUiTest.fileProvider(SkeletonResource.INSTANCE);
+        Skeleton original = SkeletonResource.INSTANCE.getResourceInstance().getResource(from);
+        if (writable == null || original == null) {
+            throw new IllegalStateException("cannot copy " + from);
+        }
+        IResourcePath copy = writable.createSubPath(name);
+        writable.addResource(copy, original);
+        SkeletonResource.INSTANCE.getResourceInstance().clearCache();
+        var container = SkeletonResource.INSTANCE.createResourceProviderContainer(writable);
+        container.setEditor(EsUiTest.editor(ctx));
+        container.editResource(copy);
+        return copy;
     }
 
     /**
@@ -1098,8 +1138,7 @@ public final class EsFixtures {
      *
      * <p>⚠️ Ancestors are skipped deliberately. They are outside the subtree and they are a very
      * weak witness: on most rigs the only bones above a limb are one or two transport joints, so a
-     * test that settles for one is asserting almost nothing about where the subtree stops. A bone
-     * whose own ancestry never passes through {@code bone} is a real elsewhere.
+     * test that settles for one is asserting almost nothing about where the subtree stops.
      */
     @Nullable
     public static String boneOutsideSubtreeOf(@Nullable Skeleton skeleton, @Nullable String bone) {
@@ -1134,14 +1173,14 @@ public final class EsFixtures {
     }
 
     /**
-     * Adds a Layered Blend Per Bone node to the open blueprint, in Blend Mask mode, with
-     * {@code maskRef} on layer 0 — what dropping a saved mask onto a graph has to end up as.
+     * Adds a Layered Blend Per Bone node to the open blueprint, in Blend Mask mode, naming
+     * {@code maskName} on layer 0 — what an author picking a table off the rig ends up with.
      *
      * <p>Written through {@code setOption} rather than by constructing the node's option map,
-     * because that is the same path the details pane's asset picker takes: the reference lands in
-     * the packed {@code masks} list, and the packing is the part that can be wrong.
+     * because that is the same path the details pane's dropdown takes: the name lands in the packed
+     * {@code masks} list, and the packing is the part that can be wrong.
      */
-    public static void addLayeredBlendWithMask(TestContext ctx, String maskRef) {
+    public static void addLayeredBlendWithMask(TestContext ctx, String maskName) {
         ABPEditorView view = EsUiTest.blueprintView(ctx);
         if (view == null) {
             throw new IllegalStateException("no blueprint editor is open");
@@ -1150,7 +1189,7 @@ public final class EsFixtures {
         var model = (CustomGraphModelImpl) graph.graphModel;
         NodeModel node = ESGameTestHelpers.addNode(model, LayeredBlendPerBoneEditorNode.class);
         ESGameTestHelpers.setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
-        ESGameTestHelpers.setOption(node, "masks", maskRef);
+        ESGameTestHelpers.setOption(node, "masks", maskName);
     }
 
     // ---- blend spaces ----

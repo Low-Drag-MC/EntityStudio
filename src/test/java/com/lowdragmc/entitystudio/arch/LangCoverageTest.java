@@ -130,27 +130,49 @@ class LangCoverageTest {
             }
         }
     }
+    /** Anything shaped like one of our own keys: {@code es.} then dotted lower-case segments. */
+    private static final Pattern OUR_KEY = Pattern.compile("\"(es\\.[a-z0-9_]+(?:\\.[a-z0-9_]+)+)\"");
+    /** An element id happens to be spelled the same way and is not shown to anybody. */
+    private static final Pattern AN_ELEMENT_ID = Pattern.compile("setId\\(\\s*\"[^\"]*\"\\s*\\)");
 
     /**
-     * The keys an enum carries as constructor arguments, which no pattern above can see.
+     * <b>Every key-shaped literal in the mod resolves</b> — whatever syntax it was written in.
      *
-     * <p>Asserted by asking the enum rather than by reading the file: {@code KeyKind} is what the
-     * key-source dropdown offers, and its three entries are the difference between a binding the
-     * player can rebind and one they cannot — a row that reads "raw" and "vanilla" does not say
-     * that, and neither does one that reads its own key.
+     * <p>⚠️ This replaces a test that named one enum by hand ({@code KeyKind}), which is the same
+     * hand-kept list this file's own comments warn about twice. It had already gone stale: the three
+     * {@code BlendProfileMode} entries are constructor arguments too, and the Mode dropdown in the
+     * skeleton editor drew all three as their own keys with every other check green.
+     *
+     * <p>Two exclusions, both because the spelling is coincidental rather than the meaning:
+     * <ul>
+     *   <li>{@code setId("es.clip.timeline.split")} — an element id, seen by tests and by nobody;</li>
+     *   <li>the autotest harnesses, whose {@code ctx.put("es.mp.kb.push_speed", …)} scratch keys are
+     *       also just strings. Nothing in either package is drawn to an author.</li>
+     * </ul>
      */
     @Test
-    void theKeyKindsAreNamed() throws Exception {
+    void everyKeyShapedLiteralResolvesHoweverItWasWritten() throws Exception {
         Set<String> known = loadKeys();
+        assertFalse(known.isEmpty(), "no lang file was readable, so this would assert nothing");
+
         List<String> missing = new ArrayList<>();
-        for (com.lowdragmc.entitystudio.runtime.input.KeyKind kind
-                : com.lowdragmc.entitystudio.runtime.input.KeyKind.values()) {
-            if (!known.contains(kind.translationKey())) {
-                missing.add(kind + " -> " + kind.translationKey());
+        for (Path file : sources()) {
+            String path = file.toString().replace('\\', '/');
+            if (path.contains("/client/uitest/") || path.contains("/test/mptest/")) {
+                continue;
+            }
+            String source = AN_ELEMENT_ID.matcher(Files.readString(file, StandardCharsets.UTF_8))
+                    .replaceAll("setId()");
+            Matcher matcher = OUR_KEY.matcher(source);
+            while (matcher.find()) {
+                if (!known.contains(matcher.group(1))) {
+                    missing.add(matcher.group(1) + "  (" + file.getFileName() + ")");
+                }
             }
         }
-        assertTrue(missing.isEmpty(),
-                "the key-source dropdown would show these as their own keys: " + missing);
+        assertTrue(missing.isEmpty(), missing.size()
+                + " key-shaped literals resolve to nothing, so they will be drawn to the author as "
+                + "their own key: " + String.join(", ", missing));
     }
 
     /**

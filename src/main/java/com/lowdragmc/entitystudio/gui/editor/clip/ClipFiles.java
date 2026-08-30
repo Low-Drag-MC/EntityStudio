@@ -1,21 +1,29 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
+import java.util.List;
 
 /**
- * The clip editor's side of {@link AssetFiles}: the {@code .es_animation.nbt} extension, the
- * document's editor-only segment, and the one rule that belongs to clips alone — {@code cache/}.
+ * Reading and writing {@code .es_animation.nbt} files — the one place the clip editor touches disk.
  *
- * <p><b>Saving always writes the file, never {@code provider.addResource}</b>; see
- * {@link AssetFiles} for why.
+ * <p><b>Saving always writes the file, never {@code provider.addResource}.</b> That is not a
+ * shortcut: every provider that can own a clip is a {@link FileResourceProvider} whose
+ * {@code addResource} is itself an {@code NbtIo.write} of this exact wrapper, and it polls
+ * {@code lastModified} to notice changes either way. Going through a provider would mean the copy
+ * the author parked outside every provider — which is allowed, the copy dialog lets you pick any
+ * folder — had to be saved by a second, different mechanism.
  */
 public final class ClipFiles {
 
@@ -27,15 +35,39 @@ public final class ClipFiles {
 
     /** {@code <gamedir>/ldlib2/assets} — everything the library can address lives under here. */
     public static File libraryRoot() {
-        return AssetFiles.libraryRoot();
+        return LDLib2.getAssetsDir();
     }
 
     /**
      * Where the copy dialog starts: the writable provider's own folder, so the default lands
      * somewhere the {@code es_animation} panel will list it.
+     *
+     * <p>Asked of the provider rather than spelled out, because the path is LDLib2's to choose.
      */
     public static File defaultSaveDir() {
-        return AssetFiles.defaultSaveDir(ClipResource.INSTANCE);
+        IResourceProvider<Clip> writable = writableProvider();
+        if (writable != null && writable.createSubPath("probe") instanceof FilePath path) {
+            File dir = path.file.getParentFile();
+            if (dir != null) {
+                return dir;
+            }
+        }
+        return libraryRoot();
+    }
+
+    @Nullable
+    private static IResourceProvider<Clip> writableProvider() {
+        var instance = ClipResource.INSTANCE.getResourceInstance();
+        for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
+            for (var providers : byType.values()) {
+                for (var candidate : providers) {
+                    if (candidate instanceof FileResourceProvider<Clip>) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -57,12 +89,14 @@ public final class ClipFiles {
 
     /** Appends the resource extension unless the name already carries it. */
     public static File withExtension(File file) {
-        return AssetFiles.withExtension(ClipResource.INSTANCE, file);
+        return file.getName().endsWith(EXTENSION) ? file
+                : new File(file.getParentFile(), file.getName() + EXTENSION);
     }
 
     /** {@code Walk.es_animation.nbt -> Walk} — the name to suggest when copying. */
     public static String plainName(File file) {
-        return AssetFiles.plainName(ClipResource.INSTANCE, file);
+        String name = file.getName();
+        return name.endsWith(EXTENSION) ? name.substring(0, name.length() - EXTENSION.length()) : name;
     }
 
     /**
@@ -79,8 +113,19 @@ public final class ClipFiles {
      */
     @Nullable
     public static ClipDocument read(File file) {
-        CompoundTag data = AssetFiles.readData(file);
-        return data == null ? null : ClipDocument.fromFileTag(data);
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            CompoundTag nbt = NbtIo.read(file.toPath());
+            if (nbt == null || !nbt.contains("data", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                return null;
+            }
+            return ClipDocument.fromFileTag(nbt.getCompound("data"));
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("clip editor: cannot read {} for its editor data", file, e);
+            return null;
+        }
     }
 
     /**
@@ -91,7 +136,7 @@ public final class ClipFiles {
      * @return false when it could not be written; the caller reports it, this logs the cause.
      */
     public static boolean write(File file, Clip clip) {
-        return write(file, ClipCodec.write(clip));
+        return write(file, clip.name(), ClipCodec.write(clip));
     }
 
     /**
@@ -102,10 +147,27 @@ public final class ClipFiles {
      * gets its layer back, out of one file, with no version flag and no second reader.
      */
     public static boolean write(File file, ClipDocument document) {
-        return write(file, document.toFileTag());
+        return write(file, document.name(), document.toFileTag());
     }
 
-    private static boolean write(File file, CompoundTag data) {
-        return AssetFiles.write(ClipResource.INSTANCE, file, data);
+    private static boolean write(File file, String name, CompoundTag data) {
+        try {
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                EntityStudio.LOGGER.error("Cannot create directory {} for clip {}", parent, name);
+                return false;
+            }
+            CompoundTag nbt = new CompoundTag();
+            nbt.put("data", data);
+            nbt.putString("type", ClipResource.INSTANCE.getName());
+            NbtIo.write(nbt, file.toPath());
+            // the panel's provider polls lastModified, but the instance memoises by path and would
+            // otherwise keep handing out the clip as it was before this save
+            ClipResource.INSTANCE.getResourceInstance().clearCache();
+            return true;
+        } catch (Exception e) {
+            EntityStudio.LOGGER.error("Failed to write clip to {}", file, e);
+            return false;
+        }
     }
 }

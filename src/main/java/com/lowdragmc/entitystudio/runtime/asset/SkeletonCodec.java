@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -9,6 +11,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * NBT codec for {@link Skeleton} — the payload of an .esskel asset (03 §4).
@@ -39,7 +46,78 @@ public final class SkeletonCodec {
             joints.add(jointTag);
         }
         tag.put("joints", joints);
+        if (!skeleton.previewSource().isEmpty()) {
+            tag.putString("previewSource", skeleton.previewSource());
+        }
+        writeProfiles(skeleton, tag);
         return tag;
+    }
+
+    /**
+     * The rig's per-bone tables — Unreal's {@code USkeleton::BlendProfiles}.
+     *
+     * <p>⚠️ Each table's entries are a {@link ListTag} and the order is load-bearing:
+     * {@link BlendProfile#expand} applies them in order and later ones win, which is what "the whole
+     * arm, except the hand" is made of. A map keyed by bone name would round-trip every number here
+     * and lose the answer.
+     *
+     * <p>Absent when there are none, so a skeleton written before tables existed reads back
+     * unchanged and one that has none costs no bytes.
+     */
+    private static void writeProfiles(Skeleton skeleton, CompoundTag tag) {
+        if (skeleton.profiles().isEmpty()) {
+            return;
+        }
+        ListTag profiles = new ListTag();
+        for (var entry : skeleton.profiles().entrySet()) {
+            BlendProfile profile = entry.getValue();
+            CompoundTag profileTag = new CompoundTag();
+            profileTag.putString("name", entry.getKey());
+            // the enum's own name, not its ordinal: reordering the enum must not silently
+            // reinterpret every table on disk, and the mode decides what an unlisted bone is worth
+            profileTag.putString("mode", profile.mode().name());
+            ListTag entries = new ListTag();
+            for (BlendProfile.Entry boneEntry : profile.entries()) {
+                CompoundTag entryTag = new CompoundTag();
+                entryTag.putString("bone", boneEntry.bone());
+                entryTag.putFloat("scale", boneEntry.scale());
+                entryTag.putBoolean("children", boneEntry.includeChildren());
+                entries.add(entryTag);
+            }
+            profileTag.put("entries", entries);
+            profiles.add(profileTag);
+        }
+        tag.put("profiles", profiles);
+    }
+
+    private static Map<String, BlendProfile> readProfiles(CompoundTag tag) {
+        if (!tag.contains("profiles", Tag.TAG_LIST)) {
+            return Map.of();
+        }
+        Map<String, BlendProfile> profiles = new LinkedHashMap<>();
+        ListTag profilesTag = tag.getList("profiles", Tag.TAG_COMPOUND);
+        for (int i = 0; i < profilesTag.size(); i++) {
+            CompoundTag profileTag = profilesTag.getCompound(i);
+            String name = profileTag.getString("name");
+            if (name.isEmpty()) {
+                continue;   // an unnamed table can never be referenced; keeping it only confuses
+            }
+            BlendProfileMode mode = BlendProfileMode.parse(profileTag.getString("mode"),
+                    BlendProfileMode.BLEND_MASK);
+            List<BlendProfile.Entry> entries = new ArrayList<>();
+            ListTag entriesTag = profileTag.getList("entries", Tag.TAG_COMPOUND);
+            for (int e = 0; e < entriesTag.size(); e++) {
+                CompoundTag entryTag = entriesTag.getCompound(e);
+                String bone = entryTag.getString("bone");
+                if (bone.isEmpty()) {
+                    continue;   // an unnamed entry can never resolve; it would only produce a warning
+                }
+                entries.add(new BlendProfile.Entry(bone, entryTag.getFloat("scale"),
+                        entryTag.getBoolean("children")));
+            }
+            profiles.put(name, new BlendProfile(name, mode, entries));
+        }
+        return profiles;
     }
 
     public static Skeleton read(CompoundTag tag) {
@@ -57,6 +135,6 @@ public final class SkeletonCodec {
             bind.setRotation(i, r[0], r[1], r[2], r[3]);
             bind.setScale(i, s[0], s[1], s[2]);
         }
-        return new Skeleton(joints, bind);
+        return new Skeleton(joints, bind, readProfiles(tag), tag.getString("previewSource"));
     }
 }

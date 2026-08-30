@@ -209,9 +209,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     /** Non-null answers blend space lookups from an unsaved editor document. */
     @Nullable
     private transient Function<String, BlendSpace> liveBlendSpaces;
-    /** The same for per-bone tables; see {@link #setLiveBlendProfiles}. */
-    @Nullable
-    private transient Function<String, com.lowdragmc.entitystudio.core.animgraph.BlendProfile> liveBlendProfiles;
     /**
      * Whether root motion moves the owner. The blueprint editor's preview turns this off and
      * compiles in-place instead (Unreal Persona's "Process Root Motion"), so authoring a walk cycle
@@ -468,16 +465,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         invalidate();
     }
 
-    /**
-     * The same, for the per-bone tables — the blend profile editor previews an unsaved one by
-     * pointing every reference at its own document.
-     */
-    public void setLiveBlendProfiles(
-            @Nullable Function<String, com.lowdragmc.entitystudio.core.animgraph.BlendProfile> resolver) {
-        this.liveBlendProfiles = resolver;
-        invalidate();
-    }
-
     /** Drives this component off an open editor document's IR instead of the saved asset. */
     public void setLiveIr(@Nullable Supplier<CompoundTag> supplier) {
         this.liveIr = supplier;
@@ -490,17 +477,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         this.liveEventGraph = supplier;
         this.lastLiveEventGraph = null;
         invalidate();
-    }
-
-    @Nullable
-    private com.lowdragmc.entitystudio.core.animgraph.BlendProfile resolveBlendProfile(String ref) {
-        if (liveBlendProfiles != null) {
-            var live = liveBlendProfiles.apply(ref);
-            if (live != null) {
-                return live;
-            }
-        }
-        return assets().blendProfile(ref);
     }
 
     @Nullable
@@ -1003,7 +979,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 return null;
             }
             AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                    clipRef -> assets().clip(clipRef), this::resolveBlendSpace, this::resolveBlendProfile);
+                    clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
             for (String diagnostic : binding.diagnostics()) {
                 EntityStudio.LOGGER.warn("layer overlay '{}': {}", ref, diagnostic);
             }
@@ -1041,7 +1017,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             return null;
         }
         AnimGraphBinding binding = AnimGraphBinding.bind(result.graph(), skeleton,
-                clipRef -> assets().clip(clipRef), this::resolveBlendSpace, this::resolveBlendProfile);
+                clipRef -> assets().clip(clipRef), this::resolveBlendSpace);
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose

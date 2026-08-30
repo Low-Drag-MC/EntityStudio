@@ -1,13 +1,12 @@
-package com.lowdragmc.entitystudio.core.animgraph;
+package com.lowdragmc.entitystudio.core.skeleton;
 
-import com.lowdragmc.entitystudio.core.skeleton.Joint;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.runtime.asset.BlendProfileCodec;
+import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +26,7 @@ class BlendProfileTest {
      *                                └─ arm_r ─ forearm_r ─ hand_r
      * </pre>
      */
-    private static Skeleton humanoid() {
+    private static Joint[] humanoidJoints() {
         String[] names = {"root", "pelvis", "spine", "chest", "neck", "head",
                 "arm_l", "forearm_l", "hand_l", "arm_r", "forearm_r", "hand_r"};
         int[] parents = {-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10};
@@ -35,7 +34,12 @@ class BlendProfileTest {
         for (int i = 0; i < names.length; i++) {
             joints[i] = new Joint(names[i], parents[i]);
         }
-        return new Skeleton(joints, new LocalPose(names.length));
+        return joints;
+    }
+
+    private static Skeleton humanoid() {
+        Joint[] joints = humanoidJoints();
+        return new Skeleton(joints, new LocalPose(joints.length));
     }
 
     private static float weightOf(Skeleton skeleton, float[] weights, String bone) {
@@ -45,7 +49,7 @@ class BlendProfileTest {
     }
 
     private static BlendProfile profile(BlendProfileMode mode, BlendProfile.Entry... entries) {
-        return new BlendProfile("test", mode, List.of(entries), "");
+        return new BlendProfile("test", mode, List.of(entries));
     }
 
     // ------------------------------------------------------------------ defaults
@@ -172,40 +176,77 @@ class BlendProfileTest {
     }
 
     // ------------------------------------------------------------------ codec
+    //
+    // The tables ride inside the skeleton, so the round trip is the skeleton's — which is also the
+    // only way they can be written, and therefore the only round trip worth asserting.
+
+    private static Skeleton roundTrip(Skeleton skeleton) {
+        return SkeletonCodec.read(SkeletonCodec.write(skeleton));
+    }
+
+    private static Skeleton carrying(BlendProfile... all) {
+        Map<String, BlendProfile> byName = new LinkedHashMap<>();
+        for (BlendProfile profile : all) {
+            byName.put(profile.name(), profile);
+        }
+        return new Skeleton(humanoidJoints(), new LocalPose(humanoidJoints().length), byName,
+                "file(./model.glb)");
+    }
 
     @Test
     void theCodecRoundTripsEverythingIncludingOrder() {
         BlendProfile before = new BlendProfile("Upper Body", BlendProfileMode.WEIGHT_FACTOR,
                 List.of(new BlendProfile.Entry("arm_l", 2f, true),
                         new BlendProfile.Entry("hand_l", 0.25f, false),
-                        new BlendProfile.Entry("arm_l", 0.5f, false)),
-                "file(./model.glb)");
-        BlendProfile after = BlendProfileCodec.read(BlendProfileCodec.write(before));
-        assertEquals(before.name(), after.name());
-        assertEquals(before.mode(), after.mode());
-        assertEquals(before.previewSource(), after.previewSource());
+                        new BlendProfile.Entry("arm_l", 0.5f, false)));
+        Skeleton after = roundTrip(carrying(before));
+        assertEquals("file(./model.glb)", after.previewSource());
+        BlendProfile read = after.profile("Upper Body");
+        assertTrue(read != null, "the table came back");
+        assertEquals(before.mode(), read.mode());
         // ⚠️ Asserted as a LIST, duplicate bone name and all. A map-shaped codec would round-trip
         // every value here and still be wrong: the third entry has to stay third, and has to stay.
-        assertEquals(before.entries(), after.entries());
+        assertEquals(before.entries(), read.entries());
+    }
+
+    @Test
+    void severalTablesRoundTripInTheOrderTheyWereAuthored() {
+        Skeleton after = roundTrip(carrying(
+                BlendProfile.empty("First", BlendProfileMode.BLEND_MASK),
+                BlendProfile.empty("Second", BlendProfileMode.TIME_FACTOR),
+                BlendProfile.empty("Third", BlendProfileMode.WEIGHT_FACTOR)));
+        // the editor lists them and an author navigates by that list, so the order is part of the file
+        assertEquals(List.of("First", "Second", "Third"), List.copyOf(after.profiles().keySet()));
+        assertEquals(BlendProfileMode.TIME_FACTOR, after.profile("Second").mode());
+    }
+
+    @Test
+    void aRigWithNoTablesRoundTripsWithNone() {
+        Skeleton bare = new Skeleton(humanoidJoints(), new LocalPose(humanoidJoints().length));
+        Skeleton after = roundTrip(bare);
+        assertTrue(after.profiles().isEmpty());
+        assertEquals("", after.previewSource());
+        assertEquals(bare.jointCount(), after.jointCount());
     }
 
     @Test
     void theCodecDropsAnUnnamedEntryRatherThanCarryingOneThatCanNeverResolve() {
-        var tag = BlendProfileCodec.write(new BlendProfile("p", BlendProfileMode.BLEND_MASK,
+        Skeleton after = roundTrip(carrying(new BlendProfile("p", BlendProfileMode.BLEND_MASK,
                 List.of(new BlendProfile.Entry("", 1f, false),
-                        new BlendProfile.Entry("arm_l", 1f, false)), ""));
-        BlendProfile read = BlendProfileCodec.read(tag);
+                        new BlendProfile.Entry("arm_l", 1f, false)))));
+        BlendProfile read = after.profile("p");
         assertEquals(1, read.entries().size());
         assertEquals("arm_l", read.entries().get(0).bone());
     }
 
     @Test
     void anUnknownModeReadsAsTheOneThatChangesNothing() {
-        var tag = BlendProfileCodec.write(BlendProfile.empty("p", BlendProfileMode.TIME_FACTOR));
-        tag.putString("mode", "SOME_MODE_FROM_A_LATER_BUILD");
-        // BLEND_MASK's default is 0, i.e. "this profile affects no bone" — the only honest answer
-        // for a table nobody can interpret
-        assertEquals(BlendProfileMode.BLEND_MASK, BlendProfileCodec.read(tag).mode());
+        var tag = SkeletonCodec.write(carrying(BlendProfile.empty("p", BlendProfileMode.TIME_FACTOR)));
+        tag.getList("profiles", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0)
+                .putString("mode", "SOME_MODE_FROM_A_LATER_BUILD");
+        // BLEND_MASK's default is 0, i.e. "this table affects no bone" — the only honest answer for
+        // one nobody can interpret
+        assertEquals(BlendProfileMode.BLEND_MASK, SkeletonCodec.read(tag).profile("p").mode());
     }
 
     // ------------------------------------------------------------------ scaleOf
