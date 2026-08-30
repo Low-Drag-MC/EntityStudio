@@ -1,0 +1,112 @@
+"""Mutation check for the blend profile work.
+
+Applies one deliberate defect at a time, runs the BlendProfile tests, and reports whether the
+suite noticed. A mutation that SURVIVES is a claim the tests do not actually make.
+
+Run from the repository root:  python tools/mutate_blendprofile.py
+"""
+import pathlib
+import subprocess
+
+MUTATIONS = [
+    ("mask default 0 -> 1",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileMode.java",
+     'BLEND_MASK(0f, "es.blendprofile.mode.blend_mask")',
+     'BLEND_MASK(1f, "es.blendprofile.mode.blend_mask")'),
+
+    ("transition ignores its blend profile",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/StateMachineNode.java",
+     "        out.blendPerJoint(tmp, alphas);",
+     "        out.blendWith(tmp, alpha);"),
+
+    ("compiler ignores blendMode (always branch filter)",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
+     'boolean useMasks = "BlendMask".equalsIgnoreCase(node.stringOption("blendMode", "BranchFilter"));',
+     "boolean useMasks = false;"),
+
+    ("expand ignores includeChildren",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfile.java",
+     "            if (!entry.includeChildren()) {\n                continue;\n            }",
+     "            if (true) {\n                continue;\n            }"),
+
+    ("expand applies entries in reverse",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfile.java",
+     "        for (Entry entry : entries) {\n            int bone = skeleton.indexOf(entry.bone());",
+     "        for (Entry entry : entries.reversed()) {\n            int bone = skeleton.indexOf(entry.bone());"),
+
+    ("weight factor no longer clamped to 1",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileWeights.java",
+     "        return clamp(alpha * factor, ZERO_ANIMWEIGHT_THRESH, 1f);",
+     "        return Math.max(alpha * factor, ZERO_ANIMWEIGHT_THRESH);"),
+
+    ("time factor loses its instant-arrival branch",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileWeights.java",
+     "        if (clampedFactor <= ZERO_ANIMWEIGHT_THRESH) {\n"
+     "            return 1f;   // no time at all: this bone is already there\n        }",
+     "        if (clampedFactor <= ZERO_ANIMWEIGHT_THRESH) {\n            return clamp01(alpha);\n        }"),
+
+    ("binding drops the mode-mismatch report",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/AnimGraphBinding.java",
+     "        if (!slot.accepts(resolved.mode())) {",
+     "        if (false) {"),
+
+    ("codec forgets entry order (sorts by bone)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/BlendProfileCodec.java",
+     "        for (BlendProfile.Entry entry : profile.entries()) {",
+     "        for (BlendProfile.Entry entry : profile.entries().stream()"
+     ".sorted(java.util.Comparator.comparing(BlendProfile.Entry::bone)).toList()) {"),
+
+    ("a transition with no profile still reserves a slot",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
+     "        if (!profileRef.isEmpty()) {",
+     "        if (true) {"),
+]
+
+
+def run_tests():
+    # ⚠️ Through cmd on Windows. Python 3.14 will not CreateProcess a .bat directly, and `./gradlew`
+    # is a shell script CreateProcess cannot run either — so a naive subprocess call here fails with
+    # WinError 193/2 rather than with a test result, which reads as "every mutation was killed".
+    if pathlib.Path("gradlew.bat").exists():
+        command = ["cmd", "/c", "gradlew.bat"]
+    else:
+        command = ["bash", "gradlew"]
+    proc = subprocess.run(
+        command + ["test", "--tests", "*BlendProfile*", "--console=plain", "-q"],
+        capture_output=True, text=True, timeout=900)
+    if proc.returncode == 0:
+        return None
+    lines = proc.stdout.splitlines() + proc.stderr.splitlines()
+    fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
+    return fails or ["(build failed)"]
+
+
+def main():
+    survived = []
+    for label, path, old, new in MUTATIONS:
+        target = pathlib.Path(path)
+        original = target.read_text(encoding="utf-8")
+        if old not in original:
+            print(f"SKIPPED    {label}  <- mutation no longer applies, update this script")
+            survived.append(label)
+            continue
+        target.write_text(original.replace(old, new, 1), encoding="utf-8")
+        try:
+            fails = run_tests()
+        finally:
+            target.write_text(original, encoding="utf-8")
+        if fails is None:
+            print(f"SURVIVED   {label}")
+            survived.append(label)
+        else:
+            print(f"killed     {label}  ({len(fails)} failing)")
+            for line in fails[:3]:
+                print(f"             {line[:150]}")
+    print()
+    print("survived:", len(survived), "of", len(MUTATIONS))
+    for label in survived:
+        print("  -", label)
+
+
+if __name__ == "__main__":
+    main()
