@@ -58,10 +58,35 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         // refusing to be looked at would leave every imported rig an icon with no way to find out
         // what is in it. LDLib2 splits the two predicates for exactly this.
         setCanOpen(path -> true);
+        // ⚠️ And copying is widened the same way, because the same conflation bit here.
+        //
+        // CacheResourceProvider answers canCopy=false, and its comment says why: copyResource used
+        // to mean "duplicate this, HERE", which for a cache folder is a write that silently fails
+        // after the undo entry has already been pushed. That is no longer what copyResource does —
+        // it now asks which WRITABLE provider to copy into (LDLib2's own comment: "a resource in a
+        // read-only builtin library, where beside the original is nowhere you are allowed to
+        // write"). The old meaning survives as duplicateResource.
+        //
+        // So the provider's "no" is now answering a question nobody asks any more, and it was
+        // costing the one gesture this whole editor is built around: the Copy entry did not appear
+        // in the menu, and Create Copy in the toolbar returned before doing anything.
+        setCanCopy(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
         // No setAddDefault: a skeleton with no joints cannot be constructed and would not mean
         // anything if it could. Rigs arrive by import and are forked with Copy.
     }
+
+    // ⚠️ There is deliberately no duplicateResource override here, and there was one for an hour.
+    //
+    // In the LDLib2 this project declares, duplicateResource is the copy FACTORY: serialize the
+    // asset, read it back, hand the detached object to copyResource. It writes nothing. Refusing it
+    // for a read-only provider — which is what it looks like it should mean — makes copyResource
+    // return at its `copied == null` check, so the Copy entry and the toolbar button both do
+    // nothing at all. Exactly the symptom this class was being fixed for.
+    //
+    // The name means "duplicate this in place" in a LATER LDLib2 than the one on the classpath. The
+    // local source checkout is ahead of the published artifact, and reading it as if it were the
+    // dependency is how that override got written.
 
     /** Opens a rig in an editor tab, or brings the one that is already open to the front. */
     public void openForEdit(IResourcePath path) {

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonPreviewPanel;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -76,6 +77,40 @@ public class SkeletonEditorScenario implements UIScenario {
                 .check("the editor says so", ctx -> !view(ctx).state().writable)
                 .check("and its Save button is not live", ctx -> !view(ctx).saveButton().isActive()))
                 .screenshot("50_skel_readonly");
+
+        // ⚠️ The gesture the whole editor is built around, and it was dead: the cache provider
+        // answers canCopy=false — correct when copyResource meant "duplicate this HERE", wrong since
+        // it began asking which writable provider to use. One stale predicate took out both the
+        // menu entry and the toolbar button, and neither said anything.
+        s.group("an imported rig can be copied somewhere writable", g -> g
+                .check("the panel offers it at all", ctx -> {
+                    var container = EsUiTest.providerContainer(ctx, SkeletonResource.INSTANCE);
+                    ctx.require("the es_skeleton panel is up", container != null);
+                    boolean allowed = container.getCanCopy().test(ctx.get(IMPORTED));
+                    ctx.log("canCopy(cache rig) = " + allowed);
+                    // the predicate the context menu's Copy entry is gated on — false, and an author
+                    // right-clicking an imported rig is offered nothing at all
+                    return allowed;
+                })
+                .check("and the toolbar's button is there", ctx ->
+                        ctx.count("#es_skeleton_make_copy") == 1));
+
+        // ⚠️ Asserted on the dialog's OWN fields, not on "a Dialog exists". LDLib2's copy prompt is
+        // built out of a target selector and a name field with those classes; a type check passes
+        // for any dialog at all, including the notification shown when there is nowhere to copy to.
+        EsUiTest.clickPoint(s, "press Create Copy", EsUiTest.at("#es_skeleton_make_copy"));
+        s.settleMs(400)
+                .check("it asks where to put the copy and what to call it", ctx -> {
+                    ctx.log("target selectors = " + ctx.count(".__copy-target-selector__")
+                            + ", name fields = " + ctx.count(".__copy-name-field__"));
+                    return ctx.count(".__copy-target-selector__") == 1
+                            && ctx.count(".__copy-name-field__") == 1;
+                })
+                .screenshot("50b_skel_copy_dialog");
+        EsUiTest.clickPoint(s, "dismiss it — where the copy lands is asserted below",
+                EsUiTest.at(".__cancel-button__"));
+        s.settleMs(300)
+                .check("the prompt closed", ctx -> ctx.count(".__copy-name-field__") == 0);
 
         // ⚠️ Closed before the copy is made, and not only for tidiness: every open tab carries a
         // toolbar with the same element ids, so a click query for the Save button below would find
@@ -252,6 +287,32 @@ public class SkeletonEditorScenario implements UIScenario {
                 }))
                 .screenshot("54_skel_mask_in_abp")
                 .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    // ---- input helpers ----
+
+    private static void pressAt(TestContext ctx, String selector) {
+        var bounds = ctx.el(selector).bounds();
+        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
+        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
+    }
+
+    /**
+     * Press a button <b>inside one view</b>.
+     *
+     * <p>Two rigs can be open at once and a document editor's controls carry the same ids in both,
+     * so {@code #es_skeleton_save} resolves to two elements and a global selector cannot say which.
+     */
+    private static void pressIn(TestContext ctx,
+                                @Nullable com.lowdragmc.lowdraglib2.gui.ui.UIElement root, String id) {
+        ctx.require("there is a view to press " + id + " in", root != null);
+        var found = EsUiTest.descendantsWithIdPrefix(root, id);
+        ctx.require("the view has a " + id + " button", !found.isEmpty());
+        var button = found.get(0);
+        float x = button.getPositionX() + button.getSizeWidth() / 2f;
+        float y = button.getPositionY() + button.getSizeHeight() / 2f;
+        ctx.input().mouseDown(x, y, 0);
+        ctx.input().mouseUp(x, y, 0);
     }
 
     // ---- lookups ----

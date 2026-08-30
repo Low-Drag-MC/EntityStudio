@@ -1052,8 +1052,17 @@ public final class EsFixtures {
         if (path == null) {
             throw new IllegalStateException("the cache provider does not list " + ref);
         }
-        var container = SkeletonResource.INSTANCE.createResourceProviderContainer(provider);
-        container.setEditor(EsUiTest.editor(ctx));
+        // ⚠️ Through the PANEL's own container, not a freshly constructed one. A container built
+        // here is not in the UI tree, and LDLib2 shows the copy dialog on the container — so the
+        // toolbar's Create Copy would silently do nothing, which is the exact symptom this scenario
+        // exists to catch. A test that constructs its own container cannot see it.
+        if (!EsUiTest.openResourceType(ctx, SkeletonResource.INSTANCE, provider)) {
+            throw new IllegalStateException("the es_skeleton panel would not open");
+        }
+        var container = EsUiTest.providerContainer(ctx, SkeletonResource.INSTANCE);
+        if (container == null) {
+            throw new IllegalStateException("the es_skeleton panel is not on screen");
+        }
         container.editResource(path);
         return path;
     }
