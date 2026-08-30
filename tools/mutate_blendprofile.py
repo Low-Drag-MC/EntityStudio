@@ -10,7 +10,7 @@ import subprocess
 
 MUTATIONS = [
     ("mask default 0 -> 1",
-     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfileMode.java",
+     "src/main/java/com/lowdragmc/entitystudio/core/skeleton/BlendProfileMode.java",
      'BLEND_MASK(0f, "es.blendprofile.mode.blend_mask")',
      'BLEND_MASK(1f, "es.blendprofile.mode.blend_mask")'),
 
@@ -25,12 +25,12 @@ MUTATIONS = [
      "boolean useMasks = false;"),
 
     ("expand ignores includeChildren",
-     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfile.java",
+     "src/main/java/com/lowdragmc/entitystudio/core/skeleton/BlendProfile.java",
      "            if (!entry.includeChildren()) {\n                continue;\n            }",
      "            if (true) {\n                continue;\n            }"),
 
     ("expand applies entries in reverse",
-     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/BlendProfile.java",
+     "src/main/java/com/lowdragmc/entitystudio/core/skeleton/BlendProfile.java",
      "        for (Entry entry : entries) {\n            int bone = skeleton.indexOf(entry.bone());",
      "        for (Entry entry : entries.reversed()) {\n            int bone = skeleton.indexOf(entry.bone());"),
 
@@ -51,10 +51,20 @@ MUTATIONS = [
      "        if (false) {"),
 
     ("codec forgets entry order (sorts by bone)",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/BlendProfileCodec.java",
-     "        for (BlendProfile.Entry entry : profile.entries()) {",
-     "        for (BlendProfile.Entry entry : profile.entries().stream()"
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/SkeletonCodec.java",
+     "            for (BlendProfile.Entry boneEntry : profile.entries()) {",
+     "            for (BlendProfile.Entry boneEntry : profile.entries().stream()"
      ".sorted(java.util.Comparator.comparing(BlendProfile.Entry::bone)).toList()) {"),
+
+    ("the skeleton stops carrying its tables",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/SkeletonCodec.java",
+     "        writeProfiles(skeleton, tag);",
+     "        if (false) writeProfiles(skeleton, tag);"),
+
+    ("a named table is looked up on the wrong thing",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/AnimGraphBinding.java",
+     "        BlendProfile resolved = skeleton.profile(slot.name());",
+     "        BlendProfile resolved = null;"),
 
     ("a transition with no profile still reserves a slot",
      "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
