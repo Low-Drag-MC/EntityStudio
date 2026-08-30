@@ -5,10 +5,13 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import net.minecraft.network.chat.Component;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -47,11 +50,12 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
                 kind -> setter.accept(new InputBinding(firstOf(kind), getter.get().mapping())),
                 KeyKind.VANILLA, true, List.of(KeyKind.values()),
                 kind -> Component.translatable(kind.translationKey()).getString(),
-                (kind, rows) -> rows.addConfigurators(new SelectorConfigurator<>("es.input.key",
+                (kind, rows) -> rows.addConfigurators(new SearchComponentConfigurator<>(
+                        "es.input.key",
                         () -> getter.get().key().id(),
                         id -> setter.accept(new InputBinding(
                                 new KeySpec(kind, id), getter.get().mapping())),
-                        "", true, KeyCatalogue.candidates(kind), KeyCatalogue.labeller()))));
+                        keySearch(kind), true))));
 
         // ⚠️ The same asset-reference row every other reference in the project uses — selector
         // dialog, preview, drag a tile from the Resources panel onto it. It was a plain string
@@ -79,6 +83,53 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         replacement.triggers().addAll(getter.get().mapping().triggers());
         replacement.modifiers().addAll(getter.get().mapping().modifiers());
         return replacement;
+    }
+
+    /**
+     * <b>Typing to find a key, rather than scrolling a list of four hundred.</b>
+     *
+     * <p>⚠️ <b>A dropdown is unusable at this size and that is not a matter of taste.</b>
+     * {@code raw} offers every key {@code InputConstants} can name — several hundred — and
+     * {@code vanilla} offers every {@code KeyMapping} every installed mod registered. Picking "the
+     * one for C" out of that by scrolling is the difference between a field an author uses and one
+     * they give up on.
+     *
+     * <p>⚠️ <b>Matched on the label as well as the id.</b> An author looking for the jump key types
+     * "jump", and the mapping's id happens to contain it — but they may equally type "walk" for
+     * {@code key.forward}, whose id says "forward" and whose label says "Walk Forwards". Searching
+     * only the id would answer nothing for a perfectly reasonable word, and the id is the half the
+     * author never sees.
+     */
+    private static SearchComponentConfigurator.ISearchConfigurator<String> keySearch(KeyKind kind) {
+        Function<String, String> label = KeyCatalogue.labeller();
+        return new SearchComponentConfigurator.ISearchConfigurator<>() {
+            @Override
+            public String defaultValue() {
+                return "";
+            }
+
+            @Override
+            public String resultText(String value) {
+                return value.isEmpty() ? "" : label.apply(value);
+            }
+
+            @Override
+            public Component mapping(String value) {
+                return Component.literal(resultText(value));
+            }
+
+            @Override
+            public void search(String word, IResultHandler<String> handler) {
+                String needle = word.toLowerCase(Locale.ROOT);
+                for (String candidate : KeyCatalogue.candidates(kind)) {
+                    if (needle.isEmpty()
+                            || candidate.toLowerCase(Locale.ROOT).contains(needle)
+                            || label.apply(candidate).toLowerCase(Locale.ROOT).contains(needle)) {
+                        handler.acceptResult(candidate);
+                    }
+                }
+            }
+        };
     }
 
     /**

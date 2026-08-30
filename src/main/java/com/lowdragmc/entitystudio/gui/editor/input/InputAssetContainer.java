@@ -78,11 +78,12 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
             layout.heightPercent(100);
         }).style(style -> style.backgroundTexture(icon)));
 
-        // ⚠️ Everything opens; whether it opens WRITABLE is asked of the provider in openForEdit.
-        // A built-in refuses to be edited and that is right; refusing to be looked at would leave
-        // the actions every project uses as icons with no way to find out what they are. Same split
-        // ClipProviderContainer makes for read-only imported clips.
-        setCanEdit(path -> true);
+        // ⚠️ canOpen, NOT canEdit. A built-in refuses to be edited and that is right; refusing to
+        // be looked at would leave the actions every project uses as icons with no way to find out
+        // what they are. LDLib2 splits the two predicates for exactly this, and labels its own menu
+        // entry "view" rather than "edit" off canEdit — forcing canEdit true would have the menu
+        // offer to edit something that cannot be.
+        setCanOpen(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }
 

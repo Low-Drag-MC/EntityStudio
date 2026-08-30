@@ -133,12 +133,6 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         // saved document offering a live Save button reads as "my save did nothing".
         row.addEventListener(UIEvents.TICK, e -> save.setActive(writable && isDirty()));
 
-        Button copy = new Button();
-        copy.setText("es.input.make_copy")
-                .setOnClick(e -> onCreateCopy.run())
-                .setId("es_input_make_copy");
-        copy.style(style -> style.tooltips(Component.translatable("es.input.make_copy.tips")));
-
         Label status = new Label();
         status.setId("es_input_status");
         status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(writable
@@ -149,7 +143,19 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
                 .textAlignVertical(Vertical.CENTER));
         status.layout(layout -> layout.flex(1).heightPercent(100));
 
-        row.addChildren(save, copy, status);
+        row.addChildren(save);
+        // ⚠️ Only where it means something. "Create Editable Copy" is the way OUT of a read-only
+        // asset; on one you can already edit it is a second, worse route to the panel's own Copy —
+        // and it invites the reading that saving is somehow not available here either.
+        if (!writable) {
+            Button copy = new Button();
+            copy.setText("es.input.make_copy")
+                    .setOnClick(e -> onCreateCopy.run())
+                    .setId("es_input_make_copy");
+            copy.style(style -> style.tooltips(Component.translatable("es.input.make_copy.tips")));
+            row.addChild(copy);
+        }
+        row.addChild(status);
         return row;
     }
 

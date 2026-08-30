@@ -140,6 +140,10 @@ public class InputAssetScenario implements UIScenario {
                             ctx.count(".__configurator_line__") > 0)
                     .check("and a Save that is inactive until something changes", ctx ->
                             !view(ctx).isDirty())
+                    // ⚠️ Create Editable Copy is the way OUT of a read-only asset. On one you can
+                    // already edit it is a second, worse route to the panel's own Copy.
+                    .check("no Create Editable Copy, because this one is editable", ctx ->
+                            ctx.count("#es_input_make_copy") == 0)
                     .screenshot("95_input_action_editor")
                     .step("close it", ctx -> view(ctx).removeSelf());
         });
@@ -162,13 +166,18 @@ public class InputAssetScenario implements UIScenario {
                         ctx.log("key kinds offered: " + candidates);
                         return candidates.size() == KeyKind.values().length;
                     })
-                    .check("and the key row offers this machine's own key mappings", ctx -> {
-                        List<?> keys = candidatesOf(ctx, String.class);
-                        ctx.log("key candidates = " + keys.size()
-                                + (keys.isEmpty() ? "" : ", e.g. " + keys.get(0)));
-                        // an empty list is a catalogue that was never installed, which draws an
-                        // empty dropdown and reads as "you cannot pick a key"
-                        return keys.contains(BOUND_KEY);
+                    // ⚠️ Driven, not read: the key row is a search box because raw offers several
+                    // hundred keys and vanilla offers every mapping every installed mod registered.
+                    // Nothing coming back is a catalogue that was never installed, which draws an
+                    // empty box and reads as "you cannot pick a key".
+                    .check("typing an id into the key row finds it", ctx ->
+                            keySearch(ctx, "jump").contains(BOUND_KEY))
+                    // and by the name the author actually sees: key.forward is called "Walk
+                    // Forwards", so searching the id alone would answer nothing for "walk"
+                    .check("and typing the label the controls screen shows finds it too", ctx -> {
+                        List<String> hits = keySearch(ctx, "walk");
+                        ctx.log("searching 'walk' found " + hits);
+                        return hits.contains("key.forward");
                     })
                     .screenshot("96_input_context_editor");
         });
@@ -250,6 +259,20 @@ public class InputAssetScenario implements UIScenario {
                     .check("while Create Editable Copy is offered", ctx ->
                             ctx.count("#es_input_make_copy") == 1)
                     .screenshot("97_input_builtin_readonly");
+            // ⚠️ And it has to DO something. It did nothing at all: the copy-to dialog is a LDLib2
+            // feature this project's declared version did not have, so `copyResource` fell back to
+            // writing beside the original — which for a built-in is a provider that refuses writes.
+            // A button that silently does nothing is what a check on its presence cannot see.
+            EsUiTest.clickPoint(g, "press Create Editable Copy",
+                    EsUiTest.at("#es_input_make_copy"));
+            g.settleMs(500)
+                    .check("it asks where to put the copy", ctx -> {
+                        ctx.log("target selectors = " + ctx.count(".__copy-target-selector__")
+                                + ", name fields = " + ctx.count(".__copy-name-field__"));
+                        return ctx.count(".__copy-target-selector__") == 1
+                                && ctx.count(".__copy-name-field__") == 1;
+                    })
+                    .screenshot("98_input_copy_dialog");
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -358,6 +381,19 @@ public class InputAssetScenario implements UIScenario {
             ctx.log("could not read " + filePath.file + ": " + e);
             return -1;
         }
+    }
+
+    /** What the key row's search box answers for a word — see {@code InputBinding.keySearch}. */
+    @SuppressWarnings("unchecked")
+    private static List<String> keySearch(TestContext ctx, String word) {
+        var search = firstOfType(view(ctx),
+                com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class);
+        List<String> hits = new ArrayList<>();
+        if (search != null) {
+            ((com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator<String>) search)
+                    .search(word, hits::add);
+        }
+        return hits;
     }
 
     /**
