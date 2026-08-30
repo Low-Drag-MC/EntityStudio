@@ -14,7 +14,6 @@ import net.minecraft.util.Tuple;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -111,16 +110,13 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         boolean writable = resourceProvider.canEdit(path);
 
         UUID uuid = UUID.randomUUID();
-        AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         InputAssetEditorView<T> view = new InputAssetEditorView<>(working, writable, icon,
-                saved -> save(pathCache.get(), saved),
-                () -> copyResource(pathCache.get()));
+                saved -> save(path, saved),
+                () -> copyResource(path));
         view.setAssetPath(path);
-        view.addEventListener(UIEvents.ADDED,
-                e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(path, view)));
         view.addEventListener(UIEvents.REMOVED, e -> OPEN_VIEWS.remove(uuid));
         view.setCanRemove(true);
-        view.setIcon(icon);
         editor.placeView(view, () -> editor.centerWindow.getLeftTop());
         bringToFront(view);
     }

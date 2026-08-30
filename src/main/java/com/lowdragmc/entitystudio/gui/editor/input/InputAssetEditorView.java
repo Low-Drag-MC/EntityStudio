@@ -74,7 +74,7 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
     /** False for a built-in, and for anything whose provider refuses writes. */
     private final boolean writable;
 
-    /** @return true when the asset reached the library — a failed save must not clear the flag. */
+    /** Answers true when the asset reached the library; a failed save must not clear the flag. */
     private final Predicate<T> onSave;
 
     private final Runnable onCreateCopy;
@@ -106,7 +106,14 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         addChild(inspector);
         // One listener at the root catches every edit anywhere in the tree, including inside a
         // trigger's own fields and inside a binding row's nested selectors.
-        inspector.inspect(working, configurator -> version++);
+        var rows = inspector.inspect(working, configurator -> version++);
+        if (!writable) {
+            // ⚠️ <b>The rows, not the whole panel.</b> Read-only has to mean the fields do not take
+            // a keystroke — "you may type but Save is greyed" is a worse lie than not opening at
+            // all. Disabling the Inspector itself would take the scroller with it, and a document
+            // you cannot scroll is one you cannot read either.
+            rows.setAllowHitTest(false);
+        }
     }
 
     // ---- toolbar ----
@@ -174,23 +181,9 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         return writable;
     }
 
-    /** Edit count and the count at the last save — the two halves of the dirty flag, for a test. */
-    public int version() {
-        return version;
-    }
-
-    public int savedVersion() {
-        return savedVersion;
-    }
-
     /** The library path this was opened from; also the tab's title. */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
-    }
-
-    @Nullable
-    public IResourcePath assetPath() {
-        return assetPath;
     }
 
     private Component tabName() {

@@ -252,6 +252,14 @@ public class InputAssetScenario implements UIScenario {
                     .check("not over the shared built-in itself", ctx ->
                             view(ctx).working()
                                     != BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS))
+                    // ⚠️ Read-only has to mean the FIELDS refuse a keystroke. "You may type but
+                    // Save is greyed" is a worse lie than not opening at all, and it is what this
+                    // showed until the rows were switched off.
+                    .check("and its rows do not take clicks", ctx -> {
+                        var row = firstOfType(view(ctx),
+                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class);
+                        return row != null && !row.isAllowHitTest();
+                    })
                     .check("and Save refuses", ctx -> {
                         var open = view(ctx);
                         return !open.save() && !open.isDirty();

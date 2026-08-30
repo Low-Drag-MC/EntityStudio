@@ -58,7 +58,10 @@ class LangCoverageTest {
             // with three options called "vanilla", "raw" and "axis".
             Pattern.compile("new \\w*Configurator\\w*(?:<[^>]*>)?\\(\\s*\"([^\"]+)\""),
             Pattern.compile("new ConfiguratorGroup\\(\\s*\"([^\"]+)\""),
-            Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""));
+            Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""),
+            // A button's label is exactly as author-visible as a configurator's name, and the
+            // toolbar of every document editor here is built this way — none of it was covered.
+            Pattern.compile("setText\\(\\s*\"([^\"]+)\""));
 
     /**
      * What a translation key looks like, so that a constructor taking a plain display string is not
