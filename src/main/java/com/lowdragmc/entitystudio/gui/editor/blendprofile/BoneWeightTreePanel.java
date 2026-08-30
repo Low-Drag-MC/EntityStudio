@@ -215,7 +215,12 @@ public class BoneWeightTreePanel extends UIElement {
         BoneNode root = BoneNode.rootOf(skeleton);
         tree.setRoot(root);
         if (root != null) {
-            tree.expandNode(root);
+            // ⚠️ The WHOLE rig, not just the root's children. Every bone here carries a value the
+            // author has to be able to see and set, and a tree that opens showing two rows makes a
+            // 25-bone rig look like a two-bone one. Unreal's Skeleton Tree opens expanded for the
+            // same reason. A deep rig is then a long scrolling list, which is the correct trade —
+            // the alternative is clicking down a chain to find out whether anything is in the mask.
+            tree.expandAllNodesIf(root, node -> true);
         }
     }
 
@@ -234,26 +239,47 @@ public class BoneWeightTreePanel extends UIElement {
         }
         state.setFocusedBone(bone);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_subtree",
-                () -> editor.accept("es.blendprofile.edit.include",
-                        () -> state.document.set(bone, 1f, true)));
-        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_bone",
-                () -> editor.accept("es.blendprofile.edit.include",
-                        () -> state.document.set(bone, 1f, false)));
+        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_subtree", () -> includeSubtree(bone));
+        menu.leaf(Icons.CHECK, "es.blendprofile.menu.include_bone", () -> includeBone(bone));
         menu.crossLine();
-        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_subtree",
-                () -> editor.accept("es.blendprofile.edit.exclude",
-                        () -> state.document.set(bone, 0f, true)));
-        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_bone",
-                () -> editor.accept("es.blendprofile.edit.exclude",
-                        () -> state.document.set(bone, 0f, false)));
+        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_subtree", () -> excludeSubtree(bone));
+        menu.leaf(Icons.REMOVE_FILE, "es.blendprofile.menu.exclude_bone", () -> excludeBone(bone));
         menu.crossLine();
-        // NOT "set it to the default": removing the entry is what lets an ancestor's subtree entry
-        // reach this bone again, and those two differ everywhere it matters
-        menu.leaf(Icons.DELETE, "es.blendprofile.menu.clear_bone",
-                () -> editor.accept("es.blendprofile.edit.clear",
-                        () -> state.document.remove(bone)));
+        menu.leaf(Icons.DELETE, "es.blendprofile.menu.clear_bone", () -> clearBone(bone));
         editorUi.openMenu(this, x, y, menu);
+    }
+
+    // ------------------------------------------------------------------ the actions themselves
+    //
+    // Named methods rather than lambdas inside the menu, so the autotest harness can perform one
+    // without driving a context menu — and, more to the point, so that when it does it performs the
+    // SAME action a click does. A test that wrote the entry itself would pass with the menu unwired.
+
+    /** Includes a bone and everything below it: one entry, expanded against whatever rig it meets. */
+    public void includeSubtree(String bone) {
+        editor.accept("es.blendprofile.edit.include", () -> state.document.set(bone, 1f, true));
+    }
+
+    public void includeBone(String bone) {
+        editor.accept("es.blendprofile.edit.include", () -> state.document.set(bone, 1f, false));
+    }
+
+    public void excludeSubtree(String bone) {
+        editor.accept("es.blendprofile.edit.exclude", () -> state.document.set(bone, 0f, true));
+    }
+
+    public void excludeBone(String bone) {
+        editor.accept("es.blendprofile.edit.exclude", () -> state.document.set(bone, 0f, false));
+    }
+
+    /**
+     * Drops the bone's entry.
+     *
+     * <p>⚠️ Not "set it to the mode's default". Removing the entry is what lets an ancestor's
+     * subtree entry reach this bone again, and the two differ everywhere it matters.
+     */
+    public void clearBone(String bone) {
+        editor.accept("es.blendprofile.edit.clear", () -> state.document.remove(bone));
     }
 
     // ------------------------------------------------------------------ tree model

@@ -132,7 +132,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
 
     // ---- the packed mask list. Only these three touch the encoding.
 
-    static String maskAt(String packed, int layer) {
+    public static String maskAt(String packed, int layer) {
         if (packed.isEmpty() || layer < 0) {
             return "";
         }
@@ -147,7 +147,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
      * while layers 0 and 1 are empty, or setting a mask on the last layer alone would write a
      * one-element list and land on the first.
      */
-    static String withMaskAt(String packed, int layer, String ref, int layers) {
+    public static String withMaskAt(String packed, int layer, String ref, int layers) {
         List<String> parts = new ArrayList<>(List.of(packed.isEmpty()
                 ? new String[0] : packed.split("\n", -1)));
         while (parts.size() < Math.max(layers, layer + 1)) {

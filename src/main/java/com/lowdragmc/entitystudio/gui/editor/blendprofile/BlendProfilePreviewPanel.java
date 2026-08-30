@@ -155,25 +155,55 @@ public class BlendProfilePreviewPanel extends UIElement {
         var bones = driver.bones();
         float[] table = weights();
         String focused = state.focusedBone();
-        var consumer = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lines());
+        // ⚠️ noDepthLines, not RenderType.lines(). A rig lives INSIDE its mesh, so a depth-tested
+        // skeleton is drawn perfectly and hidden completely — the first run of this panel rendered a
+        // fox with no visible bones at all and looked like an overlay that was never wired up.
+        // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
+        // which is what makes a weight colour readable at all.
+        var consumer = buffers.getBuffer(
+                com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines());
         var pose = poseStack.last();
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();
         for (int joint = 0; joint < skeleton.jointCount() && joint < bones.length; joint++) {
+            ESObject boneObject = bones[joint] == null ? null : bones[joint].resolve(root);
+            if (boneObject == null) {
+                continue;
+            }
+            boolean isFocused = focused != null && focused.equals(skeleton.joint(joint).name());
+            int color = isFocused ? FOCUS_COLOR : colorFor(joint < table.length ? table[joint] : 0f);
+            to.set(boneObject.transform().worldPosition());
+            // A marker at every joint, whether or not it has a segment leading to it. Without it the
+            // root and every chain tip — the hand, the head, the toes, which are exactly the bones a
+            // mask is usually drawn around — would have no colour of their own on screen.
+            marker(consumer, pose, to, color);
             int parent = skeleton.joint(joint).parent();
             if (parent < 0 || parent >= bones.length) {
                 continue;   // a root joint has no segment of its own to draw
             }
-            ESObject boneObject = bones[joint] == null ? null : bones[joint].resolve(root);
             ESObject parentObject = bones[parent] == null ? null : bones[parent].resolve(root);
-            if (boneObject == null || parentObject == null) {
+            if (parentObject == null) {
                 continue;
             }
             from.set(parentObject.transform().worldPosition());
-            to.set(boneObject.transform().worldPosition());
-            boolean isFocused = focused != null && focused.equals(skeleton.joint(joint).name());
-            segment(consumer, pose, from, to,
-                    isFocused ? FOCUS_COLOR : colorFor(joint < table.length ? table[joint] : 0f));
+            segment(consumer, pose, from, to, color);
+        }
+    }
+
+    /** Half-length of a joint marker's arms, in world units. Small enough not to hide a short bone. */
+    private static final float MARKER_SIZE = 0.03f;
+
+    /** A three-axis cross at a joint, so a bone with no segment still has a visible colour. */
+    private static void marker(com.mojang.blaze3d.vertex.VertexConsumer consumer,
+                               PoseStack.Pose pose, Vector3f at, int color) {
+        Vector3f a = new Vector3f();
+        Vector3f b = new Vector3f();
+        for (int axis = 0; axis < 3; axis++) {
+            a.set(at);
+            b.set(at);
+            a.setComponent(axis, at.get(axis) - MARKER_SIZE);
+            b.setComponent(axis, at.get(axis) + MARKER_SIZE);
+            segment(consumer, pose, a, b, color);
         }
     }
 

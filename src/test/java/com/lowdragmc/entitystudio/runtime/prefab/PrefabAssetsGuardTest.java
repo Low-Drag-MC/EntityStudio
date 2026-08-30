@@ -89,19 +89,44 @@ class PrefabAssetsGuardTest {
         }
     }
 
-    /** And the forwarding actually forwards, rather than being an override that returns null. */
+    /**
+     * And the forwarding actually forwards — to <b>its own</b> counterpart, rather than being an
+     * override that returns null or one that was copy-pasted onto the neighbouring method.
+     *
+     * <p>⚠️ Driven by reflection over every {@code (String) -> T} method the interface declares,
+     * not by a list. A hand-written list is the same thing that was forgotten in the first place,
+     * and it had already drifted: it named three of the nine lookups, so six of them could have been
+     * forwarded to the wrong asset kind and nothing here would have said so.
+     */
     @Test
-    void aGuardedResolverIsAskedForANonBlankReference() {
+    void everyGuardedLookupIsAskedForANonBlankReference() {
         PrefabAssets.Resolver original = PrefabAssets.server();
         try {
             Recorder recorder = new Recorder();
             PrefabAssets.installServer(recorder);
             PrefabAssets.Resolver guarded = PrefabAssets.server();
 
-            guarded.script("estest:something");
-            guarded.inputAction("estest:something");
-            guarded.inputContext("estest:something");
-            assertEquals(List.of("script", "inputAction", "inputContext"), recorder.asked);
+            List<String> expected = new ArrayList<>();
+            for (Method declared : PrefabAssets.Resolver.class.getDeclaredMethods()) {
+                if (declared.isSynthetic() || Modifier.isStatic(declared.getModifiers())
+                        || DERIVED.contains(declared.getName())
+                        || declared.getParameterCount() != 1
+                        || declared.getParameterTypes()[0] != String.class) {
+                    continue;
+                }
+                expected.add(declared.getName());
+                try {
+                    declared.invoke(guarded, "estest:something");
+                } catch (Exception e) {
+                    throw new AssertionError("guarded." + declared.getName() + " threw", e);
+                }
+            }
+            // sorted, because getDeclaredMethods has no defined order and the point is the SET
+            expected.sort(null);
+            List<String> asked = new ArrayList<>(recorder.asked);
+            asked.sort(null);
+            assertEquals(expected, asked,
+                    "every string-keyed lookup must reach the resolver as itself");
 
             recorder.asked.clear();
             guarded.script("");
@@ -122,10 +147,23 @@ class PrefabAssetsGuardTest {
         }
     }
 
-    /** Answers nothing, and writes down what it was asked. */
+    /**
+     * Answers nothing, and writes down what it was asked.
+     *
+     * <p>⚠️ It has to override <b>every</b> lookup, including the ones the interface gives a
+     * {@code default}. An unoverridden default runs instead of this and records nothing, so the
+     * sweep above would report the guard as not forwarding a method it forwards perfectly well —
+     * which is how {@code displayName} first showed up as a failure.
+     */
     private static final class Recorder implements PrefabAssets.Resolver {
 
         private final List<String> asked = new ArrayList<>();
+
+        @Override
+        public String displayName(String ref) {
+            asked.add("displayName");
+            return ref;
+        }
 
         @Override
         public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {

@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
@@ -17,11 +20,14 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -1013,6 +1019,138 @@ public final class EsFixtures {
             throw new IllegalStateException("could not write the prefab " + id);
         }
         return id;
+    }
+
+    // ---- blend profiles ----
+
+    /**
+     * An <b>empty</b> blend mask on the fox's rig, opened for edit.
+     *
+     * <p>Empty on purpose: the scenario's job is to author it through the UI — right-clicking a bone
+     * and picking "include with children" is the gesture being tested, and a fixture that arrived
+     * with entries already in it would let every later assertion pass without that gesture working.
+     * The preview source is filled in because picking a model from an asset dialog is a different
+     * test, and without one there is no rig and therefore no tree to click.
+     */
+    public static IResourcePath createAndOpenBlendProfile(TestContext ctx, String name,
+                                                          BlendProfileMode mode) {
+        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+        BlendProfile profile = new BlendProfile(name, mode, List.of(), source == null ? "" : source);
+        return EsUiTest.addAndOpen(ctx, BlendProfileResource.INSTANCE, name, profile);
+    }
+
+    /**
+     * A bone of the given rig worth testing a subtree edit on: it has descendants <b>and a
+     * sibling</b>, so its subtree is one limb of the rig rather than most of it.
+     *
+     * <p>⚠️ Both conditions, and the second one is the trap. "The first bone with children" is the
+     * root on every rig, whose subtree is the entire skeleton — so an "include with children" test
+     * built on it can only assert that everything got included, and would pass just as happily
+     * against an implementation that ignored the flag and set the whole rig. Requiring a sibling is
+     * what makes {@link #boneOutsideSubtreeOf} able to answer with a genuinely different limb.
+     */
+    @Nullable
+    public static String someBoneWithChildren(@Nullable Skeleton skeleton) {
+        if (skeleton == null) {
+            return null;
+        }
+        for (int i = 0; i < skeleton.jointCount(); i++) {
+            String candidate = skeleton.joint(i).name();
+            if (childOf(skeleton, candidate) != null && hasSibling(skeleton, i)
+                    && boneOutsideSubtreeOf(skeleton, candidate) != null) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasSibling(Skeleton skeleton, int joint) {
+        int parent = skeleton.joint(joint).parent();
+        if (parent < 0) {
+            return false;
+        }
+        for (int i = 0; i < skeleton.jointCount(); i++) {
+            if (i != joint && skeleton.joint(i).parent() == parent) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The first descendant of {@code bone}, i.e. something an "include children" edit must reach. */
+    @Nullable
+    public static String childOf(@Nullable Skeleton skeleton, @Nullable String bone) {
+        if (skeleton == null || bone == null) {
+            return null;
+        }
+        int parent = skeleton.indexOf(bone);
+        for (int i = parent + 1; i < skeleton.jointCount(); i++) {
+            if (skeleton.joint(i).parent() == parent) {
+                return skeleton.joint(i).name();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A bone on a <b>different branch</b> of the rig — something an "include with children" edit
+     * must not reach.
+     *
+     * <p>⚠️ Ancestors are skipped deliberately. They are outside the subtree and they are a very
+     * weak witness: on most rigs the only bones above a limb are one or two transport joints, so a
+     * test that settles for one is asserting almost nothing about where the subtree stops. A bone
+     * whose own ancestry never passes through {@code bone} is a real elsewhere.
+     */
+    @Nullable
+    public static String boneOutsideSubtreeOf(@Nullable Skeleton skeleton, @Nullable String bone) {
+        if (skeleton == null || bone == null) {
+            return null;
+        }
+        int root = skeleton.indexOf(bone);
+        if (root < 0) {
+            return null;
+        }
+        boolean[] inSubtree = new boolean[skeleton.jointCount()];
+        inSubtree[root] = true;
+        for (int i = root + 1; i < skeleton.jointCount(); i++) {
+            int parent = skeleton.joint(i).parent();
+            inSubtree[i] = parent >= 0 && inSubtree[parent];
+        }
+        for (int i = 0; i < skeleton.jointCount(); i++) {
+            if (!inSubtree[i] && !isAncestorOf(skeleton, i, root)) {
+                return skeleton.joint(i).name();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isAncestorOf(Skeleton skeleton, int candidate, int joint) {
+        for (int at = joint; at >= 0; at = skeleton.joint(at).parent()) {
+            if (at == candidate) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Adds a Layered Blend Per Bone node to the open blueprint, in Blend Mask mode, with
+     * {@code maskRef} on layer 0 — what dropping a saved mask onto a graph has to end up as.
+     *
+     * <p>Written through {@code setOption} rather than by constructing the node's option map,
+     * because that is the same path the details pane's asset picker takes: the reference lands in
+     * the packed {@code masks} list, and the packing is the part that can be wrong.
+     */
+    public static void addLayeredBlendWithMask(TestContext ctx, String maskRef) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        if (view == null) {
+            throw new IllegalStateException("no blueprint editor is open");
+        }
+        var graph = view.graphEditor().getCurrentView().getGraph();
+        var model = (CustomGraphModelImpl) graph.graphModel;
+        NodeModel node = ESGameTestHelpers.addNode(model, LayeredBlendPerBoneEditorNode.class);
+        ESGameTestHelpers.setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        ESGameTestHelpers.setOption(node, "masks", maskRef);
     }
 
     // ---- blend spaces ----

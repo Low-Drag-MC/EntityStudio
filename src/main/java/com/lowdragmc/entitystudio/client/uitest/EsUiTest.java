@@ -462,6 +462,24 @@ public final class EsUiTest {
         return fallback;
     }
 
+    /** The blend profile under test is the FRONT tab; several can be open at once. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfileEditorView
+            blendProfileView(TestContext ctx) {
+        com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfileEditorView fallback = null;
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.blendprofile
+                    .BlendProfileEditorView profile) {
+                var host = profile.getViewContainer();
+                if (host != null && host.isViewSelected(profile)) {
+                    return profile;
+                }
+                fallback = profile;
+            }
+        }
+        return fallback;
+    }
+
     @Nullable
     public static AnimationBlueprintComponent previewDriver(TestContext ctx) {
         ABPEditorView view = blueprintView(ctx);
