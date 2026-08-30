@@ -106,13 +106,32 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         addChild(inspector);
         // One listener at the root catches every edit anywhere in the tree, including inside a
         // trigger's own fields and inside a binding row's nested selectors.
-        var rows = inspector.inspect(working, configurator -> version++);
+        // ⚠️ <b>No listener at all when it is read-only, so nothing can ever be dirty.</b> That is
+        // what makes closing a built-in close, rather than asking whether to save a document that
+        // has no Save. Guarding it in onClose instead would leave a tab titled with a "*" over an
+        // asset nobody can write.
+        var rows = inspector.inspect(working, writable ? configurator -> version++ : null);
         if (!writable) {
-            // ⚠️ <b>The rows, not the whole panel.</b> Read-only has to mean the fields do not take
-            // a keystroke — "you may type but Save is greyed" is a worse lie than not opening at
-            // all. Disabling the Inspector itself would take the scroller with it, and a document
-            // you cannot scroll is one you cannot read either.
-            rows.setAllowHitTest(false);
+            refuseClicks(rows);
+        }
+    }
+
+    /**
+     * Switches an element and <b>everything under it</b> out of hit testing.
+     *
+     * <p>⚠️ <b>Recursive, and it has to be.</b> {@code UIElement.hitTest} descends into children
+     * <i>before</i> it consults {@code isAllowHitTest}, which only decides whether <i>that</i>
+     * element may be the target. Setting it on the group alone therefore blocks the group and leaves
+     * every row inside it live — which is what "read-only" meant here until somebody typed into a
+     * built-in and found the tab asking whether to save.
+     *
+     * <p>Only the configurator group, never the Inspector: the scroller is an ancestor of this
+     * subtree, so it still takes the wheel and a long document can still be read.
+     */
+    private static void refuseClicks(UIElement element) {
+        element.setAllowHitTest(false);
+        for (UIElement child : element.getChildren()) {
+            refuseClicks(child);
         }
     }
 

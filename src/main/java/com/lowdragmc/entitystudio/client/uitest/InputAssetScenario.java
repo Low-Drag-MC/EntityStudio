@@ -84,6 +84,8 @@ public class InputAssetScenario implements UIScenario {
     private static final int SAVED_PRIORITY = 9;
     /** Typed, then thrown away by closing the tab. */
     private static final int DISCARDED_PRIORITY = 3;
+    /** Typed at a built-in, which must not take it. Distinct from every value above. */
+    private static final int REFUSED_PRIORITY = 42;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -252,13 +254,27 @@ public class InputAssetScenario implements UIScenario {
                     .check("not over the shared built-in itself", ctx ->
                             view(ctx).working()
                                     != BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS))
-                    // ⚠️ Read-only has to mean the FIELDS refuse a keystroke. "You may type but
-                    // Save is greyed" is a worse lie than not opening at all, and it is what this
-                    // showed until the rows were switched off.
-                    .check("and its rows do not take clicks", ctx -> {
-                        var row = firstOfType(view(ctx),
-                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class);
-                        return row != null && !row.isAllowHitTest();
+                    // ⚠️⚠️ EVERY row, not the first one. This check used to read the first
+                    // Configurator in the tree — which is the outermost group, the one element that
+                    // WAS switched off — while every field inside it stayed live. UIElement.hitTest
+                    // descends into children before it consults isAllowHitTest, so blocking a parent
+                    // blocks nothing below it, and the check was green over a built-in you could
+                    // type into.
+                    .check("and not one of its rows takes a click", ctx -> {
+                        List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows =
+                                new ArrayList<>();
+                        collect(view(ctx),
+                                com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
+                        long live = rows.stream().filter(UIElement::isAllowHitTest).count();
+                        ctx.log(rows.size() + " configurator rows, " + live + " still clickable");
+                        return rows.size() > 1 && live == 0;
+                    })
+                    // and the text fields under them, which are what a keystroke actually lands on
+                    .check("nor do the fields inside them", ctx -> {
+                        List<UIElement> fields = new ArrayList<>();
+                        collect(view(ctx),
+                                com.lowdragmc.lowdraglib2.gui.ui.elements.TextField.class, fields);
+                        return fields.stream().noneMatch(UIElement::isAllowHitTest);
                     })
                     .check("and Save refuses", ctx -> {
                         var open = view(ctx);
@@ -267,6 +283,19 @@ public class InputAssetScenario implements UIScenario {
                     .check("while Create Editable Copy is offered", ctx ->
                             ctx.count("#es_input_make_copy") == 1)
                     .screenshot("97_input_builtin_readonly");
+            // ⚠️⚠️ The reported action, exactly: type into a built-in. It used to take the
+            // keystrokes and then ask, on close, whether to save a document with no Save.
+            typePriority(g, "try to type into the built-in", REFUSED_PRIORITY);
+            g.settleMs(400)
+                    .check("the keystrokes reached nothing", ctx -> {
+                        var open = view(ctx);
+                        int now = ((InputContextDef) open.working()).priority();
+                        ctx.log("priority after typing = " + now + ", dirty = " + open.isDirty());
+                        return now != REFUSED_PRIORITY;
+                    })
+                    // and so there is nothing to ask about on the way out
+                    .check("so it never becomes dirty and closing cannot prompt", ctx ->
+                            !view(ctx).isDirty());
             // ⚠️ And it has to DO something. It did nothing at all: the copy-to dialog is a LDLib2
             // feature this project's declared version did not have, so `copyResource` fell back to
             // writing beside the original — which for a built-in is a provider that refuses writes.
