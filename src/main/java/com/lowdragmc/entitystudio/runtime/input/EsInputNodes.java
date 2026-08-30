@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
+import com.lowdragmc.entitystudio.runtime.script.ScriptClock;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -111,6 +112,15 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode {
 
+        /**
+         * Which clock this handler runs on — see {@link ScriptClock}.
+         *
+         * <p>An enum {@code @Option} renders as a dropdown over its constants on its own, so there
+         * is nothing to declare beyond the field.
+         */
+        @Option
+        public ScriptClock clock = ScriptClock.TICK;
+
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineActionOption(ctx);
@@ -139,6 +149,11 @@ public final class EsInputNodes {
             return optionValue(ACTION_OPTION, String.class, "");
         }
 
+        /** Which clock the host must run this entry on. */
+        public ScriptClock clock() {
+            return optionValue("clock", ScriptClock.class, ScriptClock.TICK);
+        }
+
         /**
          * The value pin follows the <b>referenced asset's</b> declared type, exactly as Unreal's does
          * ({@code UInputAction::ValueType} → {@code K2Node_EnhancedInputAction}'s value pin).
@@ -161,28 +176,22 @@ public final class EsInputNodes {
             ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
 
+            // ⚠️ Which question to ask depends on this node's clock, and the difference is not a
+            // detail. On the SIMULATION clock the gap since the last run may hold several frames, so
+            // the honest answer is the union — a tap that started, triggered and completed inside
+            // one tick would otherwise flow no pin at all for a press the player definitely made.
+            // On the FRAME clock there is no gap to summarise: this handler is here at the moment
+            // the transition happens, and a union would re-run it for something already handled.
+            boolean perFrame = ctx.getOption("clock", ScriptClock.class, ScriptClock.TICK)
+                    == ScriptClock.FRAME;
+
             List<String> fired = new ArrayList<>(2);
-            // ⚠️ SINCE THE LAST SNAPSHOT, not this frame. This node runs on the simulation clock
-            // while the action is maintained on the frame clock, so a tap can have started,
-            // triggered and completed in the gap — asking `fires` would flow no pin at all for a
-            // press the player definitely made. See ActionInstance#firedSinceSnapshot.
-            //
             // Unreal's order, and it is the useful one: whatever a press sets up runs before
             // whatever the held state does with it
-            if (instance.firedSinceSnapshot(TriggerEvent.STARTED)) {
-                fired.add("started");
-            }
-            if (instance.firedSinceSnapshot(TriggerEvent.TRIGGERED)) {
-                fired.add("triggered");
-            }
-            if (instance.firedSinceSnapshot(TriggerEvent.ONGOING)) {
-                fired.add("ongoing");
-            }
-            if (instance.firedSinceSnapshot(TriggerEvent.CANCELED)) {
-                fired.add("canceled");
-            }
-            if (instance.firedSinceSnapshot(TriggerEvent.COMPLETED)) {
-                fired.add("completed");
+            for (TriggerEvent event : PIN_ORDER) {
+                if (perFrame ? instance.fires(event) : instance.firedSinceSnapshot(event)) {
+                    fired.add(PIN_NAMES.get(event));
+                }
             }
             if (fired.size() == 1) {
                 ctx.flow(fired.get(0));
@@ -194,6 +203,18 @@ public final class EsInputNodes {
         }
 
     }
+
+    /** The exec pins, in the order a tick that saw several transitions should run them. */
+    private static final List<TriggerEvent> PIN_ORDER = List.of(TriggerEvent.STARTED,
+            TriggerEvent.TRIGGERED, TriggerEvent.ONGOING, TriggerEvent.CANCELED,
+            TriggerEvent.COMPLETED);
+
+    private static final java.util.Map<TriggerEvent, String> PIN_NAMES = java.util.Map.of(
+            TriggerEvent.STARTED, "started",
+            TriggerEvent.TRIGGERED, "triggered",
+            TriggerEvent.ONGOING, "ongoing",
+            TriggerEvent.CANCELED, "canceled",
+            TriggerEvent.COMPLETED, "completed");
 
     /**
      * Publishes an action's value on the {@code value} pin in the shape the pin was defined with.

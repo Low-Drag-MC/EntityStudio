@@ -536,6 +536,58 @@ public final class PlayerScriptGameTest {
      * rather than the frame's transition. Nothing else in the suite can tell the two apart, because
      * every other fixture holds a key down for whole ticks.
      */
+    /**
+     * ⚠️ <b>An entry runs on the clock it declares, and only there.</b>
+     *
+     * <p>Two handlers for one action: one on the simulation clock, one on the frame clock, each
+     * setting a different flag. The request is built during {@code produceInput} and is not open at
+     * any other moment, so the frame handler's flag must never appear in it however many frames ran.
+     *
+     * <p>That is not a restriction invented here — it is what makes the request meaningful. A flag
+     * written at frame rate would be written ten times for one that travels, and only the last would
+     * be true. Unreal draws the line in the same place: {@code OnMoveTriggered} caches for the
+     * simulation tick, {@code Tick} spends the look input and clears it on the spot.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntryRunsOnTheClockItDeclares(GameTestHelper helper) {
+        installSource();
+        try {
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+            PrefabAssets.installServer(new ScriptResolver(twoClockScript()));
+            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+
+            say(JUMP, InputValue.of(true), true);
+
+            // several frames first — the frame handler runs on each of them, and none of them may
+            // reach the request, which is not open
+            for (int i = 0; i < 4; i++) {
+                input.updateFrame(1f / 240f);
+            }
+
+            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            builder.reset(0f, 0f);
+            input.produceInput(0, builder);
+
+            assertTrue(helper, "the tick handler filled the request, flags="
+                            + Integer.toBinaryString(builder.flags()),
+                    MoveFlags.has(builder.flags(), MoveFlags.JUMP));
+            assertTrue(helper, "and the frame handler did not, however many frames ran",
+                    !MoveFlags.has(builder.flags(), MoveFlags.SPRINT));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTapInsideOneTickStillReachesTheRequest(GameTestHelper helper) {
@@ -628,6 +680,29 @@ public final class PlayerScriptGameTest {
         builder.reset(0f, 0f);
         runner.execute(new StubHost(builder), 0.05f, entries);
         return builder.flags();
+    }
+
+    /**
+     * Two handlers for the same action, one per clock, each setting a flag of its own.
+     *
+     * <p>Both write the movement request, which only one of them is allowed to reach — that is the
+     * whole point: on the frame clock the request is not open.
+     */
+    private static CompoundTag twoClockScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+
+        NodeModel onTick = event(model, JUMP, 0);
+        GraphAuthoring.setOption(onTick, "clock",
+                com.lowdragmc.entitystudio.runtime.script.ScriptClock.TICK);
+        wireFlag(model, onTick, "triggered", "JUMP", 0);
+
+        NodeModel onFrame = event(model, JUMP, 400);
+        GraphAuthoring.setOption(onFrame, "clock",
+                com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+        wireFlag(model, onFrame, "triggered", "SPRINT", 400);
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** One event node, its five pins wired to five distinguishable flags. */

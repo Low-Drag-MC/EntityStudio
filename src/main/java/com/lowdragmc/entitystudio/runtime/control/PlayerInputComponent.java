@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.ScriptClock;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
@@ -193,8 +194,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
         live.clear();
         ActionSource actions = ActionSource.Holder.get();
-        for (int i = 0; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
+        for (int i = 0; i < tickEntries.size(); i++) {
+            Entry entry = tickEntries.get(i);
             // ⚠️ What fired SINCE THE LAST SNAPSHOT, not what fired on the last frame. Evaluation
             // runs on the frame clock, so a whole press can start, trigger and complete between two
             // of these — and `event()` only ever reports the last frame's transition, which for a
@@ -239,8 +240,45 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         }
     }
 
-    /** Rebuilt with the runner. */
-    private List<Entry> entries = List.of();
+    /** Rebuilt with the runner. Split by clock, because the two are dispatched from different hooks. */
+    private List<Entry> tickEntries = List.of();
+    private List<Entry> frameEntries = List.of();
+
+    /**
+     * <b>Runs the handlers an author put on the frame clock.</b>
+     *
+     * <p>Nothing here may write the movement request — {@link #intent()} answers null outside
+     * {@link #produceInput}, so a Set Move Input reached from here is inert, deliberately. What
+     * belongs on this clock is anything whose rate is the display's and whose effect is local: the
+     * camera above all. See {@link ScriptClock}.
+     *
+     * <p>⚠️ <b>The frame's own transition, not the union.</b> A handler running here is present at
+     * the moment the action does something, so there is no gap for it to summarise — the node reads
+     * {@code fires} rather than {@code firedSinceSnapshot}, and asking otherwise would re-run it
+     * every frame until the next tick drained the latch.
+     *
+     * <p>A script with no frame entries costs one {@code isEmpty()} — the same gate the tick side
+     * has, and the reason a graph that responds to nothing is free.
+     */
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        EsScriptRunner active = runner();
+        if (active == null || frameEntries.isEmpty()) {
+            return;
+        }
+        live.clear();
+        ActionSource actions = ActionSource.Holder.get();
+        for (int i = 0; i < frameEntries.size(); i++) {
+            Entry entry = frameEntries.get(i);
+            if (actions.state(entry.actionId()).event() != TriggerEvent.NONE) {
+                live.add(entry.node());
+            }
+        }
+        if (live.isEmpty()) {
+            return;
+        }
+        active.execute(this, deltaSeconds, live);
+    }
 
     /** This tick's live entries. Reused — {@code produceInput} runs once per tick per player. */
     private final List<NodeModel> live = new ArrayList<>();
@@ -262,7 +300,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             resolvedScript = ref;
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
-            entries = indexEntries(runner);
+            tickEntries = indexEntries(runner, ScriptClock.TICK);
+            frameEntries = indexEntries(runner, ScriptClock.FRAME);
         }
         return runner;
     }
@@ -274,7 +313,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * a silent action never fires, so it is work that cannot produce anything. An author who has
      * dropped the node in and not yet picked an action has exactly that node.
      */
-    private static List<Entry> indexEntries(@Nullable EsScriptRunner runner) {
+    private static List<Entry> indexEntries(@Nullable EsScriptRunner runner, ScriptClock clock) {
         if (runner == null) {
             return List.of();
         }
@@ -283,7 +322,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         for (NodeModel node : nodes) {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsInputNodes.InputActionEvent event
-                    && !event.actionId().isEmpty()) {
+                    && !event.actionId().isEmpty()
+                    && event.clock() == clock) {
                 found.add(new Entry(node, event.actionId()));
             }
         }

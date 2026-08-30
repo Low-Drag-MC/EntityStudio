@@ -136,15 +136,24 @@ class ESCommonComponentsTest {
     }
 
     /**
-     * <b>And the two that do frame work are the two animated ones.</b>
+     * <b>What is in the frame pass is named here, because the frame pass is the expensive one.</b>
      *
-     * <p>The frame pass runs three to twenty times as often as the tick, so what is in it is worth
-     * naming: {@code animation} advances a playhead and {@code animation_blueprint} evaluates a graph,
-     * and nothing else on this list has anything to do per frame. A renderer that grew an
-     * {@code updateFrame} would be doing per-frame work inside entity data rather than in its drawer.
+     * <p>It runs three to twenty times as often as the tick, so a component joining it is a decision
+     * rather than a side effect of adding a method — {@code participatesInFrame()} is derived from
+     * the class overriding {@code updateFrame}, which is exactly the kind of thing that happens by
+     * accident. A renderer that grew one would be doing per-frame work inside entity data rather
+     * than in its drawer.
+     *
+     * <ul>
+     *   <li>{@code animation} advances a playhead.</li>
+     *   <li>{@code animation_blueprint} evaluates a graph.</li>
+     *   <li>{@code player_input} runs the handlers an author put on the frame clock — the camera and
+     *       anything else whose rate is the display's. ⚠️ Added deliberately when the input clocks
+     *       were separated; a script with no frame entries costs one {@code isEmpty()}.</li>
+     * </ul>
      */
     @Test
-    void theKindsWithFrameWorkAreTheAnimatedOnes() {
+    void theKindsWithFrameWorkAreNamed() {
         List<String> framing = new ArrayList<>();
         for (ESComponentType type : ESCommonComponents.shipped()) {
             ESComponent probe = ESComponents.create(type.id());
@@ -153,7 +162,8 @@ class ESCommonComponentsTest {
                 framing.add(type.id());
             }
         }
-        assertEquals(List.of("animation", "animation_blueprint"), framing.stream().sorted().toList());
+        assertEquals(List.of("animation", "animation_blueprint", "player_input"),
+                framing.stream().sorted().toList());
     }
 
     /**
