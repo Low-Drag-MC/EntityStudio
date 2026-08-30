@@ -19,7 +19,7 @@ public final class HoldTrigger extends TimedTrigger {
 
     public static final String ID = "es:hold";
 
-    @Configurable(name = "es.input.hold_seconds")
+    @Configurable(name = "es.input.hold_seconds", tips = "es.input.hold_seconds.tip")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
     public float holdSeconds = 1f;
 
@@ -30,7 +30,7 @@ public final class HoldTrigger extends TimedTrigger {
      * told every tick that prone is still wanted, because the request is a level and the server
      * reproduces it from the level.
      */
-    @Configurable(name = "es.input.one_shot")
+    @Configurable(name = "es.input.one_shot", tips = "es.input.one_shot.tip")
     public boolean oneShot = false;
 
     private boolean fired;

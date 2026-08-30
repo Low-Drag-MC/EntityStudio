@@ -15,11 +15,11 @@ public final class NegateModifier extends InputModifier {
 
     public static final String ID = "es:negate";
 
-    @Configurable(name = "es.input.negate_x")
+    @Configurable(name = "es.input.negate_x", tips = "es.input.negate_x.tip")
     public boolean x = true;
-    @Configurable(name = "es.input.negate_y")
+    @Configurable(name = "es.input.negate_y", tips = "es.input.negate_y.tip")
     public boolean y = true;
-    @Configurable(name = "es.input.negate_z")
+    @Configurable(name = "es.input.negate_z", tips = "es.input.negate_z.tip")
     public boolean z = true;
 
     @Override

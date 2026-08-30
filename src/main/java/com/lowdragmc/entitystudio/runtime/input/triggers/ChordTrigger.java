@@ -26,7 +26,7 @@ public class ChordTrigger extends InputTrigger {
     public static final String ID = "es:chord";
 
     /** The action that must be firing. An id, because {@code core} may not name a resource. */
-    @Configurable(name = "es.input.chord_action")
+    @Configurable(name = "es.input.chord_action", tips = "es.input.chord_action.tip")
     public String chordAction = "";
 
     @Override

@@ -24,7 +24,7 @@ public final class SwizzleModifier extends InputModifier {
         ZXY
     }
 
-    @Configurable(name = "es.input.swizzle_order")
+    @Configurable(name = "es.input.swizzle_order", tips = "es.input.swizzle_order.tip")
     public Order order = Order.YXZ;
 
     @Override

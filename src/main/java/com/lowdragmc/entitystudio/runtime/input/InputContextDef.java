@@ -38,10 +38,10 @@ public final class InputContextDef implements IConfigurable {
      * <p>Not "higher wins ties": the loser <b>does not see the key at all</b>, which is the property
      * that makes an overlay context work — see {@code ESInputRuntime}.
      */
-    @Configurable(name = "es.input.priority")
+    @Configurable(name = "es.input.priority", tips = "es.input.priority.tip")
     public int priority;
 
-    @Configurable(name = "es.input.bindings")
+    @Configurable(name = "es.input.bindings", tips = "es.input.bindings.tip")
     @ConfigList(configuratorMethod = "bindingRow", addDefaultMethod = "newBinding")
     public final List<InputBinding> bindings = new ArrayList<>();
 

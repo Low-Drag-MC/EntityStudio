@@ -66,7 +66,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * that moves a character before it has been told to is a surprise, and the surprise arrives on
      * whoever mounted the prefab to look at it.
      */
-    @Configurable(name = "es.input.script")
+    @Configurable(name = "es.input.script", tips = "es.input.script.tip")
     @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
     private AssetRef script = AssetRef.EMPTY;
 

@@ -28,15 +28,15 @@ public final class DeadZoneModifier extends InputModifier {
         UNSCALED_RADIAL
     }
 
-    @Configurable(name = "es.input.dead_zone_lower")
+    @Configurable(name = "es.input.dead_zone_lower", tips = "es.input.dead_zone_lower.tip")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float lower = 0.2f;
 
-    @Configurable(name = "es.input.dead_zone_upper")
+    @Configurable(name = "es.input.dead_zone_upper", tips = "es.input.dead_zone_upper.tip")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float upper = 1f;
 
-    @Configurable(name = "es.input.dead_zone_shape")
+    @Configurable(name = "es.input.dead_zone_shape", tips = "es.input.dead_zone_shape.tip")
     public Shape shape = Shape.RADIAL;
 
     @Override

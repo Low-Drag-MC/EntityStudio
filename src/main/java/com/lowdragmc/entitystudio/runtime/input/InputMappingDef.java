@@ -27,11 +27,11 @@ public final class InputMappingDef implements IConfigurable {
 
     private final String actionId;
 
-    @Configurable(name = "es.input.triggers")
+    @Configurable(name = "es.input.triggers", tips = "es.input.binding_triggers.tip")
     @ConfigList(configuratorMethod = "triggerRow", addDefaultMethod = "newTrigger")
     public final List<InputTrigger> triggers = new ArrayList<>();
 
-    @Configurable(name = "es.input.modifiers")
+    @Configurable(name = "es.input.modifiers", tips = "es.input.binding_modifiers.tip")
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
 

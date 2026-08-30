@@ -39,7 +39,7 @@ public class InputContextComponent extends ESComponent {
      * <p>Empty is not an error: a prefab may carry the component and have it filled in later, and
      * the reconciler simply has nothing to push.
      */
-    @Configurable(name = "es.input.context")
+    @Configurable(name = "es.input.context", tips = "es.input.context.tip")
     @ESAssetRef(InspectorFields.AssetKind.INPUT_CONTEXT)
     private AssetRef context = AssetRef.EMPTY;
 

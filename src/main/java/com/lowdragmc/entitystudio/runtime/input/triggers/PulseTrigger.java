@@ -16,15 +16,15 @@ public final class PulseTrigger extends TimedTrigger {
     public static final String ID = "es:pulse";
 
     /** Fire immediately on the first tick, or wait out one interval first. */
-    @Configurable(name = "es.input.trigger_on_start")
+    @Configurable(name = "es.input.trigger_on_start", tips = "es.input.trigger_on_start.tip")
     public boolean triggerOnStart = true;
 
-    @Configurable(name = "es.input.interval_seconds")
+    @Configurable(name = "es.input.interval_seconds", tips = "es.input.interval_seconds.tip")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
     public float intervalSeconds = 1f;
 
     /** How many times it may fire per hold. Zero is unlimited. */
-    @Configurable(name = "es.input.trigger_limit")
+    @Configurable(name = "es.input.trigger_limit", tips = "es.input.trigger_limit.tip")
     @ConfigNumber(range = {0, 100})
     public int limit = 0;
 

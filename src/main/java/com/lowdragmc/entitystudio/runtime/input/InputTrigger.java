@@ -33,7 +33,7 @@ public abstract class InputTrigger {
      * for a stick pushed a third of the way. Epic's default is 0.5 and so is this: a stick resting
      * against its dead zone must not read as held.
      */
-    @Configurable(name = "es.input.actuation_threshold")
+    @Configurable(name = "es.input.actuation_threshold", tips = "es.input.actuation_threshold.tip")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float actuationThreshold = 0.5f;
 

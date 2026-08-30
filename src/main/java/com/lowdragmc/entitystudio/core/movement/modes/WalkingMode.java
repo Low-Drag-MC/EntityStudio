@@ -43,7 +43,7 @@ public class WalkingMode implements MovementMode {
      * crawl that reads as a crawl needs it distinctly below the crouch, and a number is the honest
      * way to say how far.
      */
-    @Configurable(name = "es.movement.prone_multiplier")
+    @Configurable(name = "es.movement.prone_multiplier", tips = "es.movement.prone_multiplier.tip")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     protected float proneMultiplier = 0.15f;
 

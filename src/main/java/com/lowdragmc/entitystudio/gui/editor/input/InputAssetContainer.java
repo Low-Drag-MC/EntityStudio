@@ -3,48 +3,36 @@ package com.lowdragmc.entitystudio.gui.editor.input;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.network.chat.Component;
-import net.minecraft.util.Tuple;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
- * <b>Double-click an input asset and it opens in a tab holding an inspector on the asset itself.</b>
+ * <b>Click an input asset and it opens in the Inspector.</b> No tab, no window, no editor class.
  *
- * <p>⚠️ <b>There is no editor class for either asset, and that is the point.</b> Both are
- * {@link IConfigurable}: an action's value type, accumulation and two trigger chains are
- * {@code @Configurable} fields on {@code InputActionDef}, and a context's priority and bindings are
- * fields on {@code InputContextDef}. So the whole editor is {@code inspector.inspect(asset)} — no
- * second description of the same fields to keep in step, and a third-party trigger is editable
- * because it declared fields, not because anybody wrote a row for it.
+ * <p>Both input assets are {@link IConfigurable}: an action's value type, accumulation and two
+ * trigger chains are {@code @Configurable} fields on {@code InputActionDef}, and a context's
+ * priority and bindings are fields on {@code InputContextDef}. So editing one is
+ * {@code inspectorView.inspect(asset)} and there is nothing else to write — no second description of
+ * the same fields to keep in step, and a third-party trigger is editable because it declared fields.
  *
- * <p>This replaced ~470 lines across four hand-written view classes. They existed only because the
- * definitions used to live in {@code core}, which may not name LDLib2 — so they could not carry
- * {@code @Configurable} and every row had to be built by hand.
+ * <p>⚠️ <b>This is the third shape this has had, and the first two were both wrong.</b> The first
+ * stored the assets as raw {@code CompoundTag} and hand-wrote ~470 lines of inspector across four
+ * view classes, because the definitions lived in {@code core} and could not carry
+ * {@code @Configurable}. The second fixed that and <b>still opened a tab holding an Inspector</b> —
+ * which is a window whose entire contents were one call the editor already makes for every other
+ * kind of selection. This is that call.
  *
- * <p>⚠️ <b>One view per path, and reopening focuses rather than duplicates.</b> Two tabs editing one
- * asset would both write the whole object back on every keystroke, so the one you were not looking
- * at would keep overwriting your edits with the state it was opened at.
- *
- * <p>Structurally the same as {@code GraphResourceProviderContainer}, which is how a script asset
- * already opens — deliberately, because two asset types that answer a double-click differently is a
- * worse outcome than a little duplication.
+ * <p>Selection rather than double-click, because that is what the Inspector <i>is</i>: the panel
+ * showing what is currently selected. {@code SourceModelResource} already does exactly this for
+ * import settings; a graph asset opens a tab because a graph canvas genuinely needs one, and a list
+ * of fields does not.
  *
  * @param <T> the asset type, which is also the editable object
  */
 public class InputAssetContainer<T extends IConfigurable> extends ResourceProviderContainer<T> {
-
-    private final Map<UUID, Tuple<IResourcePath, View>> openedViews = new HashMap<>();
 
     public InputAssetContainer(IResourceProvider<T> provider, IGuiTexture icon,
                                Supplier<T> newAsset) {
@@ -56,66 +44,37 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
             layout.heightPercent(100);
         }).style(style -> style.backgroundTexture(icon)));
 
-        setOnEdit((container, path) -> {
-            for (Tuple<IResourcePath, View> open : openedViews.values()) {
-                if (open.getA().equals(path)) {
-                    return;
-                }
+        setOnResourceSelect(asset -> {
+            var editor = getEditor();
+            if (editor == null) {
+                return;   // headless: the uitest fixtures build the library with no panel
             }
-            T asset = provider.getResource(path);
-            if (asset == null) {
-                return;
-            }
-
-            UUID uuid = UUID.randomUUID();
-            AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-            View view = new View();
-            view.setIcon(icon);
-            view.setCanRemove(true);
-
-            Inspector inspector = new Inspector();
-            inspector.layout(layout -> {
-                layout.widthPercent(100);
-                layout.heightPercent(100);
-            });
-            view.addChild(inspector);
-            // one listener at the root catches every edit anywhere in the tree, including inside a
-            // trigger's own fields. Saved on each change rather than behind a Save button: the edit
-            // is usually one number and what an author wants is to alt-tab in and feel it, which
-            // ESInputRuntime picks up because the library then hands back a different object
-            inspector.inspect(asset, configurator -> {
-                // ⚠️ Through the path the row currently has, not the one it was opened at: a rename
-                // while the tab is open would otherwise write every subsequent keystroke into a path
-                // nothing reads, and the edits would vanish when the tab closed
-                Tuple<IResourcePath, View> live = openedViews.get(uuid);
-                IResourcePath target = live == null ? pathCache.get() : live.getA();
-                provider.addResource(target, asset);
-                container.reloadSpecificResource(target);
-            });
-
-            view.addEventListener(UIEvents.ADDED, e ->
-                    openedViews.put(uuid, new Tuple<>(pathCache.get(), view)));
-            view.addEventListener(UIEvents.REMOVED, e -> {
-                Tuple<IResourcePath, View> pair = openedViews.remove(uuid);
-                if (pair != null) {
-                    pathCache.set(pair.getA());
-                }
-            });
-            view.setDynamicName(() -> {
-                Tuple<IResourcePath, View> live = openedViews.get(uuid);
-                return Component.literal((live == null ? pathCache.get() : live.getA())
-                        .getResourceName());
-            });
-            container.getEditor().centerWindow.getLeftTop().addView(view);
+            editor.inspectorView.clear();
+            // ⚠️ One listener at the root catches every edit anywhere in the tree, including inside
+            // a trigger's own fields, and writes the asset straight back. Saved on each change
+            // rather than behind a Save button: the edit is usually one number, and what an author
+            // wants is to alt-tab into the game and feel it — which ESInputRuntime picks up on the
+            // next tick because the library then hands back a different object.
+            editor.inspectorView.inspect(asset, configurator -> save(asset));
         });
     }
 
-    @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        super.onRename(oldPath, newPath);
-        for (Tuple<IResourcePath, View> open : openedViews.values()) {
-            if (open.getA().equals(oldPath)) {
-                open.setA(newPath);
+    /**
+     * Writes the edited asset back under the path it is currently at.
+     *
+     * <p>Looked up rather than captured: a rename while the asset is selected would otherwise write
+     * every subsequent keystroke into a path nothing reads, and the edits would vanish the moment
+     * something else was selected.
+     */
+    private void save(T asset) {
+        for (var entry : resourceProvider) {
+            // identity: the Inspector is editing the very object the provider handed out, so this
+            // finds where it lives without depending on equals, which a mutable asset has no
+            // business defining
+            if (entry.getValue() == asset) {
+                resourceProvider.addResource(entry.getKey(), asset);
+                markResourceDirty(entry.getKey());
+                return;
             }
         }
     }

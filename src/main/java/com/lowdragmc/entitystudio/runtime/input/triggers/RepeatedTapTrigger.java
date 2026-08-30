@@ -23,17 +23,17 @@ public final class RepeatedTapTrigger extends TimedTrigger {
 
     public static final String ID = "es:repeated_tap";
 
-    @Configurable(name = "es.input.taps")
+    @Configurable(name = "es.input.taps", tips = "es.input.taps.tip")
     @ConfigNumber(range = {1, 8})
     public int taps = 2;
 
     /** How long after a tap the next one still counts as part of the same sequence. */
-    @Configurable(name = "es.input.repeat_seconds")
+    @Configurable(name = "es.input.repeat_seconds", tips = "es.input.repeat_seconds.tip")
     @ConfigNumber(range = {0, 5}, wheel = 0.05)
     public float repeatSeconds = 0.5f;
 
     /** Each individual tap still has to be a tap rather than a hold. */
-    @Configurable(name = "es.input.tap_release_seconds")
+    @Configurable(name = "es.input.tap_release_seconds", tips = "es.input.repeat_release_seconds.tip")
     @ConfigNumber(range = {0, 2}, wheel = 0.01)
     public float releaseSeconds = 0.2f;
 

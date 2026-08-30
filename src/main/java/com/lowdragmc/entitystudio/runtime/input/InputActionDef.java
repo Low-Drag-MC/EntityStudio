@@ -26,8 +26,9 @@ import java.util.function.Supplier;
  * <p>⚠️ <b>It used to live in {@code core}, and that cost a great deal for nothing.</b> {@code core}
  * may not name Minecraft or LDLib2, so this class could not implement {@link IConfigurable}, could
  * not be the type of a {@code Resource}, and could not name a tag — which is why the asset was
- * stored as a raw {@code CompoundTag}, decoded on every lookup, and given a hand-written editor
- * view of two hundred lines. The rule that forced it exists so {@code MoveSolver.step} is
+ * stored as a raw {@code CompoundTag}, decoded on every lookup, and given a hand-written editor of
+ * two hundred lines. Editing one is now selecting it, and the Inspector shows these fields. The rule
+ * that forced it exists so {@code MoveSolver.step} is
  * replayable, and <b>an input action is not replayed</b>: it runs once, on the machine with the
  * keyboard, and what a rollback replays is the request it helped produce. See {@link InputTrigger}.
  */
@@ -42,10 +43,10 @@ public final class InputActionDef implements IConfigurable {
      * <p>⚠️ Read by the graph as well as by the runtime: an event node types its {@code value} pin
      * from this, so a 2D action publishes a vector an author can wire straight into Set Move Input.
      */
-    @Configurable(name = "es.input.value_type")
+    @Configurable(name = "es.input.value_type", tips = "es.input.value_type.tip")
     public InputValueType valueType = InputValueType.BOOL;
 
-    @Configurable(name = "es.input.accumulation")
+    @Configurable(name = "es.input.accumulation", tips = "es.input.accumulation.tip")
     public ActionAccumulation accumulation = ActionAccumulation.HIGHEST_ABSOLUTE;
 
     /**
@@ -55,12 +56,12 @@ public final class InputActionDef implements IConfigurable {
      * the mapping's triggers decided — see {@link ActionRuntime#endTick}. A "Jump" action with a
      * {@code Down} trigger bound to a key with a {@code Hold} trigger is still a hold.
      */
-    @Configurable(name = "es.input.triggers")
+    @Configurable(name = "es.input.triggers", tips = "es.input.triggers.tip")
     @ConfigList(configuratorMethod = "triggerRow", addDefaultMethod = "newTrigger")
     public final List<InputTrigger> triggers = new ArrayList<>();
 
     /** Applied after the mapping's, to the accumulated value. */
-    @Configurable(name = "es.input.modifiers")
+    @Configurable(name = "es.input.modifiers", tips = "es.input.modifiers.tip")
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
 
