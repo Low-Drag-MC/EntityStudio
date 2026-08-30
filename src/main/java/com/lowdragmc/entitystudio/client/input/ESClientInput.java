@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.input.InputContextSource;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import net.minecraft.client.Minecraft;
@@ -51,7 +51,7 @@ public final class ESClientInput {
     private static final float TICK_SECONDS = 1f / 20f;
 
     /** Reused: this runs every tick and the list is almost always empty or of length one. */
-    private static final List<InputContextSource> SCRATCH = new ArrayList<>();
+    private static final List<InputContextComponent> SCRATCH = new ArrayList<>();
     private static final Map<String, Integer> WANTED = new HashMap<>();
 
     /** What the reconciler pushed last tick, so it can pop exactly what it pushed. */
@@ -96,9 +96,11 @@ public final class ESClientInput {
         WANTED.clear();
         if (player != null) {
             SCRATCH.clear();
-            // by interface, not by class: the player's own input component names its
-            // controls too, exactly as Unreal's character names a DefaultMappingContext
-            ESEntityRuntime.findAll(player, InputContextSource.class, SCRATCH);
+            // ⚠️ One kind of component, and that is the whole rule. There was briefly an
+            // interface here so that PlayerInputComponent could name a context as well — which
+            // gave "which contexts are live" two answers. Unreal keeps them apart too: the thing
+            // that binds actions never pushes a context.
+            ESEntityRuntime.findAll(player, InputContextComponent.class, SCRATCH);
             for (int i = 0; i < SCRATCH.size(); i++) {
                 String ref = SCRATCH.get(i).contextRef();
                 if (!ref.isEmpty()) {

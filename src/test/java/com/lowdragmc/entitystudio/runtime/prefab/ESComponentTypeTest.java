@@ -261,4 +261,59 @@ class ESComponentTypeTest {
 
         assertEquals(2, found.size(), "the plural search sees both, or allowing two would be a lie");
     }
+
+    // ---- companions ----
+
+    /** Almost every type has none, and that is the answer a caller has to be able to take. */
+    @Test
+    void aTypeThatSaysNothingBringsNothing() {
+        assertTrue(ESComponentType.of("es_test_probe", Probe::new).companions().isEmpty());
+        assertTrue(ESComponents.of("es_test_nobody_declared_companions").companions().isEmpty());
+    }
+
+    @Test
+    void aTypeCanNameWhatItCannotWorkWithout() {
+        ESComponentType type = ESComponentType.of("es_test_probe", Probe::new)
+                .companions("es_test_twin", "es_test_pair");
+
+        assertEquals(java.util.List.of("es_test_twin", "es_test_pair"), type.companions(),
+                "in the order declared: the first one added is the first one an author sees");
+    }
+
+    /**
+     * ⚠️ <b>A declaration left out of {@code declaresTheSameAs} is a setting that silently does
+     * nothing.</b>
+     *
+     * <p>Registering keeps the <b>first</b> type for an id and warns when a later one declares
+     * something different. A field the comparison does not look at is a field somebody can set on a
+     * second registration, watch be discarded, and get no warning about — which is the exact failure
+     * that check exists for, and it can only be caught one field at a time.
+     */
+    @Test
+    void twoDeclarationsThatDifferOnlyInCompanionsAreNotTheSame() {
+        ESComponentType plain = ESComponentType.of("es_test_probe", Probe::new);
+        ESComponentType withCompanion = ESComponentType.of("es_test_probe", Probe::new)
+                .companions("es_test_twin");
+
+        assertFalse(plain.declaresTheSameAs(withCompanion),
+                "or a second registration could add a companion and have it quietly dropped");
+        assertTrue(plain.declaresTheSameAs(ESComponentType.of("es_test_probe", Probe::new)));
+    }
+
+    /**
+     * The one that ships: a player input component cannot bind a key on its own.
+     *
+     * <p>It runs a script when an input action fires; which key produces an action is an
+     * {@code input_context}, deliberately a separate component — the split Unreal makes between the
+     * pawn that binds actions and the controller that owns the mapping contexts. Without the
+     * companion, adding the first one and assigning a script binds nothing at all and says nothing
+     * about why.
+     */
+    @Test
+    void thePlayerInputComponentBringsAnInputContext() {
+        ESCommonComponents.register();
+
+        assertEquals(java.util.List.of("input_context"),
+                ESComponents.of("player_input").companions());
+    }
 }

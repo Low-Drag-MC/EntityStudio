@@ -25,6 +25,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
@@ -232,6 +234,10 @@ public class ESObjectInspector implements IConfigurable {
     private void addComponent(ESComponentType type) {
         ESComponent[] live = {null};
         CompoundTag[] snapshot = {null};
+        // ⚠️ Whichever companions were MISSING at the moment of the click, so undo takes back exactly
+        // what the click added. Recomputing them on redo would drop one the author had since deleted.
+        List<String> companions = missingCompanions(type);
+        List<ESComponent> brought = new ArrayList<>(companions.size());
         pushEdit("entitystudio.inspector.history.add", EditAction.of(
                 () -> {
                     ESComponent created = ESComponents.create(type.id());
@@ -243,16 +249,52 @@ public class ESObjectInspector implements IConfigurable {
                     }
                     object.addComponent(created);
                     live[0] = created.owner() == object ? created : null;
+                    brought.clear();
+                    for (String companionId : companions) {
+                        ESComponent companion = ESComponents.create(companionId);
+                        if (companion != null) {
+                            object.addComponent(companion);
+                            if (companion.owner() == object) {
+                                brought.add(companion);
+                            }
+                        }
+                    }
                     InspectorRefresh.request();
                 },
                 () -> {
+                    // companions first, so the thing that asked for them is still there while they go
+                    for (ESComponent companion : brought) {
+                        object.removeComponent(companion);
+                    }
+                    brought.clear();
                     if (live[0] != null) {
                         snapshot[0] = live[0].serialize();
                         object.removeComponent(live[0]);
                         live[0] = null;
-                        InspectorRefresh.request();
                     }
+                    InspectorRefresh.request();
                 }));
+    }
+
+    /**
+     * The companions this object does not already carry — see {@link ESComponentType#companions()}.
+     *
+     * <p>Asked of the object rather than added blindly, so adding a second producer to a prefab that
+     * already declares an input context does not declare it twice. {@code addComponent} would refuse
+     * a duplicate of a unique type anyway, but a type that {@code allowsMultiple} would not, and the
+     * author would get a second empty row they did not ask for.
+     */
+    private List<String> missingCompanions(ESComponentType type) {
+        if (type.companions().isEmpty()) {
+            return List.of();
+        }
+        List<String> missing = new ArrayList<>(type.companions().size());
+        for (String companionId : type.companions()) {
+            if (object.components().stream().noneMatch(c -> c.type().equals(companionId))) {
+                missing.add(companionId);
+            }
+        }
+        return List.copyOf(missing);
     }
 
     private void removeComponent(ESComponent component) {

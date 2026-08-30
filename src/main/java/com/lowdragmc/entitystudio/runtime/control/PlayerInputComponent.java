@@ -10,8 +10,6 @@ import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
-import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
-import com.lowdragmc.entitystudio.runtime.input.InputContextSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -55,25 +53,43 @@ import org.jetbrains.annotations.Nullable;
  * and dispatched by {@code UEnhancedPlayerInput::ProcessInputStack}. Line for line:
  *
  * <table>
- *   <tr><th>here</th><th>Unreal</th></tr>
- *   <tr><td>{@code ESInputRuntime}</td><td>{@code UEnhancedInputLocalPlayerSubsystem} — evaluates
- *       every action of every pushed context</td></tr>
+ *   <tr><th>here</th><th>Unreal 5.8</th></tr>
+ *   <tr><td>{@code ESInputRuntime}</td><td>{@code UEnhancedInputLocalPlayerSubsystem} — owns the
+ *       context stack and evaluates every action any pushed context mentions</td></tr>
  *   <tr><td>{@link #indexEntries}</td><td>{@code BindAction} — the binding table, built once when
  *       the script loads rather than once per tick</td></tr>
  *   <tr><td>the filter in {@link #produceInput}</td><td>{@code ProcessInputStack} — dispatch to the
  *       bindings whose action fired</td></tr>
- *   <tr><td>{@link #context}</td><td>{@code DefaultMappingContext} + {@code AddMappingContext}</td>
- *       </tr>
+ *   <tr><td><b>{@code InputContextComponent}, not this class</b></td>
+ *       <td>{@code APlayerController::DefaultMappingContexts} + {@code AddMappingContext}</td></tr>
  *   <tr><td>{@link #produceInput} filling a {@code MoveIntentBuilder}</td>
  *       <td>{@code OnProduceInput} filling an {@code FMoverInputCmdContext}</td></tr>
  * </table>
  *
  * <p>So "it just runs the input action nodes in a script" is accurate, and it is what the engine
  * this is modelled on does — a blueprint's {@code K2Node_EnhancedInputAction} <i>compiles</i> to a
- * {@code BindAction} call, and its exec pins are the delegate. The two things that are <b>not</b>
- * the script's are here rather than in the graph: {@linkplain #context which keys are live}, and the
- * control rotation, which is stated unconditionally because a request is a level and the frame its
- * forward is measured in has to travel with it.
+ * {@code BindAction} call, and its exec pins are the delegate.
+ *
+ * <h2>⚠️ Which keys are live is NOT decided here</h2>
+ *
+ * <p>There was a {@code context} field on this class for exactly one commit, justified by a claim
+ * about Unreal that <b>the engine's own source contradicts</b>. In UE 5.8
+ * ({@code Templates/TP_ThirdPerson/.../TP_ThirdPersonPlayerController.h}) the mapping contexts are
+ * a {@code TArray} on the <b>PlayerController</b> — whose class comment is literally "Manages input
+ * mappings" — pushed from {@code SetupInputComponent()}, and
+ * {@code ATP_ThirdPersonCharacter::SetupPlayerInputComponent} does nothing but {@code BindAction}.
+ * <b>The thing that binds actions never pushes a context.</b>
+ *
+ * <p>That separation is worth keeping even though we have no controller to put it on, because the
+ * alternative gives "which contexts are live" two answers — a field here plus however many
+ * {@code InputContextComponent}s — and a reader has to know both. One rule instead: <b>a context is
+ * declared by an {@code input_context} component</b>, however many of them, and this class only ever
+ * says what an action <i>means</i>. Adding this component brings one along
+ * ({@code ESComponentType#companions}) so that a fresh prefab still walks.
+ *
+ * <p>The one thing that is not the script's and <i>is</i> here: the control rotation, stated
+ * unconditionally because a request is a level and the frame its forward is measured in has to
+ * travel with it.
  *
  * <h2>Not persisted, not replicated — except the authoring</h2>
  *
@@ -83,8 +99,7 @@ import org.jetbrains.annotations.Nullable;
  * rollback can be indexed by. Replicating the keys as component state as well would be the same
  * information twice, arriving a tick apart, with nothing saying which is authoritative.
  */
-public class PlayerInputComponent extends InputProducerComponent
-        implements ScriptInputHost, InputContextSource {
+public class PlayerInputComponent extends InputProducerComponent implements ScriptInputHost {
 
     public static final String TYPE = "player_input";
 
@@ -99,36 +114,6 @@ public class PlayerInputComponent extends InputProducerComponent
     @Configurable(name = "es.input.script", tips = "es.input.script.tip")
     @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
     private AssetRef script = AssetRef.EMPTY;
-
-    /**
-     * <b>Which keys this component reads.</b> Unreal's {@code DefaultMappingContext} — the
-     * {@code EditAnywhere} property on the Third Person template's character, handed to
-     * {@code AddMappingContext} in {@code BeginPlay}.
-     *
-     * <p>⚠️ <b>Defaulted to the built-in controls, and that is the difference between this component
-     * working and not.</b> Without it, adding "a person's controls" to a prefab bound no keys at all:
-     * the actions a script names were never evaluated, so nothing fired, so the graph never ran — and
-     * the fix was to know that a <i>second</i> component existed and to point it at
-     * {@code es:default_controls}. Nothing on screen said so.
-     *
-     * <p>Safe as a default because a context is only bindings: it costs the evaluation of the actions
-     * some active context mentions, and with no script assigned nothing reads them. Clearing it is
-     * how a prefab says "my controls come from somewhere else" — an overlay stack of
-     * {@code InputContextComponent}s, which is still how anything <i>other</i> than the keyboard's
-     * owner contributes.
-     */
-    @Configurable(name = "es.input.context", tips = "es.input.default_context.tip")
-    @ESAssetRef(InspectorFields.AssetKind.INPUT_CONTEXT)
-    private AssetRef context = AssetRef.of(BuiltinInputs.DEFAULT_CONTROLS);
-
-    @Override
-    public String contextRef() {
-        return context.ref();
-    }
-
-    public void setContextRef(String ref) {
-        this.context = AssetRef.of(ref);
-    }
 
     /** Rebuilt when the reference changes or the asset is saved over. */
     @Nullable

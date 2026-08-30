@@ -879,8 +879,10 @@ public final class EsFixtures {
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
         var keys = new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent();
         keys.setScriptRef(input.scriptRef());
-        keys.setContextRef(input.contextRef());
         root.addComponent(keys);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
         return writePrefab("PlayerControl", root);
     }
 

@@ -29,26 +29,32 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * the same polling {@code drivingMover} has always used — a mount arrives as replicated data and
  * builds its tree during a tick, so there is no event to hang it on.
  */
-public class InputContextComponent extends ESComponent implements InputContextSource {
+public class InputContextComponent extends ESComponent {
 
     public static final String TYPE = "input_context";
 
     /**
      * The context asset.
      *
-     * <p>Empty is not an error: a prefab may carry the component and have it filled in later, and
-     * the reconciler simply has nothing to push.
+     * <p><b>Starts at the built-in controls</b> rather than empty, so that a freshly added one binds
+     * WASD, Space and Shift and a prefab carrying it walks. Empty is still legal and still means
+     * "push nothing" — a prefab may carry the component and be filled in later — but it is not a
+     * sensible thing to <i>arrive</i> at: a component whose entire job is to name a context, naming
+     * none, does nothing at all and says nothing about why.
+     *
+     * <p>⚠️ Harmless when it is left as-is on a prefab that meant something else. Two things naming
+     * one context is two claims on a reference-counted stack, and the second one's keys are masked
+     * by the first — see {@code ESInputRuntime.rebuild}.
      */
     @Configurable(name = "es.input.context", tips = "es.input.context.tip")
     @ESAssetRef(InspectorFields.AssetKind.INPUT_CONTEXT)
-    private AssetRef context = AssetRef.EMPTY;
+    private AssetRef context = AssetRef.of(BuiltinInputs.DEFAULT_CONTROLS);
 
     @Override
     public String type() {
         return TYPE;
     }
 
-    @Override
     public String contextRef() {
         return context.ref();
     }

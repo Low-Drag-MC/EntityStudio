@@ -56,6 +56,10 @@ public class InspectorComponentScenario implements UIScenario {
     private static final String WANTED = "character_movement";
     /** Offered but not matched by the search word — the half that says the search actually filtered. */
     private static final String UNMATCHED = "walk_forward";
+    /** Declares a companion — see {@code ESComponentType#companions}. */
+    private static final String PRODUCER = "player_input";
+    /** What {@link #PRODUCER} brings along. */
+    private static final String COMPANION = "input_context";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -209,6 +213,43 @@ public class InspectorComponentScenario implements UIScenario {
                 })
                 .check("and the Inspector shows it again", ctx ->
                         ctx.count("#es_component_menu_" + PRESENT) == 1);
+        });
+
+        // ---- a type that cannot work alone brings its companion ----
+        s.group("adding a player input brings an input context with it", g -> {
+            EsUiTest.clickPoint(g, "open the Add Component library", EsUiTest.at("#es_add_component"));
+            g.settleMs(400)
+                .awaitElement("#es_add_component_search")
+                .typeInto("#es_add_component_search", "player")
+                .settleMs(400);
+            doubleClickPoint(g, "pick Player Input", "#es_found_" + PRODUCER);
+            g.settleMs(600)
+                // ⚠️ Both, and the second is the point. On its own the producer runs a script when an
+                // input action fires — and binds no key, so no action is ever evaluated, so the
+                // script never runs. That was reported as "what use is player input", and nothing on
+                // screen said a second component was missing.
+                .check("the producer is on the object", ctx -> find(ctx, PRODUCER) != null)
+                .check("and so is the context it cannot work without", ctx -> {
+                    ctx.log("order = " + order(ctx));
+                    return find(ctx, COMPANION) != null;
+                })
+                .check("the context arrives naming the built-in controls, so a key actually binds",
+                        ctx -> {
+                            var context = (com.lowdragmc.entitystudio.runtime.input
+                                    .InputContextComponent) component(ctx, COMPANION);
+                            ctx.log("context ref = '" + context.contextRef() + "'");
+                            return !context.contextRef().isEmpty();
+                        })
+                // one click, one undo: a companion that survived would be a row the author never
+                // added and cannot explain
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(400)
+                .check("undo takes back both", ctx ->
+                        find(ctx, PRODUCER) == null && find(ctx, COMPANION) == null)
+                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .settleMs(400)
+                .check("and redo brings back both", ctx ->
+                        find(ctx, PRODUCER) != null && find(ctx, COMPANION) != null);
         });
 
         s.settleMs(300).screenshot("82_inspector_after");

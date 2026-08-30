@@ -92,10 +92,14 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent::new)
                 .category(ESComponentType.CONTROL));
+        // ⚠️ Brings an input context with it. On its own this component binds no key: it runs a
+        // script when an action fires, and which key produces an action is the other component. See
+        // ESComponentType#companions for the report that made this necessary.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE));
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab
         // contributing two of them means two, and picking one would be a silent loss.

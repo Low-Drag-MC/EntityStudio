@@ -104,6 +104,7 @@
   "mesh_renderer": "Mesh Renderer",
   "prefab_instance": "Prefab Instance",
   "player_input": "Player Input",
+  "input_context": "Input Context",
   "walk_forward": "Walk Forward",
   "character_movement": "Character Movement",
   "animation": "Animation",
@@ -728,7 +729,6 @@
   "es.input.curve_z.tip": "Exponent applied to Z.",
   "es.input.smooth_speed.tip": "How fast the value chases the raw input, per second. Lower is smoother and laggier.",
   "es.input.context.tip": "The key bindings that are live while this prefab is. Pushed when the component becomes active and popped when it stops, so taking the prefab off takes its keys with it.",
-  "es.input.default_context.tip": "Which keys this component reads — Unreal's Default Mapping Context. Defaults to the built-in controls, so W walks as soon as you add this. Clear it if the bindings come from somewhere else.",
   "es.input.script.tip": "The graph that turns input events into a movement request. Empty means this component contributes nothing, which is what a freshly added one does.",
   "es.movement.prone_multiplier.tip": "Walk speed while prone, as a fraction of normal. Below the sneak multiplier, or a crawl reads as a crouch."
 }

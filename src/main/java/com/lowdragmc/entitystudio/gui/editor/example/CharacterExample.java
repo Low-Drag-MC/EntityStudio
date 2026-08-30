@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
@@ -919,16 +920,17 @@ public final class CharacterExample {
         // steering, so the same file spawned as an NPC faces where it walks whatever this says.
         mover.settings().bodyLookLeash = bodyLookLeash;
         root.addComponent(mover);
-        // What a person able to move it looks like: one component, holding the script that says what
-        // the keys mean and the context that says which keys. ⚠️ It was two, and the second one's
-        // whole content was this one reference — which is Unreal's DefaultMappingContext, a property
-        // on the character rather than a component beside it. An InputContextComponent is still how
-        // something that is NOT the keyboard's owner contributes bindings: a weapon prefab mounted
-        // on a hand adds a context and no script at all.
+        // What a person able to move it looks like: a script that says what the keys mean, and a
+        // declaration of which key set is live while this prefab is on somebody. Two components,
+        // because they are two decisions — and because that is the split Unreal makes, where the
+        // pawn binds actions and the PlayerController owns the mapping contexts. A weapon prefab
+        // mounted on a hand contributes a context and no script at all.
         PlayerInputComponent keys = new PlayerInputComponent();
         keys.setScriptRef(input.scriptRef());
-        keys.setContextRef(input.contextRef());
         root.addComponent(keys);
+        InputContextComponent controls = new InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
         return root;
     }
 

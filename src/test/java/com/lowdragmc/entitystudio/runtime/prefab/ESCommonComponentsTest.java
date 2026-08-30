@@ -155,4 +155,44 @@ class ESCommonComponentsTest {
         }
         assertEquals(List.of("animation", "animation_blueprint"), framing.stream().sorted().toList());
     }
+
+    /**
+     * <b>Every shipped component has a label in the Add Component menu.</b>
+     *
+     * <p>⚠️ <b>A type that names no label uses its id as one.</b> {@code ESComponentType.displayName}
+     * defaults to the id, because the ids already are lang keys for the types that have an entry —
+     * so the failure is not a missing declaration any pattern could find. It is a declaration that is
+     * <i>correct</i>, an entry that is absent, and a row in the menu that reads {@code input_context}.
+     * Which is what it read, for as long as that component was something only fixtures added.
+     *
+     * <p>Over {@link ESCommonComponents#shipped()} rather than the registry, for the reason in the
+     * class comment: half the types in this JVM were declared by a test.
+     */
+    @Test
+    void everyShippedTypeHasALabelSomebodyCanRead() throws Exception {
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (String resource : List.of("/assets/entitystudio/lang/en_us.json",
+                "/assets/ldlib2/lang/en_us.json")) {
+            try (var stream = ESCommonComponentsTest.class.getResourceAsStream(resource)) {
+                if (stream == null) {
+                    continue;
+                }
+                try (var reader = new java.io.InputStreamReader(stream,
+                        java.nio.charset.StandardCharsets.UTF_8)) {
+                    known.addAll(com.google.gson.JsonParser.parseReader(reader)
+                            .getAsJsonObject().keySet());
+                }
+            }
+        }
+        assertTrue(!known.isEmpty(), "no lang file was readable, so this would assert nothing");
+
+        List<String> missing = new ArrayList<>();
+        for (ESComponentType type : ESCommonComponents.shipped()) {
+            if (!known.contains(type.displayName())) {
+                missing.add(type.id() + " -> " + type.displayName());
+            }
+        }
+        assertTrue(missing.isEmpty(),
+                "these appear in the Add Component menu as their own ids: " + missing);
+    }
 }

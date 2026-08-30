@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -99,6 +100,7 @@ public final class ESComponentType {
     private String displayName;
     private String category = STRUCTURE;
     private boolean allowsMultiple;
+    private List<String> companions = List.of();
     private int tickOrder = TickOrder.DEFAULT;
     private int frameOrder = TickOrder.DEFAULT;
     private FrameVisibility frameVisibility = FrameVisibility.WHEN_DRAWN;
@@ -164,6 +166,34 @@ public final class ESComponentType {
     public ESComponentType allowMultiple() {
         this.allowsMultiple = true;
         return this;
+    }
+
+    /**
+     * Types that are brought along when this one is added — Unity's {@code [RequireComponent]}.
+     *
+     * <p>⚠️ <b>What this is for is a component that cannot do its job alone and cannot say so.</b>
+     * {@code player_input} runs a script when an input action fires; which keys produce an action is
+     * an {@code input_context}, deliberately a separate component. Without this, adding the first one
+     * and assigning a script binds <b>no key at all</b> — the actions the script names are never
+     * evaluated, nothing fires, the graph never runs, and there is nothing on screen to say a second
+     * component is missing. That was reported as "what use is player input".
+     *
+     * <p><b>Brought along, not welded on.</b> Unity's version also refuses to remove the companion;
+     * this does not, because "my controls come from the vehicle I am riding" is a real prefab and
+     * deleting the row is how an author says it. What is bought here is a working default, not a
+     * constraint.
+     *
+     * <p>Ignored for a companion the object already carries, so adding a second producer to a prefab
+     * that already declares a context does not declare it twice.
+     */
+    public ESComponentType companions(String... typeIds) {
+        this.companions = List.of(typeIds);
+        return this;
+    }
+
+    /** See {@link #companions(String...)}. Empty for almost every type. */
+    public List<String> companions() {
+        return companions;
     }
 
     /**
@@ -252,6 +282,7 @@ public final class ESComponentType {
      */
     boolean declaresTheSameAs(ESComponentType other) {
         return allowsMultiple == other.allowsMultiple
+                && companions.equals(other.companions)
                 && tickOrder == other.tickOrder
                 && frameOrder == other.frameOrder
                 && frameVisibility == other.frameVisibility

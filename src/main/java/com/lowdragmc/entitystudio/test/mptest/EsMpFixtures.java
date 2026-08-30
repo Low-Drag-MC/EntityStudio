@@ -101,12 +101,16 @@ public final class EsMpFixtures {
         PlayerInputComponent keys = new PlayerInputComponent();
         if (input != null) {
             keys.setScriptRef(input.scriptRef());
+        }
+        root.addComponent(keys);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        if (input != null) {
             // the example's own context — the built-in controls plus its extra key. Left at its
             // default (the built-in controls alone) when the example could not be written, which is
             // still a prefab whose W walks rather than one bound to nothing.
-            keys.setContextRef(input.contextRef());
+            controls.setContextRef(input.contextRef());
         }
-        root.addComponent(keys);
+        root.addComponent(controls);
         if (!PrefabLoader.write(id, root)) {
             throw new IllegalStateException("could not write the fixture prefab " + id
                     + " into " + PrefabLoader.fileFor(id));
