@@ -281,6 +281,27 @@ public class InputAssetScenario implements UIScenario {
                                 && ctx.count(".__copy-name-field__") == 1;
                     })
                     .screenshot("98_input_copy_dialog");
+            // ⚠️⚠️ And CONFIRM it. Stopping at "the dialog appeared" is what let a crash ship: the
+            // copy is written on confirm, and the built-in's own name went to File.toPath() —
+            //   Illegal char <:> at index 42: …\global\es:move_copy.es_input_action.nbt
+            // A name that is legal in a resource location is not automatically legal in a file
+            // name, and the panel's field validates with the former.
+            EsUiTest.clickPoint(g, "confirm the copy", EsUiTest.at(".__confirm-button__"));
+            g.settleMs(600)
+                    .check("the copy landed in the writable library", ctx -> {
+                        var provider = EsUiTest.fileProvider(InputContextResource.INSTANCE);
+                        String wanted = BuiltinInputs.DEFAULT_CONTROLS + "_copy";
+                        for (var entry : provider) {
+                            if (wanted.equals(provider.getResourceName(entry.getKey()))) {
+                                return true;
+                            }
+                        }
+                        ctx.log("no '" + wanted + "' among "
+                                + java.util.stream.StreamSupport
+                                        .stream(provider.spliterator(), false)
+                                        .map(e -> provider.getResourceName(e.getKey())).toList());
+                        return false;
+                    });
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));

@@ -33,6 +33,18 @@ import java.util.Map;
  * controls screen work: rebinding W rebinds this, key conflicts are detected, and a mapping that is
  * inactive in a GUI is inactive here. See {@link KeySpec} for why a {@code raw:} binding cannot say
  * any of that.
+ *
+ * <h2>⚠️ The ids carry no colon, and that is load-bearing</h2>
+ *
+ * <p>These are not registry ids like {@code es:walking} — they are <b>resource names</b>, and a
+ * resource name becomes a <b>file name</b> the moment somebody copies the asset into a writable
+ * library. {@code es:move} did, and the copy crashed on
+ * {@code Illegal char <:> at index 42: …\global\es:move_copy.es_input_action.nbt} — a stack trace
+ * about a path, three layers below anything that mentions input.
+ *
+ * <p>So they are {@code es_}-prefixed instead. It buys the same thing the namespace did, because
+ * shadowing is prevented by {@link InputAssets} looking here first rather than by the spelling.
+ * {@code BuiltinInputsTest} holds the rule.
  */
 public final class BuiltinInputs {
 
@@ -45,7 +57,7 @@ public final class BuiltinInputs {
      * what lets a script read "where is the stick pointing" instead of four booleans it has to
      * combine itself. Cumulative, so W and S <b>cancel</b>.
      */
-    public static final String MOVE = "es:move";
+    public static final String MOVE = "es_move";
 
     /**
      * Where the camera is pointing, as a delta.
@@ -56,14 +68,14 @@ public final class BuiltinInputs {
      * flick-to-dodge. It is here because it cannot be authored (no key names an axis) and because a
      * project that needed it would otherwise have to be told the {@code axis:} syntax.
      */
-    public static final String LOOK = "es:look";
+    public static final String LOOK = "es_look";
 
-    public static final String JUMP = "es:jump";
-    public static final String SNEAK = "es:sneak";
-    public static final String SPRINT = "es:sprint";
+    public static final String JUMP = "es_jump";
+    public static final String SNEAK = "es_sneak";
+    public static final String SPRINT = "es_sprint";
 
     /** The context binding all of the above to the player's own key mappings. */
-    public static final String DEFAULT_CONTROLS = "es:default_controls";
+    public static final String DEFAULT_CONTROLS = "es_default_controls";
 
     private static final Map<String, InputActionDef> ACTIONS = new LinkedHashMap<>();
     private static final Map<String, InputContextDef> CONTEXTS = new LinkedHashMap<>();

@@ -19,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.util.ArrayList;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 
 /**
  * <b>The actions every character already has: they exist without anybody authoring them, they mean
@@ -173,5 +176,50 @@ class BuiltinInputsTest {
         assertNotNull(InputAssets.action(BuiltinInputs.MOVE));
         assertNotNull(InputAssets.context(BuiltinInputs.DEFAULT_CONTROLS));
         assertNull(InputAssets.action("estest:authored"), "and nothing else does");
+    }
+
+    /**
+     * ⚠️⚠️ <b>A built-in's id is a resource NAME, and a resource name becomes a FILE name.</b>
+     *
+     * <p>These are not registry ids like {@code es:walking} or {@code es:negate}, which only ever
+     * live inside a tag. A built-in is listed in the Resources panel, and the moment somebody uses
+     * Create Editable Copy the panel writes {@code <name>_copy} into a folder — so an id the
+     * filesystem will not take is a <b>crash</b>, in {@code FileResourceProvider.addResource}, three
+     * layers below anything that says "input".
+     *
+     * <p>⚠️ <b>The first version of this test asserted the wrong predicate and passed against the
+     * very bug it was written for.</b> It used {@code ResourceLocation.isAllowedInResourceLocation},
+     * which <b>permits a colon</b> — it validates {@code namespace:path} as one string. That is also
+     * why the panel's own name field accepted {@code es:move_copy} and handed it to
+     * {@code File.toPath()}.
+     *
+     * <p>So this asks the filesystem, with the call that actually threw: the name has to parse as a
+     * path <i>and</i> be a single element, since a {@code /} would silently mean a subdirectory.
+     */
+    @Test
+    void everyBuiltinIdIsUsableAsAFileName() {
+        List<String> illegal = new ArrayList<>();
+        for (String id : allBuiltinIds()) {
+            // "_copy" because that is what Create Editable Copy appends before writing the file,
+            // and the suffix is part of what has to survive
+            String asWritten = id + "_copy";
+            try {
+                if (Path.of(asWritten).getNameCount() != 1) {
+                    illegal.add(id + " (would become a subdirectory)");
+                }
+            } catch (InvalidPathException e) {
+                illegal.add(id + " (" + e.getMessage() + ")");
+            }
+        }
+        assertTrue(illegal.isEmpty(), "these cannot be written to disk, so copying one crashes: "
+                + illegal);
+    }
+
+    /** Every id the two built-in libraries are registered under. */
+    private static List<String> allBuiltinIds() {
+        List<String> ids = new ArrayList<>(BuiltinInputs.actions().keySet());
+        ids.addAll(BuiltinInputs.contexts().keySet());
+        assertFalse(ids.isEmpty(), "no built-ins at all, so this would assert nothing");
+        return ids;
     }
 }
