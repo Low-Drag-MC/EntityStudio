@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfileWeights;
 import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 
@@ -44,14 +45,37 @@ public final class StateMachineNode extends AnimNode {
         float elapsed;
         float duration;
         float[] stateTime;
+        /** Blend profile slot of the transition in flight, or -1 — see {@link CompiledTransition}. */
+        int profileIndex = -1;
+        /**
+         * Per-joint alpha scratch for a profiled transition. Allocated with the state rather than
+         * per frame, and only for machines that can actually have one: a state machine whose
+         * transitions are all plain crossfades never allocates it at all.
+         */
+        float[] boneAlphas;
     }
 
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State s = new State();
         s.stateTime = new float[sm.states.length];
+        if (usesBlendProfile()) {
+            s.boneAlphas = new float[binding.skeleton().jointCount()];
+        }
         resetState(s);
         return s;
+    }
+
+    /** Whether any transition of this machine names a blend profile. Asked once, at state creation. */
+    private boolean usesBlendProfile() {
+        for (CompiledState state : sm.states) {
+            for (CompiledTransition transition : state.transitions) {
+                if (transition.profileIndex >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void resetState(State s) {
@@ -61,6 +85,7 @@ public final class StateMachineNode extends AnimNode {
         s.to = -1;
         s.elapsed = 0f;
         s.duration = 0f;
+        s.profileIndex = -1;
         java.util.Arrays.fill(s.stateTime, 0f);
     }
 
@@ -137,6 +162,10 @@ public final class StateMachineNode extends AnimNode {
             return;
         }
         float alpha = transitionAlpha(s);
+        if (s.profileIndex >= 0 && s.boneAlphas != null) {
+            evaluateProfiled(instance, out, s, alpha);
+            return;
+        }
         if (alpha <= RELEVANCY_EPS) {
             sm.states[s.from].poseRoot.evaluate(instance, out);
         } else if (alpha >= 1f - RELEVANCY_EPS) {
@@ -148,6 +177,31 @@ public final class StateMachineNode extends AnimNode {
             out.blendWith(tmp, alpha);
             instance.pool().release(tmp);
         }
+    }
+
+    /**
+     * The crossfade with a blend profile: one alpha per joint instead of one for the pose.
+     *
+     * <p>⚠️ <b>Neither end shortcut applies here</b>, and that is the point of the feature rather
+     * than an oversight. At {@code alpha == 0} a bone whose Time Factor is 0 is <i>already</i> at
+     * the target — that is what "instantly transition into the target state" means — so evaluating
+     * the source pose alone would be wrong on the first frame. At {@code alpha == 1} a bone whose
+     * Weight Factor is below 1 has still not arrived. Skipping either would put back exactly the
+     * uniformity the profile exists to break.
+     */
+    private void evaluateProfiled(AnimGraphInstance instance, LocalPose out, State s, float alpha) {
+        AnimGraphBinding binding = instance.binding();
+        float[] factors = binding.profileWeights(s.profileIndex);
+        var mode = binding.profileMode(s.profileIndex);
+        float[] alphas = s.boneAlphas;
+        for (int joint = 0; joint < alphas.length; joint++) {
+            alphas[joint] = BlendProfileWeights.boneAlpha(mode, factors[joint], alpha);
+        }
+        sm.states[s.from].poseRoot.evaluate(instance, out);
+        LocalPose tmp = instance.pool().borrow();
+        sm.states[s.to].poseRoot.evaluate(instance, tmp);
+        out.blendPerJoint(tmp, alphas);
+        instance.pool().release(tmp);
     }
 
     private static float transitionAlpha(State s) {
@@ -211,6 +265,9 @@ public final class StateMachineNode extends AnimNode {
             s.to = target;
             s.elapsed = 0f;
             s.duration = tr.duration;
+            // ⚠️ Only honoured when the state was created with the scratch array. A machine whose
+            // transitions gained a profile after its instances existed would otherwise index a null.
+            s.profileIndex = s.boneAlphas == null ? -1 : tr.profileIndex;
         }
     }
 
@@ -220,5 +277,6 @@ public final class StateMachineNode extends AnimNode {
         s.inTransition = false;
         s.from = -1;
         s.to = -1;
+        s.profileIndex = -1;
     }
 }

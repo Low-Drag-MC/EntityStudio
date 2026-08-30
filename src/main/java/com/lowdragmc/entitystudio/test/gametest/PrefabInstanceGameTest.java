@@ -119,6 +119,12 @@ public final class PrefabInstanceGameTest {
 
         @Nullable
         @Override
+        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
         public CompoundTag blueprintIr(String ref) {
             return null;
         }

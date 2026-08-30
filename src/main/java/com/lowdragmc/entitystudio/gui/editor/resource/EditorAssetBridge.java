@@ -120,6 +120,13 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
+        public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(BlendProfileResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
         public CompoundTag blueprintIr(String ref) {
             ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);

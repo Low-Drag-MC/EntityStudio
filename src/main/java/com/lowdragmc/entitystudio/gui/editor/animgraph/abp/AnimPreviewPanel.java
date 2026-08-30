@@ -68,6 +68,15 @@ public class AnimPreviewPanel extends UIElement {
     private boolean previewInPlace = true;
 
     public AnimPreviewPanel(AnimationBlueprint blueprint) {
+        this(blueprint, true);
+    }
+
+    /**
+     * @param withTransport false for a viewport whose subject does not play — the blend profile
+     *                      editor judges a mask against the reference pose, and Play / Stop / In
+     *                      Place there are three buttons that can only do nothing.
+     */
+    public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport) {
         this.blueprint = blueprint;
         addClass("es-abp-preview");
         Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
@@ -79,7 +88,9 @@ public class AnimPreviewPanel extends UIElement {
             return;
         }
 
-        addChild(createTransportRow());
+        if (withTransport) {
+            addChild(createTransportRow());
+        }
 
         scene = new Scene();
         scene.setRenderFacing(false);
@@ -354,6 +365,32 @@ public class AnimPreviewPanel extends UIElement {
         return driver;
     }
 
+    /** Root of this viewport's private tree, or null while no preview source resolves. */
+    @Nullable
+    public ESObject previewRoot() {
+        return previewTree == null ? null : previewTree.root();
+    }
+
+    @Nullable
+    private java.util.function.BiConsumer<PoseStack, net.minecraft.client.renderer.MultiBufferSource> overlay;
+
+    /**
+     * Something extra to draw over the model, inside the scene's own render pass.
+     *
+     * <p>Called after the tree has been advanced and drawn, with the camera matrices active and
+     * before the batch is ended — so a caller can write into the shared buffer source and have it
+     * flushed with everything else. The blend profile editor draws its bone-weight skeleton here.
+     *
+     * <p>⚠️ A hook rather than a subclass on purpose: the panel owns the order of advance-then-draw
+     * and the single {@code endBatch}, and both have already been the cause of a silent blank
+     * viewport in this project. An overlay that could reorder them would be able to do it again.
+     */
+    public AnimPreviewPanel setOverlayRenderer(
+            @Nullable java.util.function.BiConsumer<PoseStack, net.minecraft.client.renderer.MultiBufferSource> overlay) {
+        this.overlay = overlay;
+        return this;
+    }
+
     // ---- drawing (inside the scene's render pass; camera matrices are active)
 
     private void drawPreview() {
@@ -366,6 +403,9 @@ public class AnimPreviewPanel extends UIElement {
         }
         ESObject root = previewTree == null ? null : previewTree.root();
         if (root == null) {
+            if (overlay != null) {
+                overlay.accept(poseStack, buffers);   // it may have something to say about "nothing"
+            }
             buffers.endBatch();
             return;
         }
@@ -379,6 +419,9 @@ public class AnimPreviewPanel extends UIElement {
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
                 LightTexture.FULL_BRIGHT, false,
                 EditorVisibility::isHidden));
+        if (overlay != null) {
+            overlay.accept(poseStack, buffers);
+        }
         buffers.endBatch();
     }
 }

@@ -1,22 +1,51 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Per-bone layered blend (Unreal branch-filter semantics). {@code layers} drives the dynamic
- * blendN/weightN port pairs. Branch filters are written in the {@code filters} option, one
- * layer per ';'-separated segment, entries as {@code bone:depth} (depth 0 = include subtree,
- * -1 = exclude), e.g. {@code "arm_l:0, arm_r:0; head:0"} — the front-end parses this into
- * the IR's per-layer bone/depth arrays.
+ * Per-bone layered blend (Unreal's Layered Blend Per Bone). {@code layers} drives the dynamic
+ * blendN/weightN port pairs, and {@code blendMode} decides where each layer's per-bone weights come
+ * from — Unreal's {@code ELayeredBoneBlendMode} ({@code AnimNode_LayeredBoneBlend.h:13-16}), both
+ * values:
+ *
+ * <ul>
+ *   <li>{@link #MODE_BRANCH_FILTER} (the default, and Unreal's) — an inline filter written on this
+ *       node in the {@code filters} option, one layer per {@code ';'} segment, entries as
+ *       {@code bone:depth} ({@code depth 0} = include the subtree, {@code -1} = exclude), e.g.
+ *       {@code "arm_l:0, arm_r:0; head:0"}. Right for a one-off that means nothing anywhere else.</li>
+ *   <li>{@link #MODE_BLEND_MASK} — a shared {@code es_blendprofile} asset per layer. Right for a
+ *       mask two layers have to agree on, and the only way to get a <b>graded</b> per-bone alpha:
+ *       a branch filter has one bit per bone by construction.</li>
+ * </ul>
+ *
+ * <p>The mask references live in one {@code masks} option rather than one option per layer, because
+ * the option set is fixed when the node is defined and the layer count is not. They are joined with
+ * {@code '\n'} — a separator no resource path can contain, which is the same reasoning the clip
+ * preview uses to pack two references into one comparison — and <b>no author ever types the
+ * string</b>: the details pane renders one asset picker per layer and rewrites the whole list.
  */
 @NodeAttribute(name = "es.node.layered_blend_per_bone", group = "pose", graphTypes = AnimGraph.class)
 public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
+
+    public static final String MODE_BRANCH_FILTER = "BranchFilter";
+    public static final String MODE_BLEND_MASK = "BlendMask";
+    /** Unreal caps its own pose pins the same way; the ports below already clamp to this. */
+    public static final int MAX_LAYERS = 8;
 
     @Override
     public String irTypeId() {
@@ -27,6 +56,44 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption("layers", TypeHandles.INT).withDefaultValue(1).build();
         context.addOption("filters", TypeHandles.STRING).withDefaultValue("").build();
+        context.addOption("blendMode", TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue(MODE_BRANCH_FILTER)
+                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(new SelectorConfigurator<>(
+                                "es.node.option.blend_mode",
+                                () -> value.getValue() instanceof String s && !s.isEmpty()
+                                        ? s : MODE_BRANCH_FILTER,
+                                value::setValue,
+                                MODE_BRANCH_FILTER, false,
+                                List.of(MODE_BRANCH_FILTER, MODE_BLEND_MASK),
+                                mode -> Component.translatable(MODE_BLEND_MASK.equals(mode)
+                                        ? "es.node.option.blend_mode.mask"
+                                        : "es.node.option.blend_mode.branch_filter").getString()))))
+                .build();
+        // One row per existing layer. ⚠️ The layer count is read HERE, when the pane is built, and
+        // not in this method's body — options are cleared before onDefineOptions runs and only
+        // registered after it returns, so reading one from inside it always answers null.
+        context.addOption("masks", TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    if (!MODE_BLEND_MASK.equalsIgnoreCase(readStringOption("blendMode", MODE_BRANCH_FILTER))) {
+                        return;   // branch-filter mode: the pickers would edit something unread
+                    }
+                    int layers = layerCount();
+                    for (int i = 0; i < layers; i++) {
+                        int layer = i;
+                        group.addConfigurator(new AssetRefConfigurator<>(
+                                "es.node.option.blend_mask",
+                                () -> maskAt(value.getValue() instanceof String s ? s : "", layer),
+                                ref -> value.setValue(withMaskAt(
+                                        value.getValue() instanceof String s ? s : "", layer, ref, layers)),
+                                BlendProfileResource.INSTANCE, BlendProfile.class,
+                                ref -> Icons.NODE));
+                    }
+                }))
+                .build();
     }
 
     @Override
@@ -34,7 +101,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
         context.addInputPort("base", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.base"))
                 .build();
-        int layers = Math.max(1, Math.min(8, readIntOption("layers", 1)));
+        int layers = layerCount();
         for (int i = 0; i < layers; i++) {
             context.addInputPort("blend" + i, AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.literal("Blend " + i))
@@ -47,5 +114,46 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
+    }
+
+    /** How many layers this node has, clamped to what the ports and the compiler will accept. */
+    public int layerCount() {
+        return Math.max(1, Math.min(MAX_LAYERS, readIntOption("layers", 1)));
+    }
+
+    public boolean usesBlendMasks() {
+        return MODE_BLEND_MASK.equalsIgnoreCase(readStringOption("blendMode", MODE_BRANCH_FILTER));
+    }
+
+    /** The mask reference of one layer, or {@code ""}. */
+    public String maskRef(int layer) {
+        return maskAt(readStringOption("masks", ""), layer);
+    }
+
+    // ---- the packed mask list. Only these three touch the encoding.
+
+    static String maskAt(String packed, int layer) {
+        if (packed.isEmpty() || layer < 0) {
+            return "";
+        }
+        String[] parts = packed.split("\n", -1);
+        return layer < parts.length ? parts[layer] : "";
+    }
+
+    /**
+     * The list with one layer replaced, padded to {@code layers} entries.
+     *
+     * <p>Padded rather than trimmed to the longest set entry: the row for layer 2 must exist even
+     * while layers 0 and 1 are empty, or setting a mask on the last layer alone would write a
+     * one-element list and land on the first.
+     */
+    static String withMaskAt(String packed, int layer, String ref, int layers) {
+        List<String> parts = new ArrayList<>(List.of(packed.isEmpty()
+                ? new String[0] : packed.split("\n", -1)));
+        while (parts.size() < Math.max(layers, layer + 1)) {
+            parts.add("");
+        }
+        parts.set(layer, ref == null ? "" : ref);
+        return String.join("\n", parts);
     }
 }

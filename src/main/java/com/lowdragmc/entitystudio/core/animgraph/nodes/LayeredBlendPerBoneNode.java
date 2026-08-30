@@ -81,7 +81,7 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
             if (w < RELEVANCY_EPS) {
                 continue;
             }
-            float[] mask = instance.binding().layerMask(maskIndices[i]);
+            float[] mask = instance.binding().profileWeights(maskIndices[i]);
             for (int j = 0; j < s.scaled.length; j++) {
                 s.scaled[j] = mask[j] * w;
             }

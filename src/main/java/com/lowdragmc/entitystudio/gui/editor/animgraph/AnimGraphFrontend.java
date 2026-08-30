@@ -170,6 +170,7 @@ public final class AnimGraphFrontend {
                 attrs.put("hasExitTime", result.readBoolOption("hasExitTime", false));
                 attrs.put("exitTime", result.readFloatOption("exitTime", 0.9f));
                 attrs.put("priority", result.readIntOption("priority", 0));
+                attrs.put("blendProfile", result.readStringOption("blendProfile", ""));
                 return attrs;
             }
         }
@@ -223,9 +224,20 @@ public final class AnimGraphFrontend {
                 putSyncOptions(node, options);
             }
             case "anim.layered_blend_per_bone" -> {
-                int layers = Math.max(1, Math.min(8, node.readIntOption("layers", 1)));
+                int layers = Math.max(1, Math.min(
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .LayeredBlendPerBoneEditorNode.MAX_LAYERS,
+                        node.readIntOption("layers", 1)));
                 options.put("layers", layers);
+                String blendMode = node.readStringOption("blendMode",
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                .LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
+                options.put("blendMode", blendMode);
+                // BOTH are carried, whichever mode is selected. The compiler reads only the one the
+                // mode names, and keeping the other means flipping the mode back does not silently
+                // discard a filter or a set of masks the author spent time on.
                 parseFilters(node.readStringOption("filters", ""), layers, options);
+                putMaskRefs(node.readStringOption("masks", ""), layers, options);
             }
             case "var.get" -> options.put("var", node.readStringOption("var", ""));
             case "anim.blend_bool" -> {
@@ -269,6 +281,20 @@ public final class AnimGraphFrontend {
     private static void putSyncOptions(AnimEditorNode node, Map<String, Object> options) {
         options.put("syncGroup", node.readStringOption("syncGroup", ""));
         options.put("syncRole", node.readStringOption("syncRole", "CAN_BE_LEADER"));
+    }
+
+    /**
+     * Unpacks the {@code masks} option — one asset reference per layer, {@code '\n'}-separated — into
+     * the IR's per-layer keys, so the compiler reads a mask exactly the way it reads a filter.
+     *
+     * <p>A layer with no reference gets {@code ""} rather than nothing, so the compiler can tell
+     * "this layer has no mask" (which it warns about) from "this graph predates masks entirely".
+     */
+    private static void putMaskRefs(String masks, int layers, Map<String, Object> options) {
+        String[] parts = masks.isEmpty() ? new String[0] : masks.split("\n", -1);
+        for (int i = 0; i < layers; i++) {
+            options.put("layer" + i + ".mask", i < parts.length ? parts[i] : "");
+        }
     }
 
     private static void parseFilters(String filters, int layers, Map<String, Object> options) {

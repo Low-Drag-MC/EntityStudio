@@ -1,0 +1,350 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The two things a {@link BlendProfile} is <i>for</i>, end to end through the compiler and the
+ * binding: a Layered Blend Per Bone reading a shared mask asset, and a state machine transition
+ * reaching one bone before another.
+ *
+ * <p>Asserted on the <b>posed skeleton</b> rather than on the tables, because expanding a profile
+ * correctly and then never reading it is exactly the failure that looks like success: every weight
+ * is right and every bone still moves together.
+ */
+class BlendProfileGraphTest {
+
+    /** {@code skeleton3()} is root → spine → arm. */
+    private static final int ROOT = 0;
+    private static final int SPINE = 1;
+    private static final int ARM = 2;
+    private static final float EPS = 1e-3f;
+
+    private static BlendProfileResolver profiles(BlendProfile... all) {
+        return name -> {
+            for (BlendProfile profile : all) {
+                if (profile.name().equals(name)) {
+                    return profile;
+                }
+            }
+            return null;
+        };
+    }
+
+    private static AnimGraphBinding bind(IRGraph ir, BlendProfileResolver profileResolver, Clip... clips) {
+        return AnimGraphBinding.bind(compileOk(ir), skeleton3(), resolver(clips),
+                name -> null, profileResolver);
+    }
+
+    private static LocalPose evaluate(AnimGraphInstance instance) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose;
+    }
+
+    // ================================================================== layered blend
+
+    /**
+     * base ── Layered Blend Per Bone ── out, one layer at full weight.
+     *
+     * @param maskRef the asset a Blend Mask layer names; {@code null} selects branch-filter mode
+     */
+    private static IRGraph layered(String baseClip, String layerClip, String maskRef,
+                                   String[] filterBones, int[] filterDepths) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        Map<String, Object> options = maskRef != null
+                ? opts("layers", 1, "blendMode", "BlendMask", "layer0.mask", maskRef)
+                : opts("layers", 1, "blendMode", "BranchFilter",
+                        "layer0.bones", filterBones, "layer0.depths", filterDepths);
+        IRNode layered = g.add(NodeTypeIds.LAYERED_BLEND_PER_BONE, options);
+        IRNode base = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", baseClip));
+        IRNode layer = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", layerClip));
+        g.wire(base, "pose", layered, "base");
+        g.wire(layer, "pose", layered, "blend0");
+        g.wire(layered, "pose", out, "result");
+        return g.build();
+    }
+
+    @Test
+    void aBlendMaskAssetDecidesWhichBonesTheLayerOwns() {
+        // the mask names the arm and its subtree; the spine is not in it
+        BlendProfile mask = new BlendProfile("upper", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("arm", 1f, true)), "");
+        AnimGraphInstance instance = bind(layered("base", "layer", "upper", null, null),
+                profiles(mask),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true)).newInstance();
+        // both clips key the SPINE, so the layer only reaches it if the mask lets it — which it
+        // must not. A mask that silently expanded to all-ones would read 9 here.
+        instance.update(0f);
+        assertEquals(1f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void aBlendMaskAssetDoesReachTheBonesItNames() {
+        BlendProfile mask = new BlendProfile("upper", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 1f, true)), "");
+        AnimGraphInstance instance = bind(layered("base", "layer", "upper", null, null),
+                profiles(mask),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true)).newInstance();
+        instance.update(0f);
+        // the mirror of the test above, with one word changed in the mask — without this pair, a
+        // mask that resolved to nothing at all would pass the first one
+        assertEquals(9f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void aGradedMaskBlendsPartway() {
+        // the thing a branch filter cannot express at all: one bone at 0.25
+        BlendProfile mask = new BlendProfile("graded", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 0.25f, false)), "");
+        AnimGraphInstance instance = bind(layered("base", "layer", "graded", null, null),
+                profiles(mask),
+                constX("base", "spine", 0f, 1f, true),
+                constX("layer", "spine", 8f, 1f, true)).newInstance();
+        instance.update(0f);
+        assertEquals(2f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void anInlineBranchFilterStillWorksExactlyAsBefore() {
+        // the mode that predates the asset, unchanged: this is the regression guard on the whole
+        // LayerMaskDef -> BlendProfile replacement
+        AnimGraphInstance instance = bind(
+                layered("base", "layer", null, new String[]{"spine"}, new int[]{0}),
+                profiles(),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true)).newInstance();
+        instance.update(0f);
+        assertEquals(9f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void anInlineBranchFilterExclusionStillWins() {
+        AnimGraphInstance instance = bind(
+                layered("base", "layer", null,
+                        new String[]{"root", "spine"}, new int[]{0, -1}),
+                profiles(),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true)).newInstance();
+        instance.update(0f);
+        assertEquals(1f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void aMissingMaskAssetIsADiagnosticAndTheLayerDoesNothing() {
+        AnimGraphBinding binding = bind(layered("base", "layer", "nowhere", null, null),
+                profiles(),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true));
+        assertTrue(binding.diagnostics().stream().anyMatch(d -> d.contains("nowhere")),
+                () -> "diagnostics = " + binding.diagnostics());
+        AnimGraphInstance instance = binding.newInstance();
+        instance.update(0f);
+        // degrades to "no mask", i.e. the layer contributes nothing — never to "the whole skeleton"
+        assertEquals(1f, evaluate(instance).tx(SPINE), EPS);
+    }
+
+    @Test
+    void aTransitionProfileUsedAsAMaskIsReported() {
+        // ⚠️ The quiet one: TIME_FACTOR defaults to 1, so used as a mask this layer would replace
+        // the ENTIRE skeleton — a plausible pose, and nothing else on screen would say why.
+        BlendProfile wrong = new BlendProfile("timing", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false)), "");
+        AnimGraphBinding binding = bind(layered("base", "layer", "timing", null, null),
+                profiles(wrong),
+                constX("base", "spine", 1f, 1f, true),
+                constX("layer", "spine", 9f, 1f, true));
+        assertTrue(binding.diagnostics().stream().anyMatch(d -> d.contains("timing")),
+                () -> "diagnostics = " + binding.diagnostics());
+    }
+
+    @Test
+    void aBlendMaskLayerWithNoReferenceCompilesWithAWarning() {
+        CompileResult result = AnimGraphCompiler.compile(
+                layered("base", "layer", "", null, null));
+        assertTrue(result.success(), () -> "should still compile: " + result.report().messages());
+        assertTrue(result.report().messages().stream()
+                        .anyMatch(m -> m.text().contains("blend mask")),
+                () -> "messages = " + result.report().messages());
+    }
+
+    // ================================================================== transitions
+
+    /** A ─(rule: go)→ B, crossfading over {@code duration}, optionally with a blend profile. */
+    private static IRGraph machine(float duration, String profileRef) {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+
+        GB rule = new GB(IRGraph.TRANSITION_RULE);
+        IRNode result = rule.add(NodeTypeIds.RESULT);
+        IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", "go"));
+        rule.wire(get, "out", result, "in");
+        sm.nest("rule-ab", rule.build());
+        sm.wire(a, "out", b, "in",
+                opts("duration", duration, "hasExitTime", false, "exitTime", 1f,
+                        "priority", 0, "blendProfile", profileRef),
+                "rule-ab");
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode machine = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(machine, "pose", out, "result");
+        g.nest(machine.id().toString(), sm.build());
+        g.var("go", VarType.BOOL, 0f);
+        return g.build();
+    }
+
+    /**
+     * Two clips that key <b>both</b> the spine and the arm, so a per-bone transition has two bones
+     * to disagree about. Built by hand because {@code TestGraphs.constX} keys only one joint.
+     */
+    private static Clip twoJoints(String name, float spine, float arm) {
+        return new Clip(name, 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[]{
+                new com.lowdragmc.entitystudio.core.clip.Track("spine",
+                        com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{spine, 0, 0, spine, 0, 0}),
+                new com.lowdragmc.entitystudio.core.clip.Track("arm",
+                        com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                        new float[]{0f, 1f}, new float[]{arm, 0, 0, arm, 0, 0})},
+                new com.lowdragmc.entitystudio.core.clip.ClipEvent[0], null);
+    }
+
+    private static AnimGraphInstance transitioning(String profileRef, BlendProfile... all) {
+        AnimGraphInstance instance = bind(machine(1f, profileRef), profiles(all),
+                twoJoints("a", 0f, 0f), twoJoints("b", 10f, 10f)).newInstance();
+        instance.update(0f);
+        instance.setBool(instance.paramIndex("go"), true);
+        instance.update(0f);   // fires the transition without advancing it
+        return instance;
+    }
+
+    @Test
+    void withoutAProfileEveryBoneCrossesTogether() {
+        AnimGraphInstance instance = transitioning("");
+        instance.update(0.5f);
+        LocalPose pose = evaluate(instance);
+        assertEquals(5f, pose.tx(SPINE), EPS);
+        assertEquals(5f, pose.tx(ARM), EPS);
+    }
+
+    @Test
+    void aTimeFactorProfileGetsOneBoneThereBeforeTheOther() {
+        // the arm takes half the transition's time; the spine, unlisted, takes all of it
+        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)), "");
+        AnimGraphInstance instance = transitioning("fastArm", fast);
+        instance.update(0.5f);
+        LocalPose pose = evaluate(instance);
+        assertEquals(5f, pose.tx(SPINE), EPS, "the unlisted bone follows the transition");
+        assertEquals(10f, pose.tx(ARM), EPS, "the listed bone is already there at half time");
+    }
+
+    @Test
+    void aTimeFactorOfZeroSnapsThatBoneOnTheVeryFirstFrame() {
+        // ⚠️ Asserted at alpha 0, which is the frame StateMachineNode used to short-circuit to the
+        // source pose. "Instantly transition into the target state" has to mean the first frame.
+        BlendProfile instant = new BlendProfile("instantArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0f, true)), "");
+        AnimGraphInstance instance = transitioning("instantArm", instant);
+        LocalPose pose = evaluate(instance);
+        assertEquals(0f, pose.tx(SPINE), EPS);
+        assertEquals(10f, pose.tx(ARM), EPS);
+    }
+
+    @Test
+    void aWeightFactorProfileScalesOneBonesShareOfTheBlend() {
+        BlendProfile heavy = new BlendProfile("heavyArm", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 2f, true)), "");
+        AnimGraphInstance instance = transitioning("heavyArm", heavy);
+        instance.update(0.25f);
+        LocalPose pose = evaluate(instance);
+        assertEquals(2.5f, pose.tx(SPINE), EPS);
+        assertEquals(5f, pose.tx(ARM), EPS, "twice the transition's own weight");
+    }
+
+    @Test
+    void aFinishedTransitionLeavesEveryBoneOnTheTargetHoweverItGotThere() {
+        // a Weight Factor below 1 never reaches the target during the blend; the machine finishing
+        // is what has to put it there, and this is the assertion that says so
+        BlendProfile slow = new BlendProfile("slowArm", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)), "");
+        AnimGraphInstance instance = transitioning("slowArm", slow);
+        instance.update(0.5f);
+        assertEquals(2.5f, evaluate(instance).tx(ARM), EPS, "short of the target mid-blend");
+        instance.update(0.6f);   // past the 1s duration
+        LocalPose pose = evaluate(instance);
+        assertEquals(10f, pose.tx(SPINE), EPS);
+        assertEquals(10f, pose.tx(ARM), EPS);
+    }
+
+    @Test
+    void aMissingTransitionProfileLeavesTheOrdinaryCrossfade() {
+        AnimGraphBinding binding = bind(machine(1f, "nowhere"), profiles(),
+                twoJoints("a", 0f, 0f), twoJoints("b", 10f, 10f));
+        assertTrue(binding.diagnostics().stream().anyMatch(d -> d.contains("nowhere")),
+                () -> "diagnostics = " + binding.diagnostics());
+        AnimGraphInstance instance = binding.newInstance();
+        instance.update(0f);
+        instance.setBool(instance.paramIndex("go"), true);
+        instance.update(0f);
+        instance.update(0.5f);
+        LocalPose pose = evaluate(instance);
+        // degrades to TIME_FACTOR's default of 1 everywhere, which IS the ordinary crossfade
+        assertEquals(5f, pose.tx(SPINE), EPS);
+        assertEquals(5f, pose.tx(ARM), EPS);
+    }
+
+    @Test
+    void aTransitionWithNoProfileAllocatesNoSlot() {
+        // ⚠️ Purely structural, and worth stating: every transition reserving a table would make the
+        // binding expand one full-length weight array per transition per skeleton for nothing.
+        assertEquals(0, compileOk(machine(1f, "")).profileCount());
+        assertEquals(1, compileOk(machine(1f, "some")).profileCount());
+    }
+
+    @Test
+    void aProfiledTransitionWithZeroDurationIsWarnedAbout() {
+        CompileResult result = AnimGraphCompiler.compile(machine(0f, "some"));
+        assertTrue(result.success());
+        assertTrue(result.report().messages().stream()
+                        .anyMatch(m -> m.text().contains("duration of 0")),
+                () -> "messages = " + result.report().messages());
+        assertFalse(result.report().hasErrors());
+    }
+
+    @Test
+    void theRootBoneIsUntouchedByEitherKindOfProfile() {
+        // neither clip keys the root, so it stays at the bind pose whatever the profile does — the
+        // control that says these assertions are reading the pose and not the clip
+        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)), "");
+        AnimGraphInstance instance = transitioning("fastArm", fast);
+        instance.update(0.5f);
+        assertEquals(0f, evaluate(instance).tx(ROOT), EPS);
+    }
+}

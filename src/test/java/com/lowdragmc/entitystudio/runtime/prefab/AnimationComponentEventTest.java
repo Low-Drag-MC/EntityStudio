@@ -51,6 +51,7 @@ class AnimationComponentEventTest {
             @Nullable @Override public Clip clip(String ref) { return null; }
             @Nullable @Override public Skeleton skeleton(String ref) { return "sk".equals(ref) ? skeleton : null; }
             @Nullable @Override public BlendSpace blendSpace(String ref) { return null; }
+            @Nullable @Override public com.lowdragmc.entitystudio.core.animgraph.BlendProfile blendProfile(String ref) { return null; }
             @Nullable @Override public CompoundTag blueprintIr(String ref) { return null; }
             @Nullable @Override public CompoundTag blueprintEventGraph(String ref) { return null; }
             @Nullable @Override public ESObject prefabTemplate(ResourceLocation ref) { return null; }

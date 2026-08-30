@@ -6,8 +6,8 @@ import java.util.UUID;
 /**
  * One connection of an {@link IRGraph}. In a state machine graph, wires between state nodes
  * are transitions: {@code attrs} carries {@code duration}/{@code hasExitTime}/{@code exitTime}/
- * {@code priority} and {@code nestedKey} (nullable) points at the transition-rule graph in
- * {@link IRGraph#nested()}.
+ * {@code priority}/{@code blendProfile} and {@code nestedKey} (nullable) points at the
+ * transition-rule graph in {@link IRGraph#nested()}.
  */
 public record IRWire(UUID fromNode, String fromPort, UUID toNode, String toPort,
                      Map<String, Object> attrs, String nestedKey) {
@@ -36,5 +36,9 @@ public record IRWire(UUID fromNode, String fromPort, UUID toNode, String toPort,
         if (v instanceof Integer i) return i;
         if (v instanceof Float f) return (int) (float) f;
         return fallback;
+    }
+
+    public String stringAttr(String key, String fallback) {
+        return attrs.get(key) instanceof String s ? s : fallback;
     }
 }

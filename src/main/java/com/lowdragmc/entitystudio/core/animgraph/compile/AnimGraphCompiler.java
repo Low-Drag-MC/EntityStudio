@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.core.animgraph.compile;
 
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.core.animgraph.LayerMaskDef;
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -53,7 +54,8 @@ public final class AnimGraphCompiler {
     private final Map<String, Integer> clipSlots = new LinkedHashMap<>();
     /** Sync group name → index; groups are graph-wide, so one table for the whole compile. */
     private final Map<String, Integer> syncGroups = new LinkedHashMap<>();
-    private final List<LayerMaskDef> maskDefs = new ArrayList<>();
+    /** Every per-bone table any node needs, in slot order; see {@link BlendProfileSlot}. */
+    private final List<BlendProfileSlot> profileSlots = new ArrayList<>();
     // pose caches: names/roots indexed globally; the name → index scope is per ANIMGRAPH body
     private final List<String> cacheNames = new ArrayList<>();
     private final List<AnimNode> cacheRoots = new ArrayList<>();
@@ -149,7 +151,7 @@ public final class AnimGraphCompiler {
         }
         CompiledAnimGraph graph = new CompiledAnimGraph(
                 roots, layerSignatures, syncGroupNames, params, clipNames,
-                maskDefs.toArray(new LayerMaskDef[0]), caches, stateSlots, maxExprRegs, debugSlots,
+                profileSlots.toArray(new BlendProfileSlot[0]), caches, stateSlots, maxExprRegs, debugSlots,
                 root.rootMotionMode());
         if (report.hasErrors()) {
             return new CompileResult(null, report);
@@ -524,6 +526,11 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "Layered Blend Per Bone needs at least one layer");
             return new BindPoseNode();
         }
+        // Unreal's ELayeredBoneBlendMode (AnimNode_LayeredBoneBlend.h:13-16): the filter written on
+        // the node, or a shared Blend Mask asset per layer. Both, and not one replacing the other,
+        // for the reason Unreal keeps both — a one-off "everything above the spine" is not worth an
+        // asset, and an upper-body mask used by four layers must not be written out four times.
+        boolean useMasks = "BlendMask".equalsIgnoreCase(node.stringOption("blendMode", "BranchFilter"));
         AnimNode base = poseInput(index, node, "base", visited, building, true);
         AnimNode[] layers = new AnimNode[layerCount];
         ValuePin[] weights = new ValuePin[layerCount];
@@ -531,23 +538,50 @@ public final class AnimGraphCompiler {
         for (int i = 0; i < layerCount; i++) {
             layers[i] = poseInput(index, node, "blend" + i, visited, building, true);
             weights[i] = valuePin(index, node, "weight" + i, 1f, visited);
-            Object bones = node.options().get("layer" + i + ".bones");
-            Object depths = node.options().get("layer" + i + ".depths");
-            LayerMaskDef def;
-            if (bones instanceof String[] boneArray && depths instanceof int[] depthArray
-                    && boneArray.length == depthArray.length) {
-                def = new LayerMaskDef(boneArray, depthArray);
-                if (boneArray.length == 0) {
-                    report.warning(node.id(), "layer " + i + " has an empty branch filter (layer has no effect)");
-                }
-            } else {
-                report.warning(node.id(), "layer " + i + " has no branch filter (layer has no effect)");
-                def = new LayerMaskDef(new String[0], new int[0]);
-            }
-            maskIndices[i] = maskDefs.size();
-            maskDefs.add(def);
+            maskIndices[i] = profileSlots.size();
+            profileSlots.add(useMasks ? maskAssetSlot(node, i) : branchFilterSlot(node, i));
         }
         return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
+    }
+
+    /** A layer's Blend Mask asset reference, resolved at bind time. */
+    private BlendProfileSlot maskAssetSlot(IRNode node, int layer) {
+        String ref = node.stringOption("layer" + layer + ".mask", "");
+        if (ref.isEmpty()) {
+            report.warning(node.id(), "layer " + layer + " has no blend mask (layer has no effect)");
+        }
+        return BlendProfileSlot.asset(ref, BlendProfileSlot.Usage.MASK);
+    }
+
+    /**
+     * A layer's inline branch filter, as a profile.
+     *
+     * <p>⚠️ A <b>positive</b> depth is reported. Unreal reads it as a graded fade over that many
+     * bones; this project's expansion is v1a and treats anything {@code >= 0} as a hard include, so
+     * an author copying Unreal's habit of writing {@code spine_01:3} gets a hard edge where they
+     * asked for a ramp. Silently, until now — and the answer looks entirely plausible.
+     */
+    private BlendProfileSlot branchFilterSlot(IRNode node, int layer) {
+        Object bones = node.options().get("layer" + layer + ".bones");
+        Object depths = node.options().get("layer" + layer + ".depths");
+        if (!(bones instanceof String[] boneArray) || !(depths instanceof int[] depthArray)
+                || boneArray.length != depthArray.length) {
+            report.warning(node.id(), "layer " + layer + " has no branch filter (layer has no effect)");
+            return BlendProfileSlot.inline(BlendProfile.fromBranchFilter(new String[0], new int[0]),
+                    BlendProfileSlot.Usage.MASK);
+        }
+        if (boneArray.length == 0) {
+            report.warning(node.id(), "layer " + layer + " has an empty branch filter (layer has no effect)");
+        }
+        for (int k = 0; k < depthArray.length; k++) {
+            if (depthArray[k] > 0) {
+                report.warning(node.id(), "layer " + layer + ": branch filter depth " + depthArray[k]
+                        + " on '" + boneArray[k] + "' is treated as 0 (a hard include); graded depths"
+                        + " are not implemented — use a Blend Mask asset for a per-bone ramp");
+            }
+        }
+        return BlendProfileSlot.inline(BlendProfile.fromBranchFilter(boneArray, depthArray),
+                BlendProfileSlot.Usage.MASK);
     }
 
     private AnimNode compileStateMachineNode(GraphIndex index, IRNode node, Set<UUID> visited) {
@@ -692,10 +726,23 @@ public final class AnimGraphCompiler {
         if (rule == null && !hasExitTime) {
             report.warning(wire.fromNode(), "transition has no rule and no exit time: it will never fire");
         }
+        // Unreal's per-bone transition (AnimNode_StateMachine.h:68). A slot is only registered when
+        // one is named: every transition allocating an unused table would make the binding expand a
+        // full-length weight array per transition per skeleton for nothing.
+        String profileRef = wire.stringAttr("blendProfile", "");
+        int profileIndex = -1;
+        if (!profileRef.isEmpty()) {
+            if (duration <= 0f) {
+                report.warning(wire.fromNode(), "transition has a blend profile but a duration of 0,"
+                        + " so it is a hard cut and the profile can change nothing");
+            }
+            profileIndex = profileSlots.size();
+            profileSlots.add(BlendProfileSlot.asset(profileRef, BlendProfileSlot.Usage.TRANSITION));
+        }
         CompiledTransition transition = new CompiledTransition(
                 target,
                 rule == null ? null : rule.program(),
-                duration, hasExitTime, exitTime);
+                duration, hasExitTime, exitTime, profileIndex);
         if (rule != null) {
             maxExprRegs = Math.max(maxExprRegs, rule.program().regCount());
         }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -55,6 +56,10 @@ public final class PrefabAssets {
 
         @Nullable
         BlendSpace blendSpace(String ref);
+
+        /** A shared per-bone table: a Layered Blend Per Bone mask, or a transition's blend profile. */
+        @Nullable
+        BlendProfile blendProfile(String ref);
 
         /**
          * The compiled-IR segment of a blueprint asset — never the editor document.
@@ -182,6 +187,12 @@ public final class PrefabAssets {
 
         @Nullable
         @Override
+        public BlendProfile blendProfile(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
         public CompoundTag blueprintIr(String ref) {
             return null;
         }
@@ -281,6 +292,12 @@ public final class PrefabAssets {
             @Override
             public BlendSpace blendSpace(String ref) {
                 return isBlank(ref) ? null : inner.blendSpace(ref);
+            }
+
+            @Nullable
+            @Override
+            public BlendProfile blendProfile(String ref) {
+                return isBlank(ref) ? null : inner.blendProfile(ref);
             }
 
             @Nullable

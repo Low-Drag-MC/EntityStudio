@@ -1,0 +1,97 @@
+package com.lowdragmc.entitystudio.core.animgraph;
+
+/**
+ * Turns a transition's single alpha into one alpha per bone — Unreal's
+ * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-470}), specialised to the
+ * one blend this project has.
+ *
+ * <h2>What "specialised" removes, and why it is safe</h2>
+ *
+ * <p>Unreal's version is written against an {@code FAlphaBlend}, so it samples a blend <i>option</i>
+ * curve twice and carries a {@code BlendStartAlpha} for a transition interrupted part-way through.
+ * Neither exists here: {@code StateMachineNode} crossfades linearly ({@code elapsed / duration}) and
+ * refuses a new transition while one is in flight (v1a), so {@code BlendStartAlpha} is always 0 and
+ * {@code AlphaToBlendOption} is the identity. Substituting both collapses Unreal's Time Factor
+ * branch to {@code clamp(alpha / factor, 0, 1)} — which is also exactly what its own comment says
+ * it computes: <i>"we basically scale the current blend's alpha by the bone's factor"</i>.
+ *
+ * <p>⚠️ If a non-linear transition curve or interruptible transitions ever land, this is the file
+ * that has to grow back the two terms — not the caller. The specialisation is stated here so that
+ * it is one place to check rather than a silent assumption in a state machine.
+ */
+public final class BlendProfileWeights {
+
+    /**
+     * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}.
+     *
+     * <p>Used for two different things there, and only one of them survives here. As a
+     * <b>test</b> for "is this factor effectively zero / one" it matters: a factor of 0 means the
+     * bone snaps to the target instantly, and that has to be a branch rather than a division.
+     * As a <b>floor</b> on the returned weight it exists because Unreal normalises N per-bone
+     * weights downstream and a zero would divide by zero there; we lerp exactly two poses, so the
+     * floor changes no pixel. It is kept anyway, so this reads as the function it is quoting.
+     */
+    private static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
+
+    private BlendProfileWeights() {
+    }
+
+    /**
+     * @param mode   how to read {@code factor}
+     * @param factor this bone's number out of the profile
+     * @param alpha  the transition's own 0..1 progress, which is what every unprofiled bone uses
+     * @return this bone's blend alpha, always in {@code [0, 1]}
+     */
+    public static float boneAlpha(BlendProfileMode mode, float factor, float alpha) {
+        return switch (mode) {
+            case TIME_FACTOR -> timeFactor(factor, alpha);
+            case WEIGHT_FACTOR -> weightFactor(factor, alpha);
+            // A mask is not a transition modifier — its number IS the weight, and it is read
+            // directly by the layered blend. Answering with the transition's alpha is the
+            // no-opinion answer, so a profile pointed at the wrong slot degrades to "no profile"
+            // rather than to a mask being reinterpreted as a timing table.
+            case BLEND_MASK -> alpha;
+        };
+    }
+
+    /**
+     * <i>"0.5 means it takes half the time of the transition [...] A bone value of 0 means the bone
+     * will instantly transition into the target state."</i>
+     *
+     * <p>⚠️ The {@code factor >= 1} fast path is not only an optimisation, it is the correct answer:
+     * dividing by a factor of exactly 1 gives {@code alpha} back, and Unreal short-circuits it
+     * because <i>"most bones will have a bone factor of 1"</i> — which for a sparse profile means
+     * every bone the author never mentioned.
+     */
+    private static float timeFactor(float factor, float alpha) {
+        if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
+            return clamp01(alpha);
+        }
+        float clampedFactor = clamp01(factor);
+        if (clampedFactor <= ZERO_ANIMWEIGHT_THRESH) {
+            return 1f;   // no time at all: this bone is already there
+        }
+        return clamp(clamp01(alpha / clampedFactor), ZERO_ANIMWEIGHT_THRESH, 1f);
+    }
+
+    /**
+     * <i>"2.0 means the bone's blend weight is twice as high as the transition's blend weight."</i>
+     *
+     * <p>⚠️ <b>Clamped to 1, where Unreal does not clamp.</b> Unreal returns the raw product because
+     * it normalises a whole set of per-bone weights afterwards; {@code LocalPose.blendPerJoint}
+     * lerps exactly two poses, where a weight above 1 does not mean "more of the target", it means
+     * <i>past</i> the target — an extrapolated pose that overshoots and snaps back as the transition
+     * completes. Clamping is what "twice as fast" has to mean for a two-pose lerp.
+     */
+    private static float weightFactor(float factor, float alpha) {
+        return clamp(alpha * factor, ZERO_ANIMWEIGHT_THRESH, 1f);
+    }
+
+    private static float clamp01(float value) {
+        return clamp(value, 0f, 1f);
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return value < min ? min : Math.min(value, max);
+    }
+}

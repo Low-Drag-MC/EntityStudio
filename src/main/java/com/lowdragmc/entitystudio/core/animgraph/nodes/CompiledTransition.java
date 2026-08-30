@@ -13,13 +13,30 @@ public final class CompiledTransition {
     final float duration;
     final boolean hasExitTime;
     final float exitTime;
+    /**
+     * Slot of the per-bone blend profile this transition crossfades with, or {@code -1} for the
+     * ordinary whole-skeleton crossfade — Unreal's {@code FAnimationActiveTransitionEntry::BlendProfile}
+     * ({@code AnimNode_StateMachine.h:68-69}), whose comment is the whole feature: <i>"Blend profile
+     * to use for this transition. Specifying this will make the transition evaluate per-bone"</i>.
+     *
+     * <p>An index rather than the profile itself because the table only exists once a skeleton does;
+     * {@code AnimGraphBinding} expands every slot the graph declared.
+     */
+    final int profileIndex;
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime, float exitTime) {
+    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
+                              float exitTime) {
+        this(target, rule, duration, hasExitTime, exitTime, -1);
+    }
+
+    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,
+                              float exitTime, int profileIndex) {
         this.target = target;
         this.rule = rule;
         this.duration = Math.max(0f, duration);
         this.hasExitTime = hasExitTime;
         this.exitTime = exitTime;
+        this.profileIndex = profileIndex;
     }
 
     public int target() {
@@ -28,5 +45,10 @@ public final class CompiledTransition {
 
     public boolean hasRule() {
         return rule != null;
+    }
+
+    /** @return the graph slot of this transition's blend profile, or {@code -1} when it has none. */
+    public int profileIndex() {
+        return profileIndex;
     }
 }

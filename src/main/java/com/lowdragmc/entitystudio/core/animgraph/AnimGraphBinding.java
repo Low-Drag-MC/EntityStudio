@@ -25,7 +25,13 @@ public final class AnimGraphBinding {
     private final Skeleton skeleton;
     private final Clip[] clips;
     private final ClipBinding[] clipBindings;
-    private final float[][] layerMasks;
+    /** Every {@link BlendProfileSlot} of the graph, expanded against this skeleton. */
+    private final float[][] profileWeights;
+    /**
+     * The mode each expanded table was written in, kept because expanding loses it and a
+     * transition needs it to know whether its numbers are times or weights.
+     */
+    private final BlendProfileMode[] profileModes;
     private final Map<String, BlendSpaceBinding> blendSpaces;
     private final List<String> diagnostics;
     /**
@@ -49,27 +55,35 @@ public final class AnimGraphBinding {
     private static final int[] NO_CURVE_SLOTS = new int[0];
 
     private AnimGraphBinding(CompiledAnimGraph graph, Skeleton skeleton, Clip[] clips,
-                             ClipBinding[] clipBindings, float[][] layerMasks,
+                             ClipBinding[] clipBindings, float[][] profileWeights,
+                             BlendProfileMode[] profileModes,
                              Map<String, BlendSpaceBinding> blendSpaces, List<String> diagnostics,
                              String[] curveNames, java.util.IdentityHashMap<Clip, int[]> curveSlots) {
         this.graph = graph;
         this.skeleton = skeleton;
         this.clips = clips;
         this.clipBindings = clipBindings;
-        this.layerMasks = layerMasks;
+        this.profileWeights = profileWeights;
+        this.profileModes = profileModes;
         this.blendSpaces = Map.copyOf(blendSpaces);
         this.diagnostics = List.copyOf(diagnostics);
         this.curveNames = curveNames;
         this.curveSlots = curveSlots;
     }
 
-    /** Graphs with no blend space nodes bind exactly as before. */
+    /** Graphs referencing no shared assets beyond clips bind exactly as before. */
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver) {
-        return bind(graph, skeleton, resolver, name -> null);
+        return bind(graph, skeleton, resolver, name -> null, name -> null);
     }
 
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver,
                                         BlendSpaceResolver blendSpaceResolver) {
+        return bind(graph, skeleton, resolver, blendSpaceResolver, name -> null);
+    }
+
+    public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver,
+                                        BlendSpaceResolver blendSpaceResolver,
+                                        BlendProfileResolver blendProfileResolver) {
         List<String> diagnostics = new ArrayList<>();
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
@@ -87,9 +101,13 @@ public final class AnimGraphBinding {
                 diagnostics.add("clip " + name + ": joint not in skeleton: " + joint);
             }
         }
-        float[][] masks = new float[graph.maskDefCount()][];
-        for (int i = 0; i < masks.length; i++) {
-            masks[i] = expandMask(graph.maskDef(i), skeleton, diagnostics);
+        int profileCount = graph.profileCount();
+        float[][] profileWeights = new float[profileCount][];
+        BlendProfileMode[] profileModes = new BlendProfileMode[profileCount];
+        for (int i = 0; i < profileCount; i++) {
+            BlendProfile profile = resolveProfile(graph.profileSlot(i), blendProfileResolver, diagnostics);
+            profileWeights[i] = profile.expand(skeleton, diagnostics::add);
+            profileModes[i] = profile.mode();
         }
         Map<String, BlendSpaceBinding> blendSpaces = bindBlendSpaces(graph, skeleton, resolver,
                 blendSpaceResolver, diagnostics);
@@ -105,8 +123,43 @@ public final class AnimGraphBinding {
                 indexCurves(space.clip(i), curveNames, curveSlots);
             }
         }
-        return new AnimGraphBinding(graph, skeleton, clips, bindings, masks, blendSpaces, diagnostics,
-                curveNames.toArray(new String[0]), curveSlots);
+        return new AnimGraphBinding(graph, skeleton, clips, bindings, profileWeights, profileModes,
+                blendSpaces, diagnostics, curveNames.toArray(new String[0]), curveSlots);
+    }
+
+    /**
+     * The profile behind one slot: the node's own inline table, or the asset it names.
+     *
+     * <p>Never null. A reference that resolves to nothing degrades to an empty profile <b>in the
+     * usage's own natural mode</b>, so a missing mask contributes nothing and a missing transition
+     * profile leaves the crossfade exactly as it was — in both cases "as if the author had not set
+     * one", which is the only degradation that cannot be mistaken for an authored intent.
+     */
+    private static BlendProfile resolveProfile(BlendProfileSlot slot, BlendProfileResolver resolver,
+                                               List<String> diagnostics) {
+        BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
+                ? BlendProfileMode.BLEND_MASK : BlendProfileMode.TIME_FACTOR;
+        BlendProfile inline = slot.inline();
+        if (inline != null) {
+            return inline;
+        }
+        if (slot.assetRef().isEmpty()) {
+            return BlendProfile.empty("", neutral);
+        }
+        BlendProfile resolved = resolver.resolve(slot.assetRef());
+        if (resolved == null) {
+            diagnostics.add("blend profile not found: " + slot.assetRef());
+            return BlendProfile.empty(slot.assetRef(), neutral);
+        }
+        if (!slot.accepts(resolved.mode())) {
+            // Not a degradation to neutral: the author picked this asset on purpose and the numbers
+            // in it are still the ones they wrote. Reading them in the wrong role is the quiet
+            // failure (see BlendProfileSlot.Usage), so it is said out loud and then honoured.
+            diagnostics.add("blend profile '" + slot.assetRef() + "' is a " + resolved.mode()
+                    + " profile used as a " + slot.usage()
+                    + "; unlisted bones will take " + resolved.mode().defaultScale());
+        }
+        return resolved;
     }
 
     /** Interns one clip's curve names and records its own order → binding order map. */
@@ -174,41 +227,6 @@ public final class AnimGraphBinding {
         return blendSpaces.get(name);
     }
 
-    /**
-     * Expands a branch filter into per-joint weights. Entries apply in order (later wins on
-     * overlap): depth ≥ 0 sets the bone's subtree to 1, depth -1 sets it to 0 (v1a — graded
-     * depths are v1b).
-     */
-    private static float[] expandMask(LayerMaskDef def, Skeleton skeleton, List<String> diagnostics) {
-        int n = skeleton.jointCount();
-        float[] weights = new float[n];
-        String[] bones = def.bones();
-        int[] depths = def.depths();
-        boolean[] mark = new boolean[n];
-        for (int k = 0; k < bones.length; k++) {
-            int bone = skeleton.indexOf(bones[k]);
-            if (bone < 0) {
-                diagnostics.add("branch filter: bone not in skeleton: " + bones[k]);
-                continue;
-            }
-            java.util.Arrays.fill(mark, false);
-            mark[bone] = true;
-            for (int i = bone + 1; i < n; i++) {
-                int parent = skeleton.joint(i).parent();
-                if (parent >= 0 && mark[parent]) {
-                    mark[i] = true;
-                }
-            }
-            float value = depths[k] >= 0 ? 1f : 0f;
-            for (int i = bone; i < n; i++) {
-                if (mark[i]) {
-                    weights[i] = value;
-                }
-            }
-        }
-        return weights;
-    }
-
     public CompiledAnimGraph graph() {
         return graph;
     }
@@ -226,8 +244,14 @@ public final class AnimGraphBinding {
         return clipBindings[slot];
     }
 
-    public float[] layerMask(int index) {
-        return layerMasks[index];
+    /** One expanded per-bone table, indexed by the graph's slot order. Never null, never resized. */
+    public float[] profileWeights(int index) {
+        return profileWeights[index];
+    }
+
+    /** How to read {@link #profileWeights(int)} — see {@link BlendProfileWeights}. */
+    public BlendProfileMode profileMode(int index) {
+        return profileModes[index];
     }
 
     /** How many distinct named curves this graph's clips carry between them. */

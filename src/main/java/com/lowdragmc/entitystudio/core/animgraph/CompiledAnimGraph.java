@@ -34,7 +34,12 @@ public final class CompiledAnimGraph {
     private final String[] syncGroupNames;
     private final ParameterTable params;
     private final String[] clipNames;
-    private final LayerMaskDef[] maskDefs;
+    /**
+     * Every per-bone table this graph needs, in slot order — a layered blend's branch filter or
+     * blend mask, a transition's blend profile. Unexpanded: a table is bone <i>names</i> until a
+     * skeleton turns up, and an asset reference until {@code AnimGraphBinding} resolves it.
+     */
+    private final BlendProfileSlot[] profileSlots;
     private final CachedPoseDef[] caches;
     private final int stateSlotCount;
     private final int maxExprRegs;
@@ -50,7 +55,8 @@ public final class CompiledAnimGraph {
 
     public CompiledAnimGraph(Map<String, AnimNode> roots, Map<String, IRLayer> layers, String[] syncGroupNames,
                              ParameterTable params, String[] clipNames,
-                             LayerMaskDef[] maskDefs, CachedPoseDef[] caches, int stateSlotCount, int maxExprRegs,
+                             BlendProfileSlot[] profileSlots, CachedPoseDef[] caches, int stateSlotCount,
+                             int maxExprRegs,
                              Map<UUID, Integer> debugSlots, RootMotionMode rootMotionMode) {
         if (!roots.containsKey(MAIN_ROOT)) {
             throw new IllegalArgumentException("compiled graph must contain the '" + MAIN_ROOT + "' root");
@@ -61,7 +67,7 @@ public final class CompiledAnimGraph {
         this.syncGroupNames = syncGroupNames.clone();
         this.params = params;
         this.clipNames = clipNames.clone();
-        this.maskDefs = maskDefs.clone();
+        this.profileSlots = profileSlots.clone();
         this.caches = caches.clone();
         this.stateSlotCount = stateSlotCount;
         this.maxExprRegs = maxExprRegs;
@@ -149,12 +155,12 @@ public final class CompiledAnimGraph {
         return clipNames[slot];
     }
 
-    public int maskDefCount() {
-        return maskDefs.length;
+    public int profileCount() {
+        return profileSlots.length;
     }
 
-    public LayerMaskDef maskDef(int index) {
-        return maskDefs[index];
+    public BlendProfileSlot profileSlot(int index) {
+        return profileSlots[index];
     }
 
     public int cacheCount() {

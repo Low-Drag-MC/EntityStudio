@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.BlendProfile;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -28,6 +33,20 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("hasExitTime", TypeHandles.BOOL).withDefaultValue(false).build();
         context.addOption("exitTime", TypeHandles.FLOAT).withDefaultValue(0.9f).build();
         context.addOption("priority", TypeHandles.INT).withDefaultValue(0).build();
+        // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile,
+        // AnimNode_StateMachine.h:68): "Specifying this will make the transition evaluate per-bone".
+        // Blank is the ordinary whole-skeleton crossfade, and stays the default.
+        context.addOption("blendProfile", TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(new AssetRefConfigurator<>(
+                                "es.transition.blend_profile",
+                                () -> value.getValue() instanceof String s ? s : "",
+                                value::setValue,
+                                BlendProfileResource.INSTANCE, BlendProfile.class,
+                                ref -> Icons.NODE))))
+                .build();
     }
 
     @Override
