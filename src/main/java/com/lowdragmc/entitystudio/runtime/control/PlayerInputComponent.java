@@ -195,7 +195,11 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         ActionSource actions = ActionSource.Holder.get();
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
-            if (actions.state(entry.actionId()).event() != TriggerEvent.NONE) {
+            // ⚠️ What fired SINCE THE LAST SNAPSHOT, not what fired on the last frame. Evaluation
+            // runs on the frame clock, so a whole press can start, trigger and complete between two
+            // of these — and `event()` only ever reports the last frame's transition, which for a
+            // tap is very likely "nothing". See ActionInstance#firedSinceSnapshot.
+            if (entry.firesSinceSnapshot(actions)) {
                 live.add(entry.node());
             }
         }
@@ -222,6 +226,17 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * driven player is not much, and it is also not nothing, and it never changes between reloads.
      */
     private record Entry(NodeModel node, String actionId) {
+
+        /** Whether this entry's action did anything at all in the gap this snapshot covers. */
+        boolean firesSinceSnapshot(ActionSource actions) {
+            ActionInstance instance = actions.state(actionId);
+            for (TriggerEvent event : TriggerEvent.values()) {
+                if (event != TriggerEvent.NONE && instance.firedSinceSnapshot(event)) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /** Rebuilt with the runner. */

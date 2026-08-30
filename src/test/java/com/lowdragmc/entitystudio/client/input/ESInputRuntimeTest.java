@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 
 /**
  * <b>The context stack: what is bound, what is masked, and what is not evaluated at all.</b>
@@ -95,6 +96,103 @@ class ESInputRuntimeTest {
         PrefabAssets.installClient(null);
     }
 
+    // ---- the latch: what a simulation tick sees of the frames it spanned ----
+
+    /**
+     * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks must still reach the request.</b>
+     *
+     * <p>Evaluation runs on the <b>frame</b> clock, the way Unreal's does
+     * ({@code ProcessInputStack} is called from {@code PlayerTick}, per frame). The request is a
+     * <b>snapshot</b> taken on the simulation tick. So an action can start, trigger and complete
+     * entirely inside the gap between two snapshots, and a consumer comparing levels — or reading
+     * {@code event()}, which is only ever the <i>last frame's</i> transition — sees nothing at all.
+     *
+     * <p>50 ms is comfortably inside a human tap, and "the key I definitely pressed did nothing" is
+     * the kind of bug that gets reported as "the game feels laggy". That is the same sentence
+     * {@code ClientKeyEdges} was written for; this is the same problem one layer up, at the point
+     * where a level becomes a snapshot.
+     *
+     * <p>Hence the latch: <b>the union of everything that fired since the last snapshot consumed
+     * it</b>. Drained by the runtime at the tick boundary rather than by whoever read it, because
+     * two producers on one entity would otherwise eat each other's events.
+     */
+    @Test
+    void aTapEntirelyBetweenTwoSnapshotsIsStillSeen() {
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        runtime.push(ON_FOOT);
+
+        // four frames at 240 Hz — comfortably inside one 50 ms tick
+        float frame = 1f / 240f;
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(frame);
+        runtime.advance(frame);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(frame);
+        runtime.advance(frame);
+
+        // the level is back to nothing and the last frame's transition is long gone
+        assertEquals(TriggerState.NONE, runtime.state(JUMP).state());
+        assertEquals(TriggerEvent.NONE, runtime.state(JUMP).event(),
+                "the instant event is the last FRAME's, which is exactly why it cannot be the "
+                        + "thing a snapshot reads");
+
+        assertTrue(runtime.state(JUMP).firedSinceSnapshot(TriggerEvent.TRIGGERED),
+                "the tap happened, and the tick that follows has to be able to act on it");
+        assertTrue(runtime.state(JUMP).firedSinceSnapshot(TriggerEvent.COMPLETED),
+                "including that it ended — a release handler must not be lost either");
+    }
+
+    /** ⚠️ Consumed once. A latch nobody clears would fire the same tap on every later tick. */
+    @Test
+    void theLatchIsClearedAtTheTickBoundary() {
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        runtime.push(ON_FOOT);
+
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(1f / 240f);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(1f / 240f);
+        assertTrue(runtime.state(JUMP).firedSinceSnapshot(TriggerEvent.TRIGGERED));
+
+        runtime.endSimTick();
+
+        assertFalse(runtime.state(JUMP).firedSinceSnapshot(TriggerEvent.TRIGGERED),
+                "the snapshot consumed it; a second tick must not act on the same tap again");
+        assertFalse(runtime.state(JUMP).firedSinceSnapshot(TriggerEvent.COMPLETED));
+    }
+
+    /**
+     * ⚠️ The latch is a <b>union</b>, not the last thing that happened. A press that starts and
+     * triggers on one frame and completes on another has done all three, and a snapshot that
+     * remembered only the newest would drop the press.
+     */
+    @Test
+    void theLatchIsTheUnionOfEveryEventInTheGap() {
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        runtime.push(ON_FOOT);
+
+        float frame = 1f / 240f;
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(frame);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(frame);
+
+        ActionInstance jump = runtime.state(JUMP);
+        assertTrue(jump.firedSinceSnapshot(TriggerEvent.STARTED),
+                "a Down trigger reaches TRIGGERED on the first frame and fires STARTED with it — "
+                        + "see TriggerEvent.Internal.STARTED_AND_TRIGGERED");
+        assertTrue(jump.firedSinceSnapshot(TriggerEvent.TRIGGERED));
+        assertTrue(jump.firedSinceSnapshot(TriggerEvent.COMPLETED));
+        assertFalse(jump.firedSinceSnapshot(TriggerEvent.CANCELED),
+                "and nothing it did not do");
+    }
+
     // ---- the stack ----
 
     /**
@@ -115,20 +213,20 @@ class ESInputRuntimeTest {
         assertTrue(runtime.push(ON_FOOT), "the asset resolves, so the push takes");
         assertTrue(runtime.push(ON_FOOT), "and something else wants it too");
         assertEquals(2, runtime.pushCount(ON_FOOT));
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(), "the key is bound");
 
         runtime.pop(ON_FOOT);
         assertTrue(runtime.isPushed(ON_FOOT), "one holder let go, the other has not");
         assertEquals(1, runtime.pushCount(ON_FOOT));
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "and the key is still bound, which is the whole point of counting");
 
         runtime.pop(ON_FOOT);
         assertFalse(runtime.isPushed(ON_FOOT));
         assertEquals(0, runtime.pushCount(ON_FOOT));
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertFalse(runtime.isActive(), "nothing is bound any more");
         assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
                 "and the action stops answering, with the key still physically held");
@@ -156,13 +254,13 @@ class ESInputRuntimeTest {
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 1f);
         runtime.push(ON_FOOT);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
 
         assertFalse(runtime.push("estest:not_in_this_library"), "it could not be resolved");
         assertFalse(runtime.isPushed("estest:not_in_this_library"));
         assertEquals(0, runtime.pushCount("estest:not_in_this_library"));
 
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "and what was already bound is untouched");
     }
@@ -193,7 +291,7 @@ class ESInputRuntimeTest {
         ClientKeys.hold(C, 1f);
         runtime.push(WALK_CTX);
         for (int i = 0; i < 20; i++) {
-            runtime.tick(TICK);
+            runtime.advance(TICK);
         }
         assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(), "what was asked for runs");
         assertEquals(TriggerState.NONE, runtime.state(PRONE).state(), "what was not, does not");
@@ -201,12 +299,12 @@ class ESInputRuntimeTest {
                 "and it was not being timed in the background either");
 
         runtime.push(PRONE_CTX);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
                 "the hold starts when the context arrives — a second of held key before that "
                         + "counted for nothing");
         for (int i = 0; i < 4; i++) {
-            runtime.tick(TICK);
+            runtime.advance(TICK);
         }
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
                 "and completes 0.22 s after that, not before");
@@ -254,7 +352,7 @@ class ESInputRuntimeTest {
         // not by which happened to be pushed first
         runtime.push(ON_FOOT);
         runtime.push(MOUNTED);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
 
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(),
                 "the overlay owns the key");
@@ -262,7 +360,7 @@ class ESInputRuntimeTest {
                 "and the context underneath does not see it at all");
 
         runtime.pop(MOUNTED);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "the key comes back when the overlay goes");
         assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(),
@@ -286,7 +384,7 @@ class ESInputRuntimeTest {
         ClientKeys.hold(SPACE, 1f);
 
         runtime.push(ON_FOOT);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
 
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
         assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state());
@@ -320,14 +418,14 @@ class ESInputRuntimeTest {
         ClientKeys.hold(C, 1f);
         ClientKeys.hold(W, 1f);
         runtime.push(PRONE_CTX);
-        runtime.tick(TICK);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
                 "0.10 s in, on the way to 0.22");
 
         runtime.push(WALK_CTX);          // a second prefab arrives; the binding list is rebuilt
-        runtime.tick(TICK);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
+        runtime.advance(TICK);
         // ⚠️ Without this the test would pass against a runtime that ignored the second push
         // entirely — there would be no rebuild to survive, and the assertion below would be
         // measuring nothing.
@@ -336,7 +434,7 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
                 "0.20 s in: still short of the hold, so it has not fired early either");
 
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
                 "0.25 s: it fired at the moment it was always going to, so the rebuild did not "
                         + "put its timer back to zero");
@@ -359,13 +457,13 @@ class ESInputRuntimeTest {
         ClientKeys.hold(SPACE, 1f);
         ClientKeys.hold(C, 1f);
         runtime.push(ON_FOOT);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
 
         // the author rebinds it onto C and saves; nothing pushes or pops
         library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(JUMP))));
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
                 "still firing, now from the key it was moved to");
 
@@ -373,7 +471,7 @@ class ESInputRuntimeTest {
         // device that does not exist here, and the NPE that produces says "Minecraft is null" —
         // which reads like a harness limitation rather than the test asking the wrong question.
         ClientKeys.hold(C, 0f);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.NONE, runtime.state(JUMP).state(),
                 "and letting go of the NEW key stops it, which is what says the old binding is "
                         + "gone rather than merely joined");
@@ -421,7 +519,7 @@ class ESInputRuntimeTest {
         // running and exactly one has finished. That is the only window in which losing either is
         // distinguishable from losing neither.
         for (int i = 0; i < 8; i++) {
-            runtime.tick(TICK);
+            runtime.advance(TICK);
         }
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(),
                 "the binding's 0.25 s hold completed and stayed completed — a context re-read "
@@ -429,8 +527,8 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.ONGOING, runtime.state(WALK).state(),
                 "and the action's 0.45 s hold is still on its way, not fired early");
 
-        runtime.tick(TICK);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(WALK).state(),
                 "which fires at 0.50 s, the moment it was always going to — so an action nobody "
                         + "edited kept the runtime it had");
@@ -444,12 +542,12 @@ class ESInputRuntimeTest {
                 .bind(new InputBinding(C, new InputMappingDef(PRONE))));
         ClientKeys.hold(C, 1f);
         runtime.push(PRONE_CTX);
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(), "no trigger: bare value");
 
         // the author decides it should need holding, and saves
         library.action(PRONE, new InputActionDef().trigger(hold(0.22f)));
-        runtime.tick(TICK);
+        runtime.advance(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
                 "the hold the author just typed is being counted, from now");
     }

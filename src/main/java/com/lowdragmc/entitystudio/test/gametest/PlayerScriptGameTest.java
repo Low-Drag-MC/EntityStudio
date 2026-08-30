@@ -82,11 +82,11 @@ public final class PlayerScriptGameTest {
         var def = new InputActionDef().valueType(value.type());
         var runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(def);
         var context = new ScriptedContext();
-        runtime.beginTick();
+        runtime.beginEvaluation();
         if (triggered) {
             runtime.feed(context, java.util.List.of(), java.util.List.of(), value, 0.05f);
         }
-        runtime.endTick(context, 0.05f);
+        runtime.endEvaluation(context, 0.05f);
         STATES.put(actionId, runtime.instance());
         return runtime.instance();
     }
@@ -113,11 +113,26 @@ public final class PlayerScriptGameTest {
 
         /** One tick with the value held, or released when {@code value} is null. */
         void tick(@Nullable InputValue value) {
-            runtime.beginTick();
+            // ⚠️ The snapshot boundary first: what fired during the PREVIOUS tick has been read by
+            // now, and the real client drains it at ClientTickEvent.Post for exactly this reason.
+            // Without it the latch is a union of the whole test and "does not start again" is false
+            // from the second tick onwards — which is what this caught.
+            runtime.consumeSnapshot();
+            frame(value, 0.05f);
+        }
+
+        /**
+         * One <b>frame</b>: evaluates without crossing a snapshot boundary.
+         *
+         * <p>Several of these between two {@link #tick} calls is what the real client does — input
+         * is maintained on the frame clock and read on the simulation tick.
+         */
+        void frame(@Nullable InputValue value, float deltaSeconds) {
+            runtime.beginEvaluation();
             if (value != null) {
-                runtime.feed(context, java.util.List.of(), java.util.List.of(), value, 0.05f);
+                runtime.feed(context, java.util.List.of(), java.util.List.of(), value, deltaSeconds);
             }
-            runtime.endTick(context, 0.05f);
+            runtime.endEvaluation(context, deltaSeconds);
         }
     }
 
@@ -508,6 +523,56 @@ public final class PlayerScriptGameTest {
      * them all to one flag would pass against a node that fired every pin at once, which is the
      * likeliest way to get this wrong.
      */
+    /**
+     * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks still reaches the request.</b>
+     *
+     * <p>Input is maintained on the <b>frame</b> clock and read on the <b>simulation</b> clock, so a
+     * press can start, trigger and complete across several frames that all fall inside one tick. By
+     * the time the mover pulls, the action's instantaneous event is {@code NONE} and its value is
+     * zero — a consumer reading either sees a player who pressed nothing.
+     *
+     * <p>The script here is the ordinary one: {@code Jump triggered → Set Flag(JUMP)}. What is under
+     * test is that {@code PlayerInputComponent} and {@code InputActionEvent} read the <b>latch</b>
+     * rather than the frame's transition. Nothing else in the suite can tell the two apart, because
+     * every other fixture holds a key down for whole ticks.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTapInsideOneTickStillReachesTheRequest(GameTestHelper helper) {
+        installSource();
+        try {
+            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(pinScript());
+            if (runner == null) {
+                helper.fail("the script did not deserialise into anything runnable");
+                return;
+            }
+            var entries = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+
+            // four frames at 240 Hz, entirely inside one 50 ms tick: down, down, up, up
+            float frame = 1f / 240f;
+            driver.frame(InputValue.of(true), frame);
+            driver.frame(InputValue.of(true), frame);
+            driver.frame(null, frame);
+            driver.frame(null, frame);
+
+            // the level and the last frame's transition both say nothing happened
+            assertEq(helper, "the instant event is the last FRAME's, and it is nothing",
+                    com.lowdragmc.entitystudio.runtime.input.TriggerEvent.NONE,
+                    STATES.get(JUMP).event());
+
+            int flags = flagsAfter(runner, entries);
+            assertTrue(helper, "the press still reached the request, flags="
+                    + Integer.toBinaryString(flags), MoveFlags.has(flags, MoveFlags.JUMP));
+            assertTrue(helper, "and so did the hold it passed through",
+                    MoveFlags.has(flags, MoveFlags.SPRINT));
+            assertTrue(helper, "and the release", MoveFlags.has(flags, MoveFlags.SNEAK));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void eachEventPinFiresOnItsOwnTransition(GameTestHelper helper) {

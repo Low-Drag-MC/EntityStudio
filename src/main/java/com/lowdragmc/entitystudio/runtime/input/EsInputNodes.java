@@ -162,21 +162,26 @@ public final class EsInputNodes {
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
 
             List<String> fired = new ArrayList<>(2);
+            // ⚠️ SINCE THE LAST SNAPSHOT, not this frame. This node runs on the simulation clock
+            // while the action is maintained on the frame clock, so a tap can have started,
+            // triggered and completed in the gap — asking `fires` would flow no pin at all for a
+            // press the player definitely made. See ActionInstance#firedSinceSnapshot.
+            //
             // Unreal's order, and it is the useful one: whatever a press sets up runs before
             // whatever the held state does with it
-            if (instance.fires(TriggerEvent.STARTED)) {
+            if (instance.firedSinceSnapshot(TriggerEvent.STARTED)) {
                 fired.add("started");
             }
-            if (instance.fires(TriggerEvent.TRIGGERED)) {
+            if (instance.firedSinceSnapshot(TriggerEvent.TRIGGERED)) {
                 fired.add("triggered");
             }
-            if (instance.fires(TriggerEvent.ONGOING)) {
+            if (instance.firedSinceSnapshot(TriggerEvent.ONGOING)) {
                 fired.add("ongoing");
             }
-            if (instance.fires(TriggerEvent.CANCELED)) {
+            if (instance.firedSinceSnapshot(TriggerEvent.CANCELED)) {
                 fired.add("canceled");
             }
-            if (instance.fires(TriggerEvent.COMPLETED)) {
+            if (instance.firedSinceSnapshot(TriggerEvent.COMPLETED)) {
                 fired.add("completed");
             }
             if (fired.size() == 1) {

@@ -11,10 +11,10 @@ import java.util.List;
  * ({@code ProcessActionMappingEvent} plus the post-tick loop, {@code EnhancedPlayerInput.cpp}):
  *
  * <ol>
- *   <li>{@link #beginTick} — forget last tick's value and fold.</li>
+ *   <li>{@link #beginEvaluation} — forget the last evaluation's value and fold.</li>
  *   <li>{@link #feed} once per mapping: the mapping's modifiers, then the mapping's triggers into a
  *       <b>fresh</b> fold, then the value accumulated into the action's.</li>
- *   <li>{@link #endTick} — the action's modifiers, then the action's triggers, then the state
+ *   <li>{@link #endEvaluation} — the action's modifiers, then the action's triggers, then the state
  *       becomes an event.</li>
  * </ol>
  *
@@ -63,8 +63,15 @@ public final class ActionRuntime {
         return instance;
     }
 
-    /** Empties the accumulator. Called once per tick, before any mapping is fed. */
-    public void beginTick() {
+    /**
+     * Forgets the last evaluation's fold. Called once per <b>frame</b>, before any mapping is fed.
+     *
+     * <p>⚠️ Named for the tick once, and that was accurate then: evaluation ran on the simulation
+     * clock. It runs on the frame clock now, the way Unreal's does, and a method called
+     * {@code beginTick} that runs two hundred times a second is the kind of name somebody reasons
+     * from and gets wrong.
+     */
+    public void beginEvaluation() {
         accumulated = new InputValue(0f, 0f, 0f, def.valueType());
         best.reset();
         fedThisTick = false;
@@ -102,7 +109,7 @@ public final class ActionRuntime {
      *
      * @return the instance, for the caller that is about to read it
      */
-    public ActionInstance endTick(TriggerContext context, float deltaSeconds) {
+    public ActionInstance endEvaluation(TriggerContext context, float deltaSeconds) {
         TriggerState state = TriggerState.NONE;
         InputValue value = new InputValue(0f, 0f, 0f, def.valueType());
 
@@ -129,6 +136,16 @@ public final class ActionRuntime {
         TriggerEvent.Internal event = TriggerEvent.transition(instance.state(), state);
         instance.set(value, state, event, deltaSeconds);
         return instance;
+    }
+
+    /**
+     * <b>The simulation-tick boundary: what fired since the last one has been read.</b>
+     *
+     * <p>Here rather than on {@link ActionInstance} because the instance's mutators are this
+     * package's business — see {@code ESInputRuntime.endSimTick}, which is the only caller.
+     */
+    public void consumeSnapshot() {
+        instance.clearSinceSnapshot();
     }
 
     /** Forgets every timer — what removing the last context that wanted this action does. */

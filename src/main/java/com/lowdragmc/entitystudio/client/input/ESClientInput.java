@@ -10,7 +10,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -75,13 +77,59 @@ public final class ESClientInput {
         com.lowdragmc.entitystudio.runtime.input.KeyCatalogue.install(new ClientKeyCatalogue());
     }
 
+    /**
+     * <b>Reconciles the context stack, before anything reads it.</b>
+     *
+     * <p>{@code ClientTickEvent.Pre} is before the level ticks, so before entities tick, so before a
+     * mover pulls from its producers: a prefab that arrived this tick is bound before its mover is
+     * asked anything.
+     *
+     * <p>⚠️ <b>Evaluation is no longer here</b> — see {@link #onRenderFrame}. What stays is the pair
+     * of questions whose answers only change when the world does: which prefabs are mounted, and
+     * which mover is driving.
+     */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Pre event) {
-        ClientLookDelta.tick();
         LocalPlayer player = Minecraft.getInstance().player;
         reconcileContexts(player);
         assumeRole(player);
-        ESInputRuntime.get().tick(TICK_SECONDS);
+    }
+
+    /**
+     * <b>Measures the camera and evaluates every active action — once per rendered frame.</b>
+     *
+     * <p>Unreal evaluates in the same place: {@code ProcessInputStack} is reached from
+     * {@code APlayerController::PlayerTick}, an actor tick, and {@code UInputTriggerTimedBase}
+     * accumulates that frame's delta straight into {@code HeldDuration}.
+     *
+     * <p>⚠️ <b>This was a simulation tick until the clocks were separated</b>, on the argument that
+     * the request it feeds is per tick. That conflated how often the state is <i>maintained</i> with
+     * when it is <i>read</i>: a tap is 50 ms or less, so at 20 Hz a whole press could fall between
+     * two evaluations, and every trigger that measures time measured it in steps of a twentieth of a
+     * second. What a simulation tick reads is a snapshot — {@link #onClientTickEnd}.
+     *
+     * <p>The frame length is {@code ESFrameDriver}'s, not a second measurement of the same thing:
+     * two answers to "how long was this frame" is how a pose and a trigger come to disagree about
+     * the same frame.
+     */
+    @SubscribeEvent
+    public static void onRenderFrame(RenderFrameEvent.Pre event) {
+        if (Minecraft.getInstance().player == null) {
+            return;
+        }
+        ClientLookDelta.tick();
+        ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
+    }
+
+    /**
+     * <b>The simulation tick has read what it needed; forget what fired.</b>
+     *
+     * <p>{@code Post}, so it runs after the level has ticked and every producer has pulled. See
+     * {@code ESInputRuntime.endSimTick} for why the runtime drains this rather than the consumer.
+     */
+    @SubscribeEvent
+    public static void onClientTickEnd(ClientTickEvent.Post event) {
+        ESInputRuntime.get().endSimTick();
     }
 
     /**

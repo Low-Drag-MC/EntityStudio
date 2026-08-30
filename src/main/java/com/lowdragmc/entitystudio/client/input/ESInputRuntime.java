@@ -182,6 +182,25 @@ public final class ESInputRuntime {
         return bound == null ? SILENT : bound.runtime().instance();
     }
 
+    /**
+     * <b>The simulation-tick boundary: everything that fired since the last one has been read.</b>
+     *
+     * <p>Called once per client tick, <b>after</b> the level has ticked and every producer has
+     * pulled — {@code ClientTickEvent.Post}. Evaluation itself happens on the frame clock, so what
+     * this drains is the union of however many frames fell in the gap; see
+     * {@link ActionInstance#firedSinceSnapshot(TriggerEvent)}.
+     *
+     * <p>⚠️ <b>Here rather than in the consumer</b>, which is the same reason
+     * {@code ClientKeyEdges.drain} is not called by whoever read the counts: two producers on one
+     * entity share these instances, and the first to look would take the events away from the
+     * second.
+     */
+    public void endSimTick() {
+        for (Bound bound : actions.values()) {
+            bound.runtime().consumeSnapshot();
+        }
+    }
+
     /** Whether anything at all is bound — the cheap gate before doing per-tick work. */
     public boolean isActive() {
         return !live.isEmpty();
@@ -192,13 +211,23 @@ public final class ESInputRuntime {
     // ---- the tick ----
 
     /**
-     * Evaluates every active action once.
+     * Evaluates every active action once, advancing every trigger's clock by {@code deltaSeconds}.
      *
-     * <p>Called once per client tick, from {@code ESClientInput}. Not per frame: the request this
-     * feeds is per simulation tick, so evaluating more often would produce several answers where one
-     * is wanted and every trigger would then need to know which of them counted.
+     * <p><b>Called once per rendered frame</b>, from {@code ESClientInput}. Unreal evaluates in the
+     * same place — {@code ProcessInputStack} is reached from {@code APlayerController::PlayerTick},
+     * which is an actor tick, and {@code UInputTriggerTimedBase} accumulates that frame's delta
+     * straight into {@code HeldDuration}.
+     *
+     * <p>⚠️ <b>It used to be per simulation tick</b>, on the argument that the request it feeds is
+     * per tick. That confused two things: how often the state is <i>maintained</i>, and when it is
+     * <i>read</i>. A tap is 50 ms or less, so at 20 Hz a whole press could fall between two
+     * evaluations — which is why {@code ClientKeyEdges} had to count edges from GLFW callbacks to
+     * see what the sampling missed. Maintaining at frame rate and snapshotting on the tick is the
+     * arrangement that does not need to guess.
+     *
+     * @param deltaSeconds real seconds since the previous evaluation
      */
-    public void tick(float deltaSeconds) {
+    public void advance(float deltaSeconds) {
         refreshAssets();
         if (dirty) {
             rebuild();
@@ -209,7 +238,7 @@ public final class ESInputRuntime {
             return;
         }
         for (Bound bound : actions.values()) {
-            bound.runtime().beginTick();
+            bound.runtime().beginEvaluation();
         }
         for (int i = 0; i < live.size(); i++) {
             Live binding = live.get(i);
@@ -224,7 +253,7 @@ public final class ESInputRuntime {
         }
         context.edges(0, 0);
         for (Bound bound : actions.values()) {
-            bound.runtime().endTick(context, deltaSeconds);
+            bound.runtime().endEvaluation(context, deltaSeconds);
         }
         ClientKeyEdges.drain();
     }

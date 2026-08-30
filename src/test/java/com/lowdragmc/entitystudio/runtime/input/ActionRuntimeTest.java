@@ -27,11 +27,11 @@ class ActionRuntimeTest {
     /** Feeds one tick's worth of mappings and returns the instance. */
     private static ActionInstance tick(ActionRuntime runtime, TestContext context,
                                        Mapping... mappings) {
-        runtime.beginTick();
+        runtime.beginEvaluation();
         for (Mapping mapping : mappings) {
             runtime.feed(context, mapping.triggers, mapping.modifiers, mapping.raw, TICK);
         }
-        return runtime.endTick(context, TICK);
+        return runtime.endEvaluation(context, TICK);
     }
 
     private record Mapping(List<InputTrigger> triggers, List<InputModifier> modifiers,
