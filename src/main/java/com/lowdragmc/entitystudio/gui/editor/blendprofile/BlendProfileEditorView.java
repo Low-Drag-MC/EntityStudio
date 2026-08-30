@@ -142,8 +142,11 @@ public class BlendProfileEditorView extends View {
         }
     }
 
-    /** Hands this document's panes back to the shell's care once the document is gone. */
+    /** Hands this document's panes — and its viewport's rig — back once the document is gone. */
     private void releasePanes() {
+        // told rather than dropped: an undestroyed tree gets no onDisable and no onDestroy, and its
+        // pose source never hands its bones back. See AnimPreviewPanel.dispose.
+        preview.dispose();
         for (View pane : panes) {
             DocumentPanes.release(pane);
         }
@@ -222,14 +225,23 @@ public class BlendProfileEditorView extends View {
         return savedVersion;
     }
 
-    /** The library path this document was opened from; also the title of its tab. */
+    /**
+     * The library path this document was opened from; also the title of its tab.
+     *
+     * <p>⚠️ Taking the file's name into the document bumps its version, and renaming a file is not
+     * an edit of its contents — so the saved version is moved with it, or a freshly opened document
+     * would claim to have unsaved changes. But <b>only when there were none</b>: this is also the
+     * rename path, and a document renamed while dirty would otherwise be marked clean, which throws
+     * the author's edits away with no prompt at close.
+     */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
         if (assetPath != null) {
+            boolean wasDirty = isDirty();
             state.document.setName(assetPath.getResourceName());
-            // renaming the file is not an edit of its contents: keep the two versions in step or a
-            // freshly opened document claims to have unsaved changes
-            savedVersion = state.document.version();
+            if (!wasDirty) {
+                savedVersion = state.document.version();
+            }
         }
     }
 
@@ -265,8 +277,14 @@ public class BlendProfileEditorView extends View {
         return true;
     }
 
+    /**
+     * ⚠️ The bone tree is <b>not</b> here. Its rows depend only on the rig and the document version,
+     * and it already compares both on its own tick — so a refresh call would be a second way of
+     * asking the same question, and the kind that goes stale when only one of them is updated. The
+     * details pane is here because it also depends on the <i>selection</i>, which no version change
+     * accompanies.
+     */
     private void onStateChanged() {
-        boneTree.refresh();
         details.refresh();
     }
 
@@ -320,7 +338,7 @@ public class BlendProfileEditorView extends View {
     protected void onClose() {
         if (!isDirty()) {
             releasePanes();
-            removeSelf();
+            closeImmediately();
             return;
         }
         Dialog.showCancelableCheck("Dialog.notify", "view.save_before_close.info",
@@ -329,9 +347,20 @@ public class BlendProfileEditorView extends View {
                         return;   // the write failed and said so; keep the document open
                     }
                     releasePanes();
-                    removeSelf();
+                    closeImmediately();
                 }, () -> {
                 }).show(this);
+    }
+
+    /**
+     * Closes this tab the way its × does — a test hook.
+     *
+     * <p>{@link #onClose()} and not {@code closeImmediately}, so a test exercises the release path
+     * an author's click takes rather than a shortcut past it. That path is the only place the
+     * viewport's rig is handed back, so a test that went round it could not notice it being missed.
+     */
+    public void closeForTest() {
+        onClose();
     }
 
     // ------------------------------------------------------------------ test hooks

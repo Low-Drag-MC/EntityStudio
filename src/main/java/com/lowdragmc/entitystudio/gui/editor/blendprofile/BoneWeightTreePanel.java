@@ -192,13 +192,6 @@ public class BoneWeightTreePanel extends UIElement {
         return preview.weightOf(skeleton == null ? -1 : skeleton.indexOf(bone));
     }
 
-    /** Called when the document or the selection moved; only the rows can be affected. */
-    public void refresh() {
-        if (builtVersion != state.document.version()) {
-            builtFrom = null;   // force the rows to be rebuilt with the new values
-        }
-    }
-
     private void rebuildIfStale() {
         Skeleton skeleton = preview.skeleton();
         if (skeleton == builtFrom && builtVersion == state.document.version()) {

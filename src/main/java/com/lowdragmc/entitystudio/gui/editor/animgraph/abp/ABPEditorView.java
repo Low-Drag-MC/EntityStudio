@@ -299,6 +299,9 @@ public class ABPEditorView extends View {
         for (AbpGraphEditorView view : layerEditors.values()) {
             view.clear();
         }
+        // and the viewport's own object tree, which is told rather than dropped — see
+        // AnimPreviewPanel.dispose. Letting it become garbage frees nothing a component can notice.
+        preview.dispose();
         for (View pane : panes) {
             com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
         }

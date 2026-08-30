@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfileEditorView;
+import com.lowdragmc.entitystudio.gui.editor.blendprofile.BlendProfilePreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendProfileResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -39,6 +40,7 @@ public class BlendProfileScenario implements UIScenario {
     private static final String OUTSIDE = "outside";
     private static final String NODES_BEFORE = "nodes_before";
     private static final String SAVED_REF = "saved_ref";
+    private static final String CLOSED_PREVIEW = "closed_preview";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -149,6 +151,30 @@ public class BlendProfileScenario implements UIScenario {
                                     && saved.entries().get(1).bone().equals(ctx.get(CHILD));
                         }))
                 .screenshot("52_bp_saved");
+
+        // ⚠️ Closing has to hand the viewport's private rig back. An undestroyed tree gets no
+        // onDisable and no onDestroy, so its pose source never releases its bones — and nothing
+        // about a closed tab looks wrong, which is why this went unnoticed in the two editors that
+        // had the same panel before this one existed.
+        s.group("closing the document hands its rig back", g -> g
+                .check("the viewport has a rig while it is open",
+                        ctx -> view(ctx).preview().previewRoot() != null)
+                // ⚠️ The PANEL is kept, not looked up again after the close. Asking the editor for
+                // its view afterwards answers null whatever happened to the tree, so a check written
+                // that way passes with the release removed — which is exactly what it did, until a
+                // mutation said so. Only the panel itself can report whether it let go.
+                .step("close the tab, keeping hold of its viewport", ctx -> {
+                    BlendProfileEditorView open = view(ctx);
+                    ctx.put(CLOSED_PREVIEW, open.preview());
+                    open.closeForTest();
+                })
+                .settleMs(400)
+                .check("the tab is gone", ctx -> EsUiTest.blendProfileView(ctx) == null)
+                .check("and its rig was handed back rather than merely dropped", ctx -> {
+                    BlendProfilePreviewPanel panel = ctx.get(CLOSED_PREVIEW);
+                    ctx.log("preview root after close = " + panel.previewRoot());
+                    return panel.previewRoot() == null;
+                }));
 
         // ---- and the point of the whole asset: reference it from a graph ----
         s.settleMs(1200).step("create and open a blueprint to reference it from",

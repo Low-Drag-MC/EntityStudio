@@ -103,6 +103,13 @@ public class BlendProfilePreviewPanel extends UIElement {
         return preview == null ? null : preview.previewRoot();
     }
 
+    /** Hands this viewport's rig back when the document closes — see {@code AnimPreviewPanel.dispose}. */
+    public void dispose() {
+        if (preview != null) {
+            preview.dispose();
+        }
+    }
+
     /**
      * The document expanded against the previewed rig — the same {@link BlendProfile#expand} the
      * runtime binds with, so the colours cannot drift from what the graph will do.

@@ -195,6 +195,8 @@ public class BlendSpaceEditorView extends View {
 
     /** Hands this document's panes back to the shell's care once the document is gone. */
     private void releasePanes() {
+        // the viewport's own object tree, told rather than dropped — see AnimPreviewPanel.dispose
+        preview.dispose();
         for (View pane : panes) {
             com.lowdragmc.entitystudio.gui.editor.DocumentPanes.release(pane);
         }

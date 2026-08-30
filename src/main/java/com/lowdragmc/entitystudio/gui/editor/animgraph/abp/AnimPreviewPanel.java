@@ -58,8 +58,17 @@ public class AnimPreviewPanel extends UIElement {
     private PrefabInstance previewTree;
     @Nullable
     private AnimationBlueprintComponent driver;
+    /**
+     * No source ref can equal this, so the first tick always builds — including for {@code ""}.
+     *
+     * <p>⚠️ Written as an escape, not as the character. A raw NUL byte compiles and runs correctly
+     * and makes the whole source file <b>binary</b> to git, grep and every diff viewer, so a
+     * reviewer sees "Binary files differ" instead of the change — the clip preview documents the
+     * same trap. This used to be a single space, which is a value a resource path could hold.
+     */
+    private static final String NEVER_BUILT = "\u0000";
     /** The source ref the current tree was built from, so we rebuild only when it changes. */
-    private String builtFrom = " ";
+    private String builtFrom = NEVER_BUILT;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
     private int framesPending;
     /** Object count the framing last saw, so a tree that is still assembling re-arms it. */
@@ -357,6 +366,28 @@ public class AnimPreviewPanel extends UIElement {
             callback.accept(driver);   // a driver built before the callback was set still needs it
         }
         return this;
+    }
+
+    /**
+     * Gives this viewport's private tree back, for a document that is closing.
+     *
+     * <p>⚠️ <b>Told, not dropped</b> — the same rule {@link #rebuildPreview} already follows when it
+     * swaps models, and the reason is the same: letting the tree become garbage frees nothing a
+     * component can notice. No {@code onDisable}, no {@code onDestroy}, and a
+     * {@code PoseSourceComponent} that never hands its bones back. Closing an editor tab was the one
+     * path where that still happened, in all three viewports that use this panel — the swap path was
+     * fixed and the close path was never wired up, because nothing about it looks wrong.
+     *
+     * <p>Idempotent, and it leaves the panel able to rebuild: a caller that disposes a panel still on
+     * screen gets its preview back on the next tick rather than an empty viewport.
+     */
+    public void dispose() {
+        if (previewTree != null) {
+            previewTree.destroy();
+        }
+        previewTree = null;
+        driver = null;
+        builtFrom = NEVER_BUILT;
     }
 
     /** The live evaluation instance behind the preview — what the Preview Values panel writes to. */
