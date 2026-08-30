@@ -10,7 +10,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -51,14 +50,6 @@ public class ClipResource extends Resource<Clip> {
 
     @Override
     public ResourceProviderContainer<Clip> createResourceProviderContainer(IResourceProvider<Clip> provider) {
-        // ⚠️ ClipProviderContainer rather than super's, and master's library background on top of it.
-        // The container is what makes a clip open for editing at all (double-click, and "a copy is
-        // how you edit a read-only import"); the background is what makes the tile look like the
-        // other asset types. Taking either side alone loses a whole feature or the styling.
-        return new ClipProviderContainer(provider)
-                .setUiSupplier(path -> new UIElement().layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                }).style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
+        return new ClipProviderContainer(provider);
     }
 }

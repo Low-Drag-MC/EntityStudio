@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -11,6 +12,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -62,6 +64,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         setAddDefault(() -> ClipDocument.empty("Animation").toAsset());
         setCanEdit(path -> true);   // see the class comment: opening is not editing
         setOnEdit((container, path) -> openForEdit(path));
+        setUiSupplier(path -> new UIElement().layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        }).style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
         setOnMenu(this::appendMenu);
     }
 
