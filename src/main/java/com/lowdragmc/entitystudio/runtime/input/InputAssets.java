@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -45,30 +44,5 @@ public final class InputAssets {
         }
         InputContextDef builtin = BuiltinInputs.context(ref);
         return builtin != null ? builtin : PrefabAssets.client().inputContext(ref);
-    }
-
-    /**
-     * Every action reference an author may pick from — the built-ins plus this project's own.
-     *
-     * <p>What the "which action" menu on a binding offers. Built-ins first, because they are the
-     * ones a reader recognises.
-     */
-    public static List<String> actionIds() {
-        List<String> ids = new java.util.ArrayList<>(BuiltinInputs.actionIds());
-        ids.addAll(PrefabAssets.client().inputActionIds());
-        return List.copyOf(ids);
-    }
-
-    /**
-     * Whether a reference names a built-in.
-     *
-     * <p>⚠️ <b>Nothing in the runtime asks</b>, and that is the design rather than an oversight: a
-     * built-in answers the same object for ever, so the edit check that watches for a changed asset
-     * skips it for free without needing to know what it is. It is here because "is this one of ours"
-     * is a question an editor and a diagnostic will both want, and answering it two different ways
-     * is how they come to disagree.
-     */
-    public static boolean isBuiltin(String ref) {
-        return BuiltinInputs.action(ref) != null || BuiltinInputs.context(ref) != null;
     }
 }

@@ -37,6 +37,7 @@ public final class InputCodecs {
     private static final String ACCUMULATION = "accumulation";
     private static final String BINDINGS = "bindings";
     private static final String PRIORITY = "priority";
+    private static final String KEY_KIND = "keyKind";
     private static final String KEY = "key";
     private static final String ACTION = "action";
 
@@ -54,8 +55,8 @@ public final class InputCodecs {
         return tag;
     }
 
-    public static InputActionDef readAction(String id, CompoundTag tag) {
-        InputActionDef action = new InputActionDef(id)
+    public static InputActionDef readAction(CompoundTag tag) {
+        InputActionDef action = new InputActionDef()
                 .valueType(enumOf(InputValueType.class, tag.getString(VALUE_TYPE),
                         InputValueType.BOOL))
                 .accumulation(enumOf(ActionAccumulation.class, tag.getString(ACCUMULATION),
@@ -73,6 +74,10 @@ public final class InputCodecs {
         ListTag bindings = new ListTag();
         for (InputBinding binding : context.bindings()) {
             CompoundTag entry = new CompoundTag();
+            // two fields, because a key is two things. It was one string with the kind glued to the
+            // front, which meant the file format had a grammar — and a mapping whose own name
+            // contains a colon parsed as a kind nothing samples.
+            entry.putString(KEY_KIND, binding.key().kind().name());
             entry.putString(KEY, binding.key().id());
             entry.putString(ACTION, binding.actionId());
             entry.put(TRIGGERS, writeTriggers(binding.mapping().triggers()));
@@ -83,15 +88,16 @@ public final class InputCodecs {
         return tag;
     }
 
-    public static InputContextDef readContext(String id, CompoundTag tag) {
-        InputContextDef context = new InputContextDef(id).priority(tag.getInt(PRIORITY));
+    public static InputContextDef readContext(CompoundTag tag) {
+        InputContextDef context = new InputContextDef().priority(tag.getInt(PRIORITY));
         ListTag bindings = tag.getList(BINDINGS, Tag.TAG_COMPOUND);
         for (int i = 0; i < bindings.size(); i++) {
             CompoundTag entry = bindings.getCompound(i);
             InputMappingDef mapping = new InputMappingDef(entry.getString(ACTION));
             readTriggers(entry.getList(TRIGGERS, Tag.TAG_COMPOUND), mapping.triggers());
             readModifiers(entry.getList(MODIFIERS, Tag.TAG_COMPOUND), mapping.modifiers());
-            context.bind(new InputBinding(new KeySpec(entry.getString(KEY)), mapping));
+            KeyKind kind = enumOf(KeyKind.class, entry.getString(KEY_KIND), KeyKind.VANILLA);
+            context.bind(new InputBinding(new KeySpec(kind, entry.getString(KEY)), mapping));
         }
         return context;
     }

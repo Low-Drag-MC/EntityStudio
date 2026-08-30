@@ -30,7 +30,12 @@ import java.util.Map;
 public final class ClientKeys {
 
     private static final Map<String, KeyMapping> VANILLA_BY_NAME = new HashMap<>();
-    private static final Map<String, Float> OVERRIDES = new HashMap<>();
+    /**
+     * Keyed by the whole spec rather than by a string it used to be spelled as: two kinds may name
+     * the same id ({@code key.jump} is both a vanilla mapping and nothing at all as a raw key), and
+     * a record's equality settles that without anything having to be re-encoded to compare it.
+     */
+    private static final Map<KeySpec, Float> OVERRIDES = new HashMap<>();
 
     private ClientKeys() {
     }
@@ -47,18 +52,22 @@ public final class ClientKeys {
     }
 
     public static Sample sample(KeySpec spec) {
-        Float override = OVERRIDES.get(spec.id());
+        Float override = OVERRIDES.get(spec);
         if (override != null) {
             // an overridden key reports no edges: a test that wants a tap says so by holding for a
             // tick and releasing, which is what a person does. Synthesising edges here would let a
             // test pass against a trigger that only works because it was handed its answer
             return new Sample(InputValue.of(override), 0, 0);
         }
+        if (spec.isEmpty()) {
+            return Sample.NOTHING;
+        }
+        // exhaustive, with no default arm — a fourth kind stops compiling here, which is where it
+        // has to be answered rather than silently sampling as nothing
         return switch (spec.kind()) {
-            case KeySpec.VANILLA -> vanilla(spec.value());
-            case KeySpec.RAW -> raw(spec.value());
-            case KeySpec.AXIS -> axis(spec.value());
-            default -> Sample.NOTHING;
+            case VANILLA -> vanilla(spec.id());
+            case RAW -> raw(spec.id());
+            case AXIS -> axis(spec.id());
         };
     }
 
@@ -163,7 +172,7 @@ public final class ClientKeys {
      * truthful and the thing that works everywhere.
      */
     public static void hold(KeySpec spec, float value) {
-        OVERRIDES.put(spec.id(), value);
+        OVERRIDES.put(spec, value);
     }
 
     /** Hands every key back to the device. Teardown, and the end of a scenario. */

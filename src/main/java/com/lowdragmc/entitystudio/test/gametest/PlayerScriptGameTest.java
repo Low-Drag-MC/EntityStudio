@@ -79,7 +79,7 @@ public final class PlayerScriptGameTest {
         ActionInstance instance = new ActionInstance();
         // through the same evaluator a real action goes through, so the instance a node reads is
         // built the way one is built in the world — not a hand-filled struct that could disagree
-        var def = new InputActionDef(actionId).valueType(value.type());
+        var def = new InputActionDef().valueType(value.type());
         var runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(def);
         var context = new ScriptedContext();
         runtime.beginTick();
@@ -107,7 +107,7 @@ public final class PlayerScriptGameTest {
 
         Driver(String actionId, InputValueType type) {
             runtime = new com.lowdragmc.entitystudio.runtime.input.ActionRuntime(
-                    new InputActionDef(actionId).valueType(type));
+                    new InputActionDef().valueType(type));
             STATES.put(actionId, runtime.instance());
         }
 

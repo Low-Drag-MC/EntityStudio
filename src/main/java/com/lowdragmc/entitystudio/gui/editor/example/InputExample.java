@@ -84,7 +84,7 @@ public final class InputExample {
      */
     public static Built build(String name) {
         String prone = CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Prone",
-                new InputActionDef("").valueType(InputValueType.BOOL));
+                new InputActionDef().valueType(InputValueType.BOOL));
 
         String context = CharacterExample.writeAsset(InputContextResource.INSTANCE,
                 name + "Controls", controls(prone));
@@ -112,7 +112,7 @@ public final class InputExample {
      */
     private static InputContextDef controls(String prone) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
-        InputContextDef context = InputCodecs.readContext("", InputCodecs.writeContext(
+        InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
 
         HoldTrigger hold = new HoldTrigger();
@@ -163,7 +163,7 @@ public final class InputExample {
     private static NodeModel event(CustomGraphModelImpl model, String action, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class,
                 new Vector2f(0, y));
-        GraphAuthoring.setOption(node, "action", action);
+        GraphAuthoring.setOption(node, EsInputNodes.ACTION_OPTION, action);
         return node;
     }
 

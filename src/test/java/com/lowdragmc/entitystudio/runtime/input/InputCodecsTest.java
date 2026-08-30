@@ -58,14 +58,13 @@ class InputCodecsTest {
         zone.upper = 0.9f;
         zone.shape = DeadZoneModifier.Shape.UNSCALED_RADIAL;
 
-        InputActionDef written = new InputActionDef("estest:aim")
+        InputActionDef written = new InputActionDef()
                 .valueType(InputValueType.AXIS2)
                 .accumulation(ActionAccumulation.CUMULATIVE)
                 .trigger(hold)
                 .modifier(zone);
 
-        InputActionDef read = InputCodecs.readAction("estest:aim",
-                InputCodecs.writeAction(written));
+        InputActionDef read = InputCodecs.readAction(InputCodecs.writeAction(written));
 
         assertEquals(InputValueType.AXIS2, read.valueType());
         assertEquals(ActionAccumulation.CUMULATIVE, read.accumulation());
@@ -88,8 +87,7 @@ class InputCodecsTest {
     /** The default-valued case, which is the one a naive "only write what differs" codec breaks. */
     @Test
     void anActionWithNothingOnItRoundTrips() {
-        InputActionDef read = InputCodecs.readAction("estest:plain",
-                InputCodecs.writeAction(new InputActionDef("estest:plain")));
+        InputActionDef read = InputCodecs.readAction(InputCodecs.writeAction(new InputActionDef()));
         assertEquals(InputValueType.BOOL, read.valueType());
         assertEquals(ActionAccumulation.HIGHEST_ABSOLUTE, read.accumulation());
         assertTrue(read.triggers().isEmpty());
@@ -109,7 +107,7 @@ class InputCodecsTest {
         negate.y = false;
         negate.z = false;
 
-        InputContextDef written = new InputContextDef("estest:onfoot").priority(7);
+        InputContextDef written = new InputContextDef().priority(7);
         written.bind(new InputBinding(KeySpec.vanilla("key.forward"),
                 new InputMappingDef("estest:move")));
         written.bind(new InputBinding(KeySpec.vanilla("key.back"),
@@ -117,13 +115,15 @@ class InputCodecsTest {
         written.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
                 new InputMappingDef("estest:prone").modifier(new SwizzleModifier())));
 
-        InputContextDef read = InputCodecs.readContext("estest:onfoot",
-                InputCodecs.writeContext(written));
+        InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
 
         assertEquals(7, read.priority());
         assertEquals(3, read.bindings().size());
 
-        assertEquals("vanilla:key.forward", read.bindings().get(0).key().id());
+        // the whole spec, so that the kind is asserted to have survived and not merely the name —
+        // the two are separate fields on disk now, and a codec that wrote only the name would leave
+        // every binding reading as a key mapping
+        assertEquals(KeySpec.vanilla("key.forward"), read.bindings().get(0).key());
         assertEquals("estest:move", read.bindings().get(0).actionId());
         assertTrue(read.bindings().get(0).mapping().modifiers().isEmpty(),
                 "the first binding had none, and must not inherit the second's");
@@ -133,7 +133,7 @@ class InputCodecsTest {
         assertTrue(readNegate.x);
         assertTrue(!readNegate.y, "and the axes it was told NOT to flip stay off");
 
-        assertEquals("raw:key.keyboard.c", read.bindings().get(2).key().id());
+        assertEquals(KeySpec.raw("key.keyboard.c"), read.bindings().get(2).key());
         assertEquals("estest:prone", read.bindings().get(2).actionId());
     }
 
@@ -143,12 +143,11 @@ class InputCodecsTest {
         ChordTrigger chord = new ChordTrigger();
         chord.chordAction = "estest:sneak";
 
-        InputContextDef written = new InputContextDef("estest:c");
+        InputContextDef written = new InputContextDef();
         written.bind(new InputBinding(KeySpec.vanilla("key.jump"),
                 new InputMappingDef("estest:dodge").trigger(chord)));
 
-        InputContextDef read = InputCodecs.readContext("estest:c",
-                InputCodecs.writeContext(written));
+        InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
         ChordTrigger readChord = assertInstanceOf(ChordTrigger.class,
                 read.bindings().get(0).mapping().triggers().get(0));
         assertEquals("estest:sneak", readChord.chordAction);
@@ -164,7 +163,7 @@ class InputCodecsTest {
      */
     @Test
     void anUnknownTriggerIsDroppedAndTheRestLoads() {
-        InputActionDef written = new InputActionDef("estest:x").trigger(new HoldTrigger());
+        InputActionDef written = new InputActionDef().trigger(new HoldTrigger());
         CompoundTag tag = InputCodecs.writeAction(written);
 
         ListTag triggers = tag.getList("triggers", Tag.TAG_COMPOUND);
@@ -172,7 +171,7 @@ class InputCodecsTest {
         ghost.putString("id", "somemod:trigger_from_a_mod_that_is_gone");
         triggers.add(0, ghost);
 
-        InputActionDef read = InputCodecs.readAction("estest:x", tag);
+        InputActionDef read = InputCodecs.readAction(tag);
         assertEquals(1, read.triggers().size(), "the ghost is gone");
         assertInstanceOf(HoldTrigger.class, read.triggers().get(0), "and the real one is not");
     }
@@ -180,8 +179,8 @@ class InputCodecsTest {
     /** Likewise for a value the enum no longer has: fall back, do not throw. */
     @Test
     void anUnknownValueTypeFallsBackRatherThanThrowing() {
-        CompoundTag tag = InputCodecs.writeAction(new InputActionDef("estest:y"));
+        CompoundTag tag = InputCodecs.writeAction(new InputActionDef());
         tag.putString("valueType", "AXIS7D");
-        assertEquals(InputValueType.BOOL, InputCodecs.readAction("estest:y", tag).valueType());
+        assertEquals(InputValueType.BOOL, InputCodecs.readAction(tag).valueType());
     }
 }

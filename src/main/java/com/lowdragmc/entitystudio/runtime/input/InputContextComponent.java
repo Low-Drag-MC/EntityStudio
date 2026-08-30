@@ -29,7 +29,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * the same polling {@code drivingMover} has always used — a mount arrives as replicated data and
  * builds its tree during a tick, so there is no event to hang it on.
  */
-public class InputContextComponent extends ESComponent {
+public class InputContextComponent extends ESComponent implements InputContextSource {
 
     public static final String TYPE = "input_context";
 
@@ -48,6 +48,7 @@ public class InputContextComponent extends ESComponent {
         return TYPE;
     }
 
+    @Override
     public String contextRef() {
         return context.ref();
     }

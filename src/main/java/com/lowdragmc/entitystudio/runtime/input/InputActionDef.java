@@ -21,7 +21,14 @@ import java.util.function.Supplier;
  *
  * <p><b>This is the asset.</b> There is no separate editor class and no separate serialised form to
  * keep in step: the fields carry {@code @Configurable}, which is simultaneously the inspector and
- * (through {@link InputCodecs}) what goes on disk.
+ * (through {@link InputCodecs}) what goes on disk. Double-clicking one in the Resources panel shows
+ * exactly these fields in the Inspector.
+ *
+ * <p>⚠️ <b>It does not know its own name, deliberately.</b> There was an {@code id} field here, and
+ * for every authored asset it held the empty string: the reference is the path the library stored it
+ * under, and a copy of that inside the file would be a second answer that goes stale the moment
+ * anybody renames anything. Every other asset in this project — a clip, a mesh, a material — is
+ * likewise anonymous, and whoever points at one holds the reference.
  *
  * <p>⚠️ <b>It used to live in {@code core}, and that cost a great deal for nothing.</b> {@code core}
  * may not name Minecraft or LDLib2, so this class could not implement {@link IConfigurable}, could
@@ -33,9 +40,6 @@ import java.util.function.Supplier;
  * keyboard, and what a rollback replays is the request it helped produce. See {@link InputTrigger}.
  */
 public final class InputActionDef implements IConfigurable {
-
-    /** Namespaced id — the asset's reference, so a script and a binding can name the same action. */
-    private final String id;
 
     /**
      * How wide the value is.
@@ -64,14 +68,6 @@ public final class InputActionDef implements IConfigurable {
     @Configurable(name = "es.input.modifiers", tips = "es.input.modifiers.tip")
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
-
-    public InputActionDef(String id) {
-        this.id = id;
-    }
-
-    public String id() {
-        return id;
-    }
 
     public InputValueType valueType() {
         return valueType;

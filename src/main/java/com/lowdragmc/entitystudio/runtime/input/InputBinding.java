@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -23,7 +25,8 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * <b>The editable row: which key, which action, and this binding's own two chains.</b>
+     * <b>The editable row: which kind of key, which key, which action, and this binding's own two
+     * chains.</b> This is the only place in the project where a key is chosen.
      *
      * <p>⚠️ <b>The per-binding chains are not decoration.</b> Negate on S and swizzle on A is
      * <i>how</i> four keys become one two-dimensional Move. Chains on the action alone would apply
@@ -37,22 +40,28 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.input.binding", false);
 
         // Which kind of key, carrying that kind's candidates beneath it. Changing "key binding" to
-        // "raw key" has to replace the candidate list too: a value left over from the other
-        // namespace parses, resolves to nothing, and reports no error anywhere.
-        row.addConfigurators(new ConfiguratorSelectorConfigurator<>("es.input.key_source",
+        // "raw key" has to replace the candidate list too: a value left over from the other kind
+        // resolves to nothing and reports no error anywhere.
+        row.addConfigurators(new ConfiguratorSelectorConfigurator<>("es.input.key_kind",
                 () -> getter.get().key().kind(),
                 kind -> setter.accept(new InputBinding(firstOf(kind), getter.get().mapping())),
-                KeySpec.VANILLA, true, KeyCatalogue.KINDS, kind -> kind,
+                KeyKind.VANILLA, true, List.of(KeyKind.values()),
+                kind -> Component.translatable(kind.translationKey()).getString(),
                 (kind, rows) -> rows.addConfigurators(new SelectorConfigurator<>("es.input.key",
-                        () -> getter.get().key().value(),
-                        value -> setter.accept(new InputBinding(
-                                new KeySpec(kind + ":" + value), getter.get().mapping())),
+                        () -> getter.get().key().id(),
+                        id -> setter.accept(new InputBinding(
+                                new KeySpec(kind, id), getter.get().mapping())),
                         "", true, KeyCatalogue.candidates(kind), KeyCatalogue.labeller()))));
 
-        row.addConfigurators(new SelectorConfigurator<>("es.input.action",
+        // ⚠️ The same asset-reference row every other reference in the project uses — selector
+        // dialog, preview, drag a tile from the Resources panel onto it. It was a plain string
+        // selector filled from a global list of every action id in existence, which is the shape
+        // the rest of this refactor exists to remove: a reference to an asset is a reference to an
+        // asset, whether it is held by a component, a node option or a row in a list.
+        row.addConfigurators(InspectorFields.assetRef("es.input.action",
+                InspectorFields.AssetKind.INPUT_ACTION,
                 () -> getter.get().actionId(),
-                action -> setter.accept(new InputBinding(getter.get().key(), remap(getter, action))),
-                "", true, InputAssets.actionIds(), id -> id));
+                action -> setter.accept(new InputBinding(getter.get().key(), remap(getter, action)))));
 
         // and the mapping's own @Configurable fields — its two chains, each a polymorphic list
         ConfiguratorParser.createConfigurators(row, getter.get().mapping());
@@ -72,8 +81,15 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         return replacement;
     }
 
-    private static KeySpec firstOf(String kind) {
+    /**
+     * The first key of a kind, which is what switching kinds lands on.
+     *
+     * <p>Empty when the machine offers none — a server, or a client whose catalogue is not installed
+     * yet. Empty is a spec that samples as silence, which is the honest reading of "this kind has no
+     * keys here".
+     */
+    private static KeySpec firstOf(KeyKind kind) {
         List<String> candidates = KeyCatalogue.candidates(kind);
-        return new KeySpec(kind + ":" + (candidates.isEmpty() ? "" : candidates.get(0)));
+        return new KeySpec(kind, candidates.isEmpty() ? "" : candidates.get(0));
     }
 }

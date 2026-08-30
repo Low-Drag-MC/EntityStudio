@@ -27,10 +27,13 @@ import java.util.function.Supplier;
  * <p>⚠️ <b>Contexts are reference counted where they are pushed, not here.</b> Two prefabs on one
  * entity may both want the same context and neither may take it away from the other; the runtime
  * that owns the stack counts, exactly as Unreal's {@code CountRegistrations} tracking mode does.
+ *
+ * <p><b>Editing one is double-clicking it in the Resources panel</b>, which puts these fields in the
+ * Inspector — and the bindings list is where a key is chosen at all: each row picks a
+ * {@linkplain KeyKind kind}, then a key of that kind, then the action it feeds. There is nowhere
+ * else, because a key is not a property of an action.
  */
 public final class InputContextDef implements IConfigurable {
-
-    private final String id;
 
     /**
      * Higher takes a contested key outright.
@@ -44,15 +47,6 @@ public final class InputContextDef implements IConfigurable {
     @Configurable(name = "es.input.bindings", tips = "es.input.bindings.tip")
     @ConfigList(configuratorMethod = "bindingRow", addDefaultMethod = "newBinding")
     public final List<InputBinding> bindings = new ArrayList<>();
-
-    public InputContextDef(String id) {
-        this.id = id;
-    }
-
-    /** The asset reference this was loaded from — what the stack counts by. */
-    public String id() {
-        return id;
-    }
 
     public int priority() {
         return priority;
@@ -77,7 +71,14 @@ public final class InputContextDef implements IConfigurable {
         return InputBinding.configurator(getter, setter);
     }
 
+    /**
+     * A fresh row: no key and no action.
+     *
+     * <p>⚠️ Not pre-filled with {@code key.jump}, which is what it used to be. A row that arrives
+     * already naming a real key is one an author can leave half-finished and not notice — it binds
+     * Space to nothing, silently masks Space in every lower-priority context, and looks deliberate.
+     */
     private InputBinding newBinding() {
-        return new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(""));
+        return new InputBinding(KeySpec.NONE, new InputMappingDef(""));
     }
 }

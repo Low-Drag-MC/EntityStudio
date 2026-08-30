@@ -119,11 +119,6 @@ public final class PrefabAssets {
             return null;
         }
 
-        /** Every input action this side can offer, for the editor's "which action" menu. */
-        default java.util.List<String> inputActionIds() {
-            return java.util.List.of();
-        }
-
         /**
          * A prefab script's graph model, as its stored tag.
          *
@@ -310,11 +305,6 @@ public final class PrefabAssets {
             @Override
             public InputContextDef inputContext(String ref) {
                 return isBlank(ref) ? null : inner.inputContext(ref);
-            }
-
-            @Override
-            public java.util.List<String> inputActionIds() {
-                return inner.inputActionIds();
             }
 
             @Nullable

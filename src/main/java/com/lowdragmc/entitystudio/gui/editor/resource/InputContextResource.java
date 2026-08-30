@@ -40,10 +40,12 @@ public class InputContextResource extends Resource<InputContextDef> {
         return "es_input_context";
     }
 
+    /** Double-click puts the bindings list in the Inspector — see {@link InputAssetContainer}. */
     @Override
     public ResourceProviderContainer<InputContextDef> createResourceProviderContainer(
             IResourceProvider<InputContextDef> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), () -> new InputContextDef(""));
+        return new InputAssetContainer<>(provider, getIcon(), InputContextDef::new,
+                def -> InputCodecs.readContext(InputCodecs.writeContext(def)));
     }
 
     /** The default controls, as a built-in — see {@link BuiltinInputs}. */
@@ -59,7 +61,6 @@ public class InputContextResource extends Resource<InputContextDef> {
 
     @Override
     public InputContextDef deserializeResource(Tag nbt, HolderLookup.Provider provider) {
-        return nbt instanceof CompoundTag tag ? InputCodecs.readContext("", tag)
-                : new InputContextDef("");
+        return nbt instanceof CompoundTag tag ? InputCodecs.readContext(tag) : new InputContextDef();
     }
 }

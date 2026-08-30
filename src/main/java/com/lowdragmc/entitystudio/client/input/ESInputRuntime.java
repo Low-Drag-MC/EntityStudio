@@ -284,20 +284,24 @@ public final class ESInputRuntime {
      */
     private void rebuild() {
         dirty = false;
-        List<InputContextDef> ordered = new ArrayList<>(pushed.size());
-        for (Pushed entry : pushed.values()) {
-            ordered.add(entry.def());
-        }
+        // the reference travels with the definition: it is the only name a context has, and the one
+        // an author can act on when the warning below names it
+        List<Map.Entry<String, Pushed>> ordered = new ArrayList<>(pushed.entrySet());
         // highest priority first, so the first context to claim a key is the one that keeps it
-        ordered.sort(Comparator.comparingInt((InputContextDef def) -> def.priority()).reversed());
+        ordered.sort(Comparator.comparingInt(
+                (Map.Entry<String, Pushed> entry) -> entry.getValue().def().priority()).reversed());
 
-        Set<String> claimedKeys = new HashSet<>();
+        // ⚠️ Keyed by the whole spec, not by its id. A key mapping named key.jump and a raw key
+        // named key.jump are two different devices, and masking one with the other would have a
+        // context silently disable a binding it does not share a device with.
+        Set<KeySpec> claimedKeys = new HashSet<>();
         Set<String> wantedActions = new HashSet<>();
         List<Live> built = new ArrayList<>();
-        for (InputContextDef context : ordered) {
-            Set<String> claimedHere = new HashSet<>();
+        for (Map.Entry<String, Pushed> entry : ordered) {
+            InputContextDef context = entry.getValue().def();
+            Set<KeySpec> claimedHere = new HashSet<>();
             for (InputBinding binding : context.bindings()) {
-                String key = binding.key().id();
+                KeySpec key = binding.key();
                 if (claimedKeys.contains(key) && !claimedHere.contains(key)) {
                     continue;   // a higher-priority context owns this key
                 }
@@ -305,7 +309,7 @@ public final class ESInputRuntime {
                 InputActionDef action = actionDef(binding.actionId());
                 if (action == null) {
                     EntityStudio.LOGGER.warn("[es] input context {} binds {} to an action this side "
-                            + "cannot resolve: {}", context.id(), key, binding.actionId());
+                            + "cannot resolve: {}", entry.getKey(), key, binding.actionId());
                     continue;
                 }
                 wantedActions.add(binding.actionId());

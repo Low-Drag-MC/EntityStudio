@@ -107,8 +107,8 @@ class ESInputRuntimeTest {
      */
     @Test
     void aContextStaysBoundUntilTheLastHolderLetsGo() {
-        library.action(new InputActionDef(JUMP));
-        library.context(new InputContextDef(ON_FOOT)
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 1f);
 
@@ -151,8 +151,8 @@ class ESInputRuntimeTest {
      */
     @Test
     void anUnresolvableContextIsRefusedWithoutDisturbingTheRest() {
-        library.action(new InputActionDef(JUMP));
-        library.context(new InputContextDef(ON_FOOT)
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 1f);
         runtime.push(ON_FOOT);
@@ -182,11 +182,11 @@ class ESInputRuntimeTest {
      */
     @Test
     void anActionNoPushedContextMentionsIsNotEvaluatedAtAll() {
-        library.action(new InputActionDef(WALK));
-        library.action(new InputActionDef(PRONE));
-        library.context(new InputContextDef(WALK_CTX)
+        library.action(WALK, new InputActionDef());
+        library.action(PRONE, new InputActionDef());
+        library.context(WALK_CTX, new InputContextDef()
                 .bind(new InputBinding(W, new InputMappingDef(WALK))));
-        library.context(new InputContextDef(PRONE_CTX)
+        library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
 
         ClientKeys.hold(W, 1f);
@@ -242,11 +242,11 @@ class ESInputRuntimeTest {
      */
     @Test
     void aHigherPriorityContextTakesTheKeyFromALowerOne() {
-        library.action(new InputActionDef(JUMP));
-        library.action(new InputActionDef(DISMOUNT));
-        library.context(new InputContextDef(ON_FOOT).priority(0)
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef().priority(0)
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
-        library.context(new InputContextDef(MOUNTED).priority(10)
+        library.context(MOUNTED, new InputContextDef().priority(10)
                 .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 1f);
 
@@ -278,9 +278,9 @@ class ESInputRuntimeTest {
      */
     @Test
     void oneContextMayBindOneKeyToTwoActions() {
-        library.action(new InputActionDef(JUMP));
-        library.action(new InputActionDef(DISMOUNT));
-        library.context(new InputContextDef(ON_FOOT)
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
                 .bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
         ClientKeys.hold(SPACE, 1f);
@@ -310,11 +310,11 @@ class ESInputRuntimeTest {
      */
     @Test
     void aRebuildDoesNotRestartAHoldInProgress() {
-        library.action(new InputActionDef(PRONE));
-        library.action(new InputActionDef(WALK));
-        library.context(new InputContextDef(PRONE_CTX)
+        library.action(PRONE, new InputActionDef());
+        library.action(WALK, new InputActionDef());
+        library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.22f)))));
-        library.context(new InputContextDef(WALK_CTX)
+        library.context(WALK_CTX, new InputContextDef()
                 .bind(new InputBinding(W, new InputMappingDef(WALK))));
 
         ClientKeys.hold(C, 1f);
@@ -353,8 +353,8 @@ class ESInputRuntimeTest {
      */
     @Test
     void anEditedAssetIsPickedUpWithoutRepushing() {
-        library.action(new InputActionDef(JUMP));
-        library.context(new InputContextDef(ON_FOOT)
+        library.action(JUMP, new InputActionDef());
+        library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
         ClientKeys.hold(SPACE, 1f);
         ClientKeys.hold(C, 1f);
@@ -363,7 +363,7 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state());
 
         // the author rebinds it onto C and saves; nothing pushes or pops
-        library.context(new InputContextDef(ON_FOOT)
+        library.context(ON_FOOT, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(JUMP))));
         runtime.tick(TICK);
         assertEquals(TriggerState.TRIGGERED, runtime.state(JUMP).state(),
@@ -407,10 +407,10 @@ class ESInputRuntimeTest {
     @Test
     void anUnchangedLibraryIsNotReReadWhileSomethingIsMidHold() {
         // the timer on the binding: 0.25 s, nothing on the action
-        library.action(new InputActionDef(PRONE));
+        library.action(PRONE, new InputActionDef());
         // the timer on the action: 0.45 s, nothing on the binding
-        library.action(new InputActionDef(WALK).trigger(hold(0.45f)));
-        library.context(new InputContextDef(PRONE_CTX)
+        library.action(WALK, new InputActionDef().trigger(hold(0.45f)));
+        library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE).trigger(hold(0.25f))))
                 .bind(new InputBinding(W, new InputMappingDef(WALK))));
         ClientKeys.hold(C, 1f);
@@ -439,8 +439,8 @@ class ESInputRuntimeTest {
     /** Editing an action — its triggers, not its bindings — is picked up the same way. */
     @Test
     void anEditedActionIsPickedUpToo() {
-        library.action(new InputActionDef(PRONE));
-        library.context(new InputContextDef(PRONE_CTX)
+        library.action(PRONE, new InputActionDef());
+        library.context(PRONE_CTX, new InputContextDef()
                 .bind(new InputBinding(C, new InputMappingDef(PRONE))));
         ClientKeys.hold(C, 1f);
         runtime.push(PRONE_CTX);
@@ -448,7 +448,7 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.TRIGGERED, runtime.state(PRONE).state(), "no trigger: bare value");
 
         // the author decides it should need holding, and saves
-        library.action(new InputActionDef(PRONE).trigger(hold(0.22f)));
+        library.action(PRONE, new InputActionDef().trigger(hold(0.22f)));
         runtime.tick(TICK);
         assertEquals(TriggerState.ONGOING, runtime.state(PRONE).state(),
                 "the hold the author just typed is being counted, from now");
@@ -474,12 +474,16 @@ class ESInputRuntimeTest {
         private final Map<String, InputActionDef> actions = new HashMap<>();
         private final Map<String, InputContextDef> contexts = new HashMap<>();
 
-        void action(InputActionDef def) {
-            actions.put(def.id(), def);
+        /**
+         * ⚠️ The reference is given here rather than read off the definition. An asset does not know
+         * its own name — the library it is stored in does — which is exactly what a resolver is.
+         */
+        void action(String ref, InputActionDef def) {
+            actions.put(ref, def);
         }
 
-        void context(InputContextDef def) {
-            contexts.put(def.id(), def);
+        void context(String ref, InputContextDef def) {
+            contexts.put(ref, def);
         }
 
         @Nullable

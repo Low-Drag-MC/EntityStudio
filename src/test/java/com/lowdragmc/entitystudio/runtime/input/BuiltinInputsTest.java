@@ -65,7 +65,6 @@ class BuiltinInputsTest {
     void anUnknownIdIsNotABuiltin() {
         assertNull(BuiltinInputs.action("estest:not_a_builtin"));
         assertNull(BuiltinInputs.context("estest:not_a_builtin"));
-        assertFalse(InputAssets.isBuiltin("estest:not_a_builtin"));
     }
 
     /**
@@ -107,8 +106,8 @@ class BuiltinInputsTest {
         assertFalse(controls.bindings().isEmpty(), "the default controls bind nothing at all");
 
         for (InputBinding binding : controls.bindings()) {
-            String kind = binding.key().kind();
-            assertTrue(KeySpec.VANILLA.equals(kind) || KeySpec.AXIS.equals(kind),
+            KeyKind kind = binding.key().kind();
+            assertTrue(kind == KeyKind.VANILLA || kind == KeyKind.AXIS,
                     binding.key().id() + " is bound as '" + kind + "' — a built-in must use the "
                             + "player's own key mapping, or an axis, and never a raw key");
         }
@@ -118,11 +117,12 @@ class BuiltinInputsTest {
     @Test
     void theFourMovementKeysFeedOneAction() {
         InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
-        List<String> movementKeys = List.of("vanilla:key.forward", "vanilla:key.back",
-                "vanilla:key.left", "vanilla:key.right");
-        for (String key : movementKeys) {
+        List<KeySpec> movementKeys = List.of(KeySpec.vanilla("key.forward"),
+                KeySpec.vanilla("key.back"), KeySpec.vanilla("key.left"),
+                KeySpec.vanilla("key.right"));
+        for (KeySpec key : movementKeys) {
             InputBinding binding = controls.bindings().stream()
-                    .filter(b -> b.key().id().equals(key)).findFirst().orElse(null);
+                    .filter(b -> b.key().equals(key)).findFirst().orElse(null);
             assertNotNull(binding, key + " is not bound at all");
             assertEquals(BuiltinInputs.MOVE, binding.actionId(), key + " feeds the wrong action");
         }
@@ -130,7 +130,7 @@ class BuiltinInputsTest {
         // reason one action can serve four keys, and a context codec that dropped it would leave
         // all four meaning "forward"
         long shaped = controls.bindings().stream()
-                .filter(b -> movementKeys.contains(b.key().id()))
+                .filter(b -> movementKeys.contains(b.key()))
                 .filter(b -> !b.mapping().modifiers().isEmpty())
                 .count();
         assertEquals(3, shaped, "W is the identity; S, A and D each need their own chain");
@@ -145,7 +145,7 @@ class BuiltinInputsTest {
      */
     @Test
     void aBuiltinWinsOverTheLibrary() {
-        InputActionDef impostor = new InputActionDef("es:jump").valueType(InputValueType.AXIS3);
+        InputActionDef impostor = new InputActionDef().valueType(InputValueType.AXIS3);
         PrefabAssets.installClient(new EmptyLibrary() {
             @Nullable
             @Override

@@ -50,7 +50,7 @@ class ActionRuntimeTest {
      */
     @Test
     void fourKeysComposeIntoOneStick() {
-        InputActionDef move = new InputActionDef("es:move")
+        InputActionDef move = new InputActionDef()
                 .valueType(InputValueType.AXIS2)
                 .accumulation(ActionAccumulation.CUMULATIVE);
         ActionRuntime runtime = new ActionRuntime(move);
@@ -96,7 +96,7 @@ class ActionRuntimeTest {
     /** The other rule: two keys for one button is one press, not two. */
     @Test
     void highestAbsoluteKeepsTwoKeysFromDoubling() {
-        InputActionDef jump = new InputActionDef("es:jump")
+        InputActionDef jump = new InputActionDef()
                 .valueType(InputValueType.AXIS1)
                 .accumulation(ActionAccumulation.HIGHEST_ABSOLUTE);
         ActionRuntime runtime = new ActionRuntime(jump);
@@ -116,7 +116,7 @@ class ActionRuntimeTest {
      */
     @Test
     void anActionsTriggerCannotOverruleAMappings() {
-        InputActionDef def = new InputActionDef("es:prone").valueType(InputValueType.BOOL);
+        InputActionDef def = new InputActionDef().valueType(InputValueType.BOOL);
         def.trigger(new DownTrigger());
         ActionRuntime runtime = new ActionRuntime(def);
         TestContext context = new TestContext();
@@ -137,7 +137,7 @@ class ActionRuntimeTest {
     /** With no mapping triggers, the action's own are the whole answer. */
     @Test
     void anActionsTriggerAppliesWhenTheMappingBroughtNone() {
-        InputActionDef def = new InputActionDef("es:sprint").valueType(InputValueType.BOOL);
+        InputActionDef def = new InputActionDef().valueType(InputValueType.BOOL);
         HoldTrigger hold = new HoldTrigger();
         hold.holdSeconds = 0.1f;
         def.trigger(hold);
@@ -153,7 +153,7 @@ class ActionRuntimeTest {
     /** Two keys are alternatives: an idle one must not hold back an active one. */
     @Test
     void anIdleMappingDoesNotHoldBackAnActiveOne() {
-        InputActionDef def = new InputActionDef("es:fire").valueType(InputValueType.BOOL);
+        InputActionDef def = new InputActionDef().valueType(InputValueType.BOOL);
         ActionRuntime runtime = new ActionRuntime(def);
 
         ActionInstance instance = tick(runtime, new TestContext(),
@@ -165,7 +165,7 @@ class ActionRuntimeTest {
     @Test
     void anActionNothingFedIsSilent() {
         ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef("es:unused").valueType(InputValueType.BOOL));
+                new InputActionDef().valueType(InputValueType.BOOL));
         ActionInstance instance = tick(runtime, new TestContext());
         assertEquals(TriggerState.NONE, instance.state());
         assertEquals(TriggerEvent.NONE, instance.event());
@@ -176,7 +176,7 @@ class ActionRuntimeTest {
     @Test
     void aPlainButtonReportsStartedThenTriggeredThenCompleted() {
         ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef("es:jump").valueType(InputValueType.BOOL));
+                new InputActionDef().valueType(InputValueType.BOOL));
         TestContext context = new TestContext();
 
         ActionInstance down = tick(runtime, context, Mapping.key(1f));
@@ -201,7 +201,7 @@ class ActionRuntimeTest {
     @Test
     void theElapsedClocksRunWhileTriggeringAndResetWhenItStops() {
         ActionRuntime runtime = new ActionRuntime(
-                new InputActionDef("es:hold").valueType(InputValueType.BOOL));
+                new InputActionDef().valueType(InputValueType.BOOL));
         TestContext context = new TestContext();
 
         tick(runtime, context, Mapping.key(1f));
@@ -217,7 +217,7 @@ class ActionRuntimeTest {
     /** The action's modifiers run after the mapping's, on the accumulated value. */
     @Test
     void theActionsModifiersRunLast() {
-        InputActionDef def = new InputActionDef("es:look").valueType(InputValueType.AXIS1);
+        InputActionDef def = new InputActionDef().valueType(InputValueType.AXIS1);
         ScalarModifier half = new ScalarModifier();
         half.x = 0.5f;
         def.modifier(half);
@@ -245,7 +245,7 @@ class ActionRuntimeTest {
      */
     @Test
     void theValueIsNarrowedAfterEveryModifierNotOnlyAtTheEnd() {
-        InputActionDef def = new InputActionDef("es:oneD").valueType(InputValueType.AXIS1);
+        InputActionDef def = new InputActionDef().valueType(InputValueType.AXIS1);
         def.modifier(swizzle());
         def.modifier(swizzle());
         ActionRuntime runtime = new ActionRuntime(def);

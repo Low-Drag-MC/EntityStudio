@@ -1,40 +1,33 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 /**
- * Which physical thing feeds a mapping — Unreal's {@code FKey}, adapted to a game that already has
- * a controls screen.
+ * Which physical thing feeds a mapping — Unreal's {@code FKey}, adapted to a game that already has a
+ * controls screen.
  *
- * <p><b>One string, with a prefix that says what kind of thing it names.</b>
+ * <p><b>A {@linkplain KeyKind kind} and an id.</b> The kind says which registry the id is looked up
+ * in; the id is that registry's own name for the thing — {@code key.jump} for a vanilla mapping,
+ * {@code key.keyboard.c} for a physical key, {@code look.yaw} for an axis.
  *
- * <table>
- *   <tr><th>form</th><th>means</th><th>remappable by the player</th></tr>
- *   <tr><td>{@code vanilla:key.jump}</td><td>a Minecraft {@code KeyMapping}, by its translation
- *       key</td><td><b>yes</b> — the controls screen, key conflicts, the lot</td></tr>
- *   <tr><td>{@code raw:key.keyboard.c}</td><td>a physical key, by {@code InputConstants}'
- *       name</td><td>no</td></tr>
- *   <tr><td>{@code axis:mouse.x}</td><td>an analogue axis rather than a button</td><td>no</td></tr>
- * </table>
+ * <p>⚠️ <b>It was one string with the kind glued on the front</b>, {@code "vanilla:key.jump"}, and
+ * every use of it began by taking that apart. Two accessors scanned for the colon; the sampler's
+ * {@code switch} compared strings and needed a {@code default} arm for a prefix that had been
+ * mistyped; a spec built by hand could carry a kind nothing would ever match, and it would sample as
+ * silence rather than as an error. Splitting it is not tidiness — it is the difference between a
+ * malformed spec being a value the type system permits and one it does not.
  *
- * <p>⚠️ <b>Prefer {@code vanilla:} and it is not a style preference.</b> A {@code KeyMapping} is
- * where Minecraft keeps "what this player bound this to" and where it detects two mods claiming one
- * key. A {@code raw:} binding is invisible to both: it cannot be rebound in the options screen and
- * it will happily fire at the same time as whatever else is on that key. It exists because an
- * authored action has no way to register a {@code KeyMapping} — those are declared at mod
- * initialisation, and a data asset is read long after — so the choice is a raw key or no key.
- *
- * <p>Sampling one of these needs {@code net.minecraft.client}, which this layer may not name; the
- * samplers live in {@code client/input} and are looked up by {@link #kind()}. That is the same split
- * the rest of the project makes between a component and its drawer.
+ * <p>Sampling one needs {@code net.minecraft.client}, which this layer may not name; the samplers
+ * live in {@code client/input} and switch on {@link #kind()}. That is the same split the rest of the
+ * project makes between a component and its drawer.
  */
-public record KeySpec(String id) {
+public record KeySpec(KeyKind kind, String id) {
 
-    public static final KeySpec NONE = new KeySpec("");
-
-    public static final String VANILLA = "vanilla";
-    public static final String RAW = "raw";
-    public static final String AXIS = "axis";
+    /** Bound to nothing. Samples as silence, and is what a fresh binding starts as. */
+    public static final KeySpec NONE = new KeySpec(KeyKind.VANILLA, "");
 
     public KeySpec {
+        if (kind == null) {
+            kind = KeyKind.VANILLA;
+        }
         if (id == null) {
             id = "";
         }
@@ -42,37 +35,25 @@ public record KeySpec(String id) {
 
     /** A vanilla key mapping by its translation key — {@code key.jump}, {@code key.forward}. */
     public static KeySpec vanilla(String keyMappingName) {
-        return new KeySpec(VANILLA + ":" + keyMappingName);
+        return new KeySpec(KeyKind.VANILLA, keyMappingName);
     }
 
     /** A physical key by {@code InputConstants} name — {@code key.keyboard.c}. */
     public static KeySpec raw(String inputConstantsName) {
-        return new KeySpec(RAW + ":" + inputConstantsName);
+        return new KeySpec(KeyKind.RAW, inputConstantsName);
     }
 
-    /** An analogue axis — {@code mouse.x}, {@code mouse.y}. */
+    /** An analogue axis — {@code look.yaw}, {@code look.pitch}. */
     public static KeySpec axis(String axisName) {
-        return new KeySpec(AXIS + ":" + axisName);
+        return new KeySpec(KeyKind.AXIS, axisName);
     }
 
     public boolean isEmpty() {
         return id.isEmpty();
     }
 
-    /** The part before the colon. Empty when the spec is malformed, which samples as nothing. */
-    public String kind() {
-        int colon = id.indexOf(':');
-        return colon < 0 ? "" : id.substring(0, colon);
-    }
-
-    /** The part after the colon. */
-    public String value() {
-        int colon = id.indexOf(':');
-        return colon < 0 ? "" : id.substring(colon + 1);
-    }
-
     @Override
     public String toString() {
-        return id;
+        return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + id;
     }
 }

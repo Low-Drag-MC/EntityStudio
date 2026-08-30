@@ -6,7 +6,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * <b>The actions every character already has, and the key bindings that feed them.</b>
@@ -96,11 +95,6 @@ public final class BuiltinInputs {
         return CONTEXTS.get(ref);
     }
 
-    public static synchronized Set<String> actionIds() {
-        ensureBuilt();
-        return Set.copyOf(ACTIONS.keySet());
-    }
-
     /** Every built-in action, in declaration order — what the Resources panel lists. */
     public static synchronized Map<String, InputActionDef> actions() {
         ensureBuilt();
@@ -124,24 +118,24 @@ public final class BuiltinInputs {
         if (!ACTIONS.isEmpty()) {
             return;
         }
-        ACTIONS.put(MOVE, new InputActionDef(MOVE)
+        ACTIONS.put(MOVE, new InputActionDef()
                 .valueType(InputValueType.AXIS2)
                 // ⚠️ Cumulative, not highest-absolute: W and S must CANCEL. With the default rule,
                 // holding both leaves whichever key was folded in last deciding the direction, and
                 // which one that is depends on the order the bindings happen to be in.
                 .accumulation(ActionAccumulation.CUMULATIVE));
-        ACTIONS.put(LOOK, new InputActionDef(LOOK)
+        ACTIONS.put(LOOK, new InputActionDef()
                 .valueType(InputValueType.AXIS2)
                 .accumulation(ActionAccumulation.CUMULATIVE));
-        ACTIONS.put(JUMP, button(JUMP));
-        ACTIONS.put(SNEAK, button(SNEAK));
-        ACTIONS.put(SPRINT, button(SPRINT));
+        ACTIONS.put(JUMP, button());
+        ACTIONS.put(SNEAK, button());
+        ACTIONS.put(SPRINT, button());
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }
 
-    private static InputActionDef button(String id) {
-        return new InputActionDef(id).valueType(InputValueType.BOOL);
+    private static InputActionDef button() {
+        return new InputActionDef().valueType(InputValueType.BOOL);
     }
 
     /**
@@ -155,7 +149,7 @@ public final class BuiltinInputs {
      * and the two never cancel. The chain runs in the author's order and the author has to mean it.
      */
     private static InputContextDef defaultControls() {
-        InputContextDef context = new InputContextDef(DEFAULT_CONTROLS);
+        InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef(MOVE)));
         context.bind(new InputBinding(KeySpec.vanilla("key.back"),
                 new InputMappingDef(MOVE).modifier(negateX())));

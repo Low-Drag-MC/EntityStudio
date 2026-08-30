@@ -45,11 +45,12 @@ public class InputActionResource extends Resource<InputActionDef> {
         return "es_input_action";
     }
 
-    /** Double-click opens an inspector on the definition itself — see {@link InputAssetContainer}. */
+    /** Double-click puts the definition's own fields in the Inspector — see {@link InputAssetContainer}. */
     @Override
     public ResourceProviderContainer<InputActionDef> createResourceProviderContainer(
             IResourceProvider<InputActionDef> provider) {
-        return new InputAssetContainer<>(provider, getIcon(), () -> new InputActionDef(""));
+        return new InputAssetContainer<>(provider, getIcon(), InputActionDef::new,
+                def -> InputCodecs.readAction(InputCodecs.writeAction(def)));
     }
 
     /**
@@ -72,7 +73,6 @@ public class InputActionResource extends Resource<InputActionDef> {
 
     @Override
     public InputActionDef deserializeResource(Tag nbt, HolderLookup.Provider provider) {
-        return nbt instanceof CompoundTag tag ? InputCodecs.readAction("", tag)
-                : new InputActionDef("");
+        return nbt instanceof CompoundTag tag ? InputCodecs.readAction(tag) : new InputActionDef();
     }
 }

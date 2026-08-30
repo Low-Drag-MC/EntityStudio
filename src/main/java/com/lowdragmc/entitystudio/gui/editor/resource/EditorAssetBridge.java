@@ -152,13 +152,6 @@ public final class EditorAssetBridge {
             return AssetLookup.findByRef(InputContextResource.INSTANCE, ref);
         }
 
-        @Override
-        public java.util.List<String> inputActionIds() {
-            ensureLibrary();
-            return AssetLookup.listRefs(InputActionResource.INSTANCE).stream()
-                    .map(java.util.Map.Entry::getKey).toList();
-        }
-
         @Nullable
         @Override
         public CompoundTag script(String ref) {

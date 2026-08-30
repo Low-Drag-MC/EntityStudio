@@ -19,10 +19,7 @@ import java.util.function.Function;
  */
 public final class KeyCatalogue {
 
-    /** The kinds a binding may name, in the order the editor offers them. */
-    public static final List<String> KINDS = List.of(KeySpec.VANILLA, KeySpec.RAW, KeySpec.AXIS);
-
-    /** What the two device-backed kinds can be, plus how to show one to a person. */
+    /** What the two device-backed kinds can be. */
     public interface Source {
         /** Translation keys of every registered {@code KeyMapping} — the controls screen's list. */
         List<String> vanillaKeys();
@@ -60,12 +57,11 @@ public final class KeyCatalogue {
      * <p>The axis list is here rather than behind the interface because it is not a device question:
      * there are exactly two axes and they are named by this package.
      */
-    public static List<String> candidates(String kind) {
+    public static List<String> candidates(KeyKind kind) {
         return switch (kind) {
-            case KeySpec.VANILLA -> current.vanillaKeys();
-            case KeySpec.RAW -> current.rawKeys();
-            case KeySpec.AXIS -> List.of("look.yaw", "look.pitch");
-            default -> List.of();
+            case VANILLA -> current.vanillaKeys();
+            case RAW -> current.rawKeys();
+            case AXIS -> List.of("look.yaw", "look.pitch");
         };
     }
 

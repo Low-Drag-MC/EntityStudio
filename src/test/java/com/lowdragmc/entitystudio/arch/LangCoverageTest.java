@@ -50,7 +50,23 @@ class LangCoverageTest {
     private static final List<Pattern> DECLARATIONS = List.of(
             Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"([^\"]+)\""),
             Pattern.compile("@Configurable\\([^)]*name\\s*=\\s*\"([^\"]+)\""),
-            Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""));
+            Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""),
+            // ⚠️ A row built in code is exactly as visible to an author as one built by an
+            // annotation, and this test used to cover only the annotations. The four keys that
+            // slipped through were the key-source dropdown and its three entries — the one row in
+            // the project where a key is actually chosen, which would have read "es.input.key_kind"
+            // with three options called "vanilla", "raw" and "axis".
+            Pattern.compile("new \\w*Configurator\\w*(?:<[^>]*>)?\\(\\s*\"([^\"]+)\""),
+            Pattern.compile("new ConfiguratorGroup\\(\\s*\"([^\"]+)\""),
+            Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""));
+
+    /**
+     * What a translation key looks like, so that a constructor taking a plain display string is not
+     * reported as a missing key. {@code new Label("Material ")} is text; {@code "es.input.key"} is a
+     * key. Lower case, dotted, no spaces.
+     */
+    private static final Pattern LOOKS_LIKE_A_KEY =
+            Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
 
     @Test
     void everythingAnAuthorReadsHasAName() throws Exception {
@@ -64,7 +80,7 @@ class LangCoverageTest {
                 Matcher matcher = pattern.matcher(source);
                 while (matcher.find()) {
                     String key = matcher.group(1);
-                    if (!known.contains(key)) {
+                    if (LOOKS_LIKE_A_KEY.matcher(key).matches() && !known.contains(key)) {
                         missing.add(key + "  (" + file.getFileName() + ")");
                     }
                 }
@@ -73,6 +89,28 @@ class LangCoverageTest {
         assertTrue(missing.isEmpty(), missing.size()
                 + " translation keys are named in code and defined nowhere, so they will be drawn "
                 + "to the author as their own key: " + String.join(", ", missing));
+    }
+
+    /**
+     * The keys an enum carries as constructor arguments, which no pattern above can see.
+     *
+     * <p>Asserted by asking the enum rather than by reading the file: {@code KeyKind} is what the
+     * key-source dropdown offers, and its three entries are the difference between a binding the
+     * player can rebind and one they cannot — a row that reads "raw" and "vanilla" does not say
+     * that, and neither does one that reads its own key.
+     */
+    @Test
+    void theKeyKindsAreNamed() throws Exception {
+        Set<String> known = loadKeys();
+        List<String> missing = new ArrayList<>();
+        for (com.lowdragmc.entitystudio.runtime.input.KeyKind kind
+                : com.lowdragmc.entitystudio.runtime.input.KeyKind.values()) {
+            if (!known.contains(kind.translationKey())) {
+                missing.add(kind + " -> " + kind.translationKey());
+            }
+        }
+        assertTrue(missing.isEmpty(),
+                "the key-source dropdown would show these as their own keys: " + missing);
     }
 
     /**

@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -108,9 +111,10 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode {
 
-        /** The input action asset. */
-        @Option
-        public String action = "";
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineActionOption(ctx);
+        }
 
         @ExecOutputPort
         public ExecutionFlow started;
@@ -132,11 +136,12 @@ public final class EsInputNodes {
 
         /** Which action this waits on — what the host indexes to know whether to run it. */
         public String actionId() {
-            return optionValue("action", String.class, "");
+            return optionValue(ACTION_OPTION, String.class, "");
         }
 
         /**
-         * The value pin follows the <b>asset's</b> declared type, exactly as Unreal's does.
+         * The value pin follows the <b>referenced asset's</b> declared type, exactly as Unreal's does
+         * ({@code UInputAction::ValueType} → {@code K2Node_EnhancedInputAction}'s value pin).
          *
          * <p>So a 2D Move action publishes a vector an author can wire straight into a vector input,
          * and a button publishes a bool. Fixing the pin at one type is what forced the node this
@@ -151,7 +156,7 @@ public final class EsInputNodes {
         public void execute(ExecContext ctx) {
             ScriptInputHost host = hostOf(ctx);
             ActionInstance instance = host == null ? ActionSource.SILENT
-                    : host.action(ctx.getOption("action", String.class, ""));
+                    : host.action(ctx.getOption(ACTION_OPTION, String.class, ""));
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
@@ -203,6 +208,42 @@ public final class EsInputNodes {
         }
     }
 
+    // ---- the action reference, shared by every node that names one ----
+
+    /** Option id. One constant, because three nodes and one host all have to spell it the same. */
+    public static final String ACTION_OPTION = "action";
+
+    /**
+     * <b>The "which Input Action" row: an asset reference, drawn by the same picker as every other
+     * reference in the project.</b>
+     *
+     * <p>Selector dialog, preview, and a tile dragged out of the Resources panel drops onto it —
+     * because it is literally {@code InspectorFields.assetRef}, the row a component's
+     * {@code @ESAssetRef} field gets. The stored value is the asset's library path, which is what
+     * makes it survive a rename and what makes two actions with the same display name distinct.
+     *
+     * <p>⚠️ <b>It was a bare {@code @Option String} — a text box.</b> An author had to know an
+     * action's id and type it correctly, a typo was indistinguishable from an action that never
+     * fires, and the "how does the node know the value type" question had no visible answer because
+     * there was nothing on screen connecting the node to an asset. There is now: the row shows the
+     * asset, and the value pin is that asset's declared type.
+     *
+     * <p>Declared here rather than as an annotation because an annotation cannot carry a custom
+     * configurator — KilaGraph's own convention (§1: "annotations are sugar, code is the API"), and
+     * the same hook {@code CastNode} uses for its type picker.
+     */
+    static void defineActionOption(IOptionDefinitionContext ctx) {
+        ctx.addOption(ACTION_OPTION, TypeHandles.STRING)
+                .withDisplayName(net.minecraft.network.chat.Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(InspectorFields.assetRef("es.node.option.action",
+                                InspectorFields.AssetKind.INPUT_ACTION,
+                                () -> value.getValue() instanceof String ref ? ref : "",
+                                value::setValue))))
+                .build();
+    }
+
     /**
      * The pin type an action's value arrives on, read from the asset.
      *
@@ -245,21 +286,24 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_get_action_value", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetActionValue extends AnnotatedNode {
 
-        @Option
-        public String action = "";
-
         @OutputPort
         public float magnitude;
 
         @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineActionOption(ctx);
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", valuePinFor(optionValue("action", String.class, ""))).build();
+            ctx.addOutputPort("value",
+                    valuePinFor(optionValue(ACTION_OPTION, String.class, ""))).build();
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptInputHost host = hostOf(ctx);
-            String id = ctx.getOption("action", String.class, "");
+            String id = ctx.getOption(ACTION_OPTION, String.class, "");
             ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("magnitude", instance.value().magnitude());
@@ -276,9 +320,6 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_action_time", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetActionTime extends AnnotatedNode {
 
-        @Option
-        public String action = "";
-
         /** Ongoing plus triggered — the whole attempt. */
         @OutputPort
         public float elapsed;
@@ -287,9 +328,14 @@ public final class EsInputNodes {
         public float triggered;
 
         @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineActionOption(ctx);
+        }
+
+        @Override
         public void evaluate(EvalContext ctx) {
             ScriptInputHost host = hostOf(ctx);
-            String id = ctx.getOption("action", String.class, "");
+            String id = ctx.getOption(ACTION_OPTION, String.class, "");
             ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
             ctx.setOutput("elapsed", instance.elapsedSeconds());
             ctx.setOutput("triggered", instance.triggeredSeconds());
