@@ -3,10 +3,12 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
+import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.resources.ResourceLocation;
@@ -25,11 +27,25 @@ import java.util.List;
  * {@code On Begin Play} or {@code On Tick} adds an entry node and a host, not a second graph type
  * with a second overlapping node library.
  *
- * <p><b>Not a subclass of {@link BlueprintGraph}</b>, for the reason {@code EsEventGraph} records:
- * LDLib2 matches {@code graphTypes} by exact class identity, so subclassing inherits none of
- * KilaGraph's nodes, and declaring ES's own against {@code BlueprintGraph} would push them into
- * every other blueprint editor in the game. Composing the two lists here is both the working option
- * and the polite one.
+ * <h2>⚠️ Not a subclass of {@link BlueprintGraph}, and the reason first given for that was wrong</h2>
+ *
+ * <p>What is true: LDLib2 matches {@code graphTypes} by <b>exact class identity</b>
+ * ({@code GraphNodeRegistry.create}: {@code if (gt == graphClass)}). So a node declared against
+ * {@code BlueprintGraph} lands in KilaGraph's registry and one declared against this class lands in
+ * ours, and <b>either way this class has to merge the two lists</b> — declaring ES's own nodes
+ * against {@code BlueprintGraph} instead would push them into every other blueprint editor in the
+ * game, which is not ours to do.
+ *
+ * <p>What was <i>claimed</i>, and is false: that subclassing "inherits none of KilaGraph's nodes".
+ * It inherits them fine — {@code getSupportNodes()} returns a static registry. Subclassing does not
+ * save the merge; it saves everything <i>else</i> {@code BlueprintGraph} declares, and the cost of
+ * not having it is on this class in plain sight: {@link #getSupportTypes()} delegates to a throwaway
+ * instance built for no other purpose, and {@link #createGraphModel()} was simply forgotten — which
+ * is the bug that method now documents.
+ *
+ * <p>So this is composition <b>by inertia</b>, not by design. Nothing in LDLib2, KilaGraph or this
+ * project branches on {@code instanceof BlueprintGraph}, so extending it is available and would make
+ * the two omissions above impossible.
  *
  * <h2>Variables are KilaGraph's here, unlike the Event Graph</h2>
  *
@@ -116,6 +132,32 @@ public class EsScriptGraph extends Graph {
         return getSupportNodes().stream()
                 .filter(node -> node != com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode.class)
                 .toList();
+    }
+
+    /**
+     * <b>KilaGraph's model, which is where its wire rules are.</b>
+     *
+     * <p>⚠️ <b>This was missing, and the graph silently had LDLib2's strict typing instead.</b>
+     * {@code BlueprintGraph} returns a {@link KGGraphModel}, and everything a KilaGraph node assumes
+     * about what may be wired to what lives in that class's {@code canAssignTo} — not in the nodes.
+     * A graph that composes KilaGraph's node library, as this one does, and then leaves the model at
+     * the default gets the nodes without the rules that make them connectable:
+     *
+     * <ul>
+     *   <li><b>vector of any width into any vector pin</b> — so Break Vector, whose {@code in} is the
+     *       any-width {@code VECTOR}, refused a {@code Vector2f}. That is what was reported.</li>
+     *   <li><b>{@code UNKNOWN} to anything</b> — so Cast, Select, and every list and map node, whose
+     *       pins are typed from an option, could not be wired at all.</li>
+     *   <li><b>any Number to any Number</b> — an int output would not go into a float input.</li>
+     *   <li><b>anything to String</b>.</li>
+     * </ul>
+     *
+     * <p>It reads as "KilaGraph is broken in this editor" and it is one absent override. Every other
+     * graph type in this project has it; this was the only one that did not.
+     */
+    @Override
+    protected CustomGraphModelImpl createGraphModel() {
+        return new KGGraphModel(this);
     }
 
     @Override
