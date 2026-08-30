@@ -548,6 +548,88 @@ public final class PlayerScriptGameTest {
      * be true. Unreal draws the line in the same place: {@code OnMoveTriggered} caches for the
      * simulation tick, {@code Tick} spends the look input and clears it on the spot.
      */
+    /**
+     * <b>A frame handler turns the view, and accumulates before it does.</b>
+     *
+     * <p>Unreal's arrangement: {@code AddYawInput} adds into {@code RotationInput} and
+     * {@code UpdateRotation} spends the total once, so two handlers that both want to turn compose
+     * instead of the last one winning. Three frames here must therefore turn three times as far as
+     * one, not the same distance.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFrameHandlerTurnsTheView(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = turning(helper,
+                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            say(JUMP, InputValue.of(true), true);
+            float before = entity.getYRot();
+
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "the two asks in one frame composed rather than the last one winning",
+                    TURN_BY * 2f * 0.15f, entity.getYRot() - before, 1e-3f);
+
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "and the accumulator is spent and reset, so a second frame adds the "
+                            + "same again rather than twice as much",
+                    TURN_BY * 4f * 0.15f, entity.getYRot() - before, 1e-3f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️ <b>And the simulation clock cannot turn the view at all.</b>
+     *
+     * <p>Not an oversight to be fixed later: a camera moved on the tick clock moves twenty times a
+     * second however fast the game is drawing, which is the stutter the two clocks exist to avoid.
+     * The node says so and the host enforces it, because the node cannot know which clock ran it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSimulationClockDoesNotTurnTheView(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = turning(helper,
+                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.TICK);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            say(JUMP, InputValue.of(true), true);
+            float before = entity.getYRot();
+
+            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+            builder.reset(0f, 0f);
+            input.produceInput(0, builder);
+
+            assertEq(helper, "the request was built and the view did not move",
+                    before, entity.getYRot(), 1e-4f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** An entity whose script turns the view from the given clock. */
+    private static StudioEntity turning(GameTestHelper helper,
+            com.lowdragmc.entitystudio.runtime.script.ScriptClock clock) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new ScriptResolver(turnScript(clock)));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+        return entity;
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEntryRunsOnTheClockItDeclares(GameTestHelper helper) {
@@ -704,6 +786,30 @@ public final class PlayerScriptGameTest {
 
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
+
+    /** One handler on the given clock, turning the view by a fixed amount whenever it fires. */
+    private static CompoundTag turnScript(
+            com.lowdragmc.entitystudio.runtime.script.ScriptClock clock) {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel entry = event(model, JUMP, 0);
+        GraphAuthoring.setOption(entry, "clock", clock);
+        // ⚠️ TWO of them, in sequence. With one, "accumulates" and "assigns" produce the same
+        // number and a mutation between them changes nothing — which is what a first version of
+        // this fixture proved by surviving exactly that mutation.
+        NodeModel first = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+                new Vector2f(320, 0));
+        GraphAuthoring.setInputConstant(first, "yaw", TURN_BY);
+        NodeModel second = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+                new Vector2f(520, 0));
+        GraphAuthoring.setInputConstant(second, "yaw", TURN_BY);
+        GraphAuthoring.wire(model, entry, "triggered", first, "trigger");
+        GraphAuthoring.wire(model, first, "next", second, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** In Entity#turn's units; it scales by 0.15, so this is 1.5 degrees. */
+    private static final float TURN_BY = 10f;
 
     /** One event node, its five pins wired to five distinguishable flags. */
     private static CompoundTag pinScript() {

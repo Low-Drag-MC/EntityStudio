@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputAssets;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import org.jetbrains.annotations.Nullable;
 
@@ -164,6 +165,7 @@ public final class ESInputRuntime {
         actions.clear();
         liveByBinding.clear();
         live = List.of();
+        consumesMouse = false;
         dirty = false;
     }
 
@@ -200,6 +202,25 @@ public final class ESInputRuntime {
             bound.runtime().consumeSnapshot();
         }
     }
+
+    /**
+     * <b>Whether an active context binds the mouse</b>, and therefore whether the prefab is taking
+     * the camera over this frame.
+     *
+     * <p>Read by {@code MouseHandlerMixin} to decide whether vanilla still turns the player. ⚠️ It
+     * has to be this narrow: cancelling the turn for every driven player would freeze the camera of
+     * anyone whose author had not written a look handler yet, and "the camera stopped" is a far
+     * worse failure than a feature not being reachable.
+     *
+     * <p>Decided when the binding list is rebuilt rather than scanned per frame — the answer only
+     * changes when a context is pushed or popped.
+     */
+    public boolean consumesMouse() {
+        return consumesMouse;
+    }
+
+    /** See {@link #consumesMouse()}. Recomputed by {@link #rebuild}. */
+    private boolean consumesMouse;
 
     /** Whether anything at all is bound — the cheap gate before doing per-tick work. */
     public boolean isActive() {
@@ -347,6 +368,13 @@ public final class ESInputRuntime {
             claimedKeys.addAll(claimedHere);
         }
         live = List.copyOf(built);
+        consumesMouse = false;
+        for (int i = 0; i < live.size(); i++) {
+            if (KeyCatalogue.isMouseAxis(live.get(i).key())) {
+                consumesMouse = true;
+                break;
+            }
+        }
 
         actions.keySet().retainAll(wantedActions);
         liveByBinding.keySet().removeIf(binding -> !wantedActions.contains(binding.actionId()));

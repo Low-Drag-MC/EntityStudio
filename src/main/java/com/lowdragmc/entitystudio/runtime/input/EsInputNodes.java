@@ -467,6 +467,52 @@ public final class EsInputNodes {
     }
 
     /**
+     * <b>Turns the view.</b> Unreal's {@code AddYawInput} / {@code AddPitchInput}.
+     *
+     * <p>Wire a Look action's value straight in and the camera behaves exactly as vanilla's does —
+     * the value arrived through Minecraft's own sensitivity curve, smoothing, spyglass factor and
+     * inverted-Y, and the units are the ones {@code Entity.turn} takes. Everything an author adds on
+     * top of that is a modifier on the binding: a Scalar is sensitivity, a Response Curve is
+     * acceleration, a Dead Zone is a threshold.
+     *
+     * <p>⚠️ <b>Put this on a handler whose clock is {@code FRAME}.</b> The camera answers the
+     * display, not the simulation: on the tick clock it would turn twenty times a second however
+     * fast the game was drawing, which is the stutter this whole split exists to avoid. The request
+     * is not open on the frame clock and does not need to be — where the view ends up is stated by
+     * the tick's {@code look}, which the component says on its own.
+     *
+     * <p>⚠️ <b>Nothing happens unless an active context binds a mouse axis.</b> That is what stops
+     * vanilla turning the player as well ({@code MouseHandlerMixin}), and it is deliberately about
+     * the <i>binding</i> rather than about this node: a prefab that never mentions the mouse must
+     * keep the camera it always had.
+     */
+    @NodeAttribute(name = "es_add_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AddControlRotation extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        /** Left/right. Positive turns right, which is the sign a mouse already arrives with. */
+        @InputPort
+        public float yaw;
+        /** Up/down, already through the player's inverted-Y setting. */
+        @InputPort
+        public float pitch;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptInputHost host = hostOf(ctx);
+            if (host != null) {
+                host.addControlRotation(ctx.getInput("yaw", Float.class, 0f),
+                        ctx.getInput("pitch", Float.class, 0f));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * Asks the body to face a direction, overriding the prefab's orientation settings for this tick.
      *
      * <p>Most scripts should not: the settings already turn the body toward its movement, leashed to

@@ -10,7 +10,8 @@
     "PlayerMixin"
   ],
   "client": [
-    "client.LocalPlayerMixin"
+    "client.LocalPlayerMixin",
+    "client.MouseHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

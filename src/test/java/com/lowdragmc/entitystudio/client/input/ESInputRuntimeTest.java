@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 
 /**
  * <b>The context stack: what is bound, what is masked, and what is not evaluated at all.</b>
@@ -94,6 +96,47 @@ class ESInputRuntimeTest {
         runtime.clear();
         ClientKeys.clearOverrides();
         PrefabAssets.installClient(null);
+    }
+
+    // ---- who gets to turn the player ----
+
+    /**
+     * ⚠️ <b>The mouse is only taken over while an active context actually binds it.</b>
+     *
+     * <p>{@code MouseHandlerMixin} asks this to decide whether vanilla still turns the player, and
+     * the narrowness is the point: cancelling the turn for every driven player would freeze the
+     * camera of anyone whose author had not written a look handler yet. "The camera stopped" is a
+     * far worse failure than a feature being unreachable, and it is the fifth time this project has
+     * been about to suppress a whole method to get at one line of it.
+     */
+    @Test
+    void theMouseIsOnlyTakenOverWhileSomethingBindsIt() {
+        library.action(JUMP, new InputActionDef());
+        library.action(WALK, new InputActionDef().valueType(InputValueType.AXIS2));
+        library.context(ON_FOOT, new InputContextDef()
+                .bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(MOUNTED, new InputContextDef()
+                .bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
+                        new InputMappingDef(WALK))));
+
+        // ⚠️ Held at rest rather than left alone: an un-overridden key falls through to the real
+        // device, which off a client thread is a null Minecraft. See ClientKeys#hold.
+        ClientKeys.hold(SPACE, 0f);
+
+        assertFalse(runtime.consumesMouse(), "nothing pushed, nothing taken over");
+
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        assertFalse(runtime.consumesMouse(),
+                "a context that binds keys but not the mouse must leave the camera alone");
+
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        assertTrue(runtime.consumesMouse(), "and one that binds a mouse axis takes it");
+
+        runtime.pop(MOUNTED);
+        runtime.advance(TICK);
+        assertFalse(runtime.consumesMouse(), "and gives it back when it goes");
     }
 
     // ---- the latch: what a simulation tick sees of the frames it spanned ----

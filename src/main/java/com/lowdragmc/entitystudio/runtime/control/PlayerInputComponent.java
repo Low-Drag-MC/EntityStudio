@@ -277,7 +277,50 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (live.isEmpty()) {
             return;
         }
+        pendingYaw = 0f;
+        pendingPitch = 0f;
         active.execute(this, deltaSeconds, live);
+        applyControlRotation();
+    }
+
+    /**
+     * Turns the host by everything this frame's handlers asked for, once.
+     *
+     * <p>⚠️ <b>{@code Entity.turn}, not {@code setYRot}.</b> It is the method that also advances
+     * {@code xRotO}/{@code yRotO} — the previous-frame angles the renderer interpolates from — and a
+     * camera moved without them jitters at every frame rate but the tick rate. It is also where the
+     * pitch is clamped to ±90, which is not ours to reinvent.
+     *
+     * <p>Exactly the call vanilla was going to make, with the number the graph decided instead of
+     * the one the mouse arrived with. A script that wires the two together is bit-identical.
+     */
+    private void applyControlRotation() {
+        if (pendingYaw == 0f && pendingPitch == 0f) {
+            return;
+        }
+        Entity host = hostEntity();
+        if (host != null) {
+            host.turn(pendingYaw, pendingPitch);
+        }
+        pendingYaw = 0f;
+        pendingPitch = 0f;
+    }
+
+    /** What this frame's handlers have asked the view to turn by — see {@link #addControlRotation}. */
+    private float pendingYaw;
+    private float pendingPitch;
+
+    /**
+     * ⚠️ <b>Nothing here checks which clock is running, and a guard that did would be dead code.</b>
+     * {@link #applyControlRotation} is called from {@link #updateFrame} and nowhere else, and that
+     * method zeroes the accumulator before it runs a single handler — so a tick-clocked ask is
+     * discarded by the next frame having ever happened. The guard was written first, and a mutation
+     * that removed it changed no test, which is what said it was protecting nothing.
+     */
+    @Override
+    public void addControlRotation(float yaw, float pitch) {
+        pendingYaw += yaw;
+        pendingPitch += pitch;
     }
 
     /** This tick's live entries. Reused — {@code produceInput} runs once per tick per player. */

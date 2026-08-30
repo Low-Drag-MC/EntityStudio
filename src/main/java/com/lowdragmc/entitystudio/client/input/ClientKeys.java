@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
@@ -153,8 +154,10 @@ public final class ClientKeys {
      */
     private static Sample axis(String name) {
         return switch (name) {
-            case "look.yaw" -> new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
-            case "look.pitch" -> new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
+            case KeyCatalogue.MOUSE_X -> new Sample(InputValue.of(ClientMouse.x()), 0, 0);
+            case KeyCatalogue.MOUSE_Y -> new Sample(InputValue.of(ClientMouse.y()), 0, 0);
+            case KeyCatalogue.LOOK_YAW -> new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
+            case KeyCatalogue.LOOK_PITCH -> new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
             default -> Sample.NOTHING;
         };
     }

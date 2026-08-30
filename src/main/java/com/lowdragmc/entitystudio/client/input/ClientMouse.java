@@ -1,0 +1,53 @@
+package com.lowdragmc.entitystudio.client.input;
+
+/**
+ * <b>What the mouse asked for this frame, after Minecraft's own filtering and before anything turned
+ * anybody.</b>
+ *
+ * <p>⚠️ <b>Not the raw device delta, and that is the whole design.</b>
+ * {@code MouseHandler.turnPlayer} does six things to the accumulated deltas before it turns the
+ * player — the sensitivity curve {@code (s*0.6+0.2)³·8}, cinematic smoothing, the spyglass's reduced
+ * factor, inverted-Y, and the tutorial's hint — and only then calls {@code player.turn}. Taking the
+ * raw deltas instead would mean re-implementing all five, which is the shape this project has paid
+ * for four times already (see the notes on suppression cost). So {@code MouseHandlerMixin} lets
+ * vanilla do every one of them and takes the <b>last line</b>: the two numbers it was about to hand
+ * to {@code turn}.
+ *
+ * <p><b>Vanilla's units, not degrees.</b> {@code Entity.turn} multiplies by {@code 0.15} on the way
+ * in, so these are degrees × 20/3. Keeping them in that scale is what makes the pass-through case —
+ * a script that wires Look straight into Add Control Rotation — <b>bit-identical to vanilla</b>.
+ * A Scalar modifier on the binding still means exactly "sensitivity multiplier".
+ *
+ * <p>⚠️ <b>Consumed, not sampled.</b> The frame pass reads it once and clears it; a frame in which
+ * nothing evaluated must not let the previous frame's motion be counted twice. That is the same
+ * rule vanilla applies to its own accumulator, which it zeroes at the end of every frame whether or
+ * not it was used.
+ */
+public final class ClientMouse {
+
+    private static float x;
+    private static float y;
+
+    private ClientMouse() {
+    }
+
+    /** Called by {@code MouseHandlerMixin}, with the numbers vanilla was about to turn by. */
+    public static void offer(double deltaX, double deltaY) {
+        x = (float) deltaX;
+        y = (float) deltaY;
+    }
+
+    public static float x() {
+        return x;
+    }
+
+    public static float y() {
+        return y;
+    }
+
+    /** Once per frame, after the evaluation that read it. */
+    public static void clear() {
+        x = 0f;
+        y = 0f;
+    }
+}

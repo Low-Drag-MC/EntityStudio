@@ -31,6 +31,25 @@ public interface ScriptInputHost {
     @Nullable
     MoveIntentBuilder intent();
 
+    /**
+     * <b>Asks the view to turn</b> — Unreal's {@code AddYawInput} / {@code AddPitchInput}.
+     *
+     * <p>Accumulated, not applied: the host adds up everything a frame's handlers asked for and
+     * turns once, which is what {@code APlayerController::UpdateRotation} does with
+     * {@code RotationInput} before zeroing it. Two handlers that both want to turn therefore
+     * compose, the same way two producers contributing to one request do.
+     *
+     * <p>⚠️ <b>Vanilla's units, not degrees</b> — {@code Entity.turn} scales by {@code 0.15} on the
+     * way in, and these are the numbers it takes. Passing a mouse axis straight through is then
+     * exactly what the game would have done by itself; see {@code ClientMouse}.
+     *
+     * <p>Ignored outside a frame run, for the same reason {@link #intent()} is null outside a
+     * request: the camera is the display's business and answering it on the simulation clock would
+     * turn it twenty times a second however fast the game was drawing.
+     */
+    default void addControlRotation(float yaw, float pitch) {
+    }
+
     /** Where the controller is looking, degrees, Minecraft's convention. */
     float controlYaw();
 

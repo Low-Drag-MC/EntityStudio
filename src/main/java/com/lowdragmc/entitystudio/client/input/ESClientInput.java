@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
@@ -112,13 +113,18 @@ public final class ESClientInput {
      * two answers to "how long was this frame" is how a pose and a trigger come to disagree about
      * the same frame.
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
         if (Minecraft.getInstance().player == null) {
             return;
         }
         ClientLookDelta.tick();
         ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
+        // ⚠️ Cleared here, immediately after the one thing that reads it. The mouse is a delta the
+        // game accumulates and zeroes every frame whether or not anybody used it; holding ours past
+        // the evaluation would let a frame in which nothing was bound count the previous frame's
+        // motion a second time.
+        ClientMouse.clear();
     }
 
     /**

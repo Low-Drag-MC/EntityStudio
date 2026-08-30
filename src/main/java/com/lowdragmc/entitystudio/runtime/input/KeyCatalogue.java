@@ -61,8 +61,38 @@ public final class KeyCatalogue {
         return switch (kind) {
             case VANILLA -> current.vanillaKeys();
             case RAW -> current.rawKeys();
-            case AXIS -> List.of("look.yaw", "look.pitch");
+            case AXIS -> AXES;
         };
+    }
+
+    /**
+     * <b>The mouse, as the game filtered it, before anything turned anybody.</b>
+     *
+     * <p>Bind these to take the camera over: while an active context mentions one, the mouse stops
+     * turning the player by itself and whatever the script does with the value is what happens. See
+     * {@code ClientMouse} for why these are vanilla's units rather than degrees, and
+     * {@code MouseHandlerMixin} for how little is taken.
+     */
+    public static final String MOUSE_X = "mouse.x";
+    public static final String MOUSE_Y = "mouse.y";
+
+    /**
+     * <b>How far the camera actually turned</b> — a result, not a request.
+     *
+     * <p>⚠️ Different question from {@link #MOUSE_X}, and both are worth having. A script that wants
+     * to <i>react</i> to the view moving — a lean, a flick-to-dodge — reads these and leaves the
+     * camera alone; one that wants to <i>be</i> the camera reads the mouse. Reading these while also
+     * driving the camera is reading your own output.
+     */
+    public static final String LOOK_YAW = "look.yaw";
+    public static final String LOOK_PITCH = "look.pitch";
+
+    private static final List<String> AXES = List.of(MOUSE_X, MOUSE_Y, LOOK_YAW, LOOK_PITCH);
+
+    /** Whether this axis is one the mouse feeds, which is what decides who gets to turn the player. */
+    public static boolean isMouseAxis(KeySpec key) {
+        return key.kind() == KeyKind.AXIS
+                && (MOUSE_X.equals(key.id()) || MOUSE_Y.equals(key.id()));
     }
 
     /**
