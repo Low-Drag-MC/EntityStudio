@@ -127,6 +127,62 @@ MUTATIONS = [
      "                attrs.put(\"blendProfile\", result.readStringOption(\"blendProfile\", \"\"));",
      "                attrs.put(\"blendProfile\", \"\");"),
 
+    # ---- the rig check, and the pane that makes a bone name typeable -------------------------
+    (GAMETEST, "a branch filter bone is never checked against the rig",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigValidation.java",
+     "                if (rig.indexOf(entry.bone()) < 0) {",
+     "                if (false) {"),
+
+    (GAMETEST, "a mask of the wrong kind is accepted",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigValidation.java",
+     "        if (profile.mode().isMask() != wanted.isMask()) {",
+     "        if (false) {"),
+
+    (GAMETEST, "a transition profile of the wrong kind is accepted",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigValidation.java",
+     "        if (profile.mode().isMask()) {\n"
+     "            problems.add(new Problem(uidOf(node), Component.translatable(\n"
+     "                    \"es.rig.check.transition_profile_is_a_mask\", name)));",
+     "        if (false) {\n"
+     "            problems.add(new Problem(uidOf(node), Component.translatable(\n"
+     "                    \"es.rig.check.transition_profile_is_a_mask\", name)));"),
+
+    (GAMETEST, "a table's own missing bones are not reported",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigValidation.java",
+     "            if (rig.indexOf(entry.bone()) < 0 && !missing.contains(entry.bone())) {",
+     "            if (false) {"),
+
+    (GAMETEST, "the rig check fires even when no rig is known",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigValidation.java",
+     "        if (rig == null) {\n            return problems;\n        }",
+     "        if (rig == null) {\n            problems.add(new Problem(null, Component.empty()));\n"
+     "            return problems;\n        }"),
+
+    (GAMETEST, "a node in blend mask mode still takes a dropped bone",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigDrop.java",
+     "            if (node.usesBlendMasks()) {\n                return false;   // this node reads a table, not bones\n            }",
+     "            if (false) {\n                return false;\n            }"),
+
+    (GAMETEST, "a mask layer takes a transition profile",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigDrop.java",
+     "        if (!node.usesBlendMasks() || !item.isProfileFor(BlendProfileMode.BLEND_MASK)) {",
+     "        if (!node.usesBlendMasks()) {"),
+
+    (UITEST, "the graph never runs the rig check",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraph.java",
+     "            RigValidation.report(graphModel, logger);",
+     "            if (false) RigValidation.report(graphModel, logger);"),
+
+    (UITEST, "the skeleton pane resolves the preview model's rig even when a target is named",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AbpRig.java",
+     "        if (!blueprint.targetSkeleton().isEmpty()) {",
+     "        if (false) {"),
+
+    (UITEST, "the bones are not a drag source",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AbpSkeletonPanel.java",
+     "        bones.setDraggable(true)",
+     "        bones.setDraggable(false)"),
+
     # ---- the lists have to follow the document while a field holds the keyboard --------------
     (UITEST, "the lists only refresh when the pane is rebuilt",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/LiveRowList.java",

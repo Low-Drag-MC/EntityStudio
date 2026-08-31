@@ -48,6 +48,19 @@ public class TransitionRuleGraph extends Graph {
         return new AnimGraphModel(this);
     }
 
+    /**
+     * The transition's <b>blend profile</b> is an option on this graph's Result node, so this is
+     * where "that table is not on the rig" belongs — see {@link RigValidation}.
+     *
+     * <p>⚠️ Not inherited from {@code AnimGraph}: a rule graph is a boolean island, not a pose graph,
+     * and it does not compile on its own. This is the only check it has.
+     */
+    @Override
+    public void onGraphChanged(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger logger) {
+        super.onGraphChanged(logger);
+        RigValidation.report(graphModel, logger);
+    }
+
     @Override
     public List<TypeHandle> getSupportTypes() {
         AnimTypeHandles.init();

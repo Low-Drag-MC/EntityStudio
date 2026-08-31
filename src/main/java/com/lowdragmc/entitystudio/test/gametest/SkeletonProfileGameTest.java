@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -385,6 +386,233 @@ public final class SkeletonProfileGameTest {
         instance.evaluate(pose);
         assertEq(helper, "the unlisted bone is halfway across", 5f, pose.tx(1), EPS);
         assertEq(helper, "and the listed one is already there", 10f, pose.tx(2), EPS);
+        helper.succeed();
+    }
+
+    // ---- the rig check, which is the only thing that says a bone name is wrong before run time
+
+    /**
+     * ⚠️⚠️ <b>A branch filter naming a bone the rig does not have is warned about.</b>
+     *
+     * <p>Nothing else in the stack can say this. The compiler never sees a skeleton — bone names
+     * travel through the IR as opaque strings and are resolved by {@code AnimGraphBinding} against
+     * whatever rig the runtime binds to, which is what lets one blueprint drive several characters.
+     * So {@code arm_L} on a rig whose bone is {@code arm_l} compiles clean, binds, and produces a
+     * layer that contributes nothing: the character just does not move its arm, and the only trace
+     * is a line in the game log after the fact.
+     *
+     * <p>Checked here rather than in JUnit because the node's options only exist after the mod's
+     * annotation scan, and because the thing being tested is precisely that the check reads the same
+     * option the author writes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBranchFilterBoneThatIsNotOnTheRigIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 1);
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
+        setOption(node, "filters", "spine:0, elbow:0");
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+
+        // skeleton3 is root -> spine -> arm: it has "spine" and has never heard of "elbow"
+        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
+                skeleton3(), List.of(layered));
+        assertEq(helper, "exactly the bone that is not there", 1, problems.size());
+        String text = problems.getFirst().message().getString();
+        assertTrue(helper, "it names the bone: " + text, text.contains("elbow"));
+        assertTrue(helper, "and not the one that is fine: " + text, !text.contains("spine"));
+        assertTrue(helper, "and it is attached to the node that wrote it",
+                problems.getFirst().node() != null
+                        && problems.getFirst().node().equals(node.getUid()));
+
+        // ⚠️ The control. With no rig there is nothing to check against, and a blueprint that names
+        // none is legal — a check that fired anyway would warn about every graph ever opened.
+        assertEq(helper, "no rig, no opinion", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                        .check(null, List.of(layered)).size());
+        helper.succeed();
+    }
+
+    /**
+     * The two mistakes that produce a <b>plausible pose</b> rather than a missing one, which is why
+     * they are worth a warning at all: a mask that is not on the rig, and a table used on the wrong
+     * side (a transition profile as a mask, or a mask on a transition).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMaskOfTheWrongKindOrNoKindIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 2);
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        setOption(node, "masks", "Upper\nTiming");
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+
+        // the rig has "Timing", which is a transition profile, and has never heard of "Upper"
+        Skeleton rig = riggedWith(new BlendProfile("Timing", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, false))));
+        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
+                rig, List.of(layered));
+        assertEq(helper, "one per layer", 2, problems.size());
+        assertTrue(helper, "layer 0's mask is missing: " + problems.get(0).message().getString(),
+                problems.get(0).message().getString().contains("Upper"));
+        assertTrue(helper, "layer 1's is the wrong kind: " + problems.get(1).message().getString(),
+                problems.get(1).message().getString().contains("Timing"));
+        helper.succeed();
+    }
+
+    /**
+     * The same, from the transition's side — and the one that is quietest of all: a mask defaults
+     * every bone it does not name to 0, so used as a transition profile it gives them "no time at
+     * all" and they snap. That reads as a broken transition, not as the wrong table.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTransitionNamingAMaskIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph root = new AnimGraph(true);
+        NodeModel[] resultHolder = new NodeModel[1];
+        addStateMachineNode(helper, root, "a", "b", (ruleImpl, result) -> {
+            setOption(result, "duration", 1f);
+            setOption(result, "blendProfile", "UpperBody");
+            resultHolder[0] = result;
+        });
+        var result = (RuleResultEditorNode) ((ICustomNodeModel) resultHolder[0]).getNode();
+
+        Skeleton withMask = riggedWith(new BlendProfile("UpperBody", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 1f, true))));
+        var wrongKind = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
+                withMask, List.of(result));
+        assertEq(helper, "the wrong kind is reported", 1, wrongKind.size());
+        assertTrue(helper, "and says which table: " + wrongKind.getFirst().message().getString(),
+                wrongKind.getFirst().message().getString().contains("UpperBody"));
+
+        // a rig with no such table at all
+        var missing = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
+                skeleton3(), List.of(result));
+        assertEq(helper, "a missing one is reported too", 1, missing.size());
+
+        // and the right kind is silent, which is the assertion that stops this warning being noise
+        Skeleton withTiming = riggedWith(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, true))));
+        assertEq(helper, "the right kind says nothing", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                        .check(withTiming, List.of(result)).size());
+        helper.succeed();
+    }
+
+    /**
+     * A table that is on the rig but names bones the rig does not have — the case of a mask authored
+     * against one character and used on another. The node is where the author is looking, so that is
+     * where it is said.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTableNamingBonesThisRigLacksIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 1);
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        setOption(node, "masks", "Upper");
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+
+        Skeleton rig = riggedWith(new BlendProfile("Upper", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 1f, true),
+                        new BlendProfile.Entry("hand_l", 1f, true))));
+        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation.check(
+                rig, List.of(layered));
+        assertEq(helper, "the table resolves, so only its bones are reported", 1, problems.size());
+        String text = problems.getFirst().message().getString();
+        assertTrue(helper, "it names the missing bone: " + text, text.contains("hand_l"));
+        assertTrue(helper, "and not the one this rig has: " + text, !text.contains("spine"));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>What a node accepts from the Skeleton pane, and what it refuses.</b>
+     *
+     * <p>The refusals are the point. A bone dropped on a node in Blend Mask mode would be written
+     * into an option the compiler does not read in that mode; a table dropped on a branch filter
+     * would be read as a bone name no rig has. Both look accepted and do nothing — which is the
+     * class of mistake the pane exists to remove, so it had better not be the one it adds.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNodeTakesOnlyWhatItCanRead(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 2);
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+        var drop = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
+
+        var bone = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem.bone("spine");
+        var mask = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
+                .profile("Upper", BlendProfileMode.BLEND_MASK);
+        var timing = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
+                .profile("Timing", BlendProfileMode.TIME_FACTOR);
+
+        assertTrue(helper, "a bone lands on a branch filter",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, bone));
+        assertEq(helper, "on layer 0", "spine:0", layered.filterRef(0));
+        assertEq(helper, "and layer 1 is untouched", "", layered.filterRef(1));
+        assertTrue(helper, "a table is refused by a branch filter",
+                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, mask));
+
+        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
+        assertTrue(helper, "a bone is refused by a mask layer",
+                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, bone));
+        assertTrue(helper, "a transition profile is refused too",
+                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, timing));
+        assertTrue(helper, "and a mask lands",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, mask));
+        assertEq(helper, "on layer 0", "Upper", layered.maskRef(0));
+        assertEq(helper, "and layer 1 is untouched", "", layered.maskRef(1));
+
+        // and nothing else in the editor takes one at all
+        NodeModel other = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode.class);
+        assertTrue(helper, "a Sequence Player is not a bone target",
+                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(
+                        (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode)
+                                ((ICustomNodeModel) other).getNode(), bone));
+        assertTrue(helper, "and neither is nothing at all", !drop.isInstance(null)
+                && !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(null, bone));
+        helper.succeed();
+    }
+
+    // ---- the branch filter's encoding, which an author no longer types by hand
+
+    /**
+     * ⚠️ The packed filter string, which is the one piece of encoding the details pane writes.
+     *
+     * <p>Layers are {@code ';'}-separated and the segment for layer 2 has to <b>exist</b> before it
+     * can be written: a one-element string with layer 2's bones in it lands them on layer 0, where
+     * they mask the wrong pose while looking perfectly authored. The mask list documents the same
+     * trap; this is the other half of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void branchFilterBonesAreKeptPerLayer(GameTestHelper helper) {
+        var third = List.of(new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                "arm_r", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE));
+        String packed = com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
+                .withLayer("", 2, third, 3);
+        assertEq(helper, "layer 2 got the bone", "arm_r",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
+                        .entriesAt(packed, 2).getFirst().bone());
+        assertTrue(helper, "layer 0 stayed empty",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
+                        .entriesAt(packed, 0).isEmpty());
+
+        // and the front-end reads back what was written — the join the details pane depends on
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        setOption(node, "layers", 3);
+        setOption(node, "filters", packed);
+        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+        assertEq(helper, "the node agrees about layer 2", "arm_r:0", layered.filterRef(2));
+        assertEq(helper, "and about layer 0", "", layered.filterRef(0));
         helper.succeed();
     }
 

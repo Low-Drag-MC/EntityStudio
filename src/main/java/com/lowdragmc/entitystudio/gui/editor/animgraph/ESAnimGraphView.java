@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
@@ -142,6 +144,10 @@ public class ESAnimGraphView extends GraphView {
         if (!graphView.isMouseOverContent(event.x, event.y)) {
             return;
         }
+        if (payload instanceof DraggedRigItem item) {
+            dropRigItemOnNode(item, event);
+            return;
+        }
         if (payload instanceof AbpVariableNodes.DraggingAbpVariable dragged) {
             // In an Event Graph a variable can be read OR written, so the drop asks which — the
             // same choice Unreal offers. Everywhere else there is only one sensible answer.
@@ -177,6 +183,40 @@ public class ESAnimGraphView extends GraphView {
         if (blendSpaceRef != null) {
             AnimAssetNodes.createBlendSpacePlayer(graph.graphModel, blendSpaceRef, dropPosition(event));
         }
+    }
+
+    /**
+     * A bone or a blend profile dropped <b>on a node</b>, from the Skeleton pane.
+     *
+     * <p>The rule — what a node accepts and what it refuses — is {@link RigDrop}. This is only the
+     * hit test: which node was under the cursor.
+     */
+    private void dropRigItemOnNode(DraggedRigItem item, UIEvent event) {
+        RigDrop.applyTo(layeredNodeAt(event.x, event.y), item);
+    }
+
+    /** The Layered Blend Per Bone node whose element is under that point, or null. */
+    @org.jetbrains.annotations.Nullable
+    private LayeredBlendPerBoneEditorNode layeredNodeAt(float x, float y) {
+        // ⚠️ Through getModelElements(), not the content container's children. Node elements are put
+        // in a named layer of their own (NodeElement.NODE_LAYER), so they are not direct children of
+        // the content view — a walk over those found nothing and the drop silently did nothing.
+        for (var entry : getModelElements().entrySet()) {
+            if (!(entry.getValue() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement element)) {
+                continue;
+            }
+            float left = element.getPositionX();
+            float top = element.getPositionY();
+            if (x < left || y < top
+                    || x > left + element.getSizeWidth() || y > top + element.getSizeHeight()) {
+                continue;
+            }
+            if (entry.getKey() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && custom.getNode() instanceof LayeredBlendPerBoneEditorNode layered) {
+                return layered;
+            }
+        }
+        return null;
     }
 
     private Vector2f dropPosition(UIEvent event) {

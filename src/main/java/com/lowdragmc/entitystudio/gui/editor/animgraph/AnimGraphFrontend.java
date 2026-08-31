@@ -297,38 +297,24 @@ public final class AnimGraphFrontend {
         }
     }
 
+    /**
+     * Unpacks the {@code filters} option into the IR's per-layer bone and depth arrays.
+     *
+     * <p>⚠️ The grammar itself lives in {@link BranchFilters} and not here. It used to be parsed
+     * inline, which made this the only reader — so the details pane could only offer a text field to
+     * type it into, and the rig check had to be a second parser.
+     */
     private static void parseFilters(String filters, int layers, Map<String, Object> options) {
-        String[] segments = filters.split(";", -1);
         for (int i = 0; i < layers; i++) {
-            List<String> bones = new ArrayList<>();
-            List<Integer> depths = new ArrayList<>();
-            if (i < segments.length) {
-                for (String entry : segments[i].split(",")) {
-                    String trimmed = entry.trim();
-                    if (trimmed.isEmpty()) {
-                        continue;
-                    }
-                    int colon = trimmed.lastIndexOf(':');
-                    String bone = colon < 0 ? trimmed : trimmed.substring(0, colon).trim();
-                    int depth = 0;
-                    if (colon >= 0) {
-                        try {
-                            depth = Integer.parseInt(trimmed.substring(colon + 1).trim());
-                        } catch (NumberFormatException ignored) {
-                        }
-                    }
-                    if (!bone.isEmpty()) {
-                        bones.add(bone);
-                        depths.add(depth);
-                    }
-                }
+            List<BranchFilters.Entry> entries = BranchFilters.entriesAt(filters, i);
+            String[] bones = new String[entries.size()];
+            int[] depths = new int[entries.size()];
+            for (int e = 0; e < entries.size(); e++) {
+                bones[e] = entries.get(e).bone();
+                depths[e] = entries.get(e).depth();
             }
-            options.put("layer" + i + ".bones", bones.toArray(new String[0]));
-            int[] depthArray = new int[depths.size()];
-            for (int d = 0; d < depthArray.length; d++) {
-                depthArray[d] = depths.get(d);
-            }
-            options.put("layer" + i + ".depths", depthArray);
+            options.put("layer" + i + ".bones", bones);
+            options.put("layer" + i + ".depths", depths);
         }
     }
 

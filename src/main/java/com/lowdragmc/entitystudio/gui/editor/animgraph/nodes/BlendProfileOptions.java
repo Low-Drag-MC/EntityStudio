@@ -58,7 +58,27 @@ public final class BlendProfileOptions {
         return new SelectorConfigurator<>(label, get, set, NONE, false, candidates,
                 name -> name.isEmpty()
                         ? Component.translatable("es.node.option.blend_profile.none").getString()
-                        : name);
+                        : name) {
+            // ⚠️ A table dragged in from the Skeleton pane, and only one of the right KIND. A mask
+            // dropped on a transition (or a transition profile on a mask layer) is the mistake that
+            // produces a plausible pose and no message — refusing the drop is cheaper than the
+            // warning that would otherwise have to explain it afterwards.
+            @Override
+            protected boolean canDropObject(Object object) {
+                return object instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem item
+                        && (wanted == null ? item.kind() == com.lowdragmc.entitystudio.gui.editor
+                                .animgraph.DraggedRigItem.Kind.PROFILE
+                                : item.isProfileFor(wanted));
+            }
+
+            @Override
+            protected void onDropObject(Object object) {
+                if (canDropObject(object)) {
+                    updateValueActively(((com.lowdragmc.entitystudio.gui.editor.animgraph
+                            .DraggedRigItem) object).name());
+                }
+            }
+        };
     }
 
     /**

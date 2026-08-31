@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
+import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -615,7 +616,144 @@ public class SkeletonEditorScenario implements UIScenario {
                     ctx.log("target skeleton after round trip = " + reloaded.targetSkeleton());
                     return reloaded.targetSkeleton().equals(abp.blueprint().targetSkeleton());
                 }))
+                .screenshot("55_skel_abp_target");
+
+        // ⚠️ The pane that makes any of this typeable. Bone names and table names are strings in
+        // node options resolved only at bind time, so before this an author had no way to see what
+        // the rig was called — the names were written from memory and a typo produced a layer that
+        // contributes nothing, a graph that compiles clean, and no message at all.
+        // ⚠️ Brought to the front first. It shares a window with the Outliner, so it is a tab — and a
+        // tab that is not in front does not tick, which is how the first run of this read an empty
+        // pane and a null rig.
+        s.step("open the Skeleton tab", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    ctx.require("the blueprint editor is open", abp != null);
+                    abp.showSkeletonPane();
+                })
+                .settleMs(400)
+                .group("the graph editor lists the rig it is authored against", g -> g
+                        .check("the pane found the copy, not the imported original", ctx -> {
+                            var rig = skeletonPanel(ctx).rigForTest();
+                            ctx.log("pane rig profiles = "
+                                    + (rig == null ? null : rig.profiles().keySet()));
+                            // the Target Skeleton is the copy, and the copy is the one with the mask
+                            return rig != null && rig.profile(MASK) != null;
+                        })
+                        .check("it lists that rig's bones", ctx -> {
+                            var bones = skeletonPanel(ctx).bonesForTest();
+                            ctx.log("pane bones = " + bones.size());
+                            return bones.contains(ctx.<String>get(BONE))
+                                    && bones.contains(ctx.<String>get(OUTSIDE));
+                        })
+                        .check("and the tables it carries", ctx -> {
+                            var names = skeletonPanel(ctx).profilesForTest();
+                            ctx.log("pane profiles = " + names);
+                            return names.contains(MASK);
+                        }))
+                .screenshot("56_skel_abp_pane");
+
+        // ⚠️ A real drag, not a call: press on the bone's row in the pane, release over the node.
+        // The payload, the canvas hit test and the drop rule are three separate pieces and only a
+        // gesture crosses all three — which is what "drag a bone onto the node" means.
+        s.group("a bone dragged from the pane lands on the node", g -> g
+                .step("put the node back in branch filter mode", ctx -> {
+                    var node = layeredNode(ctx);
+                    ctx.require("the layered node is still there", node != null);
+                    if (node.getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit
+                            .model.node.NodeModel model) {
+                        ESGameTestHelpers.setOption(model, "blendMode",
+                                LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
+                    }
+                })
+                .check("it starts with no bones", ctx -> {
+                    var node = layeredNode(ctx);
+                    return node != null && node.filterRef(0).isEmpty();
+                }));
+        EsUiTest.drag(s, "drag a bone onto the layered node",
+                ctx -> {
+                    // resolved at run time: the bone was picked off the rig, not hard-coded
+                    var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(BONE)).bounds();
+                    return new float[]{bounds.centerX(), bounds.centerY()};
+                },
+                SkeletonEditorScenario::nodeCentre);
+        s.settleMs(400)
+                .check("the bone is on layer 0 of its branch filter", ctx -> {
+                    var node = layeredNode(ctx);
+                    String filter = node == null ? null : node.filterRef(0);
+                    ctx.log("layer 0 filter = " + filter);
+                    return filter != null && filter.contains(ctx.<String>get(BONE));
+                })
+                .screenshot("57_skel_abp_dropped");
+
+        // ⚠️⚠️ That the check RUNS. The gametests drive RigValidation directly, which says nothing
+        // about whether anything calls it — and a validator nobody calls is exactly as useful as no
+        // validator. The rig only resolves where the asset library does, so this is the one place it
+        // can be asserted end to end: write a bone the rig does not have, re-run the graph's own
+        // diagnostics, and read the bar.
+        s.group("the diagnostics bar says when a bone is not on the rig", g -> g
+                .step("name a bone this rig has never heard of", ctx -> {
+                    var node = layeredNode(ctx);
+                    ctx.require("the layered node is still there", node != null);
+                    if (node.getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit
+                            .model.node.NodeModel model) {
+                        ESGameTestHelpers.setOption(model, "filters", "not_a_bone:0");
+                    }
+                })
+                .check("the graph warns about it, naming the bone", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    ctx.require("the blueprint editor is open", abp != null);
+                    var logger = new com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger();
+                    abp.blueprint().mainGraph().onGraphChanged(logger);
+                    var texts = logger.getEntries().stream()
+                            .map(entry -> entry.message().getString()).toList();
+                    ctx.log("diagnostics = " + texts);
+                    return texts.stream().anyMatch(text -> text.contains("not_a_bone"));
+                })
+                .step("put a real bone back", ctx -> {
+                    var node = layeredNode(ctx);
+                    if (node != null && node.getNodeModel() instanceof com.lowdragmc.lowdraglib2
+                            .nodegraphtookit.model.node.NodeModel model) {
+                        ESGameTestHelpers.setOption(model, "filters",
+                                ctx.<String>get(BONE) + ":0");
+                    }
+                })
+                .check("and then says nothing about bones", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    if (abp == null) {
+                        return false;
+                    }
+                    var logger = new com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger();
+                    abp.blueprint().mainGraph().onGraphChanged(logger);
+                    // the control: without it, a check that fires on every graph would pass above
+                    return logger.getEntries().stream()
+                            .noneMatch(entry -> entry.message().getString().contains("not a bone")
+                                    || entry.message().getString().contains("does not have"));
+                }))
                 .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    private static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpSkeletonPanel
+            skeletonPanel(TestContext ctx) {
+        ABPEditorView abp = EsUiTest.blueprintView(ctx);
+        if (abp == null) {
+            throw new IllegalStateException("no blueprint editor is open");
+        }
+        return abp.skeletonPanel();
+    }
+
+    /** The middle of the Layered Blend Per Bone node's element on the canvas. */
+    private static float[] nodeCentre(TestContext ctx) {
+        ABPEditorView abp = EsUiTest.blueprintView(ctx);
+        var node = layeredNode(ctx);
+        if (abp == null || node == null) {
+            throw new IllegalStateException("no layered node on the canvas");
+        }
+        var element = abp.graphEditor().getCurrentView().getModelElements().get(node.getNodeModel());
+        if (element == null) {
+            throw new IllegalStateException("the layered node has no element on screen");
+        }
+        return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
+                element.getPositionY() + element.getSizeHeight() / 2f};
     }
 
     // ---- input helpers ----

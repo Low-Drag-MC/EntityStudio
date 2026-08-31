@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -52,7 +53,26 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption("layers", TypeHandles.INT).withDefaultValue(1).build();
-        context.addOption("filters", TypeHandles.STRING).withDefaultValue("").build();
+        // ⚠️ One bone list per layer, not a text field. The grammar is in BranchFilters, and until
+        // this configurator existed an author's only way to write a filter was to know it —
+        // "arm_l:0, arm_r:0; head:0", typed by hand, with a semicolon whose meaning is invisible and
+        // a bone name nothing checked against the rig.
+        context.addOption("filters", TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    if (usesBlendMasks()) {
+                        return;   // mask mode: the filter is not read, so do not offer to edit it
+                    }
+                    int layers = layerCount();
+                    for (int i = 0; i < layers; i++) {
+                        group.addConfigurator(new BranchFilterConfigurator(
+                                this, i, layers,
+                                () -> value.getValue() instanceof String s ? s : "",
+                                value::setValue));
+                    }
+                }))
+                .build();
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue(MODE_BRANCH_FILTER)
@@ -124,6 +144,11 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     /** The mask reference of one layer, or {@code ""}. */
     public String maskRef(int layer) {
         return maskAt(readStringOption("masks", ""), layer);
+    }
+
+    /** One layer's slice of the inline branch filter — see {@link BranchFilters}. */
+    public String filterRef(int layer) {
+        return BranchFilters.segmentAt(readStringOption("filters", ""), layer);
     }
 
     // ---- the packed mask list. Only these three touch the encoding.

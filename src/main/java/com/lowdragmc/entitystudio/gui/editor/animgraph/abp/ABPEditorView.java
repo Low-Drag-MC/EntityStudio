@@ -71,6 +71,8 @@ public class ABPEditorView extends View {
     private final AbpGraphEditorView eventGraphEditor;
     private final AnimPreviewPanel preview;
     private final AbpOutlinerPanel outliner;
+    /** The rig this blueprint is authored against: its bones and its blend profiles, to name or drag. */
+    private final AbpSkeletonPanel skeletonPanel;
     private final Inspector inspector = new Inspector();
 
     /** The centre container — each animation layer opens as another tab in here. */
@@ -105,6 +107,7 @@ public class ABPEditorView extends View {
         this.eventGraphEditor = new AbpGraphEditorView(blueprint, "es.abp.event_graph");
         this.preview = new AnimPreviewPanel(blueprint);
         this.outliner = new AbpOutlinerPanel(blueprint, this);
+        this.skeletonPanel = new AbpSkeletonPanel(blueprint);
         inspector.layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -137,6 +140,11 @@ public class ABPEditorView extends View {
         this.previewWindow = previewWindow;
         dock(previewWindow, pane("es.abp.preview.title", Icons.MESH, preview));
         dock(outlinerWindow, pane("es.abp.outliner.title", Icons.MODEL, outliner));
+        // ⚠️ A tab BESIDE the outliner, not a fourth column. Both answer "what can I name from
+        // here" — one the blueprint's own variables and layers, the other the rig's bones and
+        // tables — and a graph editor that gave each of them a permanent column would leave the
+        // graph itself the narrowest thing on screen.
+        dock(outlinerWindow, pane("es.abp.skeleton.title", Icons.MODEL, skeletonPanel));
         dock(inspectorWindow, pane("editor.view.inspector", Icons.SETTINGS, inspector));
         // the graph editor IS a View already — it just needs a tab label of its own
         graphEditor.setDynamicName(graphEditor::tabName);
@@ -233,6 +241,27 @@ public class ABPEditorView extends View {
     /** The centre pane's graph editor — used by the client autotest harness to navigate. */
     public AbpGraphEditorView graphEditor() {
         return graphEditor;
+    }
+
+    /** The rig pane: the bones and tables a node can name — used by the autotest harness. */
+    public AbpSkeletonPanel skeletonPanel() {
+        return skeletonPanel;
+    }
+
+    /**
+     * Brings the Skeleton tab forward.
+     *
+     * <p>⚠️ It shares a window with the Outliner, so it is a <b>tab</b>, and a tab that is not in
+     * front does not tick — which is how its first version came up empty in a test that never
+     * selected it. The pane refreshes itself once it is on screen.
+     */
+    public void showSkeletonPane() {
+        var view = skeletonPanel.getFirstAncestorOfType(View.class);
+        var container = view == null ? null : view.getViewContainer();
+        if (container != null) {
+            container.selectView(view);
+        }
+        skeletonPanel.refresh();
     }
 
     /** Outliner row elements in display order — used by the client autotest harness. */

@@ -592,7 +592,7 @@ public class SkeletonDetailsPanel extends UIElement {
         boolean focused = entry.bone.equals(state.focusedBone());
         UIElement row = row(focused);
         row.setId("es_skeleton_entry_" + index);
-        row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setFocusedBone(entry.bone));
+        row.addEventListener(UIEvents.MOUSE_DOWN, e -> {});
         row.style(style -> style.tooltips(Component.translatable("es.skeleton.entry.tip")));
 
         // the position, because the position is the semantics. ⚠️ An explicit width: beside a name

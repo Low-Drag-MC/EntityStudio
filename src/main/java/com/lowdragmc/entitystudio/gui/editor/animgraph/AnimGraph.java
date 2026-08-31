@@ -96,6 +96,8 @@ public class AnimGraph extends Graph implements BlueprintOwned {
                     logger.warning(text, context);
                 }
             }
+            // the compiler never sees a skeleton, so "this bone is not on the rig" is a second pass
+            RigValidation.report(graphModel, logger);
             if (elsewhere > 0) {
                 // The document does not compile and the reason is in a tab the author may not have
                 // open. Routing each message to the graph that owns it stops the tabs repeating
