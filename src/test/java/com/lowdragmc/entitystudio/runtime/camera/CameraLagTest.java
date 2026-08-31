@@ -110,6 +110,48 @@ class CameraLagTest {
                 "halfway from 179 to -179 is +-180, not 0 — got " + yaw);
     }
 
+    /**
+     * ⚠️ <b>The limit is on the angle, not on how fast it may change.</b>
+     *
+     * <p>{@code Entity.turn} multiplies what it is handed by 0.15 and adds it, so clamping the
+     * <i>ask</i> would cap the turn <b>rate</b> — the view would still reach straight up, just
+     * slowly, and the number in the inspector would mean nothing like what it says.
+     *
+     * <p>⚠️ A first version of this test did the arithmetic itself and asserted on its own result,
+     * which is a green test of nothing: mutating the real method could not have reddened it. It
+     * calls {@link CameraComponent#allowedPitchDelta} now, which is why that method exists at this
+     * shape at all.
+     */
+    @Test
+    void thePitchLimitCapsTheAngleAndNotTheRate() {
+        CameraComponent camera = new CameraComponent();
+        camera.pitchMax = 30f;
+
+        // 400 * 0.15 = 60 degrees of travel, from 0, against a limit of 30
+        float allowance = camera.allowedPitchDelta(0f, 400f);
+
+        assertEquals(200f, allowance, 1e-3f, "the allowance that lands exactly on the limit");
+        assertEquals(30f, 0f + allowance * CameraComponent.TURN_SCALE, 1e-3f, "and it lands on it");
+        assertTrue(allowance < 400f, "less than was asked, because the limit bit");
+    }
+
+    /** Within the limits nothing is taken away — the common case must cost nothing. */
+    @Test
+    void anAskInsideTheLimitsIsUntouched() {
+        CameraComponent camera = new CameraComponent();
+        camera.pitchMin = -45f;
+        camera.pitchMax = 45f;
+        assertEquals(100f, camera.allowedPitchDelta(0f, 100f), 1e-3f, "15 degrees, well inside 45");
+    }
+
+    /** ⚠️ Vanilla's own limits mean "no opinion", and must not round-trip the arithmetic. */
+    @Test
+    void theDefaultLimitsChangeNothing() {
+        CameraComponent camera = new CameraComponent();
+        assertEquals(1234f, camera.allowedPitchDelta(80f, 1234f), 1e-3f,
+                "a component nobody configured must hand the ask straight through, however absurd");
+    }
+
     /** Pitch has no wrap-around to worry about, and must not acquire one. */
     @Test
     void thePitchIsAPlainInterpolation() {

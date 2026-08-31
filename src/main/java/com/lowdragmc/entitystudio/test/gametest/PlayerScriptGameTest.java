@@ -546,6 +546,59 @@ public final class PlayerScriptGameTest {
     }
 
     /**
+     * ⚠️ <b>A camera component's pitch limits actually reach the turn.</b>
+     *
+     * <p>{@code CameraLagTest} proves the arithmetic; this proves anything calls it. The two are
+     * worth separating because the wiring is one line in {@code applyControlRotation} and a version
+     * without it passes every arithmetic test there is.
+     *
+     * <p>The script asks to pitch down far past the limit, twice, so that "clamped" is told apart
+     * from "went a bit less far".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCamerasPitchLimitStopsTheTurn(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper, pitchScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            var camera = ESEntityRuntime.find(entity,
+                    com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+            if (input == null || camera == null) {
+                helper.fail("the tree did not build both components");
+                return;
+            }
+            camera.pitchMax = 30f;
+            entity.setXRot(0f);
+            say(JUMP, InputValue.of(true), true);
+
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "the first frame stops at the limit rather than at what was asked",
+                    30f, entity.getXRot(), 1e-2f);
+
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "and asking again does not push past it",
+                    30f, entity.getXRot(), 1e-2f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** A prefab that pitches the view down hard whenever Jump fires, with a camera to limit it. */
+    private static CompoundTag pitchScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel entry = event(model, JUMP, 0);
+        NodeModel turn = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+                new Vector2f(320, 0));
+        // 400 * 0.15 = 60 degrees of pitch asked for, against a 30 degree limit
+        GraphAuthoring.setInputConstant(turn, "look", new Vector2f(0f, 400f));
+        GraphAuthoring.wire(model, entry, "triggered", turn, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * ⚠️⚠️ <b>…but only the copy that is deciding. A body this machine merely watches is not turned
      * by this machine's mouse.</b>
      *
@@ -952,6 +1005,10 @@ public final class PlayerScriptGameTest {
             PlayerInputComponent input = new PlayerInputComponent();
             input.setScriptRef(SCRIPT_REF);
             root.addComponent(input);
+            // A camera too, at its defaults — which are vanilla's, so every test that does not
+            // touch it is unaffected. It is here so that the one that DOES touch it
+            // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.camera.CameraComponent());
             return root;
         }
 
