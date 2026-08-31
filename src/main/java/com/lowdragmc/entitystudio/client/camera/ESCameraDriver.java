@@ -73,17 +73,58 @@ public final class ESCameraDriver {
      */
     @SubscribeEvent
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+        // ⚠️ The world's camera and nothing else. This event is fired by whatever Camera is being
+        // set up, and rolling one that is not the player's view would tilt it — an inventory doll
+        // banking with the player is the kind of thing nobody connects back to a camera setting.
+        // It also keeps the interval below measuring the thing it is named after.
+        if (event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return;
+        }
         CameraComponent camera = active();
         if (camera == null) {
             return;
         }
         if (camera.isFollowing()) {
-            camera.setRotation(event.getYaw(), event.getPitch());
+            camera.followTowards(event.getYaw(), event.getPitch(), sinceLastSetup());
         }
         event.setYaw(camera.yaw());
         event.setPitch(camera.pitch());
         event.setRoll(camera.roll);
     }
+
+
+    /**
+     * <b>Real seconds since the previous camera setup</b>, measured here and nowhere else.
+     *
+     * <p>⚠️⚠️ <b>This used to read {@code ESFrameDriver.lastDeltaSeconds()}, and the two clocks are
+     * not the same one.</b> That driver times the interval between its own {@code RenderFrameEvent}
+     * passes; this runs from {@code Camera.setup}, and measurement showed the camera being set up 43
+     * times across 3.3 seconds while the number handed over said 7 ms — so a lag speed of 1 was
+     * catching up about eight times slower than it was asked to, and nothing anywhere said so. The
+     * only clock that can be right for an interpolation is one that ticks on the same event the
+     * interpolation runs on.
+     *
+     * <p>⚠️ It also removes the need for a once-per-frame stamp: a second setup inside one frame
+     * measures very nearly zero, so it advances the easing by very nearly nothing. Timing the real
+     * event is self-correcting where counting frames was not.
+     *
+     * <p>Clamped like {@code ESFrameDriver}'s own, and for the same reason: a paused or stalled
+     * client must not hand the camera a single enormous step that teleports it.
+     */
+    private static float sinceLastSetup() {
+        long now = System.nanoTime();
+        long previous = lastSetupNanos;
+        lastSetupNanos = now;
+        if (previous == 0L) {
+            return 0f;   // the first setup jumps anyway; see CameraComponent#followTowards
+        }
+        return Math.min((now - previous) / 1_000_000_000f, MAX_STEP_SECONDS);
+    }
+
+    /** A stalled frame is worth at most this much catch-up. */
+    private static final float MAX_STEP_SECONDS = 0.25f;
+
+    private static long lastSetupNanos;
 
     /**
      * <b>How far back third person sits.</b>

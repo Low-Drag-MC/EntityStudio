@@ -688,6 +688,8 @@
   "camera": "Camera",
   "es.camera.distance": "Third Person Distance",
   "es.camera.distance.tip": "How far back the camera sits in third person, in blocks. Vanilla is 4. Has no effect in first person. The camera still pulls in on its own when a block is in the way — that part is the game's, not this setting's.",
+  "es.camera.rotation_lag": "Rotation Lag",
+  "es.camera.rotation_lag.tip": "How fast the camera catches up with where the body is looking, per second. 0 is instant and is the default — the camera is welded to the view, exactly like vanilla. Higher is snappier; around 1 is a noticeably heavy camera. Frame rate does not change how fast it catches up.",
   "es.camera.roll": "Roll",
   "es.camera.roll.tip": "How far the view is tilted, in degrees. Positive tips the horizon clockwise. Minecraft never rolls the camera itself, so any value here is visible immediately — useful for a banking vehicle or a hit reaction.",
   "es.input.context": "Input Context",

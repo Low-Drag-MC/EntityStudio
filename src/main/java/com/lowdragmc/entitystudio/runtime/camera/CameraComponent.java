@@ -84,6 +84,28 @@ public class CameraComponent extends ESComponent {
     @ConfigNumber(range = {-180f, 180f}, wheel = 5f)
     public float roll = 0f;
 
+    /**
+     * <b>How fast the camera catches up with where the body is looking</b>, per second. Unreal's
+     * {@code USpringArmComponent.CameraRotationLagSpeed}.
+     *
+     * <p>⚠️ <b>Zero means instant, and is the default</b> — same convention as Unreal's
+     * ({@code "zero is instant (no lag)"}), so a fresh component behaves exactly like vanilla and
+     * lag is something an author turns on rather than off.
+     *
+     * <p>⭐ <b>One number where Unreal has two.</b> It pairs {@code CameraRotationLagSpeed} with a
+     * {@code bEnableCameraRotationLag} bool, and then has to say in the tooltip that zero also
+     * disables it. A speed of zero already means "no lag"; the bool is a second way to say the same
+     * thing and a second thing to get wrong. Same reasoning as {@code MoveSettings.bodyLookLeash}
+     * collapsing Unreal's two orientation bools into one angle.
+     *
+     * <p>The catch-up is exponential, so how far it gets in a given time is
+     * {@code 1 − e^(−speed·seconds)} and <b>does not depend on the frame rate</b>: 1.0 covers about
+     * 63% of the gap in one second whether the client is drawing at 30 fps or 240.
+     */
+    @Configurable(name = "es.camera.rotation_lag", tips = "es.camera.rotation_lag.tip")
+    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    public float rotationLagSpeed = 0f;
+
     @Override
     public String type() {
         return TYPE;
@@ -94,6 +116,15 @@ public class CameraComponent extends ESComponent {
     private float yaw;
     private float pitch;
     private boolean following = true;
+
+    /**
+     * Whether {@link #yaw}/{@link #pitch} hold anything yet.
+     *
+     * <p>⚠️ Without it a lagging camera would spend its first seconds swinging round from zero,
+     * because "catch up with the body" and "have never been anywhere" are the same state in the
+     * fields alone. The first frame jumps; every frame after it eases.
+     */
+    private boolean placed;
 
     /**
      * Whether the camera copies the host's angles each frame.
@@ -127,11 +158,41 @@ public class CameraComponent extends ESComponent {
     public void setRotation(float yaw, float pitch) {
         this.yaw = yaw;
         this.pitch = pitch;
+        this.placed = true;
+    }
+
+    /** Whether it has ever been pointed — see {@link #placed}. */
+    public boolean isPlaced() {
+        return placed;
+    }
+
+    /**
+     * <b>Eases toward where the body is looking</b>, or jumps there if there is no lag to apply.
+     *
+     * <p>{@code FMath::QInterpTo} transcribed ({@code UnrealMath.cpp:2752}): a speed at or below
+     * zero returns the target, otherwise interpolate by {@code clamp(speed · dt, 0, 1)}. Doing it
+     * here rather than in the driver keeps the one piece of arithmetic that can be wrong in the
+     * layer a test can reach without a window.
+     *
+     * <p>⚠️ <b>The yaw is interpolated the short way round.</b> Straight lerp from 179° to −179°
+     * travels 358° — the camera would whip most of a full turn to cover two degrees, and only when
+     * the player happens to be facing that way.
+     *
+     * @param deltaSeconds real seconds since the previous frame
+     */
+    public void followTowards(float targetYaw, float targetPitch, float deltaSeconds) {
+        if (rotationLagSpeed <= 0f || !placed) {
+            setRotation(targetYaw, targetPitch);
+            return;
+        }
+        float alpha = Math.min(1f, Math.max(0f, rotationLagSpeed * deltaSeconds));
+        setRotation(net.minecraft.util.Mth.rotLerp(alpha, yaw, targetYaw),
+                net.minecraft.util.Mth.lerp(alpha, pitch, targetPitch));
     }
 
     @Override
     public String toString() {
         return "CameraComponent{distance=" + distance + ", roll=" + roll
-                + ", following=" + following + "}";
+                + ", lag=" + rotationLagSpeed + ", following=" + following + "}";
     }
 }
