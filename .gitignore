@@ -29,3 +29,4 @@ fabric/src/generated/resources/.cache/
 AGENTS.md
 CLAUDE.md
 /.claude/
+__pycache__/

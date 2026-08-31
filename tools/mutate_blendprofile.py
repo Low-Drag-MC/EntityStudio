@@ -74,11 +74,17 @@ MUTATIONS = [
 
 
 def run_tests():
-    # ⚠️ Through cmd on Windows. Python 3.14 will not CreateProcess a .bat directly, and `./gradlew`
-    # is a shell script CreateProcess cannot run either — so a naive subprocess call here fails with
-    # WinError 193/2 rather than with a test result, which reads as "every mutation was killed".
-    if pathlib.Path("gradlew.bat").exists():
-        command = ["cmd", "/c", "gradlew.bat"]
+    # ⚠️ Through cmd on Windows, and by ABSOLUTE PATH. Two traps, one symptom:
+    #   * Python will not CreateProcess a .bat directly, and `./gradlew` is a shell script
+    #     CreateProcess cannot run either — a naive call fails with WinError 193/2;
+    #   * and `cmd /c gradlew.bat` still fails here, because this machine sets
+    #     NoDefaultCurrentDirectoryInExePath=1, so cmd does not look in the working directory.
+    # Either way the RUN fails rather than the tests, which reads as "every mutation was killed".
+    # This script reported a clean sweep of 12 while doing exactly that; see the baseline check in
+    # main(), which is what makes it impossible to report again.
+    launcher = pathlib.Path("gradlew.bat")
+    if launcher.exists():
+        command = ["cmd", "/c", str(launcher.resolve())]
     else:
         command = ["bash", "gradlew"]
     proc = subprocess.run(
@@ -92,6 +98,16 @@ def run_tests():
 
 
 def main():
+    # ⚠️ The unmutated suite first. A harness whose runs fail for a reason of their own reports
+    # every mutation as killed — the most convincing wrong answer available, and what this script
+    # did for its whole first outing.
+    baseline = run_tests()
+    if baseline is not None:
+        print("ABORTED: the suite does not pass unmutated, so nothing below would mean anything:",
+              baseline[:2])
+        return
+    print("baseline   green")
+
     survived = []
     for label, path, old, new in MUTATIONS:
         target = pathlib.Path(path)
