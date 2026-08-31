@@ -22,23 +22,32 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>The one thing that drives input on the client, once a tick, before anything reads it.</b>
+ * <b>The one thing that drives input on the client — on two clocks, in three hooks.</b>
  *
- * <p>Three jobs, in this order and for this reason:
+ * <p>Which hook a job is in is the whole of what this class decides, and each answer is the answer
+ * to a different question:
  *
- * <ol>
- *   <li><b>Measure the camera</b> ({@link ClientLookDelta}), because it is a difference between
- *       ticks and something has to remember the previous one.</li>
- *   <li><b>Reconcile the context stack</b> against what the local player's prefabs declare, so a
- *       prefab that arrived this tick is bound before its mover is asked anything.</li>
- *   <li><b>Evaluate every active action</b> ({@link ESInputRuntime#tick}).</li>
- * </ol>
+ * <table>
+ *   <tr><th>hook</th><th>job</th><th>why there</th></tr>
+ *   <tr><td>{@code ClientTickEvent.Pre}<br>({@link #onClientTick})</td>
+ *       <td>reconcile the context stack; take or give back the driving role</td>
+ *       <td>Both answer "what is mounted", which only changes when the world does — and
+ *           {@code Pre} is before the level ticks, so a prefab that arrived this tick is bound
+ *           before its mover is asked anything.</td></tr>
+ *   <tr><td>{@code RenderFrameEvent.Pre}<br>({@link #onRenderFrame})</td>
+ *       <td>measure the camera, then {@linkplain ESInputRuntime#advance evaluate every active
+ *           action}</td>
+ *       <td>Input is <i>maintained</i> at the display's rate, the way Unreal's is. A tap is 50 ms
+ *           or less; at 20 Hz a whole press can fall between two evaluations.</td></tr>
+ *   <tr><td>{@code ClientTickEvent.Post}<br>({@link #onClientTickEnd})</td>
+ *       <td>{@linkplain ESInputRuntime#endSimTick drain what fired}</td>
+ *       <td>Input is <i>read</i> by the request, which is per tick. {@code Post} is after every
+ *           producer has pulled, so the union covers exactly the gap they saw.</td></tr>
+ * </table>
  *
- * <p><b>{@code ClientTickEvent.Pre}, which is before the level ticks</b> — so before entities tick,
- * so before a mover pulls from its producers. That ordering is a statement rather than a
- * coincidence, and it is the same property the sampler it replaces relied on. Reading the keys
- * <i>after</i> the mover would hand it last tick's answer, every tick, and the symptom would be a
- * character that feels a frame behind with nothing in the code saying why.
+ * <p>⚠️ <b>Evaluation used to be in the first row</b>, on the argument that the request it feeds is
+ * per tick. That conflated maintaining the state with reading it, and the cost was a
+ * {@code ClientKeyEdges} counting GLFW callbacks to recover the presses the sampling missed.
  *
  * <h2>Polled, not evented</h2>
  *
@@ -49,9 +58,6 @@ import java.util.Map;
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESClientInput {
-
-    /** A tick is a twentieth of a second. Fixed, because the request this feeds is per tick. */
-    private static final float TICK_SECONDS = 1f / 20f;
 
     /** Reused: this runs every tick and the list is almost always empty or of length one. */
     private static final List<InputContextComponent> SCRATCH = new ArrayList<>();
@@ -229,6 +235,10 @@ public final class ESClientInput {
         WANTED.clear();
         ClientKeys.clearOverrides();
         ClientKeys.forgetCaches();
+        // ⚠️ Including the mouse. It is only ever filled while there is a player to turn, and only
+        // ever read while there is one — but the frame that drops the player skips the read, so
+        // whatever it was holding would be waiting for the first frame of the next world.
+        ClientMouse.clear();
         predicting = null;
     }
 }

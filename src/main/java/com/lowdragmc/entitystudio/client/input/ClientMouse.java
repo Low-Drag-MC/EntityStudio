@@ -39,10 +39,19 @@ public final class ClientMouse {
     private ClientMouse() {
     }
 
-    /** Called by {@code MouseHandlerMixin}, with the numbers vanilla was about to turn by. */
+    /**
+     * Called by {@code MouseHandlerMixin}, with the numbers vanilla was about to turn by.
+     *
+     * <p>⚠️ <b>Added, not assigned.</b> In practice {@code turnPlayer} runs at most once between two
+     * {@link #clear}s, so the two are the same thing — but nothing enforces that, and assignment
+     * quietly depends on it: a second call in one frame would <i>replace</i> the first rather than
+     * compose with it, and the common second call carries <b>zero</b> (the mouse did not move), which
+     * would erase a real one. Adding is also what the field already means, since vanilla's own
+     * {@code accumulatedDX} is a sum over however many GLFW callbacks landed.
+     */
     public static void offer(double deltaX, double deltaY) {
-        x = (float) deltaX;
-        y = (float) deltaY;
+        x += (float) deltaX;
+        y += (float) deltaY;
     }
 
     public static float x() {
