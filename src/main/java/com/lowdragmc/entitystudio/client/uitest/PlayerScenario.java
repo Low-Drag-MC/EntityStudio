@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -50,9 +53,15 @@ public class PlayerScenario implements UIScenario {
     private static final String TRAVELLED = "es.player_travelled";
     private static final String AVERAGE = "es.player_average";
     private static final String MOUNT = "control";
-    private static final String LOOK_YAW = "es.player_look_yaw";
+    private static final String CAMERA_YAW = "es.player_camera_yaw";
     private static final String TRAVEL_YAW = "es.player_travel_yaw";
     private static final String TRAVEL_DIRECTION = "es.player_direction";
+    private static final String YAW_BEFORE = "es.player_yaw_before";
+    private static final String TURNED_BY_PREFAB = "es.player_turned_prefab";
+    private static final String TURNED_BY_VANILLA = "es.player_turned_vanilla";
+
+    /** Enough frames for the shove to be evaluated and applied, whichever side of one it landed. */
+    private static final int MOUSE_MS = 400;
 
     /** Long enough to reach a steady speed and cover ground worth measuring. */
     private static final int WALK_MS = 2000;
@@ -258,8 +267,8 @@ public class PlayerScenario implements UIScenario {
                 if (mover == null || player == null) {
                     return false;
                 }
-                float off = Mth.wrapDegrees(mover.yaw() - ctx.<Float>get(LOOK_YAW));
-                ctx.log("body " + mover.yaw() + " against a camera at " + ctx.<Float>get(LOOK_YAW));
+                float off = Mth.wrapDegrees(mover.yaw() - ctx.<Float>get(CAMERA_YAW));
+                ctx.log("body " + mover.yaw() + " against a camera at " + ctx.<Float>get(CAMERA_YAW));
                 return Math.abs(off) < 2f;
             });
             // and the angle between the two, which is the strafe axis a 2D locomotion blend space is
@@ -364,6 +373,87 @@ public class PlayerScenario implements UIScenario {
             });
         });
 
+        // ⚠️ THE scenario for the mouse, and the only automated thing anywhere that touches it. The
+        // camera path is client-only and none of it goes through a key: MouseHandler.turnPlayer is
+        // private, its input is two private fields a GLFW callback fills, and the one time this
+        // broke it broke as a client crash on startup — "Scanned 0 target(s)", from a mixin target
+        // naming the declaring class instead of the receiver's.
+        //
+        // Three questions, each isolating a different failure:
+        //
+        //   1. Look pinned to zero, the mouse shoved hard   → the camera must NOT move. Vanilla's
+        //      turn is suppressed because a BINDING mentions the mouse, not because the value
+        //      happened to be interesting — which is what consumesMouse() promises and what a
+        //      prefab whose author has not written a look handler depends on.
+        //   2. the pin removed, shoved again                → the camera MUST move. Given (1), the
+        //      only thing left that could have moved it is ClientMouse → es_look → the FRAME entry
+        //      → Add Control Rotation.
+        //   3. in the group below, once the prefab is off   → it moves again, by the SAME amount.
+        //
+        // ⚠️⚠️ FIRST PERSON, and that is load-bearing rather than tidy. The frame pass skips a
+        // component whose kind says WHEN_DRAWN while nothing has drawn the owner — and Minecraft
+        // draws no local player in first person, nor does ESMountRenderer, so nothing calls
+        // noteDrawn() for the tree of the person holding the mouse. player_input shipped on the
+        // default for a round and looking around worked in third person and did nothing at all in
+        // first. Run from the third-person camera the groups above leave behind, every check here
+        // passes against that bug.
+        s.group("the mouse: while the prefab is on, the prefab decides where the camera goes", g -> {
+            g.settleMs(MOUSE_MS).step("first person, hands off the keys, Look pinned to nothing",
+                    ctx -> {
+                        LocalPlayer player = ctx.mc().player;
+                        if (player == null) {
+                            return;
+                        }
+                        ctx.mc().options.setCameraType(
+                                net.minecraft.client.CameraType.FIRST_PERSON);
+                        // releases first: it clears every override, and the pin has to survive it
+                        HeldKeys.release(player);
+                        ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_X), 0f);
+                        ClientKeys.hold(KeySpec.axis(KeyCatalogue.MOUSE_Y), 0f);
+                    });
+            // the predicate the mixin asks, asserted directly — everything below is about what it
+            // causes, and a false here would make all of it measure the ordinary game
+            g.check("the prefab is claiming the mouse", ctx -> ESInputRuntime.get().consumesMouse());
+
+            g.settleMs(MOUSE_MS).step("shove the mouse", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return;
+                }
+                ctx.put(YAW_BEFORE, player.getYRot());
+                SyntheticMouse.move(SyntheticMouse.NUDGE, 0);
+            });
+            g.check("and the camera stood still, because vanilla no longer turns it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return false;
+                }
+                float moved = Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
+                ctx.log("camera moved " + moved + " degrees with Look pinned to zero");
+                return Math.abs(moved) < 0.05f;
+            });
+
+            g.settleMs(MOUSE_MS).step("unpin Look and shove it again", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return;
+                }
+                ClientKeys.clearOverrides();
+                ctx.put(YAW_BEFORE, player.getYRot());
+                SyntheticMouse.move(SyntheticMouse.NUDGE, 0);
+            });
+            g.step("record how far the prefab turned it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                float moved = player == null ? 0f
+                        : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
+                ctx.put(TURNED_BY_PREFAB, moved);
+                ctx.log("the prefab turned the camera " + moved + " degrees");
+            });
+            g.check("the prefab turned the camera, from the mouse, on the frame clock",
+                    ctx -> Math.abs(ctx.<Float>get(TURNED_BY_PREFAB)) > 1f);
+            g.screenshot("94_player_mouse");
+        });
+
         s.group("taking the prefab off gives the player back to vanilla", g -> {
             g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
@@ -385,6 +475,45 @@ public class PlayerScenario implements UIScenario {
                         && !com.lowdragmc.entitystudio.runtime.movement.DrivenEntities
                                 .isDriven(player);
             });
+
+            // ⚠️ …and the camera with it. The suppression is decided when the binding list is
+            // rebuilt, so a context that popped without a rebuild would leave consumesMouse() true
+            // for ever — a player with no prefab whose mouse does nothing, which nothing else here
+            // would notice.
+            g.timeoutMs(10_000).waitUntil("and the mouse goes back to vanilla",
+                    ctx -> !ESInputRuntime.get().consumesMouse());
+            g.settleMs(MOUSE_MS).step("shove the mouse with nothing mounted", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return;
+                }
+                ctx.put(YAW_BEFORE, player.getYRot());
+                SyntheticMouse.move(SyntheticMouse.NUDGE, 0);
+            });
+            g.step("record how far vanilla turned it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                float moved = player == null ? 0f
+                        : Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(YAW_BEFORE));
+                ctx.put(TURNED_BY_VANILLA, moved);
+                ctx.log("vanilla turned the camera " + moved + " degrees");
+            });
+            g.check("vanilla turns the player again — the predicate is about the binding, and there "
+                    + "is no longer one", ctx -> Math.abs(ctx.<Float>get(TURNED_BY_VANILLA)) > 1f);
+
+            // ⚠️⚠️ The claim ClientMouse is written under, and the only place it is checked: what
+            // the wrap takes is the number vanilla was ABOUT TO TURN BY, in vanilla's units, so a
+            // script wiring Look straight into Add Control Rotation is bit-identical to no prefab
+            // at all. A scale error anywhere along that chain — degrees where the units are
+            // degrees × 20/3, a missing 0.15, a per-frame delta multiplied by dt — comes out here
+            // as a ratio that is not one and NOWHERE ELSE: on its own, each half is a camera that
+            // turns, and the difference reads as "the sensitivity feels off".
+            g.check("and by the same amount the prefab did, because a pass-through changes nothing",
+                    ctx -> {
+                        float ours = ctx.get(TURNED_BY_PREFAB);
+                        float theirs = ctx.get(TURNED_BY_VANILLA);
+                        ctx.log("prefab turned " + ours + " degrees, vanilla " + theirs);
+                        return Math.abs(ours - theirs) < 0.1f;
+                    });
         });
 
         s.teardown("give the keyboard and the camera back", ctx -> {
@@ -457,13 +586,13 @@ public class PlayerScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 Vector3f velocity = mover == null ? new Vector3f() : mover.velocity(new Vector3f());
                 float travel = Orientation.yawOf(velocity.x, velocity.z);
-                ctx.put(LOOK_YAW, player == null ? 0f : player.getYRot());
+                ctx.put(CAMERA_YAW, player == null ? 0f : player.getYRot());
                 ctx.put(TRAVEL_YAW, travel);
                 ctx.put(TRAVEL_DIRECTION,
                         Mth.wrapDegrees(travel - (mover == null ? 0f : mover.yaw())));
                 ctx.log("velocity " + velocity + " → travelling at " + travel
                         + ", body at " + (mover == null ? "none" : mover.yaw())
-                        + ", camera at " + ctx.<Float>get(LOOK_YAW));
+                        + ", camera at " + ctx.<Float>get(CAMERA_YAW));
             });
 
             g.check("it is actually strafing, or none of this measures anything", ctx -> {
@@ -473,7 +602,7 @@ public class PlayerScenario implements UIScenario {
                 }
                 // the travel direction is a right angle off the camera whatever the body does —
                 // that is what pressing A means, and it is the same at every leash
-                float off = Mth.wrapDegrees(ctx.<Float>get(TRAVEL_YAW) - ctx.<Float>get(LOOK_YAW));
+                float off = Mth.wrapDegrees(ctx.<Float>get(TRAVEL_YAW) - ctx.<Float>get(CAMERA_YAW));
                 return Math.abs(Math.abs(off) - 90f) < 20f;
             });
 
@@ -527,7 +656,7 @@ public class PlayerScenario implements UIScenario {
         });
     }
 
-            @Nullable
+    @Nullable
     private static MovementComponent clientMover(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         return player == null ? null : ESEntityRuntime.drivingMover(player);

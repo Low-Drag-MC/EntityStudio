@@ -11,6 +11,7 @@
   ],
   "client": [
     "client.LocalPlayerMixin",
+    "client.MouseHandlerAccessor",
     "client.MouseHandlerMixin"
   ],
   "injectors": {
