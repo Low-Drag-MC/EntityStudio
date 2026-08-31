@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -110,9 +111,45 @@ class BuiltinInputsTest {
 
         for (InputBinding binding : controls.bindings()) {
             KeyKind kind = binding.key().kind();
-            assertTrue(kind == KeyKind.VANILLA || kind == KeyKind.AXIS,
+            assertEquals(KeyKind.VANILLA, kind,
                     binding.key().id() + " is bound as '" + kind + "' — a built-in must use the "
-                            + "player's own key mapping, or an axis, and never a raw key");
+                            + "player's own key mapping and nothing else");
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>The default controls bind no axis, and above all not {@link BuiltinInputs#LOOK}.</b>
+     *
+     * <p>Either choice would be wrong for somebody, silently:
+     *
+     * <ul>
+     *   <li>{@code mouse.*} means <b>this context takes the camera over</b> — {@code MouseHandlerMixin}
+     *       stops vanilla turning the player the moment an active context mentions a mouse axis. Every
+     *       prefab that starts from these controls without writing a look handler would have a camera
+     *       that does not move.</li>
+     *   <li>{@code look.*} is what this <b>actually shipped</b> for a round, from before the mouse
+     *       could be taken at all. It reports the turn that already happened, so the obvious wiring —
+     *       Look straight into Add Control Rotation — adds the camera's own output back to it. The
+     *       steady state is about 1.18× with a tail after the mouse stops, which presents as "the
+     *       sensitivity is high" and not as a wiring fault.</li>
+     * </ul>
+     *
+     * <p>So the action stays built in — it is a meaning a shared script has to be able to name — and
+     * what feeds it is the author's, once, visibly. {@code InputExample} is where that binding lives.
+     */
+    @Test
+    void theDefaultControlsLeaveLookToTheAuthor() {
+        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+
+        assertNotNull(BuiltinInputs.action(BuiltinInputs.LOOK),
+                "the action itself must stay, or a shared script has no name for aiming");
+
+        for (InputBinding binding : controls.bindings()) {
+            assertNotEquals(KeyKind.AXIS, binding.key().kind(),
+                    "the default controls bind the axis " + binding.key().id() + "; an axis is a "
+                            + "camera decision and belongs to whoever authored the prefab");
+            assertNotEquals(BuiltinInputs.LOOK, binding.actionId(),
+                    "the default controls feed Look from " + binding.key());
         }
     }
 

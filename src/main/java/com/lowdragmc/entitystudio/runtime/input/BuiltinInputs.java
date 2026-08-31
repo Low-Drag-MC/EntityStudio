@@ -60,13 +60,26 @@ public final class BuiltinInputs {
     public static final String MOVE = "es_move";
 
     /**
-     * Where the camera is pointing, as a delta.
+     * Aiming, as one two-dimensional delta. X turns left and right, Y up and down.
      *
-     * <p>⚠️ Not what steers the body — vanilla still turns the player and
-     * {@code PlayerInputComponent} states the resulting angles every tick without any action being
-     * involved. This is for a script that wants to <i>react</i> to the camera moving: a lean, a
-     * flick-to-dodge. It is here because it cannot be authored (no key names an axis) and because a
-     * project that needed it would otherwise have to be told the {@code axis:} syntax.
+     * <p>Built in for the same reason {@link #MOVE} is — every character aims, and a shared script
+     * has to be able to name the action — but ⚠️ <b>deliberately bound by nobody</b>. What feeds it
+     * is a choice with a consequence, and there is no default that is right for everyone:
+     *
+     * <ul>
+     *   <li>{@code mouse.x}/{@code mouse.y} is <b>taking the camera over</b>. The game stops turning
+     *       the player and whatever the script does with the value is what happens — so a prefab
+     *       that binds these and has no look handler has a camera that does not move.</li>
+     *   <li>{@code view.turned_yaw}/{@code view.turned_pitch} is <b>watching</b> it. Vanilla still
+     *       turns the player and the action reports how far; a script drives a lean or a
+     *       flick-to-dodge from it and leaves the camera alone.</li>
+     * </ul>
+     *
+     * <p>⚠️ <b>{@link #DEFAULT_CONTROLS} bound it to the watching pair for one round</b>, from before
+     * the mouse could be taken at all. That made the obvious wiring — Look straight into Add Control
+     * Rotation — a <b>positive feedback loop</b>: the action reports the turn that already happened,
+     * adds it again, and the next frame reports the sum. It settles at about 1.18× with a tail after
+     * the mouse stops, which reads as "the sensitivity is a bit high" rather than as a wiring fault.
      */
     public static final String LOOK = "es_look";
 
@@ -74,7 +87,10 @@ public final class BuiltinInputs {
     public static final String SNEAK = "es_sneak";
     public static final String SPRINT = "es_sprint";
 
-    /** The context binding all of the above to the player's own key mappings. */
+    /**
+     * The context binding the movement keys, Jump, Sneak and Sprint to the player's own key
+     * mappings — everything except {@link #LOOK}, which is the author's to bind.
+     */
     public static final String DEFAULT_CONTROLS = "es_default_controls";
 
     private static final Map<String, InputActionDef> ACTIONS = new LinkedHashMap<>();
@@ -159,6 +175,12 @@ public final class BuiltinInputs {
      * <p>⚠️ <b>Negate before swizzle for D.</b> The other order negates X — which the swizzle has
      * not written to yet — and then moves the untouched value onto Y, so D comes out identical to A
      * and the two never cancel. The chain runs in the author's order and the author has to mean it.
+     *
+     * <p>⚠️ <b>{@link #LOOK} is not here, and its absence is the design.</b> Binding it either way
+     * commits every prefab that starts from these controls to an answer: {@code mouse.*} takes the
+     * camera from anyone who has not written a look handler, and {@code look.*} — which is what this
+     * bound for one round — feeds the camera its own output. {@code InputExample} shows the binding
+     * an author adds; {@code BuiltinInputsTest} holds the rule that nothing here does.
      */
     private static InputContextDef defaultControls() {
         InputContextDef context = new InputContextDef();
@@ -173,10 +195,6 @@ public final class BuiltinInputs {
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(JUMP)));
         context.bind(new InputBinding(KeySpec.vanilla("key.sneak"), new InputMappingDef(SNEAK)));
         context.bind(new InputBinding(KeySpec.vanilla("key.sprint"), new InputMappingDef(SPRINT)));
-
-        context.bind(new InputBinding(KeySpec.axis("look.yaw"), new InputMappingDef(LOOK)));
-        context.bind(new InputBinding(KeySpec.axis("look.pitch"),
-                new InputMappingDef(LOOK).modifier(swizzle())));
         return context;
     }
 

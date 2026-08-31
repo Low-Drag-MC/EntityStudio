@@ -38,18 +38,19 @@ import org.joml.Vector2f;
  *
  * <pre>
  * Prone      an action of its own — C, held for a third of a second
- * Controls   the built-in bindings PLUS that one key
- * Script     five event nodes, wired to what each one means
+ * Controls   the built-in bindings, PLUS that one key, PLUS the mouse
+ * Script     six event nodes, wired to what each one means
  * </pre>
  *
  * <h2>The script is events, and nothing runs when nothing is pressed</h2>
  *
  * <pre>
- * [Move]   Triggered ─▶ Set Move Input(value)
- * [Jump]   Triggered ─▶ Set Flag(JUMP)
- * [Sprint] Triggered ─▶ Set Flag(SPRINT)
- * [Sneak]  Triggered ─▶ Set Flag(SNEAK) ─▶ Set Flag(DESCEND)
- * [Prone]  Triggered ─▶ Set Custom Flag(es:prone)
+ * [Move]   Triggered ─▶ Set Move Input(value)                       tick
+ * [Jump]   Triggered ─▶ Set Flag(JUMP)                              tick
+ * [Sprint] Triggered ─▶ Set Flag(SPRINT)                            tick
+ * [Sneak]  Triggered ─▶ Set Flag(SNEAK) ─▶ Set Flag(DESCEND)        tick
+ * [Prone]  Triggered ─▶ Set Custom Flag(es:prone)                   tick
+ * [Look]   Triggered ─▶ Add Control Rotation(value)                 FRAME
  * </pre>
  *
  * <p>⚠️ <b>There is no release handler and there does not need to be one.</b> The request is rebuilt
@@ -57,10 +58,17 @@ import org.joml.Vector2f;
  * zero. Letting go of a key stops the character because the event stops firing — not because
  * something wrote a zero.
  *
- * <p>⚠️ <b>Nor is there a "look" node.</b> Where the controller is looking is not a decision an
- * author makes: {@code PlayerInputComponent} states it every tick, along with the fact that there is
- * a controller at all ({@code MoveFlags.LOOK}). It was a node once, and a graph that forgot to wire
- * it produced a character that walked relative to itself.
+ * <p>⚠️ <b>Look is the one handler on the frame clock, and everything else must not be.</b> Where
+ * the camera points answers the display; the other five fill a request, which is a per-tick thing
+ * and is not even open on the frame clock. See {@code ScriptClock}.
+ *
+ * <p>⚠️ <b>Nothing here states the frame {@code forward} is measured in, and that is deliberate.</b>
+ * {@code PlayerInputComponent} says it every tick from the host's own angles, along with the fact
+ * that there is a controller at all ({@code MoveFlags.LOOK}). It was a node once, and a graph that
+ * forgot to wire it produced a character that walked relative to itself — so it stopped being a
+ * decision an author can forget. {@code Set Move Reference} is still there for the case where
+ * forward genuinely should not mean "where I am looking" (a vehicle, a fixed camera), and this
+ * example is not that case.
  */
 public final class InputExample {
 
@@ -96,7 +104,7 @@ public final class InputExample {
     }
 
     /**
-     * The built-in bindings, plus this example's own key.
+     * The built-in bindings, plus this example's own key, plus the mouse.
      *
      * <p>⚠️ <b>Copied rather than layered</b>, and the alternative is worth stating: two contexts
      * could be pushed at once — the built-in one plus a small one holding only Prone — and that is a
@@ -121,15 +129,14 @@ public final class InputExample {
         context.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
                 new InputMappingDef(prone).trigger(hold)));
 
-        // ⚠️ The mouse, IN PLACE OF the built-in's look.* — the swap is the point, not the addition.
-        // `look.yaw` is how far the camera ALREADY turned; `mouse.x` is what the mouse asked for,
-        // before anything turned anybody. Binding the second is what makes this prefab the thing
-        // that decides, and it is also what stops the game turning the player as well.
+        // ⚠️ The mouse — the one binding the built-in controls deliberately leave out, because
+        // adding it is a decision. `mouse.x` is what the mouse ASKED FOR, before anything turned
+        // anybody; binding it is what makes this prefab the thing that decides where the camera
+        // goes, and it is also what stops the game turning the player as well.
         //
-        // ⚠️ Only here, never in the built-in context. Binding the mouse means "this prefab handles
-        // the camera", and a project using the built-in controls with a script that has no look
-        // handler would otherwise get a camera that does not move.
-        context.bindings().removeIf(binding -> BuiltinInputs.LOOK.equals(binding.actionId()));
+        // The alternative is `view.turned_yaw`, which is how far the camera ALREADY turned. That is
+        // a fine thing to read — a lean, a flick-to-dodge — and a terrible thing to feed back into
+        // Add Control Rotation, which is what the built-in context used to invite.
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
                 new InputMappingDef(BuiltinInputs.LOOK)));
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
@@ -189,8 +196,9 @@ public final class InputExample {
     }
 
     /**
-     * Puts the mouse's Y on the action's second component, exactly as the built-in's own look
-     * binding did — one action carries both axes, and a swizzle is how the second one gets there.
+     * Puts the mouse's Y on the action's second component — one action carries both axes, and a
+     * swizzle is how the second one gets there. The same shape the four movement keys use to feed
+     * one 2D Move.
      */
     private static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier
             swizzleForLook() {
