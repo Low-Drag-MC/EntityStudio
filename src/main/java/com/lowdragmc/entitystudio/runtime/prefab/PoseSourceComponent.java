@@ -94,7 +94,18 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * {@link #rootBone} — an authoring action for hand-built trees, never a per-frame lookup.
      */
     public void rebindByName() {
-        Skeleton skeleton = poseSkeleton();
+        rebindByName(poseSkeleton());
+    }
+
+    /**
+     * The same, against a rig stated by the caller.
+     *
+     * <p>For a caller that knows which skeleton this component is about to be bound to before the
+     * component does — {@link #poseSkeleton()} only answers once a graph has compiled, and a rig
+     * swapped in after an import has to be re-matched before then or the first frames drive the
+     * wrong objects. Null (nothing resolved) leaves the existing array alone rather than clearing it.
+     */
+    public void rebindByName(@Nullable Skeleton skeleton) {
         ESObject root = owner == null ? null : rootBone.resolve(owner.root());
         if (skeleton == null || root == null) {
             return;

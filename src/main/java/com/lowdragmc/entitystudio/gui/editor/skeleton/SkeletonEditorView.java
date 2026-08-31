@@ -27,9 +27,13 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * The blend profile editor — Unreal's per-bone blend profile / blend mask authoring, which it does
- * inside the Skeleton editor and this project does in a document editor of its own (see
- * {@code BlendProfileResource} for why the skeleton asset cannot hold it).
+ * The <b>Skeleton</b> editor — Unreal's, and the per-bone blend profile authoring it does inside it.
+ *
+ * <p>The document is a {@link com.lowdragmc.entitystudio.core.skeleton.Skeleton} and nothing else.
+ * Its joints are import products and are shown but never edited; what is editable is what
+ * {@code USkeleton} owns and this project's {@code Skeleton} now owns too — the per-bone tables
+ * ({@code Skeleton.profiles}, Unreal's {@code USkeleton::BlendProfiles}) and which model to look at
+ * them on ({@code Skeleton.previewSource}, Unreal's {@code PreviewSkeletalMesh}).
  *
  * <pre>
  * ┌──────────────┬────────────────────────────┬──────────────┐
@@ -81,7 +85,9 @@ public class SkeletonEditorView extends View {
         this.savedVersion = state.document.version();
 
         this.preview = new SkeletonPreviewPanel(state);
-        this.boneTree = new BoneWeightTreePanel(state, preview);
+        // ⚠️ The tree is handed the STATE, not the viewport. Its rows are the document's own joints;
+        // a tree that could reach the preview is a tree that can be made to list somebody else's rig.
+        this.boneTree = new BoneWeightTreePanel(state);
         this.details = new SkeletonDetailsPanel(state, preview);
         boneTree.setEditor(this::edit).setOnBonePicked(details::refresh).setEditorHost(this::getEditor);
         details.setEditor(this::edit);

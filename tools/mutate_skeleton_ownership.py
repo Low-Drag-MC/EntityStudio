@@ -1,0 +1,155 @@
+"""Mutation check for "the skeleton owns its own bones, and a blueprint can name a rig".
+
+Applies one deliberate defect at a time, runs the suite that is supposed to notice, and reports
+whether it did. A mutation that SURVIVES is a claim the tests do not actually make.
+
+Two suites are used, because these behaviours live in two places:
+  * ``gametest``  — the resource round trip and the editor's expansion arithmetic (headless).
+  * ``uitest``    — the panels, which only exist with a client. ~40 s per mutation.
+
+Run from the repository root:  python tools/mutate_skeleton_ownership.py
+"""
+import pathlib
+import subprocess
+
+GAMETEST = "gametest"
+UITEST = "uitest"
+
+MUTATIONS = [
+    # ---- the preview model is a body, not the rig -------------------------------------------
+    (UITEST, "the mismatch between the previewed body and the rig is never reported",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonPreviewPanel.java",
+     "        Skeleton shown = previewedSkeleton();\n        if (shown == foreignFor) {",
+     "        Skeleton shown = null;\n        if (shown == foreignFor) {"),
+
+    (GAMETEST, "the editor expands tables against a bare rig instead of the document's",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonEditorState.java",
+     "        BlendProfile profile = selected == null ? null : document.toAsset().profile(selected);",
+     "        BlendProfile profile = null;"),
+
+    (GAMETEST, "the weight cache never notices an edit",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonEditorState.java",
+     "        if (weightsVersion == document.version() && key.equals(weightsProfile)) {",
+     "        if (weightsVersion != -1 && key.equals(weightsProfile)) {"),
+
+    (GAMETEST, "the weight cache never notices a change of table",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonEditorState.java",
+     "        if (weightsVersion == document.version() && key.equals(weightsProfile)) {",
+     "        if (weightsVersion == document.version()) {"),
+
+    # ---- a blueprint can be pointed at a rig -------------------------------------------------
+    (UITEST, "the blend profile dropdown ignores the Target Skeleton",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/BlendProfileOptions.java",
+     "        if (!blueprint.targetSkeleton().isEmpty()) {",
+     "        if (false) {"),
+
+    (UITEST, "the preview keeps the model's own rig even when one is named",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AnimPreviewPanel.java",
+     "        String skeletonRef = override.isEmpty() ? (clip == null ? \"\" : clip.skeletonRef()) : override;",
+     "        String skeletonRef = clip == null ? \"\" : clip.skeletonRef();"),
+
+    (UITEST, "the preview does not rebuild when the Target Skeleton changes",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AnimPreviewPanel.java",
+     "        String subject = blueprint.previewSource() + '\\n' + blueprint.targetSkeleton();",
+     "        String subject = blueprint.previewSource();"),
+
+    (GAMETEST, "the Target Skeleton is never written",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/AnimationBlueprintResource.java",
+     "        if (!blueprint.targetSkeleton().isEmpty()) {",
+     "        if (false) {"),
+
+    (GAMETEST, "the Target Skeleton is never read back",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/AnimationBlueprintResource.java",
+     "        blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));",
+     "        blueprint.setTargetSkeleton(\"\");"),
+
+    (GAMETEST, "a blank Target Skeleton is written anyway, dirtying every existing blueprint",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/AnimationBlueprintResource.java",
+     "        if (!blueprint.targetSkeleton().isEmpty()) {",
+     "        if (true) {"),
+]
+
+
+def gradle():
+    # ⚠️ Through cmd on Windows, and by ABSOLUTE PATH. Two traps, one symptom:
+    #   * Python will not CreateProcess a .bat directly, and `./gradlew` is a shell script
+    #     CreateProcess cannot run either — a naive call fails with WinError 193/2;
+    #   * and `cmd /c gradlew.bat` still fails here, because this machine sets
+    #     NoDefaultCurrentDirectoryInExePath=1, so cmd does not look in the working directory.
+    # Both fail the run rather than the tests, which reads as "every mutation was killed" — a
+    # perfect score for a harness that never compiled anything. The baseline check below is what
+    # makes that impossible to report; this is what makes it not happen.
+    launcher = pathlib.Path("gradlew.bat")
+    if launcher.exists():
+        return ["cmd", "/c", str(launcher.resolve())]
+    return ["bash", "gradlew"]
+
+
+def run(suite):
+    """@return None when the suite passed (the mutation SURVIVED), else why it did not.
+
+    ⚠️ A mutation that does not COMPILE is reported separately rather than as a kill. "The build
+    broke" and "the tests noticed" look identical from a return code, and a script that conflated
+    them would report a perfect score for a set of mutations none of which a test ever ran against.
+    """
+    if suite == GAMETEST:
+        args = ["runGameTestServer", "--console=plain"]
+        marker = "required tests passed"
+    else:
+        args = ["runClient", "-PldTest=es_skeleton_editor", "--console=plain"]
+        marker = "status    : PASS"
+    proc = subprocess.run(gradle() + args, capture_output=True, text=True, timeout=1800)
+    output = proc.stdout + proc.stderr
+    if marker in output:
+        return None
+    broken = [line.strip() for line in output.splitlines() if ".java:" in line and "error:" in line]
+    if broken:
+        return ["!! DID NOT COMPILE — not a kill: " + broken[0][:120]]
+    interesting = ("CHECK FAILED", "timed out after", "[FAIL] step", "Test ", "FAILED")
+    lines = [line.strip() for line in output.splitlines()
+             if any(token in line for token in interesting)]
+    return lines or ["(failed with no recognisable report)"]
+
+
+def main():
+    # ⚠️ The baseline, first, for every suite this run will use. A harness whose runs fail for a
+    # reason of their own reports every mutation as killed, which is the most convincing wrong
+    # answer available — and is exactly what this script did until the launcher above was fixed.
+    for suite in sorted({suite for suite, *_ in MUTATIONS}):
+        baseline = run(suite)
+        if baseline is not None:
+            print(f"ABORTED: the {suite} suite does not pass unmutated, so nothing below would "
+                  f"mean anything: {baseline[:2]}")
+            return
+        print(f"baseline   [{suite}] green")
+
+    survived = []
+    for suite, label, path, old, new in MUTATIONS:
+        target = pathlib.Path(path)
+        original = target.read_text(encoding="utf-8")
+        if old not in original:
+            print(f"SKIPPED    [{suite}] {label}  <- no longer applies, update this script")
+            survived.append(label)
+            continue
+        target.write_text(original.replace(old, new, 1), encoding="utf-8")
+        try:
+            fails = run(suite)
+        finally:
+            # ⚠️ By string replacement, never `git checkout --`: this worktree has uncommitted work
+            # and a checkout has destroyed a whole afternoon of it once already.
+            target.write_text(original, encoding="utf-8")
+        if fails is None:
+            print(f"SURVIVED   [{suite}] {label}")
+            survived.append(label)
+        else:
+            print(f"killed     [{suite}] {label}")
+            for line in fails[:2]:
+                print(f"             {line[:150]}")
+    print()
+    print("survived:", len(survived), "of", len(MUTATIONS))
+    for label in survived:
+        print("  -", label)
+
+
+if __name__ == "__main__":
+    main()

@@ -67,7 +67,12 @@ public class AnimPreviewPanel extends UIElement {
      * same trap. This used to be a single space, which is a value a resource path could hold.
      */
     private static final String NEVER_BUILT = "\u0000";
-    /** The source ref the current tree was built from, so we rebuild only when it changes. */
+    /**
+     * The subject the current tree was built from, so we rebuild only when it changes.
+     *
+     * <p>Both halves, joined: the model AND the rig override. Keying on the model alone meant
+     * pointing a blueprint at a copied skeleton did nothing until the model was also changed.
+     */
     private String builtFrom = NEVER_BUILT;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
     private int framesPending;
@@ -186,10 +191,10 @@ public class AnimPreviewPanel extends UIElement {
     // ---- the private preview world
 
     private void tick() {
-        String source = blueprint.previewSource();
-        if (!source.equals(builtFrom)) {
-            builtFrom = source;
-            rebuildPreview(source);
+        String subject = blueprint.previewSource() + '\n' + blueprint.targetSkeleton();
+        if (!subject.equals(builtFrom)) {
+            builtFrom = subject;
+            rebuildPreview(blueprint.previewSource());
         }
         ESObject root = previewTree == null ? null : previewTree.root();
         if (root != null) {
@@ -299,7 +304,11 @@ public class AnimPreviewPanel extends UIElement {
         // the subject here, so it takes that component's place — and its rig with it, rather than
         // going looking for one.
         AnimationComponent clip = modelRoot.getComponent(AnimationComponent.class);
-        String skeletonRef = clip == null ? "" : clip.skeletonRef();
+        // The blueprint's Target Skeleton wins when it names one — that is what the field is for.
+        // Blank falls back to the model's own imported rig, which is what every blueprint did before
+        // the field existed and what almost every one still wants.
+        String override = blueprint.targetSkeleton();
+        String skeletonRef = override.isEmpty() ? (clip == null ? "" : clip.skeletonRef()) : override;
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef(skeletonRef);
         if (clip != null) {
@@ -307,6 +316,15 @@ public class AnimPreviewPanel extends UIElement {
             modelRoot.removeComponent(clip);
         }
         modelRoot.addComponent(component);
+        if (!override.isEmpty() && clip != null && !override.equals(clip.skeletonRef())) {
+            // ⚠️ The array copyRigFrom just took is indexed by the MODEL's joints. An override that
+            // names a different rig — a different joint order, or a different character entirely —
+            // would drive every bone from the wrong index and produce a silently scrambled preview.
+            // Re-derived by name, which is the only thing the two rigs share.
+            component.rebindByName(AssetLookup.findByRef(
+                    com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource.INSTANCE,
+                    override));
+        }
         component.setPreviewInPlace(previewInPlace);   // before the first compile: the mode is baked in
         component.setLiveIr(this::translateLive);
         // the Event Graph is not in the IR — without this the preview would follow pose-graph

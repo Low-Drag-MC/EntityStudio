@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -450,6 +452,9 @@ public class ABPEditorView extends View {
      *   <li><b>Preview Model</b>: which Source Model the preview viewport instantiates. Unreal keeps
      *       the Preview Mesh on the asset for exactly this reason — the preview must not depend on
      *       what else the user happens to have open.</li>
+     *   <li><b>Target Skeleton</b>: which rig the preview plays on and the blend profile dropdowns
+     *       read their names off. Unreal's {@code UAnimBlueprint::TargetSkeleton}; blank means the
+     *       one the Preview Model imported.</li>
      *   <li><b>Root Motion Mode</b>: stored on the document; see {@link RootMotionMode} for why
      *       nothing evaluates it yet.</li>
      * </ul>
@@ -461,6 +466,17 @@ public class ABPEditorView extends View {
                     blueprint::setPreviewSource,
                     SourceModelResource.INSTANCE, SourceModel.class,
                     name -> Icons.MESH));
+            // ⚠️ Not a duplicate of the row above. A Source Model's own rig lives in cache/ and
+            // cannot be written, so per-bone tables are authored on a COPY of it — and until this
+            // row existed there was no way to tell a blueprint about the copy: masks added to it
+            // were invisible in the preview and missing from every blend profile dropdown.
+            var targetSkeleton = new AssetRefConfigurator<>("es.abp.target_skeleton",
+                    blueprint::targetSkeleton,
+                    blueprint::setTargetSkeleton,
+                    SkeletonResource.INSTANCE, Skeleton.class,
+                    name -> Icons.MODEL);
+            targetSkeleton.setTips(Component.translatable("es.abp.target_skeleton.tip"));
+            group.addConfigurator(targetSkeleton);
             SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>("es.abp.root_motion_mode",
                     blueprint::rootMotionMode,
                     blueprint::setRootMotionMode,

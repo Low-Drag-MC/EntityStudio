@@ -58,10 +58,20 @@ public final class SkeletonProfileGameTest {
         return null;
     }
 
-    /** {@code skeleton3()} with one table on it. */
-    private static Skeleton riggedWith(BlendProfile profile) {
+    /**
+     * {@code skeleton3()} with tables on it.
+     *
+     * <p>⚠️ Order-preserving. The editor opens on the <i>first</i> table a rig carries, so a
+     * {@code Map.of} here would make which one is selected depend on hash order — a test that
+     * passes or fails by name.
+     */
+    private static Skeleton riggedWith(BlendProfile... profiles) {
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        return new Skeleton(joints, new LocalPose(3), Map.of(profile.name(), profile), "");
+        Map<String, BlendProfile> tables = new java.util.LinkedHashMap<>();
+        for (BlendProfile profile : profiles) {
+            tables.put(profile.name(), profile);
+        }
+        return new Skeleton(joints, new LocalPose(3), tables, "");
     }
 
     // ---- the asset itself
@@ -108,6 +118,109 @@ public final class SkeletonProfileGameTest {
                 resource.serializeResource(skeleton3(), registries), registries);
         assertEq(helper, "no tables", 0, loaded.profiles().size());
         assertEq(helper, "joints intact", 3, loaded.jointCount());
+        helper.succeed();
+    }
+
+    /**
+     * A blueprint's <b>Target Skeleton</b> survives the asset round trip.
+     *
+     * <p>The field exists because a rig imported into {@code cache/} cannot be written, so per-bone
+     * tables are authored on a copy — and a blueprint that cannot name the copy can never see them.
+     * A value that does not survive a save is the same as no value at all, and the symptom would be
+     * the one this whole feature is about: the blend profile dropdown goes empty again, one reload
+     * later.
+     *
+     * <p>Blank is asserted to be <b>absent</b> rather than an empty string, because the dirty poll
+     * compares serialized tags: a blueprint that never touched this field must produce the same bytes
+     * it did before the field existed, or every one of them would open dirty.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlueprintsTargetSkeletonSurvivesTheResourceRoundTrip(GameTestHelper helper) {
+        var resource = com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE;
+
+        AnimationBlueprint blank = new AnimationBlueprint(new AnimGraph(true));
+        assertTrue(helper, "an untouched blueprint writes no target skeleton tag",
+                !resource.serializeBlueprint(blank).contains(AnimationBlueprint.TARGET_SKELETON_TAG));
+
+        AnimationBlueprint original = new AnimationBlueprint(new AnimGraph(true));
+        original.setPreviewSource("models/fox.es_source");
+        original.setTargetSkeleton("es_skeleton(AutoTestRig)");
+        AnimationBlueprint loaded = resource.deserializeBlueprint(
+                resource.serializeBlueprint(original));
+
+        assertEq(helper, "the preview model survived", "models/fox.es_source", loaded.previewSource());
+        assertEq(helper, "and so did the rig it is authored against",
+                "es_skeleton(AutoTestRig)", loaded.targetSkeleton());
+        helper.succeed();
+    }
+
+    // ---- the editor's own arithmetic, which decides every colour on screen
+
+    /**
+     * ⚠️ <b>The editor's weights are the document's, not the viewport's.</b>
+     *
+     * <p>They used to be expanded against whatever rig the preview model had resolved, which meant
+     * choosing a Preview Model changed which bones the skeleton appeared to have and what every one
+     * of them was worth. Here the state is built with no viewport at all — if the numbers still come
+     * out, nothing in the path can be consulting one.
+     *
+     * <p>The cache is asserted too, because it is keyed by hand: a stale entry paints the tree and
+     * the 3D bones in the colours of the <i>previous</i> edit, which is indistinguishable from an
+     * edit that did not take.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theEditorExpandsTablesAgainstTheEditedRig(GameTestHelper helper) {
+        Skeleton rig = riggedWith(new BlendProfile("Upper", BlendProfileMode.BLEND_MASK,
+                List.of(new BlendProfile.Entry("spine", 1f, true))));
+        var document = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument(rig);
+        var state = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorState(
+                document, true);
+
+        assertEq(helper, "the rig is the document's", 3, state.skeleton().jointCount());
+        assertEq(helper, "the named bone is in", 1f, state.weightOf("spine"), EPS);
+        assertEq(helper, "its child came with it", 1f, state.weightOf("arm"), EPS);
+        assertEq(helper, "and its parent did not", 0f, state.weightOf("root"), EPS);
+        assertEq(helper, "a bone off this rig is worth nothing", 0f, state.weightOf("tail"), EPS);
+
+        // an edit has to reach the numbers: same table, same state object, one version later
+        document.set("Upper", "arm", 0.25f, false);
+        assertEq(helper, "an edit invalidates the cache", 0.25f, state.weightOf("arm"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>Switching tables invalidates the weights, with no edit to help.</b>
+     *
+     * <p>A separate test because of what happened when it was a third line of the one above: it
+     * reached the new table by <i>adding</i> one, which bumps the document version — so the version
+     * half of the cache key did all the work and the table half was never consulted. A mutation that
+     * dropped the table from the key survived, and the assertion read perfectly.
+     *
+     * <p>Here both tables exist before the state does and nothing is edited between the reads, so
+     * the only thing that can invalidate the cache is the one thing being tested.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void switchingTablesInvalidatesTheWeights(GameTestHelper helper) {
+        Skeleton rig = riggedWith(
+                new BlendProfile("Upper", BlendProfileMode.BLEND_MASK,
+                        List.of(new BlendProfile.Entry("spine", 1f, true))),
+                new BlendProfile("Lower", BlendProfileMode.BLEND_MASK,
+                        List.of(new BlendProfile.Entry("root", 1f, false))));
+        var state = new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorState(
+                new com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument(rig), true);
+
+        assertEq(helper, "it opens on the first table", "Upper", state.selectedProfile());
+        assertEq(helper, "under which the arm is in", 1f, state.weightOf("arm"), EPS);
+
+        state.setSelectedProfile("Lower");
+        assertEq(helper, "under the other one it is out", 0f, state.weightOf("arm"), EPS);
+        assertEq(helper, "and the root is in", 1f, state.weightOf("root"), EPS);
+
+        state.setSelectedProfile("Upper");
+        assertEq(helper, "and switching back is not stale either", 1f, state.weightOf("arm"), EPS);
         helper.succeed();
     }
 

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -109,5 +111,72 @@ public final class SkeletonEditorState {
         }
         focusedBone = bone;
         notifyChanged();
+    }
+
+    // ------------------------------------------------------------------ the expanded table
+
+    /**
+     * <b>The rig being edited</b> — the document's own joints, and the one answer to "what bones are
+     * there" in this editor.
+     *
+     * <p>⚠️ Not the previewed model's rig, which is what the tree and the weights used to be built
+     * from. A skeleton asset <i>is</i> its joint hierarchy; deriving the bone list from the Preview
+     * Model made choosing a model appear to edit the rig, and made every weight on screen a claim
+     * about a skeleton other than the one being saved. The Preview Model chooses a body to look at
+     * the rig on and nothing else.
+     */
+    public Skeleton skeleton() {
+        return document.skeleton();
+    }
+
+    /** Cached expansion, keyed by document version and selected table; see {@link #weights()}. */
+    private float[] weights = new float[0];
+    private int weightsVersion = -1;
+    /**
+     * ⚠️ Written as an <b>escape</b>, not as the character. A raw NUL compiles and runs and behaves
+     * perfectly, and makes the whole source file <b>binary</b> to git, grep and every diff viewer —
+     * so a reviewer sees "Binary files differ" instead of the change.
+     *
+     * <p>{@code AnimPreviewPanel} has documented this trap since before this editor existed, and
+     * this field still walked into it twice: once here and once in {@code SkeletonPreviewPanel},
+     * where it went unnoticed through a whole feature because nothing about a file that compiles
+     * looks wrong. {@code ""} cannot be the sentinel, because that is how "no table is selected"
+     * is spelled.
+     */
+    private String weightsProfile = "\u0000";
+
+    /**
+     * The selected table expanded against the edited rig — one entry per joint, in joint order.
+     *
+     * <p>The same {@link BlendProfile#expand} the runtime binds with, so the tree, the viewport and
+     * the graph cannot disagree about what a mask means.
+     *
+     * <p>Cached on (version, table): expanding walks the whole skeleton once per entry, which is
+     * nothing once and not nothing every frame of a viewport.
+     */
+    public float[] weights() {
+        String selected = selectedProfile();
+        String key = selected == null ? "" : selected;
+        if (weightsVersion == document.version() && key.equals(weightsProfile)) {
+            return weights;
+        }
+        weightsVersion = document.version();
+        weightsProfile = key;
+        Skeleton rig = skeleton();
+        BlendProfile profile = selected == null ? null : document.toAsset().profile(selected);
+        // no table selected: every bone reads 0 rather than the mode's default, because "nothing is
+        // selected" is not the same claim as "this mask excludes everything"
+        weights = profile == null ? new float[rig.jointCount()]
+                // diagnostics discarded on purpose: a bone the rig does not have is reported where
+                // it can be acted on (the details pane lists it), and expanding runs per frame
+                : profile.expand(rig, null);
+        return weights;
+    }
+
+    /** What this bone ends up worth in the selected table. {@code 0} for a bone off this rig. */
+    public float weightOf(@Nullable String bone) {
+        int joint = bone == null ? -1 : skeleton().indexOf(bone);
+        float[] table = weights();
+        return joint >= 0 && joint < table.length ? table[joint] : 0f;
     }
 }

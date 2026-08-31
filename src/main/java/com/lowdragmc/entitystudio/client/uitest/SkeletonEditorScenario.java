@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonPreviewPanel;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -53,8 +56,14 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String PROFILE = "profile";
     private static final String NODES_BEFORE = "nodes_before";
     private static final String CLOSED_PREVIEW = "closed_preview";
+    private static final String BONES_BEFORE = "bones_before";
+    private static final String WEIGHT_BEFORE = "weight_before";
+    private static final String SOURCE_BEFORE = "source_before";
+    private static final String SHOWN_BEFORE = "shown_before";
 
     private static final String MASK = "UpperBody";
+    /** A second character, so "the preview is a different rig" is a real difference and not a nuance. */
+    private static final String OTHER_MODEL = "mc_man";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -128,10 +137,10 @@ public class SkeletonEditorScenario implements UIScenario {
                     return view != null && view.state().writable;
                 });
 
-        // ⚠️ Waited for, not assumed. The rig resolves a frame or two after the preview is built,
-        // and every assertion below is about bones — asking before it lands would report "no rig" as
-        // "the table is empty", which is what an empty table looks like anyway.
-        s.waitUntil("the preview resolved the rig", ctx -> skeleton(ctx) != null)
+        // The document's joints are there the moment it opens — they came out of the asset. The
+        // PREVIEW takes a frame or two more, and the group below is about it, so it is waited for.
+        s.waitUntil("the previewed body resolved",
+                        ctx -> view(ctx).preview().previewedSkeleton() != null)
                 .step("pick three bones off the rig itself", ctx -> {
                     Skeleton skeleton = skeleton(ctx);
                     String bone = EsFixtures.someBoneWithChildren(skeleton);
@@ -202,6 +211,73 @@ public class SkeletonEditorScenario implements UIScenario {
                 })
                 .check("and it beat the subtree entry because it was added later",
                         ctx -> weight(ctx, ctx.get(BONE)) == 1f));
+
+        // ⚠️ The headline of this pass. The bone tree and every weight used to be built from the
+        // PREVIEWED model's rig, so choosing a Preview Model changed which bones the skeleton
+        // appeared to have — and made every number on screen a claim about a rig other than the one
+        // being saved. Swapping in a completely different character is the sharpest way to say so:
+        // if anything here still reads the viewport, the fox's bones stop existing.
+        s.group("the Preview Model chooses a body to look at, not the rig", g -> g
+                .step("remember what the rig looks like", ctx -> {
+                    ctx.put(BONES_BEFORE, view(ctx).boneTree().bonesForTest());
+                    ctx.put(WEIGHT_BEFORE, weight(ctx, ctx.get(CHILD)));
+                })
+                .check("the tree has a row for every joint of the rig being edited", ctx -> {
+                    var rows = view(ctx).boneTree().bonesForTest();
+                    ctx.log("rows = " + rows.size() + ", joints = " + skeleton(ctx).jointCount());
+                    // read off the rows the tree built, not off the document — a hook that asked the
+                    // document would agree with itself whatever the tree had drawn
+                    return rows.size() == skeleton(ctx).jointCount()
+                            && rows.contains(ctx.<String>get(BONE))
+                            && rows.contains(ctx.<String>get(OUTSIDE));
+                })
+                .check("the previewed body is this very rig to start with", ctx -> {
+                    var foreign = view(ctx).preview().previewOnlyBones();
+                    ctx.log("bones the preview has that the rig has not = " + foreign.size());
+                    return foreign.isEmpty();
+                })
+                .step("point the preview at a different character entirely", ctx -> {
+                    String other = EsUiTest.firstRef(SourceModelResource.INSTANCE, OTHER_MODEL);
+                    ctx.require("the project has a second model to swap to", other != null);
+                    ctx.put(SOURCE_BEFORE, view(ctx).state().document.previewSource());
+                    ctx.put(SHOWN_BEFORE, view(ctx).preview().previewedSkeleton());
+                    view(ctx).state().document.setPreviewSource(other);
+                })
+                // ⚠️ Waited on the rig OBJECT changing, not on the foreign-bone count going up. The
+                // count is what the check below asserts, and a wait on the same call would make the
+                // check unable to fail: it would simply never be reached.
+                .waitUntil("the other character is on screen", ctx -> {
+                    Skeleton shown = view(ctx).preview().previewedSkeleton();
+                    return shown != null && shown != ctx.<Skeleton>get(SHOWN_BEFORE);
+                })
+                .check("the bone tree still lists this rig's bones and only those", ctx -> {
+                    var now = view(ctx).boneTree().bonesForTest();
+                    ctx.log("bones before = " + ctx.<java.util.List<String>>get(BONES_BEFORE).size()
+                            + ", now = " + now.size());
+                    return now.equals(ctx.get(BONES_BEFORE));
+                })
+                .check("and the weight on the selected bone did not move", ctx -> {
+                    float now = weight(ctx, ctx.get(CHILD));
+                    ctx.log("child weight = " + now + " (was " + ctx.<Float>get(WEIGHT_BEFORE) + ")");
+                    return Math.abs(now - ctx.<Float>get(WEIGHT_BEFORE)) < 1e-4f;
+                })
+                .check("the mismatch is reported rather than left to be noticed", ctx -> {
+                    // the one visible effect of the Preview Model, and its one failure mode: bones
+                    // on screen that can never take a weight. Silence here is what made the old
+                    // behaviour look like the mask had emptied itself.
+                    int foreign = view(ctx).preview().previewOnlyBones().size();
+                    ctx.log("foreign bones on screen = " + foreign);
+                    return foreign > 0;
+                })
+                .screenshot("52b_skel_wrong_model")
+                .step("put the right model back", ctx ->
+                        view(ctx).state().document.setPreviewSource(ctx.get(SOURCE_BEFORE)))
+                .waitUntil("the fox is back", ctx -> {
+                    Skeleton shown = view(ctx).preview().previewedSkeleton();
+                    return shown != null && shown.indexOf(ctx.<String>get(BONE)) >= 0;
+                })
+                .check("and nothing is foreign again", ctx ->
+                        view(ctx).preview().previewOnlyBones().isEmpty()));
 
         s.group("the document is dirty and the toolbar says so", g -> g
                 .check("dirty", ctx -> view(ctx).isDirty())
@@ -285,7 +361,68 @@ public class SkeletonEditorScenario implements UIScenario {
                     // the same graph pick up a different rig's table when bound to that rig
                     return MASK.equals(ref);
                 }))
-                .screenshot("54_skel_mask_in_abp")
+                .screenshot("54_skel_mask_in_abp");
+
+        // ⚠️ And the piece that makes any of it reachable. A blueprint's rig came from its Preview
+        // Model, whose skeleton is the CACHE original — never the copy the tables were added to. So
+        // the dropdown that is supposed to offer them was structurally always empty, and an author
+        // could only type the name and hope. Target Skeleton is Unreal's UAnimBlueprint::TargetSkeleton
+        // and is the way to say "author me against my copy".
+        s.group("the blueprint can be pointed at the copied rig and then sees its tables", g -> g
+                .step("give the blueprint the fox as its preview model", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    ctx.require("the blueprint editor is open", abp != null);
+                    String fox = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
+                    ctx.require("the fox model is in the library", fox != null);
+                    abp.blueprint().setPreviewSource(fox);
+                })
+                .check("with no override it sees the imported rig, which carries none", ctx -> {
+                    var node = layeredNode(ctx);
+                    Skeleton rig = node == null ? null : BlendProfileOptions.previewSkeleton(node);
+                    ctx.log("default rig = " + (rig == null ? null : rig.profiles().keySet()));
+                    return rig != null && rig.profile(MASK) == null;
+                })
+                .step("point the blueprint at the copy", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    ctx.require("the blueprint editor is open", abp != null);
+                    abp.blueprint().setTargetSkeleton(ctx.<IResourcePath>get(COPY).getPathWithType());
+                })
+                .check("now the mask it named is a table it can actually find", ctx -> {
+                    var node = layeredNode(ctx);
+                    Skeleton rig = node == null ? null : BlendProfileOptions.previewSkeleton(node);
+                    ctx.log("target rig = " + (rig == null ? null : rig.profiles().keySet()));
+                    // the same lookup AnimGraphBinding does at bind time, so a name that resolves
+                    // here is a name that resolves in the graph
+                    return rig != null && rig.profile(MASK) != null;
+                })
+                // ⚠️ And the viewport has to follow, not just the dropdown. The preview rebuilds on
+                // a change of subject, and the subject used to be the model alone — so pointing a
+                // blueprint at a copied rig changed which tables were offered and left the preview
+                // playing on the cache original, which is where the mask is not.
+                .waitUntil("the preview rebuilt onto the copy", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    var driver = abp == null ? null : abp.previewDriver();
+                    return driver != null && driver.skeletonRef()
+                            .equals(ctx.<IResourcePath>get(COPY).getPathWithType());
+                })
+                .check("and it is posing on a rig that carries the mask", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    var driver = abp == null ? null : abp.previewDriver();
+                    Skeleton posed = driver == null ? null : driver.poseSkeleton();
+                    ctx.log("preview is posing on " + (posed == null ? null : posed.profiles().keySet()));
+                    // the rig the graph is BOUND to, which is the one whose tables a layer resolves
+                    return posed != null && posed.profile(MASK) != null;
+                })
+                .check("and it survives a save and reload of the blueprint", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    if (abp == null) {
+                        return false;
+                    }
+                    var tag = AnimationBlueprintResource.INSTANCE.serializeBlueprint(abp.blueprint());
+                    var reloaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(tag);
+                    ctx.log("target skeleton after round trip = " + reloaded.targetSkeleton());
+                    return reloaded.targetSkeleton().equals(abp.blueprint().targetSkeleton());
+                }))
                 .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
@@ -325,10 +462,15 @@ public class SkeletonEditorScenario implements UIScenario {
         return view;
     }
 
-    @Nullable
+    /**
+     * <b>The rig being edited</b> — the document's own joints.
+     *
+     * <p>⚠️ Not {@code preview().previewedSkeleton()}, which is the previewed model's. The two were
+     * the same call once, and that is exactly the bug this scenario now pins: the bone list and every
+     * weight came from whatever model happened to be in the viewport.
+     */
     private static Skeleton skeleton(TestContext ctx) {
-        SkeletonEditorView view = EsUiTest.skeletonView(ctx);
-        return view == null ? null : view.preview().skeleton();
+        return view(ctx).state().skeleton();
     }
 
     /**
@@ -338,11 +480,7 @@ public class SkeletonEditorScenario implements UIScenario {
      * are different claims, and only the second one is what a mask means.
      */
     private static float weight(TestContext ctx, String bone) {
-        Skeleton skeleton = skeleton(ctx);
-        if (skeleton == null) {
-            return Float.NaN;
-        }
-        return view(ctx).preview().weightOf(skeleton.indexOf(bone));
+        return view(ctx).state().weightOf(bone);
     }
 
     @Nullable

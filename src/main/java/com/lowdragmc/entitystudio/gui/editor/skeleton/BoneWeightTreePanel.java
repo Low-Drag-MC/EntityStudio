@@ -36,16 +36,16 @@ import java.util.List;
  *       else", and without it a table of five entries looks the same as one of fifty.</li>
  * </ul>
  *
- * <p>⚠️ The rows are built from the <b>previewed</b> rig, not from the document's own joints, so
- * that what an author clicks is what they can see. Normally the same rig; when the preview model has
- * not resolved yet there is nothing to list, which is what the empty message says.
+ * <p>⚠️ The rows are the <b>edited rig's own joints</b> — {@code state.skeleton()}. They used to be
+ * the previewed model's, which made picking a Preview Model appear to edit the skeleton: the bone
+ * list changed under the author, and every weight beside it was then a claim about a different rig
+ * from the one being saved. A skeleton asset is its joint hierarchy; the preview only chooses a body
+ * to look at it on.
  */
 public class BoneWeightTreePanel extends UIElement {
 
     private final SkeletonEditorState state;
-    private final SkeletonPreviewPanel preview;
     private final TreeList<BoneNode> tree = new TreeList<>();
-    private final Label emptyMessage = new Label();
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
     private Runnable onBonePicked = () -> {
     };
@@ -58,26 +58,18 @@ public class BoneWeightTreePanel extends UIElement {
      */
     private java.util.function.Supplier<com.lowdragmc.lowdraglib2.editor.ui.Editor> editorHost = () -> null;
 
-    /** The rig the rows were built from, so a preview model swap rebuilds them and nothing else does. */
-    @Nullable
-    private Skeleton builtFrom;
     /** Document version the rows were built at — every value on screen depends on it. */
     private int builtVersion = -1;
     /** And which table, because that decides every number and every colour. */
     private String builtProfile = " ";
 
-    public BoneWeightTreePanel(SkeletonEditorState state, SkeletonPreviewPanel preview) {
+    public BoneWeightTreePanel(SkeletonEditorState state) {
         this.state = state;
-        this.preview = preview;
         addClass("es-skeleton-tree");
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
         });
-
-        emptyMessage.setValue(Component.translatable("es.skeleton.tree.none"));
-        emptyMessage.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
-        emptyMessage.layout(l -> l.widthPercent(100));
 
         tree.setNodeUISupplier(this::buildRow);
         // ⚠️ An EMPTY selection is still a click on a bone: TreeList removes an already-selected
@@ -107,7 +99,6 @@ public class BoneWeightTreePanel extends UIElement {
             l.heightPercent(100);
         });
         scroller.addScrollViewChild(tree);
-        scroller.addScrollViewChild(emptyMessage);
         addChild(scroller);
 
         addEventListener(UIEvents.TICK, e -> rebuildIfStale());
@@ -131,9 +122,7 @@ public class BoneWeightTreePanel extends UIElement {
 
     private UIElement buildRow(BoneNode node) {
         String bone = node.getKey();
-        Skeleton skeleton = preview.skeleton();
-        int joint = skeleton == null ? -1 : skeleton.indexOf(bone);
-        float weight = preview.weightOf(joint);
+        float weight = state.weightOf(bone);
         String profile = state.selectedProfile();
         boolean authored = profile != null && state.document.hasEntry(profile, bone);
 
@@ -192,28 +181,31 @@ public class BoneWeightTreePanel extends UIElement {
 
     /** The weight a row is displaying — a test hook; this is what an author reads off the screen. */
     public float displayedWeight(String bone) {
-        Skeleton skeleton = preview.skeleton();
-        return preview.weightOf(skeleton == null ? -1 : skeleton.indexOf(bone));
+        return state.weightOf(bone);
+    }
+
+    /**
+     * Every bone that actually has a <b>row on screen</b>, sorted — a test hook.
+     *
+     * <p>⚠️ Read off the {@link TreeList}'s built rows rather than off the document. A hook that
+     * asked the document what its joints were would answer correctly no matter what the tree had
+     * drawn, which is the one thing this is used to check.
+     */
+    public List<String> bonesForTest() {
+        return tree.getNodeUIs().keySet().stream().map(BoneNode::getKey).sorted().toList();
     }
 
     private void rebuildIfStale() {
-        Skeleton skeleton = preview.skeleton();
         String profile = state.selectedProfile();
         String key = profile == null ? "" : profile;
-        if (skeleton == builtFrom && builtVersion == state.document.version()
-                && key.equals(builtProfile)) {
+        if (builtVersion == state.document.version() && key.equals(builtProfile)) {
             return;
         }
-        builtFrom = skeleton;
         builtVersion = state.document.version();
         builtProfile = key;
-        emptyMessage.setDisplay(skeleton == null);
-        tree.setDisplay(skeleton != null);
-        if (skeleton == null) {
-            tree.setRoot(null);
-            return;
-        }
-        BoneNode root = BoneNode.rootOf(skeleton);
+        // ⚠️ The rig itself is not part of the staleness key, because it cannot change: this editor
+        // never edits joints, and the Preview Model no longer decides which ones there are.
+        BoneNode root = BoneNode.rootOf(state.skeleton());
         tree.setRoot(root);
         if (root != null) {
             // ⚠️ The WHOLE rig, not just the root's children. Every bone here carries a value the
@@ -296,7 +288,7 @@ public class BoneWeightTreePanel extends UIElement {
     // ------------------------------------------------------------------ tree model
 
     /**
-     * A bone of the previewed rig. Value-equal over (parent chain, dimension, name) — the
+     * A bone of the edited rig. Value-equal over (parent chain, dimension, name) — the
      * {@code ESObjectTreeNode} pattern, and what lets {@link TreeList}'s expansion and selection
      * sets survive the nodes being recreated on every {@code getChildren()}.
      */

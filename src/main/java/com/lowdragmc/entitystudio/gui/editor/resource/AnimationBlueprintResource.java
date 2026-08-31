@@ -83,6 +83,11 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         CompoundTag root = new CompoundTag();
         root.put(AnimationBlueprint.VARIABLES_TAG, blueprint.serializeVariables());
         root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
+        if (!blueprint.targetSkeleton().isEmpty()) {
+            // written only when set, so every blueprint that leaves it blank keeps a byte-identical
+            // asset tag — which is what the dirty poll compares
+            root.putString(AnimationBlueprint.TARGET_SKELETON_TAG, blueprint.targetSkeleton());
+        }
         root.putString(AnimationBlueprint.ROOT_MOTION_MODE_TAG, blueprint.rootMotionMode().name());
         root.put(AnimationBlueprint.MAIN_TAG,
                 blueprint.mainGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
@@ -156,6 +161,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();
         blueprint.setPreviewSource(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
+        blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
         blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode
                 .parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
         return blueprint;

@@ -62,10 +62,10 @@ public final class BlendProfileOptions {
     }
 
     /**
-     * The tables of the rig this node's blueprint previews on, or empty.
+     * The tables of the rig this node's blueprint is authored against, or empty.
      *
-     * <p>Found the way the preview panel finds its rig — through the blueprint's preview source and
-     * the skeleton that source imported — rather than by asking the author to name a skeleton twice.
+     * <p>Found the way the preview panel finds its rig, so the dropdown and the viewport can never
+     * be looking at two different skeletons.
      */
     private static java.util.Map<String, com.lowdragmc.entitystudio.core.skeleton.BlendProfile>
             profilesOf(AnimEditorNode node) {
@@ -73,11 +73,25 @@ public final class BlendProfileOptions {
         return skeleton == null ? java.util.Map.of() : skeleton.profiles();
     }
 
-    /** The rig behind a node's blueprint, or null when it has no preview model yet. */
+    /**
+     * The rig behind a node's blueprint: its <b>Target Skeleton</b> when it names one, otherwise the
+     * one the Preview Model imported. Null when it has neither.
+     *
+     * <p>⚠️ The override is not a nicety here — it is the only way this dropdown can ever list
+     * anything. Tables are authored on a copy of an imported rig, and the model still imports the
+     * cache original, so without the override every blueprint would offer the empty list of the one
+     * skeleton nobody can write to.
+     */
     @Nullable
     public static Skeleton previewSkeleton(AnimEditorNode node) {
         AnimationBlueprint blueprint = node.blueprint();
-        if (blueprint == null || blueprint.previewSource().isEmpty()) {
+        if (blueprint == null) {
+            return null;
+        }
+        if (!blueprint.targetSkeleton().isEmpty()) {
+            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());
+        }
+        if (blueprint.previewSource().isEmpty()) {
             return null;
         }
         var source = AssetLookup.findByRef(SourceModelResource.INSTANCE, blueprint.previewSource());

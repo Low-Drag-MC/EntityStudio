@@ -42,6 +42,14 @@ public class SkeletonDetailsPanel extends UIElement {
     private int builtVersion = -1;
     private String builtBone = " ";      // no bone name can equal this, so the first build happens
     private String builtProfile = " ";
+    /**
+     * How many bones the previewed body had that this rig does not, last time the pane was built.
+     *
+     * <p>Part of the staleness key because the preview resolves a frame or two after the document
+     * opens, and no version change accompanies it — without this the mismatch warning would only
+     * ever appear after some unrelated edit.
+     */
+    private int builtForeignBones = -1;
 
     public SkeletonDetailsPanel(SkeletonEditorState state, SkeletonPreviewPanel preview) {
         this.state = state;
@@ -53,6 +61,10 @@ public class SkeletonDetailsPanel extends UIElement {
         });
         inspector.layout(l -> l.widthPercent(100).heightPercent(100));
         addChild(inspector);
+        // The preview resolves a frame or two after the document opens and no state change
+        // accompanies it, so the mismatch warning needs a poll to appear at all. refresh() is
+        // guarded, so this costs one comparison a tick and rebuilds nothing that has not moved.
+        addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.TICK, e -> refresh());
         rebuild();
     }
 
@@ -74,7 +86,8 @@ public class SkeletonDetailsPanel extends UIElement {
         String bone = state.focusedBone() == null ? "" : state.focusedBone();
         String profile = state.selectedProfile() == null ? "" : state.selectedProfile();
         if (builtVersion == state.document.version() && builtBone.equals(bone)
-                && builtProfile.equals(profile)) {
+                && builtProfile.equals(profile)
+                && builtForeignBones == preview.previewOnlyBones().size()) {
             return;
         }
         rebuild();
@@ -89,13 +102,22 @@ public class SkeletonDetailsPanel extends UIElement {
         builtVersion = state.document.version();
         builtBone = state.focusedBone() == null ? "" : state.focusedBone();
         builtProfile = state.selectedProfile() == null ? "" : state.selectedProfile();
+        builtForeignBones = preview.previewOnlyBones().size();
         inspector.clear();
         inspector.inspect(IConfigurable.create(father -> {
+            // ⚠️ This chooses a BODY to look at the rig on. It does not choose the rig — the bone
+            // tree, every weight and everything saved come from the skeleton asset itself. Unreal
+            // keeps the same field on its Skeleton for the same purpose
+            // (USkeleton::PreviewSkeletalMesh, Skeleton.h:578, editor-only).
             father.addConfigurator(new AssetRefConfigurator<>("es.skeleton.preview_source",
                     state.document::previewSource,
                     source -> editor.accept("es.skeleton.edit.preview_source",
                             () -> state.document.setPreviewSource(source)),
                     SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
+            var foreign = preview.previewOnlyBones();
+            if (!foreign.isEmpty()) {
+                father.addConfigurator(previewMismatchGroup(foreign));
+            }
             father.addConfigurator(profilesGroup());
             String selected = state.selectedProfile();
             if (selected != null) {
@@ -190,8 +212,7 @@ public class SkeletonDetailsPanel extends UIElement {
         group.setLabel(Component.translatable("es.skeleton.selected", bone));
         var profile = state.document.profile(selected);
         boolean isMask = profile == null || profile.mode.isMask();
-        Skeleton skeleton = preview.skeleton();
-        float current = preview.weightOf(skeleton == null ? -1 : skeleton.indexOf(bone));
+        float current = state.weightOf(bone);
         group.addConfigurator(new NumberConfigurator("es.skeleton.scale",
                 () -> state.document.scaleOf(selected, bone),
                 value -> editor.accept("es.skeleton.edit.scale",
@@ -258,7 +279,27 @@ public class SkeletonDetailsPanel extends UIElement {
     }
 
     /**
-     * Entries naming a bone the previewed rig does not have.
+     * How the previewed body differs from the rig being edited — a warning, not a setting.
+     *
+     * <p>The Preview Model has exactly one visible effect and this is the failure mode of it: point
+     * it at a different character and the viewport fills with bones that can never take a weight.
+     * Before this was said out loud, the only symptom was a skeleton that refused to colour.
+     */
+    private ConfiguratorGroup previewMismatchGroup(List<String> foreign) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.preview_mismatch", false);
+        group.setLabel(Component.translatable("es.skeleton.preview_mismatch", foreign.size()));
+        ConfiguratorGroup explain = new ConfiguratorGroup("es.skeleton.preview_mismatch.explain", false);
+        explain.setLabel(Component.translatable("es.skeleton.preview_mismatch.tip"));
+        group.addConfigurator(explain);
+        return group;
+    }
+
+    /**
+     * Entries naming a bone <b>this skeleton</b> does not have.
+     *
+     * <p>⚠️ The edited rig, not the previewed one. Asking the preview would make swapping the model
+     * accuse the table of entries it never had, and would clear the accusation again the moment the
+     * model resolved — the question is about the asset, and so is the answer.
      *
      * <p>The same thing {@code AnimGraphBinding} reports as a diagnostic when a graph binds — but
      * that one only reaches the log, and by then the author is looking at a character rather than at
@@ -266,10 +307,10 @@ public class SkeletonDetailsPanel extends UIElement {
      * it fills up when a table is pasted onto a different rig.
      */
     private List<String> missingBones(String selected) {
-        Skeleton skeleton = preview.skeleton();
+        Skeleton skeleton = state.skeleton();
         var profile = state.document.profile(selected);
-        if (skeleton == null || profile == null) {
-            return List.of();   // nothing resolved yet: "missing" would accuse every entry
+        if (profile == null) {
+            return List.of();
         }
         List<String> missing = new ArrayList<>();
         for (SkeletonDocument.Entry entry : profile.entries) {
@@ -293,7 +334,7 @@ public class SkeletonDetailsPanel extends UIElement {
         return group;
     }
 
-    /** The entries the previewed rig cannot resolve — a test hook; see {@link #missingBones}. */
+    /** The entries this rig cannot resolve — a test hook; see {@link #missingBones}. */
     public List<String> missingBonesForTest() {
         String selected = state.selectedProfile();
         return selected == null ? List.of() : missingBones(selected);

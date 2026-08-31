@@ -35,6 +35,7 @@ public class AnimationBlueprint {
     public static final String VARIABLES_TAG = "variables";
     public static final String MAIN_TAG = "main";
     public static final String PREVIEW_SOURCE_TAG = "previewSource";
+    public static final String TARGET_SKELETON_TAG = "targetSkeleton";
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = "event";
     public static final String LAYERS_TAG = "layers";
@@ -65,6 +66,22 @@ public class AnimationBlueprint {
      * the asset — so the preview no longer depends on whatever prefab happens to be open.
      */
     private String previewSource = "";
+    /**
+     * The rig this blueprint is authored against — Unreal's {@code UAnimBlueprint::TargetSkeleton}
+     * ({@code AnimBlueprint.h:91}), which it keeps beside the preview mesh for exactly this reason.
+     *
+     * <p><b>Blank means "the one the preview model imported"</b>, which is what every blueprint did
+     * before this field existed and still the right default: the rig usually is the model's.
+     *
+     * <p>It is needed because the model's own rig is an <b>import product</b> living in
+     * {@code cache/}, and per-bone tables are authored on a <i>copy</i> of it. Without a way to say
+     * "use my copy", a mask added to the copy was invisible in the preview and absent from the blend
+     * profile dropdown, and the only rig an author could reach was the one they could not write to.
+     *
+     * <p>⚠️ <b>Preview and authoring only.</b> At runtime a graph is bound to whatever skeleton the
+     * prefab's {@code AnimationBlueprintComponent} names — this never reaches the IR.
+     */
+    private String targetSkeleton = "";
     /**
      * How this blueprint treats clip root motion (Unreal's class-default of the same name). Stored
      * and edited today, not yet evaluated — see {@link RootMotionMode}.
@@ -98,6 +115,15 @@ public class AnimationBlueprint {
 
     public void setPreviewSource(String previewSource) {
         this.previewSource = previewSource == null ? "" : previewSource;
+    }
+
+    /** @see #targetSkeleton */
+    public String targetSkeleton() {
+        return targetSkeleton;
+    }
+
+    public void setTargetSkeleton(String targetSkeleton) {
+        this.targetSkeleton = targetSkeleton == null ? "" : targetSkeleton;
     }
 
     public RootMotionMode rootMotionMode() {
