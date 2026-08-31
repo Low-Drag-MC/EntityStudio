@@ -47,26 +47,53 @@ class LangCoverageTest {
             "/assets/entitystudio/lang/en_us.json",
             "/assets/ldlib2/lang/en_us.json");
 
-    private static final List<Pattern> DECLARATIONS = List.of(
+    /**
+     * Declarations whose captured string is <b>always</b> a translation key, whatever it looks like.
+     *
+     * <p>⚠️⚠️ <b>These used to be filtered by {@link #LOOKS_LIKE_A_KEY} along with everything else,
+     * and that silently excluded every node in the mod.</b> A node id is {@code es_set_move_reference}
+     * — one word, <b>no dot</b> — and that pattern requires a dot, so {@code @NodeAttribute} matched,
+     * produced a capture, and was thrown away before it was ever looked up. This class's own comment
+     * claimed to assert them, and the example it gave of the failure it prevents
+     * ({@code es_set_custom_flag} drawn verbatim in the node library) is precisely the case it could
+     * not see.
+     *
+     * <p>Found by deleting a node's lang entry during a rename and watching this stay green.
+     */
+    private static final List<Pattern> ALWAYS_A_KEY = List.of(
             Pattern.compile("@NodeAttribute\\(\\s*name\\s*=\\s*\"([^\"]+)\""),
             Pattern.compile("@Configurable\\([^)]*name\\s*=\\s*\"([^\"]+)\""),
-            Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""),
-            // ⚠️ A row built in code is exactly as visible to an author as one built by an
-            // annotation, and this test used to cover only the annotations. The four keys that
-            // slipped through were the key-source dropdown and its three entries — the one row in
-            // the project where a key is actually chosen, which would have read "es.input.key_kind"
-            // with three options called "vanilla", "raw" and "axis".
+            Pattern.compile("tips\\s*=\\s*\"([^\"]+)\""));
+
+    /**
+     * Declarations whose captured string <b>may</b> be a plain display string, so it is filtered by
+     * shape.
+     *
+     * <p>⚠️ A row built in code is exactly as visible to an author as one built by an annotation,
+     * and this test used to cover only the annotations. The four keys that slipped through were the
+     * key-source dropdown and its three entries — the one row in the project where a key is actually
+     * chosen, which would have read "es.input.key_kind" with three options called "vanilla", "raw"
+     * and "axis". A button's label is likewise as author-visible as a configurator's name, and the
+     * toolbar of every document editor here is built with {@code setText}.
+     */
+    private static final List<Pattern> MAYBE_A_KEY = List.of(
             Pattern.compile("new \\w*Configurator\\w*(?:<[^>]*>)?\\(\\s*\"([^\"]+)\""),
             Pattern.compile("new ConfiguratorGroup\\(\\s*\"([^\"]+)\""),
-            Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""),
-            // A button's label is exactly as author-visible as a configurator's name, and the
-            // toolbar of every document editor here is built this way — none of it was covered.
-            Pattern.compile("setText\\(\\s*\"([^\"]+)\""));
+            Pattern.compile("setText\\(\\s*\"([^\"]+)\""),
+            // ⚠️ Here rather than above because this one takes either: a component's @ESAssetRef row
+            // passes a key, and MeshRendererBase passes "Material " + slot — a label built per
+            // material slot, which no single key could name. That row is therefore hard-coded
+            // English, which is a real gap and a separate one from this test's.
+            Pattern.compile("InspectorFields\\.assetRef\\(\\s*\"([^\"]+)\""));
 
     /**
      * What a translation key looks like, so that a constructor taking a plain display string is not
      * reported as a missing key. {@code new Label("Material ")} is text; {@code "es.input.key"} is a
      * key. Lower case, dotted, no spaces.
+     *
+     * <p>⚠️ Only ever applied to {@link #MAYBE_A_KEY}. Applying it to a declaration that is a key by
+     * construction turns the heuristic from "do not report display text" into "do not report keys
+     * that happen not to be dotted", which is how every node escaped.
      */
     private static final Pattern LOOKS_LIKE_A_KEY =
             Pattern.compile("[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+");
@@ -79,19 +106,29 @@ class LangCoverageTest {
         List<String> missing = new ArrayList<>();
         for (Path file : sources()) {
             String source = Files.readString(file, StandardCharsets.UTF_8);
-            for (Pattern pattern : DECLARATIONS) {
-                Matcher matcher = pattern.matcher(source);
-                while (matcher.find()) {
-                    String key = matcher.group(1);
-                    if (LOOKS_LIKE_A_KEY.matcher(key).matches() && !known.contains(key)) {
-                        missing.add(key + "  (" + file.getFileName() + ")");
-                    }
-                }
-            }
+            collect(source, file, ALWAYS_A_KEY, false, known, missing);
+            collect(source, file, MAYBE_A_KEY, true, known, missing);
         }
         assertTrue(missing.isEmpty(), missing.size()
                 + " translation keys are named in code and defined nowhere, so they will be drawn "
                 + "to the author as their own key: " + String.join(", ", missing));
+    }
+
+    /** @param filterByShape whether a capture that does not look like a key is skipped */
+    private static void collect(String source, Path file, List<Pattern> patterns,
+                                boolean filterByShape, Set<String> known, List<String> missing) {
+        for (Pattern pattern : patterns) {
+            Matcher matcher = pattern.matcher(source);
+            while (matcher.find()) {
+                String key = matcher.group(1);
+                if (filterByShape && !LOOKS_LIKE_A_KEY.matcher(key).matches()) {
+                    continue;
+                }
+                if (!known.contains(key)) {
+                    missing.add(key + "  (" + file.getFileName() + ")");
+                }
+            }
+        }
     }
 
     /**
