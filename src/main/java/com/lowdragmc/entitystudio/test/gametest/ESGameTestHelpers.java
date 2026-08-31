@@ -211,6 +211,30 @@ public final class ESGameTestHelpers {
      * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
      * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
      */
+    /**
+     * <b>One rendered frame, then one simulation tick</b> — the order a client actually runs them
+     * in, and the only order in which an input script produces anything.
+     *
+     * <p>⚠️ {@link #tick} alone is not enough for anything driven by a {@code PlayerInputComponent}.
+     * The author's handlers run on the <b>frame</b> pass and write a cache; the tick pass only
+     * assembles that cache into a request. A test that ticks without ever framing is asking a
+     * component that has never been given a chance to decide anything, and gets a body that stands
+     * still — which reads exactly like the feature being broken.
+     *
+     * <p>Below about 20 fps a real tick can contain no frame, which is why the two are separable at
+     * all; a test that wants to model that calls {@link #tick} on its own, deliberately.
+     */
+    public static void frameThenTick(net.minecraft.world.entity.Entity entity) {
+        var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
+        if (handle != null) {
+            handle.updateFrame(++frameId, 1f / 60f, true);
+        }
+        tick(entity);
+    }
+
+    /** Monotonic, because {@code ESEntityRuntime.updateFrame} ignores a frame it already ran. */
+    private static int frameId = 1_000_000;
+
     public static void tick(net.minecraft.world.entity.Entity entity) {
         entity.tick();
         var handle = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);

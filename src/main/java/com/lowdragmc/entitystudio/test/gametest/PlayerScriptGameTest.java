@@ -111,21 +111,14 @@ public final class PlayerScriptGameTest {
             STATES.put(actionId, runtime.instance());
         }
 
-        /** One tick with the value held, or released when {@code value} is null. */
-        void tick(@Nullable InputValue value) {
-            // ⚠️ The snapshot boundary first: what fired during the PREVIOUS tick has been read by
-            // now, and the real client drains it at ClientTickEvent.Post for exactly this reason.
-            // Without it the latch is a union of the whole test and "does not start again" is false
-            // from the second tick onwards — which is what this caught.
-            runtime.consumeSnapshot();
-            frame(value, 0.05f);
-        }
-
         /**
-         * One <b>frame</b>: evaluates without crossing a snapshot boundary.
+         * One frame with the value held, or released when {@code value} is null.
          *
-         * <p>Several of these between two {@link #tick} calls is what the real client does — input
-         * is maintained on the frame clock and read on the simulation tick.
+         * <p>⚠️ There was a {@code tick()} beside this that drained a per-action latch first. The
+         * latch is gone: handlers run on the frame an action does something, and what has to reach
+         * the simulation is accumulated by {@code PlayerInputComponent} instead. A test that wants
+         * several frames inside one simulation tick simply calls this several times before calling
+         * {@code produceInput}.
          */
         void frame(@Nullable InputValue value, float deltaSeconds) {
             runtime.beginEvaluation();
@@ -133,6 +126,11 @@ public final class PlayerScriptGameTest {
                 runtime.feed(context, java.util.List.of(), java.util.List.of(), value, deltaSeconds);
             }
             runtime.endEvaluation(context, deltaSeconds);
+        }
+
+        /** A frame a simulation tick long, for a test that does not care how many frames there were. */
+        void frame(@Nullable InputValue value) {
+            frame(value, 0.05f);
         }
     }
 
@@ -248,7 +246,7 @@ public final class PlayerScriptGameTest {
             assertEq(helper, "standing still to begin with", 0f, mover.horizontalSpeed(), 1e-4f);
 
             say(MOVE, InputValue.of(1f, 0f), true);
-            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
             assertTrue(helper, "one tick after the action was worth something it is moving, got "
                     + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
             helper.succeed();
@@ -270,7 +268,7 @@ public final class PlayerScriptGameTest {
                 return;
             }
             for (int i = 0; i < 5; i++) {
-                ESGameTestHelpers.tick(entity);
+                ESGameTestHelpers.frameThenTick(entity);
             }
             assertEq(helper, "no action means no movement", 0f, mover.horizontalSpeed(), 1e-3f);
             helper.succeed();
@@ -304,7 +302,7 @@ public final class PlayerScriptGameTest {
             assertTrue(helper, "the name claimed one of the spare bits, got "
                     + Integer.toBinaryString(bit), bit >= MoveFlags.CUSTOM_0);
 
-            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
             assertTrue(helper, "and the request carries it, flags="
                             + Integer.toBinaryString(mover.consumedInput().flags),
                     MoveFlags.has(mover.consumedInput().flags, bit));
@@ -350,7 +348,7 @@ public final class PlayerScriptGameTest {
             // only Move is firing. Prone's event node is in the graph and its handler would set a
             // flag if it ran — so the flag's absence is the filter doing its job
             say(MOVE, InputValue.of(1f, 0f), true);
-            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
             int flags = mover.consumedInput().flags;
             assertTrue(helper, "the request carries what did fire, flags="
                             + Integer.toBinaryString(flags),
@@ -362,7 +360,7 @@ public final class PlayerScriptGameTest {
             // and the same graph does carry it the moment that action fires, so the assertion above
             // is about the filter rather than about prone being unreachable
             say(PRONE, InputValue.of(true), true);
-            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
             assertTrue(helper, "and it arrives when its own action fires",
                     MoveFlags.has(mover.consumedInput().flags, proneBit));
             helper.succeed();
@@ -391,7 +389,7 @@ public final class PlayerScriptGameTest {
                 helper.fail("the tree did not build");
                 return;
             }
-            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
 
             assertTrue(helper, "jump is held", MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
             assertTrue(helper, "and somebody is looking, which is what makes the leash apply",
@@ -524,8 +522,7 @@ public final class PlayerScriptGameTest {
     public static void aFrameHandlerTurnsTheView(GameTestHelper helper) {
         installSource();
         try {
-            StudioEntity entity = turning(helper,
-                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+            StudioEntity entity = turning(helper);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
             if (input == null) {
                 helper.fail("the tree did not build a player input component");
@@ -568,8 +565,7 @@ public final class PlayerScriptGameTest {
     public static void aProxyNobodyIsSteeringIsNotTurned(GameTestHelper helper) {
         installSource();
         try {
-            StudioEntity entity = turning(helper,
-                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+            StudioEntity entity = turning(helper);
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
             var mover = ESEntityRuntime.drivingMover(entity);
             if (input == null || mover == null) {
@@ -596,147 +592,221 @@ public final class PlayerScriptGameTest {
         }
     }
 
-    /**
-     * ⚠️ <b>And the simulation clock cannot turn the view at all.</b>
-     *
-     * <p>Not an oversight to be fixed later: a camera moved on the tick clock moves twenty times a
-     * second however fast the game is drawing, which is the stutter the two clocks exist to avoid.
-     * The node says so and the host enforces it, because the node cannot know which clock ran it.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void theSimulationClockDoesNotTurnTheView(GameTestHelper helper) {
-        installSource();
-        try {
-            StudioEntity entity = turning(helper,
-                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.TICK);
-            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
-            if (input == null) {
-                helper.fail("the tree did not build a player input component");
-                return;
-            }
-            say(JUMP, InputValue.of(true), true);
-            float before = entity.getYRot();
-
-            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
-            builder.reset(0f, 0f);
-            input.produceInput(0, builder);
-
-            assertEq(helper, "the request was built and the view did not move",
-                    before, entity.getYRot(), 1e-4f);
-            helper.succeed();
-        } finally {
-            uninstallSource();
-        }
+    /** An entity whose script turns the view whenever Jump fires. */
+    private static StudioEntity turning(GameTestHelper helper) {
+        return scripted(helper, turnScript());
     }
 
-    /** An entity whose script turns the view from the given clock. */
-    private static StudioEntity turning(GameTestHelper helper,
-            com.lowdragmc.entitystudio.runtime.script.ScriptClock clock) {
+    /**
+     * An entity wearing a prefab that runs {@code script}, with a mover — so
+     * {@code PlayerInputComponent.updateFrame} passes its "am I steering this" gate.
+     */
+    private static StudioEntity scripted(GameTestHelper helper, CompoundTag script) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new ScriptResolver(turnScript(clock)));
+        PrefabAssets.installServer(new ScriptResolver(script));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return entity;
     }
 
-    /**
-     * ⚠️ <b>An entry runs on the clock it declares, and only there.</b>
-     *
-     * <p>Two handlers for one action: one on the simulation clock, one on the frame clock, each
-     * setting a different flag. The request is built during {@code produceInput} and is not open at
-     * any other moment, so the frame handler's flag must never appear in it however many frames ran.
-     *
-     * <p>That is not a restriction invented here — it is what makes the request meaningful. A flag
-     * written at frame rate would be written ten times for one that travels, and only the last would
-     * be true. Unreal draws the line in the same place: {@code OnMoveTriggered} caches for the
-     * simulation tick, {@code Tick} spends the look input and clears it on the spot.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void anEntryRunsOnTheClockItDeclares(GameTestHelper helper) {
-        installSource();
-        try {
-            ESGameTestHelpers.buildFloor(helper);
-            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-            PrefabAssets.installServer(new ScriptResolver(twoClockScript()));
-            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
-            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
-
-            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
-            if (input == null) {
-                helper.fail("the tree did not build a player input component");
-                return;
-            }
-
-            say(JUMP, InputValue.of(true), true);
-
-            // several frames first — the frame handler runs on each of them, and none of them may
-            // reach the request, which is not open
-            for (int i = 0; i < 4; i++) {
-                input.updateFrame(1f / 240f);
-            }
-
-            var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
-            builder.reset(0f, 0f);
-            input.produceInput(0, builder);
-
-            assertTrue(helper, "the tick handler filled the request, flags="
-                            + Integer.toBinaryString(builder.flags()),
-                    MoveFlags.has(builder.flags(), MoveFlags.JUMP));
-            assertTrue(helper, "and the frame handler did not, however many frames ran",
-                    !MoveFlags.has(builder.flags(), MoveFlags.SPRINT));
-            helper.succeed();
-        } finally {
-            uninstallSource();
-        }
+    /** The request a simulation tick would take from {@code input} right now. */
+    private static com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder taken(
+            PlayerInputComponent input) {
+        var builder = new com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder();
+        builder.reset(0f, 0f);
+        input.produceInput(0, builder);
+        return builder;
     }
 
     /**
      * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks still reaches the request.</b>
      *
-     * <p>Input is maintained on the <b>frame</b> clock and read on the <b>simulation</b> clock, so a
-     * press can start, trigger and complete across several frames that all fall inside one tick. By
-     * the time the mover pulls, the action's instantaneous event is {@code NONE} and its value is
-     * zero — a consumer reading either sees a player who pressed nothing.
+     * <p>Handlers run on the frame an action does something; the request is assembled once a tick.
+     * A press can therefore start, trigger and complete across frames that all fall inside one tick,
+     * and by the time the mover pulls, the action's instantaneous event is {@code NONE} - a consumer
+     * reading it sees a player who pressed nothing.
      *
-     * <p>The script here is the ordinary one: {@code Jump triggered → Set Flag(JUMP)}. What is under
-     * test is that {@code PlayerInputComponent} and {@code InputActionEvent} read the <b>latch</b>
-     * rather than the frame's transition. Nothing else in the suite can tell the two apart, because
-     * every other fixture holds a key down for whole ticks.
+     * <p>What carries it across is {@code PlayerInputComponent.accumulatedFlags}: the union of every
+     * flag any frame raised. This is the assertion that union exists, and it is the reason the
+     * per-action latch that used to do the same job one layer down could be deleted.
+     *
+     * <p>⚠️ Every other fixture here holds a key for whole ticks, so nothing else in the suite can
+     * tell "reads the last frame" from "reads the union".
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTapInsideOneTickStillReachesTheRequest(GameTestHelper helper) {
         installSource();
         try {
-            var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(pinScript());
-            if (runner == null) {
-                helper.fail("the script did not deserialise into anything runnable");
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+            StudioEntity entity = scripted(helper, pinScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
                 return;
             }
-            var entries = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
-            Driver driver = new Driver(JUMP, InputValueType.BOOL);
 
             // four frames at 240 Hz, entirely inside one 50 ms tick: down, down, up, up
             float frame = 1f / 240f;
-            driver.frame(InputValue.of(true), frame);
-            driver.frame(InputValue.of(true), frame);
-            driver.frame(null, frame);
-            driver.frame(null, frame);
+            for (InputValue value : new InputValue[] {
+                    InputValue.of(true), InputValue.of(true), null, null }) {
+                driver.frame(value, frame);
+                input.updateFrame(frame);
+            }
 
-            // the level and the last frame's transition both say nothing happened
             assertEq(helper, "the instant event is the last FRAME's, and it is nothing",
-                    com.lowdragmc.entitystudio.runtime.input.TriggerEvent.NONE,
-                    STATES.get(JUMP).event());
+                    TriggerEvent.NONE, STATES.get(JUMP).event());
 
-            int flags = flagsAfter(runner, entries);
+            int flags = taken(input).flags();
             assertTrue(helper, "the press still reached the request, flags="
                     + Integer.toBinaryString(flags), MoveFlags.has(flags, MoveFlags.JUMP));
             assertTrue(helper, "and so did the hold it passed through",
                     MoveFlags.has(flags, MoveFlags.SPRINT));
             assertTrue(helper, "and the release", MoveFlags.has(flags, MoveFlags.SNEAK));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>The union is taken once. A tick that already read a tap must not read it again.</b>
+     *
+     * <p>Without the clear in {@code drainInto}, one press would set {@code JUMP} on every request
+     * for the rest of the session - a character that jumps for ever from one tap, which no test
+     * that only looks at the tick after the press can see.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAccumulatedFlagsAreTakenOnlyOnce(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(JUMP, InputValueType.BOOL);
+            StudioEntity entity = scripted(helper, pinScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            float frame = 1f / 240f;
+            driver.frame(InputValue.of(true), frame);
+            input.updateFrame(frame);
+            driver.frame(null, frame);
+            input.updateFrame(frame);
+
+            assertTrue(helper, "the tap reached the first request",
+                    MoveFlags.has(taken(input).flags(), MoveFlags.JUMP));
+
+            // no further frames: nothing has happened since
+            int second = taken(input).flags();
+            assertTrue(helper, "and not the second, flags=" + Integer.toBinaryString(second),
+                    !MoveFlags.has(second, MoveFlags.JUMP));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>The push is a level: the last frame wins, and frames do not add up.</b>
+     *
+     * <p>Two frames inside one tick, each asking for a full push. The tick must see <b>one</b> full
+     * push, not two - otherwise how far a character walks would depend on the frame rate, which is
+     * the whole reason the cache is reset per frame rather than per tick.
+     *
+     * <p>Unreal assigns for the same reason ({@code CachedMoveInputIntent.X = Clamp(...)},
+     * {@code MoverExamplesCharacter.cpp:307}) rather than accumulating.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void framesDoNotAddUpIntoOneTicksPush(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(MOVE, InputValueType.AXIS2);
+            StudioEntity entity = scripted(helper, buildScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            float frame = 1f / 240f;
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+
+            assertEq(helper, "two frames of full stick are one full stick, not two",
+                    1f, taken(input).forward(), 1e-4f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>Letting go empties the request, and no release handler wrote a zero.</b>
+     *
+     * <p>The script has one wire: {@code Move triggered -> Set Move Input}. When the key comes up the
+     * action stops triggering, so that handler does not run - and the tick reads nothing because the
+     * frame cache was reset and nobody filled it, not because anything cleared it.
+     *
+     * <p>This is the property the whole "reset per frame, above the isEmpty return" shape exists for,
+     * and it is what Unreal needs {@code OnMoveCompleted} to do by hand
+     * ({@code MoverExamplesCharacter.cpp:314}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void lettingGoStopsItWithoutAReleaseHandler(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(MOVE, InputValueType.AXIS2);
+            StudioEntity entity = scripted(helper, buildScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            float frame = 1f / 240f;
+            driver.frame(InputValue.of(1f, 0f), frame);
+            input.updateFrame(frame);
+            assertEq(helper, "it was walking", 1f, taken(input).forward(), 1e-4f);
+
+            driver.frame(null, frame);
+            input.updateFrame(frame);
+            assertEq(helper, "and the frame after the key came up asks for nothing",
+                    0f, taken(input).forward(), 1e-4f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>A simulation tick that contained no frame at all keeps the last frame's push.</b>
+     *
+     * <p>Below about 20 fps this happens for real. The cache is a level and is only reset by a frame,
+     * so a tick that saw none reads the last one - a held key stays held. Clearing it per tick
+     * instead would drop input on exactly the machines that can least afford it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTickWithNoFrameKeepsTheLastOne(GameTestHelper helper) {
+        installSource();
+        try {
+            Driver driver = new Driver(MOVE, InputValueType.AXIS2);
+            StudioEntity entity = scripted(helper, buildScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (input == null) {
+                helper.fail("the tree did not build a player input component");
+                return;
+            }
+            driver.frame(InputValue.of(1f, 0f), 1f / 15f);
+            input.updateFrame(1f / 15f);
+
+            assertEq(helper, "the tick that had the frame", 1f, taken(input).forward(), 1e-4f);
+            assertEq(helper, "and the one that had none, with the key still held",
+                    1f, taken(input).forward(), 1e-4f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -769,7 +839,7 @@ public final class PlayerScriptGameTest {
             Driver driver = new Driver(JUMP, InputValueType.BOOL);
 
             // pressed: a plain button reaches Triggered on its first tick, so it Starts AND Triggers
-            driver.tick(InputValue.of(true));
+            driver.frame(InputValue.of(true));
             int pressed = flagsAfter(runner, entries);
             assertTrue(helper, "a press fires Started, flags="
                     + Integer.toBinaryString(pressed), MoveFlags.has(pressed, MoveFlags.JUMP));
@@ -779,14 +849,14 @@ public final class PlayerScriptGameTest {
             assertTrue(helper, "and nothing else did", !MoveFlags.has(pressed, MoveFlags.SNEAK));
 
             // held: still triggering, no longer starting
-            driver.tick(InputValue.of(true));
+            driver.frame(InputValue.of(true));
             int held = flagsAfter(runner, entries);
             assertTrue(helper, "holding keeps Triggered firing — which is what restates the request",
                     MoveFlags.has(held, MoveFlags.SPRINT));
             assertTrue(helper, "and does not start again", !MoveFlags.has(held, MoveFlags.JUMP));
 
             // released: Completed, and nothing else
-            driver.tick(null);
+            driver.frame(null);
             int released = flagsAfter(runner, entries);
             assertTrue(helper, "releasing fires Completed, flags="
                     + Integer.toBinaryString(released), MoveFlags.has(released, MoveFlags.SNEAK));
@@ -794,7 +864,7 @@ public final class PlayerScriptGameTest {
                     !MoveFlags.has(released, MoveFlags.SPRINT));
 
             // idle: nothing at all, which is the tick that used to cost a whole graph walk
-            driver.tick(null);
+            driver.frame(null);
             assertEq(helper, "and an idle tick asks for nothing", MoveFlags.NONE,
                     flagsAfter(runner, entries));
             helper.succeed();
@@ -812,36 +882,11 @@ public final class PlayerScriptGameTest {
         return builder.flags();
     }
 
-    /**
-     * Two handlers for the same action, one per clock, each setting a flag of its own.
-     *
-     * <p>Both write the movement request, which only one of them is allowed to reach — that is the
-     * whole point: on the frame clock the request is not open.
-     */
-    private static CompoundTag twoClockScript() {
-        EsScriptGraph graph = new EsScriptGraph();
-        var model = graph.graphModel;
-
-        NodeModel onTick = event(model, JUMP, 0);
-        GraphAuthoring.setOption(onTick, "clock",
-                com.lowdragmc.entitystudio.runtime.script.ScriptClock.TICK);
-        wireFlag(model, onTick, "triggered", "JUMP", 0);
-
-        NodeModel onFrame = event(model, JUMP, 400);
-        GraphAuthoring.setOption(onFrame, "clock",
-                com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
-        wireFlag(model, onFrame, "triggered", "SPRINT", 400);
-
-        return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /** One handler on the given clock, turning the view by a fixed amount whenever it fires. */
-    private static CompoundTag turnScript(
-            com.lowdragmc.entitystudio.runtime.script.ScriptClock clock) {
+    /** One handler turning the view by a fixed amount whenever Jump fires. */
+    private static CompoundTag turnScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel entry = event(model, JUMP, 0);
-        GraphAuthoring.setOption(entry, "clock", clock);
         // ⚠️ TWO of them, in sequence. With one, "accumulates" and "assigns" produce the same
         // number and a mutation between them changes nothing — which is what a first version of
         // this fixture proved by surviving exactly that mutation.
