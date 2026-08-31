@@ -23,10 +23,15 @@ public interface ScriptInputHost {
     ActionInstance action(String actionId);
 
     /**
-     * The request being built. <b>The only thing a script's output survives in.</b>
+     * <b>What this frame is asking for.</b> The only thing a script's output survives in.
      *
-     * <p>Null outside a produce-input run — the editor pulls a pin to draw it long before anything
-     * is being asked for. Every node has to tolerate that rather than throw.
+     * <p>⚠️ <b>This is a per-frame cache, not the request.</b> The request is per simulation tick
+     * and is assembled from however many frames fell inside it — see
+     * {@code PlayerInputComponent.drainInto}. A node writes the same API either way and does not
+     * need to know which is which, which is what lets every writing node run on one clock.
+     *
+     * <p>Null when there is no host to cache into at all: the editor pulls a pin to draw it long
+     * before anything is being asked for. Every node has to tolerate that rather than throw.
      */
     @Nullable
     MoveIntentBuilder intent();
@@ -43,9 +48,9 @@ public interface ScriptInputHost {
      * way in, and these are the numbers it takes. Passing a mouse axis straight through is then
      * exactly what the game would have done by itself; see {@code ClientMouse}.
      *
-     * <p>Ignored outside a frame run, for the same reason {@link #intent()} is null outside a
-     * request: the camera is the display's business and answering it on the simulation clock would
-     * turn it twenty times a second however fast the game was drawing.
+     * <p>Spent at the end of the frame that asked for it, and there is no other clock it could be
+     * spent on — Unreal's {@code CachedLookInput} is likewise emptied by the character's own
+     * {@code Tick} rather than by {@code OnProduceInput} ({@code MoverExamplesCharacter.cpp:74}).
      *
      * <p>⚠️ And ignored entirely on a copy that is <b>not</b> the one this machine is steering.
      * There is one keyboard, so there is one {@link ActionSource}; a frame handler riding a prefab

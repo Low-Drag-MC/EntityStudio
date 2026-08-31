@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -18,7 +19,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.entitystudio.runtime.script.ScriptClock;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
@@ -126,9 +126,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Nullable
     private CompoundTag resolvedTag;
 
-    /** Non-null only while {@link #produceInput} is running — see {@link ScriptInputHost#intent()}. */
-    @Nullable
-    private MoveIntentBuilder building;
 
     @Override
     public String type() {
@@ -187,88 +184,107 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Override
     public void produceInput(int simTick, MoveIntentBuilder out) {
-        EsScriptRunner active = runner();
-        if (active == null) {
+        if (runner() == null) {
             // no script, no opinion — which is what a component nobody has finished configuring
             // should be, rather than a thing that actively asks for zero
             return;
         }
         out.look(controlYaw(), controlPitch());
+        drainInto(out);
+    }
 
-        live.clear();
-        ActionSource actions = ActionSource.Holder.get();
-        for (int i = 0; i < tickEntries.size(); i++) {
-            Entry entry = tickEntries.get(i);
-            // ⚠️ What fired SINCE THE LAST SNAPSHOT, not what fired on the last frame. Evaluation
-            // runs on the frame clock, so a whole press can start, trigger and complete between two
-            // of these — and `event()` only ever reports the last frame's transition, which for a
-            // tap is very likely "nothing". See ActionInstance#firedSinceSnapshot.
-            if (entry.firesSinceSnapshot(actions)) {
-                live.add(entry.node());
+    /**
+     * <b>Hands the frame cache to the request, once per simulation tick.</b> Unreal's
+     * {@code OnProduceInput}, which does exactly this and nothing else.
+     *
+     * <p>Two different questions, and they are drained differently:
+     *
+     * <ul>
+     *   <li><b>Levels</b> — the push, the reference frame, the facing. Read from
+     *       {@link #frameCache}, which holds <b>the last frame's</b> answer. "How far is the stick
+     *       pushed" has one true answer at the moment the tick is taken, and summing frames would
+     *       make it depend on the frame rate.</li>
+     *   <li><b>Edges</b> — the flags. Read from {@link #accumulatedFlags}, the <b>union</b> of every
+     *       frame in the gap. A tap shorter than a tick set a flag on some frame in the middle, and
+     *       losing it would be losing the press.</li>
+     * </ul>
+     *
+     * <p>Unreal splits the same way and for the same reason — {@code CachedMoveInputIntent} is
+     * assigned per frame while {@code bIsJumpPressed} and {@code bIsJumpJustPressed} are separate
+     * fields with their own lifetimes ({@code MoverExamplesCharacter.cpp:307, 332}).
+     *
+     * <p>⚠️ On a server this drains nothing, and that is right rather than defensive: nothing there
+     * ever runs {@link #updateFrame}, so the cache is empty. What the server acts on arrived over
+     * the wire.
+     */
+    private void drainInto(MoveIntentBuilder out) {
+        CharacterIntentBlock cached = frameCache.peekCharacter();
+        if (cached != null) {
+            if (cached.forward != 0f || cached.strafe != 0f) {
+                out.move(cached.forward, cached.strafe);
+            }
+            if ((cached.flags & MoveFlags.LOOK) != 0) {
+                // a Set Move Reference ran; it overrides the camera stated above
+                out.look(cached.yaw, cached.pitch);
+            }
+            if (frameCache.orientationDecided()) {
+                if ((cached.flags & MoveFlags.ORIENT) != 0) {
+                    out.orientTo(cached.orientationYaw);
+                } else {
+                    out.orientToNothing();
+                }
             }
         }
-        if (live.isEmpty()) {
-            return;
-        }
-
-        building = out;
-        try {
-            active.execute(this, 1f / 20f, live);
-        } finally {
-            // ⚠️ Cleared however the run ended. The builder belongs to the mover and is reset and
-            // reused every tick; a script that kept hold of it through an exception would be writing
-            // into next tick's request from a run that failed.
-            building = null;
+        if (accumulatedFlags != MoveFlags.NONE) {
+            out.flag(accumulatedFlags, true);
+            accumulatedFlags = MoveFlags.NONE;
         }
     }
 
     /**
      * One entry node and the action it waits on.
      *
-     * <p>Resolved when the script is loaded rather than per tick: the action id is a node option, and
-     * reading an option goes through a map probe and a coercion. Twenty times a second per entry per
-     * driven player is not much, and it is also not nothing, and it never changes between reloads.
+     * <p>Resolved when the script is loaded rather than per frame: the action id is a node option,
+     * and reading an option goes through a map probe and a coercion. It never changes between
+     * reloads.
      */
     private record Entry(NodeModel node, String actionId) {
-
-        /** Whether this entry's action did anything at all in the gap this snapshot covers. */
-        boolean firesSinceSnapshot(ActionSource actions) {
-            ActionInstance instance = actions.state(actionId);
-            for (TriggerEvent event : TriggerEvent.values()) {
-                if (event != TriggerEvent.NONE && instance.firedSinceSnapshot(event)) {
-                    return true;
-                }
-            }
-            return false;
-        }
     }
 
-    /** Rebuilt with the runner. Split by clock, because the two are dispatched from different hooks. */
-    private List<Entry> tickEntries = List.of();
-    private List<Entry> frameEntries = List.of();
+    /**
+     * Rebuilt with the runner. <b>One list, because there is one clock.</b>
+     *
+     * <p>⚠️ There were two, split by a {@code clock} option on the entry node, and it was the worst
+     * kind of mistake: an author was being asked a question about <i>this class's</i> plumbing —
+     * "is the request open when your handler runs" — dressed up as a property of their own graph. A
+     * wrong answer was silent. The question is gone, not answered better.
+     */
+    private List<Entry> entries = List.of();
 
     /**
-     * <b>Runs the handlers an author put on the frame clock.</b>
+     * <b>Runs the author's graph — all of it, every frame, whenever an action did something.</b>
      *
-     * <p>Nothing here may write the movement request — {@link #intent()} answers null outside
-     * {@link #produceInput}, so a Set Move Input reached from here is inert, deliberately. What
-     * belongs on this clock is anything whose rate is the display's and whose effect is local: the
-     * camera above all. See {@link ScriptClock}.
+     * <p>This is the <b>only</b> place a script runs. An action's events are raised by the
+     * evaluation that happens once per rendered frame, so this is simply "the handler runs when the
+     * event happens" — there is nothing else for an author to know, and nothing to choose.
      *
-     * <p>⚠️ <b>The frame's own transition, not the union.</b> A handler running here is present at
-     * the moment the action does something, so there is no gap for it to summarise — the node reads
-     * {@code fires} rather than {@code firedSinceSnapshot}, and asking otherwise would re-run it
-     * every frame until the next tick drained the latch.
+     * <p>What a handler writes goes into {@link #frameCache}, not into the request: the request is
+     * per simulation tick and is assembled from this cache by {@link #drainInto}. That indirection
+     * is Unreal's ({@code CachedMoveInputIntent} written by the Enhanced Input handlers, spent by
+     * {@code OnProduceInput}) and it is what lets there be one clock up here.
      *
-     * <p>A script with no frame entries costs one {@code isEmpty()} — the same gate the tick side
-     * has, and the reason a graph that responds to nothing is free.
+     * <p>⚠️ <b>The cache is reset even when nothing fired.</b> Letting go of a key stops the
+     * character because this frame's cache is empty, not because a release handler wrote a zero —
+     * that is the same "the request is a level, rebuilt from nothing" rule as before, moved one
+     * layer out. Which is also why the reset is above the {@code isEmpty} return.
      *
-     * <p>⚠️⚠️ <b>Only for the body this client is steering</b> — see {@link #steeredHere}. The tick
-     * side gets that for free and this side does not, which is the whole of the note below.
+     * <p>⚠️ <b>A frame that never happens keeps the previous one's answer.</b> Below about 20 fps a
+     * simulation tick can contain no frame at all; the cache still holds the last frame's push, so
+     * the tick reads a held key as held rather than as released.
      *
-     * <p>That question is asked <b>first</b>, and not only for correctness: at most one entity on a
-     * client answers yes, so it is what keeps this hook from costing every other one an asset lookup
-     * per frame. {@link #runner} resolves the script through the library on every call.
+     * <p>⚠️⚠️ <b>Only for the body this client is steering</b> — see {@link #steeredHere}, asked
+     * first both for correctness and because at most one entity on a client answers yes, which is
+     * what keeps this hook off every other entity's asset lookup.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
@@ -276,25 +292,50 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             return;
         }
         EsScriptRunner active = runner();
-        if (active == null || frameEntries.isEmpty()) {
+        if (active == null || entries.isEmpty()) {
             return;
         }
         live.clear();
         ActionSource actions = ActionSource.Holder.get();
-        for (int i = 0; i < frameEntries.size(); i++) {
-            Entry entry = frameEntries.get(i);
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
             if (actions.state(entry.actionId()).event() != TriggerEvent.NONE) {
                 live.add(entry.node());
             }
         }
-        if (live.isEmpty()) {
-            return;
+        frameCache.reset(controlYaw(), controlPitch());
+        if (!live.isEmpty()) {
+            pendingYaw = 0f;
+            pendingPitch = 0f;
+            active.execute(this, deltaSeconds, live);
+            applyControlRotation();
         }
-        pendingYaw = 0f;
-        pendingPitch = 0f;
-        active.execute(this, deltaSeconds, live);
-        applyControlRotation();
+        // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the two bits that
+        // qualify an angle rather than request anything. LOOK and ORIENT are levels — they describe
+        // this frame's reference frame and facing — so carrying them across frames would make one
+        // frame's Orient To stick until the next tick. The same mask MoveIntent.applyTo uses.
+        accumulatedFlags |= frameCache.flags() & ~(MoveFlags.LOOK | MoveFlags.ORIENT);
     }
+
+    /**
+     * <b>What the author's graph wrote this frame.</b> Unreal's {@code CachedMoveInputIntent}.
+     *
+     * <p>Reset at the top of every frame and read once per simulation tick. It is a
+     * {@link MoveIntentBuilder} rather than a hand-rolled struct so that every node writing into it
+     * is writing the same API it wrote before this indirection existed — the nodes did not change.
+     */
+    private final MoveIntentBuilder frameCache = new MoveIntentBuilder();
+
+    /**
+     * Every flag raised on any frame since the last simulation tick took them.
+     *
+     * <p>⚠️ The one thing that cannot be read off the last frame alone. A press shorter than a tick
+     * happens on some frame in the middle; by the time the tick is taken, that frame's cache has
+     * been reset twice over. This replaces {@code ActionInstance.firedSinceSnapshot}, which was the
+     * same union taken one layer lower — and covered only whether an action <i>fired</i>, not what
+     * the handler decided to do about it.
+     */
+    private int accumulatedFlags = MoveFlags.NONE;
 
     /**
      * Turns the host by everything this frame's handlers asked for, once.
@@ -356,11 +397,10 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * ⚠️ <b>Nothing here checks which clock is running, and a guard that did would be dead code.</b>
+     * ⚠️ <b>No guard on where this was called from, and one would be dead code.</b>
      * {@link #applyControlRotation} is called from {@link #updateFrame} and nowhere else, and that
-     * method zeroes the accumulator before it runs a single handler — so a tick-clocked ask is
-     * discarded by the next frame having ever happened. The guard was written first, and a mutation
-     * that removed it changed no test, which is what said it was protecting nothing.
+     * method zeroes the accumulator before it runs a single handler. A guard was written first, and
+     * a mutation that removed it changed no test — which is what said it was protecting nothing.
      */
     @Override
     public void addControlRotation(float yaw, float pitch) {
@@ -388,8 +428,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             resolvedScript = ref;
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
-            tickEntries = indexEntries(runner, ScriptClock.TICK);
-            frameEntries = indexEntries(runner, ScriptClock.FRAME);
+            entries = indexEntries(runner);
         }
         return runner;
     }
@@ -401,7 +440,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * a silent action never fires, so it is work that cannot produce anything. An author who has
      * dropped the node in and not yet picked an action has exactly that node.
      */
-    private static List<Entry> indexEntries(@Nullable EsScriptRunner runner, ScriptClock clock) {
+    private static List<Entry> indexEntries(@Nullable EsScriptRunner runner) {
         if (runner == null) {
             return List.of();
         }
@@ -410,8 +449,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         for (NodeModel node : nodes) {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsInputNodes.InputActionEvent event
-                    && !event.actionId().isEmpty()
-                    && event.clock() == clock) {
+                    && !event.actionId().isEmpty()) {
                 found.add(new Entry(node, event.actionId()));
             }
         }
@@ -425,10 +463,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         return ActionSource.Holder.get().state(actionId);
     }
 
-    @Nullable
+    /**
+     * ⚠️ <b>The frame cache, not the request.</b> A node writing here is writing what this frame
+     * asked for; {@link #drainInto} turns that into the tick's request. Non-null whenever there is
+     * a host at all, which is what lets every writing node work from one clock.
+     */
     @Override
     public MoveIntentBuilder intent() {
-        return building;
+        return frameCache;
     }
 
     /**

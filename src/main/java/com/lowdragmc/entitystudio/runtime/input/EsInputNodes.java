@@ -15,7 +15,6 @@ import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
-import com.lowdragmc.entitystudio.runtime.script.ScriptClock;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -112,15 +111,6 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_input_action", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class InputActionEvent extends AnnotatedNode {
 
-        /**
-         * Which clock this handler runs on — see {@link ScriptClock}.
-         *
-         * <p>An enum {@code @Option} renders as a dropdown over its constants on its own, so there
-         * is nothing to declare beyond the field.
-         */
-        @Option
-        public ScriptClock clock = ScriptClock.TICK;
-
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineActionOption(ctx);
@@ -149,11 +139,6 @@ public final class EsInputNodes {
             return optionValue(ACTION_OPTION, String.class, "");
         }
 
-        /** Which clock the host must run this entry on. */
-        public ScriptClock clock() {
-            return optionValue("clock", ScriptClock.class, ScriptClock.TICK);
-        }
-
         /**
          * The value pin follows the <b>referenced asset's</b> declared type, exactly as Unreal's does
          * ({@code UInputAction::ValueType} → {@code K2Node_EnhancedInputAction}'s value pin).
@@ -176,20 +161,15 @@ public final class EsInputNodes {
             ctx.setOutput("elapsedSeconds", instance.elapsedSeconds());
             ctx.setOutput("triggeredSeconds", instance.triggeredSeconds());
 
-            // ⚠️ Which question to ask depends on this node's clock, and the difference is not a
-            // detail. On the SIMULATION clock the gap since the last run may hold several frames, so
-            // the honest answer is the union — a tap that started, triggered and completed inside
-            // one tick would otherwise flow no pin at all for a press the player definitely made.
-            // On the FRAME clock there is no gap to summarise: this handler is here at the moment
-            // the transition happens, and a union would re-run it for something already handled.
-            boolean perFrame = ctx.getOption("clock", ScriptClock.class, ScriptClock.TICK)
-                    == ScriptClock.FRAME;
-
+            // This frame's transition, and there is no other question to ask: the handler runs on
+            // the frame the action does something, so there is no gap for it to summarise. What
+            // survives to the simulation tick is decided one layer up, by what the handler wrote
+            // into the frame cache — see PlayerInputComponent.drainInto.
             List<String> fired = new ArrayList<>(2);
             // Unreal's order, and it is the useful one: whatever a press sets up runs before
             // whatever the held state does with it
             for (TriggerEvent event : PIN_ORDER) {
-                if (perFrame ? instance.fires(event) : instance.firedSinceSnapshot(event)) {
+                if (instance.fires(event)) {
                     fired.add(PIN_NAMES.get(event));
                 }
             }
@@ -497,11 +477,15 @@ public final class EsInputNodes {
      * top of that is a modifier on the binding: a Scalar is sensitivity, a Response Curve is
      * acceleration, a Dead Zone is a threshold.
      *
-     * <p>⚠️ <b>Put this on a handler whose clock is {@code FRAME}.</b> The camera answers the
-     * display, not the simulation: on the tick clock it would turn twenty times a second however
-     * fast the game was drawing, which is the stutter this whole split exists to avoid. The request
-     * is not open on the frame clock and does not need to be — where the view ends up is stated by
-     * the tick's {@code look}, which the component says on its own.
+     * <p>Wire it like anything else — same entry node, same Triggered pin. It takes effect on the
+     * frame it runs, because that is the only clock a handler has; the view is turned once at the
+     * end of that frame with everything asked for during it, which is Unreal's arrangement for
+     * {@code CachedLookInput} exactly ({@code MoverExamplesCharacter.cpp:69}).
+     *
+     * <p>⚠️ <b>It does not go through the movement request, and does not need to.</b> Where the view
+     * ends up is stated by the tick's {@code look}, which the component says on its own from the
+     * host's angles — so a turn made here is already in the next request without this node knowing
+     * anything about one.
      *
      * <p>⚠️ <b>Nothing happens unless an active context binds a mouse axis.</b> That is what stops
      * vanilla turning the player as well ({@code MouseHandlerMixin}), and it is deliberately about

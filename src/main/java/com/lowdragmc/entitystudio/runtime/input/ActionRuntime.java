@@ -138,16 +138,6 @@ public final class ActionRuntime {
         return instance;
     }
 
-    /**
-     * <b>The simulation-tick boundary: what fired since the last one has been read.</b>
-     *
-     * <p>Here rather than on {@link ActionInstance} because the instance's mutators are this
-     * package's business — see {@code ESInputRuntime.endSimTick}, which is the only caller.
-     */
-    public void consumeSnapshot() {
-        instance.clearSinceSnapshot();
-    }
-
     /** Forgets every timer — what removing the last context that wanted this action does. */
     public void reset() {
         triggers.forEach(InputTrigger::reset);

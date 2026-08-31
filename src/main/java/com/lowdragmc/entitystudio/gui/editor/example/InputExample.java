@@ -45,22 +45,18 @@ import org.joml.Vector2f;
  * <h2>The script is events, and nothing runs when nothing is pressed</h2>
  *
  * <pre>
- * [Move]   Triggered ─▶ Set Move Input(value)                       tick
- * [Jump]   Triggered ─▶ Set Flag(JUMP)                              tick
- * [Sprint] Triggered ─▶ Set Flag(SPRINT)                            tick
- * [Sneak]  Triggered ─▶ Set Flag(SNEAK) ─▶ Set Flag(DESCEND)        tick
- * [Prone]  Triggered ─▶ Set Custom Flag(es:prone)                   tick
- * [Look]   Triggered ─▶ Add Control Rotation(value)                 FRAME
+ * [Move]   Triggered ─▶ Set Move Input(value)
+ * [Jump]   Triggered ─▶ Set Flag(JUMP)
+ * [Sprint] Triggered ─▶ Set Flag(SPRINT)
+ * [Sneak]  Triggered ─▶ Set Flag(SNEAK) ─▶ Set Flag(DESCEND)
+ * [Prone]  Triggered ─▶ Set Custom Flag(es:prone)
+ * [Look]   Triggered ─▶ Add Control Rotation(value)
  * </pre>
  *
  * <p>⚠️ <b>There is no release handler and there does not need to be one.</b> The request is rebuilt
  * from nothing every tick, so a flag nobody set this tick is unset and a move nobody asked for is
  * zero. Letting go of a key stops the character because the event stops firing — not because
  * something wrote a zero.
- *
- * <p>⚠️ <b>Look is the one handler on the frame clock, and everything else must not be.</b> Where
- * the camera points answers the display; the other five fill a request, which is a per-tick thing
- * and is not even open on the frame clock. See {@code ScriptClock}.
  *
  * <p>⚠️ <b>Nothing here states the frame {@code forward} is measured in, and that is deliberate.</b>
  * {@code PlayerInputComponent} says it every tick from the host's own angles, along with the fact
@@ -179,13 +175,10 @@ public final class InputExample {
         GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
 
-        // ⚠️ The ONE handler on the frame clock, and the only one that should be. Where the camera
-        // points answers the display, not the simulation: on the tick clock it would turn twenty
-        // times a second however fast the game is drawing. Everything above fills the request, which
-        // is a per-tick thing, so everything above stays on the tick clock.
+        // The camera, wired exactly like everything above it — same kind of entry node, same
+        // Triggered pin, one line. It turns the view every frame and the five above fill a request
+        // that is assembled once a tick, and an author needs to know neither of those things.
         NodeModel look = event(model, BuiltinInputs.LOOK, 900);
-        GraphAuthoring.setOption(look, "clock",
-                com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
         NodeModel turn = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
                 new Vector2f(320, 900));
         GraphAuthoring.wire(model, look, "triggered", turn, "trigger");

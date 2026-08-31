@@ -207,6 +207,23 @@ public final class MoveIntentBuilder {
     }
 
     /**
+     * The character slice as it stands, or null if nothing character-shaped was written.
+     *
+     * <p>For a producer that <b>accumulates into one of these across frames</b> and hands the result
+     * to the request builder at simulation time — see {@code PlayerInputComponent}. The readers above
+     * cover one field each and that caller needs all of them together, including the two
+     * ({@code orientationYaw}, and the flags that qualify it) that have no reader because nothing
+     * else has ever needed to read them back.
+     *
+     * <p>⚠️ {@link #peek}, not {@link #character()}: minting the block is a contribution, so asking
+     * must not be able to turn {@link #touched()} true.
+     */
+    @org.jetbrains.annotations.Nullable
+    public CharacterIntentBlock peekCharacter() {
+        return staging.peek(CharacterIntentBlock.TYPE);
+    }
+
+    /**
      * Freezes what was gathered into the request that will be sent, applied and — if this is a
      * predicting client — replayed.
      *

@@ -22,10 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>The one thing that drives input on the client — on two clocks, in three hooks.</b>
- *
- * <p>Which hook a job is in is the whole of what this class decides, and each answer is the answer
- * to a different question:
+ * <b>The one thing that drives input on the client — two hooks, and only one of them is input.</b>
  *
  * <table>
  *   <tr><th>hook</th><th>job</th><th>why there</th></tr>
@@ -35,19 +32,19 @@ import java.util.Map;
  *           {@code Pre} is before the level ticks, so a prefab that arrived this tick is bound
  *           before its mover is asked anything.</td></tr>
  *   <tr><td>{@code RenderFrameEvent.Pre}<br>({@link #onRenderFrame})</td>
- *       <td>measure the camera, then {@linkplain ESInputRuntime#advance evaluate every active
+ *       <td>measure the view, then {@linkplain ESInputRuntime#advance evaluate every active
  *           action}</td>
- *       <td>Input is <i>maintained</i> at the display's rate, the way Unreal's is. A tap is 50 ms
- *           or less; at 20 Hz a whole press can fall between two evaluations.</td></tr>
- *   <tr><td>{@code ClientTickEvent.Post}<br>({@link #onClientTickEnd})</td>
- *       <td>{@linkplain ESInputRuntime#endSimTick drain what fired}</td>
- *       <td>Input is <i>read</i> by the request, which is per tick. {@code Post} is after every
- *           producer has pulled, so the union covers exactly the gap they saw.</td></tr>
+ *       <td>Input is maintained at the display's rate, the way Unreal's is — and it is the
+ *           <b>only</b> rate: an action's events raise the author's handlers right here, and what
+ *           they write is assembled into a request by {@code PlayerInputComponent} when the
+ *           simulation asks.</td></tr>
  * </table>
  *
- * <p>⚠️ <b>Evaluation used to be in the first row</b>, on the argument that the request it feeds is
- * per tick. That conflated maintaining the state with reading it, and the cost was a
- * {@code ClientKeyEdges} counting GLFW callbacks to recover the presses the sampling missed.
+ * <p>⚠️ <b>There was a third hook</b>, on {@code ClientTickEvent.Post}, draining a per-action latch
+ * of "everything that fired since the last tick". It existed because handlers ran on the simulation
+ * clock while evaluation ran here, so something had to bridge the gap. Handlers run here now, and
+ * the only thing that still has to survive to the tick — which flags were raised — is accumulated
+ * by the component that raised them.
  *
  * <h2>Polled, not evented</h2>
  *
@@ -131,17 +128,6 @@ public final class ESClientInput {
         // the evaluation would let a frame in which nothing was bound count the previous frame's
         // motion a second time.
         ClientMouse.clear();
-    }
-
-    /**
-     * <b>The simulation tick has read what it needed; forget what fired.</b>
-     *
-     * <p>{@code Post}, so it runs after the level has ticked and every producer has pulled. See
-     * {@code ESInputRuntime.endSimTick} for why the runtime drains this rather than the consumer.
-     */
-    @SubscribeEvent
-    public static void onClientTickEnd(ClientTickEvent.Post event) {
-        ESInputRuntime.get().endSimTick();
     }
 
     /**

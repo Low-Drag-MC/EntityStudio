@@ -20,20 +20,6 @@ public final class ActionInstance {
     private float elapsedTriggeredSeconds;
 
     /**
-     * <b>Every {@link TriggerEvent} this action has fired since the last snapshot consumed it</b>, as
-     * a bit per ordinal.
-     *
-     * <p>⚠️ <b>The state above is maintained on the frame clock; the request is a snapshot on the
-     * simulation tick.</b> So a whole press can start, trigger and complete between two snapshots,
-     * and {@link #event()} — which is only ever the last <i>frame's</i> transition — would report
-     * nothing about it. A union is the only thing a snapshot can honestly read.
-     *
-     * <p>It is the same problem {@code ClientKeyEdges} solves one layer down, and for the same
-     * reason: a tap is shorter than the gap between the things that look at it.
-     */
-    private int firedSinceSnapshot;
-
-    /**
      * The modified, accumulated value.
      *
      * <p>⚠️ <b>Reported even when the action is not triggering</b>, unlike Unreal's
@@ -61,31 +47,6 @@ public final class ActionInstance {
         return event.fires(bound);
     }
 
-    /**
-     * Whether {@code bound} fired at any point since the last snapshot — see
-     * {@link #firedSinceSnapshot}.
-     *
-     * <p>This is what a consumer running on the <b>simulation</b> clock asks. One running on the
-     * frame clock asks {@link #fires} instead, because it is there at the moment it happens and
-     * wants that frame's transition rather than everything since some other clock last looked.
-     */
-    public boolean firedSinceSnapshot(TriggerEvent bound) {
-        return (firedSinceSnapshot & bit(bound)) != 0;
-    }
-
-    /**
-     * Forgets what fired. Called by the runtime at the simulation-tick boundary, <b>never by a
-     * consumer</b>: two producers on one entity read the same instance, and whichever ran first
-     * would otherwise eat the other's events.
-     */
-    void clearSinceSnapshot() {
-        firedSinceSnapshot = 0;
-    }
-
-    private static int bit(TriggerEvent event) {
-        return 1 << event.ordinal();
-    }
-
     /** Seconds the action has spent being evaluated at all — {@code Ongoing} plus {@code Triggered}. */
     public float elapsedSeconds() {
         return elapsedProcessedSeconds;
@@ -100,14 +61,6 @@ public final class ActionInstance {
         this.value = value;
         this.state = state;
         this.event = event;
-        // ⚠️ Every event this transition fires, not just the reported one: a press that both starts
-        // and triggers on one frame has done both, and a snapshot bound to Started must see it —
-        // see TriggerEvent.Internal.STARTED_AND_TRIGGERED.
-        for (TriggerEvent candidate : TriggerEvent.values()) {
-            if (candidate != TriggerEvent.NONE && event.fires(candidate)) {
-                firedSinceSnapshot |= bit(candidate);
-            }
-        }
         elapsedProcessedSeconds += state != TriggerState.NONE ? deltaSeconds : 0f;
         elapsedTriggeredSeconds += event.reported() == TriggerEvent.TRIGGERED ? deltaSeconds : 0f;
         if (state == TriggerState.NONE) {
@@ -125,6 +78,5 @@ public final class ActionInstance {
         event = TriggerEvent.Internal.NONE;
         elapsedProcessedSeconds = 0f;
         elapsedTriggeredSeconds = 0f;
-        firedSinceSnapshot = 0;
     }
 }

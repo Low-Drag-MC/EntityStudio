@@ -185,25 +185,6 @@ public final class ESInputRuntime {
     }
 
     /**
-     * <b>The simulation-tick boundary: everything that fired since the last one has been read.</b>
-     *
-     * <p>Called once per client tick, <b>after</b> the level has ticked and every producer has
-     * pulled — {@code ClientTickEvent.Post}. Evaluation itself happens on the frame clock, so what
-     * this drains is the union of however many frames fell in the gap; see
-     * {@link ActionInstance#firedSinceSnapshot}.
-     *
-     * <p>⚠️ <b>Here rather than in the consumer</b>, which is the same reason
-     * {@code ClientKeyEdges.drain} is not called by whoever read the counts: two producers on one
-     * entity share these instances, and the first to look would take the events away from the
-     * second.
-     */
-    public void endSimTick() {
-        for (Bound bound : actions.values()) {
-            bound.runtime().consumeSnapshot();
-        }
-    }
-
-    /**
      * <b>Whether an active context binds the mouse</b>, and therefore whether the prefab is taking
      * the camera over this frame.
      *
