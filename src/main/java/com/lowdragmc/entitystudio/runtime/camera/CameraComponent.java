@@ -18,10 +18,17 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * — points along. Anything that wants the camera to look somewhere the body is not steering toward
  * (free look, a lock-on, a cutscene) cannot be said with one number.
  *
- * <p>So this keeps its own {@link #yaw}/{@link #pitch}/{@link #roll}, and {@link #following}
- * decides whether they are copied from the host each frame. <b>Following is the default and the
- * ordinary case</b>: independent storage exists so that "not following" is expressible, not so that
- * the two are usually different.
+ * <p>So this keeps its own {@link #yaw}/{@link #pitch}, eased toward the host's each frame — which
+ * is what {@link #rotationLagSpeed} acts on.
+ *
+ * <p>⚠️ <b>It does not have a "stop following" switch, and that is deliberate.</b> There was one for
+ * two commits, on the theory that free look and cutscenes needed the camera to come off the body.
+ * They do not: Unreal points a cutscene camera by <b>changing which actor the viewport is</b>
+ * ({@code APlayerController::SetViewTargetWithBlend}), and Minecraft has the same call
+ * ({@code Minecraft.setCameraEntity}, which is what {@code /spectate} uses). Switching the camera
+ * entity brings this whole component along to the new one — and, because {@code GameRenderer.pick}
+ * also reads {@code getCameraEntity()}, it keeps the crosshair and what a click hits in agreement,
+ * which detaching the rotation cannot.
  *
  * <h2>⚠️ Nothing here crosses the wire</h2>
  *
@@ -85,6 +92,30 @@ public class CameraComponent extends ESComponent {
     public float roll = 0f;
 
     /**
+     * <b>How far up and down the view may be aimed</b>, in degrees. Unreal's
+     * {@code APlayerCameraManager.ViewPitchMin} / {@code ViewPitchMax}.
+     *
+     * <p>Defaults are Minecraft's own ±90 — straight up and straight down — so a fresh component
+     * changes nothing. Narrowing them is what a vehicle, a mounted gun or a fixed-angle level wants.
+     *
+     * <p>⚠️ <b>Narrower than vanilla works; wider does not.</b> {@code Entity.turn} clamps to ±90
+     * itself, after we have had our say, so a value outside that range is silently ignored. Going
+     * wider would need a mixin on that method and nothing has asked for it — a camera that can look
+     * past straight up is a somersault, not a setting.
+     *
+     * <p>⚠️ Applied to the <b>result</b>, not to the increment: {@code Entity.turn} multiplies what
+     * it is given by {@code 0.15} and adds it, so the limit has to be turned back into an allowance
+     * before it is handed over. See {@code PlayerInputComponent.applyControlRotation}.
+     */
+    @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
+    @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    public float pitchMin = -90f;
+
+    @Configurable(name = "es.camera.pitch_max", tips = "es.camera.pitch_limit.tip")
+    @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
+    public float pitchMax = 90f;
+
+    /**
      * <b>Sideways offset of the camera</b>, in blocks, positive to the right. Unreal's
      * {@code USpringArmComponent.SocketOffset} on its Y — the over-the-shoulder camera.
      *
@@ -136,7 +167,6 @@ public class CameraComponent extends ESComponent {
 
     private float yaw;
     private float pitch;
-    private boolean following = true;
 
     /**
      * Whether {@link #yaw}/{@link #pitch} hold anything yet.
@@ -146,22 +176,6 @@ public class CameraComponent extends ESComponent {
      * fields alone. The first frame jumps; every frame after it eases.
      */
     private boolean placed;
-
-    /**
-     * Whether the camera copies the host's angles each frame.
-     *
-     * <p>True is the ordinary case and the default. False is free look, a lock-on, a cutscene — and
-     * ⚠️ while it is false the crosshair stops agreeing with what a click would hit, because
-     * {@code GameRenderer.pick} raycasts along {@code entity.getViewVector()} and not along the
-     * camera. Whatever switches this off owes the player an answer about interaction.
-     */
-    public boolean isFollowing() {
-        return following;
-    }
-
-    public void setFollowing(boolean following) {
-        this.following = following;
-    }
 
     /** Where the camera looks. Meaningful in both camera modes. */
     public float yaw() {
@@ -173,8 +187,7 @@ public class CameraComponent extends ESComponent {
     }
 
     /**
-     * Points the camera. Called by the client driver every frame — from the host's angles while
-     * {@linkplain #isFollowing following}, and from whatever took it over otherwise.
+     * Points the camera. Called by the client driver every frame, from the host's angles.
      */
     public void setRotation(float yaw, float pitch) {
         this.yaw = yaw;
@@ -211,10 +224,43 @@ public class CameraComponent extends ESComponent {
                 net.minecraft.util.Mth.lerp(alpha, pitch, targetPitch));
     }
 
+    /**
+     * <b>How much of an asked-for pitch change this camera's limits allow.</b>
+     *
+     * <p>⚠️ <b>The limit is on the resulting angle, not on the increment</b>, so it cannot simply be
+     * applied to the ask. {@code Entity.turn} multiplies what it is handed by {@link #TURN_SCALE} and
+     * adds that — clamping the increment would cap how <i>fast</i> the view pitches while still
+     * letting it reach straight up, and the number in the inspector would mean nothing like what it
+     * says.
+     *
+     * <p>Here rather than in the caller because it is a property of the camera's limits, and because
+     * a private method taking an {@code Entity} is a piece of arithmetic no test can reach.
+     *
+     * @param currentPitch the angle now, degrees
+     * @param asked        the increment about to be handed to {@code Entity.turn}
+     */
+    public float allowedPitchDelta(float currentPitch, float asked) {
+        if (pitchMin <= -90f && pitchMax >= 90f) {
+            return asked;   // vanilla's own limits; nothing to add
+        }
+        float wanted = currentPitch + asked * TURN_SCALE;
+        float clamped = Math.max(pitchMin, Math.min(pitchMax, wanted));
+        return (clamped - currentPitch) / TURN_SCALE;
+    }
+
+    /**
+     * What {@code Entity.turn} multiplies its arguments by before adding them
+     * ({@code Entity.turn}: {@code (float) xRot * 0.15F}).
+     *
+     * <p>⚠️ Copied rather than derived — there is nothing to derive it from — and stated here so the
+     * one piece of code depending on it says which line it depends on.
+     */
+    public static final float TURN_SCALE = 0.15f;
+
     @Override
     public String toString() {
         return "CameraComponent{distance=" + distance + ", side=" + sideOffset
                 + ", height=" + heightOffset + ", roll=" + roll
-                + ", lag=" + rotationLagSpeed + ", following=" + following + "}";
+                + ", lag=" + rotationLagSpeed + "}";
     }
 }

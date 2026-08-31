@@ -10,6 +10,7 @@ import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
@@ -354,11 +355,24 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         }
         Entity host = hostEntity();
         if (host != null) {
-            host.turn(pendingYaw, pendingPitch);
+            host.turn(pendingYaw, allowedPitch(host, pendingPitch));
         }
         pendingYaw = 0f;
         pendingPitch = 0f;
     }
+
+    /**
+     * <b>As much of the asked-for pitch as this prefab's camera allows.</b>
+     *
+     * <p>Wiring only — the arithmetic is {@link CameraComponent#allowedPitchDelta}, which is where a
+     * test can reach it. Costs one component lookup per frame on the one entity that gets this far
+     * at all ({@link #steeredHere} has already answered yes).
+     */
+    private static float allowedPitch(Entity host, float asked) {
+        CameraComponent camera = ESEntityRuntime.find(host, CameraComponent.class);
+        return camera == null ? asked : camera.allowedPitchDelta(host.getXRot(), asked);
+    }
+
 
     /** What this frame's handlers have asked the view to turn by — see {@link #addControlRotation}. */
     private float pendingYaw;

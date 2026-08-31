@@ -62,14 +62,9 @@ public final class ESCameraDriver {
     /**
      * <b>Where the camera looks.</b>
      *
-     * <p>The event arrives holding the entity's own angles, which is exactly what a
-     * {@linkplain CameraComponent#isFollowing following} camera wants — so the follow case is
-     * "record them and hand them straight back", and the only thing that actually changes is the
-     * roll vanilla left at zero.
-     *
-     * <p>⚠️ <b>The recording happens either way</b>, and that is what makes taking the camera over
-     * continuous rather than a jump: whatever switches {@code following} off inherits the angles the
-     * player was already looking along instead of snapping to whatever the field last held.
+     * <p>The event arrives holding the entity's own angles, so with no lag configured this is
+     * "hand them straight back" and the only thing that changes is the roll vanilla left at zero.
+     * With lag it is the same angles, approached rather than snapped to.
      */
     @SubscribeEvent
     public static void onComputeCameraAngles(ViewportEvent.ComputeCameraAngles event) {
@@ -84,9 +79,7 @@ public final class ESCameraDriver {
         if (camera == null) {
             return;
         }
-        if (camera.isFollowing()) {
-            camera.followTowards(event.getYaw(), event.getPitch(), sinceLastSetup());
-        }
+        camera.followTowards(event.getYaw(), event.getPitch(), sinceLastSetup());
         event.setYaw(camera.yaw());
         event.setPitch(camera.pitch());
         event.setRoll(camera.roll);
