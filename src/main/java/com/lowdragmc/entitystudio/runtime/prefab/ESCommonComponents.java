@@ -110,6 +110,14 @@ public final class ESCommonComponents {
                 .category(ESComponentType.CONTROL)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
                 .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE));
+        // Describes how the camera behaves while you are looking through this prefab. Registered on
+        // both dists for the reason every component here is: a type a dedicated server does not know
+        // is discarded on load, and it would take the whole object under it with it. It does no work
+        // on either side — it is read by client/camera/ESCameraDriver from two vanilla events.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.camera.CameraComponent::new)
+                .category(ESComponentType.RENDERING));
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab
         // contributing two of them means two, and picking one would be a silent loss.
