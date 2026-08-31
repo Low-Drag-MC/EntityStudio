@@ -47,12 +47,19 @@ import java.util.List;
  */
 public class SkeletonPreviewPanel extends UIElement {
 
-    /** Weight 0 — the bone takes no part. Cold and dim, so an excluded chain reads as switched off. */
-    private static final int COLD_COLOR = 0xFF3A4A6A;
+    /**
+     * Weight 0 — the bone takes no part.
+     *
+     * <p>⚠️ Cold, not <i>dark</i>. It used to be {@code #3A4A6A}, which against this viewport's
+     * {@code #151515} is barely a line at all — so an empty mask looked like an overlay that had
+     * failed rather than like a mask with nothing in it, and there was no way to tell "excluded"
+     * from "not drawn". Legibility is the floor; the cold/warm difference carries the meaning.
+     */
+    private static final int COLD_COLOR = 0xFF7C90C8;
     /** Weight 1 — the bone is fully the layer's. */
     private static final int HOT_COLOR = 0xFF5AE08A;
     /** Above 1: only a Weight Factor table can get here, and it is worth seeing that it did. */
-    private static final int OVER_COLOR = 0xFFE0C24A;
+    private static final int OVER_COLOR = 0xFFFFD24A;
     /** The bone the tree and the details pane are on. */
     private static final int FOCUS_COLOR = 0xFFFFFFFF;
     /**
@@ -62,7 +69,7 @@ public class SkeletonPreviewPanel extends UIElement {
      * this table deliberately leaves out, and this is a bone the table could never mention. A whole
      * limb in this colour is how an author finds out the Preview Model is a different rig.
      */
-    private static final int FOREIGN_COLOR = 0xFF6A3A4A;
+    private static final int FOREIGN_COLOR = 0xFFC05A72;
     /** Half-length of a joint marker's arms, in world units. Small enough not to hide a short bone. */
     private static final float MARKER_SIZE = 0.03f;
 

@@ -158,21 +158,32 @@ public class SkeletonEditorScenario implements UIScenario {
                 });
 
         // ---- 3. author a table on it ----
-        s.group("the copy carries no tables until one is added", g -> g
-                .check("none to start with",
-                        ctx -> view(ctx).state().document.profileNames().isEmpty())
-                .step("add a blend mask and name it", ctx -> {
-                    var state = view(ctx).state();
-                    String created = state.document.addProfile(MASK, BlendProfileMode.BLEND_MASK);
-                    state.setSelectedProfile(created);
-                    ctx.put(PROFILE, created);
-                    ctx.log("created table " + created);
-                })
-                .check("it is the selected one",
-                        ctx -> MASK.equals(view(ctx).state().selectedProfile()))
-                .check("and every bone weighs 0, which is what a mask's default is",
-                        ctx -> weight(ctx, ctx.get(BONE)) == 0f
-                                && weight(ctx, ctx.get(OUTSIDE)) == 0f))
+        s.check("the copy carries no tables to start with",
+                ctx -> view(ctx).state().document.profileNames().isEmpty());
+
+        // ⚠️ The button is PRESSED, not called. "Add Blend Profile" lives in the details pane's own
+        // list; a step that called addProfile would pass with the button unwired, which is the whole
+        // of what an author has to click to get started.
+        EsUiTest.clickPoint(s, "press Add Blend Profile", EsUiTest.at("#es_skeleton_add_profile"));
+        s.settleMs(300)
+                .group("adding one selects it", g -> g
+                        .check("a table exists now", ctx -> {
+                            var names = view(ctx).state().document.profileNames();
+                            ctx.log("tables = " + names);
+                            return names.size() == 1;
+                        })
+                        .check("and it is the one being edited", ctx ->
+                                view(ctx).state().selectedProfile() != null)
+                        .step("name it", ctx -> {
+                            var state = view(ctx).state();
+                            String created = state.selectedProfile();
+                            state.document.renameProfile(created, MASK);
+                            state.setSelectedProfile(MASK);
+                            ctx.put(PROFILE, MASK);
+                        })
+                        .check("every bone weighs 0, which is what a mask's default is",
+                                ctx -> weight(ctx, ctx.get(BONE)) == 0f
+                                        && weight(ctx, ctx.get(OUTSIDE)) == 0f))
                 .screenshot("51_skel_empty_mask");
 
         // Through the tree's own context-menu action rather than by writing the entry: that menu
@@ -211,6 +222,67 @@ public class SkeletonEditorScenario implements UIScenario {
                 })
                 .check("and it beat the subtree entry because it was added later",
                         ctx -> weight(ctx, ctx.get(BONE)) == 1f));
+
+        // ⚠️ The entry list is the only place application order can be seen or changed, and order IS
+        // the semantics — "the whole arm, except the hand" is two overlapping entries and nothing
+        // else. So the arrows are pressed for real, and what is asserted is the WEIGHT that comes
+        // out the other end rather than the index in a list.
+        s.settleMs(300)
+                .check("both entries have a row", ctx ->
+                        ctx.count("#es_skeleton_entry_0") == 1 && ctx.count("#es_skeleton_entry_1") == 1);
+        EsUiTest.clickPoint(s, "move the graded entry earlier", EsUiTest.at("#es_skeleton_entry_up_1"));
+        s.settleMs(300)
+                .group("reordering changes which entry wins", g -> g
+                        .check("the subtree entry now overwrites the graded one", ctx -> {
+                            float value = weight(ctx, ctx.get(CHILD));
+                            ctx.log("child weight after moving it earlier = " + value);
+                            return value == 1f;
+                        })
+                        .check("and the list agrees about the order", ctx -> {
+                            var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
+                            return profile != null && profile.entries.get(0).bone.equals(ctx.get(CHILD));
+                        }));
+        EsUiTest.clickPoint(s, "move it back", EsUiTest.at("#es_skeleton_entry_down_0"));
+        s.settleMs(300)
+                .check("the graded value is back", ctx ->
+                        Math.abs(weight(ctx, ctx.get(CHILD)) - 0.25f) < 1e-4f);
+
+        // ⚠️ The one thing an entry row cannot offer: a bone that has no row yet. It appears only for
+        // that case, which is also why it has to be tested — a block that is conditional on state is
+        // a block that can be conditional on the wrong state and never appear at all.
+        s.step("focus a bone that is not in the table", ctx ->
+                        view(ctx).state().setFocusedBone(ctx.get(OUTSIDE)))
+                .settleMs(300)
+                .check("the pane offers to put it in", ctx ->
+                        ctx.count("#es_skeleton_include_bone") == 1);
+        EsUiTest.clickPoint(s, "press Include This Bone Only",
+                EsUiTest.at("#es_skeleton_include_bone"));
+        s.settleMs(300)
+                .group("the button writes the entry the menu would have", g -> g
+                        .check("the bone is in now", ctx -> weight(ctx, ctx.get(OUTSIDE)) == 1f)
+                        .check("as a third entry", ctx -> {
+                            var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
+                            return profile != null && profile.entries.size() == 3;
+                        })
+                        .check("and the offer is gone, because it now has a row", ctx ->
+                                ctx.count("#es_skeleton_include_bone") == 0));
+        EsUiTest.clickPoint(s, "take it back out with the row's x",
+                EsUiTest.at("#es_skeleton_entry_remove_2"));
+        s.settleMs(300)
+                .group("and the row's x takes it out again", g -> g
+                        .check("back to nothing", ctx -> weight(ctx, ctx.get(OUTSIDE)) == 0f)
+                        .check("and two entries", ctx -> {
+                            var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
+                            return profile != null && profile.entries.size() == 2;
+                        }));
+
+        EsUiTest.clickPoint(s, "click the first entry's row", EsUiTest.at("#es_skeleton_entry_0"));
+        s.settleMs(300)
+                .check("clicking a row focuses that bone", ctx -> {
+                    String focused = view(ctx).state().focusedBone();
+                    ctx.log("focused = " + focused);
+                    return ctx.<String>get(BONE).equals(focused);
+                });
 
         // ⚠️ The headline of this pass. The bone tree and every weight used to be built from the
         // PREVIEWED model's rig, so choosing a Preview Model changed which bones the skeleton

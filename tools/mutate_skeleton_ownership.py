@@ -67,6 +67,43 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/AnimationBlueprintResource.java",
      "        if (!blueprint.targetSkeleton().isEmpty()) {",
      "        if (true) {"),
+
+    # ---- the details pane's lists, which are what an author actually clicks ------------------
+    (UITEST, "Add Blend Profile adds one without selecting it",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "                            () -> state.setSelectedProfile(state.document.addProfile(\n"
+     "                                    \"Blend Mask\", BlendProfileMode.BLEND_MASK))))",
+     "                            () -> state.document.addProfile(\n"
+     "                                    \"Blend Mask\", BlendProfileMode.BLEND_MASK)))"),
+
+    (UITEST, "the reorder arrows are swapped",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "        Button earlier = iconButton(Icons.UP, \"es.skeleton.entry.earlier\",\n"
+     "                () -> editor.accept(\"es.skeleton.edit.reorder\",\n"
+     "                        () -> state.document.moveEarlier(selected, entry)));",
+     "        Button earlier = iconButton(Icons.UP, \"es.skeleton.entry.earlier\",\n"
+     "                () -> editor.accept(\"es.skeleton.edit.reorder\",\n"
+     "                        () -> state.document.moveLater(selected, entry)));"),
+
+    (UITEST, "clicking an entry row does not focus its bone",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "        row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setFocusedBone(entry.bone));",
+     "        row.addEventListener(UIEvents.MOUSE_DOWN, e -> {});"),
+
+    (UITEST, "the offer to add the focused bone never appears",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "        if (!state.writable || bone == null || bone.isEmpty()\n"
+     "                || state.document.hasEntry(selected, bone)) {",
+     "        if (true) {"),
+
+    (UITEST, "an entry row's x removes nothing",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "        Button remove = iconButton(Icons.CLOSE, \"es.skeleton.entry.remove\",\n"
+     "                () -> editor.accept(\"es.skeleton.edit.clear\",\n"
+     "                        () -> state.document.remove(selected, entry.bone)));",
+     "        Button remove = iconButton(Icons.CLOSE, \"es.skeleton.entry.remove\",\n"
+     "                () -> editor.accept(\"es.skeleton.edit.clear\", () -> {\n"
+     "                }));"),
 ]
 
 

@@ -102,9 +102,9 @@
   background: #1E1E1E;
 }
 
-.es-skeleton-details {
-  background: #1E1E1E;
-}
+// ⚠️ No background. The Inspector inside it draws its own, and painting a second one behind it made
+// the pane a flat slab that the groups did not sit on so much as disappear into. The two panes
+// either side have one because their contents are transparent; this one's are not.
 
 // One bone. Hover and selection are the tree's own states; this only gives them a surface to read
 // on, against a panel that is otherwise exactly the row's colour.
@@ -113,6 +113,29 @@
 }
 
 .es-skeleton-bone-row:selected {
+  background: #3E4A5A;
+}
+
+// A list drawn by the details pane — blend profiles, and the entries of one.
+//
+// These are not TreeList rows, so :selected (a widget state) is not available to them; the pane adds
+// `.es-selected` to whichever row is current. The colours are deliberately the bone tree's, because
+// selecting a profile row and selecting a bone row are the same gesture and had better look it.
+// ⚠️ `background`, not `overlay` — an overlay paints over every child, and this element's children
+// are the rows. Sunk rather than outlined, which is why one flat fill is enough.
+.es-skeleton-list {
+  background: #151515;
+}
+
+.es-skeleton-list-row {
+  background: #00000000;
+}
+
+.es-skeleton-list-row:hovered {
+  background: #343434;
+}
+
+.es-skeleton-list-row.es-selected {
   background: #3E4A5A;
 }
 
