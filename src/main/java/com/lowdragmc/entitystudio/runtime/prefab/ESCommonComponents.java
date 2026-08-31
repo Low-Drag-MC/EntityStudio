@@ -95,10 +95,20 @@ public final class ESCommonComponents {
         // ⚠️ Brings an input context with it. On its own this component binds no key: it runs a
         // script when an action fires, and which key produces an action is the other component. See
         // ESComponentType#companions for the report that made this necessary.
+        //
+        // ⚠️⚠️ ALWAYS, and this one is not an optimisation question. This component's frame work is
+        // the handlers an author put on the frame clock — the camera above all — and the default
+        // (WHEN_DRAWN) asks whether anything has DRAWN the owner recently. Minecraft draws no local
+        // player in first person and neither does ESMountRenderer, so nothing ever calls noteDrawn()
+        // for the tree of the person holding the mouse: on the default, looking around would work in
+        // third person and do nothing at all in first. The saving WHEN_DRAWN buys is for work whose
+        // only product is what is on screen, and where the camera points is not that — it is what
+        // decides what is on screen.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent::new)
                 .category(ESComponentType.CONTROL)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS)
                 .companions(com.lowdragmc.entitystudio.runtime.input.InputContextComponent.TYPE));
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab

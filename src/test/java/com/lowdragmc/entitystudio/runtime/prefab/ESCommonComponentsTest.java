@@ -167,6 +167,49 @@ class ESCommonComponentsTest {
     }
 
     /**
+     * ⚠️⚠️ <b>Frame work in the CONTROL category runs whether or not anybody drew the body.</b>
+     *
+     * <p>{@link ESComponentType.FrameVisibility#WHEN_DRAWN} is the default and it asks whether
+     * something has <i>drawn the owner</i> recently — which is the right question for a playhead and
+     * the wrong one for a control. <b>Minecraft draws no local player in first person</b>, and
+     * neither does {@code ESMountRenderer}, so nothing ever calls {@code noteDrawn()} for the tree of
+     * the person holding the mouse.
+     *
+     * <p>That is exactly how this shipped for a round: {@code player_input} grew an
+     * {@code updateFrame} to run the camera handlers and inherited the default, so looking around
+     * worked in third person and did nothing whatsoever in first. Nothing threw and nothing logged —
+     * the camera simply did not move, in the one view where the feature is the point.
+     *
+     * <p>Written as a rule over the category rather than as {@code assertEquals} on one id, because
+     * the next control component to want a frame hook will be written by somebody who has not read
+     * this.
+     */
+    @Test
+    void frameWorkThatAnswersTheKeyboardDoesNotWaitToBeDrawn() {
+        List<String> checked = new ArrayList<>();
+        List<String> wrong = new ArrayList<>();
+        for (ESComponentType type : ESCommonComponents.shipped()) {
+            if (!ESComponentType.CONTROL.equals(type.category())) {
+                continue;
+            }
+            ESComponent probe = ESComponents.create(type.id());
+            assertNotNull(probe);
+            if (!probe.participatesInFrame()) {
+                continue;
+            }
+            checked.add(type.id());
+            if (type.frameVisibility() != ESComponentType.FrameVisibility.ALWAYS) {
+                wrong.add(type.id() + " is " + type.frameVisibility());
+            }
+        }
+        assertEquals(List.of("player_input"), checked,
+                "the set this rule covers changed — is the new one really a control?");
+        assertTrue(wrong.isEmpty(), "these do frame work for the person at the keyboard but are "
+                + "skipped while nothing has drawn the body, which is every first-person frame: "
+                + wrong);
+    }
+
+    /**
      * <b>Every shipped component has a label in the Add Component menu.</b>
      *
      * <p>⚠️ <b>A type that names no label uses its id as one.</b> {@code ESComponentType.displayName}
