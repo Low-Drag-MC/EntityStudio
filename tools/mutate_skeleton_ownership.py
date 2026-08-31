@@ -78,8 +78,8 @@ MUTATIONS = [
 
     (UITEST, "the reorder arrows are swapped",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "                            () -> state.document.moveEarlier(selected, entry)));",
-     "                            () -> state.document.moveLater(selected, entry)));"),
+     "                            () -> onSelected(current -> state.document.moveEarlier(current, entry))));",
+     "                            () -> onSelected(current -> state.document.moveLater(current, entry))));"),
 
     (UITEST, "clicking an entry row does not focus its bone",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
@@ -88,12 +88,10 @@ MUTATIONS = [
 
     (UITEST, "a bone with no entry gets no editor, only a read-out",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "        var profile = state.document.profile(selected);\n"
-     "        boolean isMask = profile == null || profile.mode.isMask();\n"
+     "        boolean isMask = selectedMode().isMask();\n"
      "        NumberConfigurator scale = new NumberConfigurator(\"es.skeleton.scale\",",
-     "        var profile = state.document.profile(selected);\n"
-     "        boolean isMask = profile == null || profile.mode.isMask();\n"
-     "        if (!authored) return group;\n"
+     "        boolean isMask = selectedMode().isMask();\n"
+     "        if (!hasEntry(bone)) return group;\n"
      "        NumberConfigurator scale = new NumberConfigurator(\"es.skeleton.scale\","),
 
     # ⚠️ The two halves of "you can type more than one character into this pane". Both were absent
@@ -113,12 +111,29 @@ MUTATIONS = [
      "        if (false) {\n"
      "            return;   // retried next tick"),
 
-    (UITEST, "Remove From This Profile removes nothing",
+    (UITEST, "an entry row's x removes nothing",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "                    click -> editor.accept(\"es.skeleton.edit.clear\",\n"
-     "                            () -> state.document.remove(selected, bone)));",
-     "                    click -> editor.accept(\"es.skeleton.edit.clear\", () -> {\n"
-     "                    }));"),
+     "                            () -> onSelected(current -> state.document.remove(current, entry.bone))));",
+     "                            () -> { }));"),
+
+    # ---- the lists have to follow the document while a field holds the keyboard --------------
+    (UITEST, "the lists only refresh when the pane is rebuilt",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/LiveRowList.java",
+     "        addEventListener(UIEvents.TICK, e -> refresh());",
+     "        // addEventListener(UIEvents.TICK, e -> refresh());"),
+
+    # ⚠️ NOT mutated here: "the rename setter captures the name it was built with".
+    #
+    # That was the real bug — the setter closed over the selected profile's NAME, which a rename
+    # makes into a different key, so typing "Torso" over "UpperBody" renamed it to "T" and every
+    # later keystroke renamed a profile that no longer existed. It needs no synthetic mutation
+    # because the scenario was written against the bug and watched to fail on it: "the document
+    # renamed it" and "and the row says the new name" both went red before the capture was removed.
+    #
+    # Two attempts to express it as a one-line mutation were worse than nothing and are recorded so
+    # nobody writes them a third time: reading "the first profile in the document" is EQUIVALENT to
+    # reading the selected one when the fixture has a single profile, and declaring the captured
+    # local without using it changes no behaviour at all. A mutation that cannot fail proves nothing.
 ]
 
 

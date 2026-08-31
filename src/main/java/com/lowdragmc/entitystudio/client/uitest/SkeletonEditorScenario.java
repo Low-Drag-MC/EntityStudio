@@ -62,6 +62,8 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String SHOWN_BEFORE = "shown_before";
 
     private static final String MASK = "UpperBody";
+    /** What the mask is briefly renamed to, to watch the profile list follow it. */
+    private static final String RENAMED = "Torso";
     /** A second character, so "the preview is a different rig" is a real difference and not a nuance. */
     private static final String OTHER_MODEL = "mc_man";
 
@@ -287,13 +289,23 @@ public class SkeletonEditorScenario implements UIScenario {
                             var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
                             return profile != null && profile.entries.size() == 3;
                         })
-                        // ⚠️ Still deferred, and that is the point: nothing has taken the keyboard
-                        // away, so the pane is deliberately out of date and the author can go on
-                        // typing. The first version of this check asserted the opposite and failed.
-                        .check("and the rebuild is still being held off", ctx -> {
+                        // ⚠️⚠️ The list has to show it WHILE the field still has the keyboard. The
+                        // pane's own rebuild is deliberately deferred so the field survives — and a
+                        // list that could only refresh with that rebuild therefore froze: the entry
+                        // was created and the author could not see it until they selected a
+                        // different bone. Asserted on the ROWS, not on the document.
+                        .check("the entry list shows it straight away, without a rebuild", ctx -> {
                             var details = view(ctx).details();
-                            return details.isEditing()
-                                    && !details.signatureForTest().equals(details.builtSignatureForTest());
+                            var rows = details.entryRowsForTest();
+                            ctx.log("entry rows while typing = " + rows
+                                    + ", still editing = " + details.isEditing());
+                            return details.isEditing() && rows.contains(ctx.<String>get(OUTSIDE));
+                        })
+                        // and it did not even cost a deferred rebuild: creating an entry changes no
+                        // configurator in this pane, only the list — which owns itself
+                        .check("and the pane never needed rebuilding for it", ctx -> {
+                            var details = view(ctx).details();
+                            return details.signatureForTest().equals(details.builtSignatureForTest());
                         }));
 
         // clicking the profile it is already on: no change to anything except who holds the keyboard
@@ -305,15 +317,17 @@ public class SkeletonEditorScenario implements UIScenario {
                             var details = view(ctx).details();
                             return details.signatureForTest().equals(details.builtSignatureForTest());
                         }));
-        EsUiTest.clickPoint(s, "take it back out with Remove From This Profile",
-                EsUiTest.at("#es_skeleton_clear_bone"));
+        EsUiTest.clickPoint(s, "take it back out with the row's own x",
+                EsUiTest.at("#es_skeleton_entry_remove_2"));
         s.settleMs(300)
-                .group("and Remove takes it out again", g -> g
+                .group("the row's x is the only remove there needs to be", g -> g
                         .check("back to nothing", ctx -> weight(ctx, ctx.get(OUTSIDE)) == 0f)
                         .check("and two entries", ctx -> {
                             var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
                             return profile != null && profile.entries.size() == 2;
-                        }));
+                        })
+                        .check("and the list dropped its row", ctx ->
+                                !view(ctx).details().entryRowsForTest().contains(ctx.get(OUTSIDE))));
 
         // ⚠️⚠️ The other half, and it needs its own case. Above, the keyboard guard is what saves the
         // field — the entry is being CREATED, which really is a structural change. Here the bone
@@ -349,6 +363,38 @@ public class SkeletonEditorScenario implements UIScenario {
                             return profile != null && profile.entries.size() == 2
                                     && Math.abs(profile.entries.get(1).scale - 0.5f) < 1e-4f;
                         }));
+
+        // ⚠️ Same shape as the entry list, in the other list: renaming a profile is typed into a
+        // field, so the pane's rebuild is being held off — and the profile list showed the OLD name
+        // until something else forced one. The list is asserted on its rows, and while typing.
+        s.step("select the profile row so its Name field is on screen", ctx ->
+                view(ctx).state().setSelectedProfile(ctx.get(PROFILE)));
+        EsUiTest.clickPoint(s, "click into the profile's Name field",
+                EsUiTest.at("#es_skeleton_profile_name_field"));
+        s.settleMs(200)
+                .step("retype the name", ctx -> {
+                    var details = view(ctx).details();
+                    ctx.require("the name field took the keyboard", details.isEditing());
+                    clearAndType(ctx, RENAMED, c -> {
+                    });
+                })
+                .settleMs(300)
+                .group("the profile list follows a rename as it is typed", g -> g
+                        .check("the document renamed it", ctx ->
+                                view(ctx).state().document.hasProfile(RENAMED))
+                        .check("and the row says the new name", ctx -> {
+                            var rows = view(ctx).details().profileRowsForTest();
+                            ctx.log("profile rows = " + rows);
+                            return rows.contains(RENAMED) && !rows.contains(MASK);
+                        }))
+                .step("put the name back, since the graph below names it", ctx -> {
+                    var state = view(ctx).state();
+                    state.document.renameProfile(RENAMED, MASK);
+                    state.setSelectedProfile(MASK);
+                })
+                .settleMs(300)
+                .check("and it followed back", ctx ->
+                        view(ctx).details().profileRowsForTest().contains(MASK));
 
         EsUiTest.clickPoint(s, "click the first entry's row", EsUiTest.at("#es_skeleton_entry_0"));
         s.settleMs(300)
