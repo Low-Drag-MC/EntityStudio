@@ -135,6 +135,48 @@ public final class ESCameraDriver {
     }
 
     /**
+     * <b>Look through something else.</b> Unreal's
+     * {@code APlayerController::SetViewTarget} — a cutscene, a finisher, a security camera.
+     *
+     * <p>⚠️ <b>This, and not detaching the camera's rotation, is how a cutscene camera is pointed.</b>
+     * Unreal changes <i>which actor the viewport is</i>; Minecraft has the same call and
+     * {@code /spectate} already uses it. Two things fall out for free:
+     *
+     * <ul>
+     *   <li>the whole {@link CameraComponent} on the new entity takes effect — distance, roll, lag,
+     *       shoulder offset — because {@link #active()} reads the camera entity;</li>
+     *   <li>⭐ <b>the crosshair and what a click hits stay in agreement</b>, because
+     *       {@code GameRenderer.pick} raycasts from {@code getCameraEntity()} too. Rotating a camera
+     *       away from its body cannot do that.</li>
+     * </ul>
+     *
+     * <p>⚠️ <b>Instant.</b> Unreal's {@code SetViewTargetWithBlend} interpolates between the old and
+     * new view over a time and a curve; this cuts. A blend needs a third, transient camera state to
+     * live in and nothing has needed one yet — the finisher case cuts, plays and cuts back.
+     *
+     * <p>⚠️ <b>It does not stop the player acting.</b> Looking through a cutscene camera while still
+     * able to mine is a decision for whatever started the cutscene, not for this call.
+     *
+     * @param entity what to look through, or null to go back to the player
+     */
+    public static void viewThrough(@Nullable Entity entity) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Entity target = entity != null ? entity : minecraft.player;
+        if (target == null) {
+            return;
+        }
+        // ⚠️ Reset the interval, or the first frame after a cut is handed however long the previous
+        // camera had been alive and a lagging camera takes one enormous step toward its new target.
+        lastSetupNanos = 0L;
+        minecraft.setCameraEntity(target);
+    }
+
+    /** Back to the player's own eyes. */
+    public static void restoreView() {
+        viewThrough(null);
+    }
+
+    /**
      * The camera component of whatever this client is looking through, or null.
      *
      * <p>Public through {@link #activeCamera()} for {@code CameraMixin}, which needs the same
