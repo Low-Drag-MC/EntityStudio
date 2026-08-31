@@ -463,7 +463,7 @@
   "kg.node.es_add_control_rotation.desc.2": "⚠ Put this on a handler whose clock is Frame. The camera answers the display, not the simulation — on the tick clock it would turn twenty times a second however fast the game is drawing.",
   "kg.node.es_add_control_rotation.in.look": "X turns left and right, Y up and down. Wire a Look action's value straight in — it is already through the player's sensitivity and inverted-Y settings.",
   "kg.node.es_add_control_rotation.note.1": "Nothing happens unless an active Input Context binds a mouse axis. That is also what stops the game turning the player as well — a prefab that never mentions the mouse keeps the camera it always had.",
-  "es.input.key.mouse": "The mouse this frame, after the game's own filtering. Bind it to take the camera over.",
+  "es.input.key.tip": "Which key or axis feeds this action. ⚠ The mouse.x / mouse.y axes also take the camera away from the game while this context is active — bind one only if something in your script turns the view, or the camera will stop moving.",
   "kg.node.es_input_action.option.clock.tooltip.TICK": "Runs once per simulation tick, when the request is being built. Sees everything the action did since the previous tick, so a press shorter than a tick is not lost.",
   "kg.node.es_input_action.option.clock.tooltip.FRAME": "Runs once per rendered frame, the moment the action does something. ⚠ The movement request is not open here — Set Move Input and the flag nodes do nothing on this clock.",
   "kg.node.es_input_action.out.started": "Fired once, the moment the action begins being evaluated. A press.",

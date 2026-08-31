@@ -55,7 +55,12 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
                         () -> getter.get().key().id(),
                         id -> setter.accept(new InputBinding(
                                 new KeySpec(kind, id), getter.get().mapping())),
-                        keySearch(kind), true))));
+                        keySearch(kind), true)
+                        // ⚠️ The mouse axes are the one choice in this row with a consequence
+                        // beyond themselves: binding one takes the camera away from the game, and
+                        // an author who does that without also turning it gets a camera that does
+                        // not move. That is worth a sentence where the choice is made.
+                        .setTips("es.input.key.tip"))));
 
         // ⚠️ The same asset-reference row every other reference in the project uses — selector
         // dialog, preview, drag a tile from the Resources panel onto it. It was a plain string
