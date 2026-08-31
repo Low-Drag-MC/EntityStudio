@@ -245,7 +245,33 @@ def run(suite):
     return lines or ["(failed with no recognisable report)"]
 
 
+def verify_clean():
+    """Every mutation reverted?
+
+    ⚠️ Run this before committing, and run it first thing here. A sweep restores each file in a
+    `finally:`, which does NOT run if the process is killed — and a killed sweep leaves whichever
+    mutation was in flight sitting in the source. One did exactly that: `e -> {}` in place of an
+    entry row's click handler, committed, and found only because a UI test that had been green went
+    red. Grepping for `if (false)` missed it, because not every mutation looks like that; the
+    mutation table itself is the only reliable list.
+    """
+    stuck = []
+    for _suite, label, path, old, new in MUTATIONS:
+        text = pathlib.Path(path).read_text(encoding='utf-8')
+        if new in text and old not in text:
+            stuck.append((label, path))
+    return stuck
+
+
 def main():
+    stuck = verify_clean()
+    if stuck:
+        print("ABORTED: a mutation is still in the source — a previous run was killed before it "
+              "could put it back. Revert these first:")
+        for label, path in stuck:
+            print(f"  - {label}\n      {path}")
+        return
+
     # ⚠️ The baseline, first, for every suite this run will use. A harness whose runs fail for a
     # reason of their own reports every mutation as killed, which is the most convincing wrong
     # answer available — and is exactly what this script did until the launcher above was fixed.
@@ -286,4 +312,10 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if "--verify" in sys.argv:
+        # `python tools/mutate_skeleton_ownership.py --verify` — run before committing
+        left = verify_clean()
+        print("clean" if not left else "STILL MUTATED: " + ", ".join(l for l, _ in left))
+        sys.exit(1 if left else 0)
     main()

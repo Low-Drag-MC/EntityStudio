@@ -567,21 +567,15 @@ public final class AnimGraphCompiler {
         if (!(bones instanceof String[] boneArray) || !(depths instanceof int[] depthArray)
                 || boneArray.length != depthArray.length) {
             report.warning(node.id(), "layer " + layer + " has no branch filter (layer has no effect)");
-            return BlendProfileSlot.inline(BlendProfile.fromBranchFilter(new String[0], new int[0]),
-                    BlendProfileSlot.Usage.MASK);
+            return BlendProfileSlot.inline(new String[0], new int[0], BlendProfileSlot.Usage.MASK);
         }
         if (boneArray.length == 0) {
             report.warning(node.id(), "layer " + layer + " has an empty branch filter (layer has no effect)");
         }
-        for (int k = 0; k < depthArray.length; k++) {
-            if (depthArray[k] > 0) {
-                report.warning(node.id(), "layer " + layer + ": branch filter depth " + depthArray[k]
-                        + " on '" + boneArray[k] + "' is treated as 0 (a hard include); graded depths"
-                        + " are not implemented — use a Blend Mask asset for a per-bone ramp");
-            }
-        }
-        return BlendProfileSlot.inline(BlendProfile.fromBranchFilter(boneArray, depthArray),
-                BlendProfileSlot.Usage.MASK);
+        // ⚠️ No warning about graded depths any more, and that is the point: they used to be
+        // silently flattened to a hard include, so the compiler said so. Now the binding runs
+        // Unreal's own falloff (BranchFilterWeights), and `spine_01:3` means what Unreal means.
+        return BlendProfileSlot.inline(boneArray, depthArray, BlendProfileSlot.Usage.MASK);
     }
 
     private AnimNode compileStateMachineNode(GraphIndex index, IRNode node, Set<UUID> visited) {

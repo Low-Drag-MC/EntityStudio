@@ -36,6 +36,14 @@ import java.util.List;
  * {@code '\n'} — a separator no resource path can contain, which is the same reasoning the clip
  * preview uses to pack two references into one comparison — and <b>no author ever types the
  * string</b>: the details pane renders one asset picker per layer and rewrites the whole list.
+ *
+ * <h2>⚠️ Every option here is {@code showInInspectorOnly()}</h2>
+ *
+ * <p>A layer's configuration is a bone list per layer, a mode, a count and up to eight mask pickers.
+ * Drawn <b>on the node</b> that is a wall of controls inside a box whose actual job is to show which
+ * poses are wired into which pins — the graph stops being readable at three of these. In the
+ * inspector it is the same information with room for it, and the node keeps its
+ * {@code base}/{@code blendN}/{@code weightN} pins, which are what a reader is looking at.
  */
 @NodeAttribute(name = "es.node.layered_blend_per_bone", group = "pose", graphTypes = AnimGraph.class)
 public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
@@ -52,7 +60,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
-        context.addOption("layers", TypeHandles.INT).withDefaultValue(1).build();
+        context.addOption("layers", TypeHandles.INT).withDefaultValue(1).showInInspectorOnly().build();
         // ⚠️ One bone list per layer, not a text field. The grammar is in BranchFilters, and until
         // this configurator existed an author's only way to write a filter was to know it —
         // "arm_l:0, arm_r:0; head:0", typed by hand, with a semicolon whose meaning is invisible and
@@ -72,6 +80,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                                 value::setValue));
                     }
                 }))
+                .showInInspectorOnly()
                 .build();
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
@@ -87,6 +96,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                                 mode -> Component.translatable(MODE_BLEND_MASK.equals(mode)
                                         ? "es.node.option.blend_mode.mask"
                                         : "es.node.option.blend_mode.branch_filter").getString()))))
+                .showInInspectorOnly()
                 .build();
         // One row per existing layer. ⚠️ The layer count is read HERE, when the pane is built, and
         // not in this method's body — options are cleared before onDefineOptions runs and only
@@ -109,6 +119,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                                 BlendProfileMode.BLEND_MASK));
                     }
                 }))
+                .showInInspectorOnly()
                 .build();
     }
 

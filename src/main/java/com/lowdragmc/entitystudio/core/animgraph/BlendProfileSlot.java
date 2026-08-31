@@ -11,7 +11,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <ul>
  *   <li><b>Inline</b> — a Layered Blend Per Bone node's own branch filter, authored on the node and
- *       meaningful nowhere else. Compiled straight in (Unreal's {@code BranchFilter} blend mode).</li>
+ *       meaningful nowhere else (Unreal's {@code BranchFilter} blend mode). Carried as the bones and
+ *       depths that were <b>written</b>, not as a {@link BlendProfile}: a branch filter entry has a
+ *       falloff length, and entries accumulate where they overlap. A profile has neither, so baking
+ *       one out of it dropped the depth on the floor — see
+ *       {@link com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights}.</li>
  *   <li><b>By name</b> — a {@link BlendProfile} on the skeleton, looked up at <b>bind</b> time.
  *       Bind time is not a cost here: {@code AnimGraphBinding} is holding the skeleton already, so
  *       the lookup is a map read and no asset has to be resolved. It is also what makes the same
@@ -24,7 +28,12 @@ import org.jetbrains.annotations.Nullable;
  * @param usage  what the slot is for, so a profile plugged into the wrong kind of slot is
  *               reported rather than silently reinterpreted — see {@link Usage}
  */
-public record BlendProfileSlot(@Nullable BlendProfile inline, String name, Usage usage) {
+public record BlendProfileSlot(@Nullable Filter inline, String name, Usage usage) {
+
+    /** One layer's inline branch filter, as authored: a bone and a {@code BlendDepth} per entry. */
+    public record Filter(String[] bones, int[] depths) {
+    }
+
 
     /**
      * What reads this slot.
@@ -47,8 +56,8 @@ public record BlendProfileSlot(@Nullable BlendProfile inline, String name, Usage
         name = name == null ? "" : name;
     }
 
-    public static BlendProfileSlot inline(BlendProfile profile, Usage usage) {
-        return new BlendProfileSlot(profile, "", usage);
+    public static BlendProfileSlot inline(String[] bones, int[] depths, Usage usage) {
+        return new BlendProfileSlot(new Filter(bones, depths), "", usage);
     }
 
     public static BlendProfileSlot named(String name, Usage usage) {

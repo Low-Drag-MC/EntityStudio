@@ -397,11 +397,34 @@ public class SkeletonEditorScenario implements UIScenario {
                 .check("and it followed back", ctx ->
                         view(ctx).details().profileRowsForTest().contains(MASK));
 
-        EsUiTest.clickPoint(s, "click the first entry's row", EsUiTest.at("#es_skeleton_entry_0"));
+        // ⚠️ The keyboard is released first, deliberately. The Name field above still holds it after
+        // the rename, and the first press anywhere else is spent blurring it — so a row click made
+        // here would land on nothing and the focused bone would not move. That is LDLib2's focus
+        // behaviour, not a bug in the row; what would be a bug is a test that only passed because a
+        // rebuild happened to destroy the field first.
+        EsUiTest.clickPoint(s, "let go of the name field", EsUiTest.at("#es_skeleton_profile_0"));
+        // ⚠️ Waited until the pane has finished catching up, not just "a moment". Releasing the
+        // keyboard lets the deferred rebuild run, and a rebuild between clickPoint's two halves —
+        // it resolves the bounds in one step and presses in the next — moves the row out from under
+        // the coordinates that were already taken.
+        s.settleMs(200)
+                .check("nothing has the keyboard", ctx -> !view(ctx).details().isEditing())
+                .waitUntil("and the pane has stopped rebuilding", ctx -> {
+                    var details = view(ctx).details();
+                    return details.signatureForTest().equals(details.builtSignatureForTest());
+                });
+        // ⚠️ The row's LEFT end, not its centre. A row is [index | name | value | ▲ ▼ ×] and the
+        // buttons stopPropagation, so a click aimed at the middle of a narrow pane lands on one of
+        // them and the row never hears it — which reads exactly like "clicking a row does nothing".
+        EsUiTest.clickPoint(s, "click the first entry's row", ctx -> {
+            var bounds = ctx.el("#es_skeleton_entry_0").bounds();
+            return new float[]{bounds.x() + 6f, bounds.centerY()};
+        });
         s.settleMs(300)
                 .check("clicking a row focuses that bone", ctx -> {
                     String focused = view(ctx).state().focusedBone();
-                    ctx.log("focused = " + focused);
+                    ctx.log("focused = " + focused
+                            + ", rows = " + view(ctx).details().entryRowsForTest());
                     return ctx.<String>get(BONE).equals(focused);
                 });
 

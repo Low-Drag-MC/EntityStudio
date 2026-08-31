@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
@@ -80,9 +81,21 @@ public class BranchFilterConfigurator extends ValueConfigurator<String> {
     }
 
     private void write(List<BranchFilters.Entry> entries) {
+        writeQuietly(entries);
+        rebuild();
+    }
+
+    /**
+     * The same without redrawing the rows.
+     *
+     * <p>⚠️ For the two text fields, which commit on every keystroke: rebuilding around one destroys
+     * the field being typed into, and a details pane where a name can only be typed one character at
+     * a time is the bug this editor already learned once, in {@code SkeletonDetailsPanel}.
+     */
+    private void writeQuietly(List<BranchFilters.Entry> entries) {
         updateValueActively(BranchFilters.withLayer(
                 getValue() == null ? "" : getValue(), layer, entries, layers));
-        rebuild();
+        builtFrom = getValue() == null ? "" : getValue();
     }
 
     private void rebuild() {
@@ -101,6 +114,40 @@ public class BranchFilterConfigurator extends ValueConfigurator<String> {
             empty.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
             list.addChild(empty);
         }
+
+        // ⚠️ Add, and not only drop. A row added here starts blank and is typed into, which is the
+        // path that works when the Skeleton pane has no rig to offer — a drop-only list made this
+        // whole option unusable in exactly that case.
+        Button add = new Button();
+        add.setText("es.node.option.branch_filter.add")
+                .addPreIcon(Icons.ADD)
+                .setOnClick(e -> {
+                    e.stopPropagation();
+                    List<BranchFilters.Entry> next = new ArrayList<>(entries());
+                    next.add(new BranchFilters.Entry("", BranchFilters.INCLUDE));
+                    write(next);
+                })
+                .setId("es_branch_add_" + layer)
+                .layout(l -> l.widthPercent(100));
+        list.addChild(add);
+
+        // ⚠️ And the raw value, editable. It is what the option actually holds — one packed string
+        // for every layer — so this is the only place a filter can be pasted in whole from
+        // somewhere else, or read when the rows cannot express what is in it. Shown for layer 0
+        // only: there is one string, not one per layer.
+        if (layer == 0) {
+            TextField raw = new TextField();
+            raw.setValue(getValue() == null ? "" : getValue());
+            raw.setId("es_branch_raw");
+            raw.style(style -> style.tooltips(
+                    Component.translatable("es.node.option.branch_filter.raw.tip")));
+            raw.setTextResponder(value -> {
+                updateValueActively(value);
+                builtFrom = value;   // typed here: do not tear the field down around the typist
+            });
+            raw.layout(l -> l.widthPercent(100));
+            list.addChild(raw);
+        }
     }
 
     private UIElement row(List<BranchFilters.Entry> entries, int index, @Nullable Skeleton rig) {
@@ -116,33 +163,50 @@ public class BranchFilterConfigurator extends ValueConfigurator<String> {
             l.minHeight(ICON_BUTTON + 2);
         });
 
-        // ⚠️ Red when the rig does not have it, right where it is written. The graph's diagnostics
-        // bar says the same thing (RigValidation), but a list of bones is where an author fixes one.
+        // ⚠️ A TEXT FIELD, not a label. The first version of this row could only be filled by
+        // dragging a bone in from the Skeleton pane — so a typo could not be corrected, nothing
+        // could be pasted, and a blueprint that named no rig (the pane then shows nothing) had no
+        // way to author a filter at all. A drop is the convenience; typing is the floor.
         boolean onRig = rig == null || rig.indexOf(entry.bone()) >= 0;
-        Label name = new Label();
-        name.setValue(Component.literal(entry.bone()));
-        name.textStyle(style -> style.textColor(onRig ? TEXT : TEXT_BAD));
+        TextField name = new TextField();
+        name.setValue(entry.bone());
+        name.setId("es_branch_bone_" + layer + "_" + index);
+        name.textFieldStyle(style -> style.textColor(onRig ? TEXT : TEXT_BAD));
         name.style(style -> style.tooltips(Component.translatable(onRig
                 ? "es.node.option.branch_filter.bone" : "es.rig.check.bone_not_on_rig")));
+        name.setTextResponder(value -> {
+            List<BranchFilters.Entry> next = new ArrayList<>(entries());
+            if (index < next.size()) {
+                next.set(index, new BranchFilters.Entry(value.trim(), entry.depth()));
+                writeQuietly(next);
+            }
+        });
         name.layout(l -> l.flex(1).minWidth(0));
-        name.setOverflowVisible(false);
         row.addChild(name);
 
-        Button mode = new Button();
-        mode.setText(entry.isExclude()
-                        ? "es.node.option.branch_filter.exclude"
-                        : "es.node.option.branch_filter.subtree")
-                .setOnClick(e -> {
-                    e.stopPropagation();
-                    List<BranchFilters.Entry> next = new ArrayList<>(entries);
-                    next.set(index, new BranchFilters.Entry(entry.bone(),
-                            entry.isExclude() ? BranchFilters.INCLUDE : BranchFilters.EXCLUDE));
-                    write(next);
-                })
-                .layout(l -> l.flexShrink(0));
-        mode.style(style -> style.tooltips(
-                Component.translatable("es.node.option.branch_filter.mode.tip")));
-        row.addChild(mode);
+        // Unreal's own Blend Depth: a number, because it IS one — 0 = the whole subtree, -1 = take
+        // it back out, n = ramp in over n joints. The old two-state toggle could not say the third.
+        TextField depth = new TextField();
+        depth.setValue(String.valueOf(entry.depth()));
+        depth.setId("es_branch_depth_" + layer + "_" + index);
+        depth.setNumbersOnlyInt(-1, 64);
+        depth.style(style -> style.tooltips(
+                Component.translatable("es.node.option.branch_filter.depth.tip")));
+        depth.setTextResponder(value -> {
+            List<BranchFilters.Entry> next = new ArrayList<>(entries());
+            if (index < next.size()) {
+                int parsed;
+                try {
+                    parsed = Integer.parseInt(value.trim());
+                } catch (NumberFormatException ignored) {
+                    return;   // mid-typing: "-" on its own is not a number yet
+                }
+                next.set(index, new BranchFilters.Entry(next.get(index).bone(), parsed));
+                writeQuietly(next);
+            }
+        });
+        depth.layout(l -> l.width(28).flexShrink(0));
+        row.addChild(depth);
 
         row.addChild(iconButton(Icons.UP, "es.node.option.branch_filter.earlier", () -> {
             if (index > 0) {

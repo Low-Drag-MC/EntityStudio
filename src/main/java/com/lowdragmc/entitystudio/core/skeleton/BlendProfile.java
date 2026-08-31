@@ -120,20 +120,4 @@ public record BlendProfile(String name, BlendProfileMode mode, List<Entry> entri
         return value;
     }
 
-    /**
-     * A branch filter as a profile — the inline {@code bone:depth} form a Layered Blend Per Bone
-     * node can carry instead of referencing an asset (Unreal's {@code BranchFilter} blend mode,
-     * {@code AnimNode_LayeredBoneBlend.h:50-51}).
-     *
-     * <p>v1a depths, unchanged: {@code >= 0} includes the bone and its subtree, {@code -1} excludes
-     * them. Graded depths are v1b, and until they exist a positive depth means the same as 0 —
-     * which is why the caller reports one rather than letting it read as a fade that never happens.
-     */
-    public static BlendProfile fromBranchFilter(String[] bones, int[] depths) {
-        List<Entry> entries = new ArrayList<>(bones.length);
-        for (int i = 0; i < bones.length; i++) {
-            entries.add(new Entry(bones[i], depths[i] >= 0 ? 1f : 0f, true));
-        }
-        return new BlendProfile("branch filter", BlendProfileMode.BLEND_MASK, entries);
-    }
 }

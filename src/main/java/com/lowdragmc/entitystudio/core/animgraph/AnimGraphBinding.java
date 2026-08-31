@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
+import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 
@@ -101,7 +102,18 @@ public final class AnimGraphBinding {
         float[][] profileWeights = new float[profileCount][];
         BlendProfileMode[] profileModes = new BlendProfileMode[profileCount];
         for (int i = 0; i < profileCount; i++) {
-            BlendProfile profile = resolveProfile(graph.profileSlot(i), skeleton, diagnostics);
+            BlendProfileSlot slot = graph.profileSlot(i);
+            // ⚠️ Two mechanisms, two sets of arithmetic. An inline branch filter is Unreal's
+            // CreateMaskWeights — a falloff per entry, accumulating where entries overlap. A named
+            // table is a BlendProfile — one value per bone, later entries winning. Running the
+            // filter through the profile's expansion is what silently threw its depths away.
+            if (slot.inline() != null) {
+                profileWeights[i] = BranchFilterWeights.compute(skeleton,
+                        slot.inline().bones(), slot.inline().depths(), diagnostics::add);
+                profileModes[i] = BlendProfileMode.BLEND_MASK;
+                continue;
+            }
+            BlendProfile profile = resolveProfile(slot, skeleton, diagnostics);
             profileWeights[i] = profile.expand(skeleton, diagnostics::add);
             profileModes[i] = profile.mode();
         }
@@ -135,10 +147,6 @@ public final class AnimGraphBinding {
                                                List<String> diagnostics) {
         BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
                 ? BlendProfileMode.BLEND_MASK : BlendProfileMode.TIME_FACTOR;
-        BlendProfile inline = slot.inline();
-        if (inline != null) {
-            return inline;
-        }
         if (slot.name().isEmpty()) {
             return BlendProfile.empty("", neutral);
         }

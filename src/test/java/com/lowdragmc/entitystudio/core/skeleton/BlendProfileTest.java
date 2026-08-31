@@ -159,22 +159,6 @@ class BlendProfileTest {
         }
     }
 
-    // ------------------------------------------------------------------ branch filters
-
-    @Test
-    void aBranchFilterBecomesTheSameTableTheOldExpansionProduced() {
-        Skeleton skeleton = humanoid();
-        // depth >= 0 includes the subtree, -1 excludes it — the v1a rule, unchanged
-        BlendProfile converted = BlendProfile.fromBranchFilter(
-                new String[]{"arm_l", "hand_l"}, new int[]{0, -1});
-        float[] weights = converted.expand(skeleton, null);
-        assertEquals(1f, weightOf(skeleton, weights, "arm_l"));
-        assertEquals(1f, weightOf(skeleton, weights, "forearm_l"));
-        assertEquals(0f, weightOf(skeleton, weights, "hand_l"));
-        assertEquals(0f, weightOf(skeleton, weights, "chest"));
-        assertTrue(converted.mode().isMask(), "a branch filter is per-bone alpha, so it is a mask");
-    }
-
     // ------------------------------------------------------------------ codec
     //
     // The tables ride inside the skeleton, so the round trip is the skeleton's — which is also the

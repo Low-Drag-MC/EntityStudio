@@ -29,12 +29,20 @@ public final class BranchFilters {
     private BranchFilters() {
     }
 
-    /** {@code depth} for "this bone and everything under it". */
+    /** {@code BlendDepth 0} — this bone and its whole subtree, at full weight straight away. */
     public static final int INCLUDE = 0;
-    /** {@code depth} for "take this bone and its subtree back out again". */
+    /** {@code BlendDepth -1} — take this bone and its subtree back out again. */
     public static final int EXCLUDE = -1;
 
-    /** One bone in one layer's filter. */
+    /**
+     * One bone in one layer's filter.
+     *
+     * <p>{@code depth} is Unreal's {@code BlendDepth} and is a <b>falloff length</b>, not a flag:
+     * {@code 3} ramps the weight in over three joints (the named bone 1/3, its child 2/3, its
+     * grandchild 1). {@code 0} means the whole subtree at once and {@code -1} takes it back out —
+     * the two values an author writes most, which is why they have names here. See
+     * {@link com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights} for the arithmetic.
+     */
     public record Entry(String bone, int depth) {
         public boolean isExclude() {
             return depth < 0;
