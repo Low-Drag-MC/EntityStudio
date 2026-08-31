@@ -18,6 +18,14 @@ package com.lowdragmc.entitystudio.client.input;
  * a script that wires Look straight into Add Control Rotation — <b>bit-identical to vanilla</b>.
  * A Scalar modifier on the binding still means exactly "sensitivity multiplier".
  *
+ * <p>⚠️ <b>Filled and read in the same frame, and the order is vanilla's rather than ours.</b>
+ * {@code Minecraft.runTick} is {@code tick()} at :1167, then
+ * {@code mouseHandler.handleAccumulatedMovement()} at :1196 — which is what reaches
+ * {@code turnPlayer} and therefore {@code MouseHandlerMixin} — then {@code fireRenderFramePre} at
+ * :1199, which is where the evaluation that reads this runs. So a frame's handlers see that frame's
+ * mouse, not the previous one. Were those two ever to swap, every look would arrive one frame late
+ * and nothing anywhere would say so.
+ *
  * <p>⚠️ <b>Consumed, not sampled.</b> The frame pass reads it once and clears it; a frame in which
  * nothing evaluated must not let the previous frame's motion be counted twice. That is the same
  * rule vanilla applies to its own accumulator, which it zeroes at the end of every frame whether or
