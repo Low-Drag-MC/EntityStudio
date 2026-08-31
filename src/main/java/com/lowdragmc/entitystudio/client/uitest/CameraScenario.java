@@ -34,6 +34,7 @@ public class CameraScenario implements UIScenario {
     private static final String SHOULDER_PREFAB = "es.camera_shoulder_prefab";
     private static final String CENTRED_PREFAB = "es.camera_centred_prefab";
     private static final String CENTRED_POS = "es.camera_centred_pos";
+    private static final String CUTSCENE_ENTITY = "es.camera_cutscene_entity";
     private static final String NEAR_DISTANCE = "es.camera_near_distance";
     private static final String FAR_DISTANCE = "es.camera_far_distance";
 
@@ -179,6 +180,77 @@ public class CameraScenario implements UIScenario {
             g.screenshot("98_camera_shoulder");
         });
 
+        // ⚠️⚠️ THE assertion for the cutscene / finisher path, and the reason that path is
+        // "switch which entity is the viewport" rather than "rotate the camera off the body":
+        // GameRenderer.pick raycasts from getCameraEntity() as well, so the crosshair and what a
+        // click would hit move together. Detaching a camera's rotation cannot do that — and the
+        // half of it that could be patched (block picking) would still leave arrows flying along
+        // the player's own yRot, because the server reads that.
+        s.group("looking through something else", g -> {
+            unmount(g);
+            g.server("put a camera entity 10 blocks away, looking down", sc -> {
+                var player = sc.player();
+                var entity = com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get()
+                        .create(sc.player().level());
+                if (entity == null) {
+                    return;
+                }
+                // ⚠️ Straight down from two blocks up, and weightless. The crosshair has to be
+                // pointing AT something for the pick assertion below to assert anything, and a
+                // block interaction range is only about 4.5 — a shallow angle from higher up
+                // reaches nothing and the check reports "nothing under the crosshair" rather than
+                // a failure of what it is about.
+                entity.setNoGravity(true);
+                entity.moveTo(player.getX() + 10, player.getY() + 2, player.getZ(), 0f, 90f);
+                sc.player().level().addFreshEntity(entity);
+                sc.put(CUTSCENE_ENTITY, entity.getId());
+            });
+            g.timeoutMs(10_000).waitUntil("it reaches the client", ctx ->
+                    cutsceneEntity(ctx) != null);
+
+            g.step("record where the player's own view picks", ctx -> {
+                ctx.put(CENTRED_POS, ctx.mc().gameRenderer.getMainCamera().getPosition());
+            });
+
+            g.settleMs(600).step("look through it", ctx ->
+                    com.lowdragmc.entitystudio.client.camera.ESCameraDriver
+                            .viewThrough(cutsceneEntity(ctx)));
+
+            g.check("the view moved to it", ctx -> {
+                var entity = cutsceneEntity(ctx);
+                var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                double toEntity = camera.distanceTo(entity.position());
+                double toPlayer = camera.distanceTo(ctx.mc().player.position());
+                ctx.log("camera is " + toEntity + " from the cutscene entity, "
+                        + toPlayer + " from the player");
+                return toEntity < toPlayer;
+            });
+
+            // ⭐ the half that makes this the right shape
+            g.check("and so did what a click would hit", ctx -> {
+                var hit = ctx.mc().hitResult;
+                if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+                    ctx.log("nothing under the crosshair, so this asserts nothing");
+                    return false;
+                }
+                var entity = cutsceneEntity(ctx);
+                double toEntity = hit.getLocation().distanceTo(entity.position());
+                double toPlayer = hit.getLocation().distanceTo(ctx.mc().player.position());
+                ctx.log("hit " + hit.getLocation() + " — " + toEntity + " from the camera entity, "
+                        + toPlayer + " from the player");
+                return toEntity < toPlayer;
+            });
+            g.screenshot("99_camera_cutscene");
+
+            g.settleMs(600).step("cut back to the player", ctx ->
+                    com.lowdragmc.entitystudio.client.camera.ESCameraDriver.restoreView());
+            g.check("the view is the player's again", ctx -> {
+                var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                return camera.distanceTo(ctx.mc().player.position())
+                        < camera.distanceTo(cutsceneEntity(ctx).position());
+            });
+        });
+
         s.group("taking the prefab off gives the camera back", g -> {
             unmount(g);
             g.settleMs(600).check("no roll", ctx -> Math.abs(roll(ctx)) < 1e-4f);
@@ -243,6 +315,13 @@ public class CameraScenario implements UIScenario {
     private static float bodyYaw(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         return player == null ? Float.NaN : net.minecraft.util.Mth.wrapDegrees(player.getYRot());
+    }
+
+    /** The spawned camera entity as this client sees it, or null before it has arrived. */
+    @org.jetbrains.annotations.Nullable
+    private static net.minecraft.world.entity.Entity cutsceneEntity(TestContext ctx) {
+        Integer id = ctx.get(CUTSCENE_ENTITY);
+        return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
     }
 
     private static float roll(TestContext ctx) {
