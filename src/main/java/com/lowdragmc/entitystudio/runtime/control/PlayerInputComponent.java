@@ -9,8 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -259,9 +262,19 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      *
      * <p>A script with no frame entries costs one {@code isEmpty()} — the same gate the tick side
      * has, and the reason a graph that responds to nothing is free.
+     *
+     * <p>⚠️⚠️ <b>Only for the body this client is steering</b> — see {@link #steeredHere}. The tick
+     * side gets that for free and this side does not, which is the whole of the note below.
+     *
+     * <p>That question is asked <b>first</b>, and not only for correctness: at most one entity on a
+     * client answers yes, so it is what keeps this hook from costing every other one an asset lookup
+     * per frame. {@link #runner} resolves the script through the library on every call.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
+        if (!steeredHere()) {
+            return;
+        }
         EsScriptRunner active = runner();
         if (active == null || frameEntries.isEmpty()) {
             return;
@@ -309,6 +322,38 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     /** What this frame's handlers have asked the view to turn by — see {@link #addControlRotation}. */
     private float pendingYaw;
     private float pendingPitch;
+
+    /**
+     * <b>Whether the person at this keyboard is the one steering this body.</b>
+     *
+     * <p>⚠️⚠️ <b>The tick side never needed to ask and the frame side does, and that asymmetry is
+     * the bug this exists for.</b> {@link #produceInput} is <i>pulled</i> by a mover, and a mover
+     * only pulls when it is the copy doing the predicting — so a component riding a prefab on
+     * somebody else's player is simply never asked. {@code updateFrame} is <i>pushed</i>, by the
+     * frame driver, over every tree on every tracked entity, with nothing in between.
+     *
+     * <p>So without this, on a client watching four other players wearing this prefab: each of their
+     * components reads {@link ActionSource}, which is <b>this machine's</b> keyboard and has exactly
+     * one instance because there is exactly one keyboard, and turns <b>their</b> body. Moving the
+     * mouse would swing every other player on screen. It is invisible in single player, it needs a
+     * second client and a mouse to see, and nothing about it would point here.
+     *
+     * <p>{@link MovementRole#simulates()} rather than "is the host the local player", because that
+     * is the sentence: a copy that <b>decides</b> what its body does, as against one that is told.
+     * On a client the only such copy is the one this person is driving ({@code AUTONOMOUS}), which
+     * is what makes this the right gate; the same words are also true of a server's, so nothing that
+     * calls this hook directly on an authority has to know about the distinction. A tree with no
+     * host at all — a document open in the editor — answers no, which is also what
+     * {@link #produceInput} does there.
+     */
+    private boolean steeredHere() {
+        Entity host = hostEntity();
+        if (host == null) {
+            return false;
+        }
+        MovementComponent mover = ESEntityRuntime.drivingMover(host);
+        return mover != null && mover.role().simulates();
+    }
 
     /**
      * ⚠️ <b>Nothing here checks which clock is running, and a guard that did would be dead code.</b>

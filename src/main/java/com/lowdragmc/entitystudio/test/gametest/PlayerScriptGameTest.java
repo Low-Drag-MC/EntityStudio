@@ -512,43 +512,6 @@ public final class PlayerScriptGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>The five exec pins fire on the five transitions, and only on their own.</b>
-     *
-     * <p>This is the assertion the node exists for. What it replaced was a pure node with one
-     * boolean output, so "the key went down" and "the key came up" and "the hold reached its time"
-     * were the same fact seen through a value — an author could not express "on release" at all, and
-     * the graph ran every tick to discover which of them had happened.
-     *
-     * <p>Each pin writes a <b>different flag</b>, so what ran is readable off the request. Wiring
-     * them all to one flag would pass against a node that fired every pin at once, which is the
-     * likeliest way to get this wrong.
-     */
-    /**
-     * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks still reaches the request.</b>
-     *
-     * <p>Input is maintained on the <b>frame</b> clock and read on the <b>simulation</b> clock, so a
-     * press can start, trigger and complete across several frames that all fall inside one tick. By
-     * the time the mover pulls, the action's instantaneous event is {@code NONE} and its value is
-     * zero — a consumer reading either sees a player who pressed nothing.
-     *
-     * <p>The script here is the ordinary one: {@code Jump triggered → Set Flag(JUMP)}. What is under
-     * test is that {@code PlayerInputComponent} and {@code InputActionEvent} read the <b>latch</b>
-     * rather than the frame's transition. Nothing else in the suite can tell the two apart, because
-     * every other fixture holds a key down for whole ticks.
-     */
-    /**
-     * ⚠️ <b>An entry runs on the clock it declares, and only there.</b>
-     *
-     * <p>Two handlers for one action: one on the simulation clock, one on the frame clock, each
-     * setting a different flag. The request is built during {@code produceInput} and is not open at
-     * any other moment, so the frame handler's flag must never appear in it however many frames ran.
-     *
-     * <p>That is not a restriction invented here — it is what makes the request meaningful. A flag
-     * written at frame rate would be written ten times for one that travels, and only the last would
-     * be true. Unreal draws the line in the same place: {@code OnMoveTriggered} caches for the
-     * simulation tick, {@code Tick} spends the look input and clears it on the spot.
-     */
-    /**
      * <b>A frame handler turns the view, and accumulates before it does.</b>
      *
      * <p>Unreal's arrangement: {@code AddYawInput} adds into {@code RotationInput} and
@@ -579,6 +542,54 @@ public final class PlayerScriptGameTest {
             assertEq(helper, "and the accumulator is spent and reset, so a second frame adds the "
                             + "same again rather than twice as much",
                     TURN_BY * 4f * 0.15f, entity.getYRot() - before, 1e-3f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * ⚠️⚠️ <b>…but only the copy that is deciding. A body this machine merely watches is not turned
+     * by this machine's mouse.</b>
+     *
+     * <p>The asymmetry that made this necessary: {@link PlayerInputComponent#produceInput} is
+     * <i>pulled</i> by a mover and a mover only pulls when it is predicting, so a component riding
+     * somebody else's player is never asked. {@code updateFrame} is <i>pushed</i>, by the frame
+     * driver, over every tree on every tracked entity — and {@code ActionSource} has one instance
+     * because there is one keyboard. So on a client watching four other players wearing this prefab,
+     * moving the mouse turned all four of them.
+     *
+     * <p>Invisible in single player, invisible in every test that holds a key, and it needs a second
+     * client <i>and</i> a mouse to see. So it is asserted here instead, by taking the one thing that
+     * distinguishes the two copies — the role — and putting it back afterwards.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aProxyNobodyIsSteeringIsNotTurned(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = turning(helper,
+                    com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            var mover = ESEntityRuntime.drivingMover(entity);
+            if (input == null || mover == null) {
+                helper.fail("the tree did not build a player input component with a mover");
+                return;
+            }
+            say(JUMP, InputValue.of(true), true);
+
+            mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED);
+            float before = entity.getYRot();
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "a copy that is told where its body is was not turned by this keyboard",
+                    before, entity.getYRot(), 1e-4f);
+
+            // …and the same call on a copy that IS deciding does turn it, or the check above would
+            // pass just as well against an updateFrame that had stopped working altogether
+            mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTHORITY);
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "while the copy that decides still is",
+                    TURN_BY * 2f * 0.15f, entity.getYRot() - before, 1e-3f);
             helper.succeed();
         } finally {
             uninstallSource();
@@ -630,6 +641,18 @@ public final class PlayerScriptGameTest {
         return entity;
     }
 
+    /**
+     * ⚠️ <b>An entry runs on the clock it declares, and only there.</b>
+     *
+     * <p>Two handlers for one action: one on the simulation clock, one on the frame clock, each
+     * setting a different flag. The request is built during {@code produceInput} and is not open at
+     * any other moment, so the frame handler's flag must never appear in it however many frames ran.
+     *
+     * <p>That is not a restriction invented here — it is what makes the request meaningful. A flag
+     * written at frame rate would be written ten times for one that travels, and only the last would
+     * be true. Unreal draws the line in the same place: {@code OnMoveTriggered} caches for the
+     * simulation tick, {@code Tick} spends the look input and clears it on the spot.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEntryRunsOnTheClockItDeclares(GameTestHelper helper) {
@@ -670,6 +693,19 @@ public final class PlayerScriptGameTest {
         }
     }
 
+    /**
+     * ⚠️⚠️ <b>A tap that begins and ends between two simulation ticks still reaches the request.</b>
+     *
+     * <p>Input is maintained on the <b>frame</b> clock and read on the <b>simulation</b> clock, so a
+     * press can start, trigger and complete across several frames that all fall inside one tick. By
+     * the time the mover pulls, the action's instantaneous event is {@code NONE} and its value is
+     * zero — a consumer reading either sees a player who pressed nothing.
+     *
+     * <p>The script here is the ordinary one: {@code Jump triggered → Set Flag(JUMP)}. What is under
+     * test is that {@code PlayerInputComponent} and {@code InputActionEvent} read the <b>latch</b>
+     * rather than the frame's transition. Nothing else in the suite can tell the two apart, because
+     * every other fixture holds a key down for whole ticks.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTapInsideOneTickStillReachesTheRequest(GameTestHelper helper) {
@@ -707,6 +743,18 @@ public final class PlayerScriptGameTest {
         }
     }
 
+    /**
+     * ⚠️⚠️ <b>The five exec pins fire on the five transitions, and only on their own.</b>
+     *
+     * <p>This is the assertion the node exists for. What it replaced was a pure node with one
+     * boolean output, so "the key went down" and "the key came up" and "the hold reached its time"
+     * were the same fact seen through a value — an author could not express "on release" at all, and
+     * the graph ran every tick to discover which of them had happened.
+     *
+     * <p>Each pin writes a <b>different flag</b>, so what ran is readable off the request. Wiring
+     * them all to one flag would pass against a node that fired every pin at once, which is the
+     * likeliest way to get this wrong.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void eachEventPinFiresOnItsOwnTransition(GameTestHelper helper) {

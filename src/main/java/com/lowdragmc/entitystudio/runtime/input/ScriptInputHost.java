@@ -46,6 +46,12 @@ public interface ScriptInputHost {
      * <p>Ignored outside a frame run, for the same reason {@link #intent()} is null outside a
      * request: the camera is the display's business and answering it on the simulation clock would
      * turn it twenty times a second however fast the game was drawing.
+     *
+     * <p>⚠️ And ignored entirely on a copy that is <b>not</b> the one this machine is steering.
+     * There is one keyboard, so there is one {@link ActionSource}; a frame handler riding a prefab
+     * on somebody else's player would read this machine's input and turn <i>their</i> body. The
+     * tick side gets that restriction for free because a mover only pulls from its own producers —
+     * see {@code PlayerInputComponent.steeredHere}.
      */
     default void addControlRotation(float yaw, float pitch) {
     }
