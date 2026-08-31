@@ -31,11 +31,17 @@ public class CameraScenario implements UIScenario {
     private static final String NEAR_PREFAB = "es.camera_near_prefab";
     private static final String FAR_PREFAB = "es.camera_far_prefab";
     private static final String LAG_PREFAB = "es.camera_lag_prefab";
+    private static final String SHOULDER_PREFAB = "es.camera_shoulder_prefab";
+    private static final String CENTRED_PREFAB = "es.camera_centred_prefab";
+    private static final String CENTRED_POS = "es.camera_centred_pos";
     private static final String NEAR_DISTANCE = "es.camera_near_distance";
     private static final String FAR_DISTANCE = "es.camera_far_distance";
 
     /** Tilted enough to be unmistakable, and not so far that a screenshot looks broken. */
     private static final float ROLL = 25f;
+
+    /** Far enough right that the collision trace's jitter cannot account for it. */
+    private static final float SHOULDER = 2f;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -51,6 +57,11 @@ public class CameraScenario implements UIScenario {
             ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab(8f, 0f));
             // speed 1: covers 1 - e^-t of the gap in t seconds, so ~26% in 300 ms and ~95% in 3 s
             ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 1f));
+            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 0f, SHOULDER));
+            // ⚠️ identical to SHOULDER_PREFAB except for the offset — a control group
+            // that also changed the arm length would leave the measurement below with
+            // two variables in it, and its front-to-back half would mean nothing.
+            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 0f, 0f));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // Third person, or the arm length has nothing to act on: Camera.setup only pulls back when
@@ -136,6 +147,36 @@ public class CameraScenario implements UIScenario {
                 return Math.abs(cameraYaw(ctx) - 90f) < 5f;
             });
             g.screenshot("97_camera_lag");
+        });
+
+        // ⚠️ The one thing here that needs a mixin, so also the one that fails as "nothing
+        // happened" if the injection stops matching. Measured against the same camera with no
+        // offset, so what is asserted is the difference rather than an absolute position — the arm
+        // is shortened by whatever is behind the player and that is not this test's business.
+        s.group("the camera can sit over a shoulder", g -> {
+            unmount(g);
+            mount(g, CENTRED_PREFAB);
+            g.settleMs(600).step("record the centred camera", ctx ->
+                    ctx.put(CENTRED_POS, ctx.mc().gameRenderer.getMainCamera().getPosition()));
+            unmount(g);
+            mount(g, SHOULDER_PREFAB);
+            g.settleMs(600).check("it moved sideways by what the prefab authored", ctx -> {
+                var centred = ctx.<net.minecraft.world.phys.Vec3>get(CENTRED_POS);
+                var now = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                var moved = now.subtract(centred);
+                // the offset is applied in camera space, so it lands along the camera's own right
+                var camera = ctx.mc().gameRenderer.getMainCamera();
+                var left = camera.getLeftVector();
+                double right = -(moved.x * left.x() + moved.y * left.y() + moved.z * left.z());
+                var look = camera.getLookVector();
+                double forward = moved.x * look.x() + moved.y * look.y() + moved.z * look.z();
+                ctx.log("moved " + moved + " = " + right + " right, " + forward + " forward");
+                // ⚠️ Both halves. The offset is sideways ONLY — a version that also pushed the
+                // camera along its own view would pass a right-only check while quietly changing
+                // how far back the shot sits, which is what the distance setting is for.
+                return Math.abs(right - SHOULDER) < 0.4 && Math.abs(forward) < 0.4;
+            });
+            g.screenshot("98_camera_shoulder");
         });
 
         s.group("taking the prefab off gives the camera back", g -> {
