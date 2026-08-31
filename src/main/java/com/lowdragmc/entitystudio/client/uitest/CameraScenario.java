@@ -180,6 +180,44 @@ public class CameraScenario implements UIScenario {
             g.screenshot("98_camera_shoulder");
         });
 
+        // ⚠️ The claim CameraComponent and ESCameraDriver both make in their javadoc and that
+        // nothing was checking: distance and the offsets are third-person only. Camera.setup does
+        // not move the camera at all when it is attached, and the distance event is not even fired
+        // — so a prefab authored for third person must not quietly shove a first-person view around.
+        s.group("the third-person settings do nothing in first person", g -> {
+            unmount(g);
+            mount(g, SHOULDER_PREFAB);   // distance 4, shoulder 2
+            g.step("go back inside the head", ctx ->
+                    ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+            g.settleMs(600).check("the camera is at the eyes, not pulled back or slid sideways",
+                    ctx -> {
+                        var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+                        var eyes = ctx.mc().player.getEyePosition(1f);
+                        double apart = camera.distanceTo(eyes);
+                        ctx.log("camera is " + apart + " from the eyes");
+                        return apart < 0.05;
+                    });
+            // ⚠️ …but roll is NOT third-person only, and must still work here. Without this the
+            // check above would also pass for a driver that switched itself off in first person.
+            g.check("while roll still applies", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var camera = player == null ? null
+                        : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(player,
+                                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+                if (camera == null) {
+                    return false;
+                }
+                camera.roll = ROLL;
+                return true;
+            });
+            g.settleMs(300).check("and the view really is rolled in first person", ctx -> {
+                ctx.log("first-person roll " + roll(ctx));
+                return Math.abs(roll(ctx) - ROLL) < 0.5f;
+            });
+            g.step("third person again", ctx ->
+                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        });
+
         // ⚠️⚠️ THE assertion for the cutscene / finisher path, and the reason that path is
         // "switch which entity is the viewport" rather than "rotate the camera off the body":
         // GameRenderer.pick raycasts from getCameraEntity() as well, so the crosshair and what a
