@@ -899,12 +899,19 @@ public final class EsFixtures {
      *                 unambiguous evidence the angle path ran
      */
     public static ResourceLocation createCameraPrefab(float distance, float roll) {
+        return createCameraPrefab(distance, roll, 0f);
+    }
+
+    /** @param lagSpeed rotation catch-up per second; 0 is instant */
+    public static ResourceLocation createCameraPrefab(float distance, float roll, float lagSpeed) {
         ESObject root = new ESObject("CameraOnly");
         var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
         camera.distance = distance;
         camera.roll = roll;
+        camera.rotationLagSpeed = lagSpeed;
         root.addComponent(camera);
-        return writePrefab("CameraOnly" + (int) distance + "x" + (int) roll, root);
+        return writePrefab("CameraOnly" + (int) distance + "x" + (int) roll
+                + "x" + (int) (lagSpeed * 10), root);
     }
 
     /** The actions, context and script the player prefab points at. */
