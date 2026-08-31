@@ -799,10 +799,10 @@ public final class PlayerScriptGameTest {
         // this fixture proved by surviving exactly that mutation.
         NodeModel first = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
                 new Vector2f(320, 0));
-        GraphAuthoring.setInputConstant(first, "yaw", TURN_BY);
+        GraphAuthoring.setInputConstant(first, "look", new Vector2f(TURN_BY, 0f));
         NodeModel second = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
                 new Vector2f(520, 0));
-        GraphAuthoring.setInputConstant(second, "yaw", TURN_BY);
+        GraphAuthoring.setInputConstant(second, "look", new Vector2f(TURN_BY, 0f));
         GraphAuthoring.wire(model, entry, "triggered", first, "trigger");
         GraphAuthoring.wire(model, first, "next", second, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

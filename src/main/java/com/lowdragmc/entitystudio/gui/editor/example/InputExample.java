@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -119,6 +120,20 @@ public final class InputExample {
         hold.holdSeconds = PRONE_HOLD_SECONDS;
         context.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
                 new InputMappingDef(prone).trigger(hold)));
+
+        // ⚠️ The mouse, IN PLACE OF the built-in's look.* — the swap is the point, not the addition.
+        // `look.yaw` is how far the camera ALREADY turned; `mouse.x` is what the mouse asked for,
+        // before anything turned anybody. Binding the second is what makes this prefab the thing
+        // that decides, and it is also what stops the game turning the player as well.
+        //
+        // ⚠️ Only here, never in the built-in context. Binding the mouse means "this prefab handles
+        // the camera", and a project using the built-in controls with a script that has no look
+        // handler would otherwise get a camera that does not move.
+        context.bindings().removeIf(binding -> BuiltinInputs.LOOK.equals(binding.actionId()));
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X),
+                new InputMappingDef(BuiltinInputs.LOOK)));
+        context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_Y),
+                new InputMappingDef(BuiltinInputs.LOOK).modifier(swizzleForLook())));
         return context;
     }
 
@@ -157,7 +172,31 @@ public final class InputExample {
         GraphAuthoring.setOption(setProne, "flag", MoveFlags.PRONE_ID);
         GraphAuthoring.wire(model, proneEvent, "triggered", setProne, "trigger");
 
+        // ⚠️ The ONE handler on the frame clock, and the only one that should be. Where the camera
+        // points answers the display, not the simulation: on the tick clock it would turn twenty
+        // times a second however fast the game is drawing. Everything above fills the request, which
+        // is a per-tick thing, so everything above stays on the tick clock.
+        NodeModel look = event(model, BuiltinInputs.LOOK, 900);
+        GraphAuthoring.setOption(look, "clock",
+                com.lowdragmc.entitystudio.runtime.script.ScriptClock.FRAME);
+        NodeModel turn = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+                new Vector2f(320, 900));
+        GraphAuthoring.wire(model, look, "triggered", turn, "trigger");
+        // one wire: the action is Axis2D and the node takes one vector, so no break node between
+        GraphAuthoring.wire(model, look, "value", turn, "look");
+
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * Puts the mouse's Y on the action's second component, exactly as the built-in's own look
+     * binding did — one action carries both axes, and a swizzle is how the second one gets there.
+     */
+    private static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier
+            swizzleForLook() {
+        var swizzle = new com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier();
+        swizzle.order = com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier.Order.YXZ;
+        return swizzle;
     }
 
     private static NodeModel event(CustomGraphModelImpl model, String action, float y) {

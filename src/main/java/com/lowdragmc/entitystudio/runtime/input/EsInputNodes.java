@@ -494,19 +494,26 @@ public final class EsInputNodes {
         @ExecOutputPort
         public ExecutionFlow next;
 
-        /** Left/right. Positive turns right, which is the sign a mouse already arrives with. */
+        /**
+         * X turns left and right, Y up and down — <b>one pin, so a Look action wires straight in</b>.
+         *
+         * <p>The same decision {@link SetMoveInput#move} records: two floats would make the primary
+         * path — an {@code Axis2D} action's value pin into this — need a break node between them for
+         * no reason, and the rarer case of two genuinely separate scalars can use
+         * {@code vector_make2}.
+         *
+         * <p>Y is already through the player's inverted-Y setting, because the value came from the
+         * game's own filtering; see {@code ClientMouse}.
+         */
         @InputPort
-        public float yaw;
-        /** Up/down, already through the player's inverted-Y setting. */
-        @InputPort
-        public float pitch;
+        public Vector2f look;
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptInputHost host = hostOf(ctx);
             if (host != null) {
-                host.addControlRotation(ctx.getInput("yaw", Float.class, 0f),
-                        ctx.getInput("pitch", Float.class, 0f));
+                Vector2f value = ctx.getInput("look", Vector2f.class, ZERO_2);
+                host.addControlRotation(value.x, value.y);
             }
             ctx.flow("next");
         }
