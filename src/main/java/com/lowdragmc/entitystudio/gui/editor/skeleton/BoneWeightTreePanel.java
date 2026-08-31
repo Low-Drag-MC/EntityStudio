@@ -44,6 +44,11 @@ import java.util.List;
  */
 public class BoneWeightTreePanel extends UIElement {
 
+    /** This bone carries an entry of its own — the value beside it was written here. */
+    private static final int AUTHORED_COLOR = 0xFFFFFFFF;
+    /** The value arrived from an ancestor's subtree entry or from the mode's default. */
+    private static final int INHERITED_COLOR = 0xFF9A9A9A;
+
     private final SkeletonEditorState state;
     private final TreeList<BoneNode> tree = new TreeList<>();
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
@@ -146,17 +151,19 @@ public class BoneWeightTreePanel extends UIElement {
                 new com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture(
                         SkeletonPreviewPanel.colorFor(weight))));
 
+        // ⚠️ Not ColorPattern.DARK_GRAY / GRAY, which are #444444 and #666666. Against this panel's
+        // #1E1E1E they are almost the background, and they were carrying the "inherited" half of the
+        // one distinction this column exists to make — so half the rig was unreadable rather than
+        // secondary. Dimmed, not hidden.
         Label value = new Label();
         value.addClass("es-skeleton-value");
         value.setValue(Component.literal(profile == null ? "-" : format(weight)));
-        value.textStyle(style -> style.textColor(authored
-                ? ColorPattern.WHITE.color : ColorPattern.DARK_GRAY.color));
+        value.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
         value.layout(l -> l.width(22));
 
         Label label = new Label();
         label.setValue(Component.literal(bone));
-        label.textStyle(style -> style.textColor(authored
-                ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
+        label.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
         label.style(style -> style.tooltips(Component.translatable(authored
                 ? "es.skeleton.bone.authored" : "es.skeleton.bone.inherited",
                 format(weight))));

@@ -247,33 +247,107 @@ public class SkeletonEditorScenario implements UIScenario {
                 .check("the graded value is back", ctx ->
                         Math.abs(weight(ctx, ctx.get(CHILD)) - 0.25f) < 1e-4f);
 
-        // ⚠️ The one thing an entry row cannot offer: a bone that has no row yet. It appears only for
-        // that case, which is also why it has to be tested — a block that is conditional on state is
-        // a block that can be conditional on the wrong state and never appear at all.
-        s.step("focus a bone that is not in the table", ctx ->
+        // ⚠️⚠️ Select a bone, TYPE a value, done — the workflow this editor exists for, and the one
+        // that was broken twice over: once by moving every value editor onto its entry's row (so a
+        // bone with no entry had nowhere to be given one but a right-click menu), and once by
+        // rebuilding this pane whenever the document version moved. Configurator rows commit on
+        // every keystroke, so that second one destroyed the field after ONE character — every field
+        // in the pane was unusable, and nothing about it looked wrong from a test that set values
+        // through the document.
+        s.step("select a bone that is not in the table", ctx ->
                         view(ctx).state().setFocusedBone(ctx.get(OUTSIDE)))
                 .settleMs(300)
-                .check("the pane offers to put it in", ctx ->
-                        ctx.count("#es_skeleton_include_bone") == 1);
-        EsUiTest.clickPoint(s, "press Include This Bone Only",
-                EsUiTest.at("#es_skeleton_include_bone"));
-        s.settleMs(300)
-                .group("the button writes the entry the menu would have", g -> g
-                        .check("the bone is in now", ctx -> weight(ctx, ctx.get(OUTSIDE)) == 1f)
+                .group("the selected bone is editable whether or not it has an entry", g -> g
+                        .check("it has no entry", ctx -> {
+                            var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
+                            return profile != null && profile.entries.stream()
+                                    .noneMatch(entry -> entry.bone.equals(ctx.get(OUTSIDE)));
+                        })
+                        .check("and there is still a Scale field for it", ctx ->
+                                ctx.count("#es_skeleton_scale_field") == 1));
+        EsUiTest.clickPoint(s, "click into the Scale field", EsUiTest.at("#es_skeleton_scale_field"));
+        s.settleMs(200)
+                .check("the field took the keyboard", ctx -> view(ctx).details().isEditing())
+                // ⚠️ Checked BETWEEN characters, not after the word. The failure was that the first
+                // one created the entry, the pane rebuilt around it and the field went away;
+                // asserting only the final value would pass on a field that had been replaced three
+                // times and happened to end up right.
+                .step("type a graded value one character at a time", ctx ->
+                        clearAndType(ctx, "0.75", c -> ctx.require(
+                                "the field still has the keyboard after '" + c + "'",
+                                view(ctx).details().isEditing())))
+                .settleMs(300)
+                .group("the value arrived and the bone is in the table now", g -> g
+                        .check("the weight is what was typed", ctx -> {
+                            float value = weight(ctx, ctx.get(OUTSIDE));
+                            ctx.log("typed weight = " + value);
+                            return Math.abs(value - 0.75f) < 1e-4f;
+                        })
                         .check("as a third entry", ctx -> {
                             var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
                             return profile != null && profile.entries.size() == 3;
                         })
-                        .check("and the offer is gone, because it now has a row", ctx ->
-                                ctx.count("#es_skeleton_include_bone") == 0));
-        EsUiTest.clickPoint(s, "take it back out with the row's x",
-                EsUiTest.at("#es_skeleton_entry_remove_2"));
+                        // ⚠️ Still deferred, and that is the point: nothing has taken the keyboard
+                        // away, so the pane is deliberately out of date and the author can go on
+                        // typing. The first version of this check asserted the opposite and failed.
+                        .check("and the rebuild is still being held off", ctx -> {
+                            var details = view(ctx).details();
+                            return details.isEditing()
+                                    && !details.signatureForTest().equals(details.builtSignatureForTest());
+                        }));
+
+        // clicking the profile it is already on: no change to anything except who holds the keyboard
+        EsUiTest.clickPoint(s, "click away from the field", EsUiTest.at("#es_skeleton_profile_0"));
         s.settleMs(300)
-                .group("and the row's x takes it out again", g -> g
+                .group("and it catches up the moment the keyboard leaves", g -> g
+                        .check("nothing is being typed into", ctx -> !view(ctx).details().isEditing())
+                        .check("and the pane is up to date", ctx -> {
+                            var details = view(ctx).details();
+                            return details.signatureForTest().equals(details.builtSignatureForTest());
+                        }));
+        EsUiTest.clickPoint(s, "take it back out with Remove From This Profile",
+                EsUiTest.at("#es_skeleton_clear_bone"));
+        s.settleMs(300)
+                .group("and Remove takes it out again", g -> g
                         .check("back to nothing", ctx -> weight(ctx, ctx.get(OUTSIDE)) == 0f)
                         .check("and two entries", ctx -> {
                             var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
                             return profile != null && profile.entries.size() == 2;
+                        }));
+
+        // ⚠️⚠️ The other half, and it needs its own case. Above, the keyboard guard is what saves the
+        // field — the entry is being CREATED, which really is a structural change. Here the bone
+        // already has an entry, so changing its number changes nothing this pane is built out of and
+        // the pane must not so much as WANT to rebuild. A mutation that put the document version back
+        // into the signature survived the test above, because the guard covered for it; this is the
+        // check that tells the two mechanisms apart.
+        s.step("select a bone that is already in the table", ctx ->
+                view(ctx).state().setFocusedBone(ctx.get(CHILD)));
+        EsUiTest.clickPoint(s, "click into its Scale field", EsUiTest.at("#es_skeleton_scale_field"));
+        s.settleMs(200)
+                .step("retype its value", ctx -> {
+                    var details = view(ctx).details();
+                    ctx.require("the field took the keyboard", details.isEditing());
+                    clearAndType(ctx, "0.5", c -> ctx.require(
+                            "no rebuild is even pending after '" + c + "'",
+                            details.signatureForTest().equals(details.builtSignatureForTest())));
+                })
+                .settleMs(300)
+                .group("changing a number is not a change of shape", g -> g
+                        .check("the value went in", ctx -> {
+                            float value = weight(ctx, ctx.get(CHILD));
+                            ctx.log("child weight = " + value);
+                            return Math.abs(value - 0.5f) < 1e-4f;
+                        })
+                        .check("the pane never went out of date", ctx -> {
+                            var details = view(ctx).details();
+                            return details.signatureForTest().equals(details.builtSignatureForTest());
+                        })
+                        .check("and the entry row shows the new number without one", ctx -> {
+                            // the row's value is supplier-bound; a rebuild is what it must NOT need
+                            var profile = view(ctx).state().document.profile(ctx.get(PROFILE));
+                            return profile != null && profile.entries.size() == 2
+                                    && Math.abs(profile.entries.get(1).scale - 0.5f) < 1e-4f;
                         }));
 
         EsUiTest.clickPoint(s, "click the first entry's row", EsUiTest.at("#es_skeleton_entry_0"));
@@ -499,6 +573,28 @@ public class SkeletonEditorScenario implements UIScenario {
     }
 
     // ---- input helpers ----
+
+    /**
+     * Empties the focused text field and types {@code text} into it, one character at a time.
+     *
+     * <p>⚠️ Cleared with <b>backspaces</b>, not with Ctrl+A. Select-all does not reach this field:
+     * the first version sent {@code keyDown(GLFW_KEY_A, MOD_CONTROL)} and one backspace, which on a
+     * field reading "0.25" deleted exactly one character — so "0.5" was appended to "0.2", the result
+     * did not parse, and the value stayed at 0.2 while the test read as "typing did not work". The
+     * modifier constant was right; the shortcut simply is not handled there.
+     *
+     * @param afterEach run after every character, so a failure names the keystroke that caused it
+     */
+    private static void clearAndType(TestContext ctx, String text, java.util.function.Consumer<Character> afterEach) {
+        for (int i = 0; i < 12; i++) {   // longer than any value this field can hold
+            ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+            ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+        }
+        for (char c : text.toCharArray()) {
+            ctx.input().charTyped(c, 0);
+            afterEach.accept(c);
+        }
+    }
 
     private static void pressAt(TestContext ctx, String selector) {
         var bounds = ctx.el(selector).bounds();

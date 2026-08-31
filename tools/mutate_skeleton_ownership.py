@@ -78,32 +78,47 @@ MUTATIONS = [
 
     (UITEST, "the reorder arrows are swapped",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "        Button earlier = iconButton(Icons.UP, \"es.skeleton.entry.earlier\",\n"
-     "                () -> editor.accept(\"es.skeleton.edit.reorder\",\n"
-     "                        () -> state.document.moveEarlier(selected, entry)));",
-     "        Button earlier = iconButton(Icons.UP, \"es.skeleton.entry.earlier\",\n"
-     "                () -> editor.accept(\"es.skeleton.edit.reorder\",\n"
-     "                        () -> state.document.moveLater(selected, entry)));"),
+     "                            () -> state.document.moveEarlier(selected, entry)));",
+     "                            () -> state.document.moveLater(selected, entry)));"),
 
     (UITEST, "clicking an entry row does not focus its bone",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
      "        row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setFocusedBone(entry.bone));",
      "        row.addEventListener(UIEvents.MOUSE_DOWN, e -> {});"),
 
-    (UITEST, "the offer to add the focused bone never appears",
+    (UITEST, "a bone with no entry gets no editor, only a read-out",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "        if (!state.writable || bone == null || bone.isEmpty()\n"
-     "                || state.document.hasEntry(selected, bone)) {",
-     "        if (true) {"),
+     "        var profile = state.document.profile(selected);\n"
+     "        boolean isMask = profile == null || profile.mode.isMask();\n"
+     "        NumberConfigurator scale = new NumberConfigurator(\"es.skeleton.scale\",",
+     "        var profile = state.document.profile(selected);\n"
+     "        boolean isMask = profile == null || profile.mode.isMask();\n"
+     "        if (!authored) return group;\n"
+     "        NumberConfigurator scale = new NumberConfigurator(\"es.skeleton.scale\","),
 
-    (UITEST, "an entry row's x removes nothing",
+    # ⚠️ The two halves of "you can type more than one character into this pane". Both were absent
+    # once, and the symptom was the same: the field vanished after the first keystroke.
+    (UITEST, "the pane rebuilds on every document change again",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
-     "        Button remove = iconButton(Icons.CLOSE, \"es.skeleton.entry.remove\",\n"
-     "                () -> editor.accept(\"es.skeleton.edit.clear\",\n"
-     "                        () -> state.document.remove(selected, entry.bone)));",
-     "        Button remove = iconButton(Icons.CLOSE, \"es.skeleton.entry.remove\",\n"
-     "                () -> editor.accept(\"es.skeleton.edit.clear\", () -> {\n"
-     "                }));"),
+     "    private String signature() {\n"
+     "        StringBuilder out = new StringBuilder();",
+     "    private String signature() {\n"
+     "        StringBuilder out = new StringBuilder();\n"
+     "        out.append(state.document.version()).append('|');"),
+
+    (UITEST, "the rebuild is not held off while a field has the keyboard",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "        if (isChildFocused()) {\n"
+     "            return;   // retried next tick",
+     "        if (false) {\n"
+     "            return;   // retried next tick"),
+
+    (UITEST, "Remove From This Profile removes nothing",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonDetailsPanel.java",
+     "                    click -> editor.accept(\"es.skeleton.edit.clear\",\n"
+     "                            () -> state.document.remove(selected, bone)));",
+     "                    click -> editor.accept(\"es.skeleton.edit.clear\", () -> {\n"
+     "                    }));"),
 ]
 
 

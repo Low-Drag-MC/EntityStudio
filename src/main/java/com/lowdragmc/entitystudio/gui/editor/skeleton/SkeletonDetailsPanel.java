@@ -9,14 +9,16 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -27,34 +29,60 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Everything about this rig that is not a bone in a tree: which model to look at it on, the tables
- * it carries, and — for the selected table — its mode, and its entries <b>in order</b>.
+ * it carries, the bone that is selected, and the selected table's entries <b>in order</b>.
  *
- * <p>The entry list is not a duplicate of the tree. The tree shows every bone and what it ends up
- * worth; this shows the handful the author actually wrote and, crucially, <b>what order they are
- * applied in</b> — which is the only place "the whole arm, except the hand" can be read or fixed.
+ * <h2>One place to edit, one place to read</h2>
  *
- * <h2>Lists are lists, not stacks of configurator rows</h2>
+ * <p>⚠️ <b>Selected Bone is the editor.</b> Click a bone anywhere — the tree, the entry list — and
+ * its value, its subtree flag and its removal are in one box that is always in the same place. That
+ * is the flow this editor is for, and a version of this pane that offered only per-entry widgets
+ * broke it: a bone with no entry yet had nowhere to be given a value except a right-click menu, and
+ * a bone that had one had to be found again in a list to change it.
  *
- * <p>⚠️ The two collections here are drawn as <b>rows</b> ({@link PanelConfigurator}), not as one
- * configurator per item. A configurator is "a name on the left, a widget on the right", so a list
- * built out of them gives every item a label column it cannot use — and the item's own name is then
- * pushed into the widget, leaving the label to say something like "Edit". The first version of this
- * pane did exactly that: profiles read <i>"Edit | UpperBody"</i> and the selected one read
- * <i>"Editing | UpperBody"</i>, which announced selection in words instead of looking selected, and
- * an entry needed four separate rows to offer its four verbs.
+ * <p>The <b>entry list</b> below it is the ordered view, and is deliberately not a second editor.
+ * Order <i>is</i> the semantics — {@code BlendProfile.expand} applies entries in sequence and later
+ * ones win — so a row shows the things only a list can show: where it sits, what it comes out as,
+ * and the two arrows that move it.
  *
- * <p>A row instead carries the item's own name and every verb that applies to it — value, subtree
- * flag, reorder, delete — and says which one is current by <b>being highlighted</b>.
+ * <h2>⚠️ Why this pane must not rebuild whenever the document changes</h2>
+ *
+ * <p>LDLib2 configurator rows read their supplier once, at build time, so a value edited elsewhere
+ * would go on showing the old number unless the pane is rebuilt. But a rebuild <b>destroys the
+ * widget being typed into</b>, and these rows commit on every keystroke — so keying the rebuild off
+ * the document version, which every keystroke bumps, made every field in this pane lose the keyboard
+ * after one character. Two things fix it and both are needed:
+ *
+ * <ul>
+ *   <li>the rebuild is keyed off the pane's <b>structure</b> ({@link #signature()}) rather than off
+ *       the document version, so changing a number changes nothing this pane is built out of; and</li>
+ *   <li>anything displaying a number it does not own is <b>bound to a supplier</b>, so it follows the
+ *       document without anybody rebuilding anything.</li>
+ * </ul>
+ *
+ * <p>A structural change while a field <i>is</i> focused — typing a value into a bone that had no
+ * entry creates one — is <b>deferred</b> until the keyboard leaves; see {@link #refresh()}.
  */
 public class SkeletonDetailsPanel extends UIElement {
 
-    /** Width of the value field on an entry row. Fits "-0.05" with the spinner arrows. */
-    private static final int VALUE_WIDTH = 40;
+    /**
+     * A name, a number: what an author reads.
+     *
+     * <p>⚠️ Not {@code ColorPattern.GRAY}, which is {@code #666666} — against this editor's
+     * {@code #1E1E1E} panels that is barely legible, and it was being used for every row's name.
+     */
+    private static final int TEXT = 0xFFDCDCDC;
+    /** Secondary: a row's index, a hint, a value that is inherited rather than authored. */
+    private static final int TEXT_DIM = 0xFF9A9A9A;
+    /** The current row. */
+    private static final int TEXT_STRONG = 0xFFFFFFFF;
     /** Side of a square icon button. Matches Button's own 14px height, so a row is one line tall. */
     private static final int ICON_BUTTON = 14;
+    /** Width of the value column on an entry row — display only; see the class comment. */
+    private static final int VALUE_WIDTH = 30;
 
     private final SkeletonEditorState state;
     private final SkeletonPreviewPanel preview;
@@ -62,18 +90,8 @@ public class SkeletonDetailsPanel extends UIElement {
     /** Wraps a mutation as one undo step; set by the view. */
     private java.util.function.BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
 
-    /** Document version the rows were built at — configurator rows never re-read their suppliers. */
-    private int builtVersion = -1;
-    private String builtBone = " ";      // no bone name can equal this, so the first build happens
-    private String builtProfile = " ";
-    /**
-     * How many bones the previewed body had that this rig does not, last time the pane was built.
-     *
-     * <p>Part of the staleness key because the preview resolves a frame or two after the document
-     * opens, and no version change accompanies it — without this the mismatch warning would only
-     * ever appear after some unrelated edit.
-     */
-    private int builtForeignBones = -1;
+    /** What the pane was built out of; see {@link #signature()}. Never equal to a real one. */
+    private String builtSignature = " ";
 
     public SkeletonDetailsPanel(SkeletonEditorState state, SkeletonPreviewPanel preview) {
         this.state = state;
@@ -85,9 +103,9 @@ public class SkeletonDetailsPanel extends UIElement {
         });
         inspector.layout(l -> l.widthPercent(100).heightPercent(100));
         addChild(inspector);
-        // The preview resolves a frame or two after the document opens and no state change
-        // accompanies it, so the mismatch warning needs a poll to appear at all. refresh() is
-        // guarded, so this costs one comparison a tick and rebuilds nothing that has not moved.
+        // Polled rather than pushed: the preview resolves a frame or two after the document opens and
+        // no state change accompanies it, and a deferred rebuild has to be retried once focus leaves.
+        // refresh() compares one string, so this costs nothing on a tick where nothing has moved.
         addEventListener(UIEvents.TICK, e -> refresh());
         rebuild();
     }
@@ -98,21 +116,19 @@ public class SkeletonDetailsPanel extends UIElement {
     }
 
     /**
-     * Rebuilds only when something it shows actually moved.
+     * Rebuilds when — and only when — the pane's own structure has moved, and never while a field in
+     * it holds the keyboard.
      *
-     * <p>⚠️ It has to rebuild at all because LDLib2 configurator rows read their supplier once, at
-     * build time — a {@code NumberConfigurator} never re-reads it — so a value changed from the tree
-     * would go on showing the old number forever. And it must not rebuild on every notification,
-     * because these rows commit on every keystroke and a rebuild mid-word tears down the field being
-     * typed into. Version, bone and table together are the narrowest test that tells the two apart.
+     * <p>⚠️ The focus check is not politeness. Typing into a bone that has no entry creates one,
+     * which <i>is</i> a structural change; without this, the first character an author typed
+     * destroyed the field they were typing it into.
      */
     public void refresh() {
-        String bone = state.focusedBone() == null ? "" : state.focusedBone();
-        String profile = state.selectedProfile() == null ? "" : state.selectedProfile();
-        if (builtVersion == state.document.version() && builtBone.equals(bone)
-                && builtProfile.equals(profile)
-                && builtForeignBones == preview.previewOnlyBones().size()) {
+        if (signature().equals(builtSignature)) {
             return;
+        }
+        if (isChildFocused()) {
+            return;   // retried next tick — builtSignature still disagrees, so nothing is lost
         }
         rebuild();
     }
@@ -122,11 +138,39 @@ public class SkeletonDetailsPanel extends UIElement {
         rebuild();
     }
 
+    /**
+     * Everything this pane is <b>built out of</b>, as one string.
+     *
+     * <p>⚠️ Deliberately excludes the entry <i>values</i>: those are shown by supplier-bound labels
+     * and edited in a field of their own, so neither needs the pane rebuilt around it. Everything
+     * that decides which rows exist, in what order, and which of them is current is here.
+     */
+    private String signature() {
+        StringBuilder out = new StringBuilder();
+        out.append(state.document.previewSource()).append('|')
+                .append(preview.previewOnlyBones().size()).append('|')
+                .append(state.writable).append('|')
+                .append(state.document.profileNames()).append('|');
+        String selected = state.selectedProfile();
+        out.append(selected).append('|');
+        if (selected != null) {
+            var profile = state.document.profile(selected);
+            if (profile != null) {
+                out.append(profile.mode).append('|');
+                for (SkeletonDocument.Entry entry : profile.entries) {
+                    out.append(entry.bone).append(entry.includeChildren ? "+;" : ";");
+                }
+            }
+            out.append('|').append(missingBones(selected)).append('|');
+        }
+        String bone = state.focusedBone();
+        out.append(bone).append('|')
+                .append(selected != null && bone != null && state.document.hasEntry(selected, bone));
+        return out.toString();
+    }
+
     private void rebuild() {
-        builtVersion = state.document.version();
-        builtBone = state.focusedBone() == null ? "" : state.focusedBone();
-        builtProfile = state.selectedProfile() == null ? "" : state.selectedProfile();
-        builtForeignBones = preview.previewOnlyBones().size();
+        builtSignature = signature();
         inspector.clear();
         inspector.inspect(IConfigurable.create(father -> {
             // ⚠️ This chooses a BODY to look at the rig on. It does not choose the rig — the bone
@@ -145,7 +189,7 @@ public class SkeletonDetailsPanel extends UIElement {
             father.addConfigurator(profilesGroup());
             String selected = state.selectedProfile();
             if (selected != null) {
-                father.addConfigurator(profileSettingsGroup(selected));
+                father.addConfigurator(selectedBoneGroup(selected));
                 father.addConfigurator(entriesGroup(selected));
                 var missing = missingBones(selected);
                 if (!missing.isEmpty()) {
@@ -158,9 +202,9 @@ public class SkeletonDetailsPanel extends UIElement {
     // ------------------------------------------------------------------ row building blocks
 
     /** One line of a list: a band that can be hovered, selected and filled with whatever it holds. */
-    private static UIElement row(String styleClass, boolean selected) {
+    private static UIElement row(boolean selected) {
         UIElement row = new UIElement();
-        row.addClass(styleClass);
+        row.addClass("es-skeleton-list-row");
         if (selected) {
             // ⚠️ A class rather than an inline background, so which colour "current" is stays in the
             // stylesheet with every other state in this editor. LDLib2's own :selected pseudo-state
@@ -206,112 +250,6 @@ public class SkeletonDetailsPanel extends UIElement {
         return label;
     }
 
-    // ------------------------------------------------------------------ the tables
-
-    /**
-     * The rig's tables: what exists, which one is being edited, and how to add or drop one.
-     *
-     * <p>A rig carries several — an upper-body mask and a "hands only" mask and a transition profile
-     * all belong to the same skeleton — so this list is the editor's top-level navigation, and the
-     * bone tree beside it is always showing exactly one of them.
-     */
-    private ConfiguratorGroup profilesGroup() {
-        var names = state.document.profileNames();
-        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.profiles", false);
-        group.setLabel(Component.translatable("es.skeleton.profiles", names.size()));
-
-        UIElement list = new UIElement();
-        list.addClass("es-skeleton-list");
-        list.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
-        for (int i = 0; i < names.size(); i++) {
-            list.addChild(profileRow(names.get(i), i));
-        }
-        if (names.isEmpty()) {
-            Label empty = new Label();
-            empty.setValue(Component.translatable("es.skeleton.profiles.none"));
-            empty.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
-            empty.layout(l -> l.widthPercent(100).paddingHorizontal(2));
-            list.addChild(empty);
-        }
-        if (state.writable) {
-            Button add = new Button();
-            add.setText("es.skeleton.profile.add")
-                    .addPreIcon(Icons.ADD)
-                    .setOnClick(e -> editor.accept("es.skeleton.edit.add_profile",
-                            () -> state.setSelectedProfile(state.document.addProfile(
-                                    "Blend Mask", BlendProfileMode.BLEND_MASK))))
-                    .setId("es_skeleton_add_profile")
-                    .layout(l -> l.widthPercent(100));
-            list.addChild(add);
-        }
-        group.addConfigurator(new PanelConfigurator(list));
-        return group;
-    }
-
-    private UIElement profileRow(String name, int index) {
-        boolean selected = name.equals(state.selectedProfile());
-        UIElement row = row("es-skeleton-list-row", selected);
-        row.setId("es_skeleton_profile_" + index);
-        row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setSelectedProfile(name));
-        row.addChild(rowName(name, selected ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
-        // how many bones it actually names, which is the one fact worth seeing without opening it
-        var profile = state.document.profile(name);
-        Label count = new Label();
-        count.setValue(Component.literal(String.valueOf(profile == null ? 0 : profile.entries.size())));
-        count.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
-        count.style(style -> style.tooltips(Component.translatable("es.skeleton.profile.entry_count")));
-        count.layout(l -> l.flexShrink(0).paddingHorizontal(2));
-        row.addChild(count);
-        if (state.writable) {
-            Button remove = iconButton(Icons.CLOSE, "es.skeleton.profile.remove",
-                    () -> editor.accept("es.skeleton.edit.remove_profile",
-                            () -> state.document.removeProfile(name)));
-            remove.setId("es_skeleton_profile_remove_" + index);
-            row.addChild(remove);
-        }
-        return row;
-    }
-
-    /** The selected table's own settings — its name and its mode. Deleting it is on its row. */
-    private ConfiguratorGroup profileSettingsGroup(String selected) {
-        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.profile", false);
-        group.setLabel(Component.translatable("es.skeleton.profile", selected));
-        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new StringConfigurator(
-                "es.skeleton.profile.name",
-                () -> selected,
-                // ⚠️ Refused rather than merged when the name is taken: a graph names a table, so
-                // two of one name would make which one a layer reads depend on map order.
-                value -> editor.accept("es.skeleton.edit.rename_profile", () -> {
-                    if (state.document.renameProfile(selected, value)) {
-                        state.setSelectedProfile(value.trim());
-                    }
-                }),
-                selected, false)));
-        SelectorConfigurator<BlendProfileMode> mode = new SelectorConfigurator<>(
-                "es.skeleton.profile.mode",
-                () -> {
-                    var profile = state.document.profile(selected);
-                    return profile == null ? BlendProfileMode.BLEND_MASK : profile.mode;
-                },
-                value -> editor.accept("es.skeleton.edit.mode",
-                        () -> state.document.setMode(selected, value)),
-                BlendProfileMode.BLEND_MASK, false,
-                List.of(BlendProfileMode.values()),
-                value -> Component.translatable(value.translationKey()).getString());
-        mode.selector.layout(l -> l.widthPercent(100));
-        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
-        // Not decoration: switching the mode silently changes every bone the author never mentioned
-        // (0 for a mask, 1 for the two factors), which is a whole-rig change with no other visible
-        // cause on screen.
-        var profile = state.document.profile(selected);
-        BlendProfileMode current = profile == null ? BlendProfileMode.BLEND_MASK : profile.mode;
-        group.addConfigurator(new PanelConfigurator(note(Component.translatable(
-                "es.skeleton.profile.mode.default",
-                Component.translatable(current.translationKey()),
-                String.valueOf(current.defaultScale())))));
-        return group;
-    }
-
     /**
      * A wrapped sentence of explanation. Its own element because a group's title cannot wrap — which
      * is how every one of these used to be a line of text cut off mid-word at the pane's edge.
@@ -325,27 +263,204 @@ public class SkeletonDetailsPanel extends UIElement {
     private static UIElement note(Component text) {
         Label label = new Label();
         label.setValue(text);
-        label.textStyle(style -> style.textColor(ColorPattern.GRAY.color)
-                .textWrap(com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap.WRAP)
+        label.textStyle(style -> style.textColor(TEXT_DIM)
+                .textWrap(TextWrap.WRAP)
                 .adaptiveWidth(false)
                 .adaptiveHeight(true));
         label.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(1));
         return label;
     }
 
+    /** Two decimals, without a trailing {@code .00} on the two values almost every bone has. */
+    static String format(float weight) {
+        if (Math.abs(weight - Math.round(weight)) < 1e-4f) {
+            return Integer.toString(Math.round(weight));
+        }
+        return String.format(Locale.ROOT, "%.2f", weight);
+    }
+
+    // ------------------------------------------------------------------ the tables
+
+    /**
+     * The rig's tables: what exists, which one is being edited, how to add or drop one, and — for
+     * the one being edited — its name and its mode.
+     *
+     * <p>A rig carries several; an upper-body mask and a "hands only" mask and a transition profile
+     * all belong to the same skeleton. This list is the editor's top-level navigation, and the bone
+     * tree beside it is always showing exactly one of them.
+     */
+    private ConfiguratorGroup profilesGroup() {
+        var names = state.document.profileNames();
+        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.profiles", false);
+        group.setLabel(Component.translatable("es.skeleton.profiles", names.size()));
+
+        UIElement list = new UIElement();
+        list.addClass("es-skeleton-list");
+        list.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
+        for (int i = 0; i < names.size(); i++) {
+            list.addChild(profileRow(names.get(i), i));
+        }
+        if (names.isEmpty()) {
+            list.addChild(note(Component.translatable("es.skeleton.profiles.none")));
+        }
+        group.addConfigurator(new PanelConfigurator(list));
+        if (state.writable) {
+            Button add = new Button();
+            add.setText("es.skeleton.profile.add")
+                    .addPreIcon(Icons.ADD)
+                    .setOnClick(e -> editor.accept("es.skeleton.edit.add_profile",
+                            () -> state.setSelectedProfile(state.document.addProfile(
+                                    "Blend Mask", BlendProfileMode.BLEND_MASK))))
+                    .setId("es_skeleton_add_profile")
+                    .layout(l -> l.widthPercent(100));
+            group.addConfigurator(new PanelConfigurator(add));
+        }
+
+        String selected = state.selectedProfile();
+        if (selected != null) {
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new StringConfigurator(
+                    "es.skeleton.profile.name",
+                    () -> selected,
+                    // ⚠️ Refused rather than merged when the name is taken: a graph names a table, so
+                    // two of one name would make which one a layer reads depend on map order.
+                    value -> editor.accept("es.skeleton.edit.rename_profile", () -> {
+                        if (state.document.renameProfile(selected, value)) {
+                            state.setSelectedProfile(value.trim());
+                        }
+                    }),
+                    selected, false)));
+            SelectorConfigurator<BlendProfileMode> mode = new SelectorConfigurator<>(
+                    "es.skeleton.profile.mode",
+                    () -> {
+                        var profile = state.document.profile(selected);
+                        return profile == null ? BlendProfileMode.BLEND_MASK : profile.mode;
+                    },
+                    value -> editor.accept("es.skeleton.edit.mode",
+                            () -> state.document.setMode(selected, value)),
+                    BlendProfileMode.BLEND_MASK, false,
+                    List.of(BlendProfileMode.values()),
+                    value -> Component.translatable(value.translationKey()).getString());
+            mode.selector.layout(l -> l.widthPercent(100));
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
+            // Not decoration: switching the mode silently changes every bone the author never
+            // mentioned (0 for a mask, 1 for the two factors), which is a whole-rig change with no
+            // other visible cause on screen.
+            var profile = state.document.profile(selected);
+            BlendProfileMode current = profile == null ? BlendProfileMode.BLEND_MASK : profile.mode;
+            group.addConfigurator(new PanelConfigurator(note(Component.translatable(
+                    "es.skeleton.profile.mode.default",
+                    Component.translatable(current.translationKey()),
+                    format(current.defaultScale())))));
+        }
+        return group;
+    }
+
+    private UIElement profileRow(String name, int index) {
+        boolean selected = name.equals(state.selectedProfile());
+        UIElement row = row(selected);
+        row.setId("es_skeleton_profile_" + index);
+        row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setSelectedProfile(name));
+        row.addChild(rowName(name, selected ? TEXT_STRONG : TEXT));
+        // how many bones it names — bound, so adding one does not have to rebuild this list
+        Label count = new Label();
+        count.bindDataSource(SupplierDataSource.of(() -> {
+            var profile = state.document.profile(name);
+            return Component.literal(String.valueOf(profile == null ? 0 : profile.entries.size()));
+        }));
+        count.textStyle(style -> style.textColor(TEXT_DIM));
+        count.style(style -> style.tooltips(Component.translatable("es.skeleton.profile.entry_count")));
+        count.layout(l -> l.flexShrink(0).paddingHorizontal(2));
+        row.addChild(count);
+        if (state.writable) {
+            Button remove = iconButton(Icons.CLOSE, "es.skeleton.profile.remove",
+                    () -> editor.accept("es.skeleton.edit.remove_profile",
+                            () -> state.document.removeProfile(name)));
+            remove.setId("es_skeleton_profile_remove_" + index);
+            row.addChild(remove);
+        }
+        return row;
+    }
+
+    // ------------------------------------------------------------------ the selected bone
+
+    /**
+     * <b>The editor.</b> Whatever bone is selected — in the tree, in the entry list — this is where
+     * its value is set, and it is in the same place whether or not that bone is already in the table.
+     *
+     * <p>⚠️ Typing a Scale for a bone with no entry <b>creates</b> one
+     * ({@link SkeletonDocument#setScale}), which is what makes this the workflow rather than a
+     * read-out: select, type, done. The tree's right-click menu is a shortcut for the two common
+     * values, not the way in — which is briefly what it became.
+     */
+    private ConfiguratorGroup selectedBoneGroup(String selected) {
+        String bone = state.focusedBone();
+        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.selected", false);
+        if (bone == null || bone.isEmpty()) {
+            group.setLabel(Component.translatable("es.skeleton.selected.none"));
+            group.addConfigurator(new PanelConfigurator(
+                    note(Component.translatable("es.skeleton.selected.hint"))));
+            return group;
+        }
+        group.setLabel(Component.translatable("es.skeleton.selected", bone));
+        boolean authored = state.document.hasEntry(selected, bone);
+        if (!authored) {
+            // what it is worth WITHOUT an entry — inherited from an ancestor's subtree entry, or the
+            // mode's default. Typing over it is what puts the bone in the table.
+            group.addConfigurator(new PanelConfigurator(note(Component.translatable(
+                    "es.skeleton.selected.absent", format(state.weightOf(bone))))));
+        }
+        var profile = state.document.profile(selected);
+        boolean isMask = profile == null || profile.mode.isMask();
+        NumberConfigurator scale = new NumberConfigurator("es.skeleton.scale",
+                () -> state.document.scaleOf(selected, bone),
+                value -> editor.accept("es.skeleton.edit.scale",
+                        () -> state.document.setScale(selected, bone, value.floatValue())),
+                state.document.scaleOf(selected, bone), false);
+        // masks are alphas and cannot exceed 1; the two factors are multipliers and can, which is
+        // exactly the case the viewport paints in its own colour
+        scale.setRange(0f, isMask ? 1f : 4f).setWheel(0.05f);
+        scale.setId("es_skeleton_scale");
+        // the field, not the row: a test that clicks the row's centre lands on the label half
+        scale.textField.setId("es_skeleton_scale_field");
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(scale));
+
+        BooleanConfigurator children = new BooleanConfigurator("es.skeleton.include_children",
+                () -> {
+                    var entry = state.document.entryFor(selected, bone);
+                    return entry != null && entry.includeChildren;
+                },
+                value -> editor.accept("es.skeleton.edit.include_children",
+                        () -> state.document.setIncludeChildren(selected, bone, value)),
+                false, false);
+        children.setId("es_skeleton_include_children");
+        children.setTips(Component.translatable("es.skeleton.include_children.tip"));
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(children));
+
+        if (authored && state.writable) {
+            ButtonConfigurator clear = new ButtonConfigurator(
+                    "es.skeleton.clear_bone", "es.skeleton.clear_bone.button",
+                    click -> editor.accept("es.skeleton.edit.clear",
+                            () -> state.document.remove(selected, bone)));
+            clear.setId("es_skeleton_clear_bone");
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(clear));
+        }
+        return group;
+    }
+
     // ------------------------------------------------------------------ the entries
 
     /**
-     * Every authored entry, in application order, each carrying everything that can be done to it.
+     * Every authored entry, in application order.
      *
-     * <p>⚠️ The arrows are the feature, not a nicety: {@code BlendProfile.expand} applies entries in
-     * order and later ones win, so an author who adds "the arm" after "not the hand" has silently
-     * undone the second one and has no other way to see or fix it.
+     * <p>⚠️ Not a second editor — see the class comment. A row shows what only a <i>list</i> can
+     * show: its position, whether it carries its subtree, what it comes out as, and the two arrows.
+     * {@code BlendProfile.expand} applies entries in sequence and later ones win, so an author who
+     * adds "the arm" after "not the hand" has silently undone the second one and has no other way to
+     * see or fix it.
      */
     private ConfiguratorGroup entriesGroup(String selected) {
         var profile = state.document.profile(selected);
         var entries = profile == null ? List.<SkeletonDocument.Entry>of() : profile.entries;
-        boolean isMask = profile == null || profile.mode.isMask();
         ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.entries", false);
         group.setLabel(Component.translatable("es.skeleton.entries", entries.size()));
 
@@ -353,122 +468,68 @@ public class SkeletonDetailsPanel extends UIElement {
         list.addClass("es-skeleton-list");
         list.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
         for (int i = 0; i < entries.size(); i++) {
-            list.addChild(entryRow(selected, entries.get(i), i, entries.size(), isMask));
+            list.addChild(entryRow(selected, entries.get(i), i, entries.size()));
         }
         if (entries.isEmpty()) {
-            Label empty = new Label();
-            empty.setValue(Component.translatable("es.skeleton.entries.none"));
-            empty.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
-            empty.layout(l -> l.widthPercent(100).paddingHorizontal(2));
-            list.addChild(empty);
+            list.addChild(note(Component.translatable("es.skeleton.entries.none")));
         }
         group.addConfigurator(new PanelConfigurator(list));
-        // and the one thing an entry row cannot offer: putting a bone that has no row into the table
-        UIElement add = addFocusedBoneRow(selected);
-        if (add != null) {
-            group.addConfigurator(new PanelConfigurator(add));
-        }
         return group;
     }
 
-    private UIElement entryRow(String selected, SkeletonDocument.Entry entry, int index, int count,
-                               boolean isMask) {
+    private UIElement entryRow(String selected, SkeletonDocument.Entry entry, int index, int count) {
         boolean focused = entry.bone.equals(state.focusedBone());
-        UIElement row = row("es-skeleton-list-row", focused);
+        UIElement row = row(focused);
         row.setId("es_skeleton_entry_" + index);
         row.addEventListener(UIEvents.MOUSE_DOWN, e -> state.setFocusedBone(entry.bone));
-        row.addChild(rowName(entry.bone,
-                focused ? ColorPattern.WHITE.color : ColorPattern.GRAY.color));
+        row.style(style -> style.tooltips(Component.translatable("es.skeleton.entry.tip")));
 
-        // ⚠️ A toggle, not a label. "+ children" used to be a separate BooleanConfigurator row about
-        // "the selected bone", which is a different subject from the row you are looking at — so
-        // with two entries on screen there was no way to tell which one it was about.
-        Button children = iconButton(
-                entry.includeChildren ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
-                "es.skeleton.include_children",
-                () -> editor.accept("es.skeleton.edit.include_children",
-                        () -> state.document.setIncludeChildren(selected, entry.bone,
-                                !entry.includeChildren)));
-        children.setId("es_skeleton_entry_children_" + index);
-        row.addChild(children);
+        // the position, because the position is the semantics. ⚠️ An explicit width: beside a name
+        // that takes all the slack, an adaptive one measured to nothing and the column never appeared.
+        Label order = new Label();
+        order.setValue(Component.literal((index + 1) + "."));
+        order.textStyle(style -> style.textColor(TEXT_DIM));
+        order.layout(l -> l.width(11).flexShrink(0));
+        row.addChild(order);
 
-        // the value, edited where it is read. masks are alphas and cannot exceed 1; the two factors
-        // are multipliers and can, which is exactly the case the viewport paints in its own colour
-        NumberConfigurator value = new NumberConfigurator("es.skeleton.scale",
-                () -> state.document.scaleOf(selected, entry.bone),
-                number -> editor.accept("es.skeleton.edit.scale",
-                        () -> state.document.setScale(selected, entry.bone, number.floatValue())),
-                entry.scale, false);
-        value.setRange(0f, isMask ? 1f : 4f).setWheel(0.05f);
-        value.label.setDisplay(false);
-        value.setId("es_skeleton_entry_value_" + index);
+        // ⚠️ A "+" after the name rather than a checkbox widget. The flag is toggled in the Selected
+        // Bone box above; a second control for it down here is how this list turned into a second
+        // editor that could disagree with the first one.
+        row.addChild(rowName(entry.bone + (entry.includeChildren ? " +" : ""),
+                focused ? TEXT_STRONG : TEXT));
+
+        // ⚠️ Bound, not read once. The value is edited above, and a label read at build time would go
+        // on showing the old number until something forced a rebuild — and forcing one on every
+        // keystroke is what used to destroy the field being typed into.
+        Label value = new Label();
+        value.bindDataSource(SupplierDataSource.of(() ->
+                Component.literal(format(state.document.scaleOf(selected, entry.bone)))));
+        value.textStyle(style -> style.textColor(focused ? TEXT_STRONG : TEXT));
         value.layout(l -> l.width(VALUE_WIDTH).flexShrink(0));
         row.addChild(value);
 
-        Button earlier = iconButton(Icons.UP, "es.skeleton.entry.earlier",
-                () -> editor.accept("es.skeleton.edit.reorder",
-                        () -> state.document.moveEarlier(selected, entry)));
-        earlier.setId("es_skeleton_entry_up_" + index);
-        earlier.setActive(index > 0);
-        row.addChild(earlier);
+        if (state.writable) {
+            Button earlier = iconButton(Icons.UP, "es.skeleton.entry.earlier",
+                    () -> editor.accept("es.skeleton.edit.reorder",
+                            () -> state.document.moveEarlier(selected, entry)));
+            earlier.setId("es_skeleton_entry_up_" + index);
+            earlier.setActive(index > 0);
+            row.addChild(earlier);
 
-        Button later = iconButton(Icons.DOWN, "es.skeleton.entry.later",
-                () -> editor.accept("es.skeleton.edit.reorder",
-                        () -> state.document.moveLater(selected, entry)));
-        later.setId("es_skeleton_entry_down_" + index);
-        later.setActive(index < count - 1);
-        row.addChild(later);
+            Button later = iconButton(Icons.DOWN, "es.skeleton.entry.later",
+                    () -> editor.accept("es.skeleton.edit.reorder",
+                            () -> state.document.moveLater(selected, entry)));
+            later.setId("es_skeleton_entry_down_" + index);
+            later.setActive(index < count - 1);
+            row.addChild(later);
 
-        Button remove = iconButton(Icons.CLOSE, "es.skeleton.entry.remove",
-                () -> editor.accept("es.skeleton.edit.clear",
-                        () -> state.document.remove(selected, entry.bone)));
-        remove.setId("es_skeleton_entry_remove_" + index);
-        row.addChild(remove);
-        return row;
-    }
-
-    /**
-     * The selected bone, when it has no entry yet — the only thing the list above cannot say.
-     *
-     * <p>⚠️ This replaces a "Selected: {@code <bone>}" group that carried a value field, a subtree
-     * checkbox and a Remove button <i>whatever</i> the bone's state was. Beside a list whose rows
-     * carry the same three things, it read as a second, disagreeing copy of one of the rows. It is
-     * now only shown for the case the rows genuinely cannot cover: a bone that is not in the table.
-     *
-     * @return null when the focused bone already has a row of its own, or when nothing is focused
-     */
-    private UIElement addFocusedBoneRow(String selected) {
-        String bone = state.focusedBone();
-        if (!state.writable || bone == null || bone.isEmpty()
-                || state.document.hasEntry(selected, bone)) {
-            return null;
+            Button remove = iconButton(Icons.CLOSE, "es.skeleton.entry.remove",
+                    () -> editor.accept("es.skeleton.edit.clear",
+                            () -> state.document.remove(selected, entry.bone)));
+            remove.setId("es_skeleton_entry_remove_" + index);
+            row.addChild(remove);
         }
-        UIElement block = new UIElement();
-        block.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
-        block.addChild(note(Component.translatable("es.skeleton.selected.absent", bone)));
-
-        UIElement buttons = new UIElement();
-        buttons.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.ROW).gapAll(2));
-        buttons.addChildren(
-                addButton("es.skeleton.menu.include_subtree", "es_skeleton_include_subtree",
-                        () -> state.document.set(selected, bone, 1f, true), "es.skeleton.edit.include"),
-                addButton("es.skeleton.menu.include_bone", "es_skeleton_include_bone",
-                        () -> state.document.set(selected, bone, 1f, false), "es.skeleton.edit.include"),
-                addButton("es.skeleton.menu.exclude_bone", "es_skeleton_exclude_bone",
-                        () -> state.document.set(selected, bone, 0f, false), "es.skeleton.edit.exclude"));
-        block.addChild(buttons);
-        return block;
-    }
-
-    private Button addButton(String text, String id, Runnable mutation, String undoKey) {
-        Button button = new Button();
-        button.setText(text)
-                .setOnClick(e -> editor.accept(undoKey, mutation))
-                .setId(id)
-                .layout(l -> l.flex(1).minWidth(0));
-        button.text.layout(l -> l.widthPercent(100));
-        button.text.setOverflowVisible(false);
-        return button;
+        return row;
     }
 
     // ------------------------------------------------------------------ warnings
@@ -518,13 +579,18 @@ public class SkeletonDetailsPanel extends UIElement {
     private ConfiguratorGroup missingGroup(String selected, List<String> missing) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.missing", false);
         group.setLabel(Component.translatable("es.skeleton.missing", missing.size()));
+        UIElement list = new UIElement();
+        list.addClass("es-skeleton-list");
+        list.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
         for (String bone : missing) {
-            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(new ButtonConfigurator(
-                    "es.skeleton.missing.remove",
-                    click -> editor.accept("es.skeleton.edit.clear",
-                            () -> state.document.remove(selected, bone)))
-                    .setButtonLabel(Component.literal(bone))));
+            UIElement row = row(false);
+            row.addChild(rowName(bone, TEXT_DIM));
+            row.addChild(iconButton(Icons.CLOSE, "es.skeleton.missing.remove",
+                    () -> editor.accept("es.skeleton.edit.clear",
+                            () -> state.document.remove(selected, bone))));
+            list.addChild(row);
         }
+        group.addConfigurator(new PanelConfigurator(list));
         return group;
     }
 
@@ -532,5 +598,20 @@ public class SkeletonDetailsPanel extends UIElement {
     public List<String> missingBonesForTest() {
         String selected = state.selectedProfile();
         return selected == null ? List.of() : missingBones(selected);
+    }
+
+    /** Whether a field in this pane holds the keyboard — a test hook; see {@link #refresh()}. */
+    public boolean isEditing() {
+        return isChildFocused();
+    }
+
+    /** What the pane would be rebuilt from right now — a test hook; see {@link #signature()}. */
+    public String signatureForTest() {
+        return signature();
+    }
+
+    /** What the pane was last built from — a test hook: equal to the above means it is up to date. */
+    public String builtSignatureForTest() {
+        return builtSignature;
     }
 }
