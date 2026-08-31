@@ -292,9 +292,9 @@ public final class PlayerControlGameTest {
     @PrefixGameTestTemplate(false)
     public static void anUplinkMessageRoundTrips(GameTestHelper helper) {
         MoveIntent first = forward(7);
-        CharacterIntentBlock look = first.block(CharacterIntentBlock.TYPE);
-        look.yaw = 137.5f;
-        look.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
+        CharacterIntentBlock character = first.block(CharacterIntentBlock.TYPE);
+        character.yaw = 137.5f;
+        character.flags = MoveFlags.LOOK | MoveFlags.SPRINT | MoveFlags.CUSTOM_0;
 
         MoveBatch sent = new MoveBatch(List.of(first, forward(8), forward(9)), 1.5, 2.5, -3.5);
         ESStateBytes out = new ESStateBytes(64);

@@ -190,7 +190,7 @@ public final class ESInputRuntime {
      * <p>Called once per client tick, <b>after</b> the level has ticked and every producer has
      * pulled — {@code ClientTickEvent.Post}. Evaluation itself happens on the frame clock, so what
      * this drains is the union of however many frames fell in the gap; see
-     * {@link ActionInstance#firedSinceSnapshot(TriggerEvent)}.
+     * {@link ActionInstance#firedSinceSnapshot}.
      *
      * <p>⚠️ <b>Here rather than in the consumer</b>, which is the same reason
      * {@code ClientKeyEdges.drain} is not called by whoever read the counts: two producers on one

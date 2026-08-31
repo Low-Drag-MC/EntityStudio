@@ -6,7 +6,7 @@ package com.lowdragmc.entitystudio.runtime.input;
  *
  * <p><b>A {@linkplain KeyKind kind} and an id.</b> The kind says which registry the id is looked up
  * in; the id is that registry's own name for the thing — {@code key.jump} for a vanilla mapping,
- * {@code key.keyboard.c} for a physical key, {@code look.yaw} for an axis.
+ * {@code key.keyboard.c} for a physical key, {@code mouse.x} for an axis.
  *
  * <p>⚠️ <b>It was one string with the kind glued on the front</b>, {@code "vanilla:key.jump"}, and
  * every use of it began by taking that apart. Two accessors scanned for the colon; the sampler's
@@ -43,7 +43,7 @@ public record KeySpec(KeyKind kind, String id) {
         return new KeySpec(KeyKind.RAW, inputConstantsName);
     }
 
-    /** An analogue axis — {@code look.yaw}, {@code look.pitch}. */
+    /** An analogue axis — {@code mouse.x}, {@code view.turned_yaw}. See {@code KeyCatalogue}. */
     public static KeySpec axis(String axisName) {
         return new KeySpec(KeyKind.AXIS, axisName);
     }

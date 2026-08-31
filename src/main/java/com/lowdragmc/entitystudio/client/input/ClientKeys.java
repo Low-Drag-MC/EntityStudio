@@ -145,19 +145,24 @@ public final class ClientKeys {
     /**
      * An analogue axis.
      *
-     * <p>⚠️ <b>{@code look.*} is how far vanilla turned the player this tick, not the raw mouse
-     * delta.</b> The raw deltas are consumed by {@code MouseHandler.turnPlayer} on the frame they
-     * arrive, and taking them before it would mean cancelling that method — which also carries
-     * cinematic-camera smoothing, spyglass sensitivity, inverted-Y and the tutorial's mouse hints.
-     * That suppression is a decision of its own and has been deferred; measuring the result costs
-     * nothing and answers the question a blueprint actually asks.
+     * <p>⚠️ <b>Two pairs, and they are not the same question.</b> {@code look.*} is how far the
+     * camera <i>actually turned</i> — a result, for a script that wants to react to the view moving
+     * without owning it. {@code mouse.*} is what the mouse <i>asked for</i>, taken from
+     * {@code MouseHandler.turnPlayer} after its sensitivity curve, cinematic smoothing, spyglass
+     * factor and inverted-Y and before anything turned anybody, so a script binding it is the thing
+     * that decides. Reading {@code look.*} while also driving the camera is reading your own output.
+     *
+     * <p>See {@code ClientMouse} and {@code MouseHandlerMixin} for how little of vanilla is taken to
+     * make the second pair possible.
      */
     private static Sample axis(String name) {
         return switch (name) {
             case KeyCatalogue.MOUSE_X -> new Sample(InputValue.of(ClientMouse.x()), 0, 0);
             case KeyCatalogue.MOUSE_Y -> new Sample(InputValue.of(ClientMouse.y()), 0, 0);
-            case KeyCatalogue.LOOK_YAW -> new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
-            case KeyCatalogue.LOOK_PITCH -> new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
+            case KeyCatalogue.VIEW_TURNED_YAW ->
+                    new Sample(InputValue.of(ClientLookDelta.yaw()), 0, 0);
+            case KeyCatalogue.VIEW_TURNED_PITCH ->
+                    new Sample(InputValue.of(ClientLookDelta.pitch()), 0, 0);
             default -> Sample.NOTHING;
         };
     }

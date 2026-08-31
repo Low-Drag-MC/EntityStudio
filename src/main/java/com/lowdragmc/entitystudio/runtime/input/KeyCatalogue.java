@@ -77,17 +77,29 @@ public final class KeyCatalogue {
     public static final String MOUSE_Y = "mouse.y";
 
     /**
-     * <b>How far the camera actually turned</b> — a result, not a request.
+     * <b>How far the view actually turned this frame</b> — a result, not a request.
      *
      * <p>⚠️ Different question from {@link #MOUSE_X}, and both are worth having. A script that wants
      * to <i>react</i> to the view moving — a lean, a flick-to-dodge — reads these and leaves the
      * camera alone; one that wants to <i>be</i> the camera reads the mouse. Reading these while also
      * driving the camera is reading your own output.
+     *
+     * <p>⚠️ <b>These were called {@code look.yaw}/{@code look.pitch}, and the name was the problem.</b>
+     * "Look" reads as "where you are looking" — an absolute angle — and these are a <b>delta</b>. It
+     * put three unrelated things one word apart: this pair, the {@code es_look} action, and a node
+     * then called Set Look that takes an absolute angle. Somebody reasoning from the names wired the
+     * camera's own output back into it, which is a positive feedback loop that presents as "the
+     * sensitivity feels high".
+     *
+     * <p>⚠️ Not the same as {@link #MOUSE_Y} scaled, either, and the difference is instructive:
+     * hold the mouse up against the pitch clamp and the mouse still asks every frame while these
+     * report zero, because the view really did stop moving.
      */
-    public static final String LOOK_YAW = "look.yaw";
-    public static final String LOOK_PITCH = "look.pitch";
+    public static final String VIEW_TURNED_YAW = "view.turned_yaw";
+    public static final String VIEW_TURNED_PITCH = "view.turned_pitch";
 
-    private static final List<String> AXES = List.of(MOUSE_X, MOUSE_Y, LOOK_YAW, LOOK_PITCH);
+    private static final List<String> AXES =
+            List.of(MOUSE_X, MOUSE_Y, VIEW_TURNED_YAW, VIEW_TURNED_PITCH);
 
     /** Whether this axis is one the mouse feeds, which is what decides who gets to turn the player. */
     public static boolean isMouseAxis(KeySpec key) {

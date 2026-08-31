@@ -12,7 +12,7 @@ package com.lowdragmc.entitystudio.runtime.input;
  *   <tr><td>{@link #RAW}</td><td>a physical key, by {@code InputConstants}' name —
  *       {@code key.keyboard.c}</td><td>no</td></tr>
  *   <tr><td>{@link #AXIS}</td><td>an analogue axis rather than a button —
- *       {@code look.yaw}</td><td>no</td></tr>
+ *       {@code view.turned_yaw}</td><td>no</td></tr>
  * </table>
  *
  * <p>⚠️ <b>Prefer {@link #VANILLA}, and it is not a style preference.</b> A {@code KeyMapping} is

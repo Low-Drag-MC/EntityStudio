@@ -372,8 +372,10 @@ public final class EsInputNodes {
      * Where the controller is looking.
      *
      * <p>Not an action, because it is not a thing that was pressed: it is the frame everything else
-     * is measured in. A script that wants "how much did the camera move" binds a {@code axis:look.*}
-     * mapping instead.
+     * is measured in. A script that wants "how much did the view move" binds an action to the
+     * {@code view.turned_yaw}/{@code view.turned_pitch} axes instead; one that wants to <i>be</i>
+     * the camera binds {@code mouse.x}/{@code mouse.y} and drives {@link AddControlRotation} — see
+     * {@code KeyCatalogue}.
      */
     @NodeAttribute(name = "es_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetControlRotation extends AnnotatedNode {
@@ -434,16 +436,36 @@ public final class EsInputNodes {
     private static final Vector2f ZERO_2 = new Vector2f();
 
     /**
-     * States where the controller is looking — <b>and that there is a controller at all</b>.
+     * <b>Overrides the frame this tick's {@code forward}/{@code strafe} are measured in.</b>
      *
-     * <p>⚠️ The second half is the part that is easy to miss. The yaw travels either way, because
-     * forward and strafe are measured against it and the push cannot be reconstructed without it;
-     * calling this is what raises {@code MoveFlags.LOOK}, which is how everything downstream tells
-     * "somebody is aiming here" from "this is just where the body happens to face". Without it the
-     * body-to-look leash becomes "may not turn away from where you already are".
+     * <p>A request carries a stick deflection, not a direction: {@code forward = 1} means "push
+     * along <i>some</i> yaw", and this is that yaw. It defaults to the camera —
+     * {@code PlayerInputComponent.produceInput} states it every tick from the host's own angles —
+     * so a graph only needs this when <b>forward should not mean "where I am looking"</b>: a
+     * vehicle whose forward is the nose, a fixed-camera level whose forward is up the screen, an AI
+     * with no camera at all.
+     *
+     * <p>⚠️ <b>It does not move the camera.</b> That is {@link AddControlRotation}. This writes a
+     * number into the request; the view stays exactly where it was, and the character walks
+     * somewhere else.
+     *
+     * <p>⚠️ <b>Chain it off the same event as Set Move Input.</b> The reference frame is only read
+     * when there is a push to rotate ({@code MoveIntent} calls {@code worldPush} only when
+     * {@code forward}/{@code strafe} are non-zero), and this node — like every node — runs only on
+     * the tick its own event fired. Hung off an unrelated event it overrides the frame on that tick
+     * alone, silently.
+     *
+     * <p>⚠️ <b>It also raises {@code MoveFlags.LOOK}</b>, which is what tells everything downstream
+     * "somebody is aiming at this" from "this is just where the body happens to face" — the
+     * body-to-look leash and the aim offset are both gated on it. So overriding the frame also
+     * moves what the body is leashed to.
+     *
+     * <p>⚠️ <b>Called Set Look for one round.</b> Three unrelated things were one word apart: this
+     * (an absolute angle), the {@code es_look} action (a delta), and the {@code look.*} axes (also
+     * a delta, now {@code view.turned_*}).
      */
-    @NodeAttribute(name = "es_set_look", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetLook extends AnnotatedNode {
+    @NodeAttribute(name = "es_set_move_reference", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetMoveReference extends AnnotatedNode {
 
         @ExecInputPort
         public ExecutionFlow trigger;

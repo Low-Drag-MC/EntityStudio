@@ -57,7 +57,7 @@ public final class InputActionDef implements IConfigurable {
      * Conditions that apply however this action was bound.
      *
      * <p>⚠️ These run <b>after</b> the mapping's own, and they cannot raise the answer above what
-     * the mapping's triggers decided — see {@link ActionRuntime#endTick}. A "Jump" action with a
+     * the mapping's triggers decided — see {@link ActionRuntime#endEvaluation}. A "Jump" action with a
      * {@code Down} trigger bound to a key with a {@code Hold} trigger is still a hold.
      */
     @Configurable(name = "es.input.triggers", tips = "es.input.triggers.tip")
