@@ -66,6 +66,17 @@ MUTATIONS = [
      "        BlendProfile resolved = skeleton.profile(slot.name());",
      "        BlendProfile resolved = null;"),
 
+    # ⚠️ The runtime half of includeChildren, as opposed to expand()'s own. Until
+    # BlendProfileSubtreeGraphTest existed this mutation SURVIVED: every graph-level test ran on the
+    # chain root->spine->arm, where "arm and its subtree" and "arm" are the same set of bones.
+    ("the binding strips includeChildren before expanding",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/AnimGraphBinding.java",
+     "            profileWeights[i] = profile.expand(skeleton, diagnostics::add);",
+     "            profileWeights[i] = new BlendProfile(profile.name(), profile.mode(),\n"
+     "                    profile.entries().stream().map(e -> new BlendProfile.Entry(\n"
+     "                            e.bone(), e.scale(), false)).toList())\n"
+     "                    .expand(skeleton, diagnostics::add);"),
+
     ("a transition with no profile still reserves a slot",
      "src/main/java/com/lowdragmc/entitystudio/core/animgraph/compile/AnimGraphCompiler.java",
      "        if (!profileRef.isEmpty()) {",

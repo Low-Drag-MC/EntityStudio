@@ -116,6 +116,17 @@ MUTATIONS = [
      "                            () -> onSelected(current -> state.document.remove(current, entry.bone))));",
      "                            () -> { }));"),
 
+    # ---- the authored transition's blend profile, which is a one-string join ------------------
+    (GAMETEST, "the front-end reads the transition's blend profile under another key",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     "                attrs.put(\"blendProfile\", result.readStringOption(\"blendProfile\", \"\"));",
+     "                attrs.put(\"blendProfile\", result.readStringOption(\"blend_profile\", \"\"));"),
+
+    (GAMETEST, "the front-end never copies the transition's blend profile at all",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     "                attrs.put(\"blendProfile\", result.readStringOption(\"blendProfile\", \"\"));",
+     "                attrs.put(\"blendProfile\", \"\");"),
+
     # ---- the lists have to follow the document while a field holds the keyboard --------------
     (UITEST, "the lists only refresh when the pane is rebuilt",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/LiveRowList.java",

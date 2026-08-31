@@ -17,6 +17,19 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import org.joml.Vector2f;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -400,5 +413,95 @@ public final class ESGameTestHelpers {
                 return null;
             }
         };
+    }
+
+    // ---- state machines, authored the way the editor authors them
+    //
+    // ⚠️ Shared rather than private to one test class. These are the ONLY route from an author's
+    // click to the IR — a state's body, a transition wire, its rule graph, the options on its Result
+    // node — so a test that hand-built the IR instead is blind to exactly the joins that break: an
+    // option written under one key on the editor side and read under another by the front-end.
+
+    public static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && nodeClass.isInstance(custom.getNode())) {
+                return nodeModel;
+            }
+        }
+        return null;
+    }
+
+    public static <T> T findModel(GraphModel model, Class<T> modelClass) {
+        for (var node : model.getNodeModels()) {
+            if (modelClass.isInstance(node)) {
+                return modelClass.cast(node);
+            }
+        }
+        return null;
+    }
+
+    /** The one wire between two states — a transition, as opposed to Entry's wire into the first. */
+    public static WireModel findTransition(GraphModel smModel) {
+        for (WireModel wire : smModel.getWireModels()) {
+            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null
+                    && wire.getFromPort().getNodeModel() instanceof StateNodeModel
+                    && wire.getToPort().getNodeModel() instanceof StateNodeModel) {
+                return wire;
+            }
+        }
+        return null;
+    }
+
+    /** A state whose body plays one clip. */
+    public static NodeModel addState(AnimStateMachineGraphModel smModel, String name, String clip) {
+        AnimGraph body = new AnimGraph(true);
+        smModel.addLocalSubgraph(body.graphModel);
+        var state = smModel.createNodeWithType(StateNodeModel.class, name, new Vector2f(), null,
+                n -> n.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
+        state.defineNode();
+        NodeModel seq = addNode(body.graphModel, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", clip);
+        wire(body.graphModel, seq, "pose", findCustom(body.graphModel, OutputPoseEditorNode.class),
+                "result");
+        return state;
+    }
+
+    /**
+     * A State Machine node in {@code root}: Entry → A({@code clipA}), A → B({@code clipB}) with a
+     * transition. Left unwired — callers hook its pose output wherever the test needs it.
+     *
+     * @param rule receives the transition's rule graph and its Result node, so the caller can write
+     *             the condition and the transition's own options (duration, blend profile) onto them
+     */
+    public static NodeModel addStateMachineNode(
+            GameTestHelper helper, AnimGraph root, String clipA, String clipB,
+            java.util.function.BiConsumer<CustomGraphModelImpl, NodeModel> rule) {
+        var rootModel = root.graphModel;
+        AnimStateMachineGraph sm = new AnimStateMachineGraph(true);
+        rootModel.addLocalSubgraph(sm.graphModel);
+        var smNode = rootModel.createNodeWithType(StateMachineNodeModel.class, "SM", new Vector2f(),
+                null, n -> n.setLocalSubgraph(sm.graphModel), SpawnFlags.DEFAULT);
+        smNode.defineNode();
+
+        var smModel = (AnimStateMachineGraphModel) sm.graphModel;
+        NodeModel a = addState(smModel, "A", clipA);
+        NodeModel b = addState(smModel, "B", clipB);
+        wire(smModel, findCustom(smModel, EntryEditorNode.class), "out", a, "in");
+        wire(smModel, a, "out", b, "in");
+
+        WireModel transition = findTransition(smModel);
+        if (transition == null) {
+            helper.fail("transition wire missing after creation");
+            throw new IllegalStateException();
+        }
+        GraphModel ruleModel = smModel.ruleGraphFor(transition.getUid());
+        if (ruleModel == null) {
+            helper.fail("rule graph was not eagerly created with the transition wire");
+            throw new IllegalStateException();
+        }
+        var ruleImpl = (CustomGraphModelImpl) ruleModel;
+        rule.accept(ruleImpl, findCustom(ruleImpl, RuleResultEditorNode.class));
+        return smNode;
     }
 }

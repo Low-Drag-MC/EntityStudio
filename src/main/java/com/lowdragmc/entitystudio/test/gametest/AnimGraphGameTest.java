@@ -520,52 +520,32 @@ public final class AnimGraphGameTest {
      * Idle → Walk(walkClip) with rule state_time &gt; 0.25 and duration 0 }. Left unwired —
      * callers hook its pose output wherever the test needs it.
      */
+    /**
+     * The state machine every test here shares: Idle -> Walk once {@code state_time > 0.25}, cutting
+     * over with no crossfade. The construction itself now lives in {@link ESGameTestHelpers}, since
+     * it is the only path from an author's click to the IR and more than one suite needs it.
+     */
     private static NodeModel addStateMachineNode(GameTestHelper helper, AnimGraph root,
                                                  String idleClip, String walkClip) {
-        var rootModel = root.graphModel;
-        AnimStateMachineGraph sm = new AnimStateMachineGraph(true);
-        rootModel.addLocalSubgraph(sm.graphModel);
-        var smNode = rootModel.createNodeWithType(StateMachineNodeModel.class, "SM", new Vector2f(), null,
-                n -> n.setLocalSubgraph(sm.graphModel), SpawnFlags.DEFAULT);
-        smNode.defineNode();
-
-        var smModel = (AnimStateMachineGraphModel) sm.graphModel;
-        NodeModel idle = addState(smModel, "Idle", idleClip);
-        NodeModel walk = addState(smModel, "Walk", walkClip);
-        NodeModel entry = findCustom(smModel, EntryEditorNode.class);
-        wire(smModel, entry, "out", idle, "in");
-        wire(smModel, idle, "out", walk, "in");
-
-        WireModel transition = findTransition(smModel);
-        if (transition == null) {
-            helper.fail("transition wire missing after creation");
-            throw new IllegalStateException();
-        }
-        GraphModel ruleModel = smModel.ruleGraphFor(transition.getUid());
-        if (ruleModel == null) {
-            helper.fail("rule graph was not eagerly created with the transition wire");
-            throw new IllegalStateException();
-        }
-        var ruleImpl = (CustomGraphModelImpl) ruleModel;
-        NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
-        NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
-        setInputConstant(gt, "b", 0.25f);
-        NodeModel result = findCustom(ruleImpl, RuleResultEditorNode.class);
-        wire(ruleImpl, stateTime, "out", gt, "a");
-        wire(ruleImpl, gt, "out", result, "in");
-        setOption(result, "duration", 0f);
-        return smNode;
+        return ESGameTestHelpers.addStateMachineNode(helper, root, idleClip, walkClip, (ruleImpl, result) -> {
+            NodeModel stateTime = addNode(ruleImpl, RuleContextEditorNodes.StateTime.class);
+            NodeModel gt = addNode(ruleImpl, ExprEditorNodes.Gt.class);
+            setInputConstant(gt, "b", 0.25f);
+            wire(ruleImpl, stateTime, "out", gt, "a");
+            wire(ruleImpl, gt, "out", result, "in");
+            setOption(result, "duration", 0f);
+        });
     }
 
-    /**
-     * The ABP shape the round-trip test exercises: two blueprint variables, a Get Float reading
-     * one of them into a Blend, and a nested state machine feeding the Blend's other input.
-     * <pre>
-     * SM{Idle(a) → Walk(walk)} ─┐
-     * seq(b) ───────────────────┼→ Blend(alpha ← Get Float "Alpha") → Output Pose
-     * Get Float "Alpha" ────────┘
-     * </pre>
-     */
+    // ---- lookups
+
+    /** An option's stored value, read the way the front-end reads it. */
+    private static String option(NodeModel model, String optionId) {
+        return model instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof AnimEditorNode node
+                ? node.readStringOption(optionId, null) : null;
+    }
+
     private static AnimationBlueprint buildVariableDrivenBlueprint(GameTestHelper helper) {
         AnimGraph main = new AnimGraph(true);
         var model = main.graphModel;
@@ -587,57 +567,6 @@ public final class AnimGraphGameTest {
         blueprint.variable("Alpha").setDefaultValue(0.5f);
         blueprint.renameVariable(blueprint.addVariable(VarType.BOOL), "Armed");
         return blueprint;
-    }
-
-    private static NodeModel addState(AnimStateMachineGraphModel smModel, String name, String clip) {
-        AnimGraph body = new AnimGraph(true);
-        smModel.addLocalSubgraph(body.graphModel);
-        var state = smModel.createNodeWithType(StateNodeModel.class, name, new Vector2f(), null,
-                n -> n.setLocalSubgraph(body.graphModel), SpawnFlags.DEFAULT);
-        state.defineNode();
-        NodeModel seq = addNode(body.graphModel, SequencePlayerEditorNode.class);
-        setOption(seq, "clip", clip);
-        wire(body.graphModel, seq, "pose", findCustom(body.graphModel, OutputPoseEditorNode.class), "result");
-        return state;
-    }
-
-    // ---- lookups
-
-    /** An option's stored value, read the way the front-end reads it. */
-    private static String option(NodeModel model, String optionId) {
-        return model instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof AnimEditorNode node
-                ? node.readStringOption(optionId, null) : null;
-    }
-
-    private static NodeModel findCustom(GraphModel model, Class<? extends Node> nodeClass) {
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && nodeClass.isInstance(custom.getNode())) {
-                return nodeModel;
-            }
-        }
-        return null;
-    }
-
-    private static <T> T findModel(GraphModel model, Class<T> modelClass) {
-        for (var node : model.getNodeModels()) {
-            if (modelClass.isInstance(node)) {
-                return modelClass.cast(node);
-            }
-        }
-        return null;
-    }
-
-    private static WireModel findTransition(GraphModel smModel) {
-        for (WireModel wire : smModel.getWireModels()) {
-            if (wire != null && wire.getFromPort() != null && wire.getToPort() != null
-                    && wire.getFromPort().getNodeModel() instanceof StateNodeModel
-                    && wire.getToPort().getNodeModel() instanceof StateNodeModel) {
-                return wire;
-            }
-        }
-        return null;
     }
 
     private static AnimGraph roundTrip(AnimGraph graph) {

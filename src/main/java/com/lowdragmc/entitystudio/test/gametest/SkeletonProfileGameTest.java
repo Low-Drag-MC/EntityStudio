@@ -329,6 +329,81 @@ public final class SkeletonProfileGameTest {
     }
 
     /**
+     * ⚠️⚠️ <b>A transition's blend profile, authored the way the editor authors one.</b>
+     *
+     * <p>This is the join nothing else crosses. Every other transition test builds the IR by hand
+     * with {@code opts(..., "blendProfile", name)}; the editor instead writes an <b>option on the
+     * rule's Result node</b> ({@code RuleResultEditorNode}, which the transition inspector edits),
+     * and {@code AnimGraphFrontend} copies that option into the transition wire's attributes. Two
+     * sides, one string key, and no test in between — so renaming the option on either side would
+     * leave every JUnit test green and the feature dead in the editor. Exactly the shape that
+     * {@link #anAuthoredBlendMaskReachesThePose} closes for masks.
+     *
+     * <p>Asserted on the pose, at half of a one-second crossfade: the listed bone has arrived and
+     * the unlisted one is halfway. A profile that never reached the compiler would put both at
+     * halfway, which is a perfectly plausible-looking transition.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAuthoredTransitionProfileReachesThePose(GameTestHelper helper) {
+        AnimGraph root = new AnimGraph(true);
+        NodeModel sm = addStateMachineNode(helper, root, "a", "b", (ruleImpl, result) -> {
+            // fire immediately and crossfade over a second, with the table named on the transition
+            NodeModel stateTime = addNode(ruleImpl,
+                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleContextEditorNodes.StateTime.class);
+            NodeModel gt = addNode(ruleImpl,
+                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes.Gt.class);
+            setInputConstant(gt, "b", -1f);
+            wire(ruleImpl, stateTime, "out", gt, "a");
+            wire(ruleImpl, gt, "out", result, "in");
+            setOption(result, "duration", 1f);
+            setOption(result, "blendProfile", "fastArm");
+        });
+        wire(root.graphModel, sm, "pose",
+                findCustom(root.graphModel, OutputPoseEditorNode.class), "result");
+
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
+                AnimGraphFrontend.translate(new AnimationBlueprint(root)));
+        assertTrue(helper, "the authored graph compiles: " + result.report().messages(),
+                result.success());
+        assertEq(helper, "the transition reserved a table for the name it was given",
+                1, result.graph().profileCount());
+
+        Skeleton rig = riggedWith(new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true))));
+        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+                result.graph(), rig,
+                name -> "a".equals(name) ? twoJoints("a", 0f) : twoJoints("b", 10f));
+        assertTrue(helper, "and binds cleanly: " + binding.diagnostics(),
+                binding.diagnostics().isEmpty());
+
+        var instance = binding.newInstance();
+        instance.update(0f);          // enters A, the rule is already true
+        instance.update(0f);          // fires the transition without advancing it
+        instance.update(0.5f);        // half of the one-second crossfade
+        var pose = new LocalPose(rig.jointCount());
+        instance.evaluate(pose);
+        assertEq(helper, "the unlisted bone is halfway across", 5f, pose.tx(1), EPS);
+        assertEq(helper, "and the listed one is already there", 10f, pose.tx(2), EPS);
+        helper.succeed();
+    }
+
+    /** One clip keying both the spine and the arm, so a per-bone transition has two bones to differ on. */
+    private static com.lowdragmc.entitystudio.core.clip.Clip twoJoints(String name, float value) {
+        return new com.lowdragmc.entitystudio.core.clip.Clip(name, 1f, true,
+                new com.lowdragmc.entitystudio.core.clip.Track[]{
+                        track("spine", value), track("arm", value)},
+                new com.lowdragmc.entitystudio.core.clip.ClipEvent[0], null);
+    }
+
+    private static com.lowdragmc.entitystudio.core.clip.Track track(String joint, float value) {
+        return new com.lowdragmc.entitystudio.core.clip.Track(joint,
+                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{value, 0, 0, value, 0, 0});
+    }
+
+    /**
      * ⚠️ The same graph on a rig that has no such table.
      *
      * <p>The whole reason tables live on the skeleton is that a blueprint follows the rig — so this
