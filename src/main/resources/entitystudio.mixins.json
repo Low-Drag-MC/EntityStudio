@@ -10,6 +10,7 @@
     "PlayerMixin"
   ],
   "client": [
+    "client.CameraMixin",
     "client.LocalPlayerMixin",
     "client.MouseHandlerAccessor",
     "client.MouseHandlerMixin"

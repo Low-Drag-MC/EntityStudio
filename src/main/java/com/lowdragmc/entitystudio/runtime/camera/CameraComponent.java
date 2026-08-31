@@ -85,6 +85,27 @@ public class CameraComponent extends ESComponent {
     public float roll = 0f;
 
     /**
+     * <b>Sideways offset of the camera</b>, in blocks, positive to the right. Unreal's
+     * {@code USpringArmComponent.SocketOffset} on its Y — the over-the-shoulder camera.
+     *
+     * <p>Applied in <b>camera space</b>, at the far end of the arm, so it slides with the view
+     * rather than along a world axis. That is Unreal's choice too, and its own comment says why:
+     * offsetting the camera component instead would move it out from under the collision trace that
+     * shortens the arm.
+     *
+     * <p>⚠️ Third person only, like {@link #distance} — {@code Camera.setup} does not move the
+     * camera at all when it is attached to the eyes.
+     */
+    @Configurable(name = "es.camera.side_offset", tips = "es.camera.side_offset.tip")
+    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    public float sideOffset = 0f;
+
+    /** Vertical offset, in blocks, positive upward. {@link #sideOffset}'s other axis. */
+    @Configurable(name = "es.camera.height_offset", tips = "es.camera.height_offset.tip")
+    @ConfigNumber(range = {-8f, 8f}, wheel = 0.25f)
+    public float heightOffset = 0f;
+
+    /**
      * <b>How fast the camera catches up with where the body is looking</b>, per second. Unreal's
      * {@code USpringArmComponent.CameraRotationLagSpeed}.
      *
@@ -192,7 +213,8 @@ public class CameraComponent extends ESComponent {
 
     @Override
     public String toString() {
-        return "CameraComponent{distance=" + distance + ", roll=" + roll
+        return "CameraComponent{distance=" + distance + ", side=" + sideOffset
+                + ", height=" + heightOffset + ", roll=" + roll
                 + ", lag=" + rotationLagSpeed + ", following=" + following + "}";
     }
 }
