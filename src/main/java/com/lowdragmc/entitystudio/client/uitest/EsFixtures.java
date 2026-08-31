@@ -886,6 +886,27 @@ public final class EsFixtures {
         return writePrefab("PlayerControl", root);
     }
 
+    /**
+     * A prefab whose only content is a {@link com.lowdragmc.entitystudio.runtime.camera.CameraComponent}.
+     *
+     * <p>⚠️ <b>No mover and no input on purpose.</b> The camera layer is a client-side reader of an
+     * authored asset and touches nothing else; a fixture that also drove the body would let "the
+     * camera moved" pass because the <i>player</i> moved, which is the one way this could look like
+     * it works while doing nothing.
+     *
+     * @param distance third-person arm length in blocks
+     * @param roll     degrees of tilt — vanilla never rolls, so any non-zero value here is
+     *                 unambiguous evidence the angle path ran
+     */
+    public static ResourceLocation createCameraPrefab(float distance, float roll) {
+        ESObject root = new ESObject("CameraOnly");
+        var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
+        camera.distance = distance;
+        camera.roll = roll;
+        root.addComponent(camera);
+        return writePrefab("CameraOnly" + (int) distance + "x" + (int) roll, root);
+    }
+
     /** The actions, context and script the player prefab points at. */
     @Nullable
     private static com.lowdragmc.entitystudio.gui.editor.example.InputExample.Built playerControls;
