@@ -257,7 +257,6 @@ public final class SkeletonProfileGameTest {
     public static void maskNamesAreKeptPerLayer(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 3);
         setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
 
@@ -297,7 +296,6 @@ public final class SkeletonProfileGameTest {
         setOption(layer, "clip", "layer");
 
         NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
-        setOption(layered, "layers", 1);
         setOption(layered, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
         setOption(layered, "masks", "upper");
         wire(model, base, "pose", layered, "base");
@@ -410,7 +408,6 @@ public final class SkeletonProfileGameTest {
     public static void aBranchFilterBoneThatIsNotOnTheRigIsWarnedAbout(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 1);
         setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
         setOption(node, "filters", "spine:0, elbow:0");
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
@@ -444,7 +441,6 @@ public final class SkeletonProfileGameTest {
     public static void aMaskOfTheWrongKindOrNoKindIsWarnedAbout(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 2);
         setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
         setOption(node, "masks", "Upper\nTiming");
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
@@ -511,7 +507,6 @@ public final class SkeletonProfileGameTest {
     public static void aTableNamingBonesThisRigLacksIsWarnedAbout(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 1);
         setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
         setOption(node, "masks", "Upper");
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
@@ -541,9 +536,9 @@ public final class SkeletonProfileGameTest {
     public static void aNodeTakesOnlyWhatItCanRead(GameTestHelper helper) {
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 2);
         setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
+        layered.addLayer();
         var drop = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
 
         var bone = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem.bone("spine");
@@ -594,26 +589,262 @@ public final class SkeletonProfileGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void branchFilterBonesAreKeptPerLayer(GameTestHelper helper) {
-        var third = List.of(new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
-                "arm_r", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE));
-        String packed = com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
-                .withLayer("", 2, third, 3);
-        assertEq(helper, "layer 2 got the bone", "arm_r",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
-                        .entriesAt(packed, 2).getFirst().bone());
-        assertTrue(helper, "layer 0 stayed empty",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters
-                        .entriesAt(packed, 0).isEmpty());
-
-        // and the front-end reads back what was written — the join the details pane depends on
         AnimGraph graph = new AnimGraph(true);
         NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "layers", 3);
-        setOption(node, "filters", packed);
         var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
-        assertEq(helper, "the node agrees about layer 2", "arm_r:0", layered.filterRef(2));
-        assertEq(helper, "and about layer 0", "", layered.filterRef(0));
+
+        // ⚠️ Through the node's own writer, not a packing helper called from the test alone. This
+        // used to build the packed string with a BranchFilters.withLayer nothing shipped called any
+        // more, so it proved the encoding round-trips and nothing about the node that stores it.
+        assertEq(helper, "a fresh node has one layer", 1, layered.layerCount());
+        layered.addLayer();
+        layered.addLayer();
+        assertEq(helper, "and three after two adds", 3, layered.layerCount());
+
+        var layers = new java.util.ArrayList<>(layered.layers());
+        layers.set(2, layers.get(2).withBones(List.of(
+                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                        "arm_r", com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.INCLUDE))));
+        layered.setLayers(layers);
+
+        assertEq(helper, "layer 2 got the bone", "arm_r:0", layered.filterRef(2));
+        assertEq(helper, "layer 0 stayed empty", "", layered.filterRef(0));
+        assertEq(helper, "and writing one layer did not change how many there are",
+                3, layered.layerCount());
         helper.succeed();
+    }
+
+    // ---- the layers are a list, and the pins follow it
+
+    /**
+     * ⚠️⚠️ <b>Removing a layer slides the ones below it up — poses and all.</b>
+     *
+     * <p>This is the whole reason the layer count stopped being a number an author types. Unreal
+     * does it in {@code AnimGraphNode_BlendListBase::RemovePinsFromOldPins}
+     * ({@code AnimGraphNode_BlendListBase.cpp:104-131}): it drops the removed index's old pins and
+     * renames every later one to {@code index - 1} before reconstruction matches them back up by
+     * name. Without that step the bones of layer 2 move up to row 1 while <b>the pose stays on pin
+     * 2 and is then deleted with it</b> — a silent unwiring of a layer the author did not touch, and
+     * the kind of thing nobody notices until the character stops moving its arm.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void removingALayerSlidesTheOnesBelowItUp(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        var node = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) layered).getNode();
+        node.addLayer();
+        node.addLayer();
+        assertEq(helper, "three layers", 3, node.layerCount());
+        assertTrue(helper, "and a third pin pair exists",
+                layered.getInputsById().get("blend2") != null
+                        && layered.getInputsById().get("weight2") != null);
+
+        NodeModel first = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel second = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel third = addNode(model, SequencePlayerEditorNode.class);
+        wire(model, first, "pose", layered, "blend0");
+        wire(model, second, "pose", layered, "blend1");
+        wire(model, third, "pose", layered, "blend2");
+        nameLayers(node, "a_bone", "b_bone", "c_bone");
+
+        node.removeLayer(1);
+
+        assertEq(helper, "two layers left", 2, node.layerCount());
+        assertTrue(helper, "and only two pin pairs",
+                layered.getInputsById().get("blend2") == null);
+        assertEq(helper, "layer 0 kept its bone", "a_bone:0", node.filterRef(0));
+        assertEq(helper, "and the third layer's bone moved up a row", "c_bone:0", node.filterRef(1));
+        assertTrue(helper, "layer 0 still takes the first pose",
+                feeder(model, layered, "blend0") == first);
+        assertTrue(helper, "and layer 1 takes the THIRD pose, on the pin that layer now is",
+                feeder(model, layered, "blend1") == third);
+        helper.succeed();
+    }
+
+    /** Re-ordering the rows carries each layer's pose to the pin it moved to. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void reorderingLayersCarriesTheirPoses(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        var node = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) layered).getNode();
+        node.addLayer();
+
+        NodeModel first = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel second = addNode(model, SequencePlayerEditorNode.class);
+        wire(model, first, "pose", layered, "blend0");
+        wire(model, second, "pose", layered, "blend1");
+        nameLayers(node, "a_bone", "b_bone");
+
+        var reversed = new java.util.ArrayList<>(node.layers());
+        java.util.Collections.reverse(reversed);
+        node.setLayers(reversed);
+
+        assertEq(helper, "still two layers", 2, node.layerCount());
+        assertEq(helper, "the bones swapped", "b_bone:0", node.filterRef(0));
+        assertEq(helper, "both ways", "a_bone:0", node.filterRef(1));
+        assertTrue(helper, "and the poses came with them",
+                feeder(model, layered, "blend0") == second);
+        assertTrue(helper, "both ways", feeder(model, layered, "blend1") == first);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>Editing what a layer says does not touch the wires.</b>
+     *
+     * <p>Asserted on wire <i>identity</i>, which is the only way to see the difference: renaming a
+     * bone must take the cheap path that writes the two options and stops. The expensive one
+     * re-defines the node — and this edit arrives once per keystroke, so re-defining here is exactly
+     * the bug that made every field in the old details pane accept one character and lose the
+     * keyboard. A test on the resulting value would pass either way.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void editingALayerLeavesTheWiresAlone(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        var node = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) layered).getNode();
+        node.addLayer();
+        NodeModel first = addNode(model, SequencePlayerEditorNode.class);
+        wire(model, first, "pose", layered, "blend0");
+        nameLayers(node, "a_bone", "b_bone");
+
+        var wireBefore = wireInto(model, layered, "blend0");
+        assertTrue(helper, "there is a wire to watch", wireBefore != null);
+
+        var layers = new java.util.ArrayList<>(node.layers());
+        layers.set(0, layers.get(0).withBones(List.of(
+                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                        "renamed", com.lowdragmc.entitystudio.gui.editor.animgraph
+                                .BranchFilters.INCLUDE))));
+        node.setLayers(layers);
+
+        assertEq(helper, "the bone was renamed", "renamed:0", node.filterRef(0));
+        assertTrue(helper, "and the very same wire is still there, not a rebuilt one",
+                wireInto(model, layered, "blend0") == wireBefore);
+        helper.succeed();
+    }
+
+    /** The last layer stays: a node with none compiles to an error, not to a passthrough. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theLastLayerCannotBeRemoved(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel layered = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
+        var node = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) layered).getNode();
+        nameLayers(node, "a_bone");
+
+        node.removeLayer(0);
+
+        assertEq(helper, "the layer is still there", 1, node.layerCount());
+        assertEq(helper, "with what it said", "a_bone:0", node.filterRef(0));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A bone row that has not been filled in yet survives being stored.</b>
+     *
+     * <p>The row list is re-read from the packed option every frame, so a row the option cannot hold
+     * is a row that is swept away again before anyone can type in it — which is what {@code +} on a
+     * bone list used to do: nothing at all, visibly. It is stored as {@code ":0"} and read back as an
+     * entry with no name.
+     *
+     * <p>And then the second half, which is the reason it was dropped on the way in to begin with: a
+     * nameless entry must not reach anything that treats it as a bone. Both boundaries are asserted
+     * here — the rig check, and the whole front-end/compile/bind path, where a blank name would come
+     * back as "the rig does not have bone ''".
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnfilledBoneRowSurvivesButIsNotABone(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findNodeOf(model, OutputPoseEditorNode.class);
+        NodeModel base = addNode(model, SequencePlayerEditorNode.class);
+        NodeModel over = addNode(model, SequencePlayerEditorNode.class);
+        setOption(base, "clip", "base");
+        setOption(over, "clip", "layer");
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+        var node = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) layered).getNode();
+        wire(model, base, "pose", layered, "base");
+        wire(model, over, "pose", layered, "blend0");
+        wire(model, layered, "pose", output, "result");
+
+        var layers = new java.util.ArrayList<>(node.layers());
+        layers.set(0, layers.get(0).withBones(List.of(
+                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                        "spine", com.lowdragmc.entitystudio.gui.editor.animgraph
+                                .BranchFilters.INCLUDE),
+                new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                        "", com.lowdragmc.entitystudio.gui.editor.animgraph
+                                .BranchFilters.INCLUDE))));
+        node.setLayers(layers);
+
+        var readBack = node.layers().getFirst().bones();
+        assertEq(helper, "both rows came back out of the option", 2, readBack.size());
+        assertEq(helper, "and the unfilled one is still blank", "", readBack.get(1).bone());
+
+        assertEq(helper, "the rig check does not call a blank row a missing bone", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                        .check(skeleton3(), List.of(node)).size());
+
+        var result = com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler.compile(
+                AnimGraphFrontend.translate(new AnimationBlueprint(graph)));
+        assertTrue(helper, "it compiles: " + result.report().messages(), result.success());
+        Skeleton rig = riggedWith();
+        var binding = com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding.bind(
+                result.graph(), rig,
+                name -> "base".equals(name) ? constX("base", "spine", 1f, 1f, true)
+                        : constX("layer", "spine", 9f, 1f, true));
+        assertTrue(helper, "and binds without inventing a bone called '': " + binding.diagnostics(),
+                binding.diagnostics().isEmpty());
+
+        var instance = binding.newInstance();
+        instance.update(0f);
+        var pose = new LocalPose(rig.jointCount());
+        instance.evaluate(pose);
+        assertEq(helper, "and the named bone did get the layer", 9f, pose.tx(1), EPS);
+        helper.succeed();
+    }
+
+    /** Gives layer i the bone named i, through the node's own writer. */
+    private static void nameLayers(LayeredBlendPerBoneEditorNode node, String... bones) {
+        var layers = new java.util.ArrayList<>(node.layers());
+        for (int i = 0; i < bones.length && i < layers.size(); i++) {
+            layers.set(i, layers.get(i).withBones(List.of(
+                    new com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters.Entry(
+                            bones[i], com.lowdragmc.entitystudio.gui.editor.animgraph
+                                    .BranchFilters.INCLUDE))));
+        }
+        node.setLayers(layers);
+    }
+
+    /** The wire arriving at an input port, or null. */
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel wireInto(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            NodeModel node, String portId) {
+        var port = node.getInputsById().get(portId);
+        if (port == null) {
+            return null;
+        }
+        for (var wire : model.getWiresForPort(port)) {
+            if (wire.getToPort() == port) {
+                return wire;
+            }
+        }
+        return null;
+    }
+
+    /** The node feeding an input port, or null. */
+    private static Object feeder(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            NodeModel node, String portId) {
+        var wire = wireInto(model, node, portId);
+        return wire == null || wire.getFromPort() == null ? null : wire.getFromPort().getNodeModel();
     }
 
     /** One clip keying both the spine and the arm, so a per-bone transition has two bones to differ on. */
@@ -649,7 +880,6 @@ public final class SkeletonProfileGameTest {
         setOption(base, "clip", "base");
         setOption(layer, "clip", "layer");
         NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
-        setOption(layered, "layers", 1);
         setOption(layered, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
         setOption(layered, "masks", "upper");
         wire(model, base, "pose", layered, "base");

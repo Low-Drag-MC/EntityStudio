@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-import net.minecraft.network.chat.Component;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -26,30 +26,27 @@ import java.util.function.Supplier;
  *
  * <p>Each item is a {@link BranchFilterEntryConfigurator}: a bone field that <b>is</b> the drop
  * target, and the depth beside it.
+ *
+ * <p>This knows nothing about which layer it belongs to or how layers are packed into one option.
+ * It is handed one layer's bones and hands them back, and {@link LayerListConfigurator} above it
+ * puts them where they go — so the encoding has exactly one writer,
+ * {@link LayeredBlendPerBoneEditorNode#setLayers}.
  */
 public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilters.Entry> {
 
-    /**
-     * @param layer  which layer's slice of the packed option this group edits
-     * @param layers how many the node has, so writing the last one's segment pads the ones before
-     *               it rather than landing on layer 0
-     */
-    public BranchFilterConfigurator(LayeredBlendPerBoneEditorNode node, int layer, int layers,
-                                    Supplier<String> get, Consumer<String> set) {
-        super("es.node.option.branch_filter", false,
-                // ⚠️ Read from the packed string every time rather than held as a list. The option
-                // is the single source of truth — a node's option set is fixed when it is defined
-                // and its layer count is not, so all the layers live in one string — and a cached
-                // list would be a second one to drift from it.
-                () -> BranchFilters.entriesAt(get.get() == null ? "" : get.get(), layer),
+    public BranchFilterConfigurator(LayeredBlendPerBoneEditorNode node,
+                                    Supplier<List<BranchFilters.Entry>> get,
+                                    Consumer<List<BranchFilters.Entry>> set) {
+        super("es.node.option.branch_filter", false, get,
                 (getter, setter) -> new BranchFilterEntryConfigurator(node, getter, setter),
                 true);
-        setLabel(Component.translatable("es.node.option.branch_filter.layer", layer));
         setAddDefault(() -> new BranchFilters.Entry("", BranchFilters.INCLUDE));
         setCanAdd(true);
         setCanRemove(true);
         setCanReorder(true);
-        setOnUpdate(entries -> set.accept(BranchFilters.withLayer(
-                get.get() == null ? "" : get.get(), layer, entries, layers)));
+        setOnUpdate(set);
+        // One of these per layer, so a test addresses them by row: query("#es_bones_add").nth(layer)
+        addButton.setId("es_bones_add");
+        removeButton.setId("es_bones_remove");
     }
 }

@@ -42,6 +42,9 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
         this.node = node;
         label.setDisplay(false);   // the array group already numbers and grips the row
 
+        // Repeated once per row, so a test picks a row with query("#es_branch_bone").nth(i).
+        bone.setId("es_branch_bone");
+        depth.setId("es_branch_depth");
         bone.setValue(current().bone());
         bone.style(style -> style.tooltips(
                 Component.translatable("es.node.option.branch_filter.bone")));

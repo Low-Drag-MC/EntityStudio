@@ -224,10 +224,12 @@ public final class AnimGraphFrontend {
                 putSyncOptions(node, options);
             }
             case "anim.layered_blend_per_bone" -> {
-                int layers = Math.max(1, Math.min(
-                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
-                                .LayeredBlendPerBoneEditorNode.MAX_LAYERS,
-                        node.readIntOption("layers", 1)));
+                // ⚠️ The count is asked of the node, not read from an option. The editor node has no
+                // layer-count option — its layers are a list and the length is the count, the way
+                // Unreal's three arrays are. The IR still carries a number because by then it IS
+                // just an array length, and the compiler wants it before it walks the pins.
+                int layers = node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                        .LayeredBlendPerBoneEditorNode layered ? layered.layerCount() : 1;
                 options.put("layers", layers);
                 String blendMode = node.readStringOption("blendMode",
                         com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
@@ -306,7 +308,9 @@ public final class AnimGraphFrontend {
      */
     private static void parseFilters(String filters, int layers, Map<String, Object> options) {
         for (int i = 0; i < layers; i++) {
-            List<BranchFilters.Entry> entries = BranchFilters.entriesAt(filters, i);
+            // named(): a row the author added and has not filled in yet is a row, not a bone
+            List<BranchFilters.Entry> entries =
+                    BranchFilters.named(BranchFilters.entriesAt(filters, i));
             String[] bones = new String[entries.size()];
             int[] depths = new int[entries.size()];
             for (int e = 0; e < entries.size(); e++) {

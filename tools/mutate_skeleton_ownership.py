@@ -201,6 +201,52 @@ MUTATIONS = [
     # nobody writes them a third time: reading "the first profile in the document" is EQUIVALENT to
     # reading the selected one when the fixture has a single profile, and declaring the captured
     # local without using it changes no behaviour at all. A mutation that cannot fail proves nothing.
+
+    # ---- the layers are a list, and the pins follow it ---------------------------------------
+    (GAMETEST, "removing a layer leaves the ones below it wired to the pin they used to be on",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/"
+     "LayeredBlendPerBoneEditorNode.java",
+     "            int from = wanted.get(i).origin();",
+     "            int from = i;"),
+
+    (GAMETEST, "every edit re-defines the node, so typing rebuilds the field being typed in",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/"
+     "LayeredBlendPerBoneEditorNode.java",
+     "        boolean structural = wanted.size() != before;",
+     "        boolean structural = true;"),
+
+    (GAMETEST, "the last layer can be removed after all",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/"
+     "LayeredBlendPerBoneEditorNode.java",
+     "        if (layer < 0 || layer >= next.size() || next.size() <= 1) {",
+     "        if (layer < 0 || layer >= next.size()) {"),
+
+    (GAMETEST, "an unfilled bone row is dropped on the way in, so + adds nothing",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/BranchFilters.java",
+     "            entries.add(new Entry(bone, depth));",
+     "            if (!bone.isEmpty()) entries.add(new Entry(bone, depth));"),
+
+    (GAMETEST, "an unfilled row reaches the weight table as a bone with no name",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraphFrontend.java",
+     "                    BranchFilters.named(BranchFilters.entriesAt(filters, i));",
+     "                    BranchFilters.entriesAt(filters, i);"),
+
+    # ⚠️ The UI half. The gametests above cannot press a button, and the button aimed at nothing
+    # twice over while this was being written — once with the node off-screen entirely, once with
+    # only its second layer below the canvas. Both times every count() passed.
+    (UITEST, "the + button builds a row but never tells the node",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/"
+     "LayerListConfigurator.java",
+     "        setOnUpdate(node::setLayers);",
+     "        setOnUpdate(layers -> { });"),
+
+    # ⚠️ A third mutation that CANNOT fail, recorded so nobody writes it a fourth time: forcing
+    # setLayers down its "no re-define" path (`if (true)`) does not stop the + button growing a pin.
+    # LDLib2 registers a listener on each option's constant in OptionBuilder.build, so any change
+    # that arrives through a configurator re-defines the node on its own — the call in setLayers is
+    # what the PROGRAMMATIC callers (addLayer, RigDrop, the raw field) need, and only the game tests
+    # can hold that half up. Verified by tracing onDefinePorts, not assumed:
+    #   Constant.notifyListeners -> OptionBuilder.lambda$build$1 -> NodeModel.defineNode
 ]
 
 
@@ -263,7 +309,16 @@ def verify_clean():
     return stuck
 
 
-def main():
+def main(only=None):
+    """@param only comma-separated substrings; run just the mutations whose label contains one
+    of them. A full sweep is ~40 min and a change usually adds three — a
+    change usually adds three. The baseline still runs, because a harness that cannot run the suite
+    at all reports every mutation as killed."""
+    parts = [] if only is None else [p.strip() for p in only.split(',') if p.strip()]
+    selected = [m for m in MUTATIONS if not parts or any(p in m[1] for p in parts)]
+    if not selected:
+        print(f"no mutation matches {only!r}")
+        return
     stuck = verify_clean()
     if stuck:
         print("ABORTED: a mutation is still in the source — a previous run was killed before it "
@@ -275,7 +330,7 @@ def main():
     # ⚠️ The baseline, first, for every suite this run will use. A harness whose runs fail for a
     # reason of their own reports every mutation as killed, which is the most convincing wrong
     # answer available — and is exactly what this script did until the launcher above was fixed.
-    for suite in sorted({suite for suite, *_ in MUTATIONS}):
+    for suite in sorted({suite for suite, *_ in selected}):
         baseline = run(suite)
         if baseline is not None:
             print(f"ABORTED: the {suite} suite does not pass unmutated, so nothing below would "
@@ -284,7 +339,7 @@ def main():
         print(f"baseline   [{suite}] green")
 
     survived = []
-    for suite, label, path, old, new in MUTATIONS:
+    for suite, label, path, old, new in selected:
         target = pathlib.Path(path)
         original = target.read_text(encoding="utf-8")
         if old not in original:
@@ -306,7 +361,7 @@ def main():
             for line in fails[:2]:
                 print(f"             {line[:150]}")
     print()
-    print("survived:", len(survived), "of", len(MUTATIONS))
+    print("survived:", len(survived), "of", len(selected))
     for label in survived:
         print("  -", label)
 
@@ -318,4 +373,7 @@ if __name__ == "__main__":
         left = verify_clean()
         print("clean" if not left else "STILL MUTATED: " + ", ".join(l for l, _ in left))
         sys.exit(1 if left else 0)
-    main()
+    only = None
+    if "--only" in sys.argv:
+        only = sys.argv[sys.argv.index("--only") + 1]
+    main(only)

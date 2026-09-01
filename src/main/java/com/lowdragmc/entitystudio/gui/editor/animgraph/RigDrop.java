@@ -43,25 +43,29 @@ public final class RigDrop {
      */
     public static boolean applyTo(@Nullable AnimEditorNode target, @Nullable DraggedRigItem item) {
         if (!(target instanceof LayeredBlendPerBoneEditorNode node) || item == null
-                || !(node.getNodeModel() instanceof NodeModel model)) {
+                || !(node.getNodeModel() instanceof NodeModel)) {
             return false;
         }
+        // ⚠️ Through the layer list, not by rewriting a packed option — a drop must not be able to
+        // change how many layers there are, and going the same way the rows go is what guarantees
+        // it. setLayers sees the origins unchanged, so it writes the values and leaves the pins be.
+        var layers = new ArrayList<>(node.layers());
+        var layer = layers.get(DEFAULT_LAYER);
         if (item.isBone()) {
             if (node.usesBlendMasks()) {
                 return false;   // this node reads a table, not bones
             }
-            String filters = node.readStringOption("filters", "");
-            var entries = new ArrayList<>(BranchFilters.entriesAt(filters, DEFAULT_LAYER));
+            var entries = new ArrayList<>(layer.bones());
             entries.add(new BranchFilters.Entry(item.name(), BranchFilters.INCLUDE));
-            AnimEditorNode.writeOption(model, "filters", BranchFilters.withLayer(
-                    filters, DEFAULT_LAYER, entries, node.layerCount()));
+            layers.set(DEFAULT_LAYER, layer.withBones(entries));
+            node.setLayers(layers);
             return true;
         }
         if (!node.usesBlendMasks() || !item.isProfileFor(BlendProfileMode.BLEND_MASK)) {
             return false;
         }
-        AnimEditorNode.writeOption(model, "masks", LayeredBlendPerBoneEditorNode.withMaskAt(
-                node.readStringOption("masks", ""), DEFAULT_LAYER, item.name(), node.layerCount()));
+        layers.set(DEFAULT_LAYER, layer.withMask(item.name()));
+        node.setLayers(layers);
         return true;
     }
 }

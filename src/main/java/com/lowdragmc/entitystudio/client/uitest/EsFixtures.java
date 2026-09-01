@@ -291,7 +291,8 @@ public final class EsFixtures {
         NodeModel layered = ESGameTestHelpers.addNode(body,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode.class,
                 new Vector2f(-60, 40));
-        ESGameTestHelpers.setOption(layered, "layers", 1);
+        // One layer, which is what a fresh node already has — the layer count is the length of the
+        // filter, so writing a one-segment filter IS writing one layer.
         ESGameTestHelpers.setOption(layered, "filters", UPPER_BODY_ROOT + ":0");
         NodeModel player = ESGameTestHelpers.addNode(body, SequencePlayerEditorNode.class,
                 new Vector2f(-460, 220));

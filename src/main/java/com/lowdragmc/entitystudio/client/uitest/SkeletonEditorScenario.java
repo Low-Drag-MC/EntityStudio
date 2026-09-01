@@ -751,8 +751,257 @@ public class SkeletonEditorScenario implements UIScenario {
                     return logger.getEntries().stream()
                             .noneMatch(entry -> entry.message().getString().contains("not a bone")
                                     || entry.message().getString().contains("does not have"));
-                }))
-                .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+                }));
+
+        layerListSteps(s);
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /**
+     * ⚠️ <b>The layer list, pressed rather than called.</b>
+     *
+     * <p>The game tests prove what adding, removing and re-ordering a layer do to the pins and to
+     * the wires; not one of them touches a button. What only a gesture can show is that the buttons
+     * are there at all, that they are wired to those operations, and that a row's bone field can be
+     * typed into and dropped on — which is the whole reason the list stopped being a number in a
+     * field.
+     *
+     * <p>These ids are on the node's own body, because {@code showInInspectorOnly()} is declared but
+     * not implemented in this LDLib2. When it is, the same controls move to the Inspector and this
+     * will need the pane open; the ids do not change.
+     */
+    private static void layerListSteps(ScenarioBuilder s) {
+        // ⚠️⚠️ The node has to be brought into the visible canvas FIRST, and this is not tidying up.
+        // It was added at the graph's origin and the view is not there, so it was drawn nowhere —
+        // while its option elements still existed in the UI tree with bounds off-screen. Every
+        // `count("#...") == 1` passed, and the click that followed went to whatever happened to be
+        // drawn at those coordinates (the bone tree, as it turned out) and did nothing. The check
+        // below is the guard: a button outside the canvas is a step that tests nothing.
+        s.step("wire the node up and bring it into the visible canvas", ctx -> {
+            ABPEditorView abp = EsUiTest.blueprintView(ctx);
+            ctx.require("the blueprint editor is open", abp != null);
+            var view = abp.graphEditor().getCurrentView();
+            var node = layeredNode(ctx);
+            ctx.require("the layered node is still there", node != null);
+            // ⚠️ Wired to the output, and not for realism: an unreachable node makes the graph's
+            // diagnostics bar expand into a panel across the lower half of the canvas, and the
+            // node's own controls go behind it. A click still resolves to bounds, so the step that
+            // followed pressed the warning panel and reported nothing wrong.
+            var model = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl)
+                    abp.graphEditor().getCurrentView().getGraph().graphModel;
+            var output = outputNode(ctx);
+            if (output != null && node.getNodeModel()
+                    instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel nm) {
+                ESGameTestHelpers.wire(model, nm, "pose", output, "result");
+            }
+            var container = view.getContentViewContainer();
+            // the same screen -> canvas transform the editor uses to place a node under the cursor
+            var target = container.worldToLocalLayoutOffset(new org.joml.Vector2f(
+                    view.getPositionX() + 30f, view.getPositionY() + 90f));
+            node.getNodeModel().setPosition(target);
+        });
+        s.settleMs(400)
+                .check("its + button is inside the canvas now, not off-screen", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    var view = abp.graphEditor().getCurrentView();
+                    var button = ctx.el("#es_layer_add").bounds();
+                    ctx.log("button at " + button.centerX() + "," + button.centerY()
+                            + " canvas x " + view.getPositionX() + ".."
+                            + (view.getPositionX() + view.getSizeWidth())
+                            + " y " + view.getPositionY() + ".."
+                            + (view.getPositionY() + view.getSizeHeight()));
+                    return button.centerX() > view.getPositionX()
+                            && button.centerX() < view.getPositionX() + view.getSizeWidth()
+                            && button.centerY() > view.getPositionY()
+                            && button.centerY() < view.getPositionY() + view.getSizeHeight();
+                });
+
+        s.group("the layers are a list with buttons, not a count", g -> g
+                .check("one layer, one bone row", ctx -> {
+                    var node = layeredNode(ctx);
+                    ctx.log("layers = " + (node == null ? -1 : node.layerCount())
+                            + ", bone rows = " + ctx.count("#es_branch_bone"));
+                    return node != null && node.layerCount() == 1
+                            && ctx.count("#es_branch_bone") == 1;
+                })
+                .check("and no field to type a layer count into", ctx ->
+                        ctx.count("#es_layer_add") == 1));
+
+        clickControl(s, "press + on the layer list", "#es_layer_add", 0);
+        s.settleMs(500)
+                .group("a second layer arrived, with a pin pair of its own", g -> g
+                        .check("the node says two", ctx -> {
+                            var node = layeredNode(ctx);
+                            return node != null && node.layerCount() == 2;
+                        })
+                        // ⚠️ The pin, not just the option. Adding a layer that the ports do not
+                        // follow is the state the old int option was permanently in: nothing
+                        // re-defines a node when an option value changes, so typing 2 left the node
+                        // with one pin pair until the graph was next opened.
+                        .check("and the node grew a Blend 1 pin", ctx -> {
+                            var node = layeredNode(ctx);
+                            if (node == null || !(node.getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel model)) {
+                                return false;
+                            }
+                            ctx.log("input ports = " + model.getInputsById().keySet());
+                            return model.getInputsById().containsKey("blend1");
+                        })
+                        .check("and the pane draws a bone list for each layer", ctx ->
+                                ctx.count("#es_bones_add") == 2));
+
+        clickControl(s, "press + on the second layer's bones", "#es_bones_add", 1);
+        // ⚠️⚠️ That the row is still there AFTER a settle. The list re-reads itself from the packed
+        // option every frame, so a row that option could not hold appeared and was swept away again
+        // before anything could be typed in it — which is what this button used to do: visibly
+        // nothing. An assertion taken in the same frame as the click would have passed.
+        s.settleMs(500)
+                .check("the new bone row survived being stored and read back", ctx -> {
+                    ctx.log("bone rows = " + ctx.count("#es_branch_bone"));
+                    return ctx.count("#es_branch_bone") == 2;
+                });
+
+        clickControl(s, "click into the new bone field", "#es_branch_bone", 1);
+        s.settleMs(200)
+                .check("the field took the keyboard", ctx ->
+                        ctx.query("#es_branch_bone").nth(1).one().isFocused())
+                // ⚠️ Between characters. Each one commits the whole layer list, and committing used
+                // to re-define the node — which rebuilds its element, and with it the field being
+                // typed in. Asserting only the final value passes on a field replaced five times.
+                .step("type a bone name one character at a time", ctx ->
+                        clearAndType(ctx, "q_bone", c -> ctx.require(
+                                "the field still has the keyboard after '" + c + "'",
+                                ctx.query("#es_branch_bone").nth(1).one().isFocused())))
+                .settleMs(300)
+                .group("what was typed went to the layer it was typed in", g -> g
+                        .check("layer 1 has it", ctx -> {
+                            var node = layeredNode(ctx);
+                            ctx.log("layer0=" + node.filterRef(0) + " layer1=" + node.filterRef(1));
+                            return node.filterRef(1).contains("q_bone");
+                        })
+                        .check("and layer 0 does not", ctx ->
+                                !layeredNode(ctx).filterRef(0).contains("q_bone")));
+
+        // ⚠️ Onto the FIELD, which is the drop target now. The version before this one had no field
+        // at all: a row could only be made by dropping onto the list's empty space, so there was
+        // nowhere to type, a typo could not be corrected, and a blueprint whose rig had not resolved
+        // could not be given a filter at all.
+        s.step("keep that field on screen for the drop",
+                ctx -> revealOnCanvas(ctx, "#es_branch_bone", 1)).settleMs(250);
+        EsUiTest.drag(s, "drag a bone from the Skeleton pane onto that field",
+                ctx -> {
+                    var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(OUTSIDE)).bounds();
+                    return new float[]{bounds.centerX(), bounds.centerY()};
+                },
+                ctx -> centreOf(ctx, "#es_branch_bone", 1));
+        s.settleMs(400)
+                .check("the field took the drop, replacing what was typed", ctx -> {
+                    var node = layeredNode(ctx);
+                    ctx.log("layer1 = " + node.filterRef(1));
+                    return node.filterRef(1).contains(ctx.<String>get(OUTSIDE))
+                            && !node.filterRef(1).contains("q_bone");
+                })
+                .screenshot("58_skel_abp_layers");
+
+        // the − button only exists while a row is selected, and a click inside the row selects it
+        clickControl(s, "select the second layer", "#es_branch_bone", 1);
+        clickControl(s, "press − to remove it", "#es_layer_remove", 0);
+        s.settleMs(500)
+                .group("the layer and its pin pair are both gone", g -> g
+                        .check("one layer again", ctx -> layeredNode(ctx).layerCount() == 1)
+                        .check("and no Blend 1 pin", ctx -> {
+                            var node = layeredNode(ctx);
+                            return node.getNodeModel() instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel model
+                                    && !model.getInputsById().containsKey("blend1");
+                        })
+                        .check("and the layer that stayed kept its bones", ctx ->
+                                !layeredNode(ctx).filterRef(0).isEmpty()));
+    }
+
+    /** The centre of the nth match — the rows repeat, so they are addressed by index. */
+    private static float[] centreOf(TestContext ctx, String selector, int index) {
+        var bounds = ctx.query(selector).nth(index).one().bounds();
+        return new float[]{bounds.centerX(), bounds.centerY()};
+    }
+
+    /**
+     * Clicks a control on the node, having first slid the node so the control is actually on screen
+     * and then <b>checked that it is</b>.
+     *
+     * <p>⚠️ Both halves matter. A node carrying a layer list is taller than the canvas, so its lower
+     * controls sit outside the viewport — and an element outside the viewport still has bounds, so
+     * {@code count(...) == 1} passes, the click resolves to a point over the bone tree, and the step
+     * reports success having pressed something else entirely. That happened twice while writing
+     * this: once with the whole node off-screen, once with only its second layer off the bottom.
+     */
+    private static void clickControl(ScenarioBuilder s, String label, String selector, int index) {
+        s.step(label + " :reveal", ctx -> revealOnCanvas(ctx, selector, index))
+                .settleMs(250)
+                .check(label + " :is on the canvas", ctx -> onCanvas(ctx, selector, index));
+        EsUiTest.clickPoint(s, label, ctx -> centreOf(ctx, selector, index));
+    }
+
+    /** Slides the node until the nth match of {@code selector} is inside the canvas viewport. */
+    private static void revealOnCanvas(TestContext ctx, String selector, int index) {
+        ABPEditorView abp = EsUiTest.blueprintView(ctx);
+        ctx.require("the blueprint editor is open", abp != null);
+        var view = abp.graphEditor().getCurrentView();
+        var node = layeredNode(ctx);
+        ctx.require("the layered node is still there", node != null);
+        var bounds = ctx.query(selector).nth(index).one().bounds();
+        float minX = view.getPositionX() + 24f;
+        float maxX = view.getPositionX() + view.getSizeWidth() - 24f;
+        float minY = view.getPositionY() + 40f;
+        float maxY = view.getPositionY() + view.getSizeHeight() - 40f;
+        float dx = bounds.centerX() < minX ? minX - bounds.centerX()
+                : bounds.centerX() > maxX ? maxX - bounds.centerX() : 0f;
+        float dy = bounds.centerY() < minY ? minY - bounds.centerY()
+                : bounds.centerY() > maxY ? maxY - bounds.centerY() : 0f;
+        if (dx == 0f && dy == 0f) {
+            return;
+        }
+        // screen delta -> canvas delta, by transforming two screen points rather than assuming the
+        // zoom is 1: the same container the editor uses to place a node under the cursor
+        var container = view.getContentViewContainer();
+        var origin = container.worldToLocalLayoutOffset(new org.joml.Vector2f(0f, 0f));
+        var moved = container.worldToLocalLayoutOffset(new org.joml.Vector2f(dx, dy));
+        var position = node.getNodeModel().getPosition();
+        node.getNodeModel().setPosition(new org.joml.Vector2f(
+                position.x + moved.x - origin.x, position.y + moved.y - origin.y));
+    }
+
+    /** Whether the nth match sits inside the graph canvas, rather than merely existing. */
+    private static boolean onCanvas(TestContext ctx, String selector, int index) {
+        ABPEditorView abp = EsUiTest.blueprintView(ctx);
+        var view = abp.graphEditor().getCurrentView();
+        var bounds = ctx.query(selector).nth(index).one().bounds();
+        ctx.log(selector + "[" + index + "] at " + bounds.centerX() + "," + bounds.centerY()
+                + " canvas " + view.getPositionX() + ".."
+                + (view.getPositionX() + view.getSizeWidth()) + " / " + view.getPositionY() + ".."
+                + (view.getPositionY() + view.getSizeHeight()));
+        return bounds.centerX() > view.getPositionX()
+                && bounds.centerX() < view.getPositionX() + view.getSizeWidth()
+                && bounds.centerY() > view.getPositionY()
+                && bounds.centerY() < view.getPositionY() + view.getSizeHeight();
+    }
+
+    /** The graph's fixed Output Pose node. */
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel outputNode(
+            TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        var graph = view == null ? null : view.graphEditor().getCurrentView().getGraph();
+        if (graph == null) {
+            return null;
+        }
+        for (var node : graph.graphModel.getNodeModels()) {
+            if (node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel model
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph
+                            .nodes.OutputPoseEditorNode) {
+                return model;
+            }
+        }
+        return null;
     }
 
     private static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpSkeletonPanel

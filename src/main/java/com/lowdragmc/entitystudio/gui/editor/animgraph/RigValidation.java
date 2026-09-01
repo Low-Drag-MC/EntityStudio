@@ -117,7 +117,9 @@ public final class RigValidation {
         }
         // branch filter mode: the bones are written on this node itself
         for (int layer = 0; layer < layers; layer++) {
-            for (BranchFilters.Entry entry : BranchFilters.parse(node.filterRef(layer))) {
+            // named(): an unfilled row is not a bone the rig is missing, it is a row
+            for (BranchFilters.Entry entry
+                    : BranchFilters.named(BranchFilters.parse(node.filterRef(layer)))) {
                 if (rig.indexOf(entry.bone()) < 0) {
                     problems.add(new Problem(uid, Component.translatable(
                             "es.rig.check.filter_bone_missing", layer, entry.bone())));

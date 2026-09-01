@@ -10,7 +10,9 @@ import java.util.List;
  * <h2>The encoding, and why it is one string</h2>
  *
  * <p>Layers are separated by {@code ';'}, entries within a layer by {@code ','}, and each entry is
- * {@code bone:depth}:
+ * {@code bone:depth}. The number of {@code ';'}-separated segments <b>is</b> the node's layer
+ * count — see {@code LayeredBlendPerBoneEditorNode#layerCount}, which is the only thing that reads
+ * it that way and {@code setLayers} the only thing that writes it:
  *
  * <pre>arm_l:0, arm_r:0; head:0</pre>
  *
@@ -68,11 +70,31 @@ public final class BranchFilters {
                     // writing the bone at all
                 }
             }
-            if (!bone.isEmpty()) {
-                entries.add(new Entry(bone, depth));
-            }
+            // ⚠️ An entry with no bone name is KEPT. It is the row an author has just added and not
+            // filled in yet, and the rows are re-read from this string on the next frame — so
+            // dropping it here made the {@code +} button do nothing at all: the row appeared and was
+            // swept away again before anyone could type in it. Everything downstream goes through
+            // {@link #named} instead, which is where an unfilled row stops counting.
+            entries.add(new Entry(bone, depth));
         }
         return entries;
+    }
+
+    /**
+     * The entries that actually name a bone — what the compiler and the rig check read.
+     *
+     * <p>The one place an unfilled row stops existing. Filtering at the two boundaries rather than
+     * on the way in is what lets a row survive long enough to be typed into, without a blank name
+     * ever reaching a weight table or being reported as a bone the rig is missing.
+     */
+    public static List<Entry> named(List<Entry> entries) {
+        List<Entry> out = new ArrayList<>(entries.size());
+        for (Entry entry : entries) {
+            if (!entry.bone().isEmpty()) {
+                out.add(entry);
+            }
+        }
+        return out;
     }
 
     /** One layer's slice of the packed string, or {@code ""} when the node has fewer. */
@@ -98,22 +120,4 @@ public final class BranchFilters {
         return out.toString();
     }
 
-    /**
-     * The packed string with one layer replaced.
-     *
-     * <p>⚠️ Padded to {@code layers} segments. Writing layer 2 of a three-layer node into a string
-     * that only has one segment would otherwise land it on layer 0 — the same trap the mask list
-     * documents, and the reason neither is edited by hand.
-     */
-    public static String withLayer(String filters, int layer, List<Entry> entries, int layers) {
-        String[] segments = filters.split(";", -1);
-        List<String> out = new ArrayList<>(Math.max(layers, segments.length));
-        for (int i = 0; i < Math.max(layers, segments.length); i++) {
-            out.add(i < segments.length ? segments[i] : "");
-        }
-        if (layer >= 0 && layer < out.size()) {
-            out.set(layer, write(entries));
-        }
-        return String.join(";", out);
-    }
 }

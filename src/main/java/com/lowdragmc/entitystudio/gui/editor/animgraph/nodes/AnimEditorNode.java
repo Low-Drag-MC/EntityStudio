@@ -115,18 +115,44 @@ public abstract class AnimEditorNode extends Node {
      * MODEL, which is where the option's backing constant lives.
      */
     public static void writeOption(NodeModel model, String optionId, Object value) {
+        writeOptions(model, java.util.Collections.singletonMap(optionId, value));
+    }
+
+    /**
+     * Writes several options and re-defines the node <b>once</b>.
+     *
+     * <p>One call rather than a {@link #writeOption} each, for options that describe one thing
+     * between them: a layered blend keeps its filters and its masks in two options, and re-defining
+     * between the two writes would rebuild the ports from a filter list that had already grown and
+     * a mask list that had not — a pin count neither option describes.
+     */
+    public static void writeOptions(NodeModel model, java.util.Map<String, Object> values) {
+        setOptions(model, values);
+        model.defineNode();
+    }
+
+    /**
+     * Writes option values <b>without</b> re-defining the node.
+     *
+     * <p>For an edit that cannot change the ports — a bone's name, a mask's name. Re-defining is
+     * what rebuilds the node element, and rebuilding it while the author is typing in one of its
+     * fields takes the keyboard away after the first character.
+     */
+    public static void setOptions(NodeModel model, java.util.Map<String, Object> values) {
+        java.util.Map<String, NodeOption> byId = new java.util.HashMap<>();
         for (NodeOption option : model.getNodeOptions()) {
-            if (!option.id.equals(optionId)) {
-                continue;
+            byId.put(option.id, option);
+        }
+        for (var entry : values.entrySet()) {
+            NodeOption option = byId.get(entry.getKey());
+            if (option == null) {
+                throw new IllegalArgumentException("Unknown option: " + entry.getKey());
             }
             var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
             if (constant == null) {
-                throw new IllegalStateException("No constant for option " + optionId);
+                throw new IllegalStateException("No constant for option " + entry.getKey());
             }
-            constant.setValue(value);
-            model.defineNode();
-            return;
+            constant.setValue(entry.getValue());
         }
-        throw new IllegalArgumentException("Unknown option: " + optionId);
     }
 }
