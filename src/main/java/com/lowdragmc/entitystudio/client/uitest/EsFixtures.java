@@ -582,6 +582,36 @@ public final class EsFixtures {
     }
 
     /**
+     * Adds a state machine with one Idle→Walk transition to the blueprint that is <b>already open</b>.
+     *
+     * <p>Separate from {@link #createAndOpenStateMachine}, which builds a blueprint of its own: a
+     * transition's blend profile is picked off the rig the blueprint is authored against, so testing
+     * that pane needs a state machine in a blueprint that already HAS a rig — not a fresh one.
+     */
+    public static void addStateMachineToOpenBlueprint(TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        if (view == null) {
+            throw new IllegalStateException("no blueprint editor is open");
+        }
+        var model = (CustomGraphModelImpl) view.blueprint().mainGraph().graphModel;
+        AnimStateMachineGraph stateMachine = new AnimStateMachineGraph(true);
+        model.addLocalSubgraph(stateMachine.graphModel);
+        var smNode = model.createNodeWithType(StateMachineNodeModel.class, "Locomotion",
+                new Vector2f(-40, 0), null, node -> node.setLocalSubgraph(stateMachine.graphModel),
+                SpawnFlags.DEFAULT);
+        smNode.defineNode();
+
+        var smModel = (AnimStateMachineGraphModel) stateMachine.graphModel;
+        NodeModel idle = addState(smModel, "Idle", new Vector2f(-60, 20));
+        NodeModel walk = addState(smModel, "Walk", new Vector2f(220, 200));
+        NodeModel entry = findNode(smModel, EntryEditorNode.class);
+        if (entry != null) {
+            ESGameTestHelpers.wire(smModel, entry, "out", idle, "in");
+        }
+        ESGameTestHelpers.wire(smModel, idle, "out", walk, "in");
+    }
+
+    /**
      * Saves a blueprint whose Speed variable drives a walk↔run blend, so the in-world entity has
      * something whose output visibly tracks a derived parameter. Returns its reference.
      */

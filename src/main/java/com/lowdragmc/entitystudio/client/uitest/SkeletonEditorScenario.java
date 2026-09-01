@@ -67,6 +67,8 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String MASK = "UpperBody";
     /** What the mask is briefly renamed to, to watch the profile list follow it. */
     private static final String RENAMED = "Torso";
+    /** A per-bone TRANSITION table — a different KIND from the mask, on the same rig. */
+    private static final String TIMING = "FastArm";
     /** A second character, so "the preview is a different rig" is a real difference and not a nuance. */
     private static final String OTHER_MODEL = "mc_man";
 
@@ -501,6 +503,25 @@ public class SkeletonEditorScenario implements UIScenario {
                 .check("dirty", ctx -> view(ctx).isDirty())
                 .check("the Save button is live", ctx -> view(ctx).saveButton().isActive()));
 
+        // ⚠️ A second table, of the OTHER kind. A layer reads a Blend Mask and a transition reads a
+        // Time Factor table, and the only thing that tells them apart is that kind — so a rig with
+        // one of each is the only rig on which "the transition pane offers the right ones" is a
+        // claim at all. Authored on the document: the Add button is pressed above, and what this is
+        // for is the transition inspector further down.
+        s.step("author a per-bone TRANSITION table on the same rig", ctx -> {
+            var state = view(ctx).state();
+            String created = state.document.addProfile(TIMING, BlendProfileMode.TIME_FACTOR);
+            state.document.renameProfile(created, TIMING);
+            state.document.setScale(TIMING, ctx.get(BONE), 0.25f);
+            state.setSelectedProfile(MASK);
+        });
+        s.settleMs(300)
+                .check("the rig now carries one of each kind", ctx -> {
+                    var names = view(ctx).state().document.profileNames();
+                    ctx.log("tables = " + names);
+                    return names.contains(MASK) && names.contains(TIMING);
+                });
+
         s.click("#es_skeleton_save")
                 .group("saving wrote it back", g -> g
                         .check("the view is clean again", ctx -> !view(ctx).isDirty())
@@ -830,7 +851,151 @@ public class SkeletonEditorScenario implements UIScenario {
                 }));
 
         layerListSteps(s);
+        transitionProfileSteps(s);
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /**
+     * ⚠️⚠️ <b>The other thing on this rig a graph can name: a transition's per-bone blend profile.</b>
+     *
+     * <p>Unreal's per-bone transition. It reads a <b>Time Factor</b> table where a layer reads a
+     * <b>Blend Mask</b>, and the two are only ever told apart by that kind — a mask used as a
+     * transition profile gives every bone it does not name "no time at all" rather than zero weight,
+     * so the character still poses, plausibly and wrongly. It reads as a broken transition, never as
+     * the wrong table.
+     *
+     * <p>Every test of this until now wrote the option with {@code setOption}. That covers the
+     * front-end seam and nothing about the pane an author actually uses: the inspector that opens
+     * when a transition is selected on the state machine canvas.
+     */
+    private static void transitionProfileSteps(ScenarioBuilder s) {
+        s.step("add a state machine with a transition to this blueprint",
+                        EsFixtures::addStateMachineToOpenBlueprint)
+                .settleMs(600)
+                .step("dive into it", ctx -> {
+                    ABPEditorView view = EsUiTest.blueprintView(ctx);
+                    ctx.require("a blueprint editor is open", view != null);
+                    for (var node : view.blueprint().mainGraph().graphModel.getNodeModels()) {
+                        if (node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph
+                                .StateMachineNodeModel smNode) {
+                            view.graphEditor().enterSubgraph(smNode);
+                            return;
+                        }
+                    }
+                    throw new IllegalStateException("no state machine node found");
+                })
+                .waitUntil("the state machine canvas is up", ctx -> stateMachineCanvas(ctx) != null)
+                .settleMs(600);
+
+        EsUiTest.clickPoint(s, "select the transition", ctx -> {
+            var canvas = stateMachineCanvas(ctx);
+            ctx.require("there is a canvas", canvas != null);
+            var markers = canvas.markerScreenPositions();
+            ctx.require("there is a transition marker to click", !markers.isEmpty());
+            return new float[]{markers.getFirst().x, markers.getFirst().y};
+        });
+        s.settleMs(500)
+                .group("its inspector offers the rig's TRANSITION tables and no others", g -> g
+                        .check("the transition is selected", ctx ->
+                                stateMachineCanvas(ctx) != null
+                                        && stateMachineCanvas(ctx).hasSelection())
+                        .check("the Blend Profile picker is there", ctx ->
+                                ctx.count("#es_transition_blend_profile") == 1)
+                        // ⚠️ The CONTENTS, not just that a dropdown exists. Offering the mask here
+                        // is the mistake this kind exists to prevent, and a picker that offered
+                        // everything would look identical until a character started snapping.
+                        .check("it lists the Time Factor table", ctx ->
+                                transitionProfileOptions(ctx).contains(TIMING))
+                        .check("and NOT the Blend Mask", ctx -> {
+                            var options = transitionProfileOptions(ctx);
+                            ctx.log("transition profile options = " + options);
+                            return !options.contains(MASK);
+                        }));
+
+        // ⚠️ Dropped from the Skeleton pane, which is the gesture that pane exists for — and the
+        // refusal below is the half that matters: a mask dropped here would be taken silently by a
+        // picker that only asked "is this a profile".
+        s.step("scroll the pane to the tables", ctx -> skeletonPanel(ctx).scrollForTest(1f))
+                .settleMs(300);
+        EsUiTest.drag(s, "drag the Time Factor table onto the transition's picker",
+                ctx -> paneProfile(ctx, TIMING),
+                ctx -> centreOf(ctx, "#es_transition_blend_profile", 0));
+        s.settleMs(500)
+                .check("the transition took it", ctx -> {
+                    String named = transitionProfile(ctx);
+                    ctx.log("transition blendProfile = " + named);
+                    return TIMING.equals(named);
+                })
+                .screenshot("59_skel_transition_profile");
+
+        EsUiTest.drag(s, "drag the Blend Mask onto the same picker",
+                ctx -> paneProfile(ctx, MASK),
+                ctx -> centreOf(ctx, "#es_transition_blend_profile", 0));
+        s.settleMs(500)
+                .check("it was refused, and what was there is untouched", ctx -> {
+                    String named = transitionProfile(ctx);
+                    ctx.log("after dropping the mask = " + named);
+                    return TIMING.equals(named);
+                });
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineCanvas
+            stateMachineCanvas(TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        return view != null && view.graphEditor().getCurrentView()
+                instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView graphView
+                ? graphView.stateMachineCanvas() : null;
+    }
+
+    /** What the transition's Blend Profile picker offers — its contents, not just its existence. */
+    private static java.util.List<String> transitionProfileOptions(TestContext ctx) {
+        var selector = ctx.el("#es_transition_blend_profile")
+                .as(com.lowdragmc.lowdraglib2.gui.ui.elements.Selector.class);
+        return selector == null ? java.util.List.of()
+                : selector.getCandidates().stream().map(String::valueOf).toList();
+    }
+
+    /** The blend profile the transition names, read off the rule's Result node. */
+    @Nullable
+    private static String transitionProfile(TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        return view == null ? null : ruleProfileIn(view.blueprint().mainGraph().graphModel);
+    }
+
+    @Nullable
+    private static String ruleProfileIn(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel graph) {
+        for (var node : graph.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode()
+                    instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                            .RuleResultEditorNode result) {
+                String named = result.readStringOption("blendProfile", "");
+                if (!named.isEmpty()) {
+                    return named;
+                }
+            }
+        }
+        var nested = graph.getLocalSubGraphs();
+        if (nested != null) {
+            for (var sub : nested) {
+                String found = ruleProfileIn(sub);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The centre of a table's row in the Skeleton pane, having checked it is inside the pane. */
+    private static float[] paneProfile(TestContext ctx, String profile) {
+        var bounds = ctx.el("#es_abp_profile_" + profile).bounds();
+        var pane = skeletonPanel(ctx);
+        ctx.require("the table row is inside the Skeleton pane: " + profile,
+                bounds.centerY() > pane.getPositionY()
+                        && bounds.centerY() < pane.getPositionY() + pane.getSizeHeight());
+        return new float[]{bounds.centerX(), bounds.centerY()};
     }
 
     /**
