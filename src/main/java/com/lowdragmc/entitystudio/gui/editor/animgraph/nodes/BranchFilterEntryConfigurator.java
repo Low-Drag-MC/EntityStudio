@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import net.minecraft.network.chat.Component;
@@ -29,6 +29,7 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
 
     private static final int TEXT = 0xFFDCDCDC;
     private static final int TEXT_BAD = 0xFFE07070;
+    private static final int TEXT_DIM = 0xFF9A9A9A;
 
     private final LayeredBlendPerBoneEditorNode node;
     private final TextField bone = new TextField();
@@ -70,6 +71,16 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
             }
         });
         depth.layout(l -> l.width(28).flexShrink(0));
+        // ⚠️ Labelled. Unreal's details panel draws these as two named rows, Bone Name and Blend
+        // Depth; drawn inline to save width they became a name and a bare number, and a bare number
+        // beside a bone name is not something anyone can be expected to read.
+        var depthLabel = new com.lowdragmc.lowdraglib2.gui.ui.elements.Label();
+        depthLabel.setText(Component.translatable("es.node.option.branch_filter.depth"));
+        depthLabel.textStyle(style -> style.textColor(TEXT_DIM).textShadow(false));
+        depthLabel.layout(l -> l.flexShrink(0).marginLeft(3f).marginRight(2f));
+        depthLabel.style(style -> style.tooltips(
+                Component.translatable("es.node.option.branch_filter.depth.tip")));
+        addInlineChild(depthLabel);
         addInlineChild(depth);
         paint();
     }
@@ -110,18 +121,24 @@ public class BranchFilterEntryConfigurator extends ValueConfigurator<BranchFilte
 
     // ------------------------------------------------------------------ dropping a bone in
 
+    /**
+     * ⚠️ The <b>whole row</b> is the target, not just the bone field — {@code ValueConfigurator}
+     * listens on the inline container, so a bone released over the depth box lands here too. That
+     * is not a nicety: the depth box used to take no drop at all, the event fell through to the
+     * graph view, and the graph view appended the bone to layer 0 whatever layer the cursor was
+     * over. A control that ignores a drop is a control that hands it to whoever is behind it.
+     */
     @Override
     protected boolean canDropObject(Object object) {
-        // ⚠️ A bone only. A blend profile's name written into a branch filter would be read as a
-        // bone no rig has — accepted, silent, and wrong.
-        return object instanceof DraggedRigItem item && item.isBone();
+        return RigDrop.boneOf(object) != null;
     }
 
     @Override
     protected void onDropObject(@Nullable Object object) {
-        if (object instanceof DraggedRigItem item && item.isBone()) {
-            updateValueActively(new BranchFilters.Entry(item.name(), current().depth()));
-            bone.setValue(item.name());
+        String dropped = RigDrop.boneOf(object);
+        if (dropped != null) {
+            updateValueActively(new BranchFilters.Entry(dropped, current().depth()));
+            bone.setValue(dropped);
             paint();
         }
     }

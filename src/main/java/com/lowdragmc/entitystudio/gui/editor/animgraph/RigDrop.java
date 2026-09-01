@@ -1,71 +1,54 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-
 /**
- * <b>What happens when a bone or a blend profile is dropped on a node.</b>
+ * <b>What a dragged rig item offers</b> — the rule, with no opinion about where it lands.
  *
- * <p>Separate from the view that hit-tests the drop, because the rule is the part worth being sure
- * of and the hit test is a rectangle. What a node accepts:
+ * <p>Separate from the controls that accept it because the rule is the part worth being sure of,
+ * and because two different controls apply the same one: a bone row (which replaces its bone) and a
+ * layer's header (which appends one).
  *
- * <ul>
- *   <li>a <b>bone</b>, on a Layered Blend Per Bone in <i>branch filter</i> mode → appended to the
- *       layer's bone list;</li>
- *   <li>a <b>mask</b>, on the same node in <i>Blend Mask</i> mode → set as that layer's mask;</li>
- *   <li>anything else → <b>nothing</b>. A bone dropped on a node in mask mode would be written into
- *       an option the compiler does not read in that mode, and a table dropped on a branch filter
- *       would be read as a bone name that no rig has. Both look accepted and do nothing, which is
- *       the class of mistake the Skeleton pane exists to remove rather than to add to.</li>
- * </ul>
+ * <h2>⚠️ What this used to be, and why it is not that any more</h2>
  *
- * <p>⚠️ It lands on <b>layer 0</b>. A node body is one drop target and a node has up to eight
- * layers, so there is no honest way to read which was meant; the Details pane is where a specific
- * layer is filled in, and this is the quick gesture.
+ * <p>It used to <b>apply</b> a drop to a node, and it applied it to layer 0, because a node body is
+ * one rectangle and a node has up to eight layers. The graph view hit-tested the node's whole
+ * rectangle and called it, so dropping a bone onto the <i>second</i> layer's depth field — a control
+ * that did not itself take the drop, inside a layer that was plainly not layer 0 — silently appended
+ * a bone to layer 0 instead. Nothing said so.
+ *
+ * <p>That was the same shape as the drop target this editor had already thrown out once: a
+ * rectangle with nothing drawn in it, guessing at what the author meant. Every target is now a
+ * control you can see and the guess is gone — so is the node-body drop, because with the layers
+ * drawn as rows there is nothing left for it to mean.
  */
 public final class RigDrop {
 
     private RigDrop() {
     }
 
-    /** The layer a drop on the node's body goes to; see the class comment. */
-    public static final int DEFAULT_LAYER = 0;
+    /**
+     * The bone name a dragged object offers a branch filter, or {@code null}.
+     *
+     * <p>⚠️ A blend profile is refused. Its name written into a branch filter would be read as a
+     * bone no rig has — accepted, silent, and wrong.
+     */
+    @Nullable
+    public static String boneOf(@Nullable Object dragged) {
+        return dragged instanceof DraggedRigItem item && item.isBone() ? item.name() : null;
+    }
 
     /**
-     * Applies the drop, or does nothing.
+     * The table name a dragged object offers a layer in Blend Mask mode, or {@code null}.
      *
-     * @return true when the node was changed, which is also "this drop was meaningful"
+     * <p>⚠️ Only a mask. A transition profile dropped on a mask layer defaults every bone it does
+     * not name to "no time at all" rather than to zero weight, which produces a plausible pose and
+     * no message — refusing the drop is cheaper than the warning that would have to explain it.
      */
-    public static boolean applyTo(@Nullable AnimEditorNode target, @Nullable DraggedRigItem item) {
-        if (!(target instanceof LayeredBlendPerBoneEditorNode node) || item == null
-                || !(node.getNodeModel() instanceof NodeModel)) {
-            return false;
-        }
-        // ⚠️ Through the layer list, not by rewriting a packed option — a drop must not be able to
-        // change how many layers there are, and going the same way the rows go is what guarantees
-        // it. setLayers sees the origins unchanged, so it writes the values and leaves the pins be.
-        var layers = new ArrayList<>(node.layers());
-        var layer = layers.get(DEFAULT_LAYER);
-        if (item.isBone()) {
-            if (node.usesBlendMasks()) {
-                return false;   // this node reads a table, not bones
-            }
-            var entries = new ArrayList<>(layer.bones());
-            entries.add(new BranchFilters.Entry(item.name(), BranchFilters.INCLUDE));
-            layers.set(DEFAULT_LAYER, layer.withBones(entries));
-            node.setLayers(layers);
-            return true;
-        }
-        if (!node.usesBlendMasks() || !item.isProfileFor(BlendProfileMode.BLEND_MASK)) {
-            return false;
-        }
-        layers.set(DEFAULT_LAYER, layer.withMask(item.name()));
-        node.setLayers(layers);
-        return true;
+    @Nullable
+    public static String maskOf(@Nullable Object dragged) {
+        return dragged instanceof DraggedRigItem item && item.isProfileFor(BlendProfileMode.BLEND_MASK)
+                ? item.name() : null;
     }
 }

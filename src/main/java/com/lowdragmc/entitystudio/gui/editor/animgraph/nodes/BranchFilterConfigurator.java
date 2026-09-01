@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -48,5 +52,28 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
         // One of these per layer, so a test addresses them by row: query("#es_bones_add").nth(layer)
         addButton.setId("es_bones_add");
         removeButton.setId("es_bones_remove");
+
+        // ⚠️ The header line — "Layer 1 Bones" — takes a dropped bone and appends it to THIS layer.
+        // On the header rather than the whole group, so it cannot overlap the rows: a bone released
+        // on a row replaces that row's bone, and if the group listened too, one drop would do both.
+        // Two visible targets, no overlap, and neither of them guesses which layer was meant — which
+        // is what the node body used to do, always answering "the first one".
+        lineContainer.setId("es_bones_header");
+        lineContainer.addEventListener(UIEvents.DRAG_PERFORM, event -> {
+            String dropped = RigDrop.boneOf(event.dragHandler.getDraggingObject());
+            if (dropped != null) {
+                var entries = new java.util.ArrayList<>(get.get());
+                entries.add(new BranchFilters.Entry(dropped, BranchFilters.INCLUDE));
+                set.accept(entries);
+            }
+            lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+        });
+        lineContainer.addEventListener(UIEvents.DRAG_ENTER, event -> {
+            if (RigDrop.boneOf(event.dragHandler.getDraggingObject()) != null) {
+                lineContainer.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
+            }
+        }, true);
+        lineContainer.addEventListener(UIEvents.DRAG_LEAVE,
+                event -> lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY)), true);
     }
 }

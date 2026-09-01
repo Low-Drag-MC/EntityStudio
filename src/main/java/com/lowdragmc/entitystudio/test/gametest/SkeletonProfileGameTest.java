@@ -533,46 +533,65 @@ public final class SkeletonProfileGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aNodeTakesOnlyWhatItCanRead(GameTestHelper helper) {
-        AnimGraph graph = new AnimGraph(true);
-        NodeModel node = addNode(graph.graphModel, LayeredBlendPerBoneEditorNode.class);
-        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BRANCH_FILTER);
-        var layered = (LayeredBlendPerBoneEditorNode) ((ICustomNodeModel) node).getNode();
-        layered.addLayer();
-        var drop = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
-
+    public static void aDropOffersOnlyWhatTheTargetCanRead(GameTestHelper helper) {
+        var RIG = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
         var bone = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem.bone("spine");
         var mask = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
                 .profile("Upper", BlendProfileMode.BLEND_MASK);
         var timing = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
                 .profile("Timing", BlendProfileMode.TIME_FACTOR);
 
-        assertTrue(helper, "a bone lands on a branch filter",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, bone));
-        assertEq(helper, "on layer 0", "spine:0", layered.filterRef(0));
-        assertEq(helper, "and layer 1 is untouched", "", layered.filterRef(1));
-        assertTrue(helper, "a table is refused by a branch filter",
-                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, mask));
+        assertEq(helper, "a bone is a bone", "spine",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(bone));
+        assertTrue(helper, "a mask is not a bone",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(mask) == null);
+        assertTrue(helper, "nor is a transition profile",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(timing) == null);
 
-        setOption(node, "blendMode", LayeredBlendPerBoneEditorNode.MODE_BLEND_MASK);
-        assertTrue(helper, "a bone is refused by a mask layer",
-                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, bone));
-        assertTrue(helper, "a transition profile is refused too",
-                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, timing));
-        assertTrue(helper, "and a mask lands",
-                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(layered, mask));
-        assertEq(helper, "on layer 0", "Upper", layered.maskRef(0));
-        assertEq(helper, "and layer 1 is untouched", "", layered.maskRef(1));
+        assertEq(helper, "a mask is a mask", "Upper",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(mask));
+        assertTrue(helper, "a bone is not a mask",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(bone) == null);
+        // ⚠️ The quiet one. A transition profile used as a mask gives every bone it does not name
+        // "no time at all" rather than zero weight, so the character still poses — plausibly, and
+        // wrongly. It reads as a broken transition, never as the wrong table.
+        assertTrue(helper, "and neither is a transition profile",
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(timing) == null);
 
-        // and nothing else in the editor takes one at all
-        NodeModel other = addNode(graph.graphModel,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode.class);
-        assertTrue(helper, "a Sequence Player is not a bone target",
-                !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(
-                        (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode)
-                                ((ICustomNodeModel) other).getNode(), bone));
-        assertTrue(helper, "and neither is nothing at all", !drop.isInstance(null)
-                && !com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.applyTo(null, bone));
+        assertTrue(helper, "nothing at all offers nothing", RIG != null
+                && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf(null) == null
+                && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.maskOf(null) == null
+                && com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.boneOf("a string") == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>Nothing applies a drop to a node as a whole any more.</b>
+     *
+     * <p>This is the regression guard for the worst bug this node has had. {@code RigDrop} used to
+     * <i>apply</i> a drop, and it applied it to layer 0, because a node body is one rectangle and a
+     * node has up to eight layers. The graph view hit-tested that rectangle — so a bone released
+     * over the <b>second</b> layer's depth box, a control that took no drop of its own, was appended
+     * to the <b>first</b> layer, silently.
+     *
+     * <p>Asserted by reflection because the point is that the method does not exist: the targets are
+     * the layer header and the bone rows, each of which knows which layer it is, and re-introducing
+     * a node-wide {@code applyTo} would bring the guess back with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void noDropGuessesWhichLayerWasMeant(GameTestHelper helper) {
+        for (var method : com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class
+                .getDeclaredMethods()) {
+            assertTrue(helper, "RigDrop only answers what was dragged, it does not apply it: "
+                            + method.getName(),
+                    method.getName().equals("boneOf") || method.getName().equals("maskOf"));
+        }
+        for (var field : com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class
+                .getDeclaredFields()) {
+            assertTrue(helper, "and it names no default layer: " + field.getName(),
+                    !field.getName().toLowerCase().contains("layer"));
+        }
         helper.succeed();
     }
 

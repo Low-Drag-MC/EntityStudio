@@ -61,6 +61,8 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String WEIGHT_BEFORE = "weight_before";
     private static final String SOURCE_BEFORE = "source_before";
     private static final String SHOWN_BEFORE = "shown_before";
+    /** Layer 0's filter before a drop aimed elsewhere — the guard against it moving. */
+    private static final String FILTER_BEFORE = "filter_before";
 
     private static final String MASK = "UpperBody";
     /** What the mask is briefly renamed to, to watch the profile list follow it. */
@@ -692,13 +694,34 @@ public class SkeletonEditorScenario implements UIScenario {
                     var node = layeredNode(ctx);
                     return node != null && node.filterRef(0).isEmpty();
                 }));
-        EsUiTest.drag(s, "drag a bone onto the layered node",
+        // ⚠️ Onto the LAYER'S OWN HEADER. It used to be the node's body: the graph view hit-tested
+        // the node rectangle and applied the drop to layer 0 whatever was under the cursor. Every
+        // target is a visible control that knows which layer it is now, and there is no node-wide
+        // drop left to guess with.
+        s.step("bring the node into view for the drop", ctx -> {
+            ABPEditorView abp = EsUiTest.blueprintView(ctx);
+            ctx.require("the blueprint editor is open", abp != null);
+            var view = abp.graphEditor().getCurrentView();
+            var node = layeredNode(ctx);
+            ctx.require("the layered node is still there", node != null);
+            var container = view.getContentViewContainer();
+            node.getNodeModel().setPosition(container.worldToLocalLayoutOffset(new org.joml.Vector2f(
+                    view.getPositionX() + 30f, view.getPositionY() + 90f)));
+        }).settleMs(400);
+        s.check("the layer's bone list is on screen to drop onto", ctx -> {
+            ctx.log("headers=" + ctx.count("#es_bones_header")
+                    + " adds=" + ctx.count("#es_bones_add")
+                    + " bones=" + ctx.count("#es_branch_bone")
+                    + " mode=" + layeredNode(ctx).usesBlendMasks());
+            return ctx.count("#es_bones_header") >= 1;
+        });
+        EsUiTest.drag(s, "drag a bone onto layer 0's header",
                 ctx -> {
                     // resolved at run time: the bone was picked off the rig, not hard-coded
                     var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(BONE)).bounds();
                     return new float[]{bounds.centerX(), bounds.centerY()};
                 },
-                SkeletonEditorScenario::nodeCentre);
+                ctx -> centreOf(ctx, "#es_bones_header", 0));
         s.settleMs(400)
                 .check("the bone is on layer 0 of its branch filter", ctx -> {
                     var node = layeredNode(ctx);
@@ -885,21 +908,34 @@ public class SkeletonEditorScenario implements UIScenario {
         // at all: a row could only be made by dropping onto the list's empty space, so there was
         // nowhere to type, a typo could not be corrected, and a blueprint whose rig had not resolved
         // could not be given a filter at all.
-        s.step("keep that field on screen for the drop",
-                ctx -> revealOnCanvas(ctx, "#es_branch_bone", 1)).settleMs(250);
-        EsUiTest.drag(s, "drag a bone from the Skeleton pane onto that field",
+        // ⚠️⚠️ Aimed at the second layer's DEPTH box, which is the exact control that produced the
+        // worst bug this node has had: it took no drop of its own, so the release fell through to
+        // the graph view, which hit-tested the node rectangle and appended the bone to LAYER 0 —
+        // a layer the cursor was nowhere near, silently. The whole row is the target now, and the
+        // second half of this check is the part that would have caught it.
+        s.step("keep that row on screen for the drop",
+                ctx -> revealOnCanvas(ctx, "#es_branch_depth", 1)).settleMs(250);
+        s.check("the depth box is on the canvas", ctx -> onCanvas(ctx, "#es_branch_depth", 1))
+                .step("remember what layer 0 says", ctx ->
+                        ctx.put(FILTER_BEFORE, layeredNode(ctx).filterRef(0)));
+        EsUiTest.drag(s, "drag a bone onto the second layer's DEPTH box",
                 ctx -> {
                     var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(OUTSIDE)).bounds();
                     return new float[]{bounds.centerX(), bounds.centerY()};
                 },
-                ctx -> centreOf(ctx, "#es_branch_bone", 1));
+                ctx -> centreOf(ctx, "#es_branch_depth", 1));
         s.settleMs(400)
-                .check("the field took the drop, replacing what was typed", ctx -> {
-                    var node = layeredNode(ctx);
-                    ctx.log("layer1 = " + node.filterRef(1));
-                    return node.filterRef(1).contains(ctx.<String>get(OUTSIDE))
-                            && !node.filterRef(1).contains("q_bone");
-                })
+                .group("it landed on the row it was dropped on", g -> g
+                        .check("layer 1's bone was replaced", ctx -> {
+                            var node = layeredNode(ctx);
+                            ctx.log("layer0 = " + node.filterRef(0)
+                                    + " | layer1 = " + node.filterRef(1));
+                            return node.filterRef(1).contains(ctx.<String>get(OUTSIDE))
+                                    && !node.filterRef(1).contains("q_bone");
+                        })
+                        .check("and LAYER 0 IS UNTOUCHED — no bone appeared in it", ctx ->
+                                layeredNode(ctx).filterRef(0)
+                                        .equals(ctx.<String>get(FILTER_BEFORE))))
                 .screenshot("58_skel_abp_layers");
 
         // the − button only exists while a row is selected, and a click inside the row selects it

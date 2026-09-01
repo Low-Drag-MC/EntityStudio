@@ -23,12 +23,10 @@ import java.util.function.Supplier;
  *
  * <h2>⚠️ What this replaces</h2>
  *
- * <p>An {@code int} option labelled <i>Layers</i> that the author typed a number into. Two things
- * were wrong with it. It is not what Unreal does — there is no such number anywhere in
- * {@code AnimNode_LayeredBoneBlend}, the arrays are the count. And it did not even work: nothing in
- * the node toolkit re-defines a node when an option's value changes, and that option had no
- * configurator of its own to do it, so typing {@code 3} left the node with one pin pair until the
- * graph was next re-opened.
+ * <p>An {@code int} option labelled <i>Layers</i> that the author typed a number into. It is not
+ * what Unreal does — there is no such number anywhere in {@code AnimNode_LayeredBoneBlend}, the
+ * three arrays are the count, and its editor adds and removes layers by adding and removing pins
+ * ({@code AnimGraphNode_LayeredBoneBlend.cpp:98,108}).
  *
  * <p>Each row is the layer's own editor: the bones it names ({@link BranchFilterConfigurator}) in
  * branch-filter mode, or the mask it names in blend-mask mode — the two halves of Unreal's
@@ -36,6 +34,35 @@ import java.util.function.Supplier;
  * edit something the compiler will not read.
  */
 public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
+
+    private final LayeredBlendPerBoneEditorNode node;
+    /** Which of the two editors the rows currently are, so a change of mode can replace them. */
+    private boolean builtForMasks;
+
+    /**
+     * ⚠️ Rebuilds the rows when the blend mode changes.
+     *
+     * <p>A row is one editor or the other, chosen when it is built — and nothing rebuilt it. So
+     * switching from Blend Mask to Branch Filter left the node showing a column of mask pickers for
+     * a mode that reads bones, and the bones could not be authored at all until something unrelated
+     * happened to rebuild the node. Watched here rather than driven from the mode selector, because
+     * the option can also be written from outside the pane, and a row that is the wrong editor is
+     * wrong however the mode came to change.
+     */
+    @Override
+    public void screenTick() {
+        if (node.usesBlendMasks() != builtForMasks) {
+            builtForMasks = node.usesBlendMasks();
+            for (var configurator : new java.util.ArrayList<>(getConfigurators())) {
+                if (configurator instanceof ArrayConfiguratorGroup.ItemConfigurator) {
+                    removeConfigurator(configurator);
+                }
+            }
+            setSelected(null);
+            // the rows come back from source.get() in super.screenTick(), built against the new mode
+        }
+        super.screenTick();
+    }
 
     public LayerListConfigurator(LayeredBlendPerBoneEditorNode node) {
         super("es.node.option.layers", false,
@@ -56,6 +83,8 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
         // below repeat and are addressed by row.
         addButton.setId("es_layer_add");
         removeButton.setId("es_layer_remove");
+        this.node = node;
+        this.builtForMasks = node.usesBlendMasks();
     }
 
     private static Configurator layerConfigurator(LayeredBlendPerBoneEditorNode node,
