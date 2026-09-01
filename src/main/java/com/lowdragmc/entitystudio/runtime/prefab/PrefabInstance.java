@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 import java.util.function.BooleanSupplier;
 
@@ -198,6 +201,69 @@ public final class PrefabInstance {
     public float unitHeight() {
         return root.unitHeight();
     }
+
+    /**
+     * <b>How much this prefab is scaled to fit its host</b>, or 1 when there is nothing to go on.
+     *
+     * <p>glTF carries no unit convention, so a prefab is normalised against the extent measured at
+     * import. ⚠️ The <b>standing</b> height, not {@code getBbHeight()}: that one is whatever the
+     * current pose is, so a mount shrank to 83% when its host crouched and 11% when it slept.
+     *
+     * <p>⚠️ Here rather than inside the renderer because there are two callers now —
+     * {@code ESMountRenderer} draws through it and {@link #toHostSpace} places things by it. Two
+     * transcriptions of one convention drift silently, and a camera sitting a metre out of place is
+     * not something a test about drawing would notice.
+     */
+    public float hostScale() {
+        float unit = unitHeight();
+        if (unit <= 1e-3f || host == null) {
+            return 1f;
+        }
+        float hostHeight = host instanceof LivingEntity living
+                ? living.getDimensions(Pose.STANDING).height()
+                : host.getBbHeight();
+        return hostHeight / unit;
+    }
+
+    /**
+     * <b>A point in this prefab's own space, in the host's unrotated space.</b>
+     *
+     * <p>Scale, then the half turn Minecraft's models need — its own models face −Z, so a body
+     * facing yaw is drawn at 180 − yaw, and a prefab authored facing the camera has to be turned to
+     * match. ⚠️ <b>That half turn also appears in {@code ESMountRenderer.drawMounts}</b>, which is
+     * where a mount is actually drawn; if one moves, the other has to.
+     *
+     * <p>What is <i>not</i> here is the body's orientation, which is per entity rather than per
+     * prefab — an entity wearing four prefabs faces one way — and belongs to
+     * {@code IESEntity.esOrientation}.
+     */
+    public Vector3f toHostSpace(Vector3f local, Vector3f dest) {
+        return dest.set(local).mul(hostScale())
+                .rotateY((float) Math.toRadians(MODEL_HALF_TURN));
+    }
+
+    /**
+     * <b>The turn between a prefab's own space and the host's</b>, in degrees.
+     *
+     * <p>Minecraft's models face −Z, so a body facing yaw is drawn at 180 − yaw, and a prefab has to
+     * be turned to match — {@code LivingEntityRenderer.setupRotations} does the same thing to the
+     * same end.
+     *
+     * <p>⚠️ <b>A constant with two callers on purpose.</b> {@code ESMountRenderer} wants it as a pose
+     * operation and {@link #toHostSpace} wants it as a rotation, so the two <i>expressions</i> cannot
+     * be shared — but the number can, and it has to be: written out twice, one could be changed
+     * without the other, and the result is a camera anchored on the opposite side of a body from the
+     * mesh it is anchored to. That is invisible to any test of drawing (the mesh is still right) and
+     * to any test of the camera on its own (three blocks to a side is three blocks to a side).
+     *
+     * <p>⚠️⚠️ <b>The value itself is pinned by nothing but the eye.</b> Measured: setting this to
+     * zero leaves {@code es_character} passing 26 of 26 — a model drawn facing backwards fails no
+     * assertion, because every one of them is about joint-local poses or about how far something
+     * travelled. So what this constant buys is that the camera and the mesh <i>agree</i>; whether
+     * they agree on the right answer is settled by looking at the screenshots, and that has not
+     * changed with the camera layer arriving.
+     */
+    public static final float MODEL_HALF_TURN = 180f;
 
     // ---- environment ----
 

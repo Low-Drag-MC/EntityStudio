@@ -166,17 +166,17 @@ public final class ESMountRenderer {
             // models face −Z, so a body facing yaw is drawn at 180 − yaw. Applied after the
             // orientation, in model space, exactly where LivingEntityRenderer.setupRotations puts it.
             poseStack.mulPose(studio.esOrientation(partialTicks, orientation));
-            poseStack.mulPose(Axis.YP.rotationDegrees(180f));
-            // glTF carries no unit convention, so normalise against the extent measured at import.
-            // The STANDING height, not getBbHeight(): the latter is whatever the current pose is,
-            // so a mount shrank to 83% when its host crouched, 33% swimming, 11% asleep.
-            // getDimensions still folds in the baby and scale-attribute factors, which do apply.
-            float unitHeight = instance.unitHeight();
-            if (unitHeight > 1e-3f) {
-                float hostHeight = entity instanceof LivingEntity living
-                        ? living.getDimensions(Pose.STANDING).height()
-                        : entity.getBbHeight();
-                float scale = hostHeight / unitHeight;
+            // ⚠️ Both of the lines here are shared with PrefabInstance.toHostSpace, which is how the
+            // camera layer finds where a mounted object ended up without drawing it. The scale is
+            // shared as a method and the half turn as a constant — see MODEL_HALF_TURN for why it
+            // cannot simply be written out in both places.
+            poseStack.mulPose(Axis.YP.rotationDegrees(PrefabInstance.MODEL_HALF_TURN));
+            //
+            // ⚠️ poseStack.scale rather than folding it into a matrix: it deliberately leaves the
+            // normal matrix alone for a uniform positive scale, and multiplying one in would light
+            // every mounted mesh differently.
+            float scale = instance.hostScale();
+            if (scale != 1f) {
                 poseStack.scale(scale, scale, scale);
             }
             // allowInstancing=false: the batcher is flushed once a frame at AFTER_ENTITIES, and this
