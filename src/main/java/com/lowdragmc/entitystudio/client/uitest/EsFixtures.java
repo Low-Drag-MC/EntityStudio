@@ -39,6 +39,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -898,27 +899,34 @@ public final class EsFixtures {
      * @param roll     degrees of tilt — vanilla never rolls, so any non-zero value here is
      *                 unambiguous evidence the angle path ran
      */
-    public static ResourceLocation createCameraPrefab(float distance, float roll) {
-        return createCameraPrefab(distance, roll, 0f);
+    public static ResourceLocation createCameraPrefab(String name,
+                                                      java.util.function.Consumer<
+                                                              com.lowdragmc.entitystudio.runtime.camera.CameraComponent> authored) {
+        return createCameraPrefab(name, null, authored);
     }
 
-    /** @param lagSpeed rotation catch-up per second; 0 is instant */
-    public static ResourceLocation createCameraPrefab(float distance, float roll, float lagSpeed) {
-        return createCameraPrefab(distance, roll, lagSpeed, 0f);
-    }
-
-    /** @param sideOffset over-the-shoulder slide in blocks, positive right */
-    public static ResourceLocation createCameraPrefab(float distance, float roll, float lagSpeed,
-                                                      float sideOffset) {
+    /**
+     * @param pivot where to hang the object that carries the camera, in the prefab's own space, or
+     *              null to put it on the root — which is where an identity transform leaves it and
+     *              therefore what "the camera is where vanilla would put it" looks like.
+     *              <p>⚠️ A camera-only prefab records no unit height, so
+     *              {@code PrefabInstance.hostScale} is 1 and these numbers are blocks. A fixture
+     *              that also carried a mesh would be authoring in model units.
+     */
+    public static ResourceLocation createCameraPrefab(String name, @Nullable Vector3f pivot,
+                                                      java.util.function.Consumer<
+                                                              com.lowdragmc.entitystudio.runtime.camera.CameraComponent> authored) {
         ESObject root = new ESObject("CameraOnly");
+        ESObject carrier = root;
+        if (pivot != null) {
+            carrier = new ESObject("CameraPivot");
+            carrier.transform().localPosition(new Vector3f(pivot));
+            root.addChild(carrier);
+        }
         var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
-        camera.distance = distance;
-        camera.roll = roll;
-        camera.rotationLagSpeed = lagSpeed;
-        camera.sideOffset = sideOffset;
-        root.addComponent(camera);
-        return writePrefab("CameraOnly" + (int) distance + "x" + (int) roll
-                + "x" + (int) (lagSpeed * 10) + "x" + (int) sideOffset, root);
+        authored.accept(camera);
+        carrier.addComponent(camera);
+        return writePrefab(name, root);
     }
 
     /** The actions, context and script the player prefab points at. */

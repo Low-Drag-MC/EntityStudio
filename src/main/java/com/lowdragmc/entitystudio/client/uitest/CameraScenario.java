@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -33,16 +34,48 @@ public class CameraScenario implements UIScenario {
     private static final String LAG_PREFAB = "es.camera_lag_prefab";
     private static final String SHOULDER_PREFAB = "es.camera_shoulder_prefab";
     private static final String CENTRED_PREFAB = "es.camera_centred_prefab";
+    private static final String NARROW_PREFAB = "es.camera_narrow_prefab";
+    private static final String WIDE_PREFAB = "es.camera_wide_prefab";
+    private static final String PIVOT_PREFAB = "es.camera_pivot_prefab";
+    private static final String ZERO_PREFAB = "es.camera_zero_prefab";
+    private static final String TRAIL_PREFAB = "es.camera_trail_prefab";
+    private static final String BASE_MULTIPLE = "es.camera_base_multiple";
     private static final String CENTRED_POS = "es.camera_centred_pos";
     private static final String CUTSCENE_ENTITY = "es.camera_cutscene_entity";
     private static final String NEAR_DISTANCE = "es.camera_near_distance";
     private static final String FAR_DISTANCE = "es.camera_far_distance";
+    private static final String WIDE_MULTIPLE = "es.camera_wide_multiple";
+    private static final String PIVOT_NORTH = "es.camera_pivot_north";
+    private static final String PIVOT_EAST = "es.camera_pivot_east";
 
     /** Tilted enough to be unmistakable, and not so far that a screenshot looks broken. */
     private static final float ROLL = 25f;
 
     /** Far enough right that the collision trace's jitter cannot account for it. */
     private static final float SHOULDER = 2f;
+
+    /**
+     * Two authored angles, compared against each other rather than against the player's own slider.
+     *
+     * <p>Far enough apart that the ratio between them — {@code tan(45°)/tan(15°) = 3.73} — cannot be
+     * confused with anything, and both well inside the range the projection stays sane in.
+     */
+    private static final float NARROW_FOV = 30f;
+    private static final float WIDE_FOV = 90f;
+
+    /** How far sideways the camera's own object is pushed, in blocks. */
+    private static final float PIVOT = 3f;
+
+    /**
+     * How far the head is turned while the body is left alone.
+     *
+     * <p>⚠️ Well under the angle at which vanilla starts hauling the body round after it — the point
+     * is to have the two <i>disagree</i> for a moment, and 90 would close the gap itself.
+     */
+    private static final float HEAD_TURN = 60f;
+
+    /** How far the lagging camera's pivot is shoved. ⚠️ Under the 16 that counts as a teleport. */
+    private static final float TRAIL = 5f;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -54,15 +87,46 @@ public class CameraScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
         s.settleMs(600).step("author two camera prefabs, near and far", ctx -> {
-            ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab(2f, ROLL));
-            ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab(8f, 0f));
+            ctx.put(NEAR_PREFAB, EsFixtures.createCameraPrefab("CamNear", c -> {
+                c.distance = 2f;
+                c.roll = ROLL;
+            }));
+            ctx.put(FAR_PREFAB, EsFixtures.createCameraPrefab("CamFar", c -> c.distance = 8f));
             // speed 1: covers 1 - e^-t of the gap in t seconds, so ~26% in 300 ms and ~95% in 3 s
-            ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 1f));
-            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 0f, SHOULDER));
+            ctx.put(LAG_PREFAB, EsFixtures.createCameraPrefab("CamLag", c -> {
+                c.distance = 4f;
+                c.rotationLagSpeed = 1f;
+            }));
+            ctx.put(SHOULDER_PREFAB, EsFixtures.createCameraPrefab("CamShoulder", c -> {
+                c.distance = 4f;
+                c.sideOffset = SHOULDER;
+            }));
             // ⚠️ identical to SHOULDER_PREFAB except for the offset — a control group
             // that also changed the arm length would leave the measurement below with
             // two variables in it, and its front-to-back half would mean nothing.
-            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab(4f, 0f, 0f, 0f));
+            ctx.put(CENTRED_PREFAB, EsFixtures.createCameraPrefab("CamCentred", c -> c.distance = 4f));
+            ctx.put(NARROW_PREFAB, EsFixtures.createCameraPrefab("CamNarrow", c -> {
+                c.distance = 4f;
+                c.fov = NARROW_FOV;
+            }));
+            ctx.put(WIDE_PREFAB, EsFixtures.createCameraPrefab("CamWide", c -> {
+                c.distance = 4f;
+                c.fov = WIDE_FOV;
+            }));
+            // ⚠️ A zero arm, so the camera lands exactly on its pivot and the pair below measures
+            // the transform and nothing else. Its twin puts the camera on a CHILD object pushed
+            // sideways — sideways rather than up because a vertical offset survives any rotation
+            // mistake, and the point of that pair is that the offset turns with the body.
+            ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", c -> c.distance = 0f));
+            ctx.put(PIVOT_PREFAB, EsFixtures.createCameraPrefab("CamPivot",
+                    new org.joml.Vector3f(PIVOT, 0f, 0f), c -> c.distance = 0f));
+            // ⚠️ On a child object even though it starts at zero: the group that uses it moves that
+            // object, and a camera on the root would have nowhere to be moved to.
+            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", new org.joml.Vector3f(),
+                    c -> {
+                        c.distance = 0f;
+                        c.positionLagSpeed = 1f;
+                    }));
         }).step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         // Third person, or the arm length has nothing to act on: Camera.setup only pulls back when
@@ -70,8 +134,15 @@ public class CameraScenario implements UIScenario {
         s.step("stand back so the camera is detached", ctx ->
                 ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK)).settleMs(600);
 
-        s.group("vanilla draws its own camera until a prefab says otherwise", g -> g
-                .check("nothing is rolled", ctx -> Math.abs(roll(ctx)) < 1e-4f));
+        s.group("vanilla draws its own camera until a prefab says otherwise", g -> {
+            g.check("nothing is rolled", ctx -> Math.abs(roll(ctx)) < 1e-4f);
+            // The baseline the FOV group compares against, taken while nothing is mounted at all.
+            g.check("and the world has a projection to measure", ctx -> {
+                ctx.put(BASE_MULTIPLE, ESViewMetrics.screenMultiple());
+                ctx.log("screen multiple with no prefab: " + ctx.<Float>get(BASE_MULTIPLE));
+                return ctx.<Float>get(BASE_MULTIPLE) > 0f;
+            });
+        });
 
         s.group("a prefab can roll the view", g -> {
             mount(g, NEAR_PREFAB);
@@ -218,6 +289,203 @@ public class CameraScenario implements UIScenario {
                     ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         });
 
+        // ⚠️ The one seam that fires OUTSIDE Camera.setup — GameRenderer.getFov, just after it — so
+        // it is also the one that proves the view point survives the setup it was computed in.
+        s.group("a prefab can set the field of view", g -> {
+            unmount(g);
+            mount(g, CENTRED_PREFAB);   // authors no FOV
+            // ⚠️ The half that says "zero means say nothing". Without it, a driver that always
+            // overrode the FOV with something plausible would pass the narrowing check below and
+            // would have quietly taken the player's own slider away.
+            g.settleMs(600).check("a camera with no opinion leaves the player's own FOV alone",
+                    ctx -> {
+                        float now = ESViewMetrics.screenMultiple();
+                        ctx.log("multiple " + ctx.<Float>get(BASE_MULTIPLE) + " -> " + now);
+                        return Math.abs(now - ctx.<Float>get(BASE_MULTIPLE)) < 1e-3f;
+                    });
+            unmount(g);
+            mount(g, WIDE_PREFAB);
+            g.settleMs(600).step("record a wide authored shot", ctx ->
+                    ctx.put(WIDE_MULTIPLE, ESViewMetrics.screenMultiple()));
+            unmount(g);
+            mount(g, NARROW_PREFAB);
+            g.settleMs(600).check("and one that names a FOV renders at exactly that angle", ctx -> {
+                float wide = ctx.get(WIDE_MULTIPLE);
+                float narrow = ESViewMetrics.screenMultiple();
+                // ⚠️ A ratio of two AUTHORED angles, and both halves of that matter.
+                //
+                // A ratio because the multiple is max(0.5*m00, 0.5*m11), so which term wins depends
+                // on the window's aspect — but both scale with 1/tan(fov/2), so their ratio does not.
+                //
+                // ⚠️ Both authored, rather than one against the player's own setting, because
+                // vanilla multiplies its FOV by an effect factor of its own before handing it over
+                // (GameRenderer.getFov: sprinting widens it, water narrows it). Reading the slider
+                // and assuming that factor is 1 passed on its own and failed in a full sweep, where
+                // some earlier scenario had left the player in a state that moved it — the check was
+                // measuring the player's condition as much as the camera.
+                double expected = Math.tan(Math.toRadians(WIDE_FOV) / 2)
+                        / Math.tan(Math.toRadians(NARROW_FOV) / 2);
+                double got = narrow / wide;
+                ctx.log("multiple " + wide + " at " + WIDE_FOV + " degrees -> " + narrow
+                        + " at " + NARROW_FOV + ", ratio " + got + " against " + expected);
+                return Math.abs(got - expected) < 0.02 * expected;
+            });
+            g.screenshot("99a_camera_fov");
+        });
+
+        // ⭐ The camera's arm is anchored by the object carrying it — Unreal's boom is a scene
+        // component and ours is a component on an ESObject, so dragging the object moves the pivot.
+        //
+        // ⚠️ distance 0 throughout, and that is what makes this measure anything: with a zero arm
+        // Camera.setup's move() shifts nothing and getMaxZoom can only return 0, so the camera sits
+        // exactly on the pivot. Every other group here has to compare against a control because the
+        // collision trace shortens the arm by however much scenery is behind the player; this one
+        // has no arm to shorten.
+        s.group("the object carrying the camera is what anchors the arm", g -> {
+            unmount(g);
+            // ⚠️ Head AND body, on the client, because the body is what this group is about and a
+            // teleport does not set it — scenarios share a world, so it arrives at whatever the last
+            // one left it at, which for this file is the 90 degrees the lag group swung to.
+            g.step("square the player up", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                player.setYRot(0f);
+                player.yRotO = 0f;
+                player.yBodyRot = 0f;
+                player.yBodyRotO = 0f;
+            });
+            mount(g, ZERO_PREFAB);
+            g.settleMs(600).check("with the camera on the root it sits exactly at the eyes", ctx -> {
+                double apart = cameraDistance(ctx);
+                ctx.log("root-mounted camera is " + apart + " from the eyes");
+                return apart < 0.05;
+            });
+
+            unmount(g);
+            mount(g, PIVOT_PREFAB);
+            g.settleMs(600).check("moving that object moves the camera with it", ctx -> {
+                var offset = offsetFromEyes(ctx);
+                ctx.log("offset " + offset + ", horizontal " + horizontalLength(offset));
+                // the object was pushed sideways only, so the camera must not have risen or fallen
+                return Math.abs(horizontalLength(offset) - PIVOT) < 0.15 && Math.abs(offset.y) < 0.15;
+            });
+            g.step("remember which way that was", ctx -> ctx.put(PIVOT_NORTH, measurement(ctx)));
+
+            // ⚠️⚠️ <b>The body, not the look.</b> ESMountRenderer draws a mount through
+            // IESEntity.esOrientation, which is the BODY angle, so the pivot has to use the same one
+            // or the camera and the mesh it is anchored to disagree whenever a head is turned — and
+            // a head is turned constantly. This is the check that tells the two apart: nothing here
+            // touches the body, so the camera must not move at all.
+            //
+            // ⚠️ 60 degrees rather than 90: vanilla drags the body after the head once they differ
+            // far enough, and this has to leave them differing by less than that.
+            g.step("turn the head without turning the body", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                player.setYRot(player.yBodyRot + HEAD_TURN);
+            });
+            g.settleMs(300).check("turning the head alone does not move the camera's anchor", ctx -> {
+                var before = ctx.<Measurement>get(PIVOT_NORTH);
+                var now = measurement(ctx);
+                double moved = now.offset.subtract(before.offset).length();
+                double bodyTurned = Math.abs(
+                        net.minecraft.util.Mth.wrapDegrees(now.bodyYaw - before.bodyYaw));
+                // ⚠️ Compared against the implementation being ruled out rather than against a
+                // number picked to fit: a pivot that read the LOOK angle would have swung the whole
+                // head turn, and this is the chord that would have left.
+                double ifItFollowedTheHead = 2 * PIVOT * Math.sin(Math.toRadians(HEAD_TURN) / 2);
+                ctx.log("head to " + ctx.mc().player.getYRot() + ", body " + before.bodyYaw
+                        + " -> " + now.bodyYaw + " (" + bodyTurned + " degrees of vanilla drift)"
+                        + ", camera moved " + moved + " against " + ifItFollowedTheHead
+                        + " if it had followed the head");
+                // ⚠️ The premise, asserted rather than assumed. Vanilla drags the body after the
+                // head once they differ far enough; if a future version dragged it all the way, this
+                // check would be comparing two identical angles and would pass having tested nothing.
+                return bodyTurned < HEAD_TURN / 3f && moved < 0.25 * ifItFollowedTheHead;
+            });
+
+            // ⚠️⚠️ THE assertion. The offset is in the BODY's space, so turning the body has to
+            // carry it round. A version that applied it in world space — or applied the entity's
+            // orientation inverted — passes everything above and fails only here, and in the game
+            // would look like the camera swinging round the player whenever they turned.
+            g.step("now swing the body a quarter turn", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                float turned = ctx.<Measurement>get(PIVOT_NORTH).bodyYaw + 90f;
+                // both, and the previous frame's copy of each: they have to agree or vanilla starts
+                // dragging one after the other and the angle under test moves while it is measured
+                player.setYRot(turned);
+                player.yRotO = turned;
+                player.yBodyRot = turned;
+                player.yBodyRotO = turned;
+            });
+            g.settleMs(300).check("and turning the body carries the offset round with it", ctx -> {
+                var before = ctx.<Measurement>get(PIVOT_NORTH);
+                var after = measurement(ctx);
+                double lengthBefore = horizontalLength(before.offset);
+                double lengthAfter = horizontalLength(after.offset);
+                double cosine = (before.offset.x * after.offset.x + before.offset.z * after.offset.z)
+                        / (lengthBefore * lengthAfter);
+                ctx.log("body " + before.bodyYaw + " -> " + after.bodyYaw + ", was " + before.offset
+                        + " (" + lengthBefore + "), now " + after.offset
+                        + " (" + lengthAfter + "), cosine " + cosine);
+                ctx.put(PIVOT_EAST, after);
+                return Math.abs(lengthAfter - lengthBefore) < 0.15 && Math.abs(cosine) < 0.1;
+            });
+            // ⚠️ …and round the SAME way. The check above is satisfied by a quarter turn in either
+            // direction, so on its own it would pass for an orientation applied inverted — which is
+            // a sign error that survives every symmetric test and puts the camera on the player's
+            // other shoulder.
+            //
+            // ⚠️ Each measurement carries the body angle it was taken at, rather than the angle the
+            // step asked for: the first one was taken at whatever this world's player was already
+            // facing, and assuming zero there would have compared two different questions.
+            g.check("and round the same side of the body it started on", ctx -> {
+                var before = ctx.<Measurement>get(PIVOT_NORTH);
+                var after = ctx.<Measurement>get(PIVOT_EAST);
+                double sideBefore = sideOfBody(before.bodyYaw, before.offset);
+                double sideAfter = sideOfBody(after.bodyYaw, after.offset);
+                ctx.log("lateral component " + sideBefore + " at body " + before.bodyYaw
+                        + ", " + sideAfter + " at body " + after.bodyYaw);
+                return Math.signum(sideBefore) == Math.signum(sideAfter)
+                        && Math.abs(Math.abs(sideAfter) - PIVOT) < 0.15;
+            });
+            g.screenshot("99b_camera_pivot");
+        });
+
+        // ⚠️ The end-to-end half of the position lag. CameraLagTest proves the arithmetic is
+        // per-second and frame-rate independent; only this can say anything is calling it, on the
+        // frame the game draws, with the delta that frame took — a version handed zero every time
+        // would pass every unit test and never move.
+        //
+        // ⭐ The PIVOT is what moves here, not the player. Teleporting a body brings terrain and a
+        // round trip to the server with it; moving the authored transform is the same jump with
+        // neither, and it is five blocks, which is under the distance at which a jump counts as a
+        // teleport and is snapped to.
+        s.group("a lagging camera trails its pivot and then catches up", g -> {
+            unmount(g);
+            mount(g, TRAIL_PREFAB);
+            g.settleMs(600).check("it starts where the body is", ctx -> {
+                ctx.log("camera is " + cameraDistance(ctx) + " from the eyes");
+                return cameraDistance(ctx) < 0.05;
+            });
+            g.settleMs(300).step("shove the pivot five blocks sideways", ctx -> {
+                var camera = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
+                        ctx.mc().player, com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+                camera.owner().transform().localPosition(TRAIL, 0f, 0f);
+            });
+            // at speed 1 the catch-up covers 1 - e^-0.3 = 26% of the gap in that settle
+            g.check("a moment later it is on its way but nowhere near", ctx -> {
+                double moved = cameraDistance(ctx);
+                ctx.log("moved " + moved + " of " + TRAIL);
+                return moved > 0.3 && moved < 0.6 * TRAIL;
+            });
+            g.settleMs(3000).step("give it a few seconds", ctx -> { });
+            g.check("and then it has arrived", ctx -> {
+                double moved = cameraDistance(ctx);
+                ctx.log("caught up to " + moved + " of " + TRAIL);
+                return moved > 0.9 * TRAIL;
+            });
+            g.screenshot("99c_camera_trail");
+        });
+
         // ⚠️⚠️ THE assertion for the cutscene / finisher path, and the reason that path is
         // "switch which entity is the viewport" rather than "rotate the camera off the body":
         // GameRenderer.pick raycasts from getCameraEntity() as well, so the crosshair and what a
@@ -300,8 +568,17 @@ public class CameraScenario implements UIScenario {
             });
         });
 
-        s.teardown("first person again", ctx ->
-                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardown("first person again", ctx -> {
+            ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+            // ⚠️ The body angle too, and on the client: this group sets it directly, the server
+            // teleport below cannot reach it, and the next scenario would inherit a player whose
+            // body faces somewhere its head does not.
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                player.yBodyRot = 0f;
+                player.yBodyRotO = 0f;
+            }
+        });
         // ⚠️ The facing goes back too. This scenario swings the player 90 degrees to give the lag
         // something to chase, and scenarios share one world — leaving them turned hands whatever
         // runs next a player pointing somewhere it did not choose, and the failure surfaces there
@@ -364,6 +641,44 @@ public class CameraScenario implements UIScenario {
 
     private static float roll(TestContext ctx) {
         return ctx.mc().gameRenderer.getMainCamera().getRoll();
+    }
+
+    /** Where the camera sits relative to the player's eyes, which is vanilla's own anchor. */
+    private static net.minecraft.world.phys.Vec3 offsetFromEyes(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return ctx.mc().gameRenderer.getMainCamera().getPosition()
+                .subtract(player.getEyePosition(1f));
+    }
+
+    /**
+     * Where the camera was <b>and which way the body was facing when it was</b>.
+     *
+     * <p>⚠️ The pair, because the second is what the first has to be read against and it is not
+     * something the scenario gets to assume: scenarios share one world, so the player arrives facing
+     * wherever the last one left them.
+     */
+    private record Measurement(net.minecraft.world.phys.Vec3 offset, float bodyYaw) {
+    }
+
+    private static Measurement measurement(TestContext ctx) {
+        return new Measurement(offsetFromEyes(ctx),
+                net.minecraft.util.Mth.wrapDegrees(ctx.mc().player.yBodyRot));
+    }
+
+    private static double horizontalLength(net.minecraft.world.phys.Vec3 v) {
+        return Math.sqrt(v.x * v.x + v.z * v.z);
+    }
+
+    /**
+     * How far to the body's right {@code offset} reaches, in blocks, negative for its left.
+     *
+     * <p>⚠️ Built from {@code Vec3.directionFromRotation} rather than from sines and cosines written
+     * out here: a test that transcribes the convention it is checking agrees with itself whatever
+     * the code does.
+     */
+    private static double sideOfBody(float bodyYaw, net.minecraft.world.phys.Vec3 offset) {
+        var right = net.minecraft.world.phys.Vec3.directionFromRotation(0f, bodyYaw + 90f);
+        return offset.x * right.x + offset.z * right.z;
     }
 
     /** How far the camera ended up from the player's eyes — the arm length after collision. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.camera;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
@@ -20,10 +21,12 @@ import org.jetbrains.annotations.Nullable;
  * Both exist because {@code runtime} may not name {@code net.minecraft.client}, so a component that
  * describes camera behaviour cannot be the thing that performs it.
  *
- * <h2>⚠️ Two vanilla hooks, and no mixin</h2>
+ * <h2>⚠️ Compute once, apply in several places</h2>
  *
- * <p>Both of these are events NeoForge already provides, and between them they cover most of what a
- * spring arm is:
+ * <p>Minecraft asks for the camera at four separate moments — see {@link ViewPoint}, which is what
+ * gets computed. This class owns the one instance, fills it at the <b>first</b> of those moments,
+ * and hands the other three a finished answer. Nothing but
+ * {@link #onComputeCameraAngles} reads a {@link CameraComponent}.
  *
  * <table>
  *   <tr><th>hook</th><th>what it decides</th></tr>
@@ -35,6 +38,8 @@ import org.jetbrains.annotations.Nullable;
  *       <td>how far back third person sits ({@code ClientHooks:374}). ⚠️ The <b>collision pull-in
  *           is vanilla's</b> and runs after this: {@code Camera.getMaxZoom} raycasts eight corner
  *           points and shortens to the nearest hit.</td></tr>
+ *   <tr><td>{@code CameraMixin}</td>
+ *       <td>the shoulder offset, which is the one part with no event.</td></tr>
  * </table>
  *
  * <h2>Which entity's component</h2>
@@ -60,7 +65,11 @@ public final class ESCameraDriver {
     }
 
     /**
-     * <b>Where the camera looks.</b>
+     * <b>The one place the view point is computed</b>, and where the camera's angles come from.
+     *
+     * <p>This is the first hook inside {@code Camera.setup}, which is what makes it the right place:
+     * the two seams that follow within the same setup, and the FOV one just after it, all read what
+     * this leaves behind.
      *
      * <p>The event arrives holding the entity's own angles, so with no lag configured this is
      * "hand them straight back" and the only thing that changes is the roll vanilla left at zero.
@@ -72,18 +81,40 @@ public final class ESCameraDriver {
         // set up, and rolling one that is not the player's view would tilt it — an inventory doll
         // banking with the player is the kind of thing nobody connects back to a camera setting.
         // It also keeps the interval below measuring the thing it is named after.
+        //
+        // ⚠️ Returning WITHOUT invalidating: a GUI camera setting up must not discard the world
+        // camera's view point, and cannot be confused with it either, because the stamp is the
+        // Camera instance itself.
         if (event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
         CameraComponent camera = active();
         if (camera == null) {
+            // ⚠️ Load-bearing. The main camera is one long-lived instance, so a view point left
+            // stamped with it would keep being applied by the other three seams after the prefab
+            // that authored it was gone.
+            viewPoint.invalidate();
             return;
         }
-        camera.followTowards(event.getYaw(), event.getPitch(), sinceLastSetup());
-        event.setYaw(camera.yaw());
-        event.setPitch(camera.pitch());
-        event.setRoll(camera.roll);
+        viewPoint.computeFrom(camera, event.getCamera(), event.getYaw(), event.getPitch(),
+                sinceLastSetup(), (float) event.getPartialTick());
+        event.setYaw(viewPoint.yaw());
+        event.setPitch(viewPoint.pitch());
+        event.setRoll(viewPoint.roll());
     }
+
+    /**
+     * What was computed for {@code vanilla}'s current setup, or null to leave vanilla alone.
+     *
+     * <p>Public for {@code CameraMixin}, which needs the same answer at a point no event reaches.
+     */
+    @Nullable
+    public static ViewPoint viewPointFor(@Nullable Camera vanilla) {
+        return viewPoint.isFor(vanilla) ? viewPoint : null;
+    }
+
+    /** One camera, one view point. Rebuilt every setup rather than allocated. */
+    private static final ViewPoint viewPoint = new ViewPoint();
 
 
     /**
@@ -128,9 +159,29 @@ public final class ESCameraDriver {
      */
     @SubscribeEvent
     public static void onCameraDistance(CalculateDetachedCameraDistanceEvent event) {
-        CameraComponent camera = active();
-        if (camera != null) {
-            event.setDistance(camera.distance);
+        ViewPoint pose = viewPointFor(event.getCamera());
+        if (pose != null) {
+            event.setDistance(pose.armLength());
+        }
+    }
+
+    /**
+     * <b>How wide the lens is.</b> Unreal's {@code UCameraComponent.FieldOfView}.
+     *
+     * <p>Fired at the end of {@code GameRenderer.getFov} ({@code :885}), which {@code renderLevel}
+     * calls immediately after {@code Camera.setup} — so the view point computed during that setup is
+     * still the current one, and this needs no clock of its own.
+     *
+     * <p>⚠️ <b>Zero means "say nothing"</b>, and everything the event arrives holding stays: the
+     * player's slider, the sprint widening, the pull-in underwater. See
+     * {@link CameraComponent#fov} for why a camera has no vanilla default to fall back on the way
+     * every other field here does.
+     */
+    @SubscribeEvent
+    public static void onComputeFov(ViewportEvent.ComputeFov event) {
+        ViewPoint pose = viewPointFor(event.getCamera());
+        if (pose != null && pose.fov() > 0f) {
+            event.setFOV(pose.fov());
         }
     }
 
@@ -179,14 +230,16 @@ public final class ESCameraDriver {
     /**
      * The camera component of whatever this client is looking through, or null.
      *
-     * <p>Public because {@code CameraMixin} needs the same answer at a point no event reaches.
+     * <p>⚠️ <b>Read in exactly one place</b> — {@link #onComputeCameraAngles} — because everything
+     * downstream of it reads the {@link ViewPoint} instead. Four seams each asking the entity what
+     * its camera says is four chances to disagree.
      *
      * <p>⚠️ <b>The first one found</b>, over every prefab on that entity. An entity wearing two
      * prefabs that both describe a camera is an authoring mistake with no sensible resolution — a
      * camera cannot be in two places — and picking one quietly is better than blending two.
      */
     @Nullable
-    public static CameraComponent active() {
+    private static CameraComponent active() {
         Entity looking = Minecraft.getInstance().getCameraEntity();
         return looking == null ? null : ESEntityRuntime.find(looking, CameraComponent.class);
     }

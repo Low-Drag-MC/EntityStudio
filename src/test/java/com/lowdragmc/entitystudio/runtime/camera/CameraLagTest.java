@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -159,5 +160,126 @@ class CameraLagTest {
         camera.followTowards(0f, -80f, 1f / 60f);   // place it
         camera.followTowards(0f, 80f, 0.5f);
         assertEquals(0f, camera.pitch(), 1e-3f, "halfway from -80 to 80 is 0");
+    }
+
+    // ---- the other lag: where the pivot is, rather than where it points ----
+
+    private static CameraComponent trailing(float speed) {
+        CameraComponent camera = new CameraComponent();
+        camera.positionLagSpeed = speed;
+        return camera;
+    }
+
+    /**
+     * Zero is instant here too, and for the same reason: adding a camera to change the third-person
+     * distance must not quietly also make it trail.
+     *
+     * <p>⚠️ Placed first. The first call always jumps, so a version that called this once would be
+     * exercising that path and would pass just as happily against a zero speed that froze the pivot
+     * — the mistake this file already caught once, in {@link #zeroSpeedIsInstant}.
+     */
+    @Test
+    void zeroPositionSpeedIsInstant() {
+        CameraComponent camera = trailing(0f);
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);
+
+        Vec3 at = camera.followPivotTowards(new Vec3(3, 64, 0), 1f / 60f);
+        assertEquals(3.0, at.x, 1e-6, "with no lag the pivot is simply where the body is");
+    }
+
+    /** ⭐ The same frame-rate independence {@link #catchUpIsPerSecondNotPerFrame} asserts for the yaw. */
+    @Test
+    void thePivotCatchesUpPerSecondNotPerFrame() {
+        double trailed60 = pivotAfterOneSecond(60);
+        double trailed240 = pivotAfterOneSecond(240);
+
+        assertEquals(6.32, trailed60, 0.15, "60 fps should cover 1 - e^-1 of a ten block gap");
+        assertEquals(6.32, trailed240, 0.15, "and 240 fps the same");
+        assertTrue(Math.abs(trailed60 - trailed240) < 0.1,
+                "the two frame rates disagree by " + Math.abs(trailed60 - trailed240) + " blocks");
+    }
+
+    /** One second of chasing a body ten blocks away, at {@code fps} frames per second. */
+    private static double pivotAfterOneSecond(int fps) {
+        CameraComponent camera = trailing(1f);
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / fps);   // place it
+        Vec3 at = null;
+        for (int i = 0; i < fps; i++) {
+            at = camera.followPivotTowards(new Vec3(10, 64, 0), 1f / fps);
+        }
+        return at.x;
+    }
+
+    /**
+     * ⚠️ <b>The cap is on how far behind it may be, and nothing else.</b>
+     *
+     * <p>Lag is a fraction of the remaining gap per second, so a body that keeps accelerating keeps
+     * gaining on it. Without the clamp "a camera that trails a little" becomes "a camera in the next
+     * chunk" on anything fast, and it is the fast things — an elytra, a mount — that want lag most.
+     */
+    @Test
+    void theLagIsCappedWhenAMaximumIsSet() {
+        CameraComponent camera = trailing(1f);
+        camera.lagMaxDistance = 2f;
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
+
+        // one frame at 60fps covers 1/60th of the gap, so an unclamped pivot would sit 9.83 back
+        Vec3 at = camera.followPivotTowards(new Vec3(10, 64, 0), 1f / 60f);
+
+        assertEquals(8.0, at.x, 1e-6, "two blocks behind the body at ten, and no further");
+    }
+
+    /** Zero means no limit — Unreal's convention, and the default. */
+    @Test
+    void noMaximumMeansNoClamp() {
+        CameraComponent camera = trailing(1f);
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
+
+        Vec3 at = camera.followPivotTowards(new Vec3(10, 64, 0), 1f / 60f);
+
+        assertTrue(at.x < 1.0, "a sixtieth of the way to ten is 0.167, got " + at.x);
+    }
+
+    /**
+     * ⚠️⚠️ <b>A teleport is not something to catch up with.</b>
+     *
+     * <p>A portal, a respawn or an ender pearl moves the body further in one frame than it could
+     * travel in a minute; easing toward that flies the camera through everything in between for as
+     * long as the easing takes.
+     */
+    @Test
+    void aTeleportIsNotEasedTowards() {
+        CameraComponent camera = trailing(1f);
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
+
+        Vec3 at = camera.followPivotTowards(new Vec3(4000, 64, -2000), 1f / 60f);
+
+        assertEquals(4000.0, at.x, 1e-6, "the pivot is simply there");
+        assertEquals(-2000.0, at.z, 1e-6);
+    }
+
+    /**
+     * ⚠️ <b>And the test above must not be a licence to snap whenever the camera is far behind.</b>
+     *
+     * <p>The two are different questions — "did the body jump" and "is the camera a long way back" —
+     * and a slow lag behind a fast body answers yes to the second all the time. Getting this wrong
+     * makes the camera pop exactly when the setting is working hardest, which reads as a bug in the
+     * lag rather than in the snap.
+     */
+    @Test
+    void beingFarBehindIsNotATeleport() {
+        CameraComponent camera = trailing(0.5f);
+        camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 20f);   // place it
+
+        // a body crossing 20 blocks a second, in one-block steps, for a second and a half
+        Vec3 at = null;
+        for (int step = 1; step <= 30; step++) {
+            at = camera.followPivotTowards(new Vec3(step, 64, 0), 1f / 20f);
+        }
+
+        double behind = 30 - at.x;
+        assertTrue(behind > 16.0,
+                "this body has outrun the snap distance, which is the point: behind by " + behind);
+        assertTrue(at.x > 0.5, "and the pivot has been moving the whole time, at " + at.x);
     }
 }

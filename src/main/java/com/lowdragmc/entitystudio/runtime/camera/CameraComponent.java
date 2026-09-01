@@ -1,8 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * <b>"While you are looking through this prefab, the camera behaves like this."</b>
@@ -163,6 +171,54 @@ public class CameraComponent extends ESComponent {
     @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
     public float rotationLagSpeed = 0f;
 
+    /**
+     * <b>How fast the camera catches up with where the body <i>is</i></b>, per second. Unreal's
+     * {@code USpringArmComponent.CameraLagSpeed} ({@code SpringArmComponent.h:101}), and the other
+     * half of a spring arm's lag — {@link #rotationLagSpeed} is the one that turns.
+     *
+     * <p>⭐ This is the one that reads as weight: a body that starts, stops or lands leaves the
+     * camera behind for a moment and is caught up with. Zero is instant, and is vanilla.
+     *
+     * <p>⚠️ <b>The pivot is lagged, not the camera</b> — Unreal's own comment says why
+     * ({@code "We lag the target, not the actual camera position, so rotating the camera around does
+     * not have lag"}), and it is the difference between a camera that trails a moving body and one
+     * that swings drunkenly whenever the mouse moves. Everything downstream follows: the collision
+     * sweep starts from the lagged pivot, so an arm that is lagging still shortens against the wall
+     * it is actually behind.
+     */
+    @Configurable(name = "es.camera.position_lag", tips = "es.camera.position_lag.tip")
+    @ConfigNumber(range = {0f, 100f}, wheel = 0.5f)
+    public float positionLagSpeed = 0f;
+
+    /**
+     * <b>How far the pivot may fall behind</b>, in blocks; 0 means no limit. Unreal's
+     * {@code CameraLagMaxDistance} ({@code SpringArmComponent.h:113}), which likewise treats 0 as
+     * off.
+     *
+     * <p>What it is for: lag is a fraction per second, so a body that keeps accelerating keeps
+     * gaining. A cap turns "the camera is somewhere behind me" into a bounded amount of behind.
+     */
+    @Configurable(name = "es.camera.lag_max_distance", tips = "es.camera.lag_max_distance.tip")
+    @ConfigNumber(range = {0f, 16f}, wheel = 0.5f)
+    public float lagMaxDistance = 0f;
+
+    /**
+     * <b>The field of view this camera renders at</b>, in degrees; <b>0 leaves the player's own
+     * setting alone</b>. Unreal's {@code UCameraComponent.FieldOfView}
+     * ({@code CameraComponent.h:44}).
+     *
+     * <p>⚠️ <b>Zero is "no opinion" rather than a value</b>, and unlike the other defaults here it
+     * cannot be "whatever vanilla uses" — there is no such number. FOV is a slider the player owns,
+     * and a prefab that set it unconditionally would take it away from them. Setting it is
+     * therefore a deliberate act: a scope, a fixed-angle level, a vehicle.
+     *
+     * <p>⚠️ While set it also overrides vanilla's own FOV effects — the sprint widening and the
+     * pull-in underwater — because it replaces the number those produced.
+     */
+    @Configurable(name = "es.camera.fov", tips = "es.camera.fov.tip")
+    @ConfigNumber(range = {0f, 170f}, wheel = 5f)
+    public float fov = 0f;
+
     @Override
     public String type() {
         return TYPE;
@@ -223,6 +279,134 @@ public class CameraComponent extends ESComponent {
         setRotation(net.minecraft.util.Mth.rotLerp(alpha, yaw, targetYaw),
                 net.minecraft.util.Mth.lerp(alpha, pitch, targetPitch));
     }
+
+    // ---- where the arm is anchored ----
+
+    /**
+     * <b>Where this camera's pivot sits, offset from the host's own position</b>, in level space.
+     *
+     * <p>Unreal's {@code ArmOrigin = GetComponentLocation() + TargetOffset}
+     * ({@code SpringArmComponent.cpp:130}) — the boom is a scene component, so <b>the object it is
+     * attached to is what places it</b>. Ours is attached to an {@link ESObject}, so the same is
+     * true: drag the object in the editor and the camera's pivot goes with it.
+     *
+     * <p>⭐ Which also means a camera <b>bound to a joint</b> rides that joint — Unreal's socket
+     * attachment, and the shape a cutscene camera on a head wants — with nothing here to arrange it.
+     * {@code ESTransform.localToWorld} recomputes rather than caches precisely so that a bone moving
+     * under a still object is not missed.
+     *
+     * <p>⚠️ <b>An offset from vanilla's placement, not a replacement for it.</b> Minecraft puts the
+     * camera at the eyes; Unreal's boom at a relative zero sits at the capsule's centre. Keeping
+     * vanilla's as the base is what makes an identity transform mean "unchanged" — so there is no
+     * switch to decide whether the transform counts, which is the kind of switch this layer keeps
+     * deleting.
+     *
+     * <p>⚠️ <b>Translation only.</b> The arm's rotation comes from the view — Unreal's
+     * {@code bUsePawnControlRotation}, which it sets in the third-person template
+     * ({@code TP_ThirdPersonCharacter.cpp:41}) — so an object's own rotation is deliberately
+     * ignored. A camera that inherited it would stop following the mouse.
+     *
+     * @param partialTicks where between the last tick and this one the frame is being drawn
+     */
+    public Vector3f pivotOffset(float partialTicks, Vector3f dest) {
+        dest.set(0f, 0f, 0f);
+        ESObject object = owner();
+        PrefabInstance tree = tree();
+        if (object == null || tree == null) {
+            return dest;
+        }
+        // Copied out immediately: localToWorld hands back the transform's own scratch instance.
+        Matrix4f local = object.transform().localToWorld();
+        dest.set(local.m30(), local.m31(), local.m32());
+        if (dest.lengthSquared() < 1e-10f) {
+            return dest;   // on the tree root, the ordinary case, and vanilla's placement stands
+        }
+        tree.toHostSpace(dest, dest);
+        Entity host = tree.host();
+        if (host != null) {
+            // The whole orientation and not just the yaw: a body that banks carries its camera with
+            // it. Allocated per frame rather than kept, because a shared scratch on a component that
+            // also exists server-side is a field waiting to be used from two threads.
+            IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()).transform(dest);
+        }
+        return dest;
+    }
+
+    /** Where the pivot was left last frame, in level space, and whether it has been anywhere. */
+    private double pivotX;
+    private double pivotY;
+    private double pivotZ;
+    private boolean pivotPlaced;
+
+    /**
+     * <b>Eases the pivot toward where the body is</b>, or puts it there when there is no lag.
+     *
+     * <p>{@code FMath::VInterpTo} transcribed ({@code UnrealMath.cpp:2584}), the position twin of
+     * {@link #followTowards}: a speed at or below zero returns the target, otherwise move by
+     * {@code clamp(speed · dt, 0, 1)} of the gap. Then Unreal's distance clamp
+     * ({@code SpringArmComponent.cpp:157-164}), which likewise treats zero as no limit.
+     *
+     * <p>⚠️ <b>Doubles.</b> Minecraft levels reach ±30,000,000 and a float has seven digits, so a
+     * camera lagged in single precision would jitter by tens of centimetres out at the world edge —
+     * far from anywhere anybody tests.
+     *
+     * @param deltaSeconds real seconds since the previous camera setup
+     */
+    public Vec3 followPivotTowards(Vec3 target, float deltaSeconds) {
+        boolean teleported = pivotPlaced && target.distanceToSqr(bodyX, bodyY, bodyZ)
+                > SNAP_DISTANCE * SNAP_DISTANCE;
+        bodyX = target.x;
+        bodyY = target.y;
+        bodyZ = target.z;
+        if (positionLagSpeed <= 0f || !pivotPlaced || teleported) {
+            return placePivot(target.x, target.y, target.z);
+        }
+        double alpha = Math.min(1f, Math.max(0f, positionLagSpeed * deltaSeconds));
+        double x = pivotX + (target.x - pivotX) * alpha;
+        double y = pivotY + (target.y - pivotY) * alpha;
+        double z = pivotZ + (target.z - pivotZ) * alpha;
+        if (lagMaxDistance > 0f) {
+            double behindX = x - target.x;
+            double behindY = y - target.y;
+            double behindZ = z - target.z;
+            double behind = behindX * behindX + behindY * behindY + behindZ * behindZ;
+            double limit = (double) lagMaxDistance * lagMaxDistance;
+            if (behind > limit) {
+                double shrink = lagMaxDistance / Math.sqrt(behind);
+                x = target.x + behindX * shrink;
+                y = target.y + behindY * shrink;
+                z = target.z + behindZ * shrink;
+            }
+        }
+        return placePivot(x, y, z);
+    }
+
+    private Vec3 placePivot(double x, double y, double z) {
+        pivotX = x;
+        pivotY = y;
+        pivotZ = z;
+        pivotPlaced = true;
+        return new Vec3(x, y, z);
+    }
+
+    /** Where the body was last frame — the teleport test's reference, and only that. */
+    private double bodyX;
+    private double bodyY;
+    private double bodyZ;
+
+    /**
+     * ⚠️ <b>Further than anything moves under its own power between two frames</b>, which is how a
+     * teleport is told from travelling: a respawn, a portal, an ender pearl, or looking through a
+     * different entity than last frame. Unreal has {@code ApplyWorldOffset} for the equivalent;
+     * Minecraft has nothing, and without this the camera flies the whole distance through the
+     * terrain in between.
+     *
+     * <p>⚠️ <b>Measured against where the body was, not against where the camera is.</b> Those are
+     * different tests and only the first one is right: a slow lag behind a fast body legitimately
+     * sits tens of blocks back — that is what the setting <i>does</i> — and a camera that snapped
+     * whenever it fell far enough behind would pop precisely when the effect was working hardest.
+     */
+    private static final double SNAP_DISTANCE = 16.0;
 
     /**
      * <b>How much of an asked-for pitch change this camera's limits allow.</b>

@@ -42,6 +42,19 @@ public final class ESViewMetrics {
     }
 
     /**
+     * The last measured world projection scale, or 0 before the first level render.
+     *
+     * <p>⚠️ <b>The only honest reading of the world's field of view from outside the render.</b>
+     * {@code GameRenderer.getFov} is private and {@code RenderSystem.getProjectionMatrix()} is
+     * whatever was set last, which after a frame is the GUI's. {@code CameraScenario} asserts on the
+     * ratio of two of these, which is independent of the window's aspect ratio because both terms
+     * scale with {@code 1 / tan(fov/2)} alike.
+     */
+    public static float screenMultiple() {
+        return screenMultiple;
+    }
+
+    /**
      * Captured on the first stage of each frame rather than on a named one.
      *
      * <p>Stage order is not something to depend on: it differs between versions, and a shader mod may
