@@ -46,7 +46,7 @@ public abstract class CameraMixin {
                     ordinal = 0))
     private void entitystudio$shoulderOffset(Camera self, float zoom, float dy, float dx,
                                              Operation<Void> original) {
-        CameraComponent camera = ESCameraDriver.activeCamera();
+        CameraComponent camera = ESCameraDriver.active();
         if (camera == null) {
             original.call(self, zoom, dy, dx);
             return;

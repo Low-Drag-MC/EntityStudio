@@ -11,24 +11,29 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * template likewise hangs on the character as two ordinary components
  * ({@code TP_ThirdPersonCharacter.h:28,32}) rather than building into the pawn.
  *
- * <h2>⚠️ It holds the camera's own rotation, and that is the point</h2>
+ * <h2>It follows the body, and the only reason it remembers where it was is lag</h2>
  *
- * <p>The entity's {@code yRot} is <b>three things at once</b> today: where the screen looks, the
- * frame {@code forward} is measured in, and what {@code getViewVector} — and therefore every raycast
- * — points along. Anything that wants the camera to look somewhere the body is not steering toward
- * (free look, a lock-on, a cutscene) cannot be said with one number.
+ * <p>{@link #yaw}/{@link #pitch} are this camera's own copy of where it is pointing, eased toward
+ * the host's angles every frame — {@link #rotationLagSpeed} is the whole reason they exist, because
+ * "approach the target" needs somewhere to approach it from.
  *
- * <p>So this keeps its own {@link #yaw}/{@link #pitch}, eased toward the host's each frame — which
- * is what {@link #rotationLagSpeed} acts on.
+ * <p>⚠️ <b>They are not a way to aim the camera somewhere the body is not.</b> There was a switch
+ * for that for two commits, on the theory that free look and cutscenes needed the camera off the
+ * body. They do not:
  *
- * <p>⚠️ <b>It does not have a "stop following" switch, and that is deliberate.</b> There was one for
- * two commits, on the theory that free look and cutscenes needed the camera to come off the body.
- * They do not: Unreal points a cutscene camera by <b>changing which actor the viewport is</b>
- * ({@code APlayerController::SetViewTargetWithBlend}), and Minecraft has the same call
- * ({@code Minecraft.setCameraEntity}, which is what {@code /spectate} uses). Switching the camera
- * entity brings this whole component along to the new one — and, because {@code GameRenderer.pick}
- * also reads {@code getCameraEntity()}, it keeps the crosshair and what a click hits in agreement,
- * which detaching the rotation cannot.
+ * <ul>
+ *   <li><b>A cutscene or a finisher changes which entity the viewport is</b> —
+ *       {@code APlayerController::SetViewTarget} in Unreal, {@code Minecraft.setCameraEntity} here
+ *       (what {@code /spectate} uses). See {@code ESCameraDriver.viewThrough}. ⭐ That keeps the
+ *       crosshair and what a click hits in agreement, because {@code GameRenderer.pick} raycasts
+ *       from the camera entity too — which aiming the camera away from its body cannot do.</li>
+ *   <li><b>Free look wants the movement reference frame frozen, not the camera detached.</b> What a
+ *       player holding Alt is asking for is "do not change where I walk", and that is the input
+ *       layer's to say.</li>
+ * </ul>
+ *
+ * <p>⚠️ Rotation lag does briefly point the camera somewhere the body is not, and pays exactly that
+ * price: while it is catching up, the crosshair and the raycast disagree. Its tooltip says so.
  *
  * <h2>⚠️ Nothing here crosses the wire</h2>
  *
@@ -103,9 +108,9 @@ public class CameraComponent extends ESComponent {
      * wider would need a mixin on that method and nothing has asked for it — a camera that can look
      * past straight up is a somersault, not a setting.
      *
-     * <p>⚠️ Applied to the <b>result</b>, not to the increment: {@code Entity.turn} multiplies what
-     * it is given by {@code 0.15} and adds it, so the limit has to be turned back into an allowance
-     * before it is handed over. See {@code PlayerInputComponent.applyControlRotation}.
+     * <p>⚠️ Applied to the <b>result</b>, not to the increment — see {@link #allowedPitchDelta},
+     * which is where that conversion lives. {@code PlayerInputComponent.applyControlRotation} is the
+     * one caller.
      */
     @Configurable(name = "es.camera.pitch_min", tips = "es.camera.pitch_limit.tip")
     @ConfigNumber(range = {-90f, 90f}, wheel = 5f)
@@ -193,11 +198,6 @@ public class CameraComponent extends ESComponent {
         this.yaw = yaw;
         this.pitch = pitch;
         this.placed = true;
-    }
-
-    /** Whether it has ever been pointed — see {@link #placed}. */
-    public boolean isPlaced() {
-        return placed;
     }
 
     /**

@@ -373,7 +373,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         return camera == null ? asked : camera.allowedPitchDelta(host.getXRot(), asked);
     }
 
-
     /** What this frame's handlers have asked the view to turn by — see {@link #addControlRotation}. */
     private float pendingYaw;
     private float pendingPitch;

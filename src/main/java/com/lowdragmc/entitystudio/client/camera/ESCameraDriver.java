@@ -179,20 +179,14 @@ public final class ESCameraDriver {
     /**
      * The camera component of whatever this client is looking through, or null.
      *
-     * <p>Public through {@link #activeCamera()} for {@code CameraMixin}, which needs the same
-     * answer at a point no event reaches — see there.
+     * <p>Public because {@code CameraMixin} needs the same answer at a point no event reaches.
      *
      * <p>⚠️ <b>The first one found</b>, over every prefab on that entity. An entity wearing two
      * prefabs that both describe a camera is an authoring mistake with no sensible resolution — a
      * camera cannot be in two places — and picking one quietly is better than blending two.
      */
     @Nullable
-    public static CameraComponent activeCamera() {
-        return active();
-    }
-
-    @Nullable
-    private static CameraComponent active() {
+    public static CameraComponent active() {
         Entity looking = Minecraft.getInstance().getCameraEntity();
         return looking == null ? null : ESEntityRuntime.find(looking, CameraComponent.class);
     }
