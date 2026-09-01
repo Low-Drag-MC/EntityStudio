@@ -71,11 +71,20 @@ public final class BlendProfileOptions {
                                 : item.isProfileFor(wanted));
             }
 
+            /**
+             * ⚠️ {@code setValue(…, true)}, which is what the base drop handler does: it pushes the
+             * name into the box <b>and</b> writes it. The first version called
+             * {@code updateValueActively} alone, which only writes — that call is for a change the
+             * widget itself made and is already showing. This one is made by a drop, so the box was
+             * never told, and it is built with {@code forceUpdate = false} so nothing refreshed it
+             * afterwards either: dropping a table on a transition set the option and left the
+             * dropdown reading <i>None</i> for ever.
+             */
             @Override
             protected void onDropObject(Object object) {
                 if (canDropObject(object)) {
-                    updateValueActively(((com.lowdragmc.entitystudio.gui.editor.animgraph
-                            .DraggedRigItem) object).name());
+                    setValue(((com.lowdragmc.entitystudio.gui.editor.animgraph
+                            .DraggedRigItem) object).name(), true);
                 }
             }
         };

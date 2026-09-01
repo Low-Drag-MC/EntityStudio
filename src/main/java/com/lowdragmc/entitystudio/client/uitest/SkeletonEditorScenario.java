@@ -921,11 +921,23 @@ public class SkeletonEditorScenario implements UIScenario {
                 ctx -> paneProfile(ctx, TIMING),
                 ctx -> centreOf(ctx, "#es_transition_blend_profile", 0));
         s.settleMs(500)
-                .check("the transition took it", ctx -> {
-                    String named = transitionProfile(ctx);
-                    ctx.log("transition blendProfile = " + named);
-                    return TIMING.equals(named);
-                })
+                .group("the transition took it, and says so", g -> g
+                        .check("the option holds it", ctx -> {
+                            String named = transitionProfile(ctx);
+                            ctx.log("transition blendProfile = " + named);
+                            return TIMING.equals(named);
+                        })
+                        // ⚠️⚠️ And what the BOX READS. These are two different claims and only the
+                        // first one used to be made: the drop wrote the option and never told the
+                        // widget, so the dropdown went on saying "None" while the transition really
+                        // did have a profile. A test that only reads the model is blind to exactly
+                        // the half an author can see, and this one was — it passed while the pane
+                        // showed nothing at all.
+                        .check("and the dropdown shows it instead of None", ctx -> {
+                            Object shown = ctx.el("#es_transition_blend_profile").value();
+                            ctx.log("dropdown reads = " + shown);
+                            return TIMING.equals(String.valueOf(shown));
+                        }))
                 .screenshot("59_skel_transition_profile");
 
         EsUiTest.drag(s, "drag the Blend Mask onto the same picker",

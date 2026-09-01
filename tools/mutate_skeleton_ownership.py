@@ -234,6 +234,15 @@ MUTATIONS = [
     # ⚠️ The UI half. The gametests above cannot press a button, and the button aimed at nothing
     # twice over while this was being written — once with the node off-screen entirely, once with
     # only its second layer below the canvas. Both times every count() passed.
+    # ⚠️ The half a model-only assertion is blind to. This shipped: the drop wrote the option and
+    # the dropdown went on reading "None", and the test passed because it read the option too.
+    (UITEST, "a dropped table is written but the dropdown is never told",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/BlendProfileOptions.java",
+     "                    setValue(((com.lowdragmc.entitystudio.gui.editor.animgraph\n"
+     "                            .DraggedRigItem) object).name(), true);",
+     "                    updateValueActively(((com.lowdragmc.entitystudio.gui.editor.animgraph\n"
+     "                            .DraggedRigItem) object).name());"),
+
     (UITEST, "the + button builds a row but never tells the node",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/"
      "LayerListConfigurator.java",
