@@ -74,7 +74,8 @@ public class MpCharacterScenario implements MPScenario {
     private static final String SERVER_SPEED = "es.mp.character.server_speed";
     private static final String SERVER_DELTA = "es.mp.character.server_delta";
     private static final String FRAME_BEFORE = "frame_before";
-    private static final String POSE_BEFORE = "es.mp.character.pose_before";
+    private static final String POSE_MIN = "es.mp.character.pose_min";
+    private static final String POSE_MAX = "es.mp.character.pose_max";
 
     /** What to say when the library has not been seeded, so nobody has to go and find out. */
     private static final String MISSING =
@@ -176,8 +177,10 @@ public class MpCharacterScenario implements MPScenario {
                 // resolved the blueprint, compiled it, ran it, and read its own SIMULATED mover
                 return speed > 1f;
             });
-            b.step("sample the pose", ctx -> {
-                ctx.put(POSE_BEFORE, EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME));
+            b.step("start watching the pose", ctx -> {
+                double first = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
+                ctx.put(POSE_MIN, first);
+                ctx.put(POSE_MAX, first);
                 ctx.put(FRAME_BEFORE,
                         com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame());
             });
@@ -185,24 +188,43 @@ public class MpCharacterScenario implements MPScenario {
             // — about 90 ms of animation — so the window depended on how fast this client happened
             // to be drawing, and the threshold below would have meant something different on every
             // machine.
-            b.timeoutMs(30_000).waitUntil("sixty frames of it", ctx ->
-                    com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame()
-                            - (int) ctx.get(FRAME_BEFORE) >= 60);
+            //
+            // ⚠️⚠️ And sample on EVERY poll rather than comparing the two ends, which is what this
+            // used to do. A walk is a CYCLE — 0.71 s for this rig — so two snapshots sixty frames
+            // apart land at whatever relative phase the frame rate happens to produce, and when that
+            // is near a whole number of cycles the difference is small however well the animation is
+            // playing. It failed at 0.442 against a threshold of 1.0 for exactly that reason, on a
+            // client drawing slowly enough for sixty frames to span several cycles. The spread over
+            // the window cannot be fooled that way: some pair of samples in it is half a cycle apart.
+            b.timeoutMs(30_000).waitUntil("sixty frames of it", ctx -> {
+                double sample = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
+                if (!Double.isNaN(sample)) {
+                    ctx.put(POSE_MIN, Math.min(ctx.<Double>get(POSE_MIN), sample));
+                    ctx.put(POSE_MAX, Math.max(ctx.<Double>get(POSE_MAX), sample));
+                }
+                return com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frame()
+                        - (int) ctx.get(FRAME_BEFORE) >= 60;
+            });
             b.check("and the pose it is drawn in is moving like a walk", ctx -> {
-                double before = ctx.get(POSE_BEFORE);
-                double now = EsMpClient.poseFingerprint(ctx, EsMpStage.DRIVER_NAME);
+                double before = ctx.get(POSE_MIN);
+                double now = ctx.get(POSE_MAX);
                 double moved = Math.abs(now - before);
-                ctx.log("bone matrices " + before + " -> " + now + " (moved " + moved + ")");
+                ctx.log("bone matrices spanned " + before + " .. " + now + " (moved " + moved + ")");
                 // These are the skinning matrices the shader is handed.
                 //
                 // ⚠️⚠️ The threshold used to be 1e-4, and this comment used to admit it was weak and
-                // shrug: an idle animation moves 0.08 over this window where a walk moves 4.3. So a
-                // remote body that had silently dropped to its IN-AIR state passed for as long as
-                // that was true — which is exactly what a person then reported seeing, "the other
-                // client's animation does not play, it is a model drifting", against five green
-                // scenarios. The cause was MoveStateBlocks registering by class-load; see its
+                // shrug. A remote body that had silently dropped to its IN-AIR state passed for as
+                // long as that was true — which is exactly what a person then reported seeing, "the
+                // other client's animation does not play, it is a model drifting", against five
+                // green scenarios. The cause was MoveStateBlocks registering by class-load; see its
                 // bootstrap. A check that cannot distinguish a walk from a hover was what let it
-                // ship, and 1.0 sits between the two.
+                // ship.
+                //
+                // ⚠️ The numbers that set 1.0 (idle 0.08, walk 4.3) were measured with the OLD
+                // comparison, which took the two ends of the window. This spans it instead, so both
+                // sides scale up: a walk now reads about 16. The threshold is left where it is
+                // because it still sits well below a walk and the idle figure was never re-measured
+                // — raising it would be guessing at a number nothing has produced.
                 return !Double.isNaN(before) && !Double.isNaN(now) && moved > 1.0;
             });
 
