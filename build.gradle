@@ -109,10 +109,28 @@ runs {
     }
 }
 
+// The viewport every UI scenario here is written against, pinned so it does not depend on the
+// monitor of whoever runs it — the harness otherwise maximises to the primary monitor's work area,
+// and headless (which has no monitor to ask) falls back to a much smaller 1920x1080 framebuffer.
+//
+// 3840x2160 at GUI scale 2 is a 1920x1080 logical viewport, the size these scenarios were authored
+// and verified at. It is not cosmetic: at the headless default of 960x540 the skeleton editor's
+// details pane scrolls its entry list out of view, so `es_skeleton_editor` errored at step 48 with a
+// click aimed at a reorder button landing in the resource browser — the same scenario, the same
+// headless run, passes 72/72 at this size. Raise both numbers together if it is ever raised: the
+// GUI scale divides the framebuffer, so 4K at scale 4 is 1080p's layout with more pixels, while 4K
+// at scale 2 is a different layout.
+//
+// A default, not a fixed value: -PldTestWindow on the command line still wins.
+if (!project.hasProperty('ldTestWindow')) {
+    ext.ldTestWindow = '3840x2160'
+}
+
 // LDLib2's in-client UI test harness. Inert unless -PldTest is given, so an ordinary runClient is
 // unaffected. Our own suite is the group, NOT `all` — `all` also picks up LDLib2's own scenarios:
 //   ./gradlew runClient -PldTest=group:entitystudio -PldTestExclude=es_bench
 //   ./gradlew runClient -PldTest=es_blend_space          (a single one; also tag:abp | regex:...)
+//   ./gradlew runClient -PldTest=es_shell -PldTestHeadless   (no window, no monitor needed — SSH)
 apply from: rootProject.file('gradle/ldlib2-uitest.gradle')
 
 // The same scenarios, split across several client processes. ⚠️ Inert unless -PldTestJobs is given,
@@ -261,6 +279,18 @@ repositories {
         url "https://api.modrinth.com/maven"
         content { includeGroup "maven.modrinth" }
     }
+}
+
+// LDLib2 2.2.38 added optional JEI integration and publishes JEI as a runtime dependency, which is
+// on no repository this project configures. Adding one would also put a second mod in every dev run
+// and its overlay on top of every UI test capture; LDLib2 guards the integration on JEI actually
+// being loaded, so leaving it out costs nothing here.
+//
+// Configuration-wide rather than an exclude on the LDLib2 dependency itself: LDLib2 reaches this
+// project three ways - directly, and transitively through Photon and KilaGraph - so excluding it on
+// the direct edge alone still leaves the other two to pull JEI in, which is exactly what happened.
+configurations.configureEach {
+    exclude group: 'mezz.jei'
 }
 
 dependencies {
