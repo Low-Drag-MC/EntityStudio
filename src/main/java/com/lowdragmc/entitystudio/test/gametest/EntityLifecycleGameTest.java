@@ -103,14 +103,21 @@ public final class EntityLifecycleGameTest {
     public static void theSweepHasNothingToDoWhenTheEventAlreadyTookIt(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
-        carried(helper, pig);
+        var epitaph = carried(helper, pig);
 
         pig.discard();
-        int afterEvent = ESLevelRuntime.activeCount(helper.getLevel());
+        assertEq(helper, "the event released it, once", "[enable, disable, destroy]",
+                epitaph.events.toString());
         ESLevelRuntime.prune(helper.getLevel());
 
-        assertEq(helper, "the sweep changed nothing, because the event had already done it",
-                afterEvent, ESLevelRuntime.activeCount(helper.getLevel()));
+        // ⚠️ On THIS entity's own record, not on how many the level holds. The count is level-wide
+        // and game tests share a level, so a neighbour of this one appearing or being swept between
+        // the two reads moved the number and failed a test that had found nothing wrong — observed,
+        // once in two runs. It also says what the comment above says: a second release would deliver
+        // a second onDestroy, and that is what is being ruled out.
+        assertEq(helper, "and the sweep did not release it again", "[enable, disable, destroy]",
+                epitaph.events.toString());
+        assertTrue(helper, "its runtime is gone either way", ESEntityRuntime.of(pig) == null);
         helper.succeed();
     }
 
