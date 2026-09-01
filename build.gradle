@@ -109,20 +109,22 @@ runs {
     }
 }
 
-// The viewport every UI scenario here is written against, pinned so it does not depend on the
-// monitor of whoever runs it — the harness otherwise maximises to the primary monitor's work area,
-// and headless (which has no monitor to ask) falls back to a much smaller 1920x1080 framebuffer.
+// The viewport a HEADLESS UI test run gets. Headless has no monitor to ask, and the harness then
+// falls back to a 1920x1080 framebuffer — a 960x540 logical viewport at GUI scale 2, a quarter of
+// the area these scenarios are written for. That is not cosmetic: at that size the skeleton
+// editor's details pane scrolls its entry list out of view, and a click aimed at a reorder button
+// lands in the resource browser instead. 3840x2160 at scale 2 is a 1920x1080 logical viewport,
+// which is what the scenarios were authored and verified at.
 //
-// 3840x2160 at GUI scale 2 is a 1920x1080 logical viewport, the size these scenarios were authored
-// and verified at. It is not cosmetic: at the headless default of 960x540 the skeleton editor's
-// details pane scrolls its entry list out of view, so `es_skeleton_editor` errored at step 48 with a
-// click aimed at a reorder button landing in the resource browser — the same scenario, the same
-// headless run, passes 72/72 at this size. Raise both numbers together if it is ever raised: the
-// GUI scale divides the framebuffer, so 4K at scale 4 is 1080p's layout with more pixels, while 4K
-// at scale 2 is a different layout.
+// ⚠️ Headless ONLY. Pinning it for every run made a visible window 3840x2160 on a desktop whose work
+// area is 3818x2032 — larger than the screen, so it no longer maximised but sat across two monitors.
+// A run you can watch goes back to maximising, which is what it always did and what anyone running
+// one expects; -PldTestWindow still overrides either way.
 //
-// A default, not a fixed value: -PldTestWindow on the command line still wins.
-if (!project.hasProperty('ldTestWindow')) {
+// The cost of the split is that captures from a headless run and a desktop run are not the same
+// size, so they cannot be compared pixel for pixel. Pass -PldTestWindow explicitly when that
+// matters, which is what LDLib2's own docs advise for exactly this reason.
+if (project.hasProperty('ldTestHeadless') && !project.hasProperty('ldTestWindow')) {
     ext.ldTestWindow = '3840x2160'
 }
 
