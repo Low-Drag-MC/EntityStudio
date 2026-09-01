@@ -76,6 +76,13 @@ public class AbpSkeletonPanel extends UIElement {
     /** The profile whose weights tint the bone rows, or null. */
     @Nullable
     private String selectedProfile;
+    /** True while {@link #rebuild} is replacing the lists — see the selection listener. */
+    private boolean rebuilding;
+    /** The pane's scroll view — the tables sit below the whole bone list. */
+    private ScrollerView scroller;
+    /** The table the bone rows were last tinted by, so a change of pick re-tints only them. */
+    @Nullable
+    private String tintedBy;
 
     public AbpSkeletonPanel(AnimationBlueprint blueprint) {
         this.blueprint = blueprint;
@@ -116,9 +123,23 @@ public class AbpSkeletonPanel extends UIElement {
                 .setDragPayloadFactory(node -> node.profile() == null ? null
                         : DraggedRigItem.profile(node.getKey(), node.profile().mode()));
         profiles.setOnSelectedChanged(selected -> {
-            // clicking tints the bone tree by that table, and clicking it again stops
-            String picked = selected.stream().findFirst().map(ProfileNode::getKey).orElse(null);
-            selectedProfile = picked == null || picked.equals(selectedProfile) ? null : picked;
+            // ⚠️⚠️ Not while rebuilding. setRoot() below clears the tree's selection and fires this,
+            // which is the tree being rebuilt and NOT the author deselecting anything. Left
+            // unguarded it did both of the things it could do wrong: it wiped the profile the
+            // author had just clicked, and it re-entered refresh() -> rebuild() from inside
+            // rebuild(), so the inner pass re-added the two lists to a body the outer pass was
+            // still filling and the next addChild threw "Cannot add the same child twice" — a hard
+            // crash on the first click of a blend mask in this pane.
+            if (rebuilding) {
+                return;
+            }
+            // ⚠️⚠️ The tree's selection IS the state — no "clicked the same one again, so turn it
+            // off" toggle. One click delivers this callback TWICE (observed: picked=UpperBody
+            // was=null, then picked=UpperBody was=UpperBody), so a toggle keyed on equality turned
+            // itself straight back off and picking a table appeared to do nothing at all. A second
+            // event of one click and a second click are indistinguishable here; the tree already
+            // knows what is selected, so it is the one that gets to say.
+            selectedProfile = selected.stream().findFirst().map(ProfileNode::getKey).orElse(null);
             refresh();
         });
         profiles.addEventListener(UIEvents.MOUSE_DOWN, e -> {
@@ -132,7 +153,7 @@ public class AbpSkeletonPanel extends UIElement {
         profiles.layout(l -> l.widthPercent(100));
 
         body.layout(l -> l.widthPercent(100).flex(1).flexDirection(FlexDirection.COLUMN));
-        ScrollerView scroller = new ScrollerView();
+        scroller = new ScrollerView();
         scroller.scrollerStyle(style -> style.mode(ScrollerMode.BOTH));
         scroller.layout(l -> l.widthPercent(100).flex(1));
         scroller.addScrollViewChild(body);
@@ -152,17 +173,51 @@ public class AbpSkeletonPanel extends UIElement {
      */
     public void refresh() {
         Skeleton rig = AbpRig.of(blueprint);
-        String signature = (rig == null ? "-" : System.identityHashCode(rig) + "/" + rig.profiles().keySet())
-                + "|" + selectedProfile;
+        String signature = rig == null ? "-"
+                : System.identityHashCode(rig) + "/" + rig.profiles().keySet();
         if (rig == built && signature.equals(builtSignature)) {
+            // ⚠️⚠️ Picking a table re-tints the bones and rebuilds NOTHING else. It used to be part
+            // of the signature, so a click rebuilt the whole pane — which replaced the profile tree
+            // underneath the very click that was still being delivered, and the second delivery
+            // read the name as already selected and toggled it straight back off. The table
+            // therefore lit up for one frame and went out, and the same rebuild-inside-a-click was
+            // what threw "Cannot add the same child twice".
+            if (!java.util.Objects.equals(selectedProfile, tintedBy)) {
+                tintedBy = selectedProfile;
+                showBones(rig);
+            }
             return;
         }
         built = rig;
         builtSignature = signature;
+        tintedBy = selectedProfile;
         rebuild(rig);
     }
 
+    /** (Re)builds just the bone rows, which are what carry the tint. */
+    private void showBones(@Nullable Skeleton rig) {
+        if (rig == null) {
+            return;
+        }
+        BoneNode root = BoneNode.rootOf(rig);
+        bones.setRoot(root);
+        if (root != null) {
+            // the whole rig: a tree that opens showing two rows makes a 25-bone rig look like a
+            // two-bone one, and this pane exists to be read at a glance
+            bones.expandAllNodesIf(root, node -> true);
+        }
+    }
+
     private void rebuild(@Nullable Skeleton rig) {
+        rebuilding = true;
+        try {
+            rebuildInternal(rig);
+        } finally {
+            rebuilding = false;
+        }
+    }
+
+    private void rebuildInternal(@Nullable Skeleton rig) {
         boolean has = rig != null;
         empty.setDisplay(!has);
         body.setDisplay(has);
@@ -179,13 +234,7 @@ public class AbpSkeletonPanel extends UIElement {
         }
 
         body.addChild(header(Component.translatable("es.abp.skeleton.bones", rig.jointCount())));
-        BoneNode root = BoneNode.rootOf(rig);
-        bones.setRoot(root);
-        if (root != null) {
-            // the whole rig: a tree that opens showing two rows makes a 25-bone rig look like a
-            // two-bone one, and this pane exists to be read at a glance
-            bones.expandAllNodesIf(root, node -> true);
-        }
+        showBones(rig);
         bones.layout(l -> l.widthPercent(100));
         body.addChild(bones);
 
@@ -197,6 +246,15 @@ public class AbpSkeletonPanel extends UIElement {
             ProfileNode profileRoot = ProfileNode.rootOf(rig);
             profiles.setRoot(profileRoot);
             profiles.expandAllNodesIf(profileRoot, node -> true);
+            // the tree's own selection went with the old root; put it back so the row that is
+            // tinting the bones still looks like the one that is
+            if (selectedProfile != null && profileRoot != null) {
+                for (ProfileNode node : profileRoot.getChildren()) {
+                    if (selectedProfile.equals(node.getKey())) {
+                        profiles.setSelected(java.util.List.of(node), false);
+                    }
+                }
+            }
             body.addChild(profiles);
         }
         body.addChild(note(Component.translatable("es.abp.skeleton.drag_hint")));
@@ -348,6 +406,26 @@ public class AbpSkeletonPanel extends UIElement {
     }
 
     /** The profile names with a row on screen — a test hook, read off the tree's own rows. */
+    /**
+     * Scrolls the pane to a normalized position — a test hook. The tables are at the bottom,
+     * below every bone.
+     *
+     * <p>⚠️ Not by sending wheel events: twelve of those over this pane landed on the dock splitter
+     * behind it and collapsed the graph editor beside it to zero width, which broke every later step
+     * for a reason that had nothing to do with what was being tested.
+     */
+    public void scrollForTest(float normalized) {
+        // ⚠️ scrollValue() takes a DELTA on the normalized position, not a position, so passing an
+        // absolute there moved it nowhere at all.
+        scroller.verticalScroller.setNormalizedValue(normalized);
+    }
+
+    /** The table currently tinting the bone list, or null — a test hook. */
+    @Nullable
+    public String selectedProfileForTest() {
+        return selectedProfile;
+    }
+
     public List<String> profilesForTest() {
         return profiles.getNodeUIs().keySet().stream()
                 .filter(node -> node.profile() != null)

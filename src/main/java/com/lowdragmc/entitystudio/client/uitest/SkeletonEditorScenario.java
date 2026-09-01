@@ -677,6 +677,63 @@ public class SkeletonEditorScenario implements UIScenario {
                         }))
                 .screenshot("56_skel_abp_pane");
 
+        // ⚠️⚠️ The row is PRESSED. Everything above reads the pane's lists and asserts what is in
+        // them, which is why this shipped broken: clicking a blend mask here was a hard crash —
+        // "Cannot add the same child twice" — because the click rebuilt the pane, the rebuild
+        // cleared the tree's selection, and the cleared selection re-entered the rebuild. A list
+        // whose contents are asserted but whose rows are never clicked is a list nobody has used.
+        // ⚠️⚠️ Scrolled to FIRST. The pane lists 25 bones above the tables, so the mask's row sat
+        // 55px below the bottom of the pane — and an element outside its scroll view still has
+        // bounds, so `count(...) == 1` passed and the click went to whatever was drawn at those
+        // coordinates. The assertion below is the guard; without it this step tested nothing at all,
+        // which is exactly how a hard crash on clicking a mask reached a release.
+        s.step("scroll the Skeleton pane down to the tables",
+                ctx -> skeletonPanel(ctx).scrollForTest(1f));
+        s.settleMs(300)
+                .check("the mask's row is on screen now", ctx -> {
+                    var row = ctx.el("#es_abp_profile_" + MASK).bounds();
+                    var pane = skeletonPanel(ctx);
+                    ctx.log("row y=" + row.centerY()
+                            + " | pane y=" + pane.getPositionY() + ".."
+                            + (pane.getPositionY() + pane.getSizeHeight()));
+                    return row.centerY() > pane.getPositionY()
+                            && row.centerY() < pane.getPositionY() + pane.getSizeHeight();
+                });
+        EsUiTest.clickPoint(s, "click the mask in the Skeleton pane",
+                EsUiTest.at("#es_abp_profile_" + MASK));
+        s.settleMs(400)
+                .group("clicking a table selects it and the pane survives", g -> g
+                        .check("the editor is still up — no crash", ctx ->
+                                EsUiTest.blueprintView(ctx) != null
+                                        && ctx.count("#es_abp_profile_" + MASK) == 1)
+                        .check("and that table is the one tinting the bones", ctx -> {
+                            var picked = skeletonPanel(ctx).selectedProfileForTest();
+                            ctx.log("selected profile = " + picked);
+                            return MASK.equals(picked);
+                        })
+                        .check("the bone list is still there afterwards", ctx ->
+                                !skeletonPanel(ctx).bonesForTest().isEmpty()));
+        // ⚠️ And it STAYS picked. One click delivers the tree's selection callback twice, so the
+        // "click the same table again to turn it off" toggle this used to have turned itself off
+        // again within the same click — the table lit up and went out, and picking one looked like
+        // it did nothing. Clicking it a second time must leave it exactly where it was.
+        EsUiTest.clickPoint(s, "click the same table again",
+                EsUiTest.at("#es_abp_profile_" + MASK));
+        s.settleMs(400)
+                .check("it is still the one tinting the bones, not turned off again", ctx -> {
+                    var picked = skeletonPanel(ctx).selectedProfileForTest();
+                    ctx.log("after a second click = " + picked);
+                    return MASK.equals(picked);
+                })
+                // ⚠️⚠️ Scrolled back. Left at the bottom, the bone rows the next steps drag FROM are
+                // outside the pane — and their bounds then land on the Blueprint tab behind it, so
+                // the "drag a bone" gesture picked that tab up and docked it over the graph editor.
+                // Every later step then measured a canvas of zero width and failed for a reason
+                // that had nothing to do with what it was testing.
+                .step("scroll the pane back to the bones",
+                        ctx -> skeletonPanel(ctx).scrollForTest(0f))
+                .settleMs(300);
+
         // ⚠️ A real drag, not a call: press on the bone's row in the pane, release over the node.
         // The payload, the canvas hit test and the drop rule are three separate pieces and only a
         // gesture crosses all three — which is what "drag a bone onto the node" means.
@@ -716,11 +773,7 @@ public class SkeletonEditorScenario implements UIScenario {
             return ctx.count("#es_bones_header") >= 1;
         });
         EsUiTest.drag(s, "drag a bone onto layer 0's header",
-                ctx -> {
-                    // resolved at run time: the bone was picked off the rig, not hard-coded
-                    var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(BONE)).bounds();
-                    return new float[]{bounds.centerX(), bounds.centerY()};
-                },
+                ctx -> paneBone(ctx, ctx.get(BONE)),
                 ctx -> centreOf(ctx, "#es_bones_header", 0));
         s.settleMs(400)
                 .check("the bone is on layer 0 of its branch filter", ctx -> {
@@ -919,10 +972,7 @@ public class SkeletonEditorScenario implements UIScenario {
                 .step("remember what layer 0 says", ctx ->
                         ctx.put(FILTER_BEFORE, layeredNode(ctx).filterRef(0)));
         EsUiTest.drag(s, "drag a bone onto the second layer's DEPTH box",
-                ctx -> {
-                    var bounds = ctx.el("#es_abp_bone_" + ctx.<String>get(OUTSIDE)).bounds();
-                    return new float[]{bounds.centerX(), bounds.centerY()};
-                },
+                ctx -> paneBone(ctx, ctx.get(OUTSIDE)),
                 ctx -> centreOf(ctx, "#es_branch_depth", 1));
         s.settleMs(400)
                 .group("it landed on the row it was dropped on", g -> g
@@ -951,6 +1001,25 @@ public class SkeletonEditorScenario implements UIScenario {
                         })
                         .check("and the layer that stayed kept its bones", ctx ->
                                 !layeredNode(ctx).filterRef(0).isEmpty()));
+    }
+
+    /**
+     * The centre of a bone's row in the Skeleton pane, <b>having checked it is inside the pane</b>.
+     *
+     * <p>⚠️ The pane scrolls and its rows do not stop existing when they leave it, so a row that is
+     * scrolled away still answers with bounds — bounds that land on whatever is drawn there instead.
+     * Grabbing one of those started a drag on the Blueprint tab behind the pane and re-docked it
+     * over the graph editor; nothing failed until four steps later, somewhere else entirely.
+     */
+    private static float[] paneBone(TestContext ctx, String bone) {
+        var bounds = ctx.el("#es_abp_bone_" + bone).bounds();
+        var pane = skeletonPanel(ctx);
+        ctx.require("the bone row '" + bone + "' is inside the Skeleton pane (y=" + bounds.centerY()
+                        + " of " + pane.getPositionY() + ".."
+                        + (pane.getPositionY() + pane.getSizeHeight()) + ")",
+                bounds.centerY() > pane.getPositionY()
+                        && bounds.centerY() < pane.getPositionY() + pane.getSizeHeight());
+        return new float[]{bounds.centerX(), bounds.centerY()};
     }
 
     /** The centre of the nth match — the rows repeat, so they are addressed by index. */

@@ -4,9 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
@@ -117,24 +115,13 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
         context.addOption("filters", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                    group.addConfigurator(new LayerListConfigurator(this));
-                    if (usesBlendMasks()) {
-                        return;   // the packed filter is not read in mask mode
-                    }
-                    // The whole option as stored, once, at the bottom — an escape hatch for pasting
-                    // a filter in, and not the place one is written. It used to be the only way in,
-                    // which is what made a semicolon that silently means "next layer" something an
-                    // author had to know before they could name a single bone.
-                    StringConfigurator raw = new StringConfigurator(
-                            "es.node.option.branch_filter.raw",
-                            () -> readStringOption("filters", ""),
-                            this::setRawFilters,
-                            "", false);
-                    raw.textField.setId("es_branch_raw");
-                    raw.setTips(Component.translatable("es.node.option.branch_filter.raw.tip"));
-                    group.addConfigurator(ConfiguratorLayouts.shrinkLabel(raw));
-                }))
+                // ⚠️ No "Raw" field beside the rows. There was one — the packed option as text,
+                // as an escape hatch — and it was a leftover from when typing that string WAS the
+                // only way to write a filter. With a bone field on every row it had nothing left to
+                // offer, and it lied: it was built once and never re-read the option, so every
+                // edit made through the rows left it showing something that was no longer true.
+                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(new LayerListConfigurator(this))))
                 .showInInspectorOnly()
                 .build();
         context.addOption("blendMode", TypeHandles.STRING)
@@ -299,25 +286,6 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
             return;
         }
         next.remove(layer);
-        setLayers(next);
-    }
-
-    /**
-     * The packed filter, parsed back into layers — the Raw row's setter.
-     *
-     * <p>Structural, deliberately: typing a {@code ';'} into it really does add a layer, and the pin
-     * appears as it is typed. A Raw field that could rewrite the bones but not the layer count would
-     * be a field whose text does not mean what the option means.
-     */
-    public void setRawFilters(String raw) {
-        String[] segments = (raw == null ? "" : raw).split(";", -1);
-        int count = Math.min(segments.length, MAX_LAYERS);
-        int existing = layerCount();
-        List<Layer> next = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            next.add(new Layer(i < existing ? i : NEW_LAYER,
-                    BranchFilters.parse(segments[i]), maskRef(i)));
-        }
         setLayers(next);
     }
 
