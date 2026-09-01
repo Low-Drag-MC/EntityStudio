@@ -5,7 +5,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -61,10 +63,11 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
         context.addOption("layers", TypeHandles.INT).withDefaultValue(1).showInInspectorOnly().build();
-        // ⚠️ One bone list per layer, not a text field. The grammar is in BranchFilters, and until
-        // this configurator existed an author's only way to write a filter was to know it —
-        // "arm_l:0, arm_r:0; head:0", typed by hand, with a semicolon whose meaning is invisible and
-        // a bone name nothing checked against the rig.
+        // ⚠️ One ARRAY of bones per layer (BranchFilterConfigurator), plus the packed value once at
+        // the bottom as an escape hatch. Until this existed the only way to write a filter was to
+        // type "arm_l:0, arm_r:0; head:0" into a single field and know the grammar: a semicolon
+        // that silently means "next layer", a ":-1" that silently means "exclude", and a bone name
+        // nothing compared against the rig until the character failed to move at run time.
         context.addOption("filters", TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
@@ -79,6 +82,17 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue));
                     }
+                    // ⚠️ The packed value, once, at the bottom — an escape hatch and not the place
+                    // the filter is written. It used to be the only way in, which is what made a
+                    // semicolon that silently means "next layer" something an author had to know.
+                    StringConfigurator raw = new StringConfigurator(
+                            "es.node.option.branch_filter.raw",
+                            () -> value.getValue() instanceof String s ? s : "",
+                            value::setValue,
+                            "", false);
+                    raw.textField.setId("es_branch_raw");
+                    raw.setTips(Component.translatable("es.node.option.branch_filter.raw.tip"));
+                    group.addConfigurator(ConfiguratorLayouts.shrinkLabel(raw));
                 }))
                 .showInInspectorOnly()
                 .build();
