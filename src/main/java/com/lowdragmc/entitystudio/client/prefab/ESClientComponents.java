@@ -9,7 +9,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
  * <p>The counterpart to {@code ESCommonComponents}, which says what the types <i>are</i> and runs on
  * both sides. This one only exists where there is a screen, and it registers no component types at
  * all — a component is the same class on a dedicated server. What it registers is the two things
- * only a screen has: how a type is <b>drawn</b> ({@link IPrefabDrawer}) and what it looks like in a
+ * only a screen has: how a type is <b>drawn</b> ({@link IComponentDrawer}) and what it looks like in a
  * list ({@link ComponentIcons}), both keyed by the same
  * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType}.
  *
@@ -39,8 +39,8 @@ public final class ESClientComponents {
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have
-        PrefabDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
-        PrefabDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
+        ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);
+        ComponentDrawers.register(ESComponents.of("skinned_mesh_renderer"), SkinnedMeshDrawer.INSTANCE);
         // and what each kind looks like in a list — see ComponentIcons for why this is not a field
         // on the type, which is where the display name and the category do live
         ComponentIcons.register(ESComponents.of("prefab_instance"), Icons.PROJECT);

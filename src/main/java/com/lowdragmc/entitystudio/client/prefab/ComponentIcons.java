@@ -11,7 +11,7 @@ import java.util.Arrays;
 
 /**
  * What a kind of component <b>looks like</b> in a list — the third client-only half of the component
- * registry, beside {@link PrefabDrawers}.
+ * registry, beside {@link ComponentDrawers}.
  *
  * <p><b>Why not a field on {@link ESComponentType}</b>, which is where every other fact about a kind
  * of component now lives: an {@link IGuiTexture} is a screen's idea, and every component type is

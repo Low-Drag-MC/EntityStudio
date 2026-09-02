@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
-import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
@@ -563,7 +563,7 @@ public final class PlayerScriptGameTest {
             StudioEntity entity = scripted(helper, pitchScript());
             PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
             var camera = ESEntityRuntime.find(entity,
-                    com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+                    FollowCameraComponent.class);
             if (input == null || camera == null) {
                 helper.fail("the tree did not build both components");
                 return;
@@ -1008,7 +1008,7 @@ public final class PlayerScriptGameTest {
             // A camera too, at its defaults — which are vanilla's, so every test that does not
             // touch it is unaffected. It is here so that the one that DOES touch it
             // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
-            root.addComponent(new com.lowdragmc.entitystudio.runtime.camera.CameraComponent());
+            root.addComponent(new FollowCameraComponent());
             return root;
         }
 

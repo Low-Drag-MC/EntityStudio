@@ -25,7 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -890,7 +890,7 @@ public final class EsFixtures {
     }
 
     /**
-     * A prefab whose only content is a {@link CameraComponent}, authored by the caller.
+     * A prefab whose only content is a {@link FollowCameraComponent}, authored by the caller.
      *
      * <p>⚠️ <b>No mover and no input on purpose.</b> The camera layer is a client-side reader of an
      * authored asset and touches nothing else; a fixture that also drove the body would let "the
@@ -898,7 +898,7 @@ public final class EsFixtures {
      * it works while doing nothing.
      */
     public static ResourceLocation createCameraPrefab(String name,
-                                                      Consumer<CameraComponent> authored) {
+                                                      Consumer<FollowCameraComponent> authored) {
         return createCameraPrefab(name, null, authored);
     }
 
@@ -911,7 +911,7 @@ public final class EsFixtures {
      *              that also carried a mesh would be authoring in model units.
      */
     public static ResourceLocation createCameraPrefab(String name, @Nullable Vector3f pivot,
-                                                      Consumer<CameraComponent> authored) {
+                                                      Consumer<FollowCameraComponent> authored) {
         ESObject root = new ESObject("CameraOnly");
         ESObject carrier = root;
         if (pivot != null) {
@@ -919,7 +919,7 @@ public final class EsFixtures {
             carrier.transform().localPosition(new Vector3f(pivot));
             root.addChild(carrier);
         }
-        CameraComponent camera = new CameraComponent();
+        FollowCameraComponent camera = new FollowCameraComponent();
         authored.accept(camera);
         carrier.addComponent(camera);
         return writePrefab(name, root);

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * <b>The camera, as a prefab says it should be.</b>
  *
  * <p>{@code ESClientInput}'s counterpart for the other end of the loop: that one turns a device into
- * a request, this one turns an authored {@link CameraComponent} into what the frame is drawn from.
+ * a request, this one turns an authored {@link FollowCameraComponent} into what the frame is drawn from.
  * Both exist because {@code runtime} may not name {@code net.minecraft.client}, so a component that
  * describes camera behaviour cannot be the thing that performs it.
  *
@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Minecraft asks for the camera at four separate moments — see {@link ViewPoint}, which is what
  * gets computed. This class owns the one instance, fills it at the <b>first</b> of those moments,
  * and hands the other three a finished answer. Nothing but
- * {@link #onComputeCameraAngles} reads a {@link CameraComponent}.
+ * {@link #onComputeCameraAngles} reads a {@link FollowCameraComponent}.
  *
  * <table>
  *   <tr><th>hook</th><th>what it decides</th></tr>
@@ -88,7 +88,7 @@ public final class ESCameraDriver {
         if (event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        CameraComponent camera = active();
+        FollowCameraComponent camera = active();
         if (camera == null) {
             // ⚠️ Load-bearing. The main camera is one long-lived instance, so a view point left
             // stamped with it would keep being applied by the other three seams after the prefab
@@ -140,7 +140,7 @@ public final class ESCameraDriver {
         long previous = lastSetupNanos;
         lastSetupNanos = now;
         if (previous == 0L) {
-            return 0f;   // the first setup jumps anyway; see CameraComponent#followTowards
+            return 0f;   // the first setup jumps anyway; see FollowCameraComponent#followTowards
         }
         return Math.min((now - previous) / 1_000_000_000f, MAX_STEP_SECONDS);
     }
@@ -154,7 +154,7 @@ public final class ESCameraDriver {
      * <b>How far back third person sits.</b>
      *
      * <p>⚠️ Only reached when the camera is detached, so a first-person player never pays for this
-     * and {@link CameraComponent#distance} silently means nothing there — which is vanilla's own
+     * and {@link FollowCameraComponent#distance} silently means nothing there — which is vanilla's own
      * distinction ({@code Camera.setup}'s {@code detached} flag) rather than one this has to make.
      */
     @SubscribeEvent
@@ -174,7 +174,7 @@ public final class ESCameraDriver {
      *
      * <p>⚠️ <b>Zero means "say nothing"</b>, and everything the event arrives holding stays: the
      * player's slider, the sprint widening, the pull-in underwater. See
-     * {@link CameraComponent#fov} for why a camera has no vanilla default to fall back on the way
+     * {@link FollowCameraComponent#fov} for why a camera has no vanilla default to fall back on the way
      * every other field here does.
      */
     @SubscribeEvent
@@ -194,7 +194,7 @@ public final class ESCameraDriver {
      * {@code /spectate} already uses it. Two things fall out for free:
      *
      * <ul>
-     *   <li>the whole {@link CameraComponent} on the new entity takes effect — distance, roll, lag,
+     *   <li>the whole {@link FollowCameraComponent} on the new entity takes effect — distance, roll, lag,
      *       shoulder offset — because {@link #active()} reads the camera entity;</li>
      *   <li>⭐ <b>the crosshair and what a click hits stay in agreement</b>, because
      *       {@code GameRenderer.pick} raycasts from {@code getCameraEntity()} too. Rotating a camera
@@ -239,8 +239,8 @@ public final class ESCameraDriver {
      * camera cannot be in two places — and picking one quietly is better than blending two.
      */
     @Nullable
-    private static CameraComponent active() {
+    private static FollowCameraComponent active() {
         Entity looking = Minecraft.getInstance().getCameraEntity();
-        return looking == null ? null : ESEntityRuntime.find(looking, CameraComponent.class);
+        return looking == null ? null : ESEntityRuntime.find(looking, FollowCameraComponent.class);
     }
 }

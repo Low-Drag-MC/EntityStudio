@@ -15,21 +15,21 @@ import java.util.Arrays;
  * version adds that this client does not know how to render.
  *
  * <p><b>Why this is not a field on {@link ESComponentType}</b>, which is where it belongs by every
- * other measure: {@link IPrefabDrawer} names {@code PoseStack}, and
+ * other measure: {@link IComponentDrawer} names {@code PoseStack}, and
  * {@code ArchitectureGuardTest.runtimeDoesNotDependOnSceneEditorOrRendering} exists to stop
  * {@code runtime} naming {@code blaze3d} — a dedicated server has to load every component class.
  * So the association lives on this side and is keyed by {@link ESComponentType#localIndex()}: an array
  * subscript, which is what a per-component-per-frame lookup should cost. It used to hash the type
  * string, once per component, once per frame, per entity.
  */
-public final class PrefabDrawers {
+public final class ComponentDrawers {
 
-    private static IPrefabDrawer<?>[] byIndex = new IPrefabDrawer<?>[0];
+    private static IComponentDrawer<?>[] byIndex = new IComponentDrawer<?>[0];
 
-    private PrefabDrawers() {
+    private ComponentDrawers() {
     }
 
-    public static <T extends ESComponent> void register(ESComponentType type, IPrefabDrawer<T> drawer) {
+    public static <T extends ESComponent> void register(ESComponentType type, IComponentDrawer<T> drawer) {
         int index = type.localIndex();
         if (index < 0) {
             throw new IllegalArgumentException(
@@ -56,7 +56,7 @@ public final class PrefabDrawers {
         if (index < 0 || index >= byIndex.length) {
             return;   // unregistered, or registered after this array was last grown
         }
-        IPrefabDrawer<ESComponent> drawer = (IPrefabDrawer<ESComponent>) byIndex[index];
+        IComponentDrawer<ESComponent> drawer = (IComponentDrawer<ESComponent>) byIndex[index];
         if (drawer != null) {
             drawer.draw(component, context);
         }

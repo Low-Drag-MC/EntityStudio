@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
  * Draws a rigid mesh at its object's transform — the client half of
  * {@link MeshRendererComponent}.
  */
-public final class MeshDrawer implements IPrefabDrawer<MeshRendererComponent> {
+public final class MeshDrawer implements IComponentDrawer<MeshRendererComponent> {
 
     public static final MeshDrawer INSTANCE = new MeshDrawer();
 

@@ -17,7 +17,7 @@ import org.joml.Matrix4f;
  * <p>Like Unity's SkinnedMeshRenderer, the component's own transform is ignored: vertices are
  * authored in the rig's space, so the draw happens at the tree root and the bones carry the rest.
  */
-public final class SkinnedMeshDrawer implements IPrefabDrawer<SkinnedMeshRendererComponent> {
+public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRendererComponent> {
 
     public static final SkinnedMeshDrawer INSTANCE = new SkinnedMeshDrawer();
 

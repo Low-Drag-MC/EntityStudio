@@ -71,7 +71,7 @@ import org.joml.Vector3f;
  * pull back from. {@code Camera.setup}'s own {@code detached} flag is the switch, and the driver
  * reads it rather than this component guessing.
  */
-public class CameraComponent extends ESComponent {
+public class FollowCameraComponent extends ESComponent {
 
     public static final String TYPE = "camera";
 
@@ -205,7 +205,7 @@ public class CameraComponent extends ESComponent {
     /**
      * <b>The field of view this camera renders at</b>, in degrees; <b>0 leaves the player's own
      * setting alone</b>. Unreal's {@code UCameraComponent.FieldOfView}
-     * ({@code CameraComponent.h:44}).
+     * ({@code FollowCameraComponent.h:44}).
      *
      * <p>⚠️ <b>Zero is "no opinion" rather than a value</b>, and unlike the other defaults here it
      * cannot be "whatever vanilla uses" — there is no such number. FOV is a slider the player owns,
@@ -443,7 +443,7 @@ public class CameraComponent extends ESComponent {
 
     @Override
     public String toString() {
-        return "CameraComponent{distance=" + distance + ", side=" + sideOffset
+        return "FollowCameraComponent{distance=" + distance + ", side=" + sideOffset
                 + ", height=" + heightOffset + ", roll=" + roll
                 + ", lag=" + rotationLagSpeed + "}";
     }

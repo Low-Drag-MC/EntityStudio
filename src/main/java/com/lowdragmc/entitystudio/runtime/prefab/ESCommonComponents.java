@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 
 /**
@@ -12,7 +13,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
  * §3' says the tree is entity data — it was about the fact that the renderer classes named client
  * types.
  *
- * <p>They no longer do. Drawing is a separate object in {@code PrefabDrawers}, a client-only registry
+ * <p>They no longer do. Drawing is a separate object in {@code ComponentDrawers}, a client-only registry
  * keyed by the same type. Advancing by the display's clock is {@code ESComponent.updateFrame} — on the
  * component, because an amount of time names nothing a server cannot load, and simply never driven
  * where there are no frames. So a component type is one entry here, on both sides, and what a given
@@ -60,7 +61,7 @@ public final class ESCommonComponents {
                 .tickOrder(ESComponentType.TickOrder.STRUCTURE));
         // The renderers hold what to draw and where — facts a server needs and neither of them needs
         // any update to maintain: neither class overrides either hook, so neither is in any list.
-        // Drawing is a separate object registered on the client (PrefabDrawers).
+        // Drawing is a separate object registered on the client (ComponentDrawers).
         shipped(ESComponentType.of("skinned_mesh_renderer", SkinnedMeshRendererComponent::new)
                 .category(ESComponentType.RENDERING));
         shipped(ESComponentType.of("mesh_renderer", MeshRendererComponent::new)
@@ -115,8 +116,8 @@ public final class ESCommonComponents {
         // is discarded on load, and it would take the whole object under it with it. It does no work
         // on either side — it is read by client/camera/ESCameraDriver from two vanilla events.
         shipped(ESComponentType.of(
-                        com.lowdragmc.entitystudio.runtime.camera.CameraComponent.TYPE,
-                        com.lowdragmc.entitystudio.runtime.camera.CameraComponent::new)
+                        FollowCameraComponent.TYPE,
+                        FollowCameraComponent::new)
                 .category(ESComponentType.RENDERING));
         // Declares an input context, and does nothing else — the client reconciles what is declared
         // (see InputContextComponent). allowsMultiple because contexts are additive: a prefab

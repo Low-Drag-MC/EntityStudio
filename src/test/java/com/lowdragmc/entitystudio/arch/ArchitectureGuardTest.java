@@ -89,7 +89,7 @@ class ArchitectureGuardTest {
      * <p>{@code ESObject} used to extend LDLib2's {@code SceneObject} and {@code ESComponent} used
      * to declare {@code draw(PoseStack, …)}, which made entity data require an editor's scene graph
      * and a client renderer to exist at all. Both are inversions now
-     * ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IPrefabDrawer}), and this
+     * ({@code gui/editor/prefab/PrefabSceneAdapter}, {@code client/prefab/IComponentDrawer}), and this
      * is what stops either from creeping back.
      *
      * <p><b>This is now the rule that makes the server able to hold a tree.</b> Every component type

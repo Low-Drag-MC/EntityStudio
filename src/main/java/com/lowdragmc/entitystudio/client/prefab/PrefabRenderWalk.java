@@ -27,7 +27,7 @@ import java.util.List;
  * why the flags are read raw rather than through {@code isActiveInTree()} — descending is what
  * checks the ancestors.
  *
- * <p>The components themselves have no draw method — {@link PrefabDrawers} maps a component type to
+ * <p>The components themselves have no draw method — {@link ComponentDrawers} maps a component type to
  * the object that draws it, the same way vanilla maps an entity type to a renderer. A type with no
  * drawer is simply not drawn, which is the right answer for a mover and for anything this client
  * does not know how to render.
@@ -49,7 +49,7 @@ public final class PrefabRenderWalk {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             if (components.get(i).isEnabled()) {
-                PrefabDrawers.draw(components.get(i), context);
+                ComponentDrawers.draw(components.get(i), context);
             }
         }
         List<ESObject> children = object.childObjects();

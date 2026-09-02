@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CameraLagTest {
 
-    private static CameraComponent lagging(float speed) {
-        CameraComponent camera = new CameraComponent();
+    private static FollowCameraComponent lagging(float speed) {
+        FollowCameraComponent camera = new FollowCameraComponent();
         camera.rotationLagSpeed = speed;
         return camera;
     }
@@ -30,7 +30,7 @@ class CameraLagTest {
      */
     @Test
     void zeroSpeedIsInstant() {
-        CameraComponent camera = lagging(0f);
+        FollowCameraComponent camera = lagging(0f);
         // ⚠️ Placed FIRST, and that is the whole difference between this test and a green one that
         // asserts nothing. The first call always jumps — see the test below — so a version that
         // called followTowards once was exercising that path and would have passed just as happily
@@ -52,7 +52,7 @@ class CameraLagTest {
      */
     @Test
     void theFirstFrameJumpsRatherThanEasingInFromNowhere() {
-        CameraComponent camera = lagging(1f);
+        FollowCameraComponent camera = lagging(1f);
         camera.followTowards(90f, 0f, 1f / 60f);
         assertEquals(90f, camera.yaw(), 1e-4f, "the first frame has no previous angle to ease from");
 
@@ -85,7 +85,7 @@ class CameraLagTest {
 
     /** One second of chasing a target 100° away, at {@code fps} frames per second. */
     private static float travelAfterOneSecond(int fps) {
-        CameraComponent camera = lagging(1f);
+        FollowCameraComponent camera = lagging(1f);
         camera.followTowards(0f, 0f, 1f / fps);   // place it
         for (int i = 0; i < fps; i++) {
             camera.followTowards(100f, 0f, 1f / fps);
@@ -102,7 +102,7 @@ class CameraLagTest {
      */
     @Test
     void theYawTakesTheShortWayRound() {
-        CameraComponent camera = lagging(1f);
+        FollowCameraComponent camera = lagging(1f);
         camera.followTowards(179f, 0f, 1f / 60f);   // place it
 
         camera.followTowards(-179f, 0f, 0.5f);      // alpha = 0.5, so halfway
@@ -120,26 +120,26 @@ class CameraLagTest {
      *
      * <p>⚠️ A first version of this test did the arithmetic itself and asserted on its own result,
      * which is a green test of nothing: mutating the real method could not have reddened it. It
-     * calls {@link CameraComponent#allowedPitchDelta} now, which is why that method exists at this
+     * calls {@link FollowCameraComponent#allowedPitchDelta} now, which is why that method exists at this
      * shape at all.
      */
     @Test
     void thePitchLimitCapsTheAngleAndNotTheRate() {
-        CameraComponent camera = new CameraComponent();
+        FollowCameraComponent camera = new FollowCameraComponent();
         camera.pitchMax = 30f;
 
         // 400 * 0.15 = 60 degrees of travel, from 0, against a limit of 30
         float allowance = camera.allowedPitchDelta(0f, 400f);
 
         assertEquals(200f, allowance, 1e-3f, "the allowance that lands exactly on the limit");
-        assertEquals(30f, 0f + allowance * CameraComponent.TURN_SCALE, 1e-3f, "and it lands on it");
+        assertEquals(30f, 0f + allowance * FollowCameraComponent.TURN_SCALE, 1e-3f, "and it lands on it");
         assertTrue(allowance < 400f, "less than was asked, because the limit bit");
     }
 
     /** Within the limits nothing is taken away — the common case must cost nothing. */
     @Test
     void anAskInsideTheLimitsIsUntouched() {
-        CameraComponent camera = new CameraComponent();
+        FollowCameraComponent camera = new FollowCameraComponent();
         camera.pitchMin = -45f;
         camera.pitchMax = 45f;
         assertEquals(100f, camera.allowedPitchDelta(0f, 100f), 1e-3f, "15 degrees, well inside 45");
@@ -148,7 +148,7 @@ class CameraLagTest {
     /** ⚠️ Vanilla's own limits mean "no opinion", and must not round-trip the arithmetic. */
     @Test
     void theDefaultLimitsChangeNothing() {
-        CameraComponent camera = new CameraComponent();
+        FollowCameraComponent camera = new FollowCameraComponent();
         assertEquals(1234f, camera.allowedPitchDelta(80f, 1234f), 1e-3f,
                 "a component nobody configured must hand the ask straight through, however absurd");
     }
@@ -156,7 +156,7 @@ class CameraLagTest {
     /** Pitch has no wrap-around to worry about, and must not acquire one. */
     @Test
     void thePitchIsAPlainInterpolation() {
-        CameraComponent camera = lagging(1f);
+        FollowCameraComponent camera = lagging(1f);
         camera.followTowards(0f, -80f, 1f / 60f);   // place it
         camera.followTowards(0f, 80f, 0.5f);
         assertEquals(0f, camera.pitch(), 1e-3f, "halfway from -80 to 80 is 0");
@@ -164,8 +164,8 @@ class CameraLagTest {
 
     // ---- the other lag: where the pivot is, rather than where it points ----
 
-    private static CameraComponent trailing(float speed) {
-        CameraComponent camera = new CameraComponent();
+    private static FollowCameraComponent trailing(float speed) {
+        FollowCameraComponent camera = new FollowCameraComponent();
         camera.positionLagSpeed = speed;
         return camera;
     }
@@ -180,7 +180,7 @@ class CameraLagTest {
      */
     @Test
     void zeroPositionSpeedIsInstant() {
-        CameraComponent camera = trailing(0f);
+        FollowCameraComponent camera = trailing(0f);
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);
 
         Vec3 at = camera.followPivotTowards(new Vec3(3, 64, 0), 1f / 60f);
@@ -201,7 +201,7 @@ class CameraLagTest {
 
     /** One second of chasing a body ten blocks away, at {@code fps} frames per second. */
     private static double pivotAfterOneSecond(int fps) {
-        CameraComponent camera = trailing(1f);
+        FollowCameraComponent camera = trailing(1f);
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / fps);   // place it
         Vec3 at = null;
         for (int i = 0; i < fps; i++) {
@@ -219,7 +219,7 @@ class CameraLagTest {
      */
     @Test
     void theLagIsCappedWhenAMaximumIsSet() {
-        CameraComponent camera = trailing(1f);
+        FollowCameraComponent camera = trailing(1f);
         camera.lagMaxDistance = 2f;
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
 
@@ -232,7 +232,7 @@ class CameraLagTest {
     /** Zero means no limit — Unreal's convention, and the default. */
     @Test
     void noMaximumMeansNoClamp() {
-        CameraComponent camera = trailing(1f);
+        FollowCameraComponent camera = trailing(1f);
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
 
         Vec3 at = camera.followPivotTowards(new Vec3(10, 64, 0), 1f / 60f);
@@ -249,7 +249,7 @@ class CameraLagTest {
      */
     @Test
     void aTeleportIsNotEasedTowards() {
-        CameraComponent camera = trailing(1f);
+        FollowCameraComponent camera = trailing(1f);
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 60f);   // place it
 
         Vec3 at = camera.followPivotTowards(new Vec3(4000, 64, -2000), 1f / 60f);
@@ -268,7 +268,7 @@ class CameraLagTest {
      */
     @Test
     void beingFarBehindIsNotATeleport() {
-        CameraComponent camera = trailing(0.5f);
+        FollowCameraComponent camera = trailing(0.5f);
         camera.followPivotTowards(new Vec3(0, 64, 0), 1f / 20f);   // place it
 
         // a body crossing 20 blocks a second, in one-block steps, for a second and a half

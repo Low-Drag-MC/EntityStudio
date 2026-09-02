@@ -24,7 +24,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
  *
  * @param <T> the component type this draws
  */
-public interface IPrefabDrawer<T extends ESComponent> {
+public interface IComponentDrawer<T extends ESComponent> {
 
     /** Draws one component. The pose stack is at the tree root; see {@link PrefabRenderContext}. */
     void draw(T component, PrefabRenderContext context);

@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -261,7 +261,7 @@ public class CameraScenario implements UIScenario {
             g.screenshot("98_camera_shoulder");
         });
 
-        // ⚠️ The claim CameraComponent and ESCameraDriver both make in their javadoc and that
+        // ⚠️ The claim FollowCameraComponent and ESCameraDriver both make in their javadoc and that
         // nothing was checking: distance and the offsets are third-person only. Camera.setup does
         // not move the camera at all when it is attached, and the distance event is not even fired
         // — so a prefab authored for third person must not quietly shove a first-person view around.
@@ -284,7 +284,7 @@ public class CameraScenario implements UIScenario {
                 LocalPlayer player = ctx.mc().player;
                 var camera = player == null ? null
                         : ESEntityRuntime.find(player,
-                                CameraComponent.class);
+                                FollowCameraComponent.class);
                 if (camera == null) {
                     return false;
                 }
@@ -478,7 +478,7 @@ public class CameraScenario implements UIScenario {
             });
             g.settleMs(300).step("shove the pivot five blocks sideways", ctx -> {
                 var camera = ESEntityRuntime.find(
-                        ctx.mc().player, CameraComponent.class);
+                        ctx.mc().player, FollowCameraComponent.class);
                 camera.owner().transform().localPosition(TRAIL, 0f, 0f);
             });
             // at speed 1 the catch-up covers 1 - e^-0.3 = 26% of the gap in that settle
@@ -613,7 +613,7 @@ public class CameraScenario implements UIScenario {
         g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
             LocalPlayer player = ctx.mc().player;
             return player != null && ESEntityRuntime
-                    .find(player, CameraComponent.class)
+                    .find(player, FollowCameraComponent.class)
                     != null;
         });
     }
@@ -625,7 +625,7 @@ public class CameraScenario implements UIScenario {
         g.timeoutMs(15_000).waitUntil("the client drops it", ctx -> {
             LocalPlayer player = ctx.mc().player;
             return player != null && ESEntityRuntime
-                    .find(player, CameraComponent.class)
+                    .find(player, FollowCameraComponent.class)
                     == null;
         });
     }

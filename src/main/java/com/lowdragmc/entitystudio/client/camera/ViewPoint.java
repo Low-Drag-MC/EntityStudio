@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.camera;
 
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import net.minecraft.client.Camera;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -25,7 +25,7 @@ import org.joml.Vector3f;
  *       <td>{@link #fov}</td></tr>
  * </table>
  *
- * <p>Before this the four seams each read the {@link CameraComponent} themselves and each decided
+ * <p>Before this the four seams each read the {@link FollowCameraComponent} themselves and each decided
  * on its own whether it was the camera's turn. That is fine while every field is a constant the
  * author typed, and stops being fine the moment any of them is <i>computed</i> — lag, an arm origin
  * taken from a transform, a blend between two view targets — because then four readers would each
@@ -53,7 +53,7 @@ public final class ViewPoint {
 
     /** Kept only for {@link #armOrigin}, which cannot be finished at compute time. */
     @Nullable
-    private CameraComponent source;
+    private FollowCameraComponent source;
 
     private float yaw;
     private float pitch;
@@ -73,7 +73,7 @@ public final class ViewPoint {
      * @param deltaSeconds  real seconds since the previous setup, for the easing
      * @param partialTicks  where between ticks this frame falls, for the pivot
      */
-    void computeFrom(CameraComponent camera, Camera vanilla, float targetYaw, float targetPitch,
+    void computeFrom(FollowCameraComponent camera, Camera vanilla, float targetYaw, float targetPitch,
                      float deltaSeconds, float partialTicks) {
         camera.followTowards(targetYaw, targetPitch, deltaSeconds);
         this.yaw = camera.yaw();

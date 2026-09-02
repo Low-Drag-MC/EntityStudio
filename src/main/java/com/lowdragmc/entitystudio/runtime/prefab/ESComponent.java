@@ -388,7 +388,7 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * Advances one simulation tick. <b>Both sides run this.</b>
      *
      * <p>The clock both sides have. The other one is {@link #updateFrame}, which only a client
-     * drives. Drawing is neither: it is {@code client/prefab/IPrefabDrawer}, a separate object
+     * drives. Drawing is neither: it is {@code client/prefab/IComponentDrawer}, a separate object
      * registered against a component type, because a draw names {@code PoseStack} and a dedicated
      * server has to be able to load every component class.
      *
