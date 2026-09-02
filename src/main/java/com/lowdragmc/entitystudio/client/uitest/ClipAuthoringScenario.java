@@ -236,12 +236,20 @@ public class ClipAuthoringScenario implements UIScenario {
                 .step("stop the preview", ctx -> {
                     view(ctx).preview().stop();
                     view(ctx).state().setPlayhead(NOTIFY_TIME);
-                }).settleMs(400)
-                .check("and the highlight decayed once it stopped firing", ctx -> {
+                })
+                // ⚠️⚠️ <b>Waited for, not timed.</b> The flash is {@code FLASH_TICKS = 6} counted
+                // down one per UI tick, which is 300 ms at twenty ticks a second — and this used to
+                // be a flat 400 ms settle, a hundred milliseconds of margin against a clock the
+                // scenario does not control. Four headless clients sharing a machine tick slower
+                // than that and it went red, describing itself as a highlight that would not decay.
+                //
+                // The half above already waits for the notify to light; this is the same question
+                // in reverse and had no business being asked differently. It cannot pass vacuously
+                // either: it only runs after that wait has proved the thing was lit.
+                .timeoutMs(10_000)
+                .waitUntil("and the highlight decayed once it stopped firing", ctx -> {
                     var notifies = view(ctx).state().document.notifies();
-                    boolean lit = !notifies.isEmpty() && view(ctx).state().isNotifyFiring(notifies.get(0));
-                    ctx.log("still lit = " + lit);
-                    return !lit;
+                    return notifies.isEmpty() || !view(ctx).state().isNotifyFiring(notifies.get(0));
                 });
 
         // ---- 1b. the keyboard, which in the first version of this widget was completely dead:
@@ -684,9 +692,53 @@ public class ClipAuthoringScenario implements UIScenario {
                 // it held, so a channel of dust was magnified two thousand times into a
                 // fourteen-pixel mountain range while the graph one click away showed the same
                 // channel dead flat. The range is now the row's own, floored at ±1.
-                .step("open the correction's three axis rows",
-                        ctx -> pressIn(ctx, view(ctx), "es_clip_expand_additive_"))
-                .settleMs(500)
+                // ⚠️⚠️ <b>This joint's group row, named.</b> The id is
+                // {@code es_clip_expand_ + key.replace(':','_')}, and an additive GROUP row is keyed
+                // {@code additive:<joint>} while each AXIS row under it is
+                // {@code additive:<joint>:<path>} — so the prefix "es_clip_expand_additive_" alone
+                // matches the group, every axis row already open, and every other joint that has a
+                // correction. Taking the first of those is taking whichever the tree happened to
+                // hold first, which is not this scenario's joint reliably and was not it at all in
+                // a parallel run: something else expanded, and the row this asks for never came.
+                //
+                // ⚠️⚠️ And press it only if the rows are not already there. That button is a
+                // TOGGLE: on a fresh game directory the group came up expanded, so pressing it
+                // closed the rows this step exists to open, and the wait below then sat for ten
+                // seconds watching for something that had just been taken away. It passed in
+                // runs/client, where the saved layout has the group collapsed — which is to say it
+                // depended on this machine's editor state rather than on anything it asserts.
+                .step("open the correction's three axis rows", ctx -> {
+                    // ⚠️ The button is a TOGGLE, so pressing it when the rows are already open is
+                    // what closes them. Cheap to ask, and it removes one way for this to depend on
+                    // the editor state a particular machine happens to have saved.
+                    if (additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION) != null) {
+                        ctx.log("the axis rows are already open; not toggling them shut");
+                        return;
+                    }
+                    // ⚠️ What follows logs the row keys and the buttons it can see. ⚠️⚠️ THIS STEP
+                    // IS THE ONE THAT FAILS IN A PARALLEL RUN and is not understood — see the
+                    // scenario javadoc. Serially it passes; in a shard, whose runs/ directory is
+                    // fresh, the three axis rows never appear after this press and the wait below
+                    // times out. Three explanations have been tried and all three were wrong:
+                    // the rows being scrolled out of view (visibleRows() is the whole list, not a
+                    // viewport), a sibling scenario polluting the document (this one runs FIRST in
+                    // its shard), and the group already being open (guarded above, still fails).
+                    ctx.log("rows here = " + view(ctx).timeline().visibleRows().stream()
+                            .map(ClipTrack::key).toList());
+                    ctx.log("expand buttons here = " + EsUiTest
+                            .descendantsWithIdPrefix(view(ctx), "es_clip_expand_")
+                            .stream().map(UIElement::getId).toList());
+                    pressIn(ctx, view(ctx), "es_clip_expand_additive_"
+                            + ctx.<String>get(JOINT).replace(':', '_').replace(' ', '_'));
+                })
+                // ⚠️ Waited for rather than settled for. Expanding a lane rebuilds the timeline's
+                // rows, and how long that takes is the machine's business, not this scenario's: a
+                // flat 500 ms was enough alone and not enough with four headless clients sharing a
+                // box, where it failed as "the translation correction row is on the timeline" —
+                // which reads as a row that does not exist rather than one that is not built yet.
+                .timeoutMs(10_000)
+                .waitUntil("the three axis rows appeared", ctx ->
+                        additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION) != null)
                 .check("the translation row draws against the same range its own graph does", ctx -> {
                     var row = additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION);
                     ctx.require("the translation correction row is on the timeline", row != null);
@@ -1711,6 +1763,16 @@ public class ClipAuthoringScenario implements UIScenario {
         UIElement button = found.get(0);
         float x = button.getPositionX() + button.getSizeWidth() / 2f;
         float y = button.getPositionY() + button.getSizeHeight() / 2f;
+        // ⚠️⚠️ Being in the tree is not being under the pointer. Every panel here scrolls, so a
+        // button that exists can still be laid out past the edge of what is drawn — and then this
+        // clicks whatever IS there, nothing happens, and the failure surfaces later as the thing
+        // the button would have produced never appearing. Said here, where it is cheap to see.
+        ctx.log("press " + id + ": button at (" + x + ", " + y + "), view "
+                + root.getPositionX() + "," + root.getPositionY() + " "
+                + root.getSizeWidth() + "x" + root.getSizeHeight());
+        ctx.require("the " + id + " button is where a click would reach it",
+                x >= root.getPositionX() && x <= root.getPositionX() + root.getSizeWidth()
+                        && y >= root.getPositionY() && y <= root.getPositionY() + root.getSizeHeight());
         ctx.input().mouseDown(x, y, 0);
         ctx.input().mouseUp(x, y, 0);
     }
