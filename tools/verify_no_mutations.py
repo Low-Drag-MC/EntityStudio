@@ -14,7 +14,8 @@ import importlib.util
 import pathlib
 import sys
 
-SCRIPTS = ["tools/mutate_blendprofile.py", "tools/mutate_skeleton_ownership.py", "tools/mutate_notify.py"]
+SCRIPTS = ["tools/mutate_blendprofile.py", "tools/mutate_skeleton_ownership.py", "tools/mutate_notify.py",
+           "tools/mutate_script.py"]
 
 
 def table(script):
