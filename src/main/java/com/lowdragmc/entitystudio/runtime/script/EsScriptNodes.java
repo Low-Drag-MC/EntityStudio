@@ -1,0 +1,428 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The nodes every script gets, whoever hosts it</b>: where it is running (doc 24 §5.2), the
+ * entries a {@link ScriptComponent} fires (§5.3), and the entries a notify script is entered from
+ * (§3.2, {@code es:script}).
+ *
+ * <p>Everything here reads the run's {@link ScriptContext} and nothing else. The input nodes in
+ * {@code EsInputNodes} read the context's extra as a {@code ScriptInputHost}; these read the parts
+ * every run has. A node asked outside a run — the editor drawing a pin — answers its declared
+ * default rather than throwing, the same tolerance every node in this project extends.
+ *
+ * <h2>Why an {@code Entity} pin and not an "ES object" pin</h2>
+ *
+ * <p>{@code Get Host Entity} publishes a KilaGraph {@link Entity}, which is the type its whole
+ * {@code mc/entity}, {@code mc/action} and {@code mc/world} libraries take: position, health,
+ * damage, effects, sounds, particles, commands. That is what a gameplay script wants to reach, and
+ * it costs nothing to expose. The prefab-side objects — the {@code ESObject}, the component — have
+ * no consumers on the wire yet; a pin nothing can be wired to is a dead pin (doc 24 §9), so they
+ * wait for the first node that reads them.
+ */
+public final class EsScriptNodes {
+
+    /** Group id shared by every node here, so they sort together in the node library. */
+    private static final String GROUP = "es_script";
+
+    private EsScriptNodes() {
+    }
+
+    /** Class-load trigger; the registry scan finds the nested classes by annotation. */
+    public static void init() {
+    }
+
+    @Nullable
+    private static ScriptContext contextOf(EvalContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.context();
+    }
+
+    @Nullable
+    private static ScriptContext contextOf(ExecContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.context();
+    }
+
+    // ---- lifecycle entries: what a ScriptComponent fires ----
+
+    /**
+     * Runs once when the component starts running — Unreal's {@code BeginPlay}, on the actor
+     * blueprint. On both sides: a server copy and every client copy each get one.
+     *
+     * <p>Fires on every activation, not only the first, because that is what {@code onEnable}
+     * means here: a component switched off and on again has begun play again.
+     */
+    @NodeAttribute(name = "es_begin_play", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class BeginPlay extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /** Runs once when the component stops running — Unreal's {@code EndPlay}. Pairs with {@link BeginPlay}. */
+    @NodeAttribute(name = "es_end_play", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class EndPlay extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs every simulation tick, on both sides — Unreal's {@code Event Tick}, on the 20 Hz clock
+     * rather than the frame. A graph with none of these costs its component nothing per tick.
+     */
+    @NodeAttribute(name = "es_tick", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class Tick extends AnnotatedNode {
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Seconds this tick covers. */
+        @OutputPort
+        public float deltaSeconds;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("deltaSeconds", context == null ? 0f : context.deltaSeconds());
+            ctx.flow("next");
+        }
+    }
+
+    // ---- where am I ----
+
+    /**
+     * The entity this script's prefab is on — Unreal's {@code GetOwner}, typed for KilaGraph's
+     * entity library. {@code ok} is false, and {@code entity} null, for a run with no entity behind
+     * it: a document in the editor, or a preview.
+     */
+    @NodeAttribute(name = "es_get_host_entity", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetHostEntity extends AnnotatedNode {
+
+        @OutputPort
+        public Entity entity;
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            Entity host = context == null ? null : context.hostEntity();
+            ctx.setOutput("entity", host);
+            ctx.setOutput("ok", host != null);
+        }
+    }
+
+    /** Unreal's {@code HasAuthority}: the server, or a world with no server to defer to. */
+    @NodeAttribute(name = "es_is_server", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsServer extends AnnotatedNode {
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("out", context == null || context.isServer());
+        }
+    }
+
+    /** The opposite of {@link IsServer}: a copy that is told what happened. */
+    @NodeAttribute(name = "es_is_client", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsClient extends AnnotatedNode {
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("out", context != null && context.isClient());
+        }
+    }
+
+    /** A dedicated server — no player is looking at this process, so skip sounds and particles. */
+    @NodeAttribute(name = "es_is_dedicated_server", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsDedicatedServer extends AnnotatedNode {
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("out", context != null && context.isDedicatedServer());
+        }
+    }
+
+    /** Unreal's {@code IsLocallyControlled}: the thing steering this entity is on this machine. */
+    @NodeAttribute(name = "es_is_locally_controlled", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsLocallyControlled extends AnnotatedNode {
+
+        @OutputPort
+        public boolean out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("out", context != null && context.isLocallyControlled());
+        }
+    }
+
+    /** Which copy this is, by name: {@code AUTHORITY}, {@code AUTONOMOUS} or {@code SIMULATED}. */
+    @NodeAttribute(name = "es_get_net_role", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetNetRole extends AnnotatedNode {
+
+        @OutputPort
+        public String role = "";
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("role", (context == null ? NetRole.AUTHORITY : context.role()).name());
+        }
+    }
+
+    /**
+     * Unreal's {@code Switch Has Authority} macro: one wire in, and the run continues down
+     * {@code authority} on the server and down {@code remote} on a client. The node an attack graph
+     * splits on, so that the same script decides on the server and merely shows on a client.
+     */
+    @NodeAttribute(name = "es_switch_has_authority", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SwitchHasAuthority extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow authority;
+        @ExecOutputPort
+        public ExecutionFlow remote;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.flow(context == null || context.isServer() ? "authority" : "remote");
+        }
+    }
+
+    /** Seconds owed to the current run: a tick's, a frame's, a notify state's step. */
+    @NodeAttribute(name = "es_delta_seconds", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class DeltaSeconds extends AnnotatedNode {
+
+        @OutputPort
+        public float out;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("out", context == null ? 0f : context.deltaSeconds());
+        }
+    }
+
+    // ---- notify entries: what an es:script handler enters from ----
+
+    @Nullable
+    private static NotifyContext notifyOf(ExecContext ctx) {
+        ScriptContext context = contextOf(ctx);
+        return context == null ? null : context.extra(NotifyContext.class);
+    }
+
+    /** The pins every notify entry publishes. Null is normal — see {@link AnimNotify}. */
+    private static void publishNotify(ExecContext ctx, @Nullable ScriptContext context,
+                                      @Nullable NotifyContext notify) {
+        ctx.setOutput("name", notify == null ? "" : notify.name());
+        ctx.setOutput("args", notify == null ? new CompoundTag() : notify.args());
+        Entity host = context == null ? null : context.hostEntity();
+        ctx.setOutput("entity", host);
+    }
+
+    /**
+     * Runs when a <b>point</b> notify whose handler is this script fires — Unreal's
+     * {@code UAnimNotify::Notify}, as the event node of a notify blueprint.
+     *
+     * <p>Unreal's notify blueprint is a shared {@code const} object with the mesh component as a
+     * parameter; ours is a shared runner entered here, with the animated entity on the pin. ⚠️ The
+     * consequence is the same as Unreal's: <b>the graph has no memory per entity</b>. A node that
+     * keeps state across runs ({@code Interp To}, a counter in a variable) shares it between every
+     * entity that plays the clip.
+     *
+     * <p>An empty {@code notify} matches every notify this script is attached to, which is what
+     * {@code name} is for; a non-empty one is compared exactly. A script attached to one notify
+     * normally leaves it empty.
+     */
+    @NodeAttribute(name = "es_script_anim_notify", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AnimNotify extends AnnotatedNode implements EsEventNodes.NotifyEntry {
+
+        /** Which notify name this reacts to; empty matches all of them. */
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        /** The arguments the author put on the notify — see {@code EsEventNodes.OnAnimNotify}. */
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        /** The entity being animated, or null in a preview. */
+        @OutputPort
+        public Entity entity;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public NotifyPhase phase() {
+            return NotifyPhase.POINT;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            publishNotify(ctx, contextOf(ctx), notifyOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /** Runs when the playhead enters a state notify's window — {@code UAnimNotifyState::NotifyBegin}. */
+    @NodeAttribute(name = "es_script_anim_notify_state_begin", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AnimNotifyStateBegin extends AnnotatedNode implements EsEventNodes.NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public Entity entity;
+        /** How long the window is, in seconds of clip time. */
+        @OutputPort
+        public float totalDuration;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public NotifyPhase phase() {
+            return NotifyPhase.BEGIN;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            NotifyContext notify = notifyOf(ctx);
+            publishNotify(ctx, contextOf(ctx), notify);
+            ctx.setOutput("totalDuration", notify == null ? 0f : notify.totalDuration());
+            ctx.flow("next");
+        }
+    }
+
+    /** Runs every delivery the playhead is inside the window — {@code UAnimNotifyState::NotifyTick}. */
+    @NodeAttribute(name = "es_script_anim_notify_state_tick", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AnimNotifyStateTick extends AnnotatedNode implements EsEventNodes.NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public Entity entity;
+        /** How much source time this delivery covered. */
+        @OutputPort
+        public float frameDelta;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public NotifyPhase phase() {
+            return NotifyPhase.TICK;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            NotifyContext notify = notifyOf(ctx);
+            publishNotify(ctx, contextOf(ctx), notify);
+            ctx.setOutput("frameDelta", notify == null ? 0f : notify.frameDelta());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs when the window closes — {@code UAnimNotifyState::NotifyEnd}. {@code reachedEnd} is
+     * false when the window was cut short: the animation stopped, blended out, or was reset.
+     */
+    @NodeAttribute(name = "es_script_anim_notify_state_end", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class AnimNotifyStateEnd extends AnnotatedNode implements EsEventNodes.NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public Entity entity;
+        @OutputPort
+        public boolean reachedEnd;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public NotifyPhase phase() {
+            return NotifyPhase.END;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            NotifyContext notify = notifyOf(ctx);
+            publishNotify(ctx, contextOf(ctx), notify);
+            ctx.setOutput("reachedEnd", notify != null && notify.reachedEnd());
+            ctx.flow("next");
+        }
+    }
+}

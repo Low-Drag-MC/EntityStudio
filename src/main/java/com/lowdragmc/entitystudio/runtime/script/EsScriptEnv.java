@@ -8,25 +8,23 @@ import org.jetbrains.annotations.Nullable;
 import java.util.OptionalLong;
 
 /**
- * What one run of a prefab script can see: the component that hosts it, and the time owed to the
- * run.
+ * What one run of a prefab script can see: its {@link ScriptContext}.
  *
- * <p>The host is deliberately an {@link Object}. A script graph is not an input graph — that is only
- * the first thing to host one — and typing this field to the input component would make the graph
- * type know about its first customer. Each node casts to the host it needs and answers its declared
- * default when the cast fails, which is the same tolerance
- * {@code EsEvalEnvironment} already requires: the editor pulls a pin to draw it long before anything
- * is running.
+ * <p>Nodes reach the context through {@link #context()} and the host that started the run through
+ * {@link #host(Class)} — the latter is the context's {@link ScriptContext#extra() extra}, kept
+ * under its old name because every input node reads it and none of them care what else a context
+ * carries. Each node casts to the type it needs and answers its declared default when the cast
+ * fails, which is the same tolerance {@code EsEvalEnvironment} already requires: the editor pulls
+ * a pin to draw it long before anything is running.
  *
- * <p><b>It survives into a subgraph</b>, so a function an author factors out still reaches the host.
- * Without that seam every node one level down would answer zero, silently — the lesson
+ * <p><b>It survives into a subgraph</b>, so a function an author factors out still reaches the
+ * context. Without that seam every node one level down would answer zero, silently — the lesson
  * {@code EsEvalEnvironment} records from the Event Graph.
  */
 public final class EsScriptEnv extends EvaluationEnvironment {
 
     @Nullable
-    private Object host;
-    private float deltaSeconds;
+    private ScriptContext context;
 
     public EsScriptEnv() {
         super(new VariableStore(), OptionalLong.empty());
@@ -34,8 +32,7 @@ public final class EsScriptEnv extends EvaluationEnvironment {
 
     private EsScriptEnv(VariableStore variables, EsScriptEnv parent) {
         super(variables, parent.seed());
-        this.host = parent.host;
-        this.deltaSeconds = parent.deltaSeconds;
+        this.context = parent.context;
     }
 
     @Override
@@ -43,20 +40,25 @@ public final class EsScriptEnv extends EvaluationEnvironment {
         return new EsScriptEnv(childVariables, this);
     }
 
-    /** Rebinds for one run. Called immediately before {@code executeFrom}. */
-    public void bind(@Nullable Object host, float deltaSeconds) {
-        this.host = host;
-        this.deltaSeconds = deltaSeconds;
+    /** Rebinds for one run. Called immediately before {@code executeFrom}; null between runs. */
+    public void bind(@Nullable ScriptContext context) {
+        this.context = context;
     }
 
-    /** The host, as the type a node wants, or null when there is none or it is something else. */
+    /** The run's context, or null between runs — which is when the editor draws pins. */
+    @Nullable
+    public ScriptContext context() {
+        return context;
+    }
+
+    /** The starting host, as the type a node wants, or null when there is none or it is something else. */
     @Nullable
     public <T> T host(Class<T> type) {
-        return type.isInstance(host) ? type.cast(host) : null;
+        return context == null ? null : context.extra(type);
     }
 
     public float deltaSeconds() {
-        return deltaSeconds;
+        return context == null ? 0f : context.deltaSeconds();
     }
 
     /** The environment behind an executor, or null when something else is running the graph. */

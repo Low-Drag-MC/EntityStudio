@@ -74,6 +74,32 @@ public class EsScriptGraph extends BlueprintGraph {
      */
     public EsScriptGraph() {
         EsInputNodes.init();
+        EsScriptNodes.init();
+    }
+
+    /**
+     * Every notify entry of one phase, in graph order — what an {@code es:script} handler runs
+     * from. The filter each carries is read with {@link #notifyFilterOf} at delivery, so an
+     * author changing it in an open editor is seen on the next fire.
+     */
+    public List<NodeModel> notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
+        List<NodeModel> found = new ArrayList<>(2);
+        for (var model : graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry entry
+                    && entry.phase() == phase
+                    && model instanceof NodeModel nodeModel) {
+                found.add(nodeModel);
+            }
+        }
+        return found;
+    }
+
+    /** The name filter a notify entry node carries; empty for a node that is not one. */
+    public static String notifyFilterOf(NodeModel node) {
+        return node instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry entry
+                ? entry.notifyFilter() : "";
     }
 
     /**

@@ -1,0 +1,187 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>What one run of a script is for</b>: the object it runs on, the tree and entity that object
+ * belongs to, which side and which copy this is, the time owed to the run, and whatever the host
+ * that started the run wants the nodes to reach (doc 24 §5.2).
+ *
+ * <p>Unreal has three different {@code self}s for three kinds of blueprint — the AnimInstance, the
+ * shared const notify object, the actor component — and each reaches its owner and its role by a
+ * different getter. Here every script gets the same context, and the host that started the run says
+ * what it is for through {@link #extra()}: a {@code ScriptInputHost} for an input entry, a
+ * {@code NotifyContext} for a notify entry, nothing at all for {@code Begin Play}.
+ *
+ * <p><b>Bound for one run and read by nodes</b> through {@link EsScriptEnv#context()}. Everything
+ * derived — the tree, the entity, the level, the role — is read off the owner at the moment it is
+ * asked for, so a context built before an entity was attached still answers correctly afterwards;
+ * nothing here is a snapshot.
+ *
+ * <p><b>No owner is a legitimate context.</b> A test drives a runner with a stub, and the editor
+ * pulls a pin to draw it; both get a context with no tree behind it, which answers as a standalone
+ * authority with no entity — every "get" node answers its declared default and every "is" node
+ * answers as if this were a single-player world.
+ */
+public final class ScriptContext {
+
+    @Nullable
+    private final ESObject owner;
+    @Nullable
+    private final ESComponent component;
+    private final float deltaSeconds;
+    @Nullable
+    private final Object extra;
+
+    private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
+                          @Nullable Object extra) {
+        this.owner = owner;
+        this.component = component;
+        this.deltaSeconds = deltaSeconds;
+        this.extra = extra;
+    }
+
+    /**
+     * @param owner        the object the script runs on — the component's object, or the animated
+     *                     object for a notify
+     * @param component    the component that started the run, when one did
+     * @param deltaSeconds the time owed to this run: a tick's, a frame's, a notify's step; 0 for an
+     *                     event that has no duration
+     * @param extra        what the starting host lets nodes reach — see the class note
+     */
+    public static ScriptContext of(@Nullable ESObject owner, @Nullable ESComponent component,
+                                   float deltaSeconds, @Nullable Object extra) {
+        return new ScriptContext(owner, component, deltaSeconds, extra);
+    }
+
+    /** A context with nothing behind it but the extra — what a test's stub host gets. */
+    public static ScriptContext standalone(@Nullable Object extra, float deltaSeconds) {
+        return new ScriptContext(null, null, deltaSeconds, extra);
+    }
+
+    // ---- what the run is on ----
+
+    /** The object the script runs on, or null when there is none. */
+    @Nullable
+    public ESObject owner() {
+        return owner;
+    }
+
+    /** The component that started this run, or null for a run nothing on the tree started. */
+    @Nullable
+    public ESComponent component() {
+        return component;
+    }
+
+    /** The prefab instance — Unreal's actor slot — or null when the owner is not in one. */
+    @Nullable
+    public PrefabInstance tree() {
+        return owner == null ? null : owner.tree();
+    }
+
+    /** The entity the tree is running on, or null: a document in the editor, a test's stub. */
+    @Nullable
+    public Entity hostEntity() {
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.host();
+    }
+
+    /** The level the host entity is in, or null when there is no entity. */
+    @Nullable
+    public Level level() {
+        Entity host = hostEntity();
+        return host == null ? null : host.level();
+    }
+
+    // ---- which copy ----
+
+    /**
+     * Whose copy this is. No level at all — no entity, or a document — is the standalone case and
+     * answers {@link NetRole#AUTHORITY}, which is what a single-player world would answer too.
+     */
+    public NetRole role() {
+        Entity host = hostEntity();
+        if (host == null) {
+            return NetRole.AUTHORITY;
+        }
+        return NetRole.of(host.level().isClientSide(), host.isControlledByLocalInstance());
+    }
+
+    /** Unreal's {@code HasAuthority()}: the server, or a world with no server to defer to. */
+    public boolean isServer() {
+        return role().hasAuthority();
+    }
+
+    public boolean isClient() {
+        return !isServer();
+    }
+
+    /**
+     * A dedicated server: no player is looking at this process. Unreal's
+     * {@code GetNetMode() == NM_DedicatedServer}, which is what a "play a sound" notify checks
+     * before doing work nobody will hear.
+     */
+    public boolean isDedicatedServer() {
+        Level level = level();
+        if (level == null) {
+            return false;
+        }
+        MinecraftServer server = level.getServer();
+        return server != null && server.isDedicatedServer();
+    }
+
+    /**
+     * Unreal's {@code IsLocallyControlled()}: the thing steering this entity is on this machine.
+     *
+     * <p>On a client that is the local player and whatever it rides
+     * ({@code Entity.isControlledByLocalInstance()}). On a server it is everything except a
+     * player whose controller is somewhere else — every mob, and on an integrated server the host's
+     * own player; a remote player's entity is controlled from their client, as in Unreal, where a
+     * remote {@code PlayerController} is not a local controller.
+     */
+    public boolean isLocallyControlled() {
+        Entity host = hostEntity();
+        if (host == null) {
+            return false;
+        }
+        if (host.level().isClientSide()) {
+            return host.isControlledByLocalInstance();
+        }
+        if (host instanceof ServerPlayer player) {
+            MinecraftServer server = player.getServer();
+            return server != null && server.isSingleplayerOwner(player.getGameProfile());
+        }
+        return true;
+    }
+
+    // ---- the run itself ----
+
+    /** Seconds owed to this run; 0 for an event with no duration behind it. */
+    public float deltaSeconds() {
+        return deltaSeconds;
+    }
+
+    /** What the starting host lets nodes reach, as the type a node wants, or null. */
+    @Nullable
+    public <T> T extra(Class<T> type) {
+        return type.isInstance(extra) ? type.cast(extra) : null;
+    }
+
+    @Nullable
+    public Object extra() {
+        return extra;
+    }
+
+    @Override
+    public String toString() {
+        return "ScriptContext{owner=" + (owner == null ? "none" : owner.name())
+                + ", role=" + role() + ", extra=" + (extra == null ? "none" : extra.getClass().getSimpleName()) + "}";
+    }
+}
