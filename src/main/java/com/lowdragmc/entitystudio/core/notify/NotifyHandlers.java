@@ -38,16 +38,16 @@ public final class NotifyHandlers {
      * exactly what this method touched. Called from {@code EntityStudio}'s common setup on both
      * dists. Idempotent.
      *
-     * <p>Empty today: the framework ships the registry and the two dispatch paths, and the first
-     * built-in kinds arrive with the things that need them — the script handler with the gameplay
-     * blueprint context, the montage notify with the montage. A test may register its own kind at
-     * any time; that is the third-party path and it is exercised as such.
+     * <p><b>Only the kinds that live in {@code core}</b> — none yet. The kinds that need the
+     * runtime ({@code es:script}, later the montage notify) are shipped by
+     * {@code RuntimeNotifyHandlers.bootstrap()}, which calls this first; that is the one mod init
+     * and the guard test call, and {@link #ship} is how it lists a kind here. A test may register
+     * its own kind at any time; that is the third-party path and it is exercised as such.
      */
     public static synchronized void bootstrap() {
         // nothing built in yet — see the class note
     }
 
-    /** Forces a type's declaring class to initialise, which is what registers it. */
     /**
      * Registers a shipped kind and lists it as bootstrapped in one call — what a kind outside
      * {@code core} does from its own bootstrap ({@code RuntimeNotifyHandlers}), since this class
@@ -60,15 +60,8 @@ public final class NotifyHandlers {
         return type;
     }
 
-    static synchronized void touch(NotifyHandlerType<?> type) {
-        if (BY_ID.get(type.id()) != type) {
-            throw new IllegalStateException("a notify handler type was built without registering: "
-                    + type.id());
-        }
-        bootstrapped.add(type.id());
-    }
 
-    /** The ids {@link #bootstrap()} itself listed — <b>not</b> everything that happens to be registered. */
+    /** The ids listed as shipped, by {@link #bootstrap()} and {@link #ship} — <b>not</b> everything registered. */
     public static synchronized Set<String> bootstrapped() {
         return Set.copyOf(bootstrapped);
     }

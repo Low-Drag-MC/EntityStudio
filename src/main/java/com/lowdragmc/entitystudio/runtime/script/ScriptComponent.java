@@ -155,8 +155,9 @@ public class ScriptComponent extends ESComponent {
         }
     }
 
+    /** Only from {@link #updateTick}, which has already asked {@link #runsHere}. */
     private void beginIfDue() {
-        if (begun || !runsHere()) {
+        if (begun) {
             return;
         }
         EsScriptRunner active = runner();
@@ -238,21 +239,13 @@ public class ScriptComponent extends ESComponent {
         if (definition == null || definition.kind() != kind) {
             // said once per script and name: a Call Server RPC wired to a Multicast entry runs
             // on the wrong side silently otherwise, which is the failure the kind exists to prevent
-            EntityStudio_warnOnce("rpc-call-kind:" + script.ref() + ":" + name, definition == null
+            ESRpc.warnOnce("rpc-call-kind:" + script.ref() + ":" + name, definition == null
                     ? "script {} calls rpc '{}' which it does not declare"
                     : "script {} calls rpc '{}' as {} but it is declared {}", script.ref(), name, kind,
                     definition == null ? null : definition.kind());
             return false;
         }
         return ESRpc.call(this, rpcSchema.indexOf(name), new Object[]{args});
-    }
-
-    private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    private static void EntityStudio_warnOnce(String key, String message, Object... args) {
-        if (WARNED.add(key)) {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] " + message, args);
-        }
     }
 
     /** Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. */
@@ -283,7 +276,7 @@ public class ScriptComponent extends ESComponent {
                 continue;   // an entry without a name cannot be called; not an error, just unfinished
             }
             if (name.equals(last)) {
-                EntityStudio_warnOnce("rpc-dup:" + script.ref() + ":" + name,
+                ESRpc.warnOnce("rpc-dup:" + script.ref() + ":" + name,
                         "script {} declares rpc '{}' twice; only the first is reachable", script.ref(), name);
                 continue;
             }

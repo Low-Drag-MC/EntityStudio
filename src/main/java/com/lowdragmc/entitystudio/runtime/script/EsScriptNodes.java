@@ -568,6 +568,13 @@ public final class EsScriptNodes {
         if (context != null && context.component() instanceof ScriptComponent script && !name.isEmpty()) {
             CompoundTag args = ctx.getInput("args", CompoundTag.class, null);
             sent = script.callRpc(name, kind, args == null ? new CompoundTag() : args);
+        } else if (context != null && !name.isEmpty()) {
+            // a notify script, most likely: it is entered for an animated object, not for a
+            // component, and a call has nothing to be addressed to. Said once, like every other
+            // misuse in this layer, rather than a pin that silently reads false
+            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("rpc-call-no-component:" + name,
+                    "Call RPC '{}' ran in a script no component owns (a notify script?); there is "
+                            + "nothing to call it on", name);
         }
         ctx.setOutput("sent", sent);
         ctx.flow("next");

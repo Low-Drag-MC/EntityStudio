@@ -17,14 +17,10 @@ public final class RuntimeNotifyHandlers {
     private RuntimeNotifyHandlers() {
     }
 
-    /** The last kind this bootstrap named — so the field is read and the class initialised. */
-    @SuppressWarnings("unused")
-    private static volatile String SHIPPED = "";
-
     public static void bootstrap() {
         NotifyHandlers.bootstrap();
-        // naming the type initialises the class, whose static ship() call is the registration;
-        // a class already initialised by a clip that loaded first has registered already
-        SHIPPED = ScriptNotifyHandler.TYPE.id();
+        // ship() is idempotent, so this and the handler class's own static registration agree
+        // whichever runs first — a clip that loaded before mod init has already done it
+        NotifyHandlers.ship(ScriptNotifyHandler.ID, ScriptNotifyHandler::new);
     }
 }
