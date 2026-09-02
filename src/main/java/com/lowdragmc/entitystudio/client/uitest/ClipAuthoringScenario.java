@@ -707,6 +707,29 @@ public class ClipAuthoringScenario implements UIScenario {
                 // seconds watching for something that had just been taken away. It passed in
                 // runs/client, where the saved layout has the group collapsed — which is to say it
                 // depended on this machine's editor state rather than on anything it asserts.
+                // ⚠️⚠️ <b>KNOWN FAILURE, in a parallel run only — measured, not guessed.</b>
+                //
+                // Serially this passes; in a {@code runParTest} shard the press below does nothing
+                // and the wait after it times out. The difference is the size of the editor pane:
+                //
+                //   serial (runs/client)      view 26.7,39.0  1002.6 x 471.9   button at y=453.2
+                //   shard  (runs/uiTestShard) view 21.5,39.0   749.0 x 343.5   button at y=378.8
+                //
+                // A shard's game directory is fresh, so the editor comes up at its DEFAULT layout
+                // rather than the one saved on this machine — 128 pixels shorter. At that height the
+                // correction group is the last row and its expand button sits at the very bottom of
+                // the pane, where the press does not take.
+                //
+                // ⚠️ Ruled out, each with evidence: the row being scrolled out of the list
+                // ({@code visibleRows()} is the whole list and {@code scrollToChild} moved nothing,
+                // because the content fits); a sibling scenario polluting the document (this one
+                // runs FIRST in its shard, and running it after {@code es_clip_editor} serially is
+                // 102/102); the group already being open (guarded below, still fails); the shard's
+                // asset library being short of something (it is file-for-file identical).
+                //
+                // ⚠️⚠️ <b>Worth deciding rather than patching:</b> the shard's pane is the size a
+                // user gets the first time they open the editor. If a row cannot be reached there,
+                // that is the editor's problem and not this scenario's.
                 .step("open the correction's three axis rows", ctx -> {
                     // ⚠️ The button is a TOGGLE, so pressing it when the rows are already open is
                     // what closes them. Cheap to ask, and it removes one way for this to depend on
@@ -715,19 +738,8 @@ public class ClipAuthoringScenario implements UIScenario {
                         ctx.log("the axis rows are already open; not toggling them shut");
                         return;
                     }
-                    // ⚠️ What follows logs the row keys and the buttons it can see. ⚠️⚠️ THIS STEP
-                    // IS THE ONE THAT FAILS IN A PARALLEL RUN and is not understood — see the
-                    // scenario javadoc. Serially it passes; in a shard, whose runs/ directory is
-                    // fresh, the three axis rows never appear after this press and the wait below
-                    // times out. Three explanations have been tried and all three were wrong:
-                    // the rows being scrolled out of view (visibleRows() is the whole list, not a
-                    // viewport), a sibling scenario polluting the document (this one runs FIRST in
-                    // its shard), and the group already being open (guarded above, still fails).
                     ctx.log("rows here = " + view(ctx).timeline().visibleRows().stream()
                             .map(ClipTrack::key).toList());
-                    ctx.log("expand buttons here = " + EsUiTest
-                            .descendantsWithIdPrefix(view(ctx), "es_clip_expand_")
-                            .stream().map(UIElement::getId).toList());
                     pressIn(ctx, view(ctx), "es_clip_expand_additive_"
                             + ctx.<String>get(JOINT).replace(':', '_').replace(' ', '_'));
                 })
