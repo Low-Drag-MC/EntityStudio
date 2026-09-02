@@ -1,10 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
-import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
@@ -14,14 +10,9 @@ import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -109,36 +100,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     public static final String TYPE = "player_input";
 
     /**
-     * The graph that turns actions into a request — see {@code EsInputNodes}.
+     * The scripts on this tree, found each frame the body is steered.
      *
-     * <p>Empty means the component contributes nothing, which is what a freshly added one does until
-     * somebody assigns a script. Deliberately not defaulted to something that walks: a component
-     * that moves a character before it has been told to is a surprise, and the surprise arrives on
-     * whoever mounted the prefab to look at it.
+     * <p>⚠️ <b>The script is not here any more.</b> It is a {@link ScriptComponent} — Unreal's
+     * actor blueprint — which also runs on the server and answers to notifies and montages, none
+     * of which is input. This component is the binding: Unreal's {@code UEnhancedInputComponent},
+     * which owns the frame cache the handlers write into and runs each script's
+     * {@code Input Action} entries when an action fires. Found rather than cached because the
+     * tree is editable while it runs and at most one entity on a client is steered.
      */
-    @Configurable(name = "es.input.script", tips = "es.input.script.tip")
-    @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
-    private AssetRef script = AssetRef.EMPTY;
-
-    /** Rebuilt when the reference changes or the asset is saved over. */
-    @Nullable
-    private EsScriptRunner runner;
-    private String resolvedScript = "";
-    @Nullable
-    private CompoundTag resolvedTag;
+    private final List<ScriptComponent> scripts = new ArrayList<>();
 
 
     @Override
     public String type() {
         return TYPE;
-    }
-
-    public String scriptRef() {
-        return script.ref();
-    }
-
-    public void setScriptRef(String ref) {
-        this.script = AssetRef.of(ref);
     }
 
     /**
@@ -185,7 +161,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Override
     public void produceInput(int simTick, MoveIntentBuilder out) {
-        if (runner() == null) {
+        if (!anyScriptListens()) {
             // no script, no opinion — which is what a component nobody has finished configuring
             // should be, rather than a thing that actively asks for zero
             return;
@@ -243,26 +219,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * One entry node and the action it waits on.
-     *
-     * <p>Resolved when the script is loaded rather than per frame: the action id is a node option,
-     * and reading an option goes through a map probe and a coercion. It never changes between
-     * reloads.
-     */
-    private record Entry(NodeModel node, String actionId) {
-    }
-
-    /**
-     * Rebuilt with the runner. <b>One list, because there is one clock.</b>
-     *
-     * <p>⚠️ There were two, split by a {@code clock} option on the entry node, and it was the worst
-     * kind of mistake: an author was being asked a question about <i>this class's</i> plumbing —
-     * "is the request open when your handler runs" — dressed up as a property of their own graph. A
-     * wrong answer was silent. The question is gone, not answered better.
-     */
-    private List<Entry> entries = List.of();
-
-    /**
      * <b>Runs the author's graph — all of it, every frame, whenever an action did something.</b>
      *
      * <p>This is the <b>only</b> place a script runs. An action's events are raised by the
@@ -292,23 +248,18 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (!steeredHere()) {
             return;
         }
-        EsScriptRunner active = runner();
-        if (active == null || entries.isEmpty()) {
+        findScripts();
+        if (scripts.isEmpty()) {
             return;
         }
-        live.clear();
-        ActionSource actions = ActionSource.Holder.get();
-        for (int i = 0; i < entries.size(); i++) {
-            Entry entry = entries.get(i);
-            if (actions.state(entry.actionId()).event() != TriggerEvent.NONE) {
-                live.add(entry.node());
-            }
-        }
         frameCache.reset(controlYaw(), controlPitch());
-        if (!live.isEmpty()) {
-            pendingYaw = 0f;
-            pendingPitch = 0f;
-            active.execute(this, deltaSeconds, live);
+        pendingYaw = 0f;
+        pendingPitch = 0f;
+        boolean ran = false;
+        for (int i = 0; i < scripts.size(); i++) {
+            ran |= scripts.get(i).runInput(this, deltaSeconds);
+        }
+        if (ran) {
             applyControlRotation();
         }
         // ⚠️ The edges, taken before the next reset can drop them, and WITHOUT the two bits that
@@ -421,52 +372,24 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         pendingPitch += pitch;
     }
 
-    /** This tick's live entries. Reused — {@code produceInput} runs once per tick per player. */
-    private final List<NodeModel> live = new ArrayList<>();
-
-    @Nullable
-    private EsScriptRunner runner() {
-        String ref = script.ref();
-        if (ref.isEmpty()) {
-            runner = null;
-            resolvedScript = "";
-            resolvedTag = null;
-            return null;
+    /** Every script on the tree, root down; empty for a tree with none. */
+    private void findScripts() {
+        scripts.clear();
+        var tree = tree();
+        if (tree != null) {
+            tree.root().getComponentsInChildren(ScriptComponent.class, scripts);
         }
-        CompoundTag tag = assets().script(ref);
-        // Identity, not equality: the library hands out a new tag when an asset is saved over, which
-        // is how a component notices an edit without diffing anything. Same trick
-        // AnimationBlueprintComponent uses on the blueprint's IR.
-        if (!ref.equals(resolvedScript) || tag != resolvedTag) {
-            resolvedScript = ref;
-            resolvedTag = tag;
-            runner = EsScriptRunner.of(tag);
-            entries = indexEntries(runner);
-        }
-        return runner;
     }
 
-    /**
-     * Every {@code InputActionEvent} in the graph, paired with the action it waits on.
-     *
-     * <p>An entry naming no action is kept out: it would be asked about the empty id every tick, and
-     * a silent action never fires, so it is work that cannot produce anything. An author who has
-     * dropped the node in and not yet picked an action has exactly that node.
-     */
-    private static List<Entry> indexEntries(@Nullable EsScriptRunner runner) {
-        if (runner == null) {
-            return List.of();
-        }
-        List<NodeModel> nodes = runner.graph().entriesOf(EsInputNodes.InputActionEvent.class);
-        List<Entry> found = new ArrayList<>(nodes.size());
-        for (NodeModel node : nodes) {
-            if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsInputNodes.InputActionEvent event
-                    && !event.actionId().isEmpty()) {
-                found.add(new Entry(node, event.actionId()));
+    /** Whether any script on the tree has an {@code Input Action} entry to run. */
+    private boolean anyScriptListens() {
+        findScripts();
+        for (int i = 0; i < scripts.size(); i++) {
+            if (scripts.get(i).hasInputEntries()) {
+                return true;
             }
         }
-        return List.copyOf(found);
+        return false;
     }
 
     // ---- what the script may reach ----
@@ -514,6 +437,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
 
     @Override
     public String toString() {
-        return "PlayerInputComponent{script=" + script.ref() + "}";
+        return "PlayerInputComponent{}";
     }
 }

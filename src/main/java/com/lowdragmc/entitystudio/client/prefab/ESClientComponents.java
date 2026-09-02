@@ -55,5 +55,8 @@ public final class ESClientComponents {
                 com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.TYPE), Icons.LEFT_CLICK);
         ComponentIcons.register(ESComponents.of(
                 com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent.TYPE), Icons.EYE);
+        ComponentIcons.register(ESComponents.of(
+                com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE),
+                Icons.NODE);
     }
 }

@@ -1002,9 +1002,10 @@ public final class PlayerScriptGameTest {
             }
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
-            PlayerInputComponent input = new PlayerInputComponent();
-            input.setScriptRef(SCRIPT_REF);
-            root.addComponent(input);
+            root.addComponent(new PlayerInputComponent());
+            var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+            script.setScriptRef(SCRIPT_REF);
+            root.addComponent(script);
             // A camera too, at its defaults — which are vanilla's, so every test that does not
             // touch it is unaffected. It is here so that the one that DOES touch it
             // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.

@@ -925,9 +925,12 @@ public final class CharacterExample {
         // because they are two decisions — and because that is the split Unreal makes, where the
         // pawn binds actions and the PlayerController owns the mapping contexts. A weapon prefab
         // mounted on a hand contributes a context and no script at all.
-        PlayerInputComponent keys = new PlayerInputComponent();
-        keys.setScriptRef(input.scriptRef());
-        root.addComponent(keys);
+        root.addComponent(new PlayerInputComponent());
+        // The script itself is a third component: Unreal's actor blueprint, which also runs on the
+        // server and answers to notifies - the input component only binds actions to it.
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);

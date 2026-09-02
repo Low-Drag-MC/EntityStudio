@@ -70,6 +70,92 @@ public final class EsMpFixtures {
     public static void install() {
         write(STRAFE_LOCKED, 0f);
         write(STRAFE_FREE, 180f);
+        writeScriptRole();
+    }
+
+    /** A mover, the input binding, and a script that reports where it runs — see {@link #roleScript}. */
+    public static final ResourceLocation SCRIPT_ROLE = PrefabLoader.defaultId("mp_script_role");
+
+    /**
+     * Where the role script lives on every side: the same path relative to each process's assets
+     * directory, so the reference the prefab carries is the same string on all three and each
+     * side resolves it to its own copy of the file — through the library on a client, through
+     * {@code ScriptFile} on the dedicated server.
+     */
+    private static java.io.File roleScriptFile() {
+        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpRoleScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+    }
+
+    private static void writeScriptRole() {
+        java.io.File file = roleScriptFile();
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, roleScript())) {
+            throw new IllegalStateException("could not write the role script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("ScriptRole");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(SCRIPT_ROLE, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + SCRIPT_ROLE);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} with script {} ({})", SCRIPT_ROLE, ref, file);
+    }
+
+    /**
+     * {@code Tick -> role = Get Net Role; local = Is Locally Controlled; branch = the exit Switch
+     * Has Authority took}. Every tick rather than Begin Play, so a copy whose role settles late
+     * still reports the settled answer.
+     */
+    private static net.minecraft.nbt.CompoundTag roleScript() {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var tick = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class, new org.joml.Vector2f(0, 0));
+        var role = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetNetRole.class, new org.joml.Vector2f(200, 150));
+        var setRole = setVar(model, "role", role, "role", 200, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, tick, "next", setRole, "trigger");
+        var local = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.IsLocallyControlled.class, new org.joml.Vector2f(400, 150));
+        var setLocal = setVar(model, "local", local, "out", 400, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setRole, "next", setLocal, "trigger");
+        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class, new org.joml.Vector2f(600, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setLocal, "next", sw, "trigger");
+        var authority = literal(model, "authority", 800, -80);
+        var remote = literal(model, "remote", 800, 80);
+        var setAuthority = setVar(model, "branch", authority, "out", 1000, -80);
+        var setRemote = setVar(model, "branch", remote, "out", 1000, 80);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, sw, "authority", setAuthority, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, sw, "remote", setRemote, "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+    }
+
+    /** {@code var = from.port}. */
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel setVar(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String var,
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel from, String port, float x, float y) {
+        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class, new org.joml.Vector2f(x, y));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(set, "varName", var);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, from, port, set, "value");
+        return set;
+    }
+
+    /** A string constant: Trim with a constant input, which hands it back unchanged. */
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel literal(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model, String value, float x, float y) {
+        var node = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class, new org.joml.Vector2f(x, y));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(node, "in", value);
+        return node;
     }
 
     /**
@@ -98,11 +184,12 @@ public final class EsMpFixtures {
         root.addComponent(mover);
 
         var input = clientInputAssets();
-        PlayerInputComponent keys = new PlayerInputComponent();
+        root.addComponent(new PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         if (input != null) {
-            keys.setScriptRef(input.scriptRef());
+            script.setScriptRef(input.scriptRef());
         }
-        root.addComponent(keys);
+        root.addComponent(script);
         var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
         if (input != null) {
             // the example's own context — the built-in controls plus its extra key. Left at its

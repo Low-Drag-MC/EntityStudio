@@ -915,9 +915,10 @@ public final class EsFixtures {
         var input = playerControls();
         ESObject root = new ESObject("PlayerControl");
         root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
-        var keys = new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent();
-        keys.setScriptRef(input.scriptRef());
-        root.addComponent(keys);
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
         var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);
