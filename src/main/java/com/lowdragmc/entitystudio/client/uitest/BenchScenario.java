@@ -19,10 +19,13 @@ import net.minecraft.world.phys.Vec3;
  * measured and say so; this is what replaces them with measurements. Read the report's log lines,
  * not its check count.
  *
- * <p>Slow, so it is worth excluding from a sweep:
- * {@code gradlew runClient -PldTest=group:entitystudio -PldTestExclude=es_bench}.
+ * <p>⚠️ <b>Not in the {@code entitystudio} group</b>, for the same reason {@code es_spark} is not:
+ * it is a tool, not a check. It spawns two thousand animated subjects across five tiers in six
+ * configurations twice over, which is twenty minutes a sweep spends to assert that entities exist —
+ * and a sweep is run to find out what broke, not to produce numbers nobody reads. Run it when the
+ * numbers are the question: {@code gradlew runClient -PldTest=es_bench}.
  */
-@LDLRegisterClient(name = "es_bench", group = "entitystudio", registry = UIScenario.REGISTRY,
+@LDLRegisterClient(name = "es_bench", group = "entitystudio_tools", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class BenchScenario implements UIScenario {
 
@@ -34,7 +37,7 @@ public class BenchScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        options.tags("entitystudio", "bench", "perf").guiScale(2)
+        options.tags("entitystudio", "bench", "perf", "tool").guiScale(2)
                 // three configurations per tier, twice each, plus a pool-size sweep at the top tier
                 // — which is the only way to get a before and an after off one machine on one day
                 .scenarioTimeoutMs(1_200_000)
