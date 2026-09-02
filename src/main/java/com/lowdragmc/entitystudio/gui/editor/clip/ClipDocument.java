@@ -2,12 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
+import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import net.minecraft.nbt.CompoundTag;
@@ -37,7 +39,7 @@ import java.util.Set;
  *
  * <ul>
  *   <li><b>Channels</b> — the base animation's own {@code (joint, path)} curves, as imported.</li>
- *   <li><b>Notifies</b> — Unreal's named notifies, which become {@link ClipEvent}s.</li>
+ *   <li><b>Notifies</b> — points and windows on lanes, which become {@link NotifyEvent}s.</li>
  *   <li><b>Curves</b> — named float curves, which become {@link ClipCurve}s.</li>
  *   <li><b>Additive layer</b> — per-joint corrections, <b>editor-only</b>, baked into the channels
  *       on the way out. See {@link AdditiveBake}.</li>
@@ -76,6 +78,13 @@ public final class ClipDocument {
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
     private final List<Notify> notifies = new ArrayList<>();
+    /**
+     * How many notify lanes the timeline shows — Unreal's {@code AnimNotifyTracks}, which is
+     * editor data ({@code AnimSequenceBase.h}: {@code WITH_EDITORONLY_DATA}). Never below one, and
+     * never below the highest lane a notify sits on; an empty lane an author added survives a
+     * save because it is written to the editor-only segment.
+     */
+    private int notifyLaneCount = 1;
     /**
      * Sync markers — landmarks other clips line themselves up against, not things that fire.
      * See {@link com.lowdragmc.entitystudio.core.clip.SyncMarker}.
@@ -291,22 +300,80 @@ public final class ClipDocument {
         public float[] outTangent() { return outTangent; }
     }
 
-    /** A time marker — UE calls these Notifies; it becomes a {@link ClipEvent}. */
+    /**
+     * One notify — Unreal's {@code FAnimNotifyEvent}; it becomes a {@link NotifyEvent}. A point
+     * when {@link #duration()} is zero, a window otherwise. Mutable, through the document.
+     */
     public static final class Notify {
         private float time;
-        private String id;
-        /** Structured arguments; see {@link ClipEvent}. Live — mutate through the document. */
+        private float duration;
+        private int track;
+        private String name;
+        /** Structured arguments; see {@link NotifyEvent}. Live — mutate through the document. */
         private CompoundTag args;
+        /** What runs it, or null for a named notify. Live: its rows edit it in place. */
+        @Nullable
+        private NotifyHandler handler;
+        private float triggerWeightThreshold = NotifyEvent.DEFAULT_WEIGHT_THRESHOLD;
+        private float triggerChance = 1f;
+        private boolean triggerOnDedicatedServer = true;
+        private boolean triggerOnFollower;
+        private NotifyTickType tickType = NotifyTickType.QUEUED;
 
-        private Notify(float time, String id, CompoundTag args) {
+        private Notify(float time, String name, CompoundTag args, int track) {
             this.time = time;
-            this.id = id;
+            this.name = name;
             this.args = args == null ? new CompoundTag() : args;
+            this.track = track;
+        }
+
+        private Notify(NotifyEvent from) {
+            this(from.time(), from.name(), from.args(), from.track());   // args() copies
+            duration = from.duration();
+            handler = from.handler() == null ? null : from.handler().copy();
+            triggerWeightThreshold = from.triggerWeightThreshold();
+            triggerChance = from.triggerChance();
+            triggerOnDedicatedServer = from.triggerOnDedicatedServer();
+            triggerOnFollower = from.triggerOnFollower();
+            tickType = from.tickType();
+        }
+
+        /** The asset form, clamped into the clip: a window cannot close after the clip has ended. */
+        public NotifyEvent toEvent(float clipDuration) {
+            float at = Math.min(time, clipDuration);
+            float length = Math.min(duration, Math.max(0f, clipDuration - at));
+            return new NotifyEvent(at, length, track, name, args, handler == null ? null : handler.copy(),
+                    triggerWeightThreshold, triggerChance, triggerOnDedicatedServer, triggerOnFollower,
+                    tickType);
+        }
+
+        /** An independent copy — what an undo snapshot holds. */
+        public Notify copy() {
+            Notify made = new Notify(time, name, args.copy(), track);
+            made.duration = duration;
+            made.handler = handler == null ? null : handler.copy();
+            made.triggerWeightThreshold = triggerWeightThreshold;
+            made.triggerChance = triggerChance;
+            made.triggerOnDedicatedServer = triggerOnDedicatedServer;
+            made.triggerOnFollower = triggerOnFollower;
+            made.tickType = tickType;
+            return made;
         }
 
         public float time() { return time; }
-        public String id() { return id; }
+        public float duration() { return duration; }
+        public boolean isState() { return duration > 0f; }
+        public float endTime() { return time + duration; }
+        public int track() { return track; }
+        public String name() { return name; }
         public CompoundTag args() { return args; }
+        @Nullable
+        public NotifyHandler handler() { return handler; }
+        public float triggerWeightThreshold() { return triggerWeightThreshold; }
+        public float triggerChance() { return triggerChance; }
+        public boolean triggerOnDedicatedServer() { return triggerOnDedicatedServer; }
+        public boolean triggerOnFollower() { return triggerOnFollower; }
+        public NotifyTickType tickType() { return tickType; }
     }
 
     // ------------------------------------------------------------------ construction
@@ -319,10 +386,10 @@ public final class ClipDocument {
             unpackKeys(channel, track.copyTimes(), track.copyValues());
             doc.channels.add(channel);
         }
-        for (int e = 0; e < clip.eventCount(); e++) {
-            ClipEvent event = clip.event(e);
-            doc.notifies.add(new Notify(event.time(), event.id(), event.args()));   // args() copies
+        for (int n = 0; n < clip.notifyCount(); n++) {
+            doc.notifies.add(new Notify(clip.notify(n)));
         }
+        doc.notifyLaneCount = doc.lanesInUse();
         for (int m = 0; m < clip.syncMarkerCount(); m++) {
             doc.markers.add(new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
         }
@@ -452,10 +519,9 @@ public final class ClipDocument {
             }
             tracks.add(buildTrack(channel));
         }
-        ClipEvent[] events = new ClipEvent[notifies.size()];
+        NotifyEvent[] events = new NotifyEvent[notifies.size()];
         for (int i = 0; i < events.length; i++) {
-            Notify notify = notifies.get(i);
-            events[i] = new ClipEvent(Math.min(notify.time, duration), notify.id, notify.args);
+            events[i] = notifies.get(i).toEvent(duration);
         }
         List<ClipCurve> built = new ArrayList<>(curves.size());
         for (Curve curve : curves) {
@@ -1208,10 +1274,16 @@ public final class ClipDocument {
     /** Live view, ordered by time. */
     public List<Notify> notifies() { return notifies; }
 
-    public Notify addNotify(float time, String id, @Nullable CompoundTag args) {
-        Notify notify = new Notify(Math.max(0f, time), id == null ? "" : id,
-                args == null ? new CompoundTag() : args.copy());
+    /** A point on lane 0. */
+    public Notify addNotify(float time, String name, @Nullable CompoundTag args) {
+        return addNotify(time, name, args, 0);
+    }
+
+    public Notify addNotify(float time, String name, @Nullable CompoundTag args, int track) {
+        Notify notify = new Notify(Math.max(0f, time), name == null ? "" : name,
+                args == null ? new CompoundTag() : args.copy(), Math.max(0, track));
         notifies.add(notify);
+        notifyLaneCount = Math.max(notifyLaneCount, notify.track + 1);
         sortNotifies();
         touch();
         return notify;
@@ -1231,6 +1303,7 @@ public final class ClipDocument {
             return;
         }
         notifies.add(notify);
+        notifyLaneCount = Math.max(notifyLaneCount, notify.track + 1);
         sortNotifies();
         touch();
     }
@@ -1249,10 +1322,27 @@ public final class ClipDocument {
         touch();
     }
 
-    public void setNotifyId(Notify notify, String id) {
-        String next = id == null ? "" : id;
-        if (next.equals(notify.id)) return;
-        notify.id = next;
+    /** Zero makes it a point again; the window is clamped into the clip only on the way to the asset. */
+    public void setNotifyDuration(Notify notify, float duration) {
+        float length = Math.max(0f, duration);
+        if (length == notify.duration) return;
+        notify.duration = length;
+        touch();
+    }
+
+    public void setNotifyTrack(Notify notify, int track) {
+        int lane = Math.max(0, track);
+        if (lane == notify.track) return;
+        notify.track = lane;
+        notifyLaneCount = Math.max(notifyLaneCount, lane + 1);
+        sortNotifies();
+        touch();
+    }
+
+    public void setNotifyName(Notify notify, String name) {
+        String next = name == null ? "" : name;
+        if (next.equals(notify.name)) return;
+        notify.name = next;
         touch();
     }
 
@@ -1263,8 +1353,101 @@ public final class ClipDocument {
         touch();
     }
 
+    /** A different kind is a different object; null makes the notify a named one. */
+    public void setNotifyHandler(Notify notify, @Nullable NotifyHandler handler) {
+        if (handler == notify.handler) return;
+        notify.handler = handler;
+        touch();
+    }
+
+    /** A handler's own rows edited it in place; the document only learns that something changed. */
+    public void notifyHandlerEdited(Notify notify) {
+        if (notify.handler != null) {
+            touch();
+        }
+    }
+
+    public void setNotifyWeightThreshold(Notify notify, float threshold) {
+        float next = Math.max(0f, threshold);
+        if (next == notify.triggerWeightThreshold) return;
+        notify.triggerWeightThreshold = next;
+        touch();
+    }
+
+    public void setNotifyChance(Notify notify, float chance) {
+        float next = Math.max(0f, Math.min(1f, chance));
+        if (next == notify.triggerChance) return;
+        notify.triggerChance = next;
+        touch();
+    }
+
+    public void setNotifyDedicatedServer(Notify notify, boolean on) {
+        if (on == notify.triggerOnDedicatedServer) return;
+        notify.triggerOnDedicatedServer = on;
+        touch();
+    }
+
+    public void setNotifyFollower(Notify notify, boolean on) {
+        if (on == notify.triggerOnFollower) return;
+        notify.triggerOnFollower = on;
+        touch();
+    }
+
+    public void setNotifyTickType(Notify notify, NotifyTickType tickType) {
+        NotifyTickType next = tickType == null ? NotifyTickType.QUEUED : tickType;
+        if (next == notify.tickType) return;
+        notify.tickType = next;
+        touch();
+    }
+
     private void sortNotifies() {
-        notifies.sort(Comparator.comparingDouble(Notify::time));
+        notifies.sort(Comparator.comparingDouble(Notify::time).thenComparingInt(Notify::track));
+    }
+
+    /** Lowest lane count that shows every notify: one more than the highest lane in use, at least one. */
+    private int lanesInUse() {
+        int lanes = 1;
+        for (Notify notify : notifies) {
+            lanes = Math.max(lanes, notify.track + 1);
+        }
+        return lanes;
+    }
+
+    /** How many notify lanes the timeline shows. */
+    public int notifyLaneCount() {
+        return Math.max(notifyLaneCount, lanesInUse());
+    }
+
+    /** One more lane, below the last. Unreal's "Add Notify Track". */
+    public int addNotifyLane() {
+        notifyLaneCount = notifyLaneCount() + 1;
+        touch();
+        return notifyLaneCount - 1;
+    }
+
+    /**
+     * Removes a lane and closes the gap — every notify on a later lane moves up one. Refused for
+     * a lane that still carries a notify (Unreal asks first; we simply do not offer it), and for
+     * the last lane standing.
+     */
+    public boolean removeNotifyLane(int lane) {
+        if (lane < 0 || notifyLaneCount() <= 1 || lane >= notifyLaneCount()) {
+            return false;
+        }
+        for (Notify notify : notifies) {
+            if (notify.track == lane) {
+                return false;
+            }
+        }
+        for (Notify notify : notifies) {
+            if (notify.track > lane) {
+                notify.track--;
+            }
+        }
+        notifyLaneCount = notifyLaneCount() - 1;
+        sortNotifies();
+        touch();
+        return true;
     }
 
     /**
@@ -1278,13 +1461,12 @@ public final class ClipDocument {
      * <p>New {@link Notify} instances every time, deliberately. Nothing outside a single interaction
      * may hold one across an undo, and that is easier to guarantee than to remember.
      */
-    public void replaceNotifies(List<float[]> times, List<String> ids, List<CompoundTag> args) {
+    public void replaceNotifies(List<Notify> snapshot, int laneCount) {
         notifies.clear();
-        for (int i = 0; i < times.size(); i++) {
-            notifies.add(new Notify(times.get(i)[0],
-                    i < ids.size() ? ids.get(i) : "",
-                    i < args.size() ? args.get(i).copy() : new CompoundTag()));
+        for (Notify notify : snapshot) {
+            notifies.add(notify.copy());
         }
+        notifyLaneCount = Math.max(1, laneCount);
         sortNotifies();
         touch();
     }
@@ -1368,6 +1550,10 @@ public final class ClipDocument {
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
+        // only when the author added an empty lane: the ones in use are implied by the notifies
+        if (notifyLaneCount > lanesInUse()) {
+            tag.putInt("notifyLanes", notifyLaneCount);
+        }
         return tag;
     }
 
@@ -1376,6 +1562,7 @@ public final class ClipDocument {
         additive.clear();
         previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
+        notifyLaneCount = Math.max(lanesInUse(), tag == null ? 1 : tag.getInt("notifyLanes"));
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {

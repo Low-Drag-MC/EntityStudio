@@ -240,7 +240,7 @@ class BlendProfileGraphTest {
                         com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
                         com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{arm, 0, 0, arm, 0, 0})},
-                new com.lowdragmc.entitystudio.core.clip.ClipEvent[0], null);
+                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES, null);
     }
 
     private static AnimGraphInstance transitioning(String profileRef, BlendProfile... all) {

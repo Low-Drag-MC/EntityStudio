@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
@@ -45,7 +44,7 @@ public class ClipResource extends Resource<Clip> {
         if (tag instanceof CompoundTag compound) {
             return ClipCodec.read(compound);
         }
-        return new Clip("empty", 1f / 60f, false, new Track[0], new ClipEvent[0], null);
+        return new Clip("empty", 1f / 60f, false, new Track[0], Clip.NO_NOTIFIES, null);
     }
 
     @Override

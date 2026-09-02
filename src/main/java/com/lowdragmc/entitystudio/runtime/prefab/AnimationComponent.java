@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -71,13 +70,20 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     /** False until the current live supplier has been bound once, so a null clip still rebinds. */
     private boolean liveBound;
 
-    /** See {@link #setEventListener}. */
+    /** See {@link #setNotifyListener}. */
     @Nullable
-    private java.util.function.Consumer<ClipEvent> eventListener;
+    private java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> notifyListener;
+    /** What this clip crossed since the last dispatch, and which of its windows are open. */
+    private final com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue =
+            new com.lowdragmc.entitystudio.core.notify.NotifyQueue();
+    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
+            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+    /** One complaint per component: a handler that throws does so every crossing. */
+    private boolean notifyHandlerFailed;
     /**
      * Whether the next {@link #advance} should treat the playhead as having just arrived.
      *
-     * <p>{@code collectEvents} covers the half-open window {@code (prev, cur]}, so an event sitting
+     * <p>{@code collectNotifies} covers the half-open window {@code (prev, cur]}, so a notify sitting
      * exactly at the time playback started would never be inside one. Nudging the first window's
      * lower bound below the playhead is how {@code SequencePlayerNode} handles the same thing
      * ({@code justReset}), and it is what makes a footstep at t=0 fire when you press play.
@@ -122,6 +128,7 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     public void stop() {
         playing = false;
         setTime(0);
+        endNotifyStates();   // a rewind cuts every open window short; nothing will tick it again
     }
 
     public boolean isPlaying() {
@@ -312,12 +319,24 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     @Override
     public void evaluateFrame() {
         if (frameStep > 0f) {
-            advance(frameStep);
+            step(frameStep);
         }
     }
 
     /**
-     * Advances the playhead by {@code seconds} and re-poses.
+     * The end of the frame: delivers what {@link #evaluateFrame} queued, on the render thread —
+     * see {@link ESComponent#afterFrame}.
+     */
+    @Override
+    public void afterFrame(float deltaSeconds) {
+        if (frameStep > 0f) {
+            dispatchNotifies(frameStep);
+        }
+    }
+
+    /**
+     * Advances the playhead by {@code seconds}, re-poses, <b>and delivers the notifies it crossed</b>
+     * — both halves and the frame's end in one call, for a caller holding this component directly.
      *
      * <p><b>Takes an amount of time, not a frame.</b> Where the number comes from is the caller's
      * problem, and the callers disagree about it on purpose: {@link #updateFrame} passes the frame the
@@ -328,6 +347,12 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      * <p>Resolution is not done here — {@link #clip()} is lazy and every caller goes through it.
      */
     public void advance(float seconds) {
+        step(seconds);
+        dispatchNotifies(seconds);
+    }
+
+    /** The worker-safe half of {@link #advance}: move the playhead, record what it crossed, pose. */
+    private void step(float seconds) {
         if (!playing || seconds <= 0f) {
             return;
         }
@@ -340,25 +365,65 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             time = resolved.duration();
             playing = false;
         }
-        if (resolved != null && eventListener != null) {
+        if (resolved != null) {
             // The clip's own rule, not a second copy of it: laps, the (prev, cur] window and the
             // saturating non-looping case are all decided in one place, which is the only way the
             // editor's preview and a graph in the world can agree about when a notify fires.
-            resolved.collectEvents(previous, time, eventListener);
+            notifyQueue.collectFrom(resolved, previous, time, resolved.loop(), 1f, true, 0);
         }
         applyPose();
     }
 
     /**
-     * Watches the notifies this clip fires as it plays — the clip editor's preview, and nothing in
-     * the world.
-     *
-     * <p><b>Only {@link #advance} fires them, never {@link #setTime}.</b> Scrubbing is looking, not
-     * playing: dragging the playhead across a footstep in the timeline should not stamp a footprint,
-     * and Unreal's scrub does not fire notifies either.
+     * Delivers what {@link #step} queued — a handler runs, a listener sees it. Game thread. The
+     * single-clip counterpart of {@code AnimGraphInstance.dispatchNotifies}; there is no Event Graph
+     * here, so a named notify reaches only the listener.
      */
-    public void setEventListener(@Nullable java.util.function.Consumer<ClipEvent> listener) {
-        this.eventListener = listener;
+    private void dispatchNotifies(float seconds) {
+        if (notifyQueue.isEmpty() && notifyDispatcher.activeCount() == 0) {
+            return;
+        }
+        notifyDispatcher.dispatch(notifyQueue, seconds, this::fireNotify);
+    }
+
+    /** Ends every open window now, as cut short. */
+    public void endNotifyStates() {
+        if (notifyDispatcher.activeCount() != 0) {
+            notifyDispatcher.endAll(this::fireNotify);
+        }
+    }
+
+    private void fireNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        var handler = fire.event().handler();
+        if (handler != null && !notifyHandlerFailed) {
+            var tree = owner == null ? null : owner.tree();
+            boolean preview = liveClip != null || (tree != null && tree.isEditor());
+            if (!preview || handler.shouldFireInEditor()) {
+                try {
+                    handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner));
+                } catch (RuntimeException e) {
+                    notifyHandlerFailed = true;
+                    com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                            "Notify handler {} threw on '{}'; handlers are disabled for this component",
+                            handler.type(), fire.name(), e);
+                }
+            }
+        }
+        if (notifyListener != null) {
+            notifyListener.accept(fire);
+        }
+    }
+
+    /**
+     * Watches every notify delivery this clip makes as it plays — the clip editor's preview, and
+     * nothing in the world.
+     *
+     * <p><b>Only {@link #advance} (or the frame pass) delivers, never {@link #setTime}.</b> Scrubbing
+     * is looking, not playing: dragging the playhead across a footstep in the timeline should not
+     * stamp a footprint, and Unreal's scrub does not fire notifies either.
+     */
+    public void setNotifyListener(@Nullable java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+        this.notifyListener = listener;
     }
 
     /** Samples every track at the current time into the pose, then re-derives the model pose. */

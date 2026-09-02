@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -152,7 +151,7 @@ public final class CurveValueGameTest {
     private static Clip clipWithCurve(String name, String curveName, float value) {
         Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0});
-        return new Clip(name, 1f, true, new Track[]{track}, new ClipEvent[0],
+        return new Clip(name, 1f, true, new Track[]{track}, Clip.NO_NOTIFIES,
                 new ClipCurve[]{new ClipCurve(curveName, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{value, value})}, null);
     }

@@ -517,11 +517,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     public void advance(float seconds) {
         prepareFrame(seconds, null);
         evaluateFrame();
+        afterFrame(seconds);
     }
 
     // ---- what prepareFrame decided, for the evaluateFrame that follows it ----
 
     private transient boolean framePrepared;
+    /** Whether this frame's update ran, so {@link #afterFrame} has something to deliver. */
+    private transient boolean frameDispatchPending;
     private transient float frameStep;
     private transient boolean frameUpdate;
     @Nullable
@@ -539,6 +542,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void prepareFrame(float seconds, @Nullable ESUpdateRate rate) {
         framePrepared = false;
+        frameDispatchPending = false;
         maintainLayers();
         EntityAnimator current = animator;
         if (current == null || owner == null) {
@@ -557,6 +561,27 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             current.prepareFrame(frameStep, parallelEventGraph);
         }
         framePrepared = true;
+        frameDispatchPending = frameUpdate;
+    }
+
+    /**
+     * The end of the frame: delivers the notifies this frame's pose walk queued.
+     *
+     * <p>Only on a frame the graph was actually updated on — under Update Rate Optimization a
+     * skipped frame queued nothing and must not end every active state notify for want of a
+     * mention. See {@link EntityAnimator#dispatchNotifies} and
+     * {@link com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance#dispatchNotifies}.
+     */
+    @Override
+    public void afterFrame(float deltaSeconds) {
+        if (!frameDispatchPending) {
+            return;
+        }
+        frameDispatchPending = false;
+        EntityAnimator current = animator;
+        if (current != null) {
+            current.dispatchNotifies(frameStep);
+        }
     }
 
     /**
@@ -615,6 +640,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         current.instance().setHost(owner);
         current.instance().setMovementSource(
                 owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
+        // a preview honours a handler's "not in the editor"; the dedicated-server half arrives
+        // with the server-side montage, which is the first thing that will queue a notify there
+        var tree = owner.tree();
+        current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()), false);
     }
 
     /** Re-checks layer assets and retries broken links, both on their own cooldowns. */
@@ -744,7 +773,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         resolvedBlueprint = blueprint.ref();
         resolvedSkeleton = skeleton.ref();
         if (owner == null) {
-            animator = null;
+            dropAnimator();
             return;
         }
         CompoundTag irTag;
@@ -756,12 +785,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             lastLiveIr = irTag;
         } else {
             if (blueprint.isEmpty()) {
-                animator = null;
+                dropAnimator();
                 return;
             }
             irTag = assets().blueprintIr(blueprint.ref());
             if (irTag == null) {
-                animator = null;
+                dropAnimator();
                 return;
             }
             resolvedIr = irTag;
@@ -771,7 +800,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // a second character is imported
         Skeleton rig = assets().skeleton(skeleton.ref());
         if (rig == null) {
-            animator = null;
+            dropAnimator();
             releaseBones();
             return;
         }
@@ -787,6 +816,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             return;   // keep the last good instance (Stale); the failure was logged once
         }
         lastFailureSignature = null;
+        dropAnimator();
         animator = new EntityAnimator(binding);
         installEventGraph(binding);
         // the links lived on the OLD instance's node states, and the cached implementations were
@@ -810,6 +840,29 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             InspectorRefresh.request();
         }
         timelineEpoch++;
+    }
+
+    /**
+     * Lets go of the running instance, ending any state notify the playhead was inside — a window
+     * nothing will ever tick again is closed as cut short, not left open (Unreal's
+     * {@code UninitializeAnimation} ends them for the same reason).
+     */
+    private void dropAnimator() {
+        EntityAnimator current = animator;
+        if (current != null) {
+            current.instance().endNotifyStates();
+        }
+        animator = null;
+    }
+
+    @Override
+    public void onDisable() {
+        // the same closing: a disabled component's windows will not be ticked again
+        EntityAnimator current = animator;
+        if (current != null) {
+            current.instance().endNotifyStates();
+        }
+        super.onDisable();
     }
 
     /**

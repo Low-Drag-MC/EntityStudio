@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -36,7 +35,7 @@ public class RootMotionTest {
                 new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
         Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, distance});
-        return new Clip(name, 1f, loop, new Track[]{inPlace}, new ClipEvent[0],
+        return new Clip(name, 1f, loop, new Track[]{inPlace}, Clip.NO_NOTIFIES,
                 new RootMotionTrack(travel, 1f));
     }
 

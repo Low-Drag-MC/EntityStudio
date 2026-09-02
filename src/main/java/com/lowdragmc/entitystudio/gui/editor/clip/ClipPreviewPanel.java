@@ -387,18 +387,20 @@ public class ClipPreviewPanel extends UIElement {
     }
 
     /**
-     * A notify the preview just fired, back to the document object the timeline drew.
+     * A delivery the preview just made, back to the document object the timeline drew.
      *
      * <p>Matched on id <b>and</b> time rather than by index: {@code toAsset} happens to build the
      * event array in notify order today, and a highlight that lights the wrong marker the day it
      * stops doing so would be a very quiet lie. Two notifies that genuinely agree on both light
      * together, which is the honest answer — they are indistinguishable to everything downstream too.
      */
-    private void onNotifyFired(com.lowdragmc.entitystudio.core.clip.ClipEvent event) {
+    private void onNotifyFired(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        var event = fire.event();
         for (ClipDocument.Notify notify : state.document.notifies()) {
-            if (notify.id().equals(event.id())
-                    && Math.abs(notify.time() - event.time()) <= ClipDocument.TIME_EPSILON) {
-                state.notifyFired(notify);
+            if (notify.name().equals(event.name()) && notify.track() == event.track()
+                    && Math.abs(notify.time() - event.time()) <= ClipDocument.TIME_EPSILON
+                    && Math.abs(notify.duration() - event.duration()) <= ClipDocument.TIME_EPSILON) {
+                state.notifyFired(notify, fire.phase());
             }
         }
     }
@@ -487,7 +489,7 @@ public class ClipPreviewPanel extends UIElement {
             return;
         }
         component.setLiveClip(state.document::toAsset);
-        component.setEventListener(this::onNotifyFired);
+        component.setNotifyListener(this::onNotifyFired);
         previewTree = tree;
         previewRoot = root;
         driver = component;

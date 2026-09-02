@@ -16,9 +16,9 @@ import java.util.function.Consumer;
  * Entirely clock-driven from outside: the host feeds {@link #update} a delta (editor
  * PreviewClock today, game clock later) and pulls the pose with {@link #evaluate}.
  *
- * <p>Per frame: {@code update(dt)} → {@code evaluate(out)} → {@code drainEvents(...)}.
- * The event buffer is cleared at the start of each update; drain between update and the
- * next update to not lose events.
+ * <p>Per frame: {@code update(dt)} → {@code evaluate(out)} → {@code dispatchNotifies(dt)}, the last
+ * on the game thread once the first two have been joined. The notify queue and the state-change
+ * buffer are both cleared at the start of each update.
  */
 public final class AnimGraphInstance {
     private final AnimGraphBinding binding;
@@ -59,32 +59,25 @@ public final class AnimGraphInstance {
     @org.jetbrains.annotations.Nullable
     private EventGraphRunner eventGraph;
     private final PosePool pool;
+    /** State-machine enter/exit events, for the host to drain. See {@link GraphEvent}. */
     private final List<GraphEvent> events = new ArrayList<>();
     /**
-     * This instance's own events, held back for {@link #dispatchDeferredEvents} — non-empty only in
-     * the frames where the host ran the Event Graph itself.
-     *
-     * <p>A second list rather than an index into {@link #events}, because a layer's events are
-     * <b>moved</b> into its parent as its frame closes ({@code endLinkedFrame}), so by the time a
-     * deferred dispatch runs there is nothing left in the layer's own buffer to point at — and
-     * firing the parent's handlers for a layer's notify is exactly what {@link #dispatchOwnEvents}
-     * exists to prevent.
-     *
-     * <p>Cleared as it is filled, so a host that defers and then never dispatches drops one frame's
-     * events rather than accumulating them for ever.
+     * What this update's players crossed, filled during the tree walk on whatever thread it runs
+     * on, and delivered by {@link #dispatchNotifies} on the game thread. See
+     * {@link com.lowdragmc.entitystudio.core.notify.NotifyQueue} for why the two are separate.
      */
-    private final List<GraphEvent> deferredOwnEvents = new ArrayList<>();
-    /**
-     * Whether this update's notifies are the host's to dispatch.
-     *
-     * <p>Set from {@link #eventGraphRanAhead} as the frame opens: a host that took the Event Graph
-     * onto the render thread has to take its notify handlers too, because a handler <i>is</i> the
-     * Event Graph — same blueprint, same executor, same shared prepared structure, and the same
-     * author-written nodes that may play a sound or spawn a particle. Dispatching them from inside
-     * the tree walk would put all of that on a worker thread while the switch that was supposed to
-     * keep it off one reads "off".
-     */
-    private boolean eventDispatchIsHosts;
+    private final com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue =
+            new com.lowdragmc.entitystudio.core.notify.NotifyQueue();
+    /** Which state notifies are between their begin and their end — per instance, like Unreal's. */
+    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
+            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+    /** Host-facing observers of every delivery — the editor's highlight, a test. Never the dispatch itself. */
+    private final List<java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire>>
+            notifyListeners = new ArrayList<>();
+    /** Whether a preview is playing this, so a handler's {@code shouldFireInEditor} is honoured. */
+    private boolean editorPreview;
+    /** One complaint per instance: a handler that throws does so every crossing for every entity. */
+    private boolean notifyHandlerFailed;
     /**
      * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
      * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
@@ -608,14 +601,16 @@ public final class AnimGraphInstance {
      * roots run, and Main is not one of them.
      */
     private void beginFrame(float dt) {
-        // Whoever ran the Event Graph owns its notify handlers as well, for the whole of this frame.
-        eventDispatchIsHosts = eventGraphRanAhead;
         if (eventGraphRanAhead) {
             eventGraphRanAhead = false;   // this step's Event Graph already ran — see runEventGraphs
         } else {
             tickEventGraph(dt);
         }
         events.clear();
+        // ⚠️ What the previous update queued is gone here whether or not anybody dispatched it. The
+        // host dispatches between the join and the next update — see dispatchNotifies — and a host
+        // that never does loses one update's notifies rather than accumulating them for ever.
+        notifyQueue.reset();
         updatedLayerRootCount = 0;
         java.util.Arrays.fill(rootMotion, 0f);
         java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
@@ -648,16 +643,6 @@ public final class AnimGraphInstance {
 
     private void endFrame() {
         endSyncFrame();
-        // BEFORE the layers hand theirs up, because at this point `events` holds exactly the ones
-        // this graph produced — see dispatchOwnEvents. Which of the two happens here is the only
-        // thing the host's choice changes; "exactly the ones this graph produced" is read at the
-        // same moment either way.
-        if (eventDispatchIsHosts) {
-            deferredOwnEvents.clear();
-            deferredOwnEvents.addAll(events);
-        } else {
-            dispatchOwnEvents();
-        }
         for (AnimGraphInstance linked : linkedInstances) {
             linked.endLinkedFrame(this);
         }
@@ -673,6 +658,8 @@ public final class AnimGraphInstance {
 
     /** Resets everything to initial state (players to start, state machines to entry). */
     public void resetToInitial() {
+        // a window the playhead was inside is cut short, not left open across a rewind
+        endNotifyStates();
         java.util.Arrays.fill(syncPhase, 0f);
         java.util.Arrays.fill(syncLeaderDuration, 0f);
         CompiledAnimGraph graph = binding.graph();
@@ -976,7 +963,8 @@ public final class AnimGraphInstance {
             parent.rootMotion[i] += rootMotion[i];
             rootMotion[i] = 0f;
         }
-        // events are how a clip's notifies reach the host; a layer's must not be stranded
+        // a layer's state changes are hoisted so a host draining the top instance sees them; its
+        // notifies are NOT — each instance dispatches its own, see dispatchNotifies
         parent.events.addAll(events);
         events.clear();
         hoistCurvesTo(parent);
@@ -1208,96 +1196,144 @@ public final class AnimGraphInstance {
         return curveValue(curveIndex(name));
     }
 
-    // ---- events
+    // ---- state-change events
 
     public void pushEvent(GraphEvent event) {
         events.add(event);
     }
 
-    /**
-     * Hands this update's events to the Event Graph — the production consumer clip notifies never
-     * had.
-     *
-     * <p>Until this existed, {@code pushEvent} was written by two players and a state machine and
-     * read by <b>nothing outside tests</b>: an author could place a footstep on a clip, watch it
-     * cross the playhead, and have the game do nothing, with no error to explain it. (The buffer
-     * itself was never a leak — {@code beginFrame} clears it every update — so the symptom was
-     * silence, not growth.)
-     *
-     * <p><b>Each instance dispatches its own, never a layer's.</b> A linked layer runs its own
-     * blueprint with its own Event Graph, so its notify belongs to that graph — which is exactly
-     * what Unreal does ({@code USkeletalMeshComponent::ConditionallyDispatchQueuedAnimEvents} calls
-     * {@code DispatchQueuedAnimEvents} on every linked instance and then on the main one). The
-     * layer's events are still hoisted to the parent afterwards so a host draining the top instance
-     * sees all of them; dispatching before the hoist is what stops the parent firing them a second
-     * time.
-     *
-     * <p><b>Not drained.</b> {@link #drainEvents} stays the host-facing way to observe a frame's
-     * events (the editor's preview, tests), and consuming them here would take that away.
-     */
-    private void dispatchOwnEvents() {
-        if (eventGraph == null) {
-            return;
-        }
-        // The count is taken first, and the loop is indexed rather than a for-each: a handler may do
-        // anything, and if one ever ends up pushing an event this has to be a bounded pass over
-        // what the update produced rather than a ConcurrentModificationException — or, worse, a
-        // handler that feeds itself.
-        int count = events.size();
-        for (int i = 0; i < count; i++) {
-            eventGraph.onEvent(this, events.get(i));
-        }
-    }
-
-    /**
-     * Fires the notify handlers for the events the <b>previous</b> update produced, for a host that
-     * took {@link #runEventGraphs} on itself.
-     *
-     * <p><b>The other half of {@code runEventGraphs}, and it is not optional for a host that calls
-     * that one.</b> A notify handler is an entry into the same Event Graph {@code run} enters: same
-     * executor, same shared prepared structure, same author-written nodes. Splitting {@code run}
-     * onto the render thread and leaving dispatch inside the tree walk would leave the half that
-     * runs arbitrary graph code on a worker — over a structure nothing sealed, since a host only
-     * hoists {@code run} when the graph said it was <i>not</i> ready for a worker. A caller that
-     * only calls {@link #update} is unaffected: dispatch stays inline, where it always was.
-     *
-     * <p><b>Call it before {@code runEventGraphs}, not after.</b> That puts a handler in the same
-     * place in the causal order it has always occupied — after the update that found the notify,
-     * before the next {@code run} that reads what it wrote — and in the same memo generation, since
-     * nothing has cleared the executor's cache yet. Dispatching after {@code run} instead would make
-     * every handler re-pull inputs it could have had for free, and a variable it writes would be
-     * read a frame later than it is now.
-     *
-     * <p>⚠️ The handler therefore runs at the top of the frame <i>after</i> the one that found the
-     * notify, rather than at the bottom of that one. That is one frame, and only for a blueprint
-     * whose author turned {@code parallelEventGraph} off or whose graph refused to seal — which is
-     * to say, only where somebody asked for the Event Graph to be kept on the render thread. The
-     * default path still dispatches inline, in the frame the notify was found.
-     */
-    public void dispatchDeferredEvents() {
-        if (!deferredOwnEvents.isEmpty()) {
-            if (eventGraph != null) {
-                // Indexed and bounded for the same reason dispatchOwnEvents is: a handler may push.
-                int count = deferredOwnEvents.size();
-                for (int i = 0; i < count; i++) {
-                    eventGraph.onEvent(this, deferredOwnEvents.get(i));
-                }
-            }
-            deferredOwnEvents.clear();
-        }
-        // Parent first, then layers, which is the order the inline path unwinds in — endFrame
-        // dispatches this graph's own before endLinkedFrame closes any layer.
-        for (AnimGraphInstance linked : linkedInstances) {
-            linked.dispatchDeferredEvents();
-        }
-    }
-
-    /** Hands out every event collected by the last update, then clears the buffer. */
+    /** Hands out every state change collected by the last update, then clears the buffer. */
     public void drainEvents(Consumer<GraphEvent> out) {
         for (GraphEvent event : events) {
             out.accept(event);
         }
         events.clear();
+    }
+
+    // ---- notifies
+
+    /** Where this instance's players record what they crossed. Filled by the update, read by {@link #dispatchNotifies}. */
+    public com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue() {
+        return notifyQueue;
+    }
+
+    /** Which state notifies are currently between their begin and their end. */
+    public com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher() {
+        return notifyDispatcher;
+    }
+
+    /**
+     * Tells the queue and the dispatcher where they are running.
+     *
+     * @param editorPreview   a preview is playing this, so a handler that says
+     *                        {@code shouldFireInEditor() == false} is skipped
+     * @param dedicatedServer nothing is drawn here, so a notify that opted out of the server is
+     *                        dropped at queue time
+     */
+    public void setNotifyEnvironment(boolean editorPreview, boolean dedicatedServer) {
+        this.editorPreview = editorPreview;
+        notifyQueue.setDedicatedServer(dedicatedServer);
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setNotifyEnvironment(editorPreview, dedicatedServer);
+        }
+    }
+
+    /** Observes every delivery this instance makes, after the handler or the Event Graph has had it. */
+    public void addNotifyListener(java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+        notifyListeners.add(listener);
+    }
+
+    public void removeNotifyListener(java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+        notifyListeners.remove(listener);
+    }
+
+    /**
+     * Delivers what the last update queued — <b>on the game thread, after that update has been
+     * joined</b>.
+     *
+     * <p>This is the far end of a notify, and the place its thread is decided. The tree walk that
+     * found the crossing may have been on a worker; the handler it reaches may spawn a particle,
+     * deal damage or set a variable another entity reads. Unreal separates the two in exactly this
+     * way — {@code FAnimNotifyQueue} is filled during the parallel update and
+     * {@code ConditionallyDispatchQueuedAnimEvents} runs on the game thread after it
+     * ({@code SkeletalMeshComponent.cpp:2114-2135}) — and so does this.
+     *
+     * <p><b>Each instance dispatches its own, linked layers first.</b> A linked layer runs its own
+     * blueprint with its own Event Graph, so its notify belongs to that graph; Unreal's
+     * {@code ConditionallyDispatchQueuedAnimEvents} calls each linked instance before the main one.
+     *
+     * <p>Routing: a notify with a {@link com.lowdragmc.entitystudio.core.notify.NotifyHandler} runs
+     * it; one without is <i>named</i> and goes to the Event Graph ({@link EventGraphRunner#onNotify}).
+     * Exclusive, as in {@code TriggerSingleAnimNotify}. Listeners see every delivery afterwards.
+     *
+     * @param deltaSeconds how much time the update covered — what a state's tick reports
+     */
+    public void dispatchNotifies(float deltaSeconds) {
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.dispatchNotifies(deltaSeconds);
+        }
+        if (notifyQueue.isEmpty() && notifyDispatcher.activeCount() == 0) {
+            return;
+        }
+        notifyDispatcher.dispatch(notifyQueue, deltaSeconds, this::fireNotify);
+    }
+
+    /**
+     * Ends every active state notify now, as cut short — the instance is going away, or a preview
+     * was reset. Unreal's {@code EndNotifyStates}. Layers first, like {@link #dispatchNotifies}.
+     */
+    public void endNotifyStates() {
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.endNotifyStates();
+        }
+        if (notifyDispatcher.activeCount() != 0) {
+            notifyDispatcher.endAll(this::fireNotify);
+        }
+    }
+
+    private void fireNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
+        if (handler != null) {
+            if (!notifyHandlerFailed && (!editorPreview || handler.shouldFireInEditor())) {
+                try {
+                    handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, host));
+                } catch (RuntimeException e) {
+                    // once, and it is worth saying: the alternative is a stack trace per crossing
+                    // per entity, or a frame that dies because a footstep did
+                    notifyHandlerFailed = true;
+                    LOGGER.warn("Notify handler {} threw on '{}'; handlers are disabled for this instance",
+                            handler.type(), fire.name(), e);
+                }
+            }
+        } else if (eventGraph != null) {
+            eventGraph.onNotify(this, fire);
+        }
+        for (int i = 0; i < notifyListeners.size(); i++) {
+            notifyListeners.get(i).accept(fire);
+        }
+    }
+
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(AnimGraphInstance.class);
+
+    /**
+     * Whether a player in {@code group} playing {@code clip} is the group's leader — the one whose
+     * notifies fire by default ({@code FAnimNotifyQueue::AddAnimNotifies}'s {@code bSrcIsLeader},
+     * {@code AnimNotifyQueue.cpp:60}).
+     *
+     * <p>By clip, because that is what the group remembers of its leader (see
+     * {@link #syncMarkerPosition}). A group whose leader reported no clip — a blend space — has no
+     * single clip to name, and then every member counts as leading rather than none of them.
+     */
+    public boolean isSyncLeader(int group, @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
+        int hosted = hostSyncGroup(group);
+        if (hosted >= 0) {
+            return syncHost.isSyncLeader(hosted, clip);
+        }
+        if (group < 0 || group >= syncLeaderClip.length) {
+            return true;
+        }
+        var leader = syncLeaderClip[group];
+        return leader == null || leader == clip;
     }
 
     // ---- node machinery

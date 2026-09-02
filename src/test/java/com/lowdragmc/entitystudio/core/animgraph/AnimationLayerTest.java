@@ -369,7 +369,7 @@ public class AnimationLayerTest {
                 new float[]{0, 1}, new float[]{0, 0, 0, 2, 0, 0});
         return new Clip("travel", 1f, true,
                 new com.lowdragmc.entitystudio.core.clip.Track[]{inPlace},
-                new com.lowdragmc.entitystudio.core.clip.ClipEvent[0],
+                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
                 new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f));
     }
 

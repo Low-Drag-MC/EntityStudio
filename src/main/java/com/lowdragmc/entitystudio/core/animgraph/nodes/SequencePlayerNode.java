@@ -3,10 +3,8 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.MarkerSync;
-import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -119,7 +117,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         }
         s.prevRaw = prev;
         s.raw = raw;
-        collectEvents(instance, clip, loop, prev, raw, weight);
+        collectNotifies(instance, clip, loop, prev, raw, weight);
         contributeRootMotion(instance, clip, loop, prev, raw, weight);
         contributeCurves(instance, clip, s, weight);
     }
@@ -296,53 +294,25 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Mirrors {@code Clip.collectEvents} with an explicit loop flag (the node may override the
-     * clip's), and with Unreal's weight gate.
+     * Hands this update's crossings to the instance's queue, over the raw {@code (prev, cur]} and
+     * with the loop flag this node decided (it may override the clip's).
      *
      * <p><b>An animation that is not contributing to the pose does not fire its notifies</b> —
-     * {@code FAnimNotifyQueue::AddAnimNotifies} keeps an event only when
-     * {@code TriggerWeightThreshold <= InstanceWeight} ({@code AnimNotifyQueue.cpp:62-64}). The
-     * threshold here is the graph's own {@link AnimNode#RELEVANCY_EPS} rather than Unreal's
-     * {@code ZERO_ANIMWEIGHT_THRESH} (1e-5), because below that number this graph does not update
-     * the branch at all: promising a finer distinction than the update rule can deliver would be a
-     * number that means nothing.
+     * Unreal's {@code TriggerWeightThreshold}, checked where the queue takes the crossing
+     * ({@code AnimNotifyQueue.cpp:64}). Every blend, state machine and layered node already prunes
+     * below {@link AnimNode#RELEVANCY_EPS}, and the event's default threshold is that same number,
+     * so the gate is stated once in the queue rather than remembered by every parent.
      *
-     * <p>Every blend, state machine and layered node already prunes below the same epsilon, and
-     * {@code BlendSpaceNode} has carried this check on its own samples from the start — so the gate
-     * is the node's own invariant rather than a fix for a path that reaches it today. It is stated
-     * here because "did this animation matter" is a question about the player, and leaving it to
-     * every parent to remember is how one of them eventually forgets.
+     * <p>Whether this player leads its sync group is what decides if its notifies fire at all by
+     * default — a follower's do not, unless the notify says otherwise.
      */
-    private void collectEvents(AnimGraphInstance instance, Clip clip, boolean loop, float prev,
-                               float cur, float weight) {
-        int n = clip.eventCount();
-        if (n == 0 || cur <= prev || weight < RELEVANCY_EPS) {
+    private void collectNotifies(AnimGraphInstance instance, Clip clip, boolean loop, float prev,
+                                 float cur, float weight) {
+        if (clip.notifyCount() == 0) {
             return;
         }
-        float d = clip.duration();
-        if (!loop) {
-            float to = Math.min(cur, d);
-            if (prev >= to) return;
-            for (int i = 0; i < n; i++) {
-                ClipEvent event = clip.event(i);
-                if (event.time() > prev && event.time() <= to) {
-                    instance.pushEvent(new GraphEvent(GraphEvent.Kind.CLIP_EVENT, event.id(), event.args()));
-                }
-            }
-            return;
-        }
-        long lapStart = (long) Math.floor(prev / (double) d);
-        long lapEnd = (long) Math.floor(cur / (double) d);
-        for (long lap = lapStart; lap <= lapEnd; lap++) {
-            double base = lap * (double) d;
-            for (int i = 0; i < n; i++) {
-                ClipEvent event = clip.event(i);
-                double abs = base + event.time();
-                if (abs > prev && abs <= cur) {
-                    instance.pushEvent(new GraphEvent(GraphEvent.Kind.CLIP_EVENT, event.id(), event.args()));
-                }
-            }
-        }
+        boolean leader = syncGroup < 0 || instance.isSyncLeader(syncGroup, clip);
+        instance.notifyQueue().collectFrom(clip, prev, cur, loop, weight, leader, 0);
     }
 
     // ---- most-relevant-player queries (state machine exit time / Playback Ratio, design doc 06 §6.2)

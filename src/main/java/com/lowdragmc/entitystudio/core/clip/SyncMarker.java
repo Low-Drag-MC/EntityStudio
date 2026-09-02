@@ -17,7 +17,7 @@ package com.lowdragmc.entitystudio.core.clip;
  * {@code LeftFoot} and {@code RightFoot} and sits 40% between those. Cycles of different lengths,
  * with steps at different fractions, then agree at the moments that matter.
  *
- * <p><b>Not a notify.</b> A {@link ClipEvent} fires — something happens when the playhead crosses
+ * <p><b>Not a notify.</b> A {@link com.lowdragmc.entitystudio.core.notify.NotifyEvent} fires — something happens when the playhead crosses
  * it. A marker is passive: nothing happens when you cross one, it is only a landmark for other
  * clips to navigate by. Unreal keeps them as separate arrays on the sequence for the same reason,
  * and an author who wants both places both.

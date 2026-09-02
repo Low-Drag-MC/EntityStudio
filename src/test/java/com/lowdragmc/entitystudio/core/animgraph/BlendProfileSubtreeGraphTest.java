@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -80,7 +79,7 @@ class BlendProfileSubtreeGraphTest {
             tracks[i] = new Track(BONES[i], TrackPath.TRANSLATION, Interpolation.LINEAR,
                     new float[]{0f, 1f}, new float[]{value, 0, 0, value, 0, 0});
         }
-        return new Clip(name, 1f, true, tracks, new ClipEvent[0], null);
+        return new Clip(name, 1f, true, tracks, Clip.NO_NOTIFIES, null);
     }
 
     private static float posed(AnimGraphInstance instance, String bone) {

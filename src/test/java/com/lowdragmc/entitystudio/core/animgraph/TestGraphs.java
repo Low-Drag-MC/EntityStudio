@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -46,7 +46,7 @@ public final class TestGraphs {
     /** Linear translation-x curve on one joint over the whole clip. */
     static Clip linearX(String name, String joint, float from, float to, float duration, boolean loop) {
         return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, from, to, duration)},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
     }
 
     /** Constant translation-x on one joint. */
@@ -54,8 +54,8 @@ public final class TestGraphs {
         return linearX(name, joint, value, value, duration, loop);
     }
 
-    static Clip withEvents(String name, String joint, float duration, boolean loop, ClipEvent... events) {
-        return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, 0, 10, duration)}, events, null);
+    static Clip withNotifies(String name, String joint, float duration, boolean loop, NotifyEvent... notifies) {
+        return new Clip(name, duration, loop, new Track[]{linearXTrack(joint, 0, 10, duration)}, notifies, null);
     }
 
     public static ClipResolver resolver(Clip... clips) {

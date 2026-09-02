@@ -62,6 +62,12 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String JOINT = "joint";
     private static final String POSED = "posed_rotation";
     private static final String MOVED_TO = "notify_moved_to";
+    /** Where the window section parks the notify: early enough that a 0.7 s window fits any clip. */
+    private static final float WINDOW_AT = 0.5f;
+    private static final float WINDOW_LENGTH = 0.3f;
+    private static final String WINDOW_AFTER = "notify_window_after";
+    private static final String PLAY_FROM = "notify_window_play_from";
+    private static final String PLAY_STARTED_NANOS = "notify_window_play_started";
     private static final String KEYS_BEFORE = "keys_before";
     private static final String TRANSLATION_KEYS_BEFORE = "translation_keys_before";
     private static final String PLAYING_BEFORE = "playing_before";
@@ -397,6 +403,115 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.put(MOVED_TO, document.notifies().get(0).time());
                 }).settleMs(300)
                 .check("one notify left", ctx -> view(ctx).state().document.notifies().size() == 1);
+
+        // ---- 1c. WINDOWS. A notify with a duration is Unreal's notify STATE: it draws as a bar, its
+        // end is a handle, and it stays lit for as long as the preview is inside it rather than
+        // flashing once. Everything above is a point; the lane has to be both.
+        //
+        // ⚠️ Moved to 0.5 s for this section and put back afterwards: the window is dragged 0.4 s
+        // longer and then played through, and that has to fit inside whatever clip the library
+        // handed us — a window that ran past the clip's end could never be "left" by the playhead,
+        // and the wait below would time out describing itself as a bar that never went dark.
+        s.step("move the notify to the front and give it a window", ctx -> {
+            ClipDocument document = view(ctx).state().document;
+            var notify = document.notifies().get(0);
+            view(ctx).edit("es.clip.edit.move_notify", () -> document.moveNotify(notify, WINDOW_AT));
+            view(ctx).edit("es.clip.edit.resize_notify", () -> document.setNotifyDuration(notify, WINDOW_LENGTH));
+            view(ctx).state().setPlayhead(WINDOW_AT);
+            view(ctx).timeline().fitToClip();
+        }).settleMs(300)
+                .check("it is a window now", ctx -> {
+                    var notify = view(ctx).state().document.notifies().get(0);
+                    ctx.log("window [" + notify.time() + ", " + notify.endTime() + ")");
+                    return notify.isState() && Math.abs(notify.duration() - WINDOW_LENGTH) < 1e-3f;
+                });
+
+        EsUiTest.drag(s, "drag the window's end later",
+                ClipAuthoringScenario::notifyEndPoint, ctx -> notifyEndOffset(ctx, 0.4f));
+
+        s.settleMs(300).check("the window grew, and only its end moved", ctx -> {
+            var notify = view(ctx).state().document.notifies().get(0);
+            ctx.log("window now " + notify.time() + "s + " + notify.duration() + "s");
+            ctx.put(WINDOW_AFTER, notify.duration());
+            return notify.duration() > WINDOW_LENGTH + 0.25f
+                    && Math.abs(notify.time() - WINDOW_AT) < 1e-3f;
+        })
+                .step("undo the resize", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
+                .check("undo put the end back", ctx ->
+                        Math.abs(view(ctx).state().document.notifies().get(0).duration() - WINDOW_LENGTH) < 1e-3f)
+                .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo()).settleMs(300)
+                .check("redo grew it again", ctx ->
+                        Math.abs(view(ctx).state().document.notifies().get(0).duration()
+                                - ctx.<Float>get(WINDOW_AFTER)) < 1e-3f);
+
+        s.step("rewind to just before the window and play", ctx -> {
+            ClipEditorView view = view(ctx);
+            float from = Math.max(0f, WINDOW_AT - 0.3f);
+            view.state().setPlayhead(from);
+            view.preview().driver().setTime(from);
+            view.preview().play();
+            ctx.put(PLAY_FROM, from);
+            ctx.put(PLAY_STARTED_NANOS, System.nanoTime());
+        }).waitUntil("the window lit as the preview entered it", ctx -> {
+            var notifies = view(ctx).state().document.notifies();
+            return !notifies.isEmpty() && view(ctx).state().isNotifyFiring(notifies.get(0));
+        }).screenshot("95b_clip_notify_window_lit")
+                // longer than a point's whole flash (FLASH_TICKS = 6 ticks = 300 ms): a bar that
+                // were merely flashing would be dark again by now
+                .settleMs(400)
+                .check("and it is STILL lit while the playhead is inside it", ctx -> {
+                    var notify = view(ctx).state().document.notifies().get(0);
+                    // the ruler's playhead: normalised, so a looping clip reads as a time IN the
+                    // clip rather than as how long the preview has been running
+                    float at = view(ctx).state().playhead();
+                    boolean lit = view(ctx).state().isNotifyFiring(notify);
+                    ctx.log("playhead " + at + "s, window [" + notify.time() + ", " + notify.endTime()
+                            + "), lit = " + lit);
+                    return at >= notify.time() && at < notify.endTime() && lit;
+                })
+                // ⚠️ The scene calls updateFrame on EVERY object of the mirrored tree, and once
+                // every proxy held the adapter, a document advanced once per object per frame —
+                // the window above went dark in a fraction of its length. Real time, loosely:
+                // a stalled frame is clamped, so the preview may run slow, but never fast.
+                .check("and the preview advanced at real time, not once per mirrored object", ctx -> {
+                    float advanced = view(ctx).state().playhead() - ctx.<Float>get(PLAY_FROM);
+                    float elapsed = (System.nanoTime() - ctx.<Long>get(PLAY_STARTED_NANOS)) / 1e9f;
+                    ctx.log("clip advanced " + advanced + "s in " + elapsed + "s of wall time");
+                    return elapsed > 0f && advanced / elapsed < 1.5f;
+                })
+                .timeoutMs(10_000)
+                .waitUntil("and dark once the playhead left it", ctx -> {
+                    var notify = view(ctx).state().document.notifies().get(0);
+                    return view(ctx).preview().driver().getTime() >= notify.endTime() + 0.05f
+                            && !view(ctx).state().isNotifyFiring(notify);
+                })
+                .step("stop, and make it the point it was, where it was", ctx -> {
+                    view(ctx).preview().stop();
+                    ClipDocument document = view(ctx).state().document;
+                    var notify = document.notifies().get(0);
+                    float back = ctx.get(MOVED_TO);
+                    view(ctx).edit("es.clip.edit.resize_notify", () -> document.setNotifyDuration(notify, 0f));
+                    view(ctx).edit("es.clip.edit.move_notify", () -> document.moveNotify(notify, back));
+                    view(ctx).state().setPlayhead(NOTIFY_TIME);
+                    view(ctx).timeline().fitToClip();
+                }).settleMs(300)
+                .check("a point again, back at the time the drag left it", ctx -> {
+                    var notify = view(ctx).state().document.notifies().get(0);
+                    return !notify.isState() && Math.abs(notify.time() - ctx.<Float>get(MOVED_TO)) < 1e-3f;
+                });
+
+        // Dragging the end selected the notify and pushed its fields into Details, as any click on
+        // it would. Clicking empty lane space is how an author puts that down — and what the
+        // sections after this one, which read Details for a BONE, count on having been done.
+        s.step("click empty lane space to put the notify down", ctx -> {
+            float[] at = emptyLanePoint(ctx);
+            ctx.input().mouseDown(at[0], at[1], 0);
+            ctx.input().mouseUp(at[0], at[1], 0);
+        }).settleMs(200).check("nothing is selected, and Details is back to the default pane", ctx -> {
+            boolean pushed = view(ctx).details().pushedConfigurable() != null;
+            ctx.log("selected = " + selectedNotifies(ctx) + ", Details has something pushed = " + pushed);
+            return selectedNotifies(ctx) == 0 && !pushed;
+        });
 
         // ---- 3. posing a bone, and Key. Unreal's model: drag whenever you like, press Key.
         //
@@ -1351,18 +1466,18 @@ public class ClipAuthoringScenario implements UIScenario {
                     return fromDisk.syncMarkerCount() == 1
                             && "LeftFoot".equals(fromDisk.syncMarker(0).name())
                             && Math.abs(fromDisk.syncMarker(0).time() - MARKER_TIME) < 1e-3f
-                            && fromDisk.eventCount() == 1;
+                            && fromDisk.notifyCount() == 1;
                 })
                 .check("the notify is in the FILE at the time the drag left it", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     float expected = ctx.get(MOVED_TO);
-                    ctx.log("on disk: " + fromDisk.eventCount() + " event(s), first at "
-                            + (fromDisk.eventCount() == 0 ? "-" : fromDisk.event(0).time())
+                    ctx.log("on disk: " + fromDisk.notifyCount() + " notify(s), first at "
+                            + (fromDisk.notifyCount() == 0 ? "-" : fromDisk.notify(0).time())
                             + ", expected " + expected);
-                    return fromDisk.eventCount() == 1
-                            && Math.abs(fromDisk.event(0).time() - expected) < 1e-3f
-                            && "event".equals(fromDisk.event(0).id());
+                    return fromDisk.notifyCount() == 1
+                            && Math.abs(fromDisk.notify(0).time() - expected) < 1e-3f
+                            && "event".equals(fromDisk.notify(0).name());
                 })
                 .check("the curve is in the FILE, with its keys", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
@@ -1703,6 +1818,49 @@ public class ClipAuthoringScenario implements UIScenario {
         float[] here = notifyPoint(ctx);
         var timeline = view(ctx).timeline();
         return new float[]{here[0] + seconds * timeline.scale(), here[1]};
+    }
+
+    /** Where the one notify's window ends — the handle an author drags to lengthen it. */
+    private static float[] notifyEndPoint(TestContext ctx) {
+        var notifies = view(ctx).state().document.notifies();
+        ctx.require("there is exactly one notify to aim at", notifies.size() == 1);
+        ctx.require("and it is a window", notifies.get(0).isState());
+        UIElement lane = notifyLane(ctx);
+        float x = view(ctx).timeline().timeToScreenX(notifies.get(0).endTime());
+        float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+        ctx.log("window ends at " + notifies.get(0).endTime() + "s, drawn at " + x + "," + y);
+        return new float[]{x, y};
+    }
+
+    private static float[] notifyEndOffset(TestContext ctx, float seconds) {
+        float[] here = notifyEndPoint(ctx);
+        return new float[]{here[0] + seconds * view(ctx).timeline().scale(), here[1]};
+    }
+
+    /** A spot on the notify lane with no notify within reach of a click — 0.3 s clear of every one. */
+    private static float[] emptyLanePoint(TestContext ctx) {
+        var notifies = view(ctx).state().document.notifies();
+        float duration = view(ctx).state().document.duration();
+        float at = -1f;
+        for (float candidate = 0.05f; candidate < duration; candidate += 0.1f) {
+            boolean clear = true;
+            for (var notify : notifies) {
+                if (candidate > notify.time() - 0.3f && candidate < notify.endTime() + 0.3f) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (clear) {
+                at = candidate;
+                break;
+            }
+        }
+        ctx.require("there is empty lane space to click", at >= 0f);
+        UIElement lane = notifyLane(ctx);
+        float x = view(ctx).timeline().timeToScreenX(at);
+        float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+        ctx.log("empty lane space at " + at + "s, drawn at " + x + "," + y);
+        return new float[]{x, y};
     }
 
     /** The cached clip with the most keyframes — a single-pose clip proves nothing about posing. */

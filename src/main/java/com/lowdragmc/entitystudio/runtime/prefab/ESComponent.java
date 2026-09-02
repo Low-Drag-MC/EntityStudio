@@ -39,6 +39,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     static final int FRAMES = 2;
     /** {@link #updates} bit: this class overrides {@link #evaluateFrame}. */
     static final int PARALLEL = 4;
+    /** {@link #updates} bit: this class overrides {@link #afterFrame}. */
+    static final int AFTER = 8;
 
     /**
      * <b>Which update hooks a class overrides</b>, worked out once per class and never declared.
@@ -62,7 +64,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         protected Integer computeValue(Class<?> type) {
             return (overrides(type, "updateTick", float.class) ? TICKS : 0)
                     | (overrides(type, "updateFrame", float.class) ? FRAMES : 0)
-                    | (overrides(type, "evaluateFrame") ? PARALLEL : 0);
+                    | (overrides(type, "evaluateFrame") ? PARALLEL : 0)
+                    | (overrides(type, "afterFrame", float.class) ? AFTER : 0);
         }
     };
 
@@ -464,6 +467,31 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * The end of this component's frame, <b>back on the render thread, after every worker half has
+     * been joined</b>.
+     *
+     * <p>The third moment of a frame, and the one where a component may act on what the other two
+     * found. {@link #updateFrame} runs before the fork and may touch shared state; {@link #evaluateFrame}
+     * may run on a worker and may not; this runs after the join, so it may touch shared state
+     * <i>and</i> read every worker's result. It is where an animation delivers the notifies its
+     * pose walk queued — to a handler that spawns a particle, to an Event Graph entry — which is
+     * exactly Unreal's {@code ConditionallyDispatchQueuedAnimEvents} after
+     * {@code CompleteParallelAnimationEvaluation}.
+     *
+     * <p>Called once per frame for a component that overrides it, whether or not its
+     * {@link #updateFrame} ran this frame — a component that only wants to act when it did keeps
+     * that fact itself. Overriding this is the whole of taking part, like the other two.
+     *
+     * <p>Not called on a dedicated server, for the same reason {@link #updateFrame} is not. A
+     * component with the same need on a tick delivers from {@link #updateTick}, where the thread is
+     * already the one that may touch the world.
+     *
+     * @param deltaSeconds the frame's delta, as {@link #updateFrame} was given it
+     */
+    public void afterFrame(float deltaSeconds) {
+    }
+
+    /**
      * Whether this component's class takes part in the simulation tick — see {@link #OVERRIDDEN_HOOKS}.
      * A field read; never reflection at run time.
      */
@@ -471,9 +499,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return (updates & TICKS) != 0;
     }
 
-    /** Whether this component's class takes part in the frame update. */
+    /**
+     * Whether this component's class takes part in the frame pass — it overrides
+     * {@link #updateFrame}, {@link #afterFrame}, or both.
+     */
     public final boolean participatesInFrame() {
-        return (updates & FRAMES) != 0;
+        return (updates & (FRAMES | AFTER)) != 0;
+    }
+
+    /** Whether this component's class has an {@link #afterFrame} half. */
+    public final boolean participatesInAfterFrame() {
+        return (updates & AFTER) != 0;
     }
 
     /** Whether this component's class has a worker-thread half — see {@link #evaluateFrame()}. */

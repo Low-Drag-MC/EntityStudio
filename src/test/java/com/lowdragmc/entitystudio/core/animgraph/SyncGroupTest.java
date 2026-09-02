@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import org.junit.jupiter.api.Test;
@@ -190,7 +189,7 @@ public class SyncGroupTest {
     private static Clip marked(String name, float duration, float left, float right) {
         return new Clip(name, duration, true,
                 new Track[]{linearXTrack("spine", 0f, 1f, duration)},
-                new ClipEvent[0],
+                Clip.NO_NOTIFIES,
                 new ClipCurve[0],
                 new SyncMarker[]{
                         new SyncMarker(left, "LeftFoot"),

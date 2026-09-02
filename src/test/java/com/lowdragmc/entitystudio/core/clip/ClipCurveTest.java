@@ -31,7 +31,7 @@ class ClipCurveTest {
     }
 
     private static Clip clipWith(ClipCurve... curves) {
-        return new Clip("c", 1f, false, new Track[]{flatTrack()}, new ClipEvent[0], curves, null);
+        return new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, curves, null);
     }
 
     // ---- sampling
@@ -134,7 +134,7 @@ class ClipCurveTest {
 
     @Test
     void aClipWithNoCurvesIsStillTheOrdinaryCase() {
-        Clip clip = new Clip("c", 1f, false, new Track[]{flatTrack()}, new ClipEvent[0], null);
+        Clip clip = new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, null);
         assertEquals(0, clip.curveCount());
     }
 
@@ -164,7 +164,7 @@ class ClipCurveTest {
      */
     @Test
     void anOldFileWithNoCurvesSegmentReadsBackAsNoCurves() {
-        Clip plain = new Clip("c", 1f, false, new Track[]{flatTrack()}, new ClipEvent[0], null);
+        Clip plain = new Clip("c", 1f, false, new Track[]{flatTrack()}, Clip.NO_NOTIFIES, null);
         CompoundTag tag = ClipCodec.write(plain);
         assertFalse(tag.contains("curves"), "nothing is written when there is nothing to write");
 

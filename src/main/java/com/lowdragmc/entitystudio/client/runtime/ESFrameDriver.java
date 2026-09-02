@@ -157,6 +157,9 @@ public final class ESFrameDriver {
         if (minecraft.level == null) {
             return;
         }
+        // The previous frame's end, for the same reason: normally Post finished it, and if Post
+        // was missed the notifies it would have delivered are delivered now rather than dropped.
+        finishFrame(minecraft.level);
         frame++;
         lastDeltaSeconds = measurePassSeconds();
         long started = com.lowdragmc.entitystudio.runtime.StudioProfiler.begin();
@@ -192,5 +195,23 @@ public final class ESFrameDriver {
     public static void onRenderFrameEnd(RenderFrameEvent.Post event) {
         ESAnimParallel.await();
         WORKERS.clear();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level != null) {
+            finishFrame(minecraft.level);
+        }
+    }
+
+    /**
+     * The third moment of the frame: every entity's {@link ESEntityRuntime#afterFrame}, on the
+     * render thread, with every worker half joined — where a notify the pose walk found reaches the
+     * code that may act on it. See {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponent#afterFrame}.
+     *
+     * <p>Idempotent per frame on the entity's side, so calling it from both ends of the frame costs
+     * a comparison per entity and never a second delivery.
+     */
+    private static void finishFrame(net.minecraft.world.level.Level level) {
+        for (ESEntityRuntime handle : ESLevelRuntime.tracked(level)) {
+            handle.afterFrame(frame, lastDeltaSeconds);
+        }
     }
 }

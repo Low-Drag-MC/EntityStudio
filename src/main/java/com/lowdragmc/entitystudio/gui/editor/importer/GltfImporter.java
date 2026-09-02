@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -573,7 +572,7 @@ public final class GltfImporter implements ModelImporter {
             // after the bake, so the lifted curve and the pose it was lifted from share one frame
             RootMotionTrack rootMotion = extractRootMotion(name, tracks, rootMotionJoint(animatedJoints), duration);
             return new Clip(name, duration, settings.defaultLoop(), tracks.toArray(Track[]::new),
-                    new ClipEvent[0], rootMotion);
+                    Clip.NO_NOTIFIES, rootMotion);
         }
 
         /**

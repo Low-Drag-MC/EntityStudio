@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -45,7 +44,7 @@ class AnimationComponentLiveClipTest {
         return new Clip("c", 1f, false,
                 new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{x, 0, 0, x, 0, 0})},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
     }
 
     /** Component wired into a one-object tree whose context resolves exactly one skeleton. */

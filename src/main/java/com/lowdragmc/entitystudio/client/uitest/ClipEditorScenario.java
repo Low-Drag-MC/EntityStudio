@@ -257,10 +257,10 @@ public class ClipEditorScenario implements UIScenario {
                 .check("and the notify is in the FILE, not just in the document", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
-                    ctx.log("on disk: " + fromDisk.eventCount() + " event(s), first at "
-                            + (fromDisk.eventCount() == 0 ? "-" : fromDisk.event(0).time()));
-                    return fromDisk.eventCount() == 1
-                            && Math.abs(fromDisk.event(0).time() - NOTIFY_AT) < 1e-3f;
+                    ctx.log("on disk: " + fromDisk.notifyCount() + " notify(s), first at "
+                            + (fromDisk.notifyCount() == 0 ? "-" : fromDisk.notify(0).time()));
+                    return fromDisk.notifyCount() == 1
+                            && Math.abs(fromDisk.notify(0).time() - NOTIFY_AT) < 1e-3f;
                 })
                 .screenshot("95_clip_editor_editable");
 

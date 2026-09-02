@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -43,7 +42,7 @@ class RootMotionPreviewTest {
         RootMotionTrack motion = new RootMotionTrack(
                 new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{10f, 0f, 0f, 14f, 0f, 0f}), 1f);
-        return new Clip("walk", 1f, loop, new Track[]{pose}, new ClipEvent[0], motion);
+        return new Clip("walk", 1f, loop, new Track[]{pose}, Clip.NO_NOTIFIES, motion);
     }
 
     private static Vector3f offsetAt(RootMotionPreview.Process mode, float prevRaw, float raw,
@@ -66,7 +65,7 @@ class RootMotionPreviewTest {
         Clip plain = new Clip("still", 1f, true,
                 new Track[]{new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 0f, 0f})},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
 
         Vector3f offset = RootMotionPreview.offset(RootMotionPreview.Process.LOOP, plain,
                 0f, 0.5f, new Vector3f(), new Vector3f());

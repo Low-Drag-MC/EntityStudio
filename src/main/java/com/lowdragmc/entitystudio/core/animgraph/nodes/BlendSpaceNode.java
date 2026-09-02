@@ -2,12 +2,10 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -146,7 +144,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         s.prevPhase = prev;
         s.phase = phase;
-        collectEvents(instance, s, prev, phase);
+        collectNotifies(instance, s, weight, prev, phase);
         contributeRootMotion(instance, s, weight, prev, phase);
         contributeCurves(instance, s, weight, phase);
     }
@@ -223,30 +221,29 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Events fire from the samples that are actually contributing, each over its own
+     * Notifies come from the samples that are actually contributing, each over its own
      * {@code (prev, cur]} in its own time — the same rule a sync-group follower uses (§7).
+     *
+     * <p>A sample's weight for the queue's threshold is {@code weight × share}: its real share of
+     * the final pose, the same number its root motion is accumulated at. Whether the blend space
+     * leads its sync group is asked with no clip, because a blend space reports none as leader
+     * (see {@code reportSyncCandidate}).
      */
-    private void collectEvents(AnimGraphInstance instance, State s, float prevPhase, float phase) {
+    private void collectNotifies(AnimGraphInstance instance, State s, float weight, float prevPhase,
+                                 float phase) {
         boolean wrapped = phase < prevPhase;
+        boolean leader = syncGroup < 0 || instance.isSyncLeader(syncGroup, null);
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
-            if (clip == null || s.weights[i] < RELEVANCY_EPS || clip.eventCount() == 0) {
+            if (clip == null || s.weights[i] < RELEVANCY_EPS || clip.notifyCount() == 0) {
                 continue;
             }
             float from = prevPhase * clip.duration();
             float to = (wrapped ? phase + 1f : phase) * clip.duration();
-            for (int e = 0; e < clip.eventCount(); e++) {
-                ClipEvent event = clip.event(e);
-                float time = event.time();
-                if (crossed(from, to, time) || (wrapped && crossed(from, to, time + clip.duration()))) {
-                    instance.pushEvent(new GraphEvent(GraphEvent.Kind.CLIP_EVENT, event.id(), event.args()));
-                }
-            }
+            // looping is forced: the blend space owns the playhead and it cycles, whatever the
+            // clip's own flag says — the same word contributeRootMotion gives
+            instance.notifyQueue().collectFrom(clip, from, to, true, weight * s.weights[i], leader, 0);
         }
-    }
-
-    private static boolean crossed(float from, float to, float time) {
-        return time > from && time <= to;
     }
 
     @Override

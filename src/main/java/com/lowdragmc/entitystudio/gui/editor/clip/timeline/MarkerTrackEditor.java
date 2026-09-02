@@ -34,7 +34,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected List<ClipDocument.Marker> points(ClipTimelineContext ctx) {
+    protected List<ClipDocument.Marker> points(ClipTimelineContext ctx, ClipTrack track) {
         return ctx.state().document.markers();
     }
 
@@ -49,7 +49,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected ClipDocument.Marker addPoint(ClipDocument document, float time) {
+    protected ClipDocument.Marker addPoint(ClipDocument document, ClipTrack track, float time) {
         return document.addMarker(time, "Marker");
     }
 

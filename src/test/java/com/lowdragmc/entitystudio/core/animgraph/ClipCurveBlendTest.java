@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -37,7 +36,7 @@ public class ClipCurveBlendTest {
         return new Clip(name, 1f, true,
                 new Track[]{new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0})},
-                new ClipEvent[0],
+                Clip.NO_NOTIFIES,
                 new ClipCurve[]{new ClipCurve(curveName, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{value, value})},
                 null);

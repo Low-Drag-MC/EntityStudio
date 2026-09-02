@@ -3,14 +3,12 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import net.minecraft.network.chat.Component;
 
 /**
- * One notify lane.
+ * One notify lane — Unreal's {@code FAnimNotifyTrack}.
  *
- * <p>Unreal keeps several ({@code FAnimNotifyTrack}, and a notify's {@code TrackIndex} is
- * <b>runtime-visible sort priority</b>, not just visual placement — {@code AnimTypes.h:356}). We
- * ship one, because {@link com.lowdragmc.entitystudio.core.clip.ClipEvent} has no lane field to
- * order by; adding lanes later means adding that field and honouring it in
- * {@code Clip}'s event sort. Written down so the day someone wants lanes, the ordering
- * consequence is already on the table.
+ * <p>A notify's lane is its {@code track}, and the track is <b>runtime-visible sort priority</b>,
+ * not just visual placement ({@code AnimTypes.h:358}): two notifies at one instant fire in lane
+ * order, which {@code Clip} honours in its sort. The document says how many lanes there are
+ * ({@code ClipDocument.notifyLaneCount}); the timeline makes one of these per lane.
  */
 public record NotifyTrack(int laneIndex) implements ClipTrack {
 

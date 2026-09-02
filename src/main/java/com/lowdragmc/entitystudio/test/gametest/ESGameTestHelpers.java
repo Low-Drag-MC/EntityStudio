@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -121,7 +120,7 @@ public final class ESGameTestHelpers {
     public static Clip constX(String name, String joint, float value, float duration, boolean loop) {
         Track track = new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0, duration}, new float[]{value, 0, 0, value, 0, 0});
-        return new Clip(name, duration, loop, new Track[]{track}, new ClipEvent[0], null);
+        return new Clip(name, duration, loop, new Track[]{track}, Clip.NO_NOTIFIES, null);
     }
 
     public static ClipResolver resolver(Clip... clips) {
@@ -298,6 +297,7 @@ public final class ESGameTestHelpers {
         var handle = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(entity);
         if (handle != null) {
             handle.updateFrame(++frameId, 1f / 60f, true);
+            handle.afterFrame(frameId, 1f / 60f);   // the join the real driver does before this
         }
         tick(entity);
     }
@@ -370,7 +370,47 @@ public final class ESGameTestHelpers {
         return component;
     }
 
+    /**
+     * An author's blueprint — pose graph AND Event Graph — on a real entity, driven live, over a
+     * clip library of the test's choosing.
+     *
+     * <p>Unlike {@link #giveBlueprintReading}, which builds its own one-player blueprint, this
+     * takes the test's: a notify test needs a handler in the Event Graph and a clip that carries
+     * the notify, and the only honest way to prove the world delivers it is to put both on an
+     * entity and drive frames through {@link #frameThenTick} — the chain a user's character walks.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
+            net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets) {
+        CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
+                AnimGraphFrontend.translate(blueprint));
+        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(
+                com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+        var instance = MoverPrefabs.giveBody(entity, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+            fresh.setSkeletonRef("s");
+            root.addComponent(fresh);
+            return root;
+        });
+        var component = instance.root().getComponent(
+                com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
+                .host(entity).controlledBy(() -> true).adopt(instance.root());
+        component.setLiveIr(() -> ir);
+        component.setLiveEventGraph(() -> eventTag);
+        component.resolveNow();
+        return component;
+    }
+
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary() {
+        return clipLibrary(ref -> "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
+                : constX("b", "spine", 3f, 1f, true));
+    }
+
+    /** {@link #clipLibrary()} over the clips a test hands it; the skeleton is {@link #skeleton3()}. */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
         return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
             @Override
             public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
@@ -384,8 +424,7 @@ public final class ESGameTestHelpers {
 
             @Override
             public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
-                return "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
-                        : constX("b", "spine", 3f, 1f, true);
+                return clips.apply(ref);
             }
 
             @Override

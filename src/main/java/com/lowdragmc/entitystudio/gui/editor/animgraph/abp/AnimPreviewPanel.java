@@ -465,6 +465,7 @@ public class AnimPreviewPanel extends UIElement {
         float deltaSeconds = com.lowdragmc.entitystudio.client.runtime.ESFrameDriver
                 .frameSeconds();
         previewTree.updateFrame(deltaSeconds, true);
+        previewTree.afterFrame(deltaSeconds);   // inline worker halves: the frame ends here too
         PrefabRenderWalk.render(root, new PrefabRenderContext(poseStack, buffers,
                 LightTexture.FULL_BRIGHT, false,
                 EditorVisibility::isHidden));

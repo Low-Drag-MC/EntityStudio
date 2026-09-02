@@ -31,15 +31,16 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
     private AnimGraphInstance instance;
     private float deltaSeconds;
     /**
-     * The event currently being handled, while an {@code On Anim Notify} entry is running.
+     * The delivery currently being handled, while an {@code On Anim Notify} (or a state begin /
+     * tick / end) entry is running.
      *
      * <p>Null the rest of the time, which is what the node's own outputs fall back on — a notify
      * node pulled by the editor to draw its pins is not inside a dispatch.
      */
     @Nullable
-    private com.lowdragmc.entitystudio.core.animgraph.GraphEvent currentEvent;
+    private com.lowdragmc.entitystudio.core.notify.NotifyFire currentFire;
     /**
-     * Where a subgraph's environment reads the current event from — its parent, <b>live</b>.
+     * Where a subgraph's environment reads the current delivery from — its parent, <b>live</b>.
      *
      * <p>Copied like {@link #instance} would have been a latent bug: a child is built when a
      * subgraph is entered, and if KilaGraph ever holds on to one across calls, a handler inside a
@@ -105,15 +106,15 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
         this.instance = instance;
     }
 
-    /** Sets, or clears, the event an {@code On Anim Notify} entry is currently being run for. */
-    void bindEvent(@Nullable com.lowdragmc.entitystudio.core.animgraph.GraphEvent event) {
-        this.currentEvent = event;
+    /** Sets, or clears, the delivery a notify entry is currently being run for. */
+    void bindFire(@Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        this.currentFire = fire;
     }
 
-    /** The event being handled right now, or null outside a notify dispatch. */
+    /** The delivery being handled right now, or null outside a notify dispatch. */
     @Nullable
-    public com.lowdragmc.entitystudio.core.animgraph.GraphEvent currentEvent() {
-        return eventSource != null ? eventSource.currentEvent() : currentEvent;
+    public com.lowdragmc.entitystudio.core.notify.NotifyFire currentFire() {
+        return eventSource != null ? eventSource.currentFire() : currentFire;
     }
 
     /**

@@ -95,32 +95,62 @@ public final class EsEventNodes {
     }
 
     /**
-     * Runs when a clip notify fires — Unreal's {@code AnimNotify_<Name>} event node.
+     * What the four notify entries have in common, for {@link EsEventGraph#notifyHandlers} to index
+     * them by: which name they listen for and which moment they are entered on.
+     */
+    public interface NotifyEntry {
+        /** Which notify name this reacts to; empty matches all of them. */
+        String notifyFilter();
+
+        com.lowdragmc.entitystudio.core.notify.NotifyPhase phase();
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.entitystudio.core.notify.NotifyFire fireOf(ExecContext ctx) {
+        EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
+        return env == null ? null : env.currentFire();
+    }
+
+    /** The two pins every notify entry publishes. Null is normal — see {@link OnAnimNotify}. */
+    private static void publishNotify(ExecContext ctx,
+                                      @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        ctx.setOutput("name", fire == null ? "" : fire.name());
+        ctx.setOutput("args", fire == null ? new CompoundTag() : fire.event().args());
+    }
+
+    /**
+     * Runs when a <b>point</b> notify fires — Unreal's {@code AnimNotify_<Name>} event node.
      *
-     * <p>The <b>second</b> way this graph gets entered, and the only thing that makes a notify an
-     * author places in the clip editor do anything. Unreal dispatches a named notify by looking for
-     * a function called {@code AnimNotify_<Name>} on the AnimInstance
-     * ({@code AnimInstance.cpp:2071-2084}); the same idea with the name in an option instead of in
+     * <p>The <b>second</b> way this graph gets entered, and the only thing that makes a named notify
+     * an author places in the clip editor do anything. Unreal dispatches a named notify by looking
+     * for a function called {@code AnimNotify_<Name>} on the AnimInstance
+     * ({@code AnimInstance.cpp:2071-2124}); the same idea with the name in an option instead of in
      * the identifier, because a node's title is not something an author should have to spell twice.
+     *
+     * <p><b>Named notifies only.</b> A notify with a handler of its own runs that handler instead and
+     * never reaches this graph — the two are exclusive, as in Unreal.
      *
      * <p><b>Not fixed and not unique.</b> Unlike {@link Entry} this is placed by the author, as many
      * times as there are notifies to react to; a graph with none simply never enters here.
      *
      * <p>An empty {@code notify} matches <b>every</b> notify, which is what {@link #name} is for:
-     * one handler that switches on the id, for authors who would rather not place ten nodes. A
+     * one handler that switches on the name, for authors who would rather not place ten nodes. A
      * non-empty one is compared exactly — no prefixes, no case folding, because a notify that fires
      * for a name the author did not write is worse than one that never fires.
+     *
+     * <p><b>On the game thread, after the frame's animation work has been joined</b> — never from
+     * inside the pose walk. See {@code AnimGraphInstance.dispatchNotifies}.
      */
     @NodeAttribute(name = "es_on_anim_notify", group = GROUP, graphTypes = EsEventGraph.class)
-    public static class OnAnimNotify extends AnnotatedNode {
+    public static class OnAnimNotify extends AnnotatedNode implements NotifyEntry {
 
-        /** Which notify id this reacts to; empty matches all of them. */
+        /** Which notify name this reacts to; empty matches all of them. */
         @Option
         public String notify = "";
 
         @ExecOutputPort
         public ExecutionFlow next;
-        /** The id that fired — the useful half when the filter is left empty. */
+        /** The name that fired — the useful half when the filter is left empty. */
         @OutputPort
         public String name = "";
         /**
@@ -134,19 +164,142 @@ public final class EsEventNodes {
         @OutputPort
         public CompoundTag args = new CompoundTag();
 
-        /** Which notify this listens for — public so {@link EsEventGraph} can index the handlers. */
+        @Override
         public String notifyFilter() {
             return optionValue("notify", String.class, "");
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
+            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.POINT;
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
-            EsEvalEnvironment env = EsEvalEnvironment.of(ctx.getExecutor());
-            var event = env == null ? null : env.currentEvent();
             // Null is normal, not a failure: the editor pulls these pins to draw them long before
             // any entity exists, and every node here has to answer its declared default instead.
-            ctx.setOutput("name", event == null ? "" : event.name());
-            ctx.setOutput("args", event == null ? new CompoundTag() : event.args());
+            publishNotify(ctx, fireOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs when the playhead <b>enters</b> a state notify's window — Unreal's
+     * {@code UAnimNotifyState::NotifyBegin}, as a named entry.
+     *
+     * <p>Unreal has no named form of a state (a window needs a {@code NotifyStateClass}); ours do,
+     * because the commonest thing an Animation Blueprint wants from a window — "set a variable
+     * while this is true" — should not need a script asset (doc 24 §3.4).
+     */
+    @NodeAttribute(name = "es_on_anim_notify_state_begin", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class OnAnimNotifyStateBegin extends AnnotatedNode implements NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        /** How long the window is, in the clip's seconds. */
+        @OutputPort
+        public float totalDuration;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
+            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.BEGIN;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            var fire = fireOf(ctx);
+            publishNotify(ctx, fire);
+            ctx.setOutput("totalDuration", fire == null ? 0f : fire.totalDuration());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs every dispatch the playhead is <b>inside</b> a state notify's window — Unreal's
+     * {@code NotifyTick}. Once per frame on a client; once per tick on a server.
+     */
+    @NodeAttribute(name = "es_on_anim_notify_state_tick", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class OnAnimNotifyStateTick extends AnnotatedNode implements NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        /** Seconds since the previous dispatch. */
+        @OutputPort
+        public float frameDelta;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
+            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            var fire = fireOf(ctx);
+            publishNotify(ctx, fire);
+            ctx.setOutput("frameDelta", fire == null ? 0f : fire.frameDelta());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs when the playhead <b>leaves</b> a state notify's window, or the animation stops inside
+     * it — Unreal's {@code NotifyEnd}. {@link #reachedEnd} tells the two apart.
+     */
+    @NodeAttribute(name = "es_on_anim_notify_state_end", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class OnAnimNotifyStateEnd extends AnnotatedNode implements NotifyEntry {
+
+        @Option
+        public String notify = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public String name = "";
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        /** True when the window was played through; false when it was cut short. */
+        @OutputPort
+        public boolean reachedEnd;
+
+        @Override
+        public String notifyFilter() {
+            return optionValue("notify", String.class, "");
+        }
+
+        @Override
+        public com.lowdragmc.entitystudio.core.notify.NotifyPhase phase() {
+            return com.lowdragmc.entitystudio.core.notify.NotifyPhase.END;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            var fire = fireOf(ctx);
+            publishNotify(ctx, fire);
+            ctx.setOutput("reachedEnd", fire != null && fire.reachedEnd());
             ctx.flow("next");
         }
     }

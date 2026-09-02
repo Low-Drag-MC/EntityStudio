@@ -105,12 +105,6 @@ public final class EntityAnimator {
      *                           for the cases that need it
      */
     public void prepareFrame(float dt, boolean eventGraphMayLeave) {
-        // FIRST — before the gameplay context is applied and before this frame's Event Graph runs.
-        // These are the previous update's notifies, held back because that update may have been on a
-        // worker; running them here puts them exactly where they were before the frame was split, at
-        // the far end of the update that found them and ahead of everything this one does. A no-op
-        // unless the host hoisted the Event Graph. See AnimGraphInstance#dispatchDeferredEvents.
-        instance.dispatchDeferredEvents();
         context.applyTo(sink);
         applyContextToLinkedLayers();
         // ⚠️ Asked here and answered here, on the render thread, because saying yes is what SEALS the
@@ -129,10 +123,9 @@ public final class EntityAnimator {
      * binding under it is immutable once bound, and the Event Graph — the one part that is neither —
      * either sealed the structure it shares or already ran in {@link #prepareFrame}.
      *
-     * <p>⚠️ <b>Notify handlers are the Event Graph too</b>, and they are entered from in here, at the
-     * end of the update that finds them. So the same rule covers them: when the graph sealed, they
-     * run on the worker with everything else; when the host hoisted {@code run}, they are held back
-     * for the next {@link #prepareFrame} rather than fired from a thread that graph said no to.
+     * <p><b>Notifies are only <i>collected</i> here.</b> The walk records what it crossed in the
+     * instance's queue and nothing more; delivering them — to a handler, to the Event Graph — is
+     * {@link #dispatchNotifies}, on the game thread, after this has been joined.
      *
      * <p>Three cases, which is Unreal's update-rate shape exactly
      * ({@code USkeletalMeshComponent::PostAnimEvaluation}):
@@ -177,6 +170,19 @@ public final class EntityAnimator {
         modelPose.computeFrom(binding.skeleton(), localPose);
         com.lowdragmc.entitystudio.runtime.StudioProfiler.endPose(poseStart);
         return true;
+    }
+
+    /**
+     * Delivers what the last {@link #advanceFrame} queued — <b>game thread, after the join</b>.
+     *
+     * <p>The counterpart of {@link #prepareFrame}: that is what has to happen before the frame's
+     * work can leave the render thread, this is what has to happen after it has come back. See
+     * {@link AnimGraphInstance#dispatchNotifies} for the routing and the reasoning.
+     *
+     * @param dt the step {@link #advanceFrame} was given — what a state notify's tick reports
+     */
+    public void dispatchNotifies(float dt) {
+        instance.dispatchNotifies(dt);
     }
 
     /**

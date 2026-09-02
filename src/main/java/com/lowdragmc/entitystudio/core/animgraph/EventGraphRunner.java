@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+
 /**
  * The Event Graph, as {@code core} is allowed to know it: something that derives parameter values
  * once per update, before the pose graph reads a single one of them.
@@ -45,8 +47,8 @@ public interface EventGraphRunner {
      *
      * <p>False by default, which is the honest answer for an implementation that has not thought
      * about it: the host then keeps running it where the world is single-threaded. Saying yes is a
-     * statement about the whole call tree — including {@link #onEvent}, which is entered from inside
-     * the same update — so only an implementation that can <i>check</i> should. See
+     * statement about {@link #run}'s whole call tree — {@link #onNotify} is never on a worker, see
+     * there — so only an implementation that can <i>check</i> should. See
      * {@code EventGraphExecution}, where the check is that KilaGraph's shared prepared structure has
      * been sealed against the late growth that would otherwise race.
      *
@@ -57,19 +59,24 @@ public interface EventGraphRunner {
     }
 
     /**
-     * One event this update produced — a clip notify that fired, or a state change.
+     * A notify with no handler of its own — a <i>named</i> notify — being delivered to the Event
+     * Graph.
      *
-     * <p>Unreal's <b>second</b> notify dispatch path: {@code UAnimInstance} looks for a function
-     * called {@code AnimNotify_<Name>} and calls it ({@code AnimInstance.cpp:2071-2084}), which is
-     * what an AnimBP event node compiles to. The equivalent here is an {@code On Anim Notify} entry
-     * in the Event Graph — so this is the second way a graph gets entered, and the reason a notify
-     * an author places on a clip does anything at all.
+     * <p>Unreal's second dispatch path: {@code UAnimInstance::TriggerSingleAnimNotify} looks for a
+     * function called {@code AnimNotify_<Name>} and calls it ({@code AnimInstance.cpp:2071-2124}),
+     * which is what an AnimBP event node compiles to. The equivalent here is an {@code On Anim
+     * Notify} entry — or, for a state, the {@code On Anim Notify State Begin / Tick / End} entries —
+     * so this is the second way a graph gets entered, and the reason a notify an author places on
+     * a clip does anything at all.
+     *
+     * <p><b>On the game thread</b>, from {@link AnimGraphInstance#dispatchNotifies}, after the update
+     * that found the notify has been joined — never from inside the tree walk. A handler is
+     * author-written graph code that may do anything; the thread it runs on is not the graph's to
+     * choose. See {@code NotifyDispatcher}.
      *
      * <p><b>Default no-op</b>, and the interface stays functional: a runner that only derives
-     * variables is a complete runner. Called once per event, after the pose graph has finished this
-     * update's walk — see {@link AnimGraphInstance#update} — and therefore on whichever thread that
-     * update was running on.
+     * variables is a complete runner.
      */
-    default void onEvent(AnimGraphInstance instance, GraphEvent event) {
+    default void onNotify(AnimGraphInstance instance, NotifyFire fire) {
     }
 }

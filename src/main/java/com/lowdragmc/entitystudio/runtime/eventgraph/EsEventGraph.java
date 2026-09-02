@@ -226,8 +226,8 @@ public class EsEventGraph extends Graph {
     private volatile Map<String, List<NodeModel>> readerIndex;
 
     /**
-     * One {@code On Anim Notify} handler: where to start, what it listens for, and what has to be
-     * forgotten before it runs.
+     * One notify entry — {@code On Anim Notify}, or a state's begin / tick / end: where to start,
+     * which phase and which name it listens for, and what has to be forgotten before it runs.
      *
      * @param dataClosure the handler plus every pure node its {@code name}/{@code args} pins feed,
      *                    transitively. A pulled port keeps its value for the whole generation, so
@@ -235,7 +235,9 @@ public class EsEventGraph extends Graph {
      *                    through any node sitting between them — the same trap {@link
      *                    #withDownstream} was written for on the assignment side.
      */
-    record NotifyHandler(NodeModel node, String filter, List<NodeModel> dataClosure) {
+    record NotifyHandler(NodeModel node, String filter,
+                         com.lowdragmc.entitystudio.core.notify.NotifyPhase phase,
+                         List<NodeModel> dataClosure) {
     }
 
     /**
@@ -251,9 +253,9 @@ public class EsEventGraph extends Graph {
             List<NotifyHandler> found = new ArrayList<>();
             for (var model : graphModel.getNodeModels()) {
                 if (model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof EsEventNodes.OnAnimNotify handler
+                        && custom.getNode() instanceof EsEventNodes.NotifyEntry handler
                         && model instanceof NodeModel nodeModel) {
-                    found.add(new NotifyHandler(nodeModel, handler.notifyFilter(),
+                    found.add(new NotifyHandler(nodeModel, handler.notifyFilter(), handler.phase(),
                             withDownstream(nodeModel)));
                 }
             }

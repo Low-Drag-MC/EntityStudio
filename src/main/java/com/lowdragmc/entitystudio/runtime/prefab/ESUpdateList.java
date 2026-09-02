@@ -280,6 +280,29 @@ public final class ESUpdateList {
         return ran;
     }
 
+    /**
+     * The end of the frame: every component with an {@link ESComponent#afterFrame} half, in list
+     * order, <b>after the driver has joined every worker half</b>.
+     *
+     * <p>Not gated on {@link ESComponent#pollFrame}: a component that overrides this is called
+     * every frame and decides for itself whether its {@code updateFrame} ran — the answer is a flag
+     * it already holds, where re-asking the visibility question here could answer differently from
+     * the answer given at the top of the same frame.
+     */
+    public int runAfterFrame(float deltaSeconds) {
+        require(Phase.FRAME);
+        ESComponent[] components = list;
+        int ran = 0;
+        for (int i = 0; i < count; i++) {
+            ESComponent component = components[i];
+            if (component.participatesInAfterFrame()) {
+                component.afterFrame(deltaSeconds);
+                ran++;
+            }
+        }
+        return ran;
+    }
+
     private void require(Phase expected) {
         if (phase != expected) {
             throw new IllegalStateException("this list holds the " + phase + " components of its trees, "

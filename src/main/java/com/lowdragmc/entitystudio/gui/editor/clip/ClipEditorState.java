@@ -238,9 +238,21 @@ public final class ClipEditorState {
      */
     private final java.util.Map<ClipDocument.Notify, Integer> firing = new java.util.IdentityHashMap<>();
 
-    /** Lights a notify. Called from the preview's event listener; not a document edit. */
-    public void notifyFired(ClipDocument.Notify notify) {
-        firing.put(notify, FLASH_TICKS);
+    /** A window that is open stays lit until its end — this value never counts down. */
+    private static final int HELD = Integer.MIN_VALUE;
+
+    /**
+     * Lights a notify. Called from the preview's notify listener; not a document edit.
+     *
+     * <p>A point flashes for {@link #FLASH_TICKS}. A window lights at its begin and stays lit until
+     * its end, which is what tells an author the window is where the pose says it is.
+     */
+    public void notifyFired(ClipDocument.Notify notify, com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
+        switch (phase) {
+            case POINT -> firing.put(notify, FLASH_TICKS);
+            case BEGIN, TICK -> firing.put(notify, HELD);
+            case END -> firing.remove(notify);
+        }
     }
 
     public boolean isNotifyFiring(ClipDocument.Notify notify) {
@@ -255,8 +267,8 @@ public final class ClipEditorState {
         if (firing.isEmpty()) {
             return;
         }
-        firing.replaceAll((notify, left) -> left - 1);
-        firing.values().removeIf(left -> left <= 0);
+        firing.replaceAll((notify, left) -> left == HELD ? HELD : left - 1);
+        firing.values().removeIf(left -> left != HELD && left <= 0);
     }
 
     // ------------------------------------------------------------------ focused joint

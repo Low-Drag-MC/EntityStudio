@@ -30,7 +30,7 @@ class ClipSamplingTest {
         Skeleton skeleton = twoJointSkeleton();
         Clip clip = new Clip("walk", 2f, false,
                 new Track[]{linearX("Root", 0f, 2f), linearX("Ghost", 5f, 5f)},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
         ClipBinding binding = ClipBinding.bind(clip, skeleton);
         assertEquals(0, binding.jointOf(0));
         assertEquals(-1, binding.jointOf(1));
@@ -52,14 +52,14 @@ class ClipSamplingTest {
         Skeleton skeleton = twoJointSkeleton();
         Track track = linearX("Root", 0f, 2f);
 
-        Clip looping = new Clip("loop", 2f, true, new Track[]{track}, new ClipEvent[0], null);
+        Clip looping = new Clip("loop", 2f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
         LocalPose pose = new LocalPose(2);
         looping.sample(5f, ClipBinding.bind(looping, skeleton), pose, new SampleCursors(looping));
         Vector3f v = new Vector3f();
         pose.getTranslation(0, v);
         assertEquals(1f, v.x, EPS);                       // 5 mod 2 = 1 -> x = 1
 
-        Clip clamped = new Clip("clamp", 2f, false, new Track[]{track}, new ClipEvent[0], null);
+        Clip clamped = new Clip("clamp", 2f, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
         clamped.sample(5f, ClipBinding.bind(clamped, skeleton), pose, new SampleCursors(clamped));
         pose.getTranslation(0, v);
         assertEquals(2f, v.x, EPS);                       // saturates at duration -> x = 2

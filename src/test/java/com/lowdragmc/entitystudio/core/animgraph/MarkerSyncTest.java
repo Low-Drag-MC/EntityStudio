@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import org.junit.jupiter.api.Test;
@@ -36,7 +35,7 @@ class MarkerSyncTest {
 
     private static Clip clip(String name, float duration, boolean loop, SyncMarker... markers) {
         return new Clip(name, duration, loop, new Track[]{linearXTrack("spine", 0f, 1f, duration)},
-                new ClipEvent[0], new ClipCurve[0], markers, null);
+                Clip.NO_NOTIFIES, new ClipCurve[0], markers, null);
     }
 
     // ---- leader: time -> position

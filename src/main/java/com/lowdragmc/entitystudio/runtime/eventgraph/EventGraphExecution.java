@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
-import com.lowdragmc.entitystudio.core.animgraph.GraphEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
@@ -203,38 +203,43 @@ public final class EventGraphExecution implements EventGraphRunner {
     }
 
     /**
-     * Runs every {@code On Anim Notify} entry that matches — the far end of a notify an author
-     * placed on a clip.
+     * Runs every notify entry that matches — the far end of a named notify an author placed on a
+     * clip: {@code On Anim Notify} for a point, the state begin / tick / end entries for a window.
      *
-     * <p>Clip events only. A state machine's enter/leave events travel the same buffer, but the
-     * node that reacts to those belongs on the state, not in the Event Graph, so firing a notify
-     * handler for one would be answering a question nobody asked.
+     * <p><b>On the game thread</b>, from {@code AnimGraphInstance.dispatchNotifies}, after the update
+     * that found the notify has been joined. The executor is this entity's own and nothing else is
+     * using it at that moment, so a handler that plays a sound or spawns a particle is on the one
+     * thread that may. Unreal fires {@code AnimNotify_<Name>} from the same place
+     * ({@code TriggerAnimNotifies}, game thread, after the parallel update).
      *
      * <p><b>The memo table is deliberately not cleared.</b> {@code run} starts a generation because
-     * every input moved since last update; a notify fires <i>within</i> that same update, so the
-     * values it reads are this frame's and re-pulling them would be pure cost — and a
+     * every input moved since last update; a notify is delivered <i>after</i> that same update, so
+     * the values it reads are this frame's and re-pulling them would be pure cost — and a
      * {@code clearCache} here would make every stateful node the handler touches step a second time
      * in one frame, which is the exact hazard {@code EsEventGraph.withDownstream} documents. What
      * does get forgotten is the handler's own outputs and the pure nodes they feed, or two notifies
-     * in one frame would both report the first one's id.
+     * in one frame would both report the first one's name.
      */
     @Override
-    public void onEvent(AnimGraphInstance instance, GraphEvent event) {
-        if (failed || event.kind() != GraphEvent.Kind.CLIP_EVENT) {
+    public void onNotify(AnimGraphInstance instance, NotifyFire fire) {
+        if (failed) {
             return;
         }
         var handlers = graph.notifyHandlers();
         if (handlers.isEmpty()) {
             return;
         }
-        // The host, but not the delta: an event can fire on a frame `run` was skipped on (Update
-        // Rate Optimization), and it is emphatically not a new run.
+        // The host, but not the delta: a notify can be delivered on a frame `run` was skipped on
+        // (Update Rate Optimization), and it is emphatically not a new run.
         environment.bindHost(instance);
         for (var handler : handlers) {
-            if (!handler.filter().isEmpty() && !handler.filter().equals(event.name())) {
+            if (handler.phase() != fire.phase()) {
                 continue;
             }
-            environment.bindEvent(event);
+            if (!handler.filter().isEmpty() && !handler.filter().equals(fire.name())) {
+                continue;
+            }
+            environment.bindFire(fire);
             try {
                 for (var stale : handler.dataClosure()) {
                     executor.invalidateNodeOutputs(stale);
@@ -242,14 +247,14 @@ public final class EventGraphExecution implements EventGraphRunner {
                 executor.executeFrom(handler.node());
             } catch (Exception e) {
                 failed = true;
-                EntityStudio.LOGGER.warn("Event Graph threw handling notify '{}'; it is disabled "
-                        + "for this entity", event.name(), e);
+                EntityStudio.LOGGER.warn("Event Graph threw handling notify '{}' ({}); it is disabled "
+                        + "for this entity", fire.name(), fire.phase(), e);
                 return;
             } finally {
                 // Cleared whatever happened: outside a dispatch "which notify" has no answer, and
                 // leaving the last one behind would let a pin drawn in the editor, or a handler
-                // that somehow runs later, report an event that is long over.
-                environment.bindEvent(null);
+                // that somehow runs later, report a delivery that is long over.
+                environment.bindFire(null);
             }
         }
     }

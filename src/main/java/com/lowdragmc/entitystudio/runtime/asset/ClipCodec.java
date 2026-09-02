@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SyncMarker;
@@ -27,19 +26,11 @@ public final class ClipCodec {
         tag.putFloat("duration", clip.duration());
         tag.putBoolean("loop", clip.loop());
 
-        ListTag events = new ListTag();
-        for (int i = 0; i < clip.eventCount(); i++) {
-            ClipEvent event = clip.event(i);
-            CompoundTag eventTag = new CompoundTag();
-            eventTag.putFloat("time", event.time());
-            eventTag.putString("id", event.id());
-            CompoundTag args = event.argsView();
-            if (!args.isEmpty()) {
-                eventTag.put("args", args);
-            }
-            events.add(eventTag);
+        ListTag notifies = new ListTag();
+        for (int i = 0; i < clip.notifyCount(); i++) {
+            notifies.add(NotifyCodec.write(clip.notify(i)));
         }
-        tag.put("events", events);
+        tag.put("notifies", notifies);
 
         ListTag tracks = new ListTag();
         for (int i = 0; i < clip.trackCount(); i++) {
@@ -88,12 +79,20 @@ public final class ClipCodec {
         float duration = tag.getFloat("duration");
         boolean loop = tag.getBoolean("loop");
 
-        ListTag eventsTag = tag.getList("events", Tag.TAG_COMPOUND);
-        ClipEvent[] events = new ClipEvent[eventsTag.size()];
-        for (int i = 0; i < events.length; i++) {
-            CompoundTag eventTag = eventsTag.getCompound(i);
-            events[i] = new ClipEvent(eventTag.getFloat("time"), eventTag.getString("id"),
-                    readEventArgs(eventTag));
+        com.lowdragmc.entitystudio.core.notify.NotifyEvent[] notifies;
+        if (tag.contains("notifies", Tag.TAG_LIST)) {
+            ListTag list = tag.getList("notifies", Tag.TAG_COMPOUND);
+            notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[list.size()];
+            for (int i = 0; i < notifies.length; i++) {
+                notifies[i] = NotifyCodec.read(list.getCompound(i));
+            }
+        } else {
+            // the shape before notifies had a duration, a lane or a handler — see NotifyCodec
+            ListTag list = tag.getList("events", Tag.TAG_COMPOUND);
+            notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[list.size()];
+            for (int i = 0; i < notifies.length; i++) {
+                notifies[i] = NotifyCodec.readLegacyEvent(list.getCompound(i));
+            }
         }
 
         ListTag tracksTag = tag.getList("tracks", Tag.TAG_COMPOUND);
@@ -122,7 +121,7 @@ public final class ClipCodec {
             CompoundTag markerTag = markersTag.getCompound(i);
             syncMarkers[i] = new SyncMarker(markerTag.getFloat("time"), markerTag.getString("name"));
         }
-        return new Clip(name, duration, loop, tracks, events, curves, syncMarkers, rootMotion);
+        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion);
     }
 
     private static CompoundTag writeCurve(ClipCurve curve) {
@@ -151,29 +150,6 @@ public final class ClipCodec {
         tag.putIntArray("values", FloatPacking.pack(track.copyValues()));
         return tag;
     }
-
-    /**
-     * A notify's arguments, from either shape this key has had.
-     *
-     * <p>⚠️ {@code args} used to be a plain string. {@code getCompound} on one returns an empty
-     * compound, so reading the new way alone would drop an old author's arguments without a word.
-     * They come back under {@link #LEGACY_ARGS} instead — a name that says where they came from, so
-     * a graph reading it is reading something stated rather than guessing what the string meant.
-     */
-    private static CompoundTag readEventArgs(CompoundTag eventTag) {
-        if (eventTag.contains("args", Tag.TAG_STRING)) {
-            String legacy = eventTag.getString("args");
-            CompoundTag args = new CompoundTag();
-            if (!legacy.isEmpty()) {
-                args.putString(LEGACY_ARGS, legacy);
-            }
-            return args;
-        }
-        return eventTag.getCompound("args");
-    }
-
-    /** Where a pre-NBT notify argument string lands. See {@link #readEventArgs}. */
-    public static final String LEGACY_ARGS = "value";
 
     private static Track readTrack(CompoundTag tag) {
         return new Track(

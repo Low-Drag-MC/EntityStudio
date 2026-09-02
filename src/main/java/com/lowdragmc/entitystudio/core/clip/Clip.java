@@ -1,13 +1,14 @@
 package com.lowdragmc.entitystudio.core.clip;
 
+import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.function.Consumer;
 
 /**
- * An immutable animation clip: a set of {@link Track}s plus events and metadata.
+ * An immutable animation clip: a set of {@link Track}s plus notifies and metadata.
  * Time unit is seconds (glTF / Unity native). A clip is independent of any skeleton;
  * a {@link ClipBinding} resolves its joint names against a concrete skeleton at load time.
  */
@@ -16,7 +17,7 @@ public final class Clip {
     private final float duration;
     private final boolean loop;
     private final Track[] tracks;
-    private final ClipEvent[] events;
+    private final NotifyEvent[] notifies;
     private final ClipCurve[] curves;
     private final SyncMarker[] syncMarkers;
     private final RootMotionTrack rootMotion;   // nullable
@@ -29,17 +30,17 @@ public final class Clip {
      * case, and making two dozen call sites say so would put the word {@code EMPTY_CURVES} in front
      * of every test fixture in the project without telling anyone anything.
      */
-    public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
+    public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, events, NO_CURVES, rootMotion);
+        this(name, duration, loop, tracks, notifies, NO_CURVES, rootMotion);
     }
 
-    public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
+    public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, events, curves, NO_MARKERS, rootMotion);
+        this(name, duration, loop, tracks, notifies, curves, NO_MARKERS, rootMotion);
     }
 
-    public Clip(String name, float duration, boolean loop, Track[] tracks, ClipEvent[] events,
+    public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
@@ -48,10 +49,16 @@ public final class Clip {
                         + " ends at " + track.endTime() + " > duration " + duration);
             }
         }
-        for (ClipEvent event : events) {
-            if (event.time() < 0 || event.time() > duration) {
-                throw new IllegalArgumentException("event '" + event.id() + "' at " + event.time()
+        for (NotifyEvent notify : notifies) {
+            if (notify.time() < 0 || notify.time() > duration) {
+                throw new IllegalArgumentException("notify '" + notify.name() + "' at " + notify.time()
                         + " outside [0, " + duration + "]");
+            }
+            // the same rule tracks obey: a window that closes after the clip has ended describes
+            // something the clip cannot play
+            if (notify.endTime() > duration + 1e-4f) {
+                throw new IllegalArgumentException("notify '" + notify.name() + "' ends at "
+                        + notify.endTime() + " > duration " + duration);
             }
         }
         for (ClipCurve curve : curves) {
@@ -74,10 +81,13 @@ public final class Clip {
         this.duration = duration;
         this.loop = loop;
         this.tracks = tracks.clone();
-        this.events = events.clone();
+        this.notifies = notifies.clone();
         this.curves = curves.clone();
         this.syncMarkers = syncMarkers.clone();
-        Arrays.sort(this.events, Comparator.comparingDouble(ClipEvent::time));
+        // By time, then by track: two notifies at one instant fire in lane order, which is what
+        // Unreal's TrackIndex means at runtime ("sorting priority", AnimTypes.h:358).
+        Arrays.sort(this.notifies, Comparator.comparingDouble(NotifyEvent::time)
+                .thenComparingInt(NotifyEvent::track));
         // ⚠️ Sorted, and every lookup depends on it: the follower search walks forward from a
         // matched previous marker to find the next one, so an out-of-order array would hand back a
         // pair that brackets nothing and a position between them that means nothing.
@@ -87,14 +97,17 @@ public final class Clip {
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
     private static final SyncMarker[] NO_MARKERS = new SyncMarker[0];
+    /** For a caller with nothing to say — most importers and most fixtures. */
+    public static final NotifyEvent[] NO_NOTIFIES = new NotifyEvent[0];
 
     public String name() { return name; }
     public float duration() { return duration; }
     public boolean loop() { return loop; }
     public int trackCount() { return tracks.length; }
     public Track track(int index) { return tracks[index]; }
-    public int eventCount() { return events.length; }
-    public ClipEvent event(int index) { return events[index]; }
+    /** Sorted by time, then track. */
+    public int notifyCount() { return notifies.length; }
+    public NotifyEvent notify(int index) { return notifies[index]; }
 
     /** Sorted by time. See {@link SyncMarker} for why these are not events. */
     public int syncMarkerCount() { return syncMarkers.length; }
@@ -149,42 +162,86 @@ public final class Clip {
     }
 
     /**
-     * Emits every event in the half-open interval {@code (prevTime, curTime]} of <b>raw</b>
+     * Reports every notify the playhead crossed in {@code (prevTime, curTime]} of <b>raw</b>
      * (unnormalized, monotonic) playback time, in chronological order.
      *
+     * <p><b>The one rule</b>, for the graph's players, a blend space's samples and the editor's
+     * single-clip preview alike — a preview that decided for itself when a footstep counts as
+     * crossed would drift from the world, and an author would tune against a preview that lies.
+     *
      * <ul>
-     *   <li>Looping: events fire once per lap; a wrap emits the tail of the previous lap then
-     *       the head of the next, with no spikes or double-fires.</li>
-     *   <li>Non-looping: time saturates at {@code duration}; an event exactly at
-     *       {@code duration} fires exactly once.</li>
-     *   <li>{@code curTime <= prevTime} (reverse/scrub-back or no progress) emits nothing.</li>
-     *   <li>On playback start pass a {@code prevTime} slightly below 0 (e.g. {@code -1e-4f})
-     *       so that events at t=0 fire.</li>
+     *   <li>A <b>point</b> is crossed when {@code prev < time <= cur}.</li>
+     *   <li>A <b>state</b> is reported when its window overlaps the interval:
+     *       {@code time <= cur && endTime > prev} — Unreal's forward rule
+     *       ({@code AnimSequenceBase.cpp:476}) — with {@code reachedEnd} set when {@code cur} is
+     *       at or past the window's end. It is reported every update it overlaps, which is how the
+     *       dispatcher knows it is still active.</li>
+     *   <li>Looping: once per lap; a wrap reports the tail of one lap then the head of the next.</li>
+     *   <li>Non-looping: time saturates at {@code duration}; a point exactly there fires once.</li>
+     *   <li><b>No progress</b> ({@code cur <= prev}: paused, scrubbed back, reversed): no point
+     *       fires, but a state whose window contains {@code cur} is still reported, so pausing
+     *       inside a window does not end it — Unreal's zero-delta rule
+     *       ({@code AnimSequenceBase.cpp:475}: "only Notify States will be extracted"). Reverse
+     *       playback is treated as no progress; Unreal's backward rule is not implemented.</li>
+     *   <li>On playback start pass a {@code prevTime} slightly below 0 (e.g. {@code -1e-4f}) so that
+     *       a point at t=0 fires.</li>
      * </ul>
+     *
+     * @param loop whether the caller is cycling the clip — the player's word, which may override
+     *             {@link #loop()}; a blend space always cycles its samples
      */
-    public void collectEvents(float prevTime, float curTime, Consumer<ClipEvent> out) {
-        if (events.length == 0 || curTime <= prevTime) return;
+    public void collectNotifies(float prevTime, float curTime, boolean loop, NotifyCollector out) {
+        if (notifies.length == 0) {
+            return;
+        }
+        if (curTime <= prevTime) {
+            float at = normalizeTime(curTime, loop);
+            for (NotifyEvent notify : notifies) {
+                if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
+                    out.accept(notify, at, false);
+                }
+            }
+            return;
+        }
         if (!loop) {
             float to = Math.min(curTime, duration);
             float from = prevTime;
-            if (from >= to) return;
-            for (ClipEvent event : events) {
-                if (event.time() > from && event.time() <= to) {
-                    out.accept(event);
-                }
+            if (from >= to) {
+                return;   // saturated at the end: nothing left to cross
+            }
+            for (NotifyEvent notify : notifies) {
+                report(notify, 0.0, from, to, to, out);
             }
             return;
         }
         long lapStart = (long) Math.floor(prevTime / (double) duration);
         long lapEnd = (long) Math.floor(curTime / (double) duration);
+        float at = wrap(curTime, duration);
         for (long lap = lapStart; lap <= lapEnd; lap++) {
             double base = lap * (double) duration;
-            for (ClipEvent event : events) {
-                double abs = base + event.time();
-                if (abs > prevTime && abs <= curTime) {
-                    out.accept(event);
-                }
+            for (NotifyEvent notify : notifies) {
+                report(notify, base, prevTime, curTime, at, out);
             }
         }
+    }
+
+    /** One notify against one lap's copy of the interval. */
+    private static void report(NotifyEvent notify, double base, float prev, float cur, float at,
+                               NotifyCollector out) {
+        double start = base + notify.time();
+        if (!notify.isState()) {
+            if (start > prev && start <= cur) {
+                out.accept(notify, at, false);
+            }
+            return;
+        }
+        double end = base + notify.endTime();
+        if (start <= cur && end > prev) {
+            out.accept(notify, at, cur >= end);
+        }
+    }
+
+    private float normalizeTime(float time, boolean loop) {
+        return loop ? wrap(time, duration) : Math.min(Math.max(time, 0f), duration);
     }
 }

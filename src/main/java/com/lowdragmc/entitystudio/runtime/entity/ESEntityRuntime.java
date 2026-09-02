@@ -758,6 +758,28 @@ public final class ESEntityRuntime {
         return ran;
     }
 
+    /** The frame {@link #afterFrame} last finished, so the driver's backstop cannot finish one twice. */
+    private int lastFrameFinished = -1;
+
+    /**
+     * The end of a frame {@link #updateFrame} began — every mount's {@link PrefabInstance#afterFrame},
+     * once, after the driver has joined the workers.
+     *
+     * <p>Idempotent per frame, and a no-op for a frame this entity was not advanced in: the driver
+     * calls it at the end of the frame and again at the top of the next as a backstop, and an
+     * entity that came into being between the two must not have its first frame finished before
+     * it began.
+     */
+    public void afterFrame(int frameId, float deltaSeconds) {
+        if (frameId != lastFrameAdvanced || frameId == lastFrameFinished) {
+            return;
+        }
+        lastFrameFinished = frameId;
+        for (PrefabInstance instance : instances.values()) {
+            instance.afterFrame(deltaSeconds);
+        }
+    }
+
     public long lastDrawnNanos() {
         return lastDrawnNanos;
     }

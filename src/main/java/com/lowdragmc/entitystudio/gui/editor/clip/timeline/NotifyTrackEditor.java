@@ -1,25 +1,35 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
 /**
- * The Notifies lane — Unreal's <i>named</i> notify, the kind that reaches the Animation Blueprint:
- * a notify with no {@code UAnimNotify} object is identified purely by its name, and the runtime
- * calls {@code AnimNotify_<Name>} on the AnimInstance ({@code AnimInstance.cpp:2071-2074}).
- * {@link ClipDocument.Notify} is exactly that shape — a time, a name, structured args.
+ * The Notifies lanes — Unreal's notify panel, one {@link NotifyTrack} per lane.
  *
- * <p>Everything about <i>being a lane of draggable points</i> is {@link PointLaneEditor}. What is
- * here is what makes a notify a notify: it carries arguments, and it lights up as the preview
- * crosses it — because a notify <b>fires</b>, which is the entire difference from a sync marker.
+ * <p>A notify here is a {@link ClipDocument.Notify}: a point or a window on a lane, named, with
+ * structured arguments and optionally a handler of its own kind. Everything about <i>being a lane
+ * of draggable points and bars</i> is {@link PointLaneEditor}. What is here is what makes a notify
+ * a notify: which lane it is on, how long its window is, what handles it, and that it lights up as
+ * the preview crosses it — because a notify <b>fires</b>, which is the entire difference from a
+ * sync marker.
  */
 public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
 
@@ -27,13 +37,30 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
 
     private static final int MARKER = 0xFF50C878;
     private static final int MARKER_FIRING = 0xFFFFE066;
+    /** The kind-menu entry for a notify with no handler — the Animation Blueprint gets it by name. */
+    private static final String NAMED = "named";
 
     private NotifyTrackEditor() {
     }
 
+    // ---- the lane ------------------------------------------------------------------------------
+
+    /** This lane's notifies only: the document holds them all, the lane is a filter over it. */
     @Override
-    protected List<ClipDocument.Notify> points(ClipTimelineContext ctx) {
-        return ctx.state().document.notifies();
+    protected List<ClipDocument.Notify> points(ClipTimelineContext ctx, ClipTrack track) {
+        int lane = laneOf(track);
+        List<ClipDocument.Notify> all = ctx.state().document.notifies();
+        List<ClipDocument.Notify> mine = new ArrayList<>(all.size());
+        for (ClipDocument.Notify notify : all) {
+            if (notify.track() == lane) {
+                mine.add(notify);
+            }
+        }
+        return mine;
+    }
+
+    private static int laneOf(ClipTrack track) {
+        return track instanceof NotifyTrack lane ? lane.laneIndex() : 0;
     }
 
     @Override
@@ -42,18 +69,28 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
-    protected String labelOf(ClipDocument.Notify point) {
-        return point.id();
+    protected float durationOf(ClipDocument.Notify point) {
+        return point.duration();
     }
 
     @Override
-    protected ClipDocument.Notify addPoint(ClipDocument document, float time) {
-        return document.addNotify(time, "event", null);
+    protected String labelOf(ClipDocument.Notify point) {
+        return point.name();
+    }
+
+    @Override
+    protected ClipDocument.Notify addPoint(ClipDocument document, ClipTrack track, float time) {
+        return document.addNotify(time, "event", null, laneOf(track));
     }
 
     @Override
     protected void movePoint(ClipDocument document, ClipDocument.Notify point, float time) {
         document.moveNotify(point, time);
+    }
+
+    @Override
+    protected void resizePoint(ClipDocument document, ClipDocument.Notify point, float duration) {
+        document.setNotifyDuration(point, duration);
     }
 
     @Override
@@ -93,6 +130,11 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
+    protected String resizeKey() {
+        return "es.clip.edit.resize_notify";
+    }
+
+    @Override
     protected String menuAddKey() {
         return "es.clip.menu.add_notify";
     }
@@ -102,19 +144,74 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
         return "es.clip.notify.at";
     }
 
+    /** Lane management, on the lane's own menu — Unreal's "Add Notify Track" / "Remove Notify Track". */
+    @Override
+    protected void extendLaneMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
+                                  ClipTrackUIState state) {
+        ClipDocument document = ctx.state().document;
+        menu.leaf("es.clip.menu.add_notify_track", () -> {
+            Object before = snapshot(document);
+            document.addNotifyLane();
+            Object after = snapshot(document);
+            ctx.pushApplied("es.clip.edit.add_notify_track", () -> restore(document, after),
+                    () -> restore(document, before));
+            ctx.requestRebuild();
+        });
+        int lane = laneOf(track);
+        boolean empty = points(ctx, track).isEmpty();
+        if (empty && document.notifyLaneCount() > 1) {
+            menu.leaf("es.clip.menu.remove_notify_track", () -> {
+                Object before = snapshot(document);
+                if (document.removeNotifyLane(lane)) {
+                    Object after = snapshot(document);
+                    ctx.pushApplied("es.clip.edit.remove_notify_track", () -> restore(document, after),
+                            () -> restore(document, before));
+                    ctx.requestRebuild();
+                }
+            });
+        }
+    }
+
+    // ---- details -------------------------------------------------------------------------------
+
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, ClipDocument.Notify notify,
                               ConfiguratorGroup group) {
         ClipDocument document = ctx.state().document;
         boolean readOnly = !ctx.writable();
-        group.addConfigurator(new StringConfigurator("es.clip.notify.id",
-                notify::id, value -> {
-                    document.setNotifyId(notify, value);
+        group.addConfigurator(new StringConfigurator("es.clip.notify.name",
+                notify::name, value -> {
+                    document.setNotifyName(notify, value);
                     ctx.refreshPreview();
-                }, notify.id(), readOnly));
-        // ⚠️ A tag field, not a text field. A notify's arguments are a CompoundTag — see ClipEvent —
-        // so the author edits NBT here and the Event Graph reads it with KilaGraph's mc/nbt nodes,
-        // rather than both ends inventing a way to parse one string.
+                }, notify.name(), readOnly));
+        NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
+                notify::time, value -> {
+                    document.moveNotify(notify, value.floatValue());
+                    ctx.refreshPreview();
+                }, notify.time(), readOnly);
+        at.setRange(0f, Float.MAX_VALUE);
+        group.addConfigurator(at);
+        // zero is a point; anything above turns it into a window. The same row, because Unreal's
+        // panel shows the same "Duration" for both and an author turns one into the other by typing
+        NumberConfigurator duration = new NumberConfigurator("es.clip.notify.duration",
+                notify::duration, value -> {
+                    document.setNotifyDuration(notify, value.floatValue());
+                    ctx.refreshPreview();
+                }, notify.duration(), readOnly);
+        duration.setRange(0f, Float.MAX_VALUE);
+        group.addConfigurator(duration);
+        NumberConfigurator lane = new NumberConfigurator("es.clip.notify.track",
+                notify::track, value -> {
+                    document.setNotifyTrack(notify, value.intValue());
+                    ctx.requestRebuild();   // it moved lanes, and lanes are rows
+                    ctx.refreshPreview();
+                }, notify.track(), readOnly);
+        lane.setRange(0, 63);
+        group.addConfigurator(lane);
+        group.addConfigurator(handlerRow(ctx, document, notify, readOnly));
+        // ⚠️ A tag field, not a text field. A notify's arguments are a CompoundTag — see NotifyEvent —
+        // so the author edits NBT here and whoever handles it reads a compound rather than parsing
+        // one line of text.
         var args = new com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator(
                 "es.clip.notify.args", notify::args,
                 value -> document.setNotifyArgs(notify,
@@ -124,73 +221,161 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
         args.tagField.setCompoundTagOnly();
         args.tagField.setActive(!readOnly);
         group.addConfigurator(args);
-        NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
-                notify::time, value -> {
-                    document.moveNotify(notify, value.floatValue());
+        group.addConfigurator(advancedRows(document, notify, readOnly));
+    }
+
+    /**
+     * Which kind handles this notify — "named" for none, else a registered
+     * {@link NotifyHandlerType} — with that kind's own rows beneath.
+     *
+     * <p>{@link ConfiguratorSelectorConfigurator} is LDLib2's answer to a polymorphic value with
+     * per-kind fields, the same shape the input triggers use ({@code InputChains.row}). The kind's
+     * rows come from {@link ConfiguratorParser}, so a third-party handler needs no code here.
+     *
+     * <p>⚠️ A handler's own rows edit the handler in place and the document would never hear of it;
+     * the rows' change event is what tells it — one history entry per change, snapshot to snapshot,
+     * like every other notify edit.
+     */
+    private Configurator handlerRow(ClipTimelineContext ctx, ClipDocument document,
+                                    ClipDocument.Notify notify, boolean readOnly) {
+        List<String> kinds = new ArrayList<>();
+        kinds.add(NAMED);
+        kinds.addAll(NotifyHandlers.ids());
+        var row = new ConfiguratorSelectorConfigurator<>("es.clip.notify.handler",
+                () -> notify.handler() == null ? NAMED : notify.handler().type().id(),
+                chosen -> {
+                    if (readOnly) {
+                        return;
+                    }
+                    NotifyHandlerType<?> type = NAMED.equals(chosen) ? null : NotifyHandlers.byId(chosen);
+                    NotifyHandler made = type == null ? null : type.create();
+                    Object before = snapshot(document);
+                    document.setNotifyHandler(notify, made);
+                    Object after = snapshot(document);
+                    ctx.pushApplied("es.clip.edit.notify_handler", () -> restore(document, after),
+                            () -> restore(document, before));
                     ctx.refreshPreview();
-                }, notify.time(), readOnly);
-        at.setRange(0f, Float.MAX_VALUE);
-        group.addConfigurator(at);
+                },
+                NAMED, true, kinds,
+                id -> NAMED.equals(id) ? Component.translatable("es.clip.notify.handler.named").getString() : id,
+                (chosen, rows) -> {
+                    NotifyHandler handler = notify.handler();
+                    if (handler == null) {
+                        return;
+                    }
+                    ConfiguratorParser.createConfigurators(rows, handler);
+                    Object[] last = {snapshot(document)};
+                    rows.addEventListener(Configurator.CHANGE_EVENT, event -> {
+                        if (readOnly) {
+                            return;
+                        }
+                        document.notifyHandlerEdited(notify);
+                        Object after = snapshot(document);
+                        Object before = last[0];
+                        last[0] = after;
+                        ctx.pushApplied("es.clip.edit.notify_handler", () -> restore(document, after),
+                                () -> restore(document, before));
+                        ctx.refreshPreview();
+                    });
+                });
+        row.setTips(Component.translatable("es.clip.notify.handler.tips"));
+        return row;
+    }
+
+    /** The switches Unreal folds away under a notify's details: when it fires, and where. */
+    private Configurator advancedRows(ClipDocument document, ClipDocument.Notify notify, boolean readOnly) {
+        ConfiguratorGroup advanced = new ConfiguratorGroup("es.clip.notify.advanced", true);
+        NumberConfigurator threshold = new NumberConfigurator("es.clip.notify.weight_threshold",
+                notify::triggerWeightThreshold,
+                value -> document.setNotifyWeightThreshold(notify, value.floatValue()),
+                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, readOnly);
+        threshold.setRange(0f, 1f);
+        threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
+        advanced.addConfigurator(threshold);
+        NumberConfigurator chance = new NumberConfigurator("es.clip.notify.chance",
+                notify::triggerChance, value -> document.setNotifyChance(notify, value.floatValue()),
+                1f, readOnly);
+        chance.setRange(0f, 1f);
+        chance.setTips(Component.translatable("es.clip.notify.chance.tips"));
+        advanced.addConfigurator(chance);
+        var dedicated = new BooleanConfigurator("es.clip.notify.dedicated_server",
+                notify::triggerOnDedicatedServer,
+                value -> document.setNotifyDedicatedServer(notify, value), true, readOnly);
+        dedicated.setTips(Component.translatable("es.clip.notify.dedicated_server.tips"));
+        advanced.addConfigurator(dedicated);
+        var follower = new BooleanConfigurator("es.clip.notify.follower",
+                notify::triggerOnFollower, value -> document.setNotifyFollower(notify, value), false, readOnly);
+        follower.setTips(Component.translatable("es.clip.notify.follower.tips"));
+        advanced.addConfigurator(follower);
+        return advanced;
     }
 
     @Override
     protected void relabel(ClipDocument document, ClipDocument.Notify point, String label) {
-        document.setNotifyId(point, label);
+        document.setNotifyName(point, label);
     }
 
-    /** A notify's arguments travel with it — a copied footstep that lost its surface is not one. */
+    /** Everything but name and time travels with a copied notify — a copied window is a window. */
     @Override
     protected CompoundTag extraOf(ClipDocument.Notify point) {
-        return point.args().copy();
+        return com.lowdragmc.entitystudio.runtime.asset.NotifyCodec.write(point.toEvent(Float.MAX_VALUE));
     }
 
     @Override
-    protected void applyExtra(ClipDocument document, ClipDocument.Notify point, CompoundTag extra) {
-        document.setNotifyArgs(point, extra);
+    protected void applyExtra(ClipDocument document, ClipDocument.Notify point, @Nullable CompoundTag extra) {
+        if (extra == null) {
+            return;
+        }
+        NotifyEvent copied = com.lowdragmc.entitystudio.runtime.asset.NotifyCodec.read(extra);
+        document.setNotifyDuration(point, copied.duration());
+        document.setNotifyArgs(point, copied.argsView());
+        document.setNotifyHandler(point, copied.handler());
+        document.setNotifyWeightThreshold(point, copied.triggerWeightThreshold());
+        document.setNotifyChance(point, copied.triggerChance());
+        document.setNotifyDedicatedServer(point, copied.triggerOnDedicatedServer());
+        document.setNotifyFollower(point, copied.triggerOnFollower());
+        document.setNotifyTickType(point, copied.tickType());
     }
 
     // ---- undo snapshot -------------------------------------------------------------------------
 
     /**
-     * The whole notify list, restored wholesale.
+     * The whole notify list plus the lane count, restored wholesale.
      *
      * <p>Snapshot/restore rather than per-notify inverse operations — Photon's shape, and it
      * sidesteps the object-identity trap the previous version fell into: an undo that re-created a
      * notify left every other history entry pointing at an object the document no longer held.
      */
-    private record NotifySnapshot(List<float[]> times, List<String> ids, List<CompoundTag> args) {
+    private record NotifySnapshot(List<ClipDocument.Notify> notifies, int lanes) {
     }
 
     @Override
     protected Object snapshot(ClipDocument document) {
-        List<float[]> times = new ArrayList<>();
-        List<String> ids = new ArrayList<>();
-        List<CompoundTag> args = new ArrayList<>();
+        List<ClipDocument.Notify> copies = new ArrayList<>();
         for (ClipDocument.Notify notify : document.notifies()) {
-            times.add(new float[]{notify.time()});
-            ids.add(notify.id());
             // ⚠️ copied: the snapshot is what an undo restores, and a live reference to the very
-            // compound the author is editing would restore whatever it had become
-            args.add(notify.args().copy());
+            // object the author is editing would restore whatever it had become
+            copies.add(notify.copy());
         }
-        return new NotifySnapshot(times, ids, args);
+        return new NotifySnapshot(copies, document.notifyLaneCount());
     }
 
     @Override
     protected void restore(ClipDocument document, Object snapshot) {
         NotifySnapshot s = (NotifySnapshot) snapshot;
-        document.replaceNotifies(s.times(), s.ids(), s.args());
+        document.replaceNotifies(s.notifies(), s.lanes());
     }
 
+    /** Times <b>and</b> durations: a resize that changed no start is still a change. */
     @Override
     protected boolean sameTimes(Object a, Object b) {
-        List<float[]> x = ((NotifySnapshot) a).times();
-        List<float[]> y = ((NotifySnapshot) b).times();
+        List<ClipDocument.Notify> x = ((NotifySnapshot) a).notifies();
+        List<ClipDocument.Notify> y = ((NotifySnapshot) b).notifies();
         if (x.size() != y.size()) {
             return false;
         }
         for (int i = 0; i < x.size(); i++) {
-            if (x.get(i)[0] != y.get(i)[0]) {
+            if (x.get(i).time() != y.get(i).time() || x.get(i).duration() != y.get(i).duration()) {
                 return false;
             }
         }

@@ -2,12 +2,14 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -23,12 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Notifies firing out of the single-clip player — what lights the marker in the clip editor's
+ * Notifies delivered by the single-clip player — what lights the marker in the clip editor's
  * timeline while the preview plays.
  *
- * <p>The rule itself is {@code Clip.collectEvents}, deliberately: a preview that decided for itself
- * when a notify "counts as crossed" would drift from what the graph does in the world, and an
- * author would tune a footstep against a preview that lies.
+ * <p>The rule itself is {@code Clip.collectNotifies}, deliberately: a preview that decided for
+ * itself when a notify "counts as crossed" would drift from what the graph does in the world, and
+ * an author would tune a footstep against a preview that lies.
  */
 class AnimationComponentEventTest {
 
@@ -36,11 +38,11 @@ class AnimationComponentEventTest {
         return new Skeleton(new Joint[]{new Joint("Root", -1)}, new LocalPose(1));
     }
 
-    private static Clip clipWith(boolean loop, ClipEvent... events) {
+    private static Clip clipWith(boolean loop, NotifyEvent... notifies) {
         return new Clip("c", 1f, loop,
                 new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0})},
-                events, null);
+                notifies, null);
     }
 
     private static AnimationComponent mounted() {
@@ -65,14 +67,15 @@ class AnimationComponentEventTest {
 
     private static List<String> listen(AnimationComponent component) {
         List<String> fired = new ArrayList<>();
-        component.setEventListener(event -> fired.add(event.id()));
+        component.setNotifyListener(fire -> fired.add(fire.phase() == NotifyPhase.POINT ? fire.name()
+                : fire.name() + ":" + fire.phase()));
         return fired;
     }
 
     @Test
     void playingAcrossANotifyFiresItOnce() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep", args("foot", "left"))));
+        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -98,7 +101,7 @@ class AnimationComponentEventTest {
     @Test
     void scrubbingFiresNothing() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0.5f, "footstep")));
+        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0.5f, "footstep")));
         List<String> fired = listen(component);
 
         component.setTime(0f);
@@ -119,7 +122,7 @@ class AnimationComponentEventTest {
     @Test
     void aNotifyAtTheStartFiresWhenPlaybackBegins() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, new ClipEvent(0f, "start")));
+        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0f, "start")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -133,7 +136,7 @@ class AnimationComponentEventTest {
     @Test
     void aLoopingClipFiresOncePerLap() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep")));
+        component.setLiveClip(() -> clipWith(true, NotifyEvent.point(0.5f, "footstep")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -145,11 +148,45 @@ class AnimationComponentEventTest {
         assertEquals(3, fired.size(), "three laps, three footsteps");
     }
 
+    /** A window begins, ticks while the preview is inside it, and ends — what keeps its bar lit. */
+    @Test
+    void aWindowBeginsTicksAndEnds() {
+        AnimationComponent component = mounted();
+        component.setLiveClip(() -> clipWith(false, NotifyEvent.state(0.3f, 0.2f, "window")));
+        List<String> fired = listen(component);
+        component.setTime(0f);
+        component.play();
+
+        component.advance(0.2f);   // 0.2
+        assertTrue(fired.isEmpty());
+        component.advance(0.2f);   // 0.4
+        assertEquals(List.of("window:BEGIN", "window:TICK"), fired);
+        component.advance(0.2f);   // 0.6
+        component.advance(0.2f);   // 0.8
+        assertEquals(List.of("window:BEGIN", "window:TICK", "window:TICK", "window:END"), fired);
+    }
+
+    /** The transport's Stop cuts an open window short rather than leaving its bar lit. */
+    @Test
+    void stopCutsAnOpenWindowShort() {
+        AnimationComponent component = mounted();
+        component.setLiveClip(() -> clipWith(false, NotifyEvent.state(0.3f, 0.5f, "window")));
+        List<NotifyFire> fires = new ArrayList<>();
+        component.setNotifyListener(fires::add);
+        component.setTime(0f);
+        component.play();
+        component.advance(0.4f);
+        component.stop();
+        NotifyFire last = fires.get(fires.size() - 1);
+        assertEquals(NotifyPhase.END, last.phase());
+        assertTrue(!last.reachedEnd());
+    }
+
     /** No listener is the normal case — a clip in the world has nobody watching. */
     @Test
     void aComponentWithNoListenerJustPlays() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, new ClipEvent(0.5f, "footstep")));
+        component.setLiveClip(() -> clipWith(true, NotifyEvent.point(0.5f, "footstep")));
         component.setTime(0f);
         component.play();
         component.advance(0.9f);

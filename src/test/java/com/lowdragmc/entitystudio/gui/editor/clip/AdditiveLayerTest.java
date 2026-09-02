@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.TestGraphs;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -50,7 +50,7 @@ class AdditiveLayerTest {
     }
 
     private static Clip clip(Track... tracks) {
-        return new Clip("c", 1f, false, tracks, new ClipEvent[0], null);
+        return new Clip("c", 1f, false, tracks, Clip.NO_NOTIFIES, null);
     }
 
     /** A correction channel built outside a document, so the maths can be tested on its own. */
@@ -404,7 +404,7 @@ class AdditiveLayerTest {
         Clip base = new Clip("c", 1f, true,
                 new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f},
                         new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
-                new ClipEvent[]{new ClipEvent(0.4f, "footstep")},
+                new NotifyEvent[]{NotifyEvent.point(0.4f, "footstep")},
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
                 new com.lowdragmc.entitystudio.core.clip.SyncMarker[]{
                         new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")},
@@ -416,7 +416,7 @@ class AdditiveLayerTest {
         Clip baked = doc.toAsset();
 
         assertEquals(6f, scaleAt(baked, "bone", 0f).x, EPS, "the correction still baked");
-        assertEquals(1, baked.eventCount(), "and the notify survived");
+        assertEquals(1, baked.notifyCount(), "and the notify survived");
         assertEquals(1, baked.syncMarkerCount(), "and so did the sync marker");
         assertEquals("LeftFoot", baked.syncMarker(0).name());
         assertEquals(0.2f, baked.syncMarker(0).time(), EPS);

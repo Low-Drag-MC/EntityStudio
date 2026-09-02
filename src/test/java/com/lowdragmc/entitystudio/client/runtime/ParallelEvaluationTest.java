@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -94,7 +93,7 @@ class ParallelEvaluationTest {
     private static Clip ramp(String name, float to) {
         Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{0, 0, 0, to, to * 0.5f, 0});
-        return new Clip(name, 1f, true, new Track[]{track}, new ClipEvent[0], null);
+        return new Clip(name, 1f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
     }
 
     /** One entity's worth of animation, split the way the real component is. */

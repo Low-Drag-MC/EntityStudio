@@ -918,7 +918,7 @@ public final class SkeletonProfileGameTest {
         return new com.lowdragmc.entitystudio.core.clip.Clip(name, 1f, true,
                 new com.lowdragmc.entitystudio.core.clip.Track[]{
                         track("spine", value), track("arm", value)},
-                new com.lowdragmc.entitystudio.core.clip.ClipEvent[0], null);
+                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES, null);
     }
 
     private static com.lowdragmc.entitystudio.core.clip.Track track(String joint, float value) {

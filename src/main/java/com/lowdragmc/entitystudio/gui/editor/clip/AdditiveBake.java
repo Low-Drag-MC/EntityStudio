@@ -119,7 +119,7 @@ public final class AdditiveBake {
         // were dropped here for exactly as long as it took the authoring scenario to look in the
         // saved file for one it had just placed.
         return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
-                copyEvents(base), copyCurves(base), copyMarkers(base), base.rootMotion());
+                copyNotifies(base), copyCurves(base), copyMarkers(base), base.rootMotion());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */
@@ -499,12 +499,12 @@ public final class AdditiveBake {
         return pose;
     }
 
-    private static com.lowdragmc.entitystudio.core.clip.ClipEvent[] copyEvents(Clip clip) {
-        var events = new com.lowdragmc.entitystudio.core.clip.ClipEvent[clip.eventCount()];
-        for (int i = 0; i < events.length; i++) {
-            events[i] = clip.event(i);
+    private static com.lowdragmc.entitystudio.core.notify.NotifyEvent[] copyNotifies(Clip clip) {
+        var notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[clip.notifyCount()];
+        for (int i = 0; i < notifies.length; i++) {
+            notifies[i] = clip.notify(i);
         }
-        return events;
+        return notifies;
     }
 
     private static com.lowdragmc.entitystudio.core.clip.SyncMarker[] copyMarkers(Clip clip) {

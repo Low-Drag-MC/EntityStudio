@@ -408,6 +408,16 @@ public final class PrefabInstance {
         return ensure(framing).runFrame(deltaSeconds, ownerSeen, workers);
     }
 
+    /**
+     * The end of the frame {@link #updateFrame} began, once every worker half has been joined —
+     * see {@link ESComponent#afterFrame}. <b>Client only</b>, and the caller's job to order after
+     * the join: a tree pumped by hand (an editor document, a test) calls it straight after
+     * {@code updateFrame}, whose worker halves ran inline.
+     */
+    public int afterFrame(float deltaSeconds) {
+        return ensure(framing).runAfterFrame(deltaSeconds);
+    }
+
     /** Collects the list again if the tree has changed shape since it was built. */
     private ESUpdateList ensure(ESUpdateList updates) {
         int shape = root.structureEpoch();

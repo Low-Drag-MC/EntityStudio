@@ -539,10 +539,14 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         List<ClipTrack> roots = new ArrayList<>();
         var document = state.document;
 
+        List<ClipTrack> notifyLanes = new ArrayList<>();
+        for (int lane = 0; lane < document.notifyLaneCount(); lane++) {
+            notifyLanes.add(new NotifyTrack(lane));
+        }
         roots.add(new ClipTrack.Group("notifies",
                 Component.translatable("es.clip.timeline.notifies"),
                 "es.clip.timeline.add_notify", 0,
-                List.of(new NotifyTrack(0)),
+                notifyLanes,
                 writable() ? () -> {
                     ClipTrack lane = new NotifyTrack(0);
                     NotifyTrackEditor.INSTANCE.addNotify(this, lane, stateFor(lane),
@@ -893,6 +897,9 @@ public class ClipTimelineView extends UIElement implements ClipTimelineContext {
         for (ClipDocument.Notify notify : state.document.notifies()) {
             if (exclude == null || !exclude.contains(notify)) {
                 consider(best, raw, tolerance, notify.time());
+                if (notify.isState()) {
+                    consider(best, raw, tolerance, notify.endTime());   // a window's close is a landmark too
+                }
             }
         }
         for (ClipDocument.Curve curve : state.document.curves()) {

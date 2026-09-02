@@ -5,7 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.junit.jupiter.api.Test;
@@ -128,30 +128,31 @@ public class AnimGraphInstanceTest {
         g.wire(get, "out", seq, "playRate");
         g.var("rate", VarType.FLOAT, 1f);
 
-        Clip clip = withEvents("walk", "spine", 1f, true,
-                new ClipEvent(0f, "start"), new ClipEvent(0.5f, "half"));
+        Clip clip = withNotifies("walk", "spine", 1f, true,
+                NotifyEvent.point(0f, "start"), NotifyEvent.point(0.5f, "half"));
         AnimGraphInstance inst = instance(g.build(), clip);
+        List<String> fired = new ArrayList<>();
+        inst.addNotifyListener(fire -> fired.add(fire.name()));
 
         inst.update(0.3f); // (−ε, 0.3]: fires "start" only
-        List<GraphEvent> events = drain(inst);
-        assertEquals(1, events.size());
-        assertEquals("start", events.get(0).name());
+        inst.dispatchNotifies(0.3f);
+        assertEquals(List.of("start"), fired);
 
+        fired.clear();
         inst.update(0.3f); // (0.3, 0.6]: fires "half"
-        events = drain(inst);
-        assertEquals(1, events.size());
-        assertEquals("half", events.get(0).name());
+        inst.dispatchNotifies(0.3f);
+        assertEquals(List.of("half"), fired);
 
+        fired.clear();
         inst.setFloat(inst.paramIndex("rate"), -1f);
-        inst.update(0.3f); // playing backwards: no events
-        assertTrue(drain(inst).isEmpty());
+        inst.update(0.3f); // playing backwards: no notifies
+        inst.dispatchNotifies(0.3f);
+        assertTrue(fired.isEmpty());
 
         inst.setFloat(inst.paramIndex("rate"), 1f);
         inst.update(0.8f); // 0.3 → 1.1: fires "half" (0.5) then "start" of the next lap (1.0)
-        events = drain(inst);
-        assertEquals(2, events.size());
-        assertEquals("half", events.get(0).name());
-        assertEquals("start", events.get(1).name());
+        inst.dispatchNotifies(0.8f);
+        assertEquals(List.of("half", "start"), fired);
     }
 
     @Test
@@ -171,10 +172,10 @@ public class AnimGraphInstanceTest {
         // base animates spine and arm; the layer animates both too but only the arm branch may win
         Clip baseClip = new Clip("base", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[]{
                 linearXTrack("spine", 5, 5, 1f), linearXTrack("arm", 1, 1, 1f)},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
         Clip waveClip = new Clip("wave", 1f, true, new com.lowdragmc.entitystudio.core.clip.Track[]{
                 linearXTrack("spine", 99, 99, 1f), linearXTrack("arm", 7, 7, 1f)},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
 
         AnimGraphInstance inst = instance(g.build(), baseClip, waveClip);
         inst.update(0f);

@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
@@ -56,7 +56,7 @@ class ClipDocumentTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         return new Clip("walk", 2f, true,
                 new Track[]{cubicTranslation(), linearRotation()},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args("foot", "left"))},
+                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))},
                 rootMotion);
     }
 
@@ -104,9 +104,9 @@ class ClipDocumentTest {
         assertEquals(2f, back.duration(), EPS);
         assertTrue(back.loop());
         assertEquals(2, back.trackCount());
-        assertEquals(1, back.eventCount());
-        assertEquals("footstep", back.event(0).id());
-        assertEquals("left", back.event(0).args().getString("foot"));
+        assertEquals(1, back.notifyCount());
+        assertEquals("footstep", back.notify(0).name());
+        assertEquals("left", back.notify(0).args().getString("foot"));
         assertNotNull(back.rootMotion(), "root motion is carried through verbatim, not re-extracted");
         assertSamplesEqual(original, back, twoJoints());
     }
@@ -210,7 +210,7 @@ class ClipDocumentTest {
         Track linear = new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f, 2f},
                 new float[]{0, 0, 0, 4, 1, 0, 6, 5, 0});
-        Clip original = new Clip("ramp", 2f, false, new Track[]{linear}, new ClipEvent[0], null);
+        Clip original = new Clip("ramp", 2f, false, new Track[]{linear}, Clip.NO_NOTIFIES, null);
         ClipDocument doc = ClipDocument.fromAsset(original);
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
@@ -241,7 +241,7 @@ class ClipDocumentTest {
                 new float[]{0, 0, 0, 0, 0, 0, 0, 0, 0,
                             0, 0, 0, 6, 0, 0, 0, 0, 0});
         ClipDocument doc = ClipDocument.fromAsset(
-                new Clip("ramp", 2f, false, new Track[]{cubic}, new ClipEvent[0], null));
+                new Clip("ramp", 2f, false, new Track[]{cubic}, Clip.NO_NOTIFIES, null));
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
 
         ClipDocument.Key added = doc.insertKey(channel, 1f, new float[]{4f, 0f, 0f});
@@ -413,6 +413,79 @@ class ClipDocumentTest {
 
     // ------------------------------------------------------------------ notifies
 
+    /** Unreal's "Add Notify Track": a lane is a row of the timeline, and an empty one is remembered. */
+    @Test
+    void anAddedLaneIsShownAndSurvivesTheFileEvenWhileEmpty() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        assertEquals(1, doc.notifyLaneCount(), "one lane, holding the clip's one notify");
+        assertEquals(1, doc.addNotifyLane(), "the new lane's index");
+        assertEquals(2, doc.notifyLaneCount());
+        assertEquals(1, doc.toAsset().notifyCount(), "a lane is editor state: the asset does not change");
+        ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
+        assertEquals(2, reopened.notifyLaneCount(), "an empty lane the author added comes back");
+    }
+
+    /** A lane that a notify sits on is implied by that notify, and is not written twice. */
+    @Test
+    void lanesInUseAreImpliedByTheirNotifiesRatherThanWritten() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.addNotifyLane();
+        doc.addNotify(0.3f, "swing", null, 1);
+        CompoundTag editor = doc.toFileTag().getCompound(ClipDocument.EDITOR_TAG);
+        assertFalse(editor.contains("notifyLanes"), "both lanes carry a notify: nothing to record");
+        ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
+        assertEquals(2, reopened.notifyLaneCount());
+        assertEquals(1, notifyNamed(reopened, "swing").track(), "and the notify is still on its lane");
+    }
+
+    /** Removing a lane closes the gap; a lane in use, or the last one, stays. */
+    @Test
+    void removingALaneClosesTheGapAndIsRefusedForALaneInUseOrTheLastOne() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.addNotifyLane();
+        doc.addNotifyLane();
+        ClipDocument.Notify swing = doc.addNotify(0.3f, "swing", null, 2);
+        assertEquals(3, doc.notifyLaneCount());
+        assertFalse(doc.removeNotifyLane(2), "lane 2 carries a notify");
+        assertFalse(doc.removeNotifyLane(0), "so does lane 0 (the clip's footstep)");
+        assertTrue(doc.removeNotifyLane(1), "lane 1 is empty");
+        assertEquals(2, doc.notifyLaneCount());
+        assertEquals(1, swing.track(), "the notify above the gap moved up one");
+        assertEquals(1, assetNotifyNamed(doc, "swing").track(), "and the asset agrees");
+        assertFalse(doc.removeNotifyLane(3), "no such lane");
+        ClipDocument single = ClipDocument.empty("bare");
+        assertEquals(1, single.notifyLaneCount());
+        assertFalse(single.removeNotifyLane(0), "the last lane standing");
+    }
+
+    // notifies sort by time, so "the one I added" is found by name, not by where it landed
+    private static ClipDocument.Notify notifyNamed(ClipDocument doc, String name) {
+        return doc.notifies().stream().filter(n -> n.name().equals(name)).findFirst().orElseThrow();
+    }
+
+    private static NotifyEvent assetNotifyNamed(ClipDocument doc, String name) {
+        Clip clip = doc.toAsset();
+        for (int i = 0; i < clip.notifyCount(); i++) {
+            if (clip.notify(i).name().equals(name)) {
+                return clip.notify(i);
+            }
+        }
+        throw new AssertionError("no notify named " + name);
+    }
+
+    /** Undo restores the lane count with the notifies: a snapshot is the list AND its rows. */
+    @Test
+    void replacingNotifiesRestoresTheLaneCountToo() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.addNotifyLane();
+        var before = doc.notifies().stream().map(ClipDocument.Notify::copy).toList();
+        doc.addNotifyLane();
+        doc.addNotify(0.3f, "swing", null, 2);
+        doc.replaceNotifies(before, 2);
+        assertEquals(2, doc.notifyLaneCount());
+        assertEquals(1, doc.notifies().size());
+    }
+
     @Test
     void notifiesStaySortedAndInsideTheClip() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
@@ -422,9 +495,9 @@ class ClipDocumentTest {
         doc.moveNotify(late, -3f);
 
         assertEquals(0f, late.time(), EPS, "a negative event time is outside [0, duration] and would throw");
-        assertEquals(3, doc.toAsset().eventCount());
-        for (int i = 1; i < doc.toAsset().eventCount(); i++) {
-            assertTrue(doc.toAsset().event(i - 1).time() <= doc.toAsset().event(i).time());
+        assertEquals(3, doc.toAsset().notifyCount());
+        for (int i = 1; i < doc.toAsset().notifyCount(); i++) {
+            assertTrue(doc.toAsset().notify(i - 1).time() <= doc.toAsset().notify(i).time());
         }
     }
 
@@ -435,7 +508,7 @@ class ClipDocumentTest {
         doc.addNotify(4f, "late", null);
 
         assertEquals(4f, doc.duration(), EPS);
-        assertEquals(4f, doc.toAsset().event(1).time(), EPS);
+        assertEquals(4f, doc.toAsset().notify(1).time(), EPS);
     }
 
     // ------------------------------------------------------------------ undo
@@ -453,7 +526,7 @@ class ClipDocumentTest {
         doc.restore(before);
 
         assertTrue(doc.loop());
-        assertEquals(1, doc.toAsset().eventCount());
+        assertEquals(1, doc.toAsset().notifyCount());
         assertSamplesEqual(walk(), doc.toAsset(), twoJoints());
     }
 
@@ -488,7 +561,7 @@ class ClipDocumentTest {
         Clip clip = new Clip("run", 50f / 3f, true,
                 new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 50f / 3f}, new float[]{0, 0, 0, 1, 0, 0})},
-                new ClipEvent[0], null);
+                Clip.NO_NOTIFIES, null);
         ClipDocument document = ClipDocument.fromAsset(clip);
         int version = document.version();
 

@@ -1,22 +1,19 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
-import net.minecraft.nbt.CompoundTag;
-
 /**
- * One event emitted during {@link AnimGraphInstance#update}: a clip event that fired, or a
- * state-machine state change. Buffered on the instance and drained by the host (editor
- * component today, EventGraph later); the buffer is cleared at the start of each update.
+ * A state-machine state change emitted during {@link AnimGraphInstance#update}. Buffered on the
+ * instance and drained by the host ({@link AnimGraphInstance#drainEvents}); the buffer is cleared at
+ * the start of each update.
+ *
+ * <p>Clip notifies used to travel this buffer too. They have their own path now —
+ * {@link com.lowdragmc.entitystudio.core.notify.NotifyQueue} into
+ * {@link com.lowdragmc.entitystudio.core.notify.NotifyDispatcher} — because a notify is delivered
+ * to code that may touch the world, and the moment and thread that happens on is a decision this
+ * buffer was never built to make.
  */
-public record GraphEvent(Kind kind, String name, CompoundTag args) {
-
-    /** A state change, which carries no arguments. */
-    public GraphEvent(Kind kind, String name) {
-        this(kind, name, new CompoundTag());
-    }
+public record GraphEvent(Kind kind, String name) {
 
     public enum Kind {
-        /** {@code name} = clip event id, {@code args} = the notify's argument compound. */
-        CLIP_EVENT,
         /** {@code name} = state name; fired when the state becomes the transition target (blend-in starts). */
         STATE_ENTER,
         /** {@code name} = state name; fired when the state has fully faded out (transition completed). */

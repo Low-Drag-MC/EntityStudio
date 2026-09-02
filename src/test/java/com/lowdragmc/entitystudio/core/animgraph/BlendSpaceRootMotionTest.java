@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -45,7 +44,7 @@ public class BlendSpaceRootMotionTest {
                 new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, 0});
         Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, distance});
-        return new Clip(name, duration, true, new Track[]{inPlace}, new ClipEvent[0],
+        return new Clip(name, duration, true, new Track[]{inPlace}, Clip.NO_NOTIFIES,
                 new RootMotionTrack(travel, duration));
     }
 

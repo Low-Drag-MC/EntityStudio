@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
@@ -68,7 +68,7 @@ class CodecRoundTripTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         Clip clip = new Clip("walk", 2f, true,
                 new Track[]{cubic, rot},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args("foot", "left"))},
+                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))},
                 rootMotion);
 
         Clip back = ClipCodec.read(ClipCodec.write(clip));
@@ -76,9 +76,9 @@ class CodecRoundTripTest {
         assertEquals("walk", back.name());
         assertEquals(2f, back.duration(), EPS);
         assertEquals(true, back.loop());
-        assertEquals(1, back.eventCount());
-        assertEquals("footstep", back.event(0).id());
-        assertEquals("left", back.event(0).args().getString("foot"));
+        assertEquals(1, back.notifyCount());
+        assertEquals("footstep", back.notify(0).name());
+        assertEquals("left", back.notify(0).args().getString("foot"));
         assertNotNull(back.rootMotion());
 
         // sampling equivalence beats field-by-field comparison
@@ -104,29 +104,6 @@ class CodecRoundTripTest {
         assertEquals(1f, delta.x, 1e-5f);
     }
 
-    /**
-     * ⚠️ A notify's {@code args} used to be a plain string on disk. {@code getCompound} on a string
-     * tag returns an empty compound, so reading the new way alone would drop an old author's
-     * arguments without a word — this is the migration that stops it, and the key it lands under is
-     * stated rather than guessed at.
-     */
-    @Test
-    void aNotifyArgumentWrittenAsAStringStillComesBack() {
-        CompoundTag clipTag = ClipCodec.write(new Clip("legacy", 1f, false,
-                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0})},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep")}, null));
-
-        // rewrite the event's args the way an older build wrote it
-        CompoundTag event = clipTag.getList("events", Tag.TAG_COMPOUND).getCompound(0);
-        event.putString("args", "left");
-
-        Clip back = ClipCodec.read(clipTag);
-
-        assertEquals("left", back.event(0).args().getString(ClipCodec.LEGACY_ARGS),
-                "an argument string written before args became a compound is kept, not dropped");
-    }
-
     /** And a compound written the new way is not mistaken for one. */
     @Test
     void aNotifyArgumentCompoundRoundTripsWhole() {
@@ -136,12 +113,12 @@ class CodecRoundTripTest {
         Clip clip = new Clip("modern", 1f, false,
                 new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0})},
-                new ClipEvent[]{new ClipEvent(0.5f, "footstep", args)}, null);
+                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args)}, null);
 
         Clip back = ClipCodec.read(ClipCodec.write(clip));
 
-        assertEquals("stone", back.event(0).args().getString("surface"));
-        assertEquals(0.8f, back.event(0).args().getFloat("volume"), 1e-6f);
+        assertEquals("stone", back.notify(0).args().getString("surface"));
+        assertEquals(0.8f, back.notify(0).args().getFloat("volume"), 1e-6f);
     }
 
     /** A one-key argument compound, so a fixture can say what it is carrying. */

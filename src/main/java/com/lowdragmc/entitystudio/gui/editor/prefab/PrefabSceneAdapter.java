@@ -175,6 +175,9 @@ public class PrefabSceneAdapter {
     void updateFrame(float deltaSeconds) {
         if (tree != null) {
             tree.updateFrame(deltaSeconds, true);
+            // the worker halves ran inline, so the frame's end follows at once — a document's
+            // notifies light up the timeline on the frame they cross
+            tree.afterFrame(deltaSeconds);
         }
     }
 

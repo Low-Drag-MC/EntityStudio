@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipEvent;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -47,7 +46,7 @@ class EntityAnimatorTest {
     private static Clip ramp() {
         Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{0, 0, 0, 10, 0, 0});
-        return new Clip("walk", 1f, true, new Track[]{track}, new ClipEvent[0], null);
+        return new Clip("walk", 1f, true, new Track[]{track}, Clip.NO_NOTIFIES, null);
     }
 
     private static AnimGraphBinding binding() {
@@ -116,8 +115,8 @@ class EntityAnimatorTest {
         Track flatB = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0f, 1f}, new float[]{8, 0, 0, 8, 0, 0});
         ClipResolver clips = name -> switch (name) {
-            case "a" -> new Clip("a", 1f, true, new Track[]{flatA}, new ClipEvent[0], null);
-            case "b" -> new Clip("b", 1f, true, new Track[]{flatB}, new ClipEvent[0], null);
+            case "a" -> new Clip("a", 1f, true, new Track[]{flatA}, Clip.NO_NOTIFIES, null);
+            case "b" -> new Clip("b", 1f, true, new Track[]{flatB}, Clip.NO_NOTIFIES, null);
             default -> null;
         };
         EntityAnimator animator =
