@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -62,7 +63,8 @@ public final class ESRpc {
 
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
 
-    private static void warnOnce(String key, String message, Object... args) {
+    /** Logs a warning once per key — the layer's way of saying something without saying it per tick. */
+    public static void warnOnce(String key, String message, Object... args) {
         if (WARNED.add(key)) {
             EntityStudio.LOGGER.warn("[es] " + message, args);
         }
@@ -111,9 +113,12 @@ public final class ESRpc {
                 if (!client) {
                     return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.SERVER));
                 }
-                if (!host.isControlledByLocalInstance()) {
+                if (!(host instanceof Player owner && owner.isLocalPlayer())) {
                     // Unreal: a call with no owning connection is Absorbed — not an error, and
-                    // the normal fate of a server call made from a simulated copy
+                    // the normal fate of a server call made from a simulated copy. ⚠️ The same
+                    // test the server applies (entity == sender), not isControlledByLocalInstance:
+                    // that is also true of what the local player rides, and the server would drop
+                    // a call for the horse — there is no owner chain yet (doc 24 §6.2).
                     return false;
                 }
                 byte[] message = encode(component, host, index, definition, args);
@@ -153,7 +158,10 @@ public final class ESRpc {
                 if (!ran) {
                     return false;
                 }
-                if (message != null && host.level() instanceof ServerLevel level) {
+                if (message == null) {
+                    return false;   // ran here, but nobody else was told — which is what "sent" asks
+                }
+                if (host.level() instanceof ServerLevel level) {
                     ESRpcPayload payload = new ESRpcPayload(message);
                     for (ServerPlayer watcher : ESStateSync.recipients(level, host)) {
                         PacketDistributor.sendToPlayer(watcher, payload);
@@ -246,11 +254,16 @@ public final class ESRpc {
             return null;   // the tree is not built on this side yet: the call has nothing to land on
         }
         if (shape != runtime.rpcShapeHash()) {
-            // the two sides do not agree about which components declare calls — a script that has
-            // not resolved here yet, most likely. Dropped, as Unreal drops an rpc on an unresolved
-            // object; the state channel resyncs itself, a call is simply lost
-            EntityStudio.LOGGER.debug("[es] rpc for {} dropped on the {}: shape {} != {}",
-                    entity.getId(), side, shape, runtime.rpcShapeHash());
+            // The two sides do not agree about which components declare calls. Dropped, as Unreal
+            // drops an rpc on an unresolved object — but said out loud, once per entity and shape:
+            // one script that resolves on only one side (a reference the server cannot read, a
+            // graph that failed to load) takes every call on the entity with it, the Java ones
+            // included, and a debug line would make that the one failure in this layer nobody sees.
+            warnOnce("rpc-shape:" + entity.getId() + ":" + shape + ":" + runtime.rpcShapeHash(),
+                    "rpc for entity {} dropped on the {}: the two sides disagree about which "
+                            + "components declare calls ({} here, {} sent) — a script that has not "
+                            + "resolved on one side, most likely",
+                    entity.getId(), side, runtime.rpcShapeHash(), shape);
             return null;
         }
         List<ESComponent> slots = runtime.rpcSlots();
