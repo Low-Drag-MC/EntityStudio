@@ -11,6 +11,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.BoneTreeNode;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
@@ -58,7 +60,15 @@ public class AbpSkeletonPanel extends UIElement {
     private final Label source = new Label();
     private final Label empty = new Label();
     private final UIElement body = new UIElement();
-    private final TreeList<BoneNode> bones = new TreeList<>();
+    private final TreeList<BoneTreeNode> bones = new TreeList<>();
+    /** ⚠️ Filters the bone list — the library holds rigs of several hundred joints.
+     *  See {@link BoneTreeNode}; this pane already pushed its table list off the bottom
+     *  of itself on a 25-bone fox. */
+    private final TextField boneSearch = new TextField();
+    /** Long-lived, so it is not torn down while the filter above it has the keyboard. */
+    private final UIElement noMatch = note(Component.translatable("es.skeleton.search.none"));
+    /** What the rows were last filtered by. */
+    private String queriedBy = "";
     /**
      * ⚠️ A {@link TreeList} even though it is a flat list, because that is what carries a drag:
      * {@code setDragPayloadFactory} is the established way an item leaves a panel in this editor
@@ -109,12 +119,16 @@ public class AbpSkeletonPanel extends UIElement {
                 .setDragPayloadFactory(node -> DraggedRigItem.bone(node.getKey()));
         bones.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
-                BoneNode hovered = bones.getHoveredNode();
+                BoneTreeNode hovered = bones.getHoveredNode();
                 if (hovered != null) {
                     copyMenu(hovered.getKey(), "es.abp.skeleton.copy_bone", e.x, e.y);
                 }
             }
         });
+        boneSearch.setId("es_abp_bone_search");
+        boneSearch.style(style -> style.tooltips(
+                Component.translatable("es.skeleton.search.tip")));
+        boneSearch.layout(l -> l.widthPercent(100).flexShrink(0).marginVertical(1));
         profiles.addClass("es-skeleton-list");
         profiles.setFlattenRoot(true);   // a flat list; the root is a container, not a row
         profiles.setNodeUISupplier(this::profileRow);
@@ -182,16 +196,34 @@ public class AbpSkeletonPanel extends UIElement {
             // read the name as already selected and toggled it straight back off. The table
             // therefore lit up for one frame and went out, and the same rebuild-inside-a-click was
             // what threw "Cannot add the same child twice".
-            if (!java.util.Objects.equals(selectedProfile, tintedBy)) {
+            // ⚠️ Typing in the filter must NOT go through rebuild(): that clears `body` and adds
+            // its children back, and the filter field is one of them — so the box being typed in
+            // would be torn down and rebuilt on every character. Only the rows change.
+            if (!java.util.Objects.equals(selectedProfile, tintedBy)
+                    || !boneQuery().equals(queriedBy)) {
                 tintedBy = selectedProfile;
+                queriedBy = boneQuery();
                 showBones(rig);
+                showNoMatch(rig);
             }
             return;
         }
         built = rig;
         builtSignature = signature;
         tintedBy = selectedProfile;
+        queriedBy = boneQuery();
         rebuild(rig);
+    }
+
+    /** Says so when the filter matches nothing, rather than leaving an empty tree unexplained. */
+    private void showNoMatch(@Nullable Skeleton rig) {
+        noMatch.setDisplay(rig != null && !boneQuery().isEmpty()
+                && !BoneTreeNode.matchesAnything(rig, boneQuery()));
+    }
+
+    /** What is typed in the bone filter, never null. */
+    private String boneQuery() {
+        return boneSearch.getValue() == null ? "" : boneSearch.getValue();
     }
 
     /** (Re)builds just the bone rows, which are what carry the tint. */
@@ -199,7 +231,7 @@ public class AbpSkeletonPanel extends UIElement {
         if (rig == null) {
             return;
         }
-        BoneNode root = BoneNode.rootOf(rig);
+        BoneTreeNode root = BoneTreeNode.rootOf(rig, boneQuery());
         bones.setRoot(root);
         if (root != null) {
             // the whole rig: a tree that opens showing two rows makes a 25-bone rig look like a
@@ -234,7 +266,10 @@ public class AbpSkeletonPanel extends UIElement {
         }
 
         body.addChild(header(Component.translatable("es.abp.skeleton.bones", rig.jointCount())));
+        body.addChild(boneSearch);
         showBones(rig);
+        body.addChild(noMatch);
+        showNoMatch(rig);
         bones.layout(l -> l.widthPercent(100));
         body.addChild(bones);
 
@@ -279,7 +314,7 @@ public class AbpSkeletonPanel extends UIElement {
 
     // ------------------------------------------------------------------ rows
 
-    private UIElement boneRow(BoneNode node) {
+    private UIElement boneRow(BoneTreeNode node) {
         String bone = node.getKey();
         UIElement row = new UIElement();
         row.addClass("es-skeleton-bone-row");
@@ -402,7 +437,7 @@ public class AbpSkeletonPanel extends UIElement {
 
     /** Every bone with a row on screen — a test hook, read off the tree and not off the rig. */
     public List<String> bonesForTest() {
-        return bones.getNodeUIs().keySet().stream().map(BoneNode::getKey).sorted().toList();
+        return bones.getNodeUIs().keySet().stream().map(BoneTreeNode::getKey).sorted().toList();
     }
 
     /** The profile names with a row on screen — a test hook, read off the tree's own rows. */
@@ -439,56 +474,6 @@ public class AbpSkeletonPanel extends UIElement {
 
     // ------------------------------------------------------------------ tree model
 
-    /** A bone of the rig. Value-equal over (parent chain, dimension, name) — the TreeList contract. */
-    @EqualsAndHashCode
-    public static final class BoneNode implements ITreeNode<String, Void> {
-        @EqualsAndHashCode.Exclude
-        private final Skeleton skeleton;
-        @EqualsAndHashCode.Exclude
-        private final int index;
-        @Nullable
-        @Getter
-        private final BoneNode parent;
-        @Getter
-        private final int dimension;
-        @Getter
-        private final String key;
-
-        private BoneNode(Skeleton skeleton, int index, @Nullable BoneNode parent) {
-            this.skeleton = skeleton;
-            this.index = index;
-            this.parent = parent;
-            this.dimension = parent == null ? 0 : parent.dimension + 1;
-            this.key = skeleton.joint(index).name();
-        }
-
-        @Nullable
-        static BoneNode rootOf(Skeleton skeleton) {
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() < 0) {
-                    return new BoneNode(skeleton, i, null);
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public @Nullable Void getContent() {
-            return null;
-        }
-
-        @Override
-        @Nonnull
-        public List<BoneNode> getChildren() {
-            List<BoneNode> children = new ArrayList<>();
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() == index) {
-                    children.add(new BoneNode(skeleton, i, this));
-                }
-            }
-            return children;
-        }
-    }
 
     /**
      * One blend profile of the rig, as a tree node.

@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
@@ -50,7 +51,7 @@ public class BoneWeightTreePanel extends UIElement {
     private static final int INHERITED_COLOR = 0xFF9A9A9A;
 
     private final SkeletonEditorState state;
-    private final TreeList<BoneNode> tree = new TreeList<>();
+    private final TreeList<BoneTreeNode> tree = new TreeList<>();
     /** Told to open the details pane on a bone; set by the view, which owns that pane. */
     private Runnable onBonePicked = () -> {
     };
@@ -67,6 +68,9 @@ public class BoneWeightTreePanel extends UIElement {
     private int builtVersion = -1;
     /** And which table, because that decides every number and every colour. */
     private String builtProfile = " ";
+    /** And what is being searched for — see {@link BoneTreeNode}. */
+    private String builtQuery = " ";
+    private final TextField search = new TextField();
 
     public BoneWeightTreePanel(SkeletonEditorState state) {
         this.state = state;
@@ -74,6 +78,7 @@ public class BoneWeightTreePanel extends UIElement {
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
+            l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.COLUMN);
         });
 
         tree.setNodeUISupplier(this::buildRow);
@@ -81,7 +86,7 @@ public class BoneWeightTreePanel extends UIElement {
         // node and then fires this anyway, so dropping the empty case would make clicking the bone
         // you are already on do nothing — see ClipSkeletonTreePanel, which learned it first.
         tree.setOnSelectedChanged(selected -> {
-            String bone = selected.stream().findFirst().map(BoneNode::getKey)
+            String bone = selected.stream().findFirst().map(BoneTreeNode::getKey)
                     .orElseGet(state::focusedBone);
             if (bone != null) {
                 state.setFocusedBone(bone);
@@ -90,18 +95,26 @@ public class BoneWeightTreePanel extends UIElement {
         });
         tree.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
-                BoneNode hovered = tree.getHoveredNode();
+                BoneTreeNode hovered = tree.getHoveredNode();
                 if (hovered != null) {
                     openMenu(hovered.getKey(), e.x, e.y);
                 }
             }
         });
 
+        // ⚠️ A search box, because this tree opens fully expanded on purpose and the library holds
+        // rigs of several hundred bones (mixamorig_*, Rigify DEF-*). See BoneTreeNode.
+        search.setId("es_skeleton_bone_search");
+        search.style(style -> style.tooltips(Component.translatable("es.skeleton.search.tip")));
+        search.layout(l -> l.widthPercent(100).flexShrink(0).marginBottom(2));
+        addChild(search);
+
         ScrollerView scroller = new ScrollerView();
         scroller.scrollerStyle(style -> style.mode(ScrollerMode.BOTH));
         scroller.layout(l -> {
             l.widthPercent(100);
-            l.heightPercent(100);
+            l.flex(1);
+            l.minHeight(0);
         });
         scroller.addScrollViewChild(tree);
         addChild(scroller);
@@ -125,7 +138,7 @@ public class BoneWeightTreePanel extends UIElement {
         return this;
     }
 
-    private UIElement buildRow(BoneNode node) {
+    private UIElement buildRow(BoneTreeNode node) {
         String bone = node.getKey();
         float weight = state.weightOf(bone);
         String profile = state.selectedProfile();
@@ -183,7 +196,7 @@ public class BoneWeightTreePanel extends UIElement {
 
     /** What the tree itself has selected — a test hook. */
     public List<String> selectionForTest() {
-        return tree.getSelected().stream().map(BoneNode::getKey).toList();
+        return tree.getSelected().stream().map(BoneTreeNode::getKey).toList();
     }
 
     /** The weight a row is displaying — a test hook; this is what an author reads off the screen. */
@@ -199,20 +212,23 @@ public class BoneWeightTreePanel extends UIElement {
      * drawn, which is the one thing this is used to check.
      */
     public List<String> bonesForTest() {
-        return tree.getNodeUIs().keySet().stream().map(BoneNode::getKey).sorted().toList();
+        return tree.getNodeUIs().keySet().stream().map(BoneTreeNode::getKey).sorted().toList();
     }
 
     private void rebuildIfStale() {
         String profile = state.selectedProfile();
         String key = profile == null ? "" : profile;
-        if (builtVersion == state.document.version() && key.equals(builtProfile)) {
+        String query = search.getValue() == null ? "" : search.getValue();
+        if (builtVersion == state.document.version() && key.equals(builtProfile)
+                && query.equals(builtQuery)) {
             return;
         }
         builtVersion = state.document.version();
         builtProfile = key;
+        builtQuery = query;
         // ⚠️ The rig itself is not part of the staleness key, because it cannot change: this editor
         // never edits joints, and the Preview Model no longer decides which ones there are.
-        BoneNode root = BoneNode.rootOf(state.skeleton());
+        BoneTreeNode root = BoneTreeNode.rootOf(state.skeleton(), query);
         tree.setRoot(root);
         if (root != null) {
             // ⚠️ The WHOLE rig, not just the root's children. Every bone here carries a value the
@@ -294,59 +310,4 @@ public class BoneWeightTreePanel extends UIElement {
 
     // ------------------------------------------------------------------ tree model
 
-    /**
-     * A bone of the edited rig. Value-equal over (parent chain, dimension, name) — the
-     * {@code ESObjectTreeNode} pattern, and what lets {@link TreeList}'s expansion and selection
-     * sets survive the nodes being recreated on every {@code getChildren()}.
-     */
-    @EqualsAndHashCode
-    public static final class BoneNode implements ITreeNode<String, Void> {
-        @EqualsAndHashCode.Exclude
-        private final Skeleton skeleton;
-        @EqualsAndHashCode.Exclude
-        private final int index;
-        @Nullable
-        @Getter
-        private final BoneNode parent;
-        @Getter
-        private final int dimension;
-        @Getter
-        private final String key;
-
-        private BoneNode(Skeleton skeleton, int index, @Nullable BoneNode parent) {
-            this.skeleton = skeleton;
-            this.index = index;
-            this.parent = parent;
-            this.dimension = parent == null ? 0 : parent.dimension + 1;
-            this.key = skeleton.joint(index).name();
-        }
-
-        /** The first parentless joint. A rig with several roots shows the first; none means no rig. */
-        @Nullable
-        static BoneNode rootOf(Skeleton skeleton) {
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() < 0) {
-                    return new BoneNode(skeleton, i, null);
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public @Nullable Void getContent() {
-            return null;
-        }
-
-        @Override
-        @Nonnull
-        public List<BoneNode> getChildren() {
-            List<BoneNode> children = new ArrayList<>();
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() == index) {
-                    children.add(new BoneNode(skeleton, i, this));
-                }
-            }
-            return children;
-        }
-    }
 }
