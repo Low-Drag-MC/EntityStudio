@@ -61,6 +61,10 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String WEIGHT_BEFORE = "weight_before";
     private static final String SOURCE_BEFORE = "source_before";
     private static final String SHOWN_BEFORE = "shown_before";
+    /** The full bone list, snapshotted by the filter steps. */
+    private static final String ALL_BONES = "all_bones";
+    /** A clip in the library that shares no bone with this rig. */
+    private static final String FOREIGN_CLIP = "foreign_clip";
     /** Layer 0's filter before a drop aimed elsewhere — the guard against it moving. */
     private static final String FILTER_BEFORE = "filter_before";
 
@@ -551,6 +555,8 @@ public class SkeletonEditorScenario implements UIScenario {
                         }))
                 .screenshot("53_skel_saved");
 
+        boneFilterSteps(s);
+
         // ⚠️ Closing has to hand the viewport's private rig back. An undestroyed tree gets no
         // onDisable and no onDestroy, so its pose source never releases its bones — and nothing
         // about a closed tab looks wrong, which is why this went unnoticed in the two editors that
@@ -697,6 +703,50 @@ public class SkeletonEditorScenario implements UIScenario {
                             return names.contains(MASK);
                         }))
                 .screenshot("56_skel_abp_pane");
+
+        // ⚠️⚠️ The filter here has a measurable job, and this is it. The pane lists every bone above
+        // the tables, so on the fox — 25 bones — the mask's row already sat BELOW THE BOTTOM of the
+        // pane, which is why the steps further down have to scroll before they can click it. A
+        // mixamorig rig has several hundred. Filtering the bones has to bring the tables back into
+        // reach, and that is what is asserted: the row is inside the pane, with nothing scrolled.
+        EsUiTest.clickPoint(s, "click into the pane's bone filter",
+                EsUiTest.at("#es_abp_bone_search"));
+        s.settleMs(200)
+                .check("it took the keyboard", ctx -> ctx.el("#es_abp_bone_search").isFocused())
+                .step("remember where the table row is with every bone listed", ctx -> {
+                    var row = ctx.el("#es_abp_profile_" + MASK).bounds();
+                    var pane = skeletonPanel(ctx);
+                    ctx.log("table row y=" + row.centerY() + " | pane "
+                            + pane.getPositionY() + ".."
+                            + (pane.getPositionY() + pane.getSizeHeight()));
+                })
+                .step("type a bone name one character at a time", ctx ->
+                        clearAndType(ctx, ctx.get(BONE), c -> ctx.require(
+                                "the filter still has the keyboard after '" + c + "'",
+                                ctx.el("#es_abp_bone_search").isFocused())))
+                .settleMs(400)
+                .group("the pane is down to that chain, and its tables are reachable", g -> g
+                        .check("the bone is still listed", ctx ->
+                                skeletonPanel(ctx).bonesForTest().contains(ctx.<String>get(BONE)))
+                        .check("the other limb is gone", ctx ->
+                                !skeletonPanel(ctx).bonesForTest().contains(ctx.<String>get(OUTSIDE)))
+                        .check("the table row is inside the pane now, with nothing scrolled", ctx -> {
+                            var row = ctx.el("#es_abp_profile_" + MASK).bounds();
+                            var pane = skeletonPanel(ctx);
+                            ctx.log("table row y=" + row.centerY() + " | pane "
+                                    + pane.getPositionY() + ".."
+                                    + (pane.getPositionY() + pane.getSizeHeight()));
+                            return row.centerY() > pane.getPositionY()
+                                    && row.centerY() < pane.getPositionY() + pane.getSizeHeight();
+                        }))
+                .screenshot("61_skel_abp_bone_filter")
+                // ⚠️ Cleared, or every later step that drags a bone out of this pane aims at a row
+                // the filter removed — and a removed row still answers with bounds.
+                .step("clear the filter", ctx -> clearAndType(ctx, "", c -> {
+                }))
+                .settleMs(400)
+                .check("every bone is back", ctx ->
+                        skeletonPanel(ctx).bonesForTest().contains(ctx.<String>get(OUTSIDE)));
 
         // ⚠️⚠️ The row is PRESSED. Everything above reads the pane's lists and asserts what is in
         // them, which is why this shipped broken: clicking a blend mask here was a hard crash —
@@ -852,7 +902,62 @@ public class SkeletonEditorScenario implements UIScenario {
 
         layerListSteps(s);
         transitionProfileSteps(s);
+        clipRigWarningSteps(s);
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /**
+     * ⚠️ <b>The bone filter, in both trees.</b>
+     *
+     * <p>Both open fully expanded on purpose, which is right at the fox's 25 bones and wrong at the
+     * several hundred a {@code mixamorig_*} or Rigify rig carries. It was already visible at 25: the
+     * table list in the blueprint's Skeleton pane sat below the bottom of the pane, which is why the
+     * steps further down have to scroll before they can click a table.
+     *
+     * <p>⚠️ Asserted on the ROWS the tree actually built ({@code bonesForTest} reads the tree, not the
+     * document) and <b>between keystrokes</b>: the blueprint pane rebuilds itself from a signature,
+     * and putting the query in that signature tears the field down on every character — the same bug
+     * that made every field in the details pane unusable once already.
+     */
+    private static void boneFilterSteps(ScenarioBuilder s) {
+        s.step("remember the whole bone list", ctx ->
+                        ctx.put(ALL_BONES, view(ctx).boneTree().bonesForTest()))
+                .check("the rig is worth filtering", ctx ->
+                        ctx.<java.util.List<String>>get(ALL_BONES).size() > 4);
+        EsUiTest.clickPoint(s, "click into the bone filter", EsUiTest.at("#es_skeleton_bone_search"));
+        s.settleMs(200)
+                .check("the filter took the keyboard", ctx ->
+                        ctx.el("#es_skeleton_bone_search").isFocused())
+                .step("type the selected bone's name, one character at a time", ctx ->
+                        clearAndType(ctx, ctx.get(BONE), c -> ctx.require(
+                                "the filter still has the keyboard after '" + c + "'",
+                                ctx.el("#es_skeleton_bone_search").isFocused())))
+                .settleMs(400)
+                .group("the tree is down to that bone and the chain above it", g -> g
+                        .check("it still lists the bone", ctx -> {
+                            var rows = view(ctx).boneTree().bonesForTest();
+                            ctx.log("filtered rows = " + rows);
+                            return rows.contains(ctx.<String>get(BONE));
+                        })
+                        .check("it dropped the bone on the other limb", ctx ->
+                                !view(ctx).boneTree().bonesForTest().contains(ctx.<String>get(OUTSIDE)))
+                        .check("and it is genuinely shorter than the whole rig", ctx ->
+                                view(ctx).boneTree().bonesForTest().size()
+                                        < ctx.<java.util.List<String>>get(ALL_BONES).size())
+                        // ⚠️ The ancestors, which is what keeps a match readable: a filtered tree
+                        // that dropped the parents would be a flat list of names with no rig in it.
+                        .check("the chain above it is still there", ctx -> {
+                            var rows = view(ctx).boneTree().bonesForTest();
+                            return rows.size() > 1;
+                        }))
+                .screenshot("60_skel_bone_filter");
+
+        s.step("clear the filter", ctx ->
+                        clearAndType(ctx, "", c -> {
+                        }))
+                .settleMs(400)
+                .check("the whole rig is back", ctx ->
+                        view(ctx).boneTree().bonesForTest().equals(ctx.get(ALL_BONES)));
     }
 
     /**
@@ -949,6 +1054,76 @@ public class SkeletonEditorScenario implements UIScenario {
                     ctx.log("after dropping the mask = " + named);
                     return TIMING.equals(named);
                 });
+    }
+
+    /**
+     * ⚠️⚠️ <b>A clip from another rig is now said out loud instead of animating nothing.</b>
+     *
+     * <p>The quietest failure the animation system has: a clip's track joints are resolved by name
+     * and the ones that do not resolve are <b>skipped</b>, so a clip authored on a different rig
+     * binds "successfully", moves not one bone, and the character stands in its bind pose with no
+     * message anywhere. The binding did record a diagnostic per missing joint — and nothing in the
+     * editor had ever read {@code diagnostics()}.
+     *
+     * <p>⚠️ This is here rather than only in the game tests because the game test hands the check a
+     * <b>fake clip resolver</b>. The one line that says which resource a clip reference resolves
+     * through is only exercised here; pointed at the wrong resource type it would resolve nothing,
+     * warn about nothing, and leave every game test green.
+     *
+     * <p>⚠️ And it is <b>last</b>: the warning it produces would fail the earlier step that asserts
+     * the bar has stopped talking about bones.
+     */
+    private static void clipRigWarningSteps(ScenarioBuilder s) {
+        s.step("find a clip this rig has no bones for", ctx -> {
+            ABPEditorView abp = EsUiTest.blueprintView(ctx);
+            ctx.require("the blueprint editor is open", abp != null);
+            Skeleton rig = com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig
+                    .of(abp.blueprint());
+            ctx.require("the blueprint has a rig to check against", rig != null);
+            for (var entry : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
+                    .listRefs(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE)) {
+                var clip = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                        com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE,
+                        entry.getKey());
+                if (clip == null || clip.trackCount() == 0) {
+                    continue;
+                }
+                boolean any = false;
+                for (int i = 0; i < clip.trackCount() && !any; i++) {
+                    any = rig.indexOf(clip.track(i).jointName()) >= 0;
+                }
+                if (!any) {
+                    ctx.log("foreign clip = " + entry.getValue() + " (" + clip.trackCount()
+                            + " tracks, none on this rig)");
+                    ctx.put(FOREIGN_CLIP, entry.getKey());
+                    return;
+                }
+            }
+            // ⚠️ Loud, not skipped. A library where every clip happens to fit this rig would make
+            // this step pass while testing nothing at all.
+            throw new IllegalStateException("no clip in the library is foreign to this rig");
+        });
+        s.step("put a Sequence Player on it into the main graph", ctx -> {
+            ABPEditorView abp = EsUiTest.blueprintView(ctx);
+            var model = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl)
+                    abp.blueprint().mainGraph().graphModel;
+            var node = ESGameTestHelpers.addNode(model,
+                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                            .SequencePlayerEditorNode.class);
+            ESGameTestHelpers.setOption(node, "clip", ctx.<String>get(FOREIGN_CLIP));
+        });
+        s.settleMs(400)
+                .check("the graph warns that the clip animates nothing on this rig", ctx -> {
+                    ABPEditorView abp = EsUiTest.blueprintView(ctx);
+                    ctx.require("the blueprint editor is open", abp != null);
+                    var logger = new com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger();
+                    abp.blueprint().mainGraph().onGraphChanged(logger);
+                    var texts = logger.getEntries().stream()
+                            .map(entry -> entry.message().getString()).toList();
+                    ctx.log("diagnostics = " + texts);
+                    return texts.stream().anyMatch(text -> text.contains("NOTHING"));
+                })
+                .screenshot("62_skel_foreign_clip");
     }
 
     @Nullable

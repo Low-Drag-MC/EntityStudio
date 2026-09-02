@@ -85,6 +85,21 @@ public final class RigValidation {
      *            problem and produces nothing — see the class comment
      */
     public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes) {
+        return check(rig, nodes, ref -> com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
+                .findByRef(com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref));
+    }
+
+    /**
+     * The same, with the clip lookup handed in.
+     *
+     * <p>⚠️ For tests, which have no asset library — and only for the clip half. The production
+     * caller above is the one line that says WHICH resource a clip reference resolves through, so
+     * that line is covered by the UI scenario rather than here: a resolver pointed at the wrong
+     * resource type would leave every test in this file green.
+     */
+    public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes,
+                                      java.util.function.Function<String,
+                                              com.lowdragmc.entitystudio.core.clip.Clip> clips) {
         List<Problem> problems = new ArrayList<>();
         if (rig == null) {
             return problems;
@@ -94,9 +109,65 @@ public final class RigValidation {
                 checkLayeredBlend(rig, layered, problems);
             } else if (node instanceof RuleResultEditorNode result) {
                 checkTransition(rig, result, problems);
+            } else if (node instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                    .SequencePlayerEditorNode player) {
+                checkClip(rig, player, clips, problems);
             }
         }
         return problems;
+    }
+
+    // ------------------------------------------------------------------ the clip's own bones
+
+    /**
+     * ⚠️⚠️ <b>Does the clip this player names animate bones this rig actually has?</b>
+     *
+     * <p>This is the quietest failure the whole animation system has, and until now nothing said a
+     * word about it. {@code ClipBinding} resolves a clip's track joints by name and simply
+     * <b>skips</b> the ones it cannot find; {@code AnimGraphBinding} records one diagnostic per
+     * missing joint — and nothing in the editor has ever read {@code diagnostics()}. So a clip
+     * authored on one rig, played on another whose bones are named differently, binds "successfully",
+     * animates <b>nothing</b>, and the character stands in its bind pose with no message anywhere.
+     *
+     * <p>That is not a hypothetical: the asset library holds four humanoid rigs with four naming
+     * conventions ({@code mixamorig_*}, Rigify {@code DEF-*}, {@code Thigh_L}, {@code b_Hip_01}) and
+     * no two of them share a single bone name.
+     *
+     * <p>Reported as <b>one warning per clip</b>, naming a few of the missing bones and how many
+     * there are. One per joint would be two hundred lines for the case this exists to catch, which
+     * is the case where <i>every</i> joint is missing.
+     */
+    private static void checkClip(Skeleton rig,
+                                  com.lowdragmc.entitystudio.gui.editor.animgraph.nodes
+                                          .SequencePlayerEditorNode node,
+                                  java.util.function.Function<String,
+                                          com.lowdragmc.entitystudio.core.clip.Clip> clips,
+                                  List<Problem> problems) {
+        String ref = node.readStringOption("clip", "");
+        if (ref.isEmpty()) {
+            return;   // an empty player is already a compile warning
+        }
+        var clip = clips.apply(ref);
+        if (clip == null) {
+            return;   // "clip not found" is the compiler's message, not this one's
+        }
+        List<String> missing = new ArrayList<>();
+        int resolved = 0;
+        for (int i = 0; i < clip.trackCount(); i++) {
+            String joint = clip.track(i).jointName();
+            if (rig.indexOf(joint) >= 0) {
+                resolved++;
+            } else if (!missing.contains(joint)) {
+                missing.add(joint);
+            }
+        }
+        if (missing.isEmpty()) {
+            return;
+        }
+        String shown = String.join(", ", missing.size() > 3 ? missing.subList(0, 3) : missing);
+        problems.add(new Problem(uidOf(node), Component.translatable(
+                resolved == 0 ? "es.rig.check.clip_no_bones" : "es.rig.check.clip_bones_missing",
+                clip.name(), missing.size(), missing.size() > 3 ? shown + ", …" : shown)));
     }
 
     // ------------------------------------------------------------------ layered blend per bone

@@ -633,6 +633,53 @@ public final class SkeletonProfileGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️⚠️ <b>A clip whose bones this rig does not have is said out loud.</b>
+     *
+     * <p>The quietest failure in the whole animation system: {@code ClipBinding} skips track joints
+     * it cannot resolve, {@code AnimGraphBinding} records a diagnostic per missing joint — and
+     * nothing in the editor has ever read {@code diagnostics()}. A clip authored on one rig and
+     * played on another binds "successfully", animates nothing, and the character stands in its
+     * bind pose with no message anywhere. The library makes this the <i>normal</i> case: four
+     * humanoid rigs, four naming conventions, no shared bone name between any two.
+     *
+     * <p>⚠️ Driven through {@code RigValidation}, which is what the editor's diagnostics bar calls —
+     * not through the binding, which nothing in the editor reads.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipAuthoredOnAnotherRigIsWarnedAbout(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        NodeModel player = addNode(graph.graphModel, SequencePlayerEditorNode.class);
+        var node = (com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode)
+                ((ICustomNodeModel) player).getNode();
+
+        // skeleton3 is root -> spine -> arm. This clip keys a bone it has never heard of.
+        var foreign = constX("foreign", "mixamorig_LeftArm", 1f, 1f, true);
+        var problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                .check(skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
+        assertEq(helper, "nothing yet — the node names no clip", 0, problems.size());
+
+        setOption(player, "clip", "foreign");
+        problems = com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                .check(skeleton3(), List.of(node), ref -> "foreign".equals(ref) ? foreign : null);
+        assertEq(helper, "one warning for the clip, not one per joint", 1, problems.size());
+        String text = problems.getFirst().message().getString();
+        assertTrue(helper, "it names the bone that is missing: " + text,
+                text.contains("mixamorig_LeftArm"));
+        assertTrue(helper, "and says the clip animates nothing at all: " + text,
+                text.contains("NOTHING"));
+
+        // ⚠️ The control. A clip that DOES resolve must produce nothing, or this warns about every
+        // graph ever opened and is worth less than no check.
+        var native_ = constX("native", "spine", 1f, 1f, true);
+        assertEq(helper, "a clip whose bones are on the rig is not reported", 0,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.RigValidation
+                        .check(skeleton3(), List.of(node),
+                                ref -> "foreign".equals(ref) ? native_ : null).size());
+        helper.succeed();
+    }
+
     // ---- the layers are a list, and the pins follow it
 
     /**
