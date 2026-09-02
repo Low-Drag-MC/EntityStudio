@@ -356,6 +356,18 @@ public class InputAssetScenario implements UIScenario {
             ctx.require("the grid has a cell called '" + name + "'", cell != null);
             at[0] = cell.getPositionX() + cell.getSizeWidth() / 2f;
             at[1] = cell.getPositionY() + cell.getSizeHeight() / 2f;
+            // ⚠️ Existing in the tree is not the same as being under the pointer. The grid scrolls,
+            // and this library grows every time the scenario's copy flow runs, so the cell can be
+            // laid out below the visible area — and then these two clicks land on whatever IS there,
+            // nothing opens, and the failure surfaces several checks later as "its editor opened".
+            ctx.log(label + ": cell at (" + at[0] + ", " + at[1] + "), grid "
+                    + grid.getPositionX() + "," + grid.getPositionY() + " "
+                    + grid.getSizeWidth() + "x" + grid.getSizeHeight());
+            ctx.require("the cell '" + name + "' is inside the visible grid",
+                    at[0] >= grid.getPositionX()
+                            && at[0] <= grid.getPositionX() + grid.getSizeWidth()
+                            && at[1] >= grid.getPositionY()
+                            && at[1] <= grid.getPositionY() + grid.getSizeHeight());
             ctx.input().moveTo(at[0], at[1]);
         });
         s.step(label + " :click 1", ctx -> {
