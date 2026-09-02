@@ -505,6 +505,76 @@ public final class ESEntityRuntime {
         return shapeHash;
     }
 
+    /**
+     * The components that declare remote calls, tree order across every mount — what an rpc
+     * message's slot indexes ({@code ESRpc}). Rebuilt with the state slots, and by
+     * {@link #refreshRpcSlots} when a component's table changes without the tree changing.
+     */
+    private List<ESComponent> rpcSlots = List.of();
+    private short rpcShapeHash;
+
+    public List<ESComponent> rpcSlots() {
+        return rpcSlots;
+    }
+
+    /** Folds every rpc slot's type and schema digest: the number both ends must agree on. */
+    public short rpcShapeHash() {
+        return rpcShapeHash;
+    }
+
+    /** The rpc slot of a component on this entity, or -1 when it has none. */
+    public int rpcSlotOf(ESComponent component) {
+        for (int i = 0; i < rpcSlots.size(); i++) {
+            if (rpcSlots.get(i) == component) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Rebuilds the rpc slots now. A component whose calls come from data — a script whose asset
+     * resolved a tick after the tree was built — calls this through
+     * {@code ESObject.noteShapeChanged}, which also bumps the structure epoch so the next sync
+     * agrees with it.
+     */
+    public void refreshRpcSlots() {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts != null) {
+            rebuildRpcSlots(mounts);
+        }
+    }
+
+    private void rebuildRpcSlots(ESMounts mounts) {
+        List<ESComponent> slots = new ArrayList<>(2);
+        for (ESMount mount : mounts.mounts()) {
+            PrefabInstance instance = instances.get(mount.id());
+            if (instance != null) {
+                collectRpcSlots(instance.root(), slots);
+            }
+        }
+        rpcSlots = slots.isEmpty() ? List.of() : slots;
+        int rolling = 17;
+        for (int i = 0; i < rpcSlots.size(); i++) {
+            rolling = rolling * 31 + rpcSlots.get(i).type().hashCode();
+            rolling = rolling * 31 + rpcSlots.get(i).rpcSchema().digest();
+        }
+        rpcShapeHash = (short) (rolling ^ (rolling >>> 16));
+    }
+
+    private static void collectRpcSlots(ESObject object, List<ESComponent> into) {
+        List<ESComponent> components = object.components();
+        for (int i = 0; i < components.size(); i++) {
+            if (components.get(i).hasRpcs()) {
+                into.add(components.get(i));
+            }
+        }
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            collectRpcSlots(children.get(i), into);
+        }
+    }
+
     public List<ESComponent> replicating() {
         return replicating;
     }
@@ -549,6 +619,7 @@ public final class ESEntityRuntime {
             rolling = rolling * 31 + replicating.get(i).type().hashCode();
         }
         shapeHash = (short) (rolling ^ (rolling >>> 16));
+        rebuildRpcSlots(mounts);
     }
 
     /**

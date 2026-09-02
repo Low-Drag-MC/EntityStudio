@@ -774,6 +774,57 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * it must not read instance state — two components of the same class always have the same shape,
      * only different values.
      */
+    /**
+     * <b>What this component can be told to do from the other side of the wire</b> — its remote
+     * calls, declared the way {@link #defineState} declares replicated fields (doc 24 §6.2):
+     *
+     * <pre>{@code
+     * b.as(AttackComponent.class)
+     *  .server("attack", RpcArgs.of(RpcArgType.INT), AttackComponent::onAttack, AttackComponent::validateAttack)
+     *  .client("attack_rejected", RpcArgs.of(RpcArgType.LONG), AttackComponent::onRejected)
+     *  .multicast("attack_fx", RpcArgs.of(RpcArgType.VEC3), AttackComponent::onFx);
+     * }</pre>
+     *
+     * <p>Call {@code super} first, and declare per class, not per instance: the index of a call is
+     * its position here and both ends must agree on it. Calling one is {@link #rpc}.
+     */
+    protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {
+    }
+
+    private static final java.util.Map<Class<?>, com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent>> RPC_SCHEMAS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * The calls this component declares — built once per class from {@link #defineRpcs}. A
+     * component whose calls come from data rather than code ({@code ScriptComponent}) overrides
+     * this and tells its entity's runtime when the table changes.
+     */
+    public com.lowdragmc.entitystudio.core.rpc.ESRpcSchema<ESComponent> rpcSchema() {
+        var cached = RPC_SCHEMAS.get(getClass());
+        if (cached == null) {
+            com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder =
+                    com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.builder();
+            defineRpcs(builder);
+            cached = builder.build();
+            RPC_SCHEMAS.put(getClass(), cached);
+        }
+        return cached;
+    }
+
+    /** Whether this component declares any remote call — what gives it an rpc slot on its entity. */
+    public final boolean hasRpcs() {
+        return !rpcSchema().isEmpty();
+    }
+
+    /**
+     * Calls one of this component's remote calls by name, routed by its kind — see
+     * {@code ESRpc.call}. A server call made on the server runs at once; one made on a client that
+     * does not own the entity is absorbed and returns false.
+     */
+    public final boolean rpc(String name, Object... args) {
+        return com.lowdragmc.entitystudio.runtime.rpc.ESRpc.call(this, name, args);
+    }
+
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
     }
 

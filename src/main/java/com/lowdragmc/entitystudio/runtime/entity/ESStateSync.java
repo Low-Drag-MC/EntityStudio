@@ -124,7 +124,7 @@ public final class ESStateSync {
      * dirty and its shadow starts unknown, so the tick after the tree is built publishes everything
      * — to this list, which now has the owner in it.
      */
-    private static List<ServerPlayer> recipients(ServerLevel level, Entity entity) {
+    public static List<ServerPlayer> recipients(ServerLevel level, Entity entity) {
         List<ServerPlayer> watching = level.getChunkSource().chunkMap.getPlayersWatching(entity);
         if (!(entity instanceof ServerPlayer self) || watching.contains(self)) {
             // and NOT by adding to it: getPlayersWatching hands back an immutable empty list for an

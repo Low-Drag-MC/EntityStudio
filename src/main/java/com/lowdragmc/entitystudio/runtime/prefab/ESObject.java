@@ -433,6 +433,24 @@ public class ESObject {
         return structureEpoch;
     }
 
+    /**
+     * A component on this object changed what it exposes to the entity's runtime — the remote
+     * calls a script declares, once its asset resolved — so the runtime's slot tables are stale.
+     * Bumps the structure epoch, which is what the runtime rebuilds them on, and rebuilds the rpc
+     * slots at once so a call made this very tick can already be addressed.
+     */
+    public void noteShapeChanged() {
+        bumpStructure();
+        PrefabInstance owning = tree();
+        net.minecraft.world.entity.Entity host = owning == null ? null : owning.host();
+        if (host != null) {
+            var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(host);
+            if (runtime != null) {
+                runtime.refreshRpcSlots();
+            }
+        }
+    }
+
     private void bumpStructure() {
         for (ESObject object = this; object != null; object = object.parent) {
             object.structureEpoch++;
