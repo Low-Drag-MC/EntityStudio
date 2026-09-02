@@ -52,6 +52,11 @@ MUTATIONS = [
 
 # (label, path, old, new)
 GAMETEST_MUTATIONS = [
+    ("a run started from inside a run is nested rather than deferred",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptRunner.java",
+     "        if (running) {\n            // copied: callers reuse their entry list between runs",
+     "        if (false) {\n            // copied: callers reuse their entry list between runs"),
+
     ("the server accepts a server call from anybody",
      "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
      "        if (entity != sender) {",

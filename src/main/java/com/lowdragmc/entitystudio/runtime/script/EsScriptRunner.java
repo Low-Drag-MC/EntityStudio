@@ -14,9 +14,9 @@ import java.util.List;
  *
  * <p><b>Executor per holder, not shared across threads.</b> KilaGraph's executor is explicitly not
  * thread-safe and holds the run's value slots, its memo generation and its per-node cross-run
- * state. A {@code ScriptComponent} therefore owns one; a notify handler shares one per asset and
- * per side ({@link SharedScriptRunners}), which is safe because notifies are delivered on one
- * thread per side. None of the sealing and worker machinery {@code EventGraphExecution} needs
+ * state. A {@code ScriptComponent} therefore owns one; a notify handler holds one per side
+ * ({@code ScriptNotifyHandler.Side}), which is safe because notifies are delivered on one thread
+ * per side. None of the sealing and worker machinery {@code EventGraphExecution} needs
  * applies: no script runs on a worker.
  *
  * <p>Deserialised privately rather than through a shared cache for the same reason: one holder, and
@@ -30,6 +30,19 @@ public final class EsScriptRunner {
 
     /** One complaint per runner: a graph that throws does it on every pull, twenty times a second. */
     private boolean failed;
+
+    /**
+     * Whether a run is in progress, and the runs asked for while it was.
+     *
+     * <p>⚠️ <b>The executor is not re-entrant</b>, and a run can ask for another on the same runner:
+     * a {@code Call Server RPC} node whose call runs locally — on the server, in the editor — enters
+     * the rpc entry of the very graph that is running. Nesting that would let the inner run's
+     * {@code clearCache} and its final {@code bind(null)} wipe the outer run's memo and context, so
+     * every node after the call node answered its no-run default. The inner run is queued instead
+     * and runs when the outer one has finished, as its own run.
+     */
+    private boolean running;
+    private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
 
     private EsScriptRunner(EsScriptGraph graph) {
         this.graph = graph;
@@ -85,6 +98,27 @@ public final class EsScriptRunner {
         if (failed || entries.isEmpty()) {
             return;
         }
+        if (running) {
+            // copied: callers reuse their entry list between runs
+            deferred.add(new Object[]{context, List.copyOf(entries)});
+            return;
+        }
+        running = true;
+        try {
+            run(context, entries);
+            Object[] next;
+            while (!failed && (next = deferred.poll()) != null) {
+                @SuppressWarnings("unchecked")
+                List<NodeModel> queued = (List<NodeModel>) next[1];
+                run((ScriptContext) next[0], queued);
+            }
+        } finally {
+            running = false;
+            deferred.clear();
+        }
+    }
+
+    private void run(ScriptContext context, List<NodeModel> entries) {
         environment.bind(context);
         try {
             // Every input changed since the last run, so the last run's memo is all stale. One

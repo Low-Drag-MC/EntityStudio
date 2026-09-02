@@ -292,6 +292,11 @@ public final class RpcGameTest {
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
         NodeModel sent = setFrom(model, "sent", call, "sent", 600, 0);
         GraphAuthoring.wire(model, call, "next", sent, "trigger");
+        // ⚠️ AFTER the call: the call ran the rpc entry on this same runner, and the nodes that
+        // follow must still see the run's context — a nested run used to wipe it, so `ok` read false
+        NodeModel hostAfter = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(800, 100));
+        NodeModel after = setFrom(model, "after", hostAfter, "ok", 900, 0);
+        GraphAuthoring.wire(model, sent, "next", after, "trigger");
 
         NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(entry, "name", "hello");
@@ -340,6 +345,8 @@ public final class RpcGameTest {
         assertEq(helper, "the call node reported it ran", true, runner.variable("sent"));
         assertTrue(helper, "the entry got a compound", runner.variable("got") instanceof CompoundTag);
         assertEq(helper, "as a local call", true, runner.variable("local"));
+        assertEq(helper, "and the nodes after the call node still saw the run's context",
+                true, runner.variable("after"));
 
         CompoundTag args = new CompoundTag();
         args.putString("who", "test");
