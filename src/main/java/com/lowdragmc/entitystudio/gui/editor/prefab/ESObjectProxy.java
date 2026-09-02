@@ -42,7 +42,13 @@ import org.jetbrains.annotations.Nullable;
 public class ESObjectProxy extends SceneObject implements ISceneRendering, ISceneInteractable {
 
     private final ESObject data;
-    /** Non-null only on the tree root: the adapter that owns the mirror and drives it per frame. */
+    /**
+     * The adapter that owns the mirror. Every proxy has it (picking and selection ask it which
+     * object is selected), but <b>only the root drives the tree</b> through it — the scene calls
+     * {@link #updateFrame}/{@link #updateTick} on every object of the tree
+     * ({@code ISceneObject.executeAll} recurses), so a pump that ran from each proxy would advance
+     * one document's animation once per mirrored object per frame.
+     */
     @Nullable
     private PrefabSceneAdapter adapter;
 
@@ -64,7 +70,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     @Override
     public void updateFrame(float partialTicks) {
         super.updateFrame(partialTicks);
-        if (adapter != null) {
+        if (adapter != null && adapter.isRoot(this)) {
             // partialTicks is a position between ticks; the frame pass wants an amount of time
             adapter.updateFrame(
                     com.lowdragmc.entitystudio.client.runtime.ESFrameDriver.frameSeconds());
@@ -74,7 +80,7 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     @Override
     public void updateTick() {
         super.updateTick();
-        if (adapter != null) {
+        if (adapter != null && adapter.isRoot(this)) {
             adapter.updateTick();
         }
     }
