@@ -44,7 +44,7 @@ public class EntityStudio {
                     // And the notify handler kinds — not for a wire, for the clip files: a kind
                     // that is not registered when a clip is read is a behaviour that silently
                     // goes missing from it. See NotifyHandlers.bootstrap.
-                    com.lowdragmc.entitystudio.core.notify.NotifyHandlers.bootstrap();
+                    com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyHandlers.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

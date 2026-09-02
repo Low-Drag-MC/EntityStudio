@@ -50,7 +50,7 @@ class NotifyHandlersBootstrapTest {
      */
     @Test
     void everyShippedHandlerKindIsBootstrapped() throws Exception {
-        NotifyHandlers.bootstrap();
+        com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyHandlers.bootstrap();
         Path classesRoot = Path.of(NotifyHandler.class.getProtectionDomain()
                 .getCodeSource().getLocation().toURI());
         Path packageRoot = classesRoot.resolve("com/lowdragmc/entitystudio");

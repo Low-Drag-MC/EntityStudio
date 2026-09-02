@@ -66,6 +66,8 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final float WINDOW_AT = 0.5f;
     private static final float WINDOW_LENGTH = 0.3f;
     private static final String WINDOW_AFTER = "notify_window_after";
+    /** What the notify's script handler points at; any reference will do, the file only carries it. */
+    private static final String NOTIFY_SCRIPT_REF = "estest:attack_notify_script";
     private static final String PLAY_FROM = "notify_window_play_from";
     private static final String PLAY_STARTED_NANOS = "notify_window_play_started";
     private static final String KEYS_BEFORE = "keys_before";
@@ -1453,6 +1455,22 @@ public class ClipAuthoringScenario implements UIScenario {
                     return markers.size() == 1;
                 })
                 .step("put the playhead back", ctx -> view(ctx).state().setPlayhead(MARKER_TIME))
+                // The notify blueprint: a notify whose handler is a script asset (doc 24 §3.2,
+                // es:script). The kind is offered where every kind is, and what the author picks
+                // has to reach the file - the editor's half of what ScriptContextGameTest proves
+                // on an entity.
+                .check("the handler dropdown offers a script", ctx -> {
+                    var kinds = com.lowdragmc.entitystudio.core.notify.NotifyHandlers.ids();
+                    ctx.log("handler kinds = " + kinds);
+                    return kinds.contains(com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler.ID);
+                })
+                .step("give the notify a script handler pointing at a script asset", ctx -> {
+                    ClipDocument document = view(ctx).state().document;
+                    var notify = document.notifies().get(0);
+                    var handler = new com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler();
+                    handler.setScriptRef(NOTIFY_SCRIPT_REF);
+                    view(ctx).edit("es.clip.edit.notify_handler", () -> document.setNotifyHandler(notify, handler));
+                }).settleMs(200)
                 .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
                 .check("the sync marker is in the FILE, with its name", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));
@@ -1478,6 +1496,16 @@ public class ClipAuthoringScenario implements UIScenario {
                     return fromDisk.notifyCount() == 1
                             && Math.abs(fromDisk.notify(0).time() - expected) < 1e-3f
                             && "event".equals(fromDisk.notify(0).name());
+                })
+                .check("and the FILE carries its script handler, with the asset it points at", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    var handler = fromDisk.notifyCount() == 0 ? null : fromDisk.notify(0).handler();
+                    ctx.log("on disk the notify's handler is " + handler
+                            + (handler instanceof com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler h
+                            ? " -> " + h.scriptRef() : ""));
+                    return handler instanceof com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler h
+                            && NOTIFY_SCRIPT_REF.equals(h.scriptRef());
                 })
                 .check("the curve is in the FILE, with its keys", ctx -> {
                     Clip fromDisk = readBack(ctx.get(COPY_FILE));

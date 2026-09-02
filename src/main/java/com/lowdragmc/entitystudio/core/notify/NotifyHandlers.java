@@ -48,6 +48,18 @@ public final class NotifyHandlers {
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */
+    /**
+     * Registers a shipped kind and lists it as bootstrapped in one call — what a kind outside
+     * {@code core} does from its own bootstrap ({@code RuntimeNotifyHandlers}), since this class
+     * cannot name it. Idempotent like {@link #register}.
+     */
+    public static synchronized <T extends NotifyHandler> NotifyHandlerType<T> ship(
+            String id, Supplier<T> factory) {
+        NotifyHandlerType<T> type = register(id, factory);
+        bootstrapped.add(id);
+        return type;
+    }
+
     static synchronized void touch(NotifyHandlerType<?> type) {
         if (BY_ID.get(type.id()) != type) {
             throw new IllegalStateException("a notify handler type was built without registering: "
