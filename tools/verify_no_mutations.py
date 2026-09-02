@@ -14,14 +14,14 @@ import importlib.util
 import pathlib
 import sys
 
-SCRIPTS = ["tools/mutate_blendprofile.py", "tools/mutate_skeleton_ownership.py"]
+SCRIPTS = ["tools/mutate_blendprofile.py", "tools/mutate_skeleton_ownership.py", "tools/mutate_notify.py"]
 
 
 def table(script):
     spec = importlib.util.spec_from_file_location("_mut_" + pathlib.Path(script).stem, script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)          # module level is only the table + defs
-    return module.MUTATIONS
+    return list(module.MUTATIONS) + list(getattr(module, "GAMETEST_MUTATIONS", []))
 
 
 def main():
