@@ -1,0 +1,117 @@
+"""Mutation check for the rpc layer (doc 24 P3: ESRpcSchema, ESRpc, the script's rpc entries).
+
+Same runner as tools/mutate_notify.py:
+
+    python tools/mutate_rpc.py             # the JUnit table
+    python tools/mutate_rpc.py --gametest  # the GameTest table (one full run per entry, ~2 min each)
+
+What neither table can reach: the send paths (a client's call going up, a client rpc or multicast
+going down) and the absorb rule on a copy that does not own the entity. Those are the multi-client
+scenario es_mp_script_rpc's, and a mutation there is verified by hand against it.
+"""
+import importlib.util
+import pathlib
+import sys
+
+_notify = importlib.util.spec_from_file_location("_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
+
+# (suites, label, path, old, new)
+MUTATIONS = [
+    ("*RpcArgsTest*",
+     "a float argument is written as its int part",
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/RpcArgType.java",
+     "            out.f32((Float) value);",
+     "            out.f32((int) (float) (Float) value);"),
+
+    ("*RpcArgsTest*",
+     "a mistyped value throws instead of falling back",
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/RpcArgType.java",
+     "        return fallback();\n    }",
+     "        return boxed.cast(value);\n    }"),
+
+    ("*ESRpcSchemaTest*",
+     "the digest ignores the kind",
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/ESRpcSchema.java",
+     "            rolling = rolling * 31 + definition.kind().ordinal();\n",
+     ""),
+
+    ("*ESRpcSchemaTest*",
+     "the digest ignores the arguments",
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/ESRpcSchema.java",
+     "            rolling = rolling * 31 + definition.args().digest();\n",
+     ""),
+
+    ("*ESRpcSchemaTest*",
+     "a name declared twice is accepted",
+     "src/main/java/com/lowdragmc/entitystudio/core/rpc/ESRpcSchema.java",
+     "                if (existing.name().equals(definition.name())) {\n                    throw",
+     "                if (false) {\n                    throw"),
+]
+
+# (label, path, old, new)
+GAMETEST_MUTATIONS = [
+    ("the server accepts a server call from anybody",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "        if (entity != sender) {",
+     "        if (false) {"),
+
+    ("a message with another shape is delivered anyway",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "        if (shape != runtime.rpcShapeHash()) {",
+     "        if (false) {"),
+
+    ("a validator that says no is ignored",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "            if (definition.validator() != null\n                    && !definition.validator().validate(component, values, invocation)) {",
+     "            if (false) {"),
+
+    ("a client call on a non-player runs on the server instead",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "                if (!(host instanceof ServerPlayer player)) {\n                    warnOnce(",
+     "                if (!(host instanceof ServerPlayer player)) {\n                    return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));\n                }\n                if (false) {\n                    warnOnce("),
+
+    ("a multicast on the server no longer runs locally",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "                boolean ran = execute(component, definition, values, RpcInvocation.local(RpcKind.MULTICAST));",
+     "                boolean ran = true;"),
+
+    ("a script's rpc table forgets the entry's kind (everything is a server call)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgType.NBT), handler);",
+     "                case MULTICAST -> builder.server(name, RpcArgs.of(RpcArgType.NBT), handler);"),
+
+    ("a call node ignores the kind it promised",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        if (definition == null || definition.kind() != kind) {",
+     "        if (definition == null) {"),
+
+    ("the rpc slots leave out components that declare calls",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
+     "            if (components.get(i).hasRpcs()) {\n                into.add(components.get(i));",
+     "            if (false) {\n                into.add(components.get(i));"),
+]
+
+
+def main():
+    every = sorted({p for suites, *_ in MUTATIONS for p in (suites if isinstance(suites, list) else [suites])})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(MUTATIONS, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+
+
+def main_gametest():
+    fails = _mod.run_gametests()
+    if fails:
+        print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(GAMETEST_MUTATIONS, lambda entry: _mod.run_gametests(), lambda entry: entry)
+
+
+if __name__ == "__main__":
+    main_gametest() if "--gametest" in sys.argv else main()
