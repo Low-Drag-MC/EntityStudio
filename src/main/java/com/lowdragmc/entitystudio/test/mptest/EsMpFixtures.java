@@ -71,6 +71,87 @@ public final class EsMpFixtures {
         write(STRAFE_LOCKED, 0f);
         write(STRAFE_FREE, 180f);
         writeScriptRole();
+        writeScriptRpc();
+    }
+
+    /** A mover, the input binding, and a script whose Begin Play calls the server — see {@link #rpcScript}. */
+    public static final ResourceLocation SCRIPT_RPC = PrefabLoader.defaultId("mp_script_rpc");
+
+    private static java.io.File rpcScriptFile() {
+        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpRpcScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+    }
+
+    private static void writeScriptRpc() {
+        java.io.File file = rpcScriptFile();
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, rpcScript())) {
+            throw new IllegalStateException("could not write the rpc script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("ScriptRpc");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(SCRIPT_RPC, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + SCRIPT_RPC);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} with script {} ({})", SCRIPT_RPC, ref, file);
+    }
+
+    /**
+     * {@code Begin Play -> Switch Has Authority -> (remote) Call Server RPC "hello" -> sent = sent};
+     * {@code Server RPC "hello" -> hits = hits + 1 -> from = sender -> Call Multicast RPC "shout"};
+     * {@code Multicast RPC "shout" -> shouted = "yes"}.
+     */
+    private static net.minecraft.nbt.CompoundTag rpcScript() {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f(0, 0));
+        var sw = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.SwitchHasAuthority.class, new org.joml.Vector2f(200, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", sw, "trigger");
+        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(400, 60));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "hello");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, sw, "remote", call, "trigger");
+        var setSent = setVar(model, "sent", call, "sent", 600, 60);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
+
+        var hello = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 300));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(hello, "name", "hello");
+        var hits = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("hits", float.class, 0f,
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var readHits = model.createVariableNode(hits, new org.joml.Vector2f(0, 450), null, null);
+        var add = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(200, 450));
+        model.createWire(com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(add,
+                com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), readHits.getOutputPort());
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(add,
+                com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        var setHits = setVar(model, "hits", add, "out", 300, 300);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, hello, "next", setHits, "trigger");
+        var setFrom = setVar(model, "from", hello, "sender", 500, 300);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setHits, "next", setFrom, "trigger");
+        var shout = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallMulticastRpc.class, new org.joml.Vector2f(700, 300));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(shout, "name", "shout");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setFrom, "next", shout, "trigger");
+
+        var shoutEntry = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.MulticastRpc.class, new org.joml.Vector2f(0, 700));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(shoutEntry, "name", "shout");
+        var yes = literal(model, "yes", 200, 800);
+        var setShouted = setVar(model, "shouted", yes, "out", 400, 700);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, shoutEntry, "next", setShouted, "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
     /** A mover, the input binding, and a script that reports where it runs — see {@link #roleScript}. */
