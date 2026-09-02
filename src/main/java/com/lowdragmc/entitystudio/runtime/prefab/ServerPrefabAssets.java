@@ -38,6 +38,8 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
 
     /** Parsed trees, this side's own — see {@link PrefabLoader.Cache}. */
     private final PrefabLoader.Cache prefabs = new PrefabLoader.Cache();
+    private final com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache scripts =
+            new com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache();
 
     /**
      * The template tree of a prefab.
@@ -53,8 +55,20 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     }
 
     /** Drops every parsed tree. For a server shutting down, so one world does not feed the next. */
+    /**
+     * A script, read from the file its reference names — the one kind of asset besides a prefab
+     * a server needs, because a {@code ScriptComponent} runs on it (doc 24 §5.3). Anything not
+     * written as a file answers null, as every other kind below does.
+     */
+    @Nullable
+    @Override
+    public CompoundTag script(String ref) {
+        return scripts.graph(ref);
+    }
+
     public void clear() {
         prefabs.clear();
+        scripts.clear();
     }
 
     // ---- everything below is client-only, on purpose ----
