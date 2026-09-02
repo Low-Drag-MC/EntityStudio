@@ -53,6 +53,24 @@ public final class EsMpClient {
         return null;
     }
 
+    // ---- the three copies of a script ----
+
+    /** The script component on this client's copy of a player's tree, or null. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.script.ScriptComponent scriptOf(TestContext ctx, String username) {
+        Player player = playerNamed(ctx, username);
+        return player == null ? null
+                : ESEntityRuntime.find(player, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+    }
+
+    /** A variable of that script, or null before its runner resolved or its entries ran. */
+    @Nullable
+    public static Object scriptVariable(TestContext ctx, String username, String name) {
+        var script = scriptOf(ctx, username);
+        var runner = script == null ? null : script.runner();
+        return runner == null ? null : runner.variable(name);
+    }
+
     // ---- the three copies of a mover ----
 
     /** This client's own player's mover — the driving client asking about itself. */

@@ -411,7 +411,19 @@ public final class ESGameTestHelpers {
     /** {@link #clipLibrary()} over the clips a test hands it; the skeleton is {@link #skeleton3()}. */
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips) {
+        return clipLibrary(clips, ref -> null);
+    }
+
+    /** The same, also answering script references — what a notify with an {@code es:script} handler needs. */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
+            java.util.function.Function<String, CompoundTag> scripts) {
         return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public CompoundTag script(String ref) {
+                return scripts.apply(ref);
+            }
+
             @Override
             public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
                 return null;

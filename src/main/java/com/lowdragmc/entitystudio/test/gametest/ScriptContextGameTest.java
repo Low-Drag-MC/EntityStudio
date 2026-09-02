@@ -1,0 +1,432 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.SharedScriptRunners;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+/**
+ * <b>What a script knows about where it runs</b> (doc 24 §5): the {@code ScriptContext} behind
+ * every run, the {@code ScriptComponent} that starts runs on its lifecycle and tick, and the
+ * {@code es:script} notify handler that starts one from a clip.
+ *
+ * <p>All on the server, which is the one side a GameTest has. Every "is server" here therefore
+ * answers yes; the client answers — autonomous versus simulated, the remote exit of
+ * {@code Switch Has Authority} — are the multi-client scenario's to make.
+ *
+ * <p>GameTests rather than JUnit for the same reason as {@link PlayerScriptGameTest}: building a
+ * KilaGraph blueprint needs the node registry, which comes from the ModList annotation scan.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ScriptContextGameTest {
+
+    private static final ResourceLocation PREFAB =
+            ResourceLocation.fromNamespaceAndPath("estest", "script_context");
+    private static final String MOUNT = "body";
+    private static final String SCRIPT_REF = "estest:context_script";
+    private static final float EPS = 1e-4f;
+
+    private ScriptContextGameTest() {
+    }
+
+    // ---- the script every test here observes through its variables ----
+
+    /**
+     * {@code Begin Play} records where it ran; {@code Tick} counts; {@code End Play} says so. The
+     * variables are the only output a script has that touches nothing in the world, and
+     * {@link EsScriptRunner#variable} is the window onto them.
+     */
+    private static CompoundTag contextScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+
+        // Begin Play -> phase="begun" -> role -> server -> host -> hostOk -> Switch Has Authority
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel phaseBegun = setConstant(model, "phase", "begun", 200, 0);
+        GraphAuthoring.wire(model, begin, "next", phaseBegun, "trigger");
+        NodeModel role = GraphAuthoring.addNode(model, EsScriptNodes.GetNetRole.class, new Vector2f(200, 150));
+        NodeModel setRole = setFrom(model, "role", role, "role", 400, 0);
+        GraphAuthoring.wire(model, phaseBegun, "next", setRole, "trigger");
+        NodeModel server = GraphAuthoring.addNode(model, EsScriptNodes.IsServer.class, new Vector2f(400, 150));
+        NodeModel setServer = setFrom(model, "server", server, "out", 600, 0);
+        GraphAuthoring.wire(model, setRole, "next", setServer, "trigger");
+        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(600, 150));
+        NodeModel setHost = setFrom(model, "host", host, "entity", 800, 0);
+        GraphAuthoring.wire(model, setServer, "next", setHost, "trigger");
+        NodeModel setHostOk = setFrom(model, "hostOk", host, "ok", 1000, 0);
+        GraphAuthoring.wire(model, setHost, "next", setHostOk, "trigger");
+        NodeModel sw = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(1200, 0));
+        GraphAuthoring.wire(model, setHostOk, "next", sw, "trigger");
+        NodeModel onAuthority = setConstant(model, "branch", "authority", 1400, -60);
+        NodeModel onRemote = setConstant(model, "branch", "remote", 1400, 60);
+        GraphAuthoring.wire(model, sw, "authority", onAuthority, "trigger");
+        GraphAuthoring.wire(model, sw, "remote", onRemote, "trigger");
+
+        // Tick -> phase="ticked" -> ticks = ticks + 1 -> dt = Delta Seconds
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 400));
+        NodeModel phaseTicked = setConstant(model, "phase", "ticked", 200, 400);
+        GraphAuthoring.wire(model, tick, "next", phaseTicked, "trigger");
+        var ticks = (VariableDeclarationModelBase) model.createVariable("ticks", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var readTicks = model.createVariableNode(ticks, new Vector2f(200, 550), null, null);
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 550));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readTicks.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel setTicks = setFrom(model, "ticks", add, "out", 600, 400);
+        GraphAuthoring.wire(model, phaseTicked, "next", setTicks, "trigger");
+        NodeModel delta = GraphAuthoring.addNode(model, EsScriptNodes.DeltaSeconds.class, new Vector2f(600, 550));
+        NodeModel setDelta = setFrom(model, "dt", delta, "out", 800, 400);
+        GraphAuthoring.wire(model, setTicks, "next", setDelta, "trigger");
+
+        // End Play -> phase="ended"
+        NodeModel end = GraphAuthoring.addNode(model, EsScriptNodes.EndPlay.class, new Vector2f(0, 800));
+        NodeModel phaseEnded = setConstant(model, "phase", "ended", 200, 800);
+        GraphAuthoring.wire(model, end, "next", phaseEnded, "trigger");
+
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * {@code var = "constant"}. Set Var's value pin is untyped and has no embedded constant, so the
+     * constant rides in on a String node's typed input — Trim, which hands it back unchanged.
+     */
+    private static NodeModel setConstant(CustomGraphModelImpl model, String var, String value, float x, float y) {
+        NodeModel literal = GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode.class, new Vector2f(x, y + 120));
+        GraphAuthoring.setInputConstant(literal, "in", value);
+        return setFrom(model, var, literal, "out", x, y);
+    }
+
+    /** {@code var = from.port}. */
+    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
+                                     float x, float y) {
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
+        GraphAuthoring.setOption(set, "varName", var);
+        GraphAuthoring.wire(model, from, port, set, "value");
+        return set;
+    }
+
+    // ---- an entity wearing the script ----
+
+    /** A library holding one prefab — a mover and the script — and the script itself. */
+    private record Library(CompoundTag script) implements PrefabAssets.Resolver {
+
+        @Nullable
+        @Override
+        public ESObject prefabTemplate(ResourceLocation ref) {
+            if (!PREFAB.equals(ref)) {
+                return null;
+            }
+            ESObject root = new ESObject("Root");
+            root.addComponent(new CharacterMovementComponent());
+            ScriptComponent component = new ScriptComponent();
+            component.setScriptRef(SCRIPT_REF);
+            root.addComponent(component);
+            return root;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag script(String ref) {
+            return SCRIPT_REF.equals(ref) ? script : null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public Clip clip(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintIr(String ref) {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public CompoundTag blueprintEventGraph(String ref) {
+            return null;
+        }
+    }
+
+    private static StudioEntity scripted(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(contextScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        return entity;
+    }
+
+    private static ScriptComponent scriptOf(GameTestHelper helper, StudioEntity entity) {
+        ScriptComponent component = ESEntityRuntime.find(entity, ScriptComponent.class);
+        assertTrue(helper, "the tree built a script component", component != null);
+        assertTrue(helper, "and its script resolved", component.runner() != null);
+        return component;
+    }
+
+    private static float ticksOf(ScriptComponent component) {
+        Object ticks = component.runner().variable("ticks");
+        return ticks instanceof Number n ? n.floatValue() : -1f;
+    }
+
+    // ---- tests ----
+
+    /**
+     * The order of an actor blueprint's life: {@code Begin Play} once, {@code Tick} every tick,
+     * {@code End Play} once when the component stops — and {@code Begin Play} again when it is
+     * switched back on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void beginPlayThenTicksThenEndPlay(GameTestHelper helper) {
+        StudioEntity entity = scripted(helper);
+        ScriptComponent component = scriptOf(helper, entity);
+        EsScriptRunner runner = component.runner();
+
+        assertEq(helper, "after the first tick the script has begun and ticked", "ticked", runner.variable("phase"));
+        assertEq(helper, "one tick, one count", 1f, ticksOf(component), EPS);
+        assertEq(helper, "the tick carries the simulation step", 0.05f, ((Number) runner.variable("dt")).floatValue(), EPS);
+        for (int i = 0; i < 4; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "five ticks, five counts", 5f, ticksOf(component), EPS);
+
+        component.setEnabled(false);
+        assertEq(helper, "switching it off ended play", "ended", runner.variable("phase"));
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and a disabled script does not tick", 5f, ticksOf(component), EPS);
+
+        component.setEnabled(true);
+        assertEq(helper, "switching it on began play again, before any tick", "begun", runner.variable("phase"));
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and it ticks again", 6f, ticksOf(component), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * What the context nodes answer on the server: the authority, with the entity the prefab is
+     * on — the same {@link net.minecraft.world.entity.Entity} instance, not a lookalike — and the
+     * {@code Switch Has Authority} run down its authority exit.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void onTheServerAScriptIsTheAuthorityAndSeesItsEntity(GameTestHelper helper) {
+        StudioEntity entity = scripted(helper);
+        EsScriptRunner runner = scriptOf(helper, entity).runner();
+
+        assertEq(helper, "Get Net Role", "AUTHORITY", runner.variable("role"));
+        assertEq(helper, "Is Server", true, runner.variable("server"));
+        assertEq(helper, "Switch Has Authority took the authority exit", "authority", runner.variable("branch"));
+        assertEq(helper, "Get Host Entity says there is one", true, runner.variable("hostOk"));
+        assertTrue(helper, "and it is THE entity, by identity", runner.variable("host") == entity);
+        helper.succeed();
+    }
+
+    /**
+     * {@code NetRole} and {@code MovementRole} are two spellings of one fact, kept apart because a
+     * script can exist without a mover and a mover without a script (doc 24 §5.2). This pins that
+     * they agree on the server; the multi-client scenario pins the client copies.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theScriptsNetRoleAgreesWithTheMovers(GameTestHelper helper) {
+        StudioEntity entity = scripted(helper);
+        ScriptComponent component = scriptOf(helper, entity);
+        MovementComponent mover = ESEntityRuntime.find(entity, MovementComponent.class);
+        assertTrue(helper, "the tree has a mover", mover != null);
+        ScriptContext context = ScriptContext.of(component.owner(), component, 0f, null);
+        assertEq(helper, "same answer from both", mover.role().name(), context.role().name());
+        assertTrue(helper, "and the server is locally controlling its own mob", context.isLocallyControlled());
+        assertTrue(helper, "on a game test server, which is not dedicated", !context.isDedicatedServer());
+        helper.succeed();
+    }
+
+    /**
+     * A context with nothing behind it — a test's stub, the editor drawing a pin — is a standalone
+     * authority with no entity, and every node answers accordingly rather than throwing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aContextWithNoTreeIsAStandaloneAuthority(GameTestHelper helper) {
+        ScriptContext bare = ScriptContext.standalone(null, 0.25f);
+        assertEq(helper, "role", "AUTHORITY", bare.role().name());
+        assertTrue(helper, "server", bare.isServer());
+        assertTrue(helper, "no entity", bare.hostEntity() == null);
+        assertTrue(helper, "no level", bare.level() == null);
+        assertTrue(helper, "not locally controlled: nothing to control", !bare.isLocallyControlled());
+        assertEq(helper, "delta", 0.25f, bare.deltaSeconds(), EPS);
+
+        EsScriptRunner runner = EsScriptRunner.of(contextScript());
+        assertTrue(helper, "the script loads without a tree", runner != null);
+        runner.execute(bare, runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+        assertTrue(helper, "and runs without throwing", !runner.hasFailed());
+        assertEq(helper, "Get Host Entity says no", false, runner.variable("hostOk"));
+        assertEq(helper, "Switch Has Authority still takes authority", "authority", runner.variable("branch"));
+        helper.succeed();
+    }
+
+    // ---- the notify handler ----
+
+    /** {@code Anim Notify -> fired = name -> who = entity}: the notify script's two useful pins. */
+    private static CompoundTag notifyScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel entry = GraphAuthoring.addNode(model, EsScriptNodes.AnimNotify.class, new Vector2f(0, 0));
+        NodeModel setFired = setFrom(model, "fired", entry, "name", 300, 0);
+        GraphAuthoring.wire(model, entry, "next", setFired, "trigger");
+        NodeModel setWho = setFrom(model, "who", entry, "entity", 600, 0);
+        GraphAuthoring.wire(model, setFired, "next", setWho, "trigger");
+        NodeModel setArgs = setFrom(model, "args", entry, "args", 900, 0);
+        GraphAuthoring.wire(model, setWho, "next", setArgs, "trigger");
+        // two more entries, filtered: one for the notify that fires, one for a name that never does
+        NodeModel forHit = GraphAuthoring.addNode(model, EsScriptNodes.AnimNotify.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(forHit, "notify", "hit");
+        NodeModel setFiltered = setConstant(model, "filtered", "yes", 300, 300);
+        GraphAuthoring.wire(model, forHit, "next", setFiltered, "trigger");
+        NodeModel forOther = GraphAuthoring.addNode(model, EsScriptNodes.AnimNotify.class, new Vector2f(0, 600));
+        GraphAuthoring.setOption(forOther, "notify", "other");
+        NodeModel setWrong = setConstant(model, "wrong", "yes", 300, 600);
+        GraphAuthoring.wire(model, forOther, "next", setWrong, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static Clip clipWithNotifies(NotifyEvent... notifies) {
+        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0});
+        return new Clip("walk", 1f, true, new Track[]{track}, notifies, null);
+    }
+
+    private static AnimationBlueprint playerBlueprint() {
+        AnimGraph main = new AnimGraph(true);
+        var model = main.graphModel;
+        NodeModel output = null;
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof OutputPoseEditorNode) {
+                output = nodeModel;
+            }
+        }
+        NodeModel player = ESGameTestHelpers.addNode(model, SequencePlayerEditorNode.class);
+        ESGameTestHelpers.setOption(player, "clip", "walk");
+        ESGameTestHelpers.wire(model, player, "pose", output, "result");
+        return ESGameTestHelpers.blueprint(main);
+    }
+
+    /**
+     * ⭐ <b>The notify blueprint, end to end on an entity</b>: a clip notify whose handler is
+     * {@code es:script} enters the script's {@code Anim Notify} entry with the notify's name, its
+     * arguments and the animated entity — delivered by the frame's join, on the game thread, with
+     * nothing hand-driven in between.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aNotifyScriptRunsWithTheAnimatedEntity(GameTestHelper helper) {
+        CompoundTag script = notifyScript();
+        SharedScriptRunners.clear();
+        ScriptNotifyHandler handler = new ScriptNotifyHandler();
+        handler.setScriptRef(SCRIPT_REF);
+        CompoundTag args = new CompoundTag();
+        args.putString("part", "left");
+
+        ESGameTestHelpers.buildFloor(helper);
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        var component = ESGameTestHelpers.giveBlueprint(pig, playerBlueprint(),
+                ESGameTestHelpers.clipLibrary(
+                        ref -> clipWithNotifies(NotifyEvent.point(0.5f, "hit").withArgs(args).withHandler(handler)),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null));
+        component.setUpdateRateOptimization(false);
+
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.frameThenTick(pig);   // a third of a second: short of the notify
+        }
+        EsScriptRunner shared = SharedScriptRunners.get(script, false);
+        assertTrue(helper, "nothing has fired yet",
+                shared == null || shared.variable("fired") == null);
+
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.frameThenTick(pig);   // past 0.5 s
+        }
+        shared = SharedScriptRunners.get(script, false);
+        assertTrue(helper, "the shared runner for the asset exists now, on the server side", shared != null);
+        assertEq(helper, "the script was entered with the notify's name", "hit", shared.variable("fired"));
+        assertTrue(helper, "and with the animated entity itself", shared.variable("who") == pig);
+        assertTrue(helper, "and the author's arguments",
+                shared.variable("args") instanceof CompoundTag tag && "left".equals(tag.getString("part")));
+        assertEq(helper, "an entry filtered to this name ran too", "yes", shared.variable("filtered"));
+        assertTrue(helper, "and one filtered to another name did not", shared.variable("wrong") == null);
+        assertTrue(helper, "without the script giving up", !shared.hasFailed());
+        helper.succeed();
+    }
+}
