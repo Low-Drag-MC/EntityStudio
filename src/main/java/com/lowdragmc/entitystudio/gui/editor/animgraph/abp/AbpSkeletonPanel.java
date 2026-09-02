@@ -276,6 +276,10 @@ public class AbpSkeletonPanel extends UIElement {
         body.addChild(header(Component.translatable("es.abp.skeleton.profiles",
                 rig.profiles().size())));
         if (rig.profiles().isEmpty()) {
+            // ⚠️ Emptied, not just left out of `body`. Without this the TreeList keeps the PREVIOUS
+            // rig's nodes: the pane draws the "none" note while profilesForTest() still answers with
+            // the old rig's table names — a test hook that stays green about rows nobody can see.
+            profiles.setRoot(null);
             body.addChild(note(Component.translatable("es.abp.skeleton.profiles.none")));
         } else {
             ProfileNode profileRoot = ProfileNode.rootOf(rig);

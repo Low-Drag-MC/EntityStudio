@@ -30,8 +30,26 @@ import org.jetbrains.annotations.Nullable;
  */
 public record BlendProfileSlot(@Nullable Filter inline, String name, Usage usage) {
 
-    /** One layer's inline branch filter, as authored: a bone and a {@code BlendDepth} per entry. */
+    /**
+     * One layer's inline branch filter, as authored: a bone and a {@code BlendDepth} per entry.
+     *
+     * <p>⚠️ Validated and <b>copied</b>, both of which the type this replaced did and this one had
+     * lost. The arrays arrive straight out of the IR's mutable option map, and a compiled graph is
+     * supposed to be immutable — {@code CompiledAnimGraph}'s own {@code clone()} of the slot array
+     * is shallow, so without a copy here a compiled graph aliases the IR it was built from. And a
+     * length mismatch used to throw at compile time; unchecked it is silently truncated later by
+     * {@code Math.min(bones.length, depths.length)}, so trailing entries vanish from the mask with
+     * no diagnostic anywhere.
+     */
     public record Filter(String[] bones, int[] depths) {
+        public Filter {
+            if (bones.length != depths.length) {
+                throw new IllegalArgumentException("bones and depths must have equal length: "
+                        + bones.length + " != " + depths.length);
+            }
+            bones = bones.clone();
+            depths = depths.clone();
+        }
     }
 
 

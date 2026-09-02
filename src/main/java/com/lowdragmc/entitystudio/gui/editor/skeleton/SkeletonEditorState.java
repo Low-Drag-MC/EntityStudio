@@ -163,7 +163,10 @@ public final class SkeletonEditorState {
         weightsVersion = document.version();
         weightsProfile = key;
         Skeleton rig = skeleton();
-        BlendProfile profile = selected == null ? null : document.toAsset().profile(selected);
+        // ⚠️ One table, not the whole rig. document.toAsset() rebuilds the base Skeleton —
+        // every joint re-validated and cloned, a fresh bind pose copied — and this runs on
+        // every version bump, which is once per keystroke in the details pane.
+        BlendProfile profile = document.profileAsset(selected);
         // no table selected: every bone reads 0 rather than the mode's default, because "nothing is
         // selected" is not the same claim as "this mask excludes everything"
         weights = profile == null ? new float[rig.jointCount()]

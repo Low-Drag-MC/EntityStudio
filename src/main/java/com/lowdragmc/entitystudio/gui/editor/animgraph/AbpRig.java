@@ -33,12 +33,50 @@ public final class AbpRig {
     private AbpRig() {
     }
 
+    /**
+     * What the last resolution was asked and what it answered.
+     *
+     * <p>⚠️ ONE slot, keyed on the two references the answer depends on. This is asked from a UI
+     * tick, from every value update of a bone field, and from every graph change — and when the
+     * Target Skeleton is blank, which is the default, resolving does a real
+     * {@code listFiles} on the source's cache directory ({@code PrefabBuilder.skeletonRefOf}). That
+     * is a filesystem syscall twenty times a second for as long as a Skeleton pane is open.
+     *
+     * <p>Keyed on the refs rather than on the blueprint, so re-importing a source or pointing the
+     * blueprint elsewhere invalidates it by construction. A one-entry cache is enough because the
+     * editor looks at one blueprint at a time, and a miss is only as expensive as no cache at all.
+     */
+    private static String cachedKey = null;
+    @Nullable
+    private static Skeleton cachedRig;
+
     /** @return the rig this blueprint is authored against, or null when it names none. */
     @Nullable
     public static Skeleton of(@Nullable AnimationBlueprint blueprint) {
         if (blueprint == null) {
             return null;
         }
+        String key = blueprint.targetSkeleton() + " -> " + blueprint.previewSource();
+        if (key.equals(cachedKey)) {
+            return cachedRig;
+        }
+        Skeleton resolved = resolve(blueprint);
+        cachedKey = key;
+        cachedRig = resolved;
+        return resolved;
+    }
+
+    /**
+     * Drops the cache — after an import or a save, when the same reference may resolve to a
+     * different asset.
+     */
+    public static void invalidate() {
+        cachedKey = null;
+        cachedRig = null;
+    }
+
+    @Nullable
+    private static Skeleton resolve(AnimationBlueprint blueprint) {
         if (!blueprint.targetSkeleton().isEmpty()) {
             return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());
         }

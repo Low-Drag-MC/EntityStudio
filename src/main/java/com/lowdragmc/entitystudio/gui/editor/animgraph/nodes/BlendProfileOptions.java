@@ -2,11 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -103,32 +99,15 @@ public final class BlendProfileOptions {
     }
 
     /**
-     * The rig behind a node's blueprint: its <b>Target Skeleton</b> when it names one, otherwise the
-     * one the Preview Model imported. Null when it has neither.
+     * The rig behind a node's blueprint — {@link AbpRig#of}, which is the one answer to that
+     * question.
      *
-     * <p>⚠️ The override is not a nicety here — it is the only way this dropdown can ever list
-     * anything. Tables are authored on a copy of an imported rig, and the model still imports the
-     * cache original, so without the override every blueprint would offer the empty list of the one
-     * skeleton nobody can write to.
+     * <p>⚠️ This used to be a second copy of that resolution, line for line. {@code AbpRig} exists
+     * because three places had drifted apart answering it; leaving a fourth beside it was how the
+     * next drift would have started.
      */
     @Nullable
     public static Skeleton previewSkeleton(AnimEditorNode node) {
-        AnimationBlueprint blueprint = node.blueprint();
-        if (blueprint == null) {
-            return null;
-        }
-        if (!blueprint.targetSkeleton().isEmpty()) {
-            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());
-        }
-        if (blueprint.previewSource().isEmpty()) {
-            return null;
-        }
-        var source = AssetLookup.findByRef(SourceModelResource.INSTANCE, blueprint.previewSource());
-        if (source == null) {
-            return null;
-        }
-        String ref = PrefabBuilder.skeletonRefOf(source);
-        return ref == null || ref.isEmpty() ? null
-                : AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
+        return AbpRig.of(node.blueprint());
     }
 }

@@ -48,6 +48,22 @@ public class SkeletonDocument {
         public BlendProfileMode mode;
         public final List<Entry> entries = new ArrayList<>();
 
+        /**
+         * This table in its immutable asset form.
+         *
+         * <p>⚠️ Per table, not per document. Asking {@link #toAsset()} for one table rebuilt the
+         * whole rig around it — every joint re-validated and cloned and a fresh bind pose copied —
+         * on a path that runs once per keystroke.
+         */
+        BlendProfile toAsset(String name) {
+            List<BlendProfile.Entry> boneEntries = new ArrayList<>(entries.size());
+            for (Entry boneEntry : entries) {
+                boneEntries.add(new BlendProfile.Entry(boneEntry.bone, boneEntry.scale,
+                        boneEntry.includeChildren));
+            }
+            return new BlendProfile(name, mode, boneEntries);
+        }
+
         Profile(BlendProfileMode mode) {
             this.mode = mode;
         }
@@ -83,15 +99,16 @@ public class SkeletonDocument {
     public Skeleton toAsset() {
         Map<String, BlendProfile> assetProfiles = new LinkedHashMap<>();
         for (var entry : profiles.entrySet()) {
-            List<BlendProfile.Entry> boneEntries = new ArrayList<>(entry.getValue().entries.size());
-            for (Entry boneEntry : entry.getValue().entries) {
-                boneEntries.add(new BlendProfile.Entry(boneEntry.bone, boneEntry.scale,
-                        boneEntry.includeChildren));
-            }
-            assetProfiles.put(entry.getKey(),
-                    new BlendProfile(entry.getKey(), entry.getValue().mode, boneEntries));
+            assetProfiles.put(entry.getKey(), entry.getValue().toAsset(entry.getKey()));
         }
         return base.withProfiles(assetProfiles, previewSource);
+    }
+
+    /** One table in its asset form, without rebuilding the rig around it. */
+    @Nullable
+    public BlendProfile profileAsset(@Nullable String profileName) {
+        Profile profile = profileName == null ? null : profiles.get(profileName);
+        return profile == null ? null : profile.toAsset(profileName);
     }
 
     // ------------------------------------------------------------------ undo
@@ -306,7 +323,15 @@ public class SkeletonDocument {
         if (entry == null) {
             Profile profile = profiles.get(profileName);
             if (profile != null) {
-                set(profileName, bone, profile.mode.defaultScale(), includeChildren);
+                // ⚠️⚠️ At the weight this bone ALREADY HAS, not at the mode's default. A bone with
+                // no entry of its own is not necessarily at the default — it inherits from an
+                // ancestor's subtree entry, and the details pane says so in words ("Not in this
+                // profile — it inherits 1"). Creating at the default meant ticking "Include
+                // Children" on such a bone in a mask appended an entry at 0, and since later
+                // entries win in BlendProfile.expand, the bone and its whole subtree dropped from
+                // 1 to 0. The author asked to INCLUDE the children and got them excluded, with the
+                // box they had just ticked as the only visible cause.
+                set(profileName, bone, weightOf(profileName, bone), includeChildren);
             }
             return;
         }
@@ -314,6 +339,22 @@ public class SkeletonDocument {
             entry.includeChildren = includeChildren;
             changed();
         }
+    }
+
+    /**
+     * The weight this bone currently ends up with under a table — what the editor draws beside it.
+     *
+     * <p>Through the same {@link BlendProfile#expand} the runtime binds with, so "what it shows" and
+     * "what it is" cannot be two different answers. The mode's default is only right for a bone that
+     * inherits nothing.
+     */
+    public float weightOf(String profileName, String bone) {
+        Profile profile = profiles.get(profileName);
+        int joint = base.indexOf(bone);
+        if (profile == null || joint < 0) {
+            return profile == null ? 0f : profile.mode.defaultScale();
+        }
+        return profile.toAsset(profileName).expand(base, null)[joint];
     }
 
     /** Drops every entry naming this bone, so it falls back to the mode's default. */

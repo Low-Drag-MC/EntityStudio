@@ -179,7 +179,10 @@ public class SkeletonDetailsPanel extends UIElement {
             out.append(profile == null ? null : profile.mode).append('|')
                     .append(missingBones(selected).size()).append('|');
         }
-        // the Scale and Include Children rows are about ONE bone and read it once
+        // ⚠️ The bone, but NOT what it is worth. A value belongs to a field that is live (see
+        // below), not to the signature: putting it here makes typing in Scale — which bumps the
+        // document version on every keystroke — leave a rebuild pending behind the focus gate, and
+        // this pane's whole contract is that editing a value never queues one.
         out.append(state.focusedBone());
         return out.toString();
     }
@@ -530,10 +533,24 @@ public class SkeletonDetailsPanel extends UIElement {
                         state.document.setScale(current, bone, value.floatValue());
                     }
                 }),
-                scaleOf(bone), false);
+                // ⚠️⚠️ forceUpdate. This row is built once and reads its supplier once, so a value
+                // changed WITHOUT changing the pane's shape left it stale — the tree's own "Include
+                // Bone and Children" on the bone already selected does exactly that, and the next
+                // keystroke here then wrote the stale number back over the edit. Not fixed by
+                // widening signature(): a rebuild must never be queued by an edit, which this pane's
+                // own scenario pins. Safe while typing because NumberConfigurator's passive update
+                // returns early when the value already equals what this field last committed.
+                scaleOf(bone), true);
         // masks are alphas and cannot exceed 1; the two factors are multipliers and can, which is
         // exactly the case the viewport paints in its own colour
         scale.setRange(0f, isMask ? 1f : 4f).setWheel(0.05f);
+        // ⚠️⚠️ Live while unfocused. These two rows are built once and read their supplier once, so
+        // an edit that changed the value WITHOUT changing the pane's shape left them stale — the
+        // tree's own "Include Bone and Children" on the bone already selected does exactly that,
+        // and the next keystroke in Scale then wrote the stale number back over the edit. Refreshed
+        // here rather than by widening signature(), because a rebuild must never be queued by an
+        // edit: the guard is the same one BranchFilterEntryConfigurator uses — never push a value
+        // into a field whose own text the author is in the middle of.
         scale.setId("es_skeleton_scale");
         // the field, not the row: a test that clicks the row's centre lands on the label half
         scale.textField.setId("es_skeleton_scale_field");
@@ -550,7 +567,8 @@ public class SkeletonDetailsPanel extends UIElement {
                         state.document.setIncludeChildren(current, bone, value);
                     }
                 }),
-                false, false);
+                // live for the same reason as Scale above
+                false, true);
         children.setId("es_skeleton_include_children");
         children.setTips(Component.translatable("es.skeleton.include_children.tip"));
         group.addConfigurator(ConfiguratorLayouts.shrinkLabel(children));

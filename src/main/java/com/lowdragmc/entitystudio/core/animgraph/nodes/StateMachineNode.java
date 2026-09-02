@@ -134,10 +134,21 @@ public final class StateMachineNode extends AnimNode {
             s.stateTime[s.to] += dt;
             float wf = weight * (1f - alpha);
             float wt = weight * alpha;
-            if (relevant(wf)) {
+            // ⚠️⚠️ A profiled transition updates BOTH ends whatever the uniform alpha says. The
+            // evaluate side deliberately takes no end shortcut — see evaluateProfiled: at alpha 0 a
+            // bone whose Time Factor is 0 is already at the target, which is the whole point of the
+            // feature — so gating update() on that same uniform alpha meant the first frame of such
+            // a transition EVALUATED a subtree it had not UPDATED. Its players were never made
+            // relevant, got no time, and posed the head from wherever they happened to be left.
+            // Symmetrically at alpha 1 for a Weight Factor below 1 on the source side.
+            //
+            // The non-profiled path keeps the gate: there the pose really is read from one end
+            // only, and the shortcut in evaluate() matches it exactly.
+            boolean profiled = s.profileIndex >= 0 && s.boneAlphas != null;
+            if (profiled || relevant(wf)) {
                 sm.states[s.from].poseRoot.update(instance, wf, dt);
             }
-            if (relevant(wt)) {
+            if (profiled || relevant(wt)) {
                 sm.states[s.to].poseRoot.update(instance, wt, dt);
             }
             if (s.elapsed >= s.duration) {

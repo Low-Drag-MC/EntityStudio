@@ -59,8 +59,13 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
         // Two visible targets, no overlap, and neither of them guesses which layer was meant — which
         // is what the node body used to do, always answering "the first one".
         lineContainer.setId("es_bones_header");
+        // ⚠️ dragHandler is null-checked, the way every other drop site in this editor checks it
+        // (ESAnimGraphView, SkeletonEditorView). A DRAG_* event dispatched with no handler attached
+        // — a drag cancelled mid-flight, a synthetic event from the test harness — would otherwise
+        // throw out of the UI event loop instead of being ignored.
         lineContainer.addEventListener(UIEvents.DRAG_PERFORM, event -> {
-            String dropped = RigDrop.boneOf(event.dragHandler.getDraggingObject());
+            String dropped = event.dragHandler == null ? null
+                    : RigDrop.boneOf(event.dragHandler.getDraggingObject());
             if (dropped != null) {
                 var entries = new java.util.ArrayList<>(get.get());
                 entries.add(new BranchFilters.Entry(dropped, BranchFilters.INCLUDE));
@@ -69,7 +74,8 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
             lineContainer.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
         });
         lineContainer.addEventListener(UIEvents.DRAG_ENTER, event -> {
-            if (RigDrop.boneOf(event.dragHandler.getDraggingObject()) != null) {
+            if (event.dragHandler != null
+                    && RigDrop.boneOf(event.dragHandler.getDraggingObject()) != null) {
                 lineContainer.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
             }
         }, true);

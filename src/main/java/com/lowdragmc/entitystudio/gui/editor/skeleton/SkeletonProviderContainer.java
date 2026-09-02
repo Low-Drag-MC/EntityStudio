@@ -93,11 +93,10 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         if (bringOpenToFront(path)) {
             return;
         }
-        Skeleton skeleton = resourceProvider.getResource(path);
+        Skeleton skeleton = providerFor(path).getResource(path);
         if (skeleton == null) {
-            // the path may well belong to another provider — a copy just written into the writable
-            // folder while this container is the cache tab's. The library resolves any path; this
-            // container only knows its own, and stopping here would be an open that does nothing.
+            // read-only providers (builtin, the import cache) are not in the writable list, and the
+            // library resolves any path — so an open still works for them, it just cannot be saved.
             skeleton = SkeletonResource.INSTANCE.getResourceInstance().getResource(path);
         }
         Editor editor = getEditor();
@@ -111,6 +110,30 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         open(editor, path, skeleton);
     }
 
+    /**
+     * The provider that actually holds this path — <b>not</b> always this container's own.
+     *
+     * <p>⚠️ Opening deliberately falls back to the library, because the path may belong to another
+     * provider: a copy just written into the writable folder while this container is the cache
+     * tab's. Everything that followed then asked THIS container's provider anyway, so such a rig
+     * opened read-only (the cache provider answers {@code canEdit == false}) with every editing
+     * control hidden — and had it not, {@code save} would have tested {@code hasResource} on the
+     * same wrong provider, returned false, and popped "Save Failed" over a perfectly writable
+     * document. One question, asked once, answered the same way everywhere.
+     */
+    private IResourceProvider<Skeleton> providerFor(IResourcePath path) {
+        if (resourceProvider.hasResource(path)) {
+            return resourceProvider;
+        }
+        for (var candidate : SkeletonResource.INSTANCE.getResourceInstance()
+                .listWritableProviders()) {
+            if (candidate.hasResource(path)) {
+                return candidate;
+            }
+        }
+        return resourceProvider;
+    }
+
     private void open(Editor editor, IResourcePath path, Skeleton skeleton) {
         SkeletonDocument document = new SkeletonDocument(skeleton);
         // ⚠️ IfUnset, and quietly: a rig that already names its model keeps it, and one that does
@@ -118,7 +141,7 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
         // derivable from where it lives, and for a copy, from whose bones it has.
         document.setPreviewSourceIfUnset(SkeletonPreviewSource.infer(path, skeleton));
         SkeletonEditorState state = new SkeletonEditorState(
-                document, resourceProvider.canEdit(path));
+                document, providerFor(path).canEdit(path));
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
@@ -178,10 +201,11 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
 
     /** @return true when the rig reached the library; the view keeps its dirty flag when it did not. */
     private boolean save(IResourcePath path, SkeletonDocument document) {
-        if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
+        var provider = providerFor(path);
+        if (!provider.hasResource(path) || !provider.canEdit(path)) {
             return false;   // renamed, removed, or read-only after all
         }
-        if (!resourceProvider.addResource(path, document.toAsset())) {
+        if (!provider.addResource(path, document.toAsset())) {
             return false;
         }
         reloadSpecificResource(path);

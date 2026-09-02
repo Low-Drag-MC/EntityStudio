@@ -159,9 +159,21 @@ public final class AnimGraphBinding {
             // Not a degradation to neutral: the author picked this asset on purpose and the numbers
             // in it are still the ones they wrote. Reading them in the wrong role is the quiet
             // failure (see BlendProfileSlot.Usage), so it is said out loud and then honoured.
-            diagnostics.add("blend profile '" + slot.name() + "' is a " + resolved.mode()
-                    + " profile used as a " + slot.usage()
-                    + "; unlisted bones will take " + resolved.mode().defaultScale());
+            //
+            // ⚠️ The two directions do NOT behave the same, and the message has to say which one
+            // this is. A TIME_FACTOR table on a mask layer really is read, so its default applies.
+            // A BLEND_MASK on a transition is not: BlendProfileWeights.boneAlpha answers
+            // `case BLEND_MASK -> alpha` for every bone, listed or not, so the table has no effect
+            // whatsoever. One message for both used to promise that unlisted bones would take 0 —
+            // the author then watched an ordinary crossfade and had no way to tell whether the
+            // warning or the picture was lying.
+            diagnostics.add(resolved.mode() == BlendProfileMode.BLEND_MASK
+                    ? "blend profile '" + slot.name() + "' is a BLEND_MASK used as a "
+                            + slot.usage() + "; it is IGNORED — the transition is an ordinary "
+                            + "whole-skeleton crossfade. Use a TIME_FACTOR or WEIGHT_FACTOR table."
+                    : "blend profile '" + slot.name() + "' is a " + resolved.mode()
+                            + " profile used as a " + slot.usage()
+                            + "; unlisted bones will take " + resolved.mode().defaultScale());
         }
         return resolved;
     }

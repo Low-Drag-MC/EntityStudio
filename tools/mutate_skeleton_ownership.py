@@ -24,7 +24,7 @@ MUTATIONS = [
 
     (GAMETEST, "the editor expands tables against a bare rig instead of the document's",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonEditorState.java",
-     "        BlendProfile profile = selected == null ? null : document.toAsset().profile(selected);",
+     "        BlendProfile profile = document.profileAsset(selected);",
      "        BlendProfile profile = null;"),
 
     (GAMETEST, "the weight cache never notices an edit",

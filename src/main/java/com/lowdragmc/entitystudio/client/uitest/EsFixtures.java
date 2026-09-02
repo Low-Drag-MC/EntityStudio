@@ -1164,6 +1164,14 @@ public final class EsFixtures {
             return null;
         }
         int parent = skeleton.indexOf(bone);
+        if (parent < 0) {
+            // ⚠️ Not "start from 0": indexOf answers -1 for a bone this rig does not have, and the
+            // scan below would then match the first joint whose parent is -1 — the ROOT. A scenario
+            // asking for "a child of X" on a rig with no X got a plausible bone name back and went
+            // on to assert an edit had reached it, which the root satisfies for reasons that have
+            // nothing to do with X. boneOutsideSubtreeOf already returns null here.
+            return null;
+        }
         for (int i = parent + 1; i < skeleton.jointCount(); i++) {
             if (skeleton.joint(i).parent() == parent) {
                 return skeleton.joint(i).name();
