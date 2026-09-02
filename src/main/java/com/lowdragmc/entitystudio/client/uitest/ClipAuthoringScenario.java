@@ -707,29 +707,18 @@ public class ClipAuthoringScenario implements UIScenario {
                 // seconds watching for something that had just been taken away. It passed in
                 // runs/client, where the saved layout has the group collapsed — which is to say it
                 // depended on this machine's editor state rather than on anything it asserts.
-                // ⚠️⚠️ <b>KNOWN FAILURE, in a parallel run only — measured, not guessed.</b>
+                // ⚠️⚠️ This step spent a long time failing in parallel runs and passing serially,
+                // and the cause was in neither the editor nor this scenario: LDLib2's parallel
+                // harness was not passing -PldTestWindow on to the shard builds, so a shard laid
+                // out at 1920x1080 while the serial run of the same selection had 3840x2160. Every
+                // pane was half the size, this row landed at the bottom edge of a timeline that was
+                // 128 pixels shorter, and the press below missed it. Fixed in ldlib2 2.2.38.4.
                 //
-                // Serially this passes; in a {@code runParTest} shard the press below does nothing
-                // and the wait after it times out. The difference is the size of the editor pane:
-                //
-                //   serial (runs/client)      view 26.7,39.0  1002.6 x 471.9   button at y=453.2
-                //   shard  (runs/uiTestShard) view 21.5,39.0   749.0 x 343.5   button at y=378.8
-                //
-                // A shard's game directory is fresh, so the editor comes up at its DEFAULT layout
-                // rather than the one saved on this machine — 128 pixels shorter. At that height the
-                // correction group is the last row and its expand button sits at the very bottom of
-                // the pane, where the press does not take.
-                //
-                // ⚠️ Ruled out, each with evidence: the row being scrolled out of the list
-                // ({@code visibleRows()} is the whole list and {@code scrollToChild} moved nothing,
-                // because the content fits); a sibling scenario polluting the document (this one
-                // runs FIRST in its shard, and running it after {@code es_clip_editor} serially is
-                // 102/102); the group already being open (guarded below, still fails); the shard's
-                // asset library being short of something (it is file-for-file identical).
-                //
-                // ⚠️⚠️ <b>Worth deciding rather than patching:</b> the shard's pane is the size a
-                // user gets the first time they open the editor. If a row cannot be reached there,
-                // that is the editor's problem and not this scenario's.
+                // ⭐ The lesson that outlives it: <b>a click that misses looks like a widget that
+                // does not work</b>. What made it findable was logging the button's coordinates
+                // together with the pane's, and comparing the two runs — 1509x728 against 749x343
+                // says "different viewport" immediately, where "the rows never appeared" says
+                // nothing. Both numbers are still logged below for that reason.
                 .step("open the correction's three axis rows", ctx -> {
                     // ⚠️ The button is a TOGGLE, so pressing it when the rows are already open is
                     // what closes them. Cheap to ask, and it removes one way for this to depend on
