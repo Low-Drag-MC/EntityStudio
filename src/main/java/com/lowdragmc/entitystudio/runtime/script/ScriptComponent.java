@@ -1,6 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
+import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
+import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
+import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import net.minecraft.world.entity.Entity;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
@@ -76,6 +83,12 @@ public class ScriptComponent extends ESComponent {
     private List<NodeModel> tick = List.of();
     private List<InputEntry> input = List.of();
 
+    /**
+     * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
+     * number them alike. Empty until the asset resolves; rebuilt with the runner.
+     */
+    private ESRpcSchema<ESComponent> rpcSchema = ESRpcSchema.empty();
+
     /** Whether {@code Begin Play} has run and {@code End Play} is therefore owed. */
     private boolean begun;
 
@@ -101,9 +114,16 @@ public class ScriptComponent extends ESComponent {
 
     // ---- lifecycle ----
 
+    /**
+     * ⚠️ <b>{@code Begin Play} is NOT delivered from here</b> but from the first {@link #updateTick}
+     * after the component started running. {@code onEnable} fires while the entity's runtime is
+     * still building the tree — before the runtime has registered it — so a remote call made from
+     * {@code Begin Play} at this moment has no rpc slot to be addressed by and is dropped on the
+     * client (the multi-client rpc scenario found exactly that). Unreal orders it the same way:
+     * {@code BeginPlay} runs after the actor's components are registered, not during.
+     */
     @Override
     public void onEnable() {
-        beginIfDue();
     }
 
     @Override
@@ -118,9 +138,10 @@ public class ScriptComponent extends ESComponent {
     }
 
     /**
-     * Every simulation tick, on both sides. A script with no {@code Tick} entry costs one empty
-     * check here; {@code Begin Play} is also delivered from here when the asset resolved late —
-     * a server whose library answered on the second tick rather than the first.
+     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first
+     * tick the component runs on — see {@link #onEnable} for why not earlier — and on the first
+     * tick the asset resolves when it resolved late; a script with no {@code Tick} entry then costs
+     * one empty check per tick.
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -194,6 +215,101 @@ public class ScriptComponent extends ESComponent {
         return ScriptContext.of(owner, this, deltaSeconds, extra);
     }
 
+    // ---- remote calls (doc 24 §6.2): the table is the graph's entry nodes ----
+
+    /**
+     * The graph's rpc entries as this component's calls. Passive: it answers what the last resolve
+     * indexed and does not resolve, because the entity runtime asks this while rebuilding its slot
+     * tables, and resolving there would rebuild them from inside the rebuild.
+     */
+    @Override
+    public ESRpcSchema<ESComponent> rpcSchema() {
+        return rpcSchema;
+    }
+
+    /**
+     * What the three Call RPC nodes do: the named call, checked against the kind the node promised,
+     * with the compound as its one argument.
+     *
+     * @return whether the call ran or was sent — false when absorbed, dropped, or of another kind
+     */
+    public boolean callRpc(String name, RpcKind kind, CompoundTag args) {
+        ESRpcSchema.Definition<ESComponent> definition = rpcSchema.byName(name);
+        if (definition == null || definition.kind() != kind) {
+            // said once per script and name: a Call Server RPC wired to a Multicast entry runs
+            // on the wrong side silently otherwise, which is the failure the kind exists to prevent
+            EntityStudio_warnOnce("rpc-call-kind:" + script.ref() + ":" + name, definition == null
+                    ? "script {} calls rpc '{}' which it does not declare"
+                    : "script {} calls rpc '{}' as {} but it is declared {}", script.ref(), name, kind,
+                    definition == null ? null : definition.kind());
+            return false;
+        }
+        return ESRpc.call(this, rpcSchema.indexOf(name), new Object[]{args});
+    }
+
+    private static final java.util.Set<String> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void EntityStudio_warnOnce(String key, String message, Object... args) {
+        if (WARNED.add(key)) {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn("[es] " + message, args);
+        }
+    }
+
+    /** Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. */
+    private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
+        EsScriptRunner active = runner;
+        if (active == null) {
+            return;
+        }
+        CompoundTag tag = args.length > 0 && args[0] instanceof CompoundTag t ? t : new CompoundTag();
+        Entity sender = invocation.sender() instanceof Entity e ? e : null;
+        active.execute(context(0f, new RpcContext(kind, tag, sender, invocation.local())), List.of(entry));
+    }
+
+    private ESRpcSchema<ESComponent> buildRpcSchema(EsScriptGraph graph) {
+        List<NodeModel> entries = new ArrayList<>();
+        for (Class<?> type : List.of(EsScriptNodes.ServerRpc.class, EsScriptNodes.ClientRpc.class,
+                EsScriptNodes.MulticastRpc.class)) {
+            entries.addAll(graph.entriesOf(type));
+        }
+        // by name, so the index is the same on both ends whatever order the author placed them in
+        entries.sort(java.util.Comparator.comparing(node -> nameOf(node)));
+        ESRpcSchema.Builder<ESComponent> builder = ESRpcSchema.builder();
+        String last = null;
+        for (NodeModel node : entries) {
+            String name = nameOf(node);
+            RpcKind kind = kindOf(node);
+            if (name.isEmpty() || kind == null) {
+                continue;   // an entry without a name cannot be called; not an error, just unfinished
+            }
+            if (name.equals(last)) {
+                EntityStudio_warnOnce("rpc-dup:" + script.ref() + ":" + name,
+                        "script {} declares rpc '{}' twice; only the first is reachable", script.ref(), name);
+                continue;
+            }
+            last = name;
+            ESRpcSchema.RpcHandler<ESComponent> handler = (component, args, invocation) ->
+                    ((ScriptComponent) component).runRpc(node, kind, args, invocation);
+            switch (kind) {
+                case SERVER -> builder.server(name, RpcArgs.of(RpcArgType.NBT), handler);
+                case CLIENT -> builder.client(name, RpcArgs.of(RpcArgType.NBT), handler);
+                case MULTICAST -> builder.multicast(name, RpcArgs.of(RpcArgType.NBT), handler);
+            }
+        }
+        return builder.build();
+    }
+
+    private static String nameOf(NodeModel node) {
+        return node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.RpcEntry entry
+                ? entry.rpcName() : "";
+    }
+
+    @Nullable
+    private static RpcKind kindOf(NodeModel node) {
+        return node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsScriptNodes.RpcEntry entry
+                ? entry.rpcKind() : null;
+    }
+
     // ---- the runner ----
 
     /** The runner, resolved or re-resolved. Null when there is no script this side can read. */
@@ -230,14 +346,19 @@ public class ScriptComponent extends ESComponent {
     }
 
     private void index(@Nullable EsScriptRunner runner) {
+        int hadRpcs = rpcSchema.digest();
         if (runner == null) {
             beginPlay = List.of();
             endPlay = List.of();
             tick = List.of();
             input = List.of();
+            rpcSchema = ESRpcSchema.empty();
+            noteRpcTableChanged(hadRpcs);
             return;
         }
         EsScriptGraph graph = runner.graph();
+        rpcSchema = buildRpcSchema(graph);
+        noteRpcTableChanged(hadRpcs);
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
@@ -253,6 +374,17 @@ public class ScriptComponent extends ESComponent {
             }
         }
         input = List.copyOf(found);
+    }
+
+    /**
+     * The entity runtime numbers rpc slots from what components declare; a table that appeared or
+     * changed when the asset resolved is a change the tree's structure epoch has to carry, or the
+     * slot the other end is talking about is not the one this side has.
+     */
+    private void noteRpcTableChanged(int before) {
+        if (rpcSchema.digest() != before && owner != null) {
+            owner.noteShapeChanged();
+        }
     }
 
     @Override

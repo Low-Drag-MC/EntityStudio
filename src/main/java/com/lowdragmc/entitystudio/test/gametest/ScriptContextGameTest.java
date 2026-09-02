@@ -89,9 +89,18 @@ public final class ScriptContextGameTest {
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel phaseBegun = setConstant(model, "phase", "begun", 200, 0);
         GraphAuthoring.wire(model, begin, "next", phaseBegun, "trigger");
+        // begins = begins + 1, so a second Begin Play is visible even after Tick overwrote phase
+        var begins = (VariableDeclarationModelBase) model.createVariable("begins", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var readBegins = model.createVariableNode(begins, new Vector2f(200, -150), null, null);
+        NodeModel addBegin = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(300, -150));
+        model.createWire(GraphAuthoring.port(addBegin, PortIds.in(1), true), readBegins.getOutputPort());
+        GraphAuthoring.setInputConstant(addBegin, PortIds.in(2), 1f);
+        NodeModel setBegins = setFrom(model, "begins", addBegin, "out", 300, 0);
+        GraphAuthoring.wire(model, phaseBegun, "next", setBegins, "trigger");
         NodeModel role = GraphAuthoring.addNode(model, EsScriptNodes.GetNetRole.class, new Vector2f(200, 150));
         NodeModel setRole = setFrom(model, "role", role, "role", 400, 0);
-        GraphAuthoring.wire(model, phaseBegun, "next", setRole, "trigger");
+        GraphAuthoring.wire(model, setBegins, "next", setRole, "trigger");
         NodeModel server = GraphAuthoring.addNode(model, EsScriptNodes.IsServer.class, new Vector2f(400, 150));
         NodeModel setServer = setFrom(model, "server", server, "out", 600, 0);
         GraphAuthoring.wire(model, setRole, "next", setServer, "trigger");
@@ -268,10 +277,13 @@ public final class ScriptContextGameTest {
         ESLevelRuntime.tick(entity);
         assertEq(helper, "and a disabled script does not tick", 5f, ticksOf(component), EPS);
 
+        assertEq(helper, "one Begin Play so far", 1f, ((Number) runner.variable("begins")).floatValue(), EPS);
         component.setEnabled(true);
-        assertEq(helper, "switching it on began play again, before any tick", "begun", runner.variable("phase"));
+        assertEq(helper, "switching it on does not begin play until the tick that runs it",
+                "ended", runner.variable("phase"));
         ESLevelRuntime.tick(entity);
-        assertEq(helper, "and it ticks again", 6f, ticksOf(component), EPS);
+        assertEq(helper, "on which it began play again", 2f, ((Number) runner.variable("begins")).floatValue(), EPS);
+        assertEq(helper, "and ticked", 6f, ticksOf(component), EPS);
         helper.succeed();
     }
 

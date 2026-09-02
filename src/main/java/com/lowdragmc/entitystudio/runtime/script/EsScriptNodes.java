@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.rpc.RpcKind;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -423,6 +425,221 @@ public final class EsScriptNodes {
             publishNotify(ctx, contextOf(ctx), notify);
             ctx.setOutput("reachedEnd", notify != null && notify.reachedEnd());
             ctx.flow("next");
+        }
+    }
+
+    // ---- remote calls: what a ScriptComponent's rpc table is made of (doc 24 §6.2) ----
+
+    /** What the three rpc entries have in common, for {@link ScriptComponent} to index them by. */
+    public interface RpcEntry {
+        String rpcName();
+
+        RpcKind rpcKind();
+    }
+
+    @Nullable
+    private static RpcContext rpcOf(ExecContext ctx) {
+        ScriptContext context = contextOf(ctx);
+        return context == null ? null : context.extra(RpcContext.class);
+    }
+
+    private static void publishRpc(ExecContext ctx, @Nullable RpcContext call) {
+        ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
+        ctx.setOutput("local", call != null && call.local());
+    }
+
+    /**
+     * Runs on the <b>server</b> when a client that owns this entity called it — Unreal's
+     * {@code Server} RPC as an event node. A call from a copy that does not own the entity never
+     * arrives: it is absorbed on the caller's side, and the server drops anything else.
+     *
+     * <p>{@code args} is the compound the caller built; {@code sender} is the player who called,
+     * or null when the server called it on itself. ⚠️ No validate entry in this version (§9):
+     * check the arguments in the graph and do nothing when they are wrong.
+     */
+    @NodeAttribute(name = "es_server_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ServerRpc extends AnnotatedNode implements RpcEntry {
+
+        /** The call's name — what a Call Server RPC node names. */
+        @Option
+        public String name = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        /** The player who called, or null when the server called it on itself. */
+        @OutputPort
+        public Entity sender;
+        /** True when the call never left this machine. */
+        @OutputPort
+        public boolean local;
+
+        @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.SERVER;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            RpcContext call = rpcOf(ctx);
+            publishRpc(ctx, call);
+            ctx.setOutput("sender", call == null ? null : call.sender());
+            ctx.flow("next");
+        }
+    }
+
+    /** Runs on the <b>client that owns</b> this entity when the server called it — Unreal's {@code Client} RPC. */
+    @NodeAttribute(name = "es_client_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClientRpc extends AnnotatedNode implements RpcEntry {
+
+        @Option
+        public String name = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public boolean local;
+
+        @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.CLIENT;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            publishRpc(ctx, rpcOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs on the server <b>and</b> on every client told about this entity when the server called
+     * it — Unreal's {@code NetMulticast} RPC. The node an attack's effects hang off: the server
+     * decides, everybody sees.
+     */
+    @NodeAttribute(name = "es_multicast_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class MulticastRpc extends AnnotatedNode implements RpcEntry {
+
+        @Option
+        public String name = "";
+
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public boolean local;
+
+        @Override
+        public String rpcName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public RpcKind rpcKind() {
+            return RpcKind.MULTICAST;
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            publishRpc(ctx, rpcOf(ctx));
+            ctx.flow("next");
+        }
+    }
+
+    /** The one body of the three call nodes: hand the compound to the component's call of that kind. */
+    private static void call(ExecContext ctx, RpcKind kind) {
+        ScriptContext context = contextOf(ctx);
+        String name = ctx.getOption("name", String.class, "");
+        boolean sent = false;
+        if (context != null && context.component() instanceof ScriptComponent script && !name.isEmpty()) {
+            CompoundTag args = ctx.getInput("args", CompoundTag.class, null);
+            sent = script.callRpc(name, kind, args == null ? new CompoundTag() : args);
+        }
+        ctx.setOutput("sent", sent);
+        ctx.flow("next");
+    }
+
+    /**
+     * Calls this script's {@code Server RPC} of that name — sent to the server from the client that
+     * owns the entity, run at once on the server, <b>absorbed</b> on any other copy. {@code sent}
+     * says which of the three happened.
+     */
+    @NodeAttribute(name = "es_call_server_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CallServerRpc extends AnnotatedNode {
+
+        @Option
+        public String name = "";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public boolean sent;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            call(ctx, RpcKind.SERVER);
+        }
+    }
+
+    /** Calls this script's {@code Client RPC} of that name — from the server, to the entity's own player. */
+    @NodeAttribute(name = "es_call_client_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CallClientRpc extends AnnotatedNode {
+
+        @Option
+        public String name = "";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public boolean sent;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            call(ctx, RpcKind.CLIENT);
+        }
+    }
+
+    /** Calls this script's {@code Multicast RPC} of that name — from the server, to itself and everyone watching. */
+    @NodeAttribute(name = "es_call_multicast_rpc", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CallMulticastRpc extends AnnotatedNode {
+
+        @Option
+        public String name = "";
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public CompoundTag args = new CompoundTag();
+        @OutputPort
+        public boolean sent;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            call(ctx, RpcKind.MULTICAST);
         }
     }
 }
