@@ -29,6 +29,8 @@ public class InWorldScenario implements UIScenario {
 
     /** Live tree count taken before the despawn, so the check can be a decrease and not a total. */
     private static final String TREES_BEFORE = "es.trees_before";
+    /** The speed the wait above actually saw, so the check reports it rather than re-sampling. */
+    private static final String STOPPED_SPEED = "es.world_stopped_speed";
     private static final String SUBJECT_ID = "es.subject_id";
 
     private static final String IDLE_POSE = "idle_pose";
@@ -204,10 +206,23 @@ public class InWorldScenario implements UIScenario {
             // "< 0.5", so this wait used to pass the instant the subject stopped being drawn and the
             // assertion below then measured a body that had had one tick to brake. It passed alone
             // and failed in the suite, which is exactly the shape of a wait that is not waiting.
-            g.timeoutMs(10_000).waitUntil("the speed to come back down", ctx -> stopped(ctx))
+            // ⚠️⚠️ The wait KEEPS the sample that satisfied it, and the check reports that number
+            // rather than taking a fresh one. Asking the same question twice is what made this
+            // flake: between the wait succeeding and the check running, the subject can stop being
+            // drawn for a frame, {@link #graphSpeed} answers -1, and `stopped` goes false again —
+            // the very hazard the comment above describes, one step further down. It only showed up
+            // with four clients sharing a machine, where a frame is easier to miss.
+            g.timeoutMs(10_000).waitUntil("the speed to come back down", ctx -> {
+                        if (!stopped(ctx)) {
+                            return false;
+                        }
+                        ctx.put(STOPPED_SPEED, graphSpeed(ctx));
+                        return true;
+                    })
                     .check("clearing the authored slot brought the graph's speed down", ctx -> {
-                        ctx.log("Speed after stop = " + graphSpeed(ctx));
-                        return stopped(ctx);
+                        float seen = ctx.get(STOPPED_SPEED);
+                        ctx.log("speed after stop = " + seen);
+                        return seen >= 0f && seen < 0.5f;
                     })
                     .screenshot("52_world_stopped");
         });
