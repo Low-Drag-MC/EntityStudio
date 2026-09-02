@@ -40,6 +40,15 @@ public class PrefabSceneAdapter {
     private PrefabInstance tree;
     @Nullable
     private ESObjectProxy rootProxy;
+    /**
+     * What the Hierarchy has selected, so a gizmo can draw itself differently when it is the one
+     * being edited.
+     *
+     * <p>⚠️ Held here rather than read from {@code ESEditor}: this is per <b>document</b>, and a
+     * gizmo is a stateless singleton shared by every open one.
+     */
+    @Nullable
+    private ESObject selected;
 
     /** The tree's root, or null when nothing is open. Derived — never a second field to keep in step. */
     @Nullable
@@ -71,6 +80,20 @@ public class PrefabSceneAdapter {
         proxies.put(newRoot, rootProxy);
         sceneEditor.addSceneObject(rootProxy);
         syncStructure();
+    }
+
+    /** Told by the editor when the Hierarchy selection moves. */
+    public void setSelected(@Nullable ESObject object) {
+        this.selected = object;
+    }
+
+    boolean isSelected(ESObject object) {
+        return selected == object;
+    }
+
+    /** Whether this proxy is the one that draws the whole tree — see {@link ESObjectProxy#draw}. */
+    boolean isRoot(ESObjectProxy proxy) {
+        return rootProxy == proxy;
     }
 
     /** The proxy for an object, creating it (and its ancestors' links) if the mirror lags behind. */
@@ -119,6 +142,7 @@ public class PrefabSceneAdapter {
         ESObjectProxy proxy = proxies.get(object);
         if (proxy == null) {
             proxy = new ESObjectProxy(object);
+            proxy.setAdapter(this);
             proxies.put(object, proxy);
         }
         live.add(object);

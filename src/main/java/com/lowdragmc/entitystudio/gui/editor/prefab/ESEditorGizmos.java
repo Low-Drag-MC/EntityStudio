@@ -1,0 +1,34 @@
+package com.lowdragmc.entitystudio.gui.editor.prefab;
+
+import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+
+/**
+ * Which component types have something to show the author in the viewport.
+ *
+ * <p>{@code ESClientComponents} for the editor — and a <b>separate</b> class for the reason
+ * {@link IComponentGizmo} gives: {@code client/prefab} may not name anything under {@code gui}, so
+ * the registration of an editor-only drawing cannot live beside the in-game one. Installed from
+ * {@code ESClientRuntime}, next to the other editor-layer bridges.
+ *
+ * <p>Most types are absent on purpose. A gizmo is for a component with <b>nothing else to look
+ * at</b> — a camera, later a trigger volume or a spawn point. A mesh renderer draws itself.
+ */
+public final class ESEditorGizmos {
+
+    private static boolean registered;
+
+    private ESEditorGizmos() {
+    }
+
+    public static void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        // ⚠️ By type object rather than by string, like the drawers: registering against an
+        // unregistered id throws here instead of being filed under a name nothing looks up.
+        ComponentGizmos.register(ESComponents.of(FollowCameraComponent.TYPE),
+                new FollowCameraGizmo());
+    }
+}

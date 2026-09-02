@@ -97,6 +97,7 @@ public class ESEditor extends Editor {
     /** Hierarchy selection -> inspector shows the object (name/transform/components) + gizmo. */
     public void onObjectSelected(ESObject object) {
         lastSelected = object;
+        sceneView.adapter.setSelected(object);
         var proxy = sceneView.adapter.proxyFor(object);
         // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
         // drags the data directly and there is nothing to copy back

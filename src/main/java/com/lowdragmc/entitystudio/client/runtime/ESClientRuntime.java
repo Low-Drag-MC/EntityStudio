@@ -65,6 +65,9 @@ public final class ESClientRuntime {
                 // and how those components find assets and draw their reference rows: the runtime
                 // declares what it needs, the editor layer supplies it (design doc 17 §3)
                 com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge.install();
+                // and what a component with nothing to look at shows the author in the viewport —
+                // a camera is invisible until something draws its frustum
+                com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos.register();
                 // and how a prefab script asks what an action is worth: the component declares the
                 // question, the side with a keyboard answers it
                 com.lowdragmc.entitystudio.client.input.ESClientInput.install();
