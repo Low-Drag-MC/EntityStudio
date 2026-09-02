@@ -372,12 +372,9 @@ public class InputAssetScenario implements UIScenario {
     private static void doubleClickCell(ScenarioBuilder s, String label, Resource<?> resource,
                                         String name) {
         float[] at = new float[2];
-        // ⚠️⚠️ <b>Scroll it into view first.</b> Being in the tree is not being under the pointer:
-        // the panel scrolls, and this scenario's own copy flow adds a context to the library on
-        // every run, so after twenty runs the list is four times the height of the panel and the
-        // cell this is aiming at is off the bottom of it. The two clicks then land on whatever is
-        // drawn there — nothing — and the failure surfaces two steps later as "its editor opened",
-        // with the cell lookup and the coordinates both looking perfectly reasonable.
+        // ⚠️ Scrolled in first: this scenario's own copy flow adds a context to the library on every
+        // run, so on a machine that has run it often the list is several times the height of its
+        // panel and the cell being aimed at is off the bottom. See EsUiTest#clickPointInside.
         s.step(label + " :scroll into view", ctx -> {
             var scroller = EsUiTest.resourceScroller(ctx, resource);
             ctx.require("the panel for " + resource.getName() + " is on screen", scroller != null);
@@ -389,19 +386,9 @@ public class InputAssetScenario implements UIScenario {
             var scroller = EsUiTest.resourceScroller(ctx, resource);
             UIElement cell = cellNamed(scroller.viewContainer, name);
             ctx.require("the panel still has a cell called '" + name + "'", cell != null);
-            at[0] = cell.getPositionX() + cell.getSizeWidth() / 2f;
-            at[1] = cell.getPositionY() + cell.getSizeHeight() / 2f;
-            ctx.log(label + ": cell at (" + at[0] + ", " + at[1] + "), visible panel "
-                    + scroller.getPositionX() + "," + scroller.getPositionY() + " "
-                    + scroller.getSizeWidth() + "x" + scroller.getSizeHeight());
-            // ⚠️ Against the SCROLLER, not against `resourceGrid`. That one hands back the scroll
-            // content, which is as tall as the whole list, so a cell twenty rows down is "inside"
-            // it while being nowhere near the screen — which is how this went unnoticed.
-            ctx.require("the cell '" + name + "' is where a click would reach it",
-                    at[0] >= scroller.getPositionX()
-                            && at[0] <= scroller.getPositionX() + scroller.getSizeWidth()
-                            && at[1] >= scroller.getPositionY()
-                            && at[1] <= scroller.getPositionY() + scroller.getSizeHeight());
+            float[] point = EsUiTest.clickPointInside(ctx, "cell '" + name + "'", cell, scroller);
+            at[0] = point[0];
+            at[1] = point[1];
             ctx.input().moveTo(at[0], at[1]);
         });
         s.step(label + " :click 1", ctx -> {

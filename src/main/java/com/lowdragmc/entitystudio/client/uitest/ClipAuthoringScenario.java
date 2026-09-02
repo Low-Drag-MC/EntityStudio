@@ -692,51 +692,22 @@ public class ClipAuthoringScenario implements UIScenario {
                 // it held, so a channel of dust was magnified two thousand times into a
                 // fourteen-pixel mountain range while the graph one click away showed the same
                 // channel dead flat. The range is now the row's own, floored at ±1.
-                // ⚠️⚠️ <b>This joint's group row, named.</b> The id is
-                // {@code es_clip_expand_ + key.replace(':','_')}, and an additive GROUP row is keyed
-                // {@code additive:<joint>} while each AXIS row under it is
-                // {@code additive:<joint>:<path>} — so the prefix "es_clip_expand_additive_" alone
-                // matches the group, every axis row already open, and every other joint that has a
-                // correction. Taking the first of those is taking whichever the tree happened to
-                // hold first, which is not this scenario's joint reliably and was not it at all in
-                // a parallel run: something else expanded, and the row this asks for never came.
-                //
-                // ⚠️⚠️ And press it only if the rows are not already there. That button is a
-                // TOGGLE: on a fresh game directory the group came up expanded, so pressing it
-                // closed the rows this step exists to open, and the wait below then sat for ten
-                // seconds watching for something that had just been taken away. It passed in
-                // runs/client, where the saved layout has the group collapsed — which is to say it
-                // depended on this machine's editor state rather than on anything it asserts.
-                // ⚠️⚠️ This step spent a long time failing in parallel runs and passing serially,
-                // and the cause was in neither the editor nor this scenario: LDLib2's parallel
-                // harness was not passing -PldTestWindow on to the shard builds, so a shard laid
-                // out at 1920x1080 while the serial run of the same selection had 3840x2160. Every
-                // pane was half the size, this row landed at the bottom edge of a timeline that was
-                // 128 pixels shorter, and the press below missed it. Fixed in ldlib2 2.2.38.4.
-                //
-                // ⭐ The lesson that outlives it: <b>a click that misses looks like a widget that
-                // does not work</b>. What made it findable was logging the button's coordinates
-                // together with the pane's, and comparing the two runs — 1509x728 against 749x343
-                // says "different viewport" immediately, where "the rows never appeared" says
-                // nothing. Both numbers are still logged below for that reason.
+                // ⚠️ <b>This joint's group row, by name.</b> The id is
+                // {@code es_clip_expand_ + key.replace(':','_')}, a group row is keyed
+                // {@code additive:<joint>} and an axis row under it {@code additive:<joint>:<path>},
+                // so the bare prefix also matches every axis row already open and every other joint
+                // that has a correction. Taking the first of those takes whichever the tree happens
+                // to hold first.
                 .step("open the correction's three axis rows", ctx -> {
-                    // ⚠️ The button is a TOGGLE, so pressing it when the rows are already open is
-                    // what closes them. Cheap to ask, and it removes one way for this to depend on
-                    // the editor state a particular machine happens to have saved.
+                    // it is a toggle, so pressing it when the rows are open is what closes them
                     if (additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION) != null) {
-                        ctx.log("the axis rows are already open; not toggling them shut");
                         return;
                     }
-                    ctx.log("rows here = " + view(ctx).timeline().visibleRows().stream()
-                            .map(ClipTrack::key).toList());
                     pressIn(ctx, view(ctx), "es_clip_expand_additive_"
                             + ctx.<String>get(JOINT).replace(':', '_').replace(' ', '_'));
                 })
-                // ⚠️ Waited for rather than settled for. Expanding a lane rebuilds the timeline's
-                // rows, and how long that takes is the machine's business, not this scenario's: a
-                // flat 500 ms was enough alone and not enough with four headless clients sharing a
-                // box, where it failed as "the translation correction row is on the timeline" —
-                // which reads as a row that does not exist rather than one that is not built yet.
+                // ⚠️ Waited for rather than settled for: expanding a lane rebuilds the timeline's
+                // rows, and how long that takes belongs to the machine rather than to this scenario.
                 .timeoutMs(10_000)
                 .waitUntil("the three axis rows appeared", ctx ->
                         additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION) != null)
@@ -1762,18 +1733,9 @@ public class ClipAuthoringScenario implements UIScenario {
         var found = EsUiTest.descendantsWithIdPrefix(root, id);
         ctx.require("the view has a " + id + " button", !found.isEmpty());
         UIElement button = found.get(0);
-        float x = button.getPositionX() + button.getSizeWidth() / 2f;
-        float y = button.getPositionY() + button.getSizeHeight() / 2f;
-        // ⚠️⚠️ Being in the tree is not being under the pointer. Every panel here scrolls, so a
-        // button that exists can still be laid out past the edge of what is drawn — and then this
-        // clicks whatever IS there, nothing happens, and the failure surfaces later as the thing
-        // the button would have produced never appearing. Said here, where it is cheap to see.
-        ctx.log("press " + id + ": button at (" + x + ", " + y + "), view "
-                + root.getPositionX() + "," + root.getPositionY() + " "
-                + root.getSizeWidth() + "x" + root.getSizeHeight());
-        ctx.require("the " + id + " button is where a click would reach it",
-                x >= root.getPositionX() && x <= root.getPositionX() + root.getSizeWidth()
-                        && y >= root.getPositionY() && y <= root.getPositionY() + root.getSizeHeight());
+        float[] point = EsUiTest.clickPointInside(ctx, "the " + id + " button", button, root);
+        float x = point[0];
+        float y = point[1];
         ctx.input().mouseDown(x, y, 0);
         ctx.input().mouseUp(x, y, 0);
     }

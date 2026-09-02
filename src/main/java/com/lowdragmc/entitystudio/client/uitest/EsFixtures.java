@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
@@ -44,6 +45,7 @@ import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The assets the scenarios are run against, built through the same code the editor's own create
@@ -888,34 +890,28 @@ public final class EsFixtures {
     }
 
     /**
-     * A prefab whose only content is a {@link com.lowdragmc.entitystudio.runtime.camera.CameraComponent}.
+     * A prefab whose only content is a {@link CameraComponent}, authored by the caller.
      *
      * <p>⚠️ <b>No mover and no input on purpose.</b> The camera layer is a client-side reader of an
      * authored asset and touches nothing else; a fixture that also drove the body would let "the
      * camera moved" pass because the <i>player</i> moved, which is the one way this could look like
      * it works while doing nothing.
-     *
-     * @param distance third-person arm length in blocks
-     * @param roll     degrees of tilt — vanilla never rolls, so any non-zero value here is
-     *                 unambiguous evidence the angle path ran
      */
     public static ResourceLocation createCameraPrefab(String name,
-                                                      java.util.function.Consumer<
-                                                              com.lowdragmc.entitystudio.runtime.camera.CameraComponent> authored) {
+                                                      Consumer<CameraComponent> authored) {
         return createCameraPrefab(name, null, authored);
     }
 
     /**
      * @param pivot where to hang the object that carries the camera, in the prefab's own space, or
-     *              null to put it on the root — which is where an identity transform leaves it and
+     *              null to put it on the root — which is where an identity transform leaves it, and
      *              therefore what "the camera is where vanilla would put it" looks like.
      *              <p>⚠️ A camera-only prefab records no unit height, so
      *              {@code PrefabInstance.hostScale} is 1 and these numbers are blocks. A fixture
      *              that also carried a mesh would be authoring in model units.
      */
     public static ResourceLocation createCameraPrefab(String name, @Nullable Vector3f pivot,
-                                                      java.util.function.Consumer<
-                                                              com.lowdragmc.entitystudio.runtime.camera.CameraComponent> authored) {
+                                                      Consumer<CameraComponent> authored) {
         ESObject root = new ESObject("CameraOnly");
         ESObject carrier = root;
         if (pivot != null) {
@@ -923,7 +919,7 @@ public final class EsFixtures {
             carrier.transform().localPosition(new Vector3f(pivot));
             root.addChild(carrier);
         }
-        var camera = new com.lowdragmc.entitystudio.runtime.camera.CameraComponent();
+        CameraComponent camera = new CameraComponent();
         authored.accept(camera);
         carrier.addComponent(camera);
         return writePrefab(name, root);

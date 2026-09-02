@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -10,6 +14,12 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * <b>A prefab deciding how the camera behaves.</b>
@@ -119,10 +129,10 @@ public class CameraScenario implements UIScenario {
             // mistake, and the point of that pair is that the offset turns with the body.
             ctx.put(ZERO_PREFAB, EsFixtures.createCameraPrefab("CamZero", c -> c.distance = 0f));
             ctx.put(PIVOT_PREFAB, EsFixtures.createCameraPrefab("CamPivot",
-                    new org.joml.Vector3f(PIVOT, 0f, 0f), c -> c.distance = 0f));
+                    new Vector3f(PIVOT, 0f, 0f), c -> c.distance = 0f));
             // ⚠️ On a child object even though it starts at zero: the group that uses it moves that
             // object, and a camera on the root would have nowhere to be moved to.
-            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", new org.joml.Vector3f(),
+            ctx.put(TRAIL_PREFAB, EsFixtures.createCameraPrefab("CamTrail", new Vector3f(),
                     c -> {
                         c.distance = 0f;
                         c.positionLagSpeed = 1f;
@@ -233,7 +243,7 @@ public class CameraScenario implements UIScenario {
             unmount(g);
             mount(g, SHOULDER_PREFAB);
             g.settleMs(600).check("it moved sideways by what the prefab authored", ctx -> {
-                var centred = ctx.<net.minecraft.world.phys.Vec3>get(CENTRED_POS);
+                var centred = ctx.<Vec3>get(CENTRED_POS);
                 var now = ctx.mc().gameRenderer.getMainCamera().getPosition();
                 var moved = now.subtract(centred);
                 // the offset is applied in camera space, so it lands along the camera's own right
@@ -273,8 +283,8 @@ public class CameraScenario implements UIScenario {
             g.check("while roll still applies", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 var camera = player == null ? null
-                        : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(player,
-                                com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+                        : ESEntityRuntime.find(player,
+                                CameraComponent.class);
                 if (camera == null) {
                     return false;
                 }
@@ -387,7 +397,7 @@ public class CameraScenario implements UIScenario {
                 var now = measurement(ctx);
                 double moved = now.offset.subtract(before.offset).length();
                 double bodyTurned = Math.abs(
-                        net.minecraft.util.Mth.wrapDegrees(now.bodyYaw - before.bodyYaw));
+                        Mth.wrapDegrees(now.bodyYaw - before.bodyYaw));
                 // ⚠️ Compared against the implementation being ruled out rather than against a
                 // number picked to fit: a pivot that read the LOOK angle would have swung the whole
                 // head turn, and this is the chord that would have left.
@@ -467,8 +477,8 @@ public class CameraScenario implements UIScenario {
                 return cameraDistance(ctx) < 0.05;
             });
             g.settleMs(300).step("shove the pivot five blocks sideways", ctx -> {
-                var camera = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
-                        ctx.mc().player, com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class);
+                var camera = ESEntityRuntime.find(
+                        ctx.mc().player, CameraComponent.class);
                 camera.owner().transform().localPosition(TRAIL, 0f, 0f);
             });
             // at speed 1 the catch-up covers 1 - e^-0.3 = 26% of the gap in that settle
@@ -496,7 +506,7 @@ public class CameraScenario implements UIScenario {
             unmount(g);
             g.server("put a camera entity 10 blocks away, looking down", sc -> {
                 var player = sc.player();
-                var entity = com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get()
+                var entity = ESEntities.STUDIO_ENTITY.get()
                         .create(sc.player().level());
                 if (entity == null) {
                     return;
@@ -519,7 +529,7 @@ public class CameraScenario implements UIScenario {
             });
 
             g.settleMs(600).step("look through it", ctx ->
-                    com.lowdragmc.entitystudio.client.camera.ESCameraDriver
+                    ESCameraDriver
                             .viewThrough(cutsceneEntity(ctx)));
 
             g.check("the view moved to it", ctx -> {
@@ -535,7 +545,7 @@ public class CameraScenario implements UIScenario {
             // ⭐ the half that makes this the right shape
             g.check("and so did what a click would hit", ctx -> {
                 var hit = ctx.mc().hitResult;
-                if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+                if (hit == null || hit.getType() == HitResult.Type.MISS) {
                     ctx.log("nothing under the crosshair, so this asserts nothing");
                     return false;
                 }
@@ -549,7 +559,7 @@ public class CameraScenario implements UIScenario {
             g.screenshot("99_camera_cutscene");
 
             g.settleMs(600).step("cut back to the player", ctx ->
-                    com.lowdragmc.entitystudio.client.camera.ESCameraDriver.restoreView());
+                    ESCameraDriver.restoreView());
             g.check("the view is the player's again", ctx -> {
                 var camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
                 return camera.distanceTo(ctx.mc().player.position())
@@ -602,8 +612,8 @@ public class CameraScenario implements UIScenario {
         });
         g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            return player != null && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                    .find(player, com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class)
+            return player != null && ESEntityRuntime
+                    .find(player, CameraComponent.class)
                     != null;
         });
     }
@@ -614,27 +624,27 @@ public class CameraScenario implements UIScenario {
                 "es unmount @s " + MOUNT));
         g.timeoutMs(15_000).waitUntil("the client drops it", ctx -> {
             LocalPlayer player = ctx.mc().player;
-            return player != null && com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                    .find(player, com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class)
+            return player != null && ESEntityRuntime
+                    .find(player, CameraComponent.class)
                     == null;
         });
     }
 
     /** Where the drawn camera is pointing, wrapped so 350 reads as -10. */
     private static float cameraYaw(TestContext ctx) {
-        return net.minecraft.util.Mth.wrapDegrees(
+        return Mth.wrapDegrees(
                 ctx.mc().gameRenderer.getMainCamera().getYRot());
     }
 
     /** Where the body is actually looking — the target the camera is chasing. */
     private static float bodyYaw(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
-        return player == null ? Float.NaN : net.minecraft.util.Mth.wrapDegrees(player.getYRot());
+        return player == null ? Float.NaN : Mth.wrapDegrees(player.getYRot());
     }
 
     /** The spawned camera entity as this client sees it, or null before it has arrived. */
-    @org.jetbrains.annotations.Nullable
-    private static net.minecraft.world.entity.Entity cutsceneEntity(TestContext ctx) {
+    @Nullable
+    private static Entity cutsceneEntity(TestContext ctx) {
         Integer id = ctx.get(CUTSCENE_ENTITY);
         return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
     }
@@ -644,7 +654,7 @@ public class CameraScenario implements UIScenario {
     }
 
     /** Where the camera sits relative to the player's eyes, which is vanilla's own anchor. */
-    private static net.minecraft.world.phys.Vec3 offsetFromEyes(TestContext ctx) {
+    private static Vec3 offsetFromEyes(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
         return ctx.mc().gameRenderer.getMainCamera().getPosition()
                 .subtract(player.getEyePosition(1f));
@@ -657,15 +667,15 @@ public class CameraScenario implements UIScenario {
      * something the scenario gets to assume: scenarios share one world, so the player arrives facing
      * wherever the last one left them.
      */
-    private record Measurement(net.minecraft.world.phys.Vec3 offset, float bodyYaw) {
+    private record Measurement(Vec3 offset, float bodyYaw) {
     }
 
     private static Measurement measurement(TestContext ctx) {
         return new Measurement(offsetFromEyes(ctx),
-                net.minecraft.util.Mth.wrapDegrees(ctx.mc().player.yBodyRot));
+                Mth.wrapDegrees(ctx.mc().player.yBodyRot));
     }
 
-    private static double horizontalLength(net.minecraft.world.phys.Vec3 v) {
+    private static double horizontalLength(Vec3 v) {
         return Math.sqrt(v.x * v.x + v.z * v.z);
     }
 
@@ -676,8 +686,8 @@ public class CameraScenario implements UIScenario {
      * out here: a test that transcribes the convention it is checking agrees with itself whatever
      * the code does.
      */
-    private static double sideOfBody(float bodyYaw, net.minecraft.world.phys.Vec3 offset) {
-        var right = net.minecraft.world.phys.Vec3.directionFromRotation(0f, bodyYaw + 90f);
+    private static double sideOfBody(float bodyYaw, Vec3 offset) {
+        var right = Vec3.directionFromRotation(0f, bodyYaw + 90f);
         return offset.x * right.x + offset.z * right.z;
     }
 

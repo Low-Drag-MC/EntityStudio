@@ -23,11 +23,15 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.EditorWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -197,15 +201,15 @@ public final class EsUiTest {
     public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource,
                                                @Nullable IResourceProvider<T> provider) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+            if (!(view instanceof ResourceView resourceView)) {
                 continue;
             }
             for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                if (entry.getValue() instanceof ResourceContainer<?> container
                         && container.resourceInstance.resource == resource) {
                     resourceView.tabView.selectTab(entry.getKey());
                     if (provider != null) {
-                        ((com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<T>) container)
+                        ((ResourceContainer<T>) container)
                                 .selectProvider(provider);
                     }
                     return true;
@@ -233,7 +237,7 @@ public final class EsUiTest {
     }
 
     /**
-     * The live {@link com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer} on
+     * The live {@link ResourceProviderContainer} on
      * screen for a type — the one wired to the editor, as opposed to a fresh one a caller builds.
      *
      * <p>Which matters for anything that opens a document: the container is what tracks open views
@@ -241,17 +245,17 @@ public final class EsUiTest {
      * ever takes.
      */
     @Nullable
-    public static com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?>
+    public static ResourceProviderContainer<?>
             providerContainer(TestContext ctx, Resource<?> resource) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+            if (!(view instanceof ResourceView resourceView)) {
                 continue;
             }
             for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                if (entry.getValue() instanceof ResourceContainer<?> container
                         && container.resourceInstance.resource == resource) {
                     for (var child : container.providerContainer.getChildren()) {
-                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+                        if (child instanceof ResourceProviderContainer<?> panel) {
                             return panel;
                         }
                     }
@@ -298,7 +302,7 @@ public final class EsUiTest {
     }
 
     /**
-     * The grid of resource cells currently on screen for that type, or null.
+     * <b>The scroller a resource type's cells live in</b>, or null when that panel is not open.
      *
      * <p>Needed because a {@code #id} selector does not resolve for these cells. Do not repeat the
      * guess that used to be written here — that the query "does not walk into a ScrollerView" — it
@@ -306,34 +310,20 @@ public final class EsUiTest {
      * sub-tiles were not resolvable, so a scenario that wants to press something in the grid finds
      * the element through here and synthesizes the click at its coordinates.
      *
-     * <p>⚠️ <b>Read-only uses only.</b> Anything about to click wants {@link #resourceScroller}
-     * instead — see there.
-     */
-    /**
-     * <b>The scroller a resource type's cells live in</b>, or null when that panel is not open.
-     *
-     * <p>⚠️ <b>Not the same thing as {@link #resourceGrid}</b>, and the difference is what makes a
-     * click land. That one returns {@code scrollerView.viewContainer} — the <i>content</i>, which is
-     * as tall as the whole list — so a cell found in it is somewhere in the list rather than
-     * somewhere on the screen. A library with twenty-five contexts in it puts most of them past the
-     * bottom of a panel 66 pixels tall, and two clicks aimed at one of those land on whatever is
-     * actually drawn there, which is nothing at all.
-     *
-     * <p>Callers that are about to click need this one, to scroll first and to check against the
-     * visible rectangle afterwards.
+     * <p>⚠️ <b>Anything about to click wants this one rather than {@link #resourceGrid}</b>, whose
+     * job is to scroll a cell in and then to check it against a rectangle that is actually drawn.
      */
     @Nullable
-    public static com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView resourceScroller(
-            TestContext ctx, Resource<?> resource) {
+    public static ScrollerView resourceScroller(TestContext ctx, Resource<?> resource) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+            if (!(view instanceof ResourceView resourceView)) {
                 continue;
             }
             for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                if (entry.getValue() instanceof ResourceContainer<?> container
                         && container.resourceInstance.resource == resource) {
                     for (var child : container.providerContainer.getChildren()) {
-                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+                        if (child instanceof ResourceProviderContainer<?> panel) {
                             return panel.scrollerView;
                         }
                     }
@@ -343,24 +333,46 @@ public final class EsUiTest {
         return null;
     }
 
+    /**
+     * The cells themselves — {@link #resourceScroller}'s <b>content</b>, which is as tall as the
+     * whole list.
+     *
+     * <p>⚠️ So a cell found in here is somewhere in the list, not somewhere on the screen: with
+     * twenty-five contexts in the library most of them sit past the bottom of a panel sixty pixels
+     * tall, and a click at one of their coordinates lands on whatever is drawn there instead.
+     */
     @Nullable
     public static UIElement resourceGrid(TestContext ctx, Resource<?> resource) {
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
-                continue;
-            }
-            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
-                        && container.resourceInstance.resource == resource) {
-                    for (var child : container.providerContainer.getChildren()) {
-                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
-                            return panel.scrollerView.viewContainer;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
+        ScrollerView scroller = resourceScroller(ctx, resource);
+        return scroller == null ? null : scroller.viewContainer;
+    }
+
+    /**
+     * <b>Where to click {@code target}</b>, having required that the point is inside {@code visible}.
+     *
+     * <p>⚠️⚠️ Being in the tree is not being under the pointer. Every list in this editor scrolls,
+     * so an element that exists can be laid out past the edge of what is drawn; a click at its
+     * coordinates then lands on whatever IS drawn there, silently, and the failure surfaces several
+     * steps later as the thing that click would have caused never happening.
+     *
+     * <p>⭐ Both rectangles are logged, because comparing them across two runs is what identified a
+     * real one: {@code 1509x728} against {@code 749x343} says "different viewport" at a glance,
+     * where "the rows never appeared" says nothing.
+     *
+     * @param visible the element whose drawn area bounds the click — a {@code ScrollerView} rather
+     *                than its content, which is as tall as the whole list
+     */
+    public static float[] clickPointInside(TestContext ctx, String what, UIElement target,
+                                           UIElement visible) {
+        float x = target.getPositionX() + target.getSizeWidth() / 2f;
+        float y = target.getPositionY() + target.getSizeHeight() / 2f;
+        ctx.log(what + ": at (" + x + ", " + y + "), inside " + visible.getPositionX() + ","
+                + visible.getPositionY() + " " + visible.getSizeWidth() + "x" + visible.getSizeHeight());
+        ctx.require(what + " is where a click would reach it",
+                x >= visible.getPositionX() && x <= visible.getPositionX() + visible.getSizeWidth()
+                        && y >= visible.getPositionY()
+                        && y <= visible.getPositionY() + visible.getSizeHeight());
+        return new float[]{x, y};
     }
 
     /** Every descendant of {@code root} whose id starts with {@code prefix}, in tree order. */
