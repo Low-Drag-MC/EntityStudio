@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.SharedScriptRunners;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -33,9 +32,10 @@ import java.util.List;
  * arguments on the pins. Everything the script can reach from there is what any script can:
  * KilaGraph's entity, world and action libraries.
  *
- * <p><b>Shared per asset, like Unreal's const notify object</b> — see {@link SharedScriptRunners}.
- * The {@code args} the author typed on the notify are this handler's instance data, the way a
- * Blueprint notify's Instanced properties are; the script is the class.
+ * <p><b>One runner per handler per side, like Unreal's const notify object per class.</b> The
+ * handler lives on the clip, so every entity playing the clip shares the runner — and its graph
+ * keeps no memory per entity. The {@code args} the author typed on the notify are this handler's
+ * instance data, the way a Blueprint notify's Instanced properties are; the script is the class.
  *
  * <p><b>Runs in the clip editor's preview too</b> ({@link #shouldFireInEditor}), with no entity on
  * the pin: that is how an author sees the script react while scrubbing, and a node that needs the
@@ -56,13 +56,49 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
     @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
     private AssetRef script = AssetRef.EMPTY;
 
-    /** Entries of the last-seen runner, by delivery phase — indexed once per runner, not per fire. */
-    @Nullable
-    private EsScriptRunner indexed;
-    private List<NodeModel> point = List.of();
-    private List<NodeModel> begin = List.of();
-    private List<NodeModel> tick = List.of();
-    private List<NodeModel> end = List.of();
+    /**
+     * The runner and its entries for one side. Two of these, because a single-player world is one
+     * process holding a client and an integrated server, each delivering notifies on its own
+     * thread, and an executor is not thread-safe. Held on the handler, which lives on the clip: one
+     * runner per asset per side, as Unreal keeps one const notify object per class — and nothing
+     * static to leak an entity through when a world unloads.
+     */
+    private static final class Side {
+        @Nullable
+        CompoundTag tag;
+        @Nullable
+        EsScriptRunner runner;
+        List<NodeModel> point = List.of();
+        List<NodeModel> begin = List.of();
+        List<NodeModel> tick = List.of();
+        List<NodeModel> end = List.of();
+
+        /** Re-resolves when the library hands out another tag — which is how a saved-over asset shows. */
+        void follow(@Nullable CompoundTag current) {
+            if (current == tag && (current == null || runner != null || tag == null)) {
+                return;
+            }
+            tag = current;
+            runner = EsScriptRunner.of(current);
+            EsScriptGraph graph = runner == null ? null : runner.graph();
+            point = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.POINT);
+            begin = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.BEGIN);
+            tick = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK);
+            end = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.END);
+        }
+
+        List<NodeModel> entries(com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
+            return switch (phase) {
+                case POINT -> point;
+                case BEGIN -> begin;
+                case TICK -> tick;
+                case END -> end;
+            };
+        }
+    }
+
+    private final Side client = new Side();
+    private final Side server = new Side();
 
     public String scriptRef() {
         return script.ref();
@@ -79,22 +115,28 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
 
     @Override
     public void notify(NotifyContext ctx) {
-        run(ctx, point);
+        run(ctx);
     }
 
     @Override
     public void begin(NotifyContext ctx) {
-        run(ctx, begin);
+        run(ctx);
     }
 
     @Override
     public void tick(NotifyContext ctx) {
-        run(ctx, tick);
+        run(ctx);
     }
 
     @Override
     public void end(NotifyContext ctx) {
-        run(ctx, end);
+        run(ctx);
+    }
+
+    /** This handler's runner on one side, or null before anything fired there. For tests. */
+    @Nullable
+    public EsScriptRunner runner(boolean clientSide) {
+        return (clientSide ? client : server).runner;
     }
 
     /**
@@ -106,34 +148,27 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
      * this is. A context with no object behind it — a hand-driven instance in a test — resolves
      * nothing and runs nothing, which is the honest answer rather than a guess at a library.
      */
-    private void run(NotifyContext ctx, List<NodeModel> entriesForPhase) {
+    private void run(NotifyContext ctx) {
         ESObject owner = ctx.host() instanceof ESObject object ? object : null;
         PrefabInstance tree = owner == null ? null : owner.tree();
         if (tree == null || script.isEmpty()) {
             return;
         }
         PrefabAssets.Resolver assets = tree.assets();
-        CompoundTag tag = assets.script(script.ref());
         Entity host = tree.host();
         boolean clientSide = host == null || host.level().isClientSide();
-        EsScriptRunner runner = SharedScriptRunners.get(tag, clientSide);
+        Side side = clientSide ? client : server;
+        side.follow(assets.script(script.ref()));
+        EsScriptRunner runner = side.runner;
         if (runner == null) {
             return;
         }
-        if (runner != indexed) {
-            index(runner);
-            entriesForPhase = switch (ctx.phase()) {
-                case POINT -> point;
-                case BEGIN -> begin;
-                case TICK -> tick;
-                case END -> end;
-            };
-        }
-        if (entriesForPhase.isEmpty()) {
+        List<NodeModel> candidates = side.entries(ctx.phase());
+        if (candidates.isEmpty()) {
             return;
         }
-        List<NodeModel> live = new ArrayList<>(entriesForPhase.size());
-        for (NodeModel node : entriesForPhase) {
+        List<NodeModel> live = new ArrayList<>(candidates.size());
+        for (NodeModel node : candidates) {
             String filter = EsScriptGraph.notifyFilterOf(node);
             if (filter.isEmpty() || filter.equals(ctx.name())) {
                 live.add(node);
@@ -144,15 +179,6 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
                     ? ctx.frameDelta() : 0f;
             runner.execute(ScriptContext.of(owner, null, delta, ctx), live);
         }
-    }
-
-    private void index(EsScriptRunner runner) {
-        indexed = runner;
-        EsScriptGraph graph = runner.graph();
-        point = graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.POINT);
-        begin = graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.BEGIN);
-        tick = graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK);
-        end = graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.END);
     }
 
     @Override

@@ -28,7 +28,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
-import com.lowdragmc.entitystudio.runtime.script.SharedScriptRunners;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
@@ -406,7 +405,6 @@ public final class ScriptContextGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNotifyScriptRunsWithTheAnimatedEntity(GameTestHelper helper) {
         CompoundTag script = notifyScript();
-        SharedScriptRunners.clear();
         ScriptNotifyHandler handler = new ScriptNotifyHandler();
         handler.setScriptRef(SCRIPT_REF);
         CompoundTag args = new CompoundTag();
@@ -423,15 +421,15 @@ public final class ScriptContextGameTest {
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.frameThenTick(pig);   // a third of a second: short of the notify
         }
-        EsScriptRunner shared = SharedScriptRunners.get(script, false);
+        EsScriptRunner shared = handler.runner(false);
         assertTrue(helper, "nothing has fired yet",
                 shared == null || shared.variable("fired") == null);
 
         for (int i = 0; i < 20; i++) {
             ESGameTestHelpers.frameThenTick(pig);   // past 0.5 s
         }
-        shared = SharedScriptRunners.get(script, false);
-        assertTrue(helper, "the shared runner for the asset exists now, on the server side", shared != null);
+        shared = handler.runner(false);
+        assertTrue(helper, "the handler's runner for this side exists now", shared != null);
         assertEq(helper, "the script was entered with the notify's name", "hit", shared.variable("fired"));
         assertTrue(helper, "and with the animated entity itself", shared.variable("who") == pig);
         assertTrue(helper, "and the author's arguments",
