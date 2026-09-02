@@ -195,6 +195,63 @@ public final class ESGameTestHelpers {
      * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
      * which is correct for both.
      */
+    /**
+     * <b>A library holding exactly one prefab and no assets at all.</b>
+     *
+     * <p>{@code PrefabAssets.Resolver} makes every asset method abstract on purpose — so that adding
+     * one forces every implementer to answer — which means a test that only wants to hand over a
+     * tree has to write eight methods to say "nothing". Three of them had, separately.
+     *
+     * <p>Everything but the template is delegated to {@link PrefabAssets#NONE}, so adding an asset
+     * kind still breaks this one place rather than being silently answered null.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver oneTree(
+            com.lowdragmc.entitystudio.runtime.prefab.ESObject template) {
+        var none = com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.NONE;
+        return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
+            @Override
+            public com.lowdragmc.entitystudio.core.mesh.Mesh mesh(String ref) {
+                return none.mesh(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.material.MaterialData material(String ref) {
+                return none.material(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.Clip clip(String ref) {
+                return none.clip(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton(String ref) {
+                return none.skeleton(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.clip.BlendSpace blendSpace(String ref) {
+                return none.blendSpace(ref);
+            }
+
+            @Override
+            public net.minecraft.nbt.CompoundTag blueprintIr(String ref) {
+                return none.blueprintIr(ref);
+            }
+
+            @Override
+            public net.minecraft.nbt.CompoundTag blueprintEventGraph(String ref) {
+                return none.blueprintEventGraph(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.runtime.prefab.ESObject prefabTemplate(
+                    net.minecraft.resources.ResourceLocation ref) {
+                return template;   // Resolver.instantiate deep-copies it
+            }
+        };
+    }
+
     public static net.minecraft.world.entity.animal.Pig pig(GameTestHelper helper,
                                                             net.minecraft.core.BlockPos at) {
         var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);

@@ -44,25 +44,60 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
     private static final float ASSUMED_FOV = 70f;
     /** How far in front of the pivot the near rectangle is drawn, in blocks. */
     private static final float DEPTH = 0.75f;
+    /** Half the always-drawn marker, and half the pick box — see {@link #marker}. */
+    static final float MARKER = 0.15f;
 
     private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFF6E9BD6;
 
     @Override
     public void draw(FollowCameraComponent camera, ESObject owner, GizmoContext context) {
-        RenderBufferUtils.drawEdges(context.poseStack(),
-                context.bufferSource().getBuffer(RenderType.lines()),
-                edges(camera), context.selected() ? SELECTED : IDLE);
+        var buffer = context.bufferSource().getBuffer(RenderType.lines());
+        int colour = context.selected() ? SELECTED : IDLE;
+        // ⚠️ The marker is always drawn and the frustum only when selected — the split Unreal makes
+        // too, with a camera mesh that is always there and a frustum behind a flag
+        // ({@code CameraComponent.cpp:166-186}). A viewport with four cameras in it would otherwise
+        // be four overlapping cones, and the marker is also what a click has to find.
+        RenderBufferUtils.drawEdges(context.poseStack(), buffer, marker(), colour);
+        if (context.selected()) {
+            RenderBufferUtils.drawEdges(context.poseStack(), buffer, frustum(camera), colour);
+        }
     }
 
     /**
-     * The frustum's line segments, in the object's local space.
+     * The always-drawn symbol: a small box with a nose, so which way it faces is legible at a glance.
+     *
+     * <p>⚠️ Sized to match {@link #pickShape}, because it <b>is</b> the thing being clicked. A marker
+     * drawn smaller than what it picks would take clicks off empty space; larger, and it would look
+     * clickable where it is not.
+     */
+    static List<Pair<Vector3f, Vector3f>> marker() {
+        float r = MARKER;
+        Vector3f[] near = {
+                new Vector3f(-r, -r, -r), new Vector3f(r, -r, -r),
+                new Vector3f(r, r, -r), new Vector3f(-r, r, -r)};
+        Vector3f[] far = {
+                new Vector3f(-r, -r, r), new Vector3f(r, -r, r),
+                new Vector3f(r, r, r), new Vector3f(-r, r, r)};
+        List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(13);
+        for (int i = 0; i < 4; i++) {
+            edges.add(new Pair<>(near[i], near[(i + 1) % 4]));
+            edges.add(new Pair<>(far[i], far[(i + 1) % 4]));
+            edges.add(new Pair<>(near[i], far[i]));
+        }
+        // the nose, along −Z: which end is the front, without having to select it
+        edges.add(new Pair<>(new Vector3f(0f, 0f, -r), new Vector3f(0f, 0f, -r * 2.2f)));
+        return edges;
+    }
+
+    /**
+     * The cone and the arm, drawn only while the object is selected.
      *
      * <p>⚠️ Separated from the drawing so it can be checked without a window — the numbers are the
      * part that can be wrong on its own, and "it drew something" is not an assertion about whether
      * the shape says what the component says.
      */
-    static List<Pair<Vector3f, Vector3f>> edges(FollowCameraComponent camera) {
+    static List<Pair<Vector3f, Vector3f>> frustum(FollowCameraComponent camera) {
         float fov = camera.fov > 0f ? camera.fov : ASSUMED_FOV;
         // half the near rectangle, from the vertical angle; 16:9 across, which is what a screen is
         float halfHeight = (float) (DEPTH * Math.tan(Math.toRadians(fov) / 2));
@@ -100,6 +135,6 @@ public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent>
      */
     @Override
     public VoxelShape pickShape(FollowCameraComponent camera) {
-        return Shapes.box(-0.15, -0.15, -0.15, 0.15, 0.15, 0.15);
+        return Shapes.box(-MARKER, -MARKER, -MARKER, MARKER, MARKER, MARKER);
     }
 }

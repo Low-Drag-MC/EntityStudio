@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -219,6 +220,44 @@ public class FollowCameraComponent extends ESComponent {
     @ConfigNumber(range = {0f, 170f}, wheel = 5f)
     public float fov = 0f;
 
+    /**
+     * <b>Whether this camera looks where the player is looking.</b> Unreal's
+     * {@code USpringArmComponent.bUsePawnControlRotation} ({@code SpringArmComponent.h:57}), which
+     * its third-person template turns on ({@code TP_ThirdPersonCharacter.cpp:41}).
+     *
+     * <p>On — the default, and what a follow camera is — the object's own rotation is ignored and
+     * the view decides. <b>Off</b>, the camera points wherever the object it is on points: a fixed
+     * angle for a level, a security camera, a shot in a cutscene.
+     *
+     * <p>⚠️ Until this existed the object's rotation did nothing at all, which made rotating it in
+     * the editor look broken rather than deliberate.
+     */
+    @Configurable(name = "es.camera.follow_view", tips = "es.camera.follow_view.tip")
+    public boolean followViewRotation = true;
+
+    /**
+     * <b>Per axis, whether the view decides it</b>. Unreal's
+     * {@code bInheritYaw} / {@code bInheritPitch} / {@code bInheritRoll}
+     * ({@code SpringArmComponent.h:61-69}), applied <i>after</i> {@link #followViewRotation} exactly
+     * as Unreal applies them after {@code bUsePawnControlRotation}
+     * ({@code SpringArmComponent.cpp:70-87}).
+     *
+     * <p>So they are how a camera follows on one axis and not on another. Turning
+     * {@link #inheritPitch} off with {@link #followViewRotation} on is the isometric case: the
+     * camera swings round with the player and keeps the angle the author set it at.
+     *
+     * <p>⚠️ With {@link #followViewRotation} off they do nothing — every axis already comes from the
+     * object, which is what they would set it to.
+     */
+    @Configurable(name = "es.camera.inherit_yaw", tips = "es.camera.inherit.tip")
+    public boolean inheritYaw = true;
+
+    @Configurable(name = "es.camera.inherit_pitch", tips = "es.camera.inherit.tip")
+    public boolean inheritPitch = true;
+
+    @Configurable(name = "es.camera.inherit_roll", tips = "es.camera.inherit.tip")
+    public boolean inheritRoll = true;
+
     @Override
     public String type() {
         return TYPE;
@@ -330,6 +369,63 @@ public class FollowCameraComponent extends ESComponent {
             IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()).transform(dest);
         }
         return dest;
+    }
+
+    /**
+     * <b>Where this camera points</b>, in world yaw/pitch/roll — Unreal's
+     * {@code USpringArmComponent::GetTargetRotation} ({@code SpringArmComponent.cpp:54-90}),
+     * transcribed in its three stages:
+     *
+     * <ol>
+     *   <li>start from the <b>object's own</b> rotation;</li>
+     *   <li>if {@link #followViewRotation}, replace it wholesale with where the view is looking;</li>
+     *   <li>per axis, if that axis is not inherited, take it back from the object.</li>
+     * </ol>
+     *
+     * <p>⚠️ The order is Unreal's and matters: stage 3 runs whether or not stage 2 did, which is
+     * what makes "follow the yaw, keep my pitch" expressible at all.
+     *
+     * <p>⚠️ {@link #roll} is <b>not</b> here. It is an offset added on top of whatever this answers
+     * — a hit reaction or a banking vehicle tilts the shot without being the shot's orientation —
+     * and folding it in would make an authored tilt indistinguishable from an aimed one.
+     *
+     * @param dest receives {@code (yaw, pitch, roll)} in degrees
+     */
+    public Vector3f aimedRotation(float viewYaw, float viewPitch, float partialTicks, Vector3f dest) {
+        if (followViewRotation && inheritYaw && inheritPitch && inheritRoll) {
+            return dest.set(viewYaw, viewPitch, 0f);   // the ordinary case, and no matrices for it
+        }
+        Vector3f own = ownRotation(partialTicks, dest);
+        if (!followViewRotation) {
+            return own;
+        }
+        // the view, then whatever the object takes back from it
+        float yaw = inheritYaw ? viewYaw : own.x;
+        float pitch = inheritPitch ? viewPitch : own.y;
+        float roll = inheritRoll ? 0f : own.z;
+        return dest.set(yaw, pitch, roll);
+    }
+
+    /**
+     * The rotation of the object this component is on, in world terms.
+     *
+     * <p>The same chain the pivot's position goes through ({@link #pivotOffset}) minus the scale:
+     * the object's own rotation, the half turn Minecraft's models are authored against, and the
+     * body's orientation. ⚠️ All three, or a camera on a turned body points somewhere else.
+     */
+    private Vector3f ownRotation(float partialTicks, Vector3f dest) {
+        ESObject object = owner();
+        PrefabInstance tree = tree();
+        if (object == null || tree == null) {
+            return dest.set(0f, 0f, 0f);
+        }
+        Quaternionf rotation = object.transform().localToWorld().getNormalizedRotation(new Quaternionf());
+        Quaternionf model = new Quaternionf().rotationY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+        Entity host = tree.host();
+        Quaternionf world = host == null ? model.mul(rotation)
+                : IESEntity.of(host).esOrientation(partialTicks, new Quaternionf())
+                        .mul(model).mul(rotation);
+        return Orientation.yawPitchRollOf(world, dest);
     }
 
     /** Where the pivot was left last frame, in level space, and whether it has been anywhere. */

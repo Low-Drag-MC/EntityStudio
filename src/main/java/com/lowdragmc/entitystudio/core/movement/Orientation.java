@@ -105,6 +105,37 @@ public final class Orientation {
     private static final ThreadLocal<Quaternionf> SCRATCH = ThreadLocal.withInitial(Quaternionf::new);
 
     /**
+     * <b>The inverse of {@link #toQuaternion}</b>: the three angles a rotation is made of.
+     *
+     * <p>Needed the moment a rotation arrives as a matrix rather than as angles — an object placed
+     * by a transform, a bone, anything composed — because everything downstream of a camera or a
+     * body speaks in yaw/pitch/roll.
+     *
+     * <p>⚠️ <b>Derived from the vectors, not by reading Euler angles off the quaternion.</b>
+     * {@code getEulerAnglesYXZ} answers in its own order and its own signs, and reconciling those
+     * with this class's convention by trial is how a value put in comes back out as something else.
+     * Here the forward vector gives yaw and pitch by the same arithmetic {@link #forward} used, and
+     * the up vector — with yaw and pitch undone — gives the roll.
+     *
+     * <p>⚠️ At the poles yaw and roll describe the same turn and the split between them is
+     * arbitrary; this puts it all in the yaw, which is what {@link #forward} would produce again.
+     *
+     * @param dest receives {@code (yaw, pitch, roll)} in degrees
+     */
+    public static Vector3f yawPitchRollOf(Quaternionf rotation, Vector3f dest) {
+        Vector3f forward = rotation.transform(dest.set(0f, 0f, 1f));
+        float yaw = yawOf(forward.x, forward.z);
+        float pitch = (float) StrictMath.toDegrees(
+                StrictMath.asin(Math.max(-1f, Math.min(1f, -forward.y))));
+        // undo the yaw and the pitch, and whatever is left of the up vector is the roll
+        Vector3f up = SCRATCH.get().set(rotation)
+                .premul(toQuaternion(yaw, pitch, 0f, new Quaternionf()).invert())
+                .transform(new Vector3f(0f, 1f, 0f));
+        float roll = (float) StrictMath.toDegrees(StrictMath.atan2(-up.x, up.y));
+        return dest.set(yaw, pitch, roll);
+    }
+
+    /**
      * The yaw that points along {@code (x, z)} — the inverse of {@link #forward}'s horizontal part.
      *
      * <p>{@link StrictMath} because both ends of a prediction compute this from the same recorded

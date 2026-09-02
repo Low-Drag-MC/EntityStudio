@@ -75,10 +75,16 @@ public final class ViewPoint {
      */
     void computeFrom(FollowCameraComponent camera, Camera vanilla, float targetYaw, float targetPitch,
                      float deltaSeconds, float partialTicks) {
-        camera.followTowards(targetYaw, targetPitch, deltaSeconds);
+        // ⚠️ Where the camera points is not simply where the view points: the object it is on may
+        // own some or all of the axes — see FollowCameraComponent#aimedRotation. Whatever comes back
+        // is what the lag then eases toward, so a fixed-angle camera does not ease at all.
+        Vector3f aimed = camera.aimedRotation(targetYaw, targetPitch, partialTicks, new Vector3f());
+        camera.followTowards(aimed.x, aimed.y, deltaSeconds);
         this.yaw = camera.yaw();
         this.pitch = camera.pitch();
-        this.roll = camera.roll;
+        // added, not replaced: `roll` is an authored tilt on top of the aim — a hit reaction, a
+        // banking vehicle — and the aim can carry a roll of its own when the object supplies it
+        this.roll = aimed.z + camera.roll;
         this.armLength = camera.distance;
         this.sideOffset = camera.sideOffset;
         this.heightOffset = camera.heightOffset;
