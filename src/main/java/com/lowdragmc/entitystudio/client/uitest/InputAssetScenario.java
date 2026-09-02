@@ -333,7 +333,30 @@ public class InputAssetScenario implements UIScenario {
                     });
         });
 
+        // ⚠️⚠️ <b>Take the copy back out.</b> The group above writes one into the project's library
+        // on purpose, and the library survives between runs — so twenty runs left twenty of them,
+        // the contexts list grew to four times the height of its panel, and the cell this scenario
+        // double-clicks went off the bottom of the screen. That failed as "its editor opened",
+        // several steps from the cause, and only on a machine that had run this often enough.
+        //
+        // Deleting them is not weakening the check: "the copy landed in the writable library" has
+        // already run by the time this does, and it is the copy landing that was worth asserting.
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take back the copies this scenario leaves behind", ctx -> {
+            var provider = EsUiTest.fileProvider(InputContextResource.INSTANCE);
+            if (provider == null) {
+                return;
+            }
+            String prefix = BuiltinInputs.DEFAULT_CONTROLS + "_copy";
+            List<IResourcePath> doomed = new ArrayList<>();
+            for (var entry : provider) {
+                if (provider.getResourceName(entry.getKey()).startsWith(prefix)) {
+                    doomed.add(entry.getKey());
+                }
+            }
+            ctx.log("removing " + doomed.size() + " leftover " + prefix + "* context(s)");
+            doomed.forEach(provider::removeResource);
+        });
     }
 
     // ---- driving ----
@@ -349,25 +372,36 @@ public class InputAssetScenario implements UIScenario {
     private static void doubleClickCell(ScenarioBuilder s, String label, Resource<?> resource,
                                         String name) {
         float[] at = new float[2];
-        s.step(label + " :aim", ctx -> {
-            UIElement grid = EsUiTest.resourceGrid(ctx, resource);
-            ctx.require("the grid for " + resource.getName() + " is on screen", grid != null);
-            UIElement cell = cellNamed(grid, name);
-            ctx.require("the grid has a cell called '" + name + "'", cell != null);
+        // ⚠️⚠️ <b>Scroll it into view first.</b> Being in the tree is not being under the pointer:
+        // the panel scrolls, and this scenario's own copy flow adds a context to the library on
+        // every run, so after twenty runs the list is four times the height of the panel and the
+        // cell this is aiming at is off the bottom of it. The two clicks then land on whatever is
+        // drawn there — nothing — and the failure surfaces two steps later as "its editor opened",
+        // with the cell lookup and the coordinates both looking perfectly reasonable.
+        s.step(label + " :scroll into view", ctx -> {
+            var scroller = EsUiTest.resourceScroller(ctx, resource);
+            ctx.require("the panel for " + resource.getName() + " is on screen", scroller != null);
+            UIElement cell = cellNamed(scroller.viewContainer, name);
+            ctx.require("the panel has a cell called '" + name + "'", cell != null);
+            scroller.scrollToChild(cell);
+        });
+        s.settleMs(150).step(label + " :aim", ctx -> {
+            var scroller = EsUiTest.resourceScroller(ctx, resource);
+            UIElement cell = cellNamed(scroller.viewContainer, name);
+            ctx.require("the panel still has a cell called '" + name + "'", cell != null);
             at[0] = cell.getPositionX() + cell.getSizeWidth() / 2f;
             at[1] = cell.getPositionY() + cell.getSizeHeight() / 2f;
-            // ⚠️ Existing in the tree is not the same as being under the pointer. The grid scrolls,
-            // and this library grows every time the scenario's copy flow runs, so the cell can be
-            // laid out below the visible area — and then these two clicks land on whatever IS there,
-            // nothing opens, and the failure surfaces several checks later as "its editor opened".
-            ctx.log(label + ": cell at (" + at[0] + ", " + at[1] + "), grid "
-                    + grid.getPositionX() + "," + grid.getPositionY() + " "
-                    + grid.getSizeWidth() + "x" + grid.getSizeHeight());
-            ctx.require("the cell '" + name + "' is inside the visible grid",
-                    at[0] >= grid.getPositionX()
-                            && at[0] <= grid.getPositionX() + grid.getSizeWidth()
-                            && at[1] >= grid.getPositionY()
-                            && at[1] <= grid.getPositionY() + grid.getSizeHeight());
+            ctx.log(label + ": cell at (" + at[0] + ", " + at[1] + "), visible panel "
+                    + scroller.getPositionX() + "," + scroller.getPositionY() + " "
+                    + scroller.getSizeWidth() + "x" + scroller.getSizeHeight());
+            // ⚠️ Against the SCROLLER, not against `resourceGrid`. That one hands back the scroll
+            // content, which is as tall as the whole list, so a cell twenty rows down is "inside"
+            // it while being nowhere near the screen — which is how this went unnoticed.
+            ctx.require("the cell '" + name + "' is where a click would reach it",
+                    at[0] >= scroller.getPositionX()
+                            && at[0] <= scroller.getPositionX() + scroller.getSizeWidth()
+                            && at[1] >= scroller.getPositionY()
+                            && at[1] <= scroller.getPositionY() + scroller.getSizeHeight());
             ctx.input().moveTo(at[0], at[1]);
         });
         s.step(label + " :click 1", ctx -> {

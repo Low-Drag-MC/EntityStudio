@@ -305,7 +305,44 @@ public final class EsUiTest {
      * is not a tree walk at all. What is true is only the symptom: the ids set on the cells and
      * sub-tiles were not resolvable, so a scenario that wants to press something in the grid finds
      * the element through here and synthesizes the click at its coordinates.
+     *
+     * <p>⚠️ <b>Read-only uses only.</b> Anything about to click wants {@link #resourceScroller}
+     * instead — see there.
      */
+    /**
+     * <b>The scroller a resource type's cells live in</b>, or null when that panel is not open.
+     *
+     * <p>⚠️ <b>Not the same thing as {@link #resourceGrid}</b>, and the difference is what makes a
+     * click land. That one returns {@code scrollerView.viewContainer} — the <i>content</i>, which is
+     * as tall as the whole list — so a cell found in it is somewhere in the list rather than
+     * somewhere on the screen. A library with twenty-five contexts in it puts most of them past the
+     * bottom of a panel 66 pixels tall, and two clicks aimed at one of those land on whatever is
+     * actually drawn there, which is nothing at all.
+     *
+     * <p>Callers that are about to click need this one, to scroll first and to check against the
+     * visible rectangle afterwards.
+     */
+    @Nullable
+    public static com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView resourceScroller(
+            TestContext ctx, Resource<?> resource) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (!(view instanceof com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView resourceView)) {
+                continue;
+            }
+            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
+                if (entry.getValue() instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
+                    for (var child : container.providerContainer.getChildren()) {
+                        if (child instanceof com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+                            return panel.scrollerView;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     @Nullable
     public static UIElement resourceGrid(TestContext ctx, Resource<?> resource) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
