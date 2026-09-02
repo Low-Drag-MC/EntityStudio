@@ -115,6 +115,16 @@ runs {
 //   ./gradlew runClient -PldTest=es_blend_space          (a single one; also tag:abp | regex:...)
 apply from: rootProject.file('gradle/ldlib2-uitest.gradle')
 
+// The same scenarios, split across several client processes. ⚠️ Inert unless -PldTestJobs is given,
+// which is also what keeps its shard run configs out of the IDE's run list.
+//
+//   ./gradlew runParTest verifyParTest -PldTest=group:entitystudio -PldTestJobs=4
+//
+// Worth it because the full suite is nearly eight minutes serially and most of that is 23 separate
+// client boots. ⚠️ It does NOT make one scenario faster, so a single-scenario run is still the way
+// to iterate; this is for the sweep.
+apply from: rootProject.file('gradle/ldlib2-uitest-par.gradle')
+
 // LDLib2's multi-process harness: a real dedicated server plus one client per role, over localhost.
 // It adds the runMpServer / runMpClientA / runMpClientB run configs, so it has to come after the
 // `runs { }` block above.
@@ -199,6 +209,31 @@ tasks.register('syncMpAssets') {
 
 tasks.matching { it.name == 'runMpTest' }.configureEach {
     dependsOn 'syncMpAssets'
+}
+
+// And once more for the parallel harness, which is the same problem yet again: each shard gets its
+// own empty runs/uiTestShard<n>.
+//
+// ⚠️ This one bites harder than the multi-process case, because most of the SOLO suite is authored
+// against the fox and the mannequin — models that are not in the repository. Unseeded, thirteen
+// scenarios reported things like "the fox source imported its three locomotion clips" and read as a
+// broken importer rather than as an empty library. Serial runs never showed it: they run in
+// runs/client, which is the library.
+//
+// ⚠️ Registered only when -PldTestJobs is given, because that is when the shard run directories
+// exist at all — see gradle/ldlib2-uitest-par.gradle.
+if (project.hasProperty('ldTestJobs')) {
+    def parAssetSeeds = (0..<(project.property('ldTestJobs').toString().toInteger())).collect { shard ->
+        tasks.register("syncParAssetsShard${shard}", Copy) {
+            group = 'entitystudio'
+            description = "Seeds runs/uiTestShard${shard} with the dev client asset library."
+            from mpAssetSource
+            into project.file("runs/uiTestShard${shard}/ldlib2")
+        }
+    }
+    tasks.matching { it.name == 'runParTest' }.configureEach {
+        dependsOn parAssetSeeds
+    }
 }
 
 // Lets you type at the dedicated server. NeoGradle runs it as a plain JavaExec, and Gradle's default
