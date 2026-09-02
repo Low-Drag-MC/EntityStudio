@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.camera.FollowCameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.math.Ray;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -103,6 +104,38 @@ public class ComponentGizmoScenario implements UIScenario {
                         && !ComponentGizmos.pickShape(ctx.get(WITH_CAMERA)).isEmpty();
             });
             g.screenshot("91_camera_gizmo_moved");
+        });
+
+        // ⚠️⚠️ THE assertion for picking, and the reason the shape is moved into scene space at
+        // all: a ray fired at the object's pivot has to select it. Driven through the proxy's own
+        // ISceneInteractable rather than through a synthetic mouse click, because aiming a real
+        // click needs the scene camera's projection — which is what LDLib2's own picking already
+        // tested. What is ours is that the shape is in the right SPACE: built in the component's
+        // local frame and moved by the object's transform, which is exactly what a ray at the
+        // object's world position proves and a ray at the origin would not.
+        s.group("clicking the frustum selects its object", g -> {
+            g.step("select something else first, so the check cannot pass by accident", ctx ->
+                    EsUiTest.editor(ctx).onObjectSelected(ctx.get(WITHOUT)));
+            g.settleMs(300).check("a ray at the camera's pivot selects the camera's object", ctx -> {
+                ESObject target = ctx.get(WITH_CAMERA);
+                var at = target.transform().localPosition();
+                // straight down onto the pivot, from well above it
+                Ray ray = new Ray(new Vector3f(at.x, at.y + 8f, at.z),
+                        new Vector3f(at.x, at.y - 8f, at.z));
+                var proxy = EsUiTest.editor(ctx).sceneView.adapter.proxyFor(target);
+                ctx.require("the object has a proxy in the scene", proxy != null);
+                boolean consumed = proxy.onMouseClick(ray);
+                ctx.log("consumed = " + consumed + ", selected = "
+                        + EsUiTest.editor(ctx).selectedObject());
+                return consumed && EsUiTest.editor(ctx).selectedObject() == target;
+            });
+            // ⚠️ And the control: a ray nowhere near it must not consume the click, or "everything
+            // selects everything" would pass the check above just as well.
+            g.check("and a ray that misses it does not", ctx -> {
+                ESObject target = ctx.get(WITH_CAMERA);
+                Ray away = new Ray(new Vector3f(40f, 8f, 40f), new Vector3f(40f, -8f, 40f));
+                return !EsUiTest.editor(ctx).sceneView.adapter.proxyFor(target).onMouseClick(away);
+            });
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));

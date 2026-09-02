@@ -3,11 +3,16 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneRendering;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
+import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.Matrix4f;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -34,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * the world uses. Letting each proxy draw its own object would apply the transform twice for every
  * component that is not a plain rigid mesh.
  */
-public class ESObjectProxy extends SceneObject implements ISceneRendering {
+public class ESObjectProxy extends SceneObject implements ISceneRendering, ISceneInteractable {
 
     private final ESObject data;
     /** Non-null only on the tree root: the adapter that owns the mirror and drives it per frame. */
@@ -106,5 +111,58 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
 
     @Override
     public void drawInternal(PoseStack poseStack, MultiBufferSource bufferSource, float partialTicks) {
+    }
+
+    // ---- picking ----
+
+    /**
+     * What a click has to hit to select this object, <b>in scene space</b>.
+     *
+     * <p>⚠️ Moved here rather than left where {@link ComponentGizmos#pickShape} builds it, because
+     * {@link ISceneInteractable#clip} would otherwise transform the ray by <i>this proxy's</i>
+     * transform — which is identity. The data object's {@code ESTransform} is the one that means
+     * anything, and it is not LDLib2's {@code Transform}, so the ray cannot be handed it.
+     *
+     * <p>⚠️ Translation only, deliberately: a pick box that sheared with a scaled or rotated object
+     * would stop agreeing with the handle drawn at its centre.
+     */
+    @Override
+    public VoxelShape getCollisionShape() {
+        if (EditorVisibility.isHidden(data)) {
+            return Shapes.empty();   // hidden means not there, for a click as much as for the eye
+        }
+        VoxelShape local = ComponentGizmos.pickShape(data);
+        if (local.isEmpty()) {
+            return local;
+        }
+        Matrix4f world = data.transform().localToWorld();
+        return local.move(world.m30(), world.m31(), world.m32());
+    }
+
+    /**
+     * Selects this object, and <b>consumes the click</b>.
+     *
+     * <p>Consuming is what stops it reaching whatever the ray continues into behind this gizmo —
+     * {@code ScenePicking} offers interactables nearest first and stops at the first that says yes,
+     * which is what {@link ISceneInteractable#onMouseClick} has always documented. ⚠️ It did not
+     * always do it: until ldlib2 2.2.38.6 every interactable was told about every click and the
+     * winner was whichever acted last, so this had to collect hits and resolve them itself.
+     *
+     * <p>Selecting through {@code ESEditor} rather than writing to the adapter: the Hierarchy, the
+     * Inspector, the transport bar and the transform gizmo move together, and that is the one place
+     * that knows it.
+     */
+    @Override
+    public boolean onMouseClick(Ray mouseRay) {
+        // false: the shape above is already in scene space, so there is nothing to transform
+        if (clip(mouseRay, false) == null) {
+            return false;
+        }
+        var editor = com.lowdragmc.entitystudio.gui.editor.ESEditor.current();
+        if (editor == null) {
+            return false;
+        }
+        editor.onObjectSelected(data);
+        return true;
     }
 }

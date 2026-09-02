@@ -94,6 +94,17 @@ public class ESEditor extends Editor {
         });
     }
 
+    /**
+     * What the Hierarchy, the Inspector and the transform gizmo are all on, or null.
+     *
+     * <p>One field, read in several places, rather than each of them keeping its own idea of the
+     * selection — which is how two of them come to disagree.
+     */
+    @Nullable
+    public ESObject selectedObject() {
+        return lastSelected;
+    }
+
     /** Hierarchy selection -> inspector shows the object (name/transform/components) + gizmo. */
     public void onObjectSelected(ESObject object) {
         lastSelected = object;
