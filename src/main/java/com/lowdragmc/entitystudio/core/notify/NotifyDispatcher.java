@@ -49,6 +49,14 @@ public final class NotifyDispatcher {
     /** Fresh per state activation and per point crossing, never reused — Unreal's {@code NotifyInstanceID}. */
     private int nextInstanceId = 1;
     private final List<Active> begun = new ArrayList<>();
+    /**
+     * Scratch for the states a dispatch ends and ticks. ⚠️ A sink runs author code, and that code
+     * may stop the animation — which calls {@link #endAll} on this very dispatcher, from inside the
+     * loop that was walking {@link #active}. So every loop below walks a copy and never the live
+     * list, and what is being ended is taken off the live list <i>before</i> its sink runs, so an
+     * {@code endAll} from inside ends only what is still active and nothing ends twice.
+     */
+    private final List<Active> scratch = new ArrayList<>();
 
     /**
      * Delivers one update's crossings and clears the queue.
@@ -82,14 +90,17 @@ public final class NotifyDispatcher {
             }
         }
         queue.reset();
-        // 2. end what vanished
+        // 2. end what vanished — taken off the live list first, then told (see scratch)
+        scratch.clear();
         for (int i = active.size() - 1; i >= 0; i--) {
-            Active state = active.get(i);
-            if (!state.touched) {
-                active.remove(i);
-                sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),
-                        state.instanceId));
+            if (!active.get(i).touched) {
+                scratch.add(active.remove(i));
             }
+        }
+        for (int i = scratch.size() - 1; i >= 0; i--) {
+            Active state = scratch.get(i);
+            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),
+                    state.instanceId));
         }
         // 3. begin what is new
         for (int i = 0; i < begun.size(); i++) {
@@ -98,12 +109,17 @@ public final class NotifyDispatcher {
                     false, state.instanceId));
         }
         begun.clear();
-        // 4. tick everything active
-        for (int i = 0; i < active.size(); i++) {
-            Active state = active.get(i);
-            sink.accept(new NotifyFire(state.ref, NotifyPhase.TICK, 0f, deltaSeconds, false,
-                    state.instanceId));
+        // 4. tick everything active — as of now: a sink above may have ended some of it
+        scratch.clear();
+        scratch.addAll(active);
+        for (int i = 0; i < scratch.size(); i++) {
+            Active state = scratch.get(i);
+            if (active.contains(state)) {
+                sink.accept(new NotifyFire(state.ref, NotifyPhase.TICK, 0f, deltaSeconds, false,
+                        state.instanceId));
+            }
         }
+        scratch.clear();
     }
 
     /**
@@ -111,8 +127,14 @@ public final class NotifyDispatcher {
      * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
      */
     public void endAll(Consumer<NotifyFire> sink) {
-        for (int i = active.size() - 1; i >= 0; i--) {
-            Active state = active.remove(i);
+        if (active.isEmpty()) {
+            return;
+        }
+        // off the live list before any sink runs, so a sink that calls back in finds nothing left
+        List<Active> ending = new ArrayList<>(active);
+        active.clear();
+        for (int i = ending.size() - 1; i >= 0; i--) {
+            Active state = ending.get(i);
             sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false, state.instanceId));
         }
     }

@@ -23,14 +23,10 @@ MUTATIONS = [
     ("*NotifyDispatcherTest*",
      "dispatcher begins new states before ending vanished ones",
      "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
-     "        // 2. end what vanished\n"
-     "        for (int i = active.size() - 1; i >= 0; i--) {\n"
-     "            Active state = active.get(i);\n"
-     "            if (!state.touched) {\n"
-     "                active.remove(i);\n"
-     "                sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
-     "                        state.instanceId));\n"
-     "            }\n"
+     "        for (int i = scratch.size() - 1; i >= 0; i--) {\n"
+     "            Active state = scratch.get(i);\n"
+     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
+     "                    state.instanceId));\n"
      "        }\n"
      "        // 3. begin what is new\n"
      "        for (int i = 0; i < begun.size(); i++) {\n"
@@ -46,21 +42,23 @@ MUTATIONS = [
      "                    false, state.instanceId));\n"
      "        }\n"
      "        begun.clear();\n"
-     "        // 2. end what vanished\n"
-     "        for (int i = active.size() - 1; i >= 0; i--) {\n"
-     "            Active state = active.get(i);\n"
-     "            if (!state.touched) {\n"
-     "                active.remove(i);\n"
-     "                sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
-     "                        state.instanceId));\n"
-     "            }\n"
+     "        for (int i = scratch.size() - 1; i >= 0; i--) {\n"
+     "            Active state = scratch.get(i);\n"
+     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
+     "                    state.instanceId));\n"
      "        }\n"),
+
+    ("*NotifyDispatcherTest*",
+     "endAll tells sinks while the states are still on the live list",
+     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
+     "        List<Active> ending = new ArrayList<>(active);\n        active.clear();",
+     "        List<Active> ending = new ArrayList<>(active);"),
 
     ("*NotifyDispatcherTest*",
      "an end forgets whether the window played through",
      "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
-     "                sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n",
-     "                sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false,\n"),
+     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n",
+     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false,\n"),
 
     ("*NotifyQueueTest*",
      "queue ignores the weight threshold",

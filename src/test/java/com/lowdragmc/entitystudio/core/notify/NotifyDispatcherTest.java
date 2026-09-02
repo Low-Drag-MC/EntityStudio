@@ -157,6 +157,32 @@ class NotifyDispatcherTest {
         assertEquals(0, dispatcher.activeCount());
     }
 
+    /**
+     * A sink runs author code, and that code may stop the animation — {@code endAll} on this very
+     * dispatcher, from inside a dispatch. Nothing throws, and every state ends exactly once.
+     */
+    @Test
+    void aSinkThatEndsEverythingMidDispatchIsSurvived() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        NotifyEvent a = NotifyEvent.state(0.1f, 0.5f, "a");
+        NotifyEvent b = NotifyEvent.state(0.1f, 0.5f, "b");
+        NotifyEvent c = NotifyEvent.state(0.1f, 0.5f, "c");
+        fired(dispatcher, queueOf(a, b, c), 0.1f);
+        List<String> out = new ArrayList<>();
+        // a and b vanish; c stays. The first END a sink sees stops everything.
+        dispatcher.dispatch(queueOf(c), 0.1f, fire -> {
+            out.add(fire.name() + ":" + fire.phase());
+            if (fire.phase() == NotifyPhase.END && out.stream().filter(s -> s.endsWith("END")).count() == 1) {
+                dispatcher.endAll(f -> out.add(f.name() + ":" + f.phase() + "(all)"));
+            }
+        });
+        assertEquals(0, dispatcher.activeCount());
+        assertEquals(1, out.stream().filter(s -> s.startsWith("a:")).count(), "a ended once: " + out);
+        assertEquals(1, out.stream().filter(s -> s.startsWith("b:")).count(), "b ended once: " + out);
+        assertEquals(List.of("c:END(all)"), out.stream().filter(s -> s.startsWith("c:")).toList(),
+                "c was ended by the stop, and not ticked afterwards: " + out);
+    }
+
     /** The queue is drained by the dispatch, so nothing is delivered twice. */
     @Test
     void dispatchDrainsTheQueue() {
