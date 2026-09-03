@@ -18,6 +18,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
@@ -128,4 +130,12 @@ class CodecRoundTripTest {
         return tag;
     }
 
+    @Test
+    void theRootMotionSwitchSurvivesTheFileAndIsAbsentWhenOff() {
+        Clip off = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        assertFalse(ClipCodec.write(off).contains("enableRootMotion"));
+        assertFalse(ClipCodec.read(ClipCodec.write(off)).enableRootMotion());
+        Clip on = off.withRootMotionEnabled(true);
+        assertTrue(ClipCodec.read(ClipCodec.write(on)).enableRootMotion());
+    }
 }

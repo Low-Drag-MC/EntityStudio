@@ -119,7 +119,8 @@ public final class AdditiveBake {
         // were dropped here for exactly as long as it took the authoring scenario to look in the
         // saved file for one it had just placed.
         return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
-                copyNotifies(base), copyCurves(base), copyMarkers(base), base.rootMotion());
+                copyNotifies(base), copyCurves(base), copyMarkers(base), base.rootMotion())
+                .withRootMotionEnabled(base.enableRootMotion());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */

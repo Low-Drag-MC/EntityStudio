@@ -21,6 +21,14 @@ public final class Clip {
     private final ClipCurve[] curves;
     private final SyncMarker[] syncMarkers;
     private final RootMotionTrack rootMotion;   // nullable
+    /**
+     * Whether a montage playing this clip may take its {@link #rootMotion} as movement — Unreal's
+     * per-sequence {@code bEnableRootMotion} (doc 24 §4.9.1). Off by default: an imported clip
+     * carries its root track for the graph's in-place preview, and moving the owner is a choice
+     * the author makes per clip. The pose graph's own players read the graph-wide
+     * {@code RootMotionMode} instead and ignore this.
+     */
+    private final boolean enableRootMotion;
 
     /**
      * A clip with no named curves — every clip an importer produces, and every one written before
@@ -42,6 +50,11 @@ public final class Clip {
 
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
+        this(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion, false);
+    }
+
+    private Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
+                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion, boolean enableRootMotion) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -93,6 +106,15 @@ public final class Clip {
         // pair that brackets nothing and a position between them that means nothing.
         Arrays.sort(this.syncMarkers);
         this.rootMotion = rootMotion;
+        this.enableRootMotion = enableRootMotion;
+    }
+
+    /** The same clip with {@link #enableRootMotion()} set; this instance when nothing changes. */
+    public Clip withRootMotionEnabled(boolean on) {
+        if (on == enableRootMotion) {
+            return this;
+        }
+        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion, on);
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
@@ -115,6 +137,8 @@ public final class Clip {
     public int curveCount() { return curves.length; }
     public ClipCurve curve(int index) { return curves[index]; }
     public RootMotionTrack rootMotion() { return rootMotion; }
+    /** See the field: whether a montage may move the owner by this clip's root track. */
+    public boolean enableRootMotion() { return enableRootMotion; }
 
     /** Index of the curve with that name, or {@code -1}. Cold path: a clip carries a handful. */
     public int curveIndexOf(String curveName) {
@@ -194,23 +218,16 @@ public final class Clip {
         if (notifies.length == 0) {
             return;
         }
+        if (!loop) {
+            collectNonLooping(notifies, prevTime, curTime, duration, out);
+            return;
+        }
         if (curTime <= prevTime) {
-            float at = normalizeTime(curTime, loop);
+            float at = wrap(curTime, duration);
             for (NotifyEvent notify : notifies) {
                 if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
                     out.accept(notify, at, false);
                 }
-            }
-            return;
-        }
-        if (!loop) {
-            float to = Math.min(curTime, duration);
-            float from = prevTime;
-            if (from >= to) {
-                return;   // saturated at the end: nothing left to cross
-            }
-            for (NotifyEvent notify : notifies) {
-                report(notify, 0.0, from, to, to, out);
             }
             return;
         }
@@ -222,6 +239,35 @@ public final class Clip {
             for (NotifyEvent notify : notifies) {
                 report(notify, base, prevTime, curTime, at, out);
             }
+        }
+    }
+
+    /**
+     * The non-looping half of {@link #collectNotifies}'s rule, on any time-sorted notify array
+     * with a hard end at {@code end}: a montage's own notify track is one of these too, and it
+     * must cross its notifies exactly the way a clip crosses its own.
+     */
+    public static void collectNonLooping(NotifyEvent[] notifies, float prevTime, float curTime, float end,
+                                         NotifyCollector out) {
+        if (notifies.length == 0) {
+            return;
+        }
+        if (curTime <= prevTime) {
+            float at = Math.min(Math.max(curTime, 0f), end);
+            for (NotifyEvent notify : notifies) {
+                if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
+                    out.accept(notify, at, false);
+                }
+            }
+            return;
+        }
+        float to = Math.min(curTime, end);
+        float from = prevTime;
+        if (from >= to) {
+            return;   // saturated at the end: nothing left to cross
+        }
+        for (NotifyEvent notify : notifies) {
+            report(notify, 0.0, from, to, to, out);
         }
     }
 
@@ -241,7 +287,4 @@ public final class Clip {
         }
     }
 
-    private float normalizeTime(float time, boolean loop) {
-        return loop ? wrap(time, duration) : Math.min(Math.max(time, 0f), duration);
-    }
 }

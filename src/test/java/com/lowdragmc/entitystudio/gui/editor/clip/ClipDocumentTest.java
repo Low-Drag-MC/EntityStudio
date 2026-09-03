@@ -600,4 +600,21 @@ class ClipDocumentTest {
         return tag;
     }
 
+    @Test
+    void theRootMotionSwitchIsPartOfTheDocumentItsAssetAndItsSnapshot() {
+        ClipDocument doc = ClipDocument.empty("c");
+        assertFalse(doc.enableRootMotion());
+        int before = doc.version();
+        doc.setEnableRootMotion(true);
+        assertNotEquals(before, doc.version());
+        assertTrue(doc.toAsset().enableRootMotion());
+        assertTrue(ClipDocument.fromAsset(doc.toAsset()).enableRootMotion());
+
+        CompoundTag snapshot = doc.snapshot();
+        doc.setEnableRootMotion(false);
+        assertFalse(doc.toAsset().enableRootMotion());
+        doc.restore(snapshot);
+        assertTrue(doc.enableRootMotion());
+        assertTrue(doc.toAsset().enableRootMotion());
+    }
 }

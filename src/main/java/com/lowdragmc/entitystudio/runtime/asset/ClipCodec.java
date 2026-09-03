@@ -25,6 +25,10 @@ public final class ClipCodec {
         tag.putString("name", clip.name());
         tag.putFloat("duration", clip.duration());
         tag.putBoolean("loop", clip.loop());
+        // absent reads back as off, which is what every clip written before the switch existed means
+        if (clip.enableRootMotion()) {
+            tag.putBoolean("enableRootMotion", true);
+        }
 
         ListTag notifies = new ListTag();
         for (int i = 0; i < clip.notifyCount(); i++) {
@@ -121,7 +125,8 @@ public final class ClipCodec {
             CompoundTag markerTag = markersTag.getCompound(i);
             syncMarkers[i] = new SyncMarker(markerTag.getFloat("time"), markerTag.getString("name"));
         }
-        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion);
+        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion)
+                .withRootMotionEnabled(tag.getBoolean("enableRootMotion"));
     }
 
     private static CompoundTag writeCurve(ClipCurve curve) {

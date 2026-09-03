@@ -1,0 +1,176 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * NBT codec for {@link Montage} — the payload of an {@code .es_montage} asset (doc 24 §4.9.1).
+ *
+ * <p>Defaults are not written, the way {@link ClipCodec} leaves out empty curves: a montage with
+ * Unreal's default blends, no sync group and the default group is {@code name + slots + sections
+ * + notifies} and nothing else, and a key added later reads back as its default from every file
+ * saved before it existed. The editor's own segment ({@code esEditor}) is written beside this by
+ * the document, not here.
+ */
+public final class MontageCodec {
+    private MontageCodec() {
+    }
+
+    public static CompoundTag write(Montage montage) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", montage.name());
+        if (!Montage.DEFAULT_GROUP.equals(montage.group())) {
+            tag.putString("group", montage.group());
+        }
+
+        ListTag slots = new ListTag();
+        for (int i = 0; i < montage.slotTrackCount(); i++) {
+            slots.add(writeSlot(montage.slotTrack(i)));
+        }
+        tag.put("slots", slots);
+
+        ListTag sections = new ListTag();
+        for (int i = 0; i < montage.sectionCount(); i++) {
+            MontageSection section = montage.section(i);
+            CompoundTag sectionTag = new CompoundTag();
+            sectionTag.putString("name", section.name());
+            sectionTag.putFloat("time", section.time());
+            if (section.hasNext()) {
+                sectionTag.putString("next", section.next());
+            }
+            sections.add(sectionTag);
+        }
+        tag.put("sections", sections);
+
+        if (!MontageBlend.DEFAULT.equals(montage.blendIn())) {
+            tag.put("blendIn", writeBlend(montage.blendIn()));
+        }
+        if (!MontageBlend.DEFAULT.equals(montage.blendOut())) {
+            tag.put("blendOut", writeBlend(montage.blendOut()));
+        }
+        if (montage.blendOutTriggerTime() != Montage.BLEND_OUT_TRIGGER_DEFAULT) {
+            tag.putFloat("blendOutTriggerTime", montage.blendOutTriggerTime());
+        }
+        if (!montage.enableAutoBlendOut()) {
+            tag.putBoolean("autoBlendOut", false);
+        }
+        if (!montage.syncGroup().isEmpty()) {
+            tag.putString("syncGroup", montage.syncGroup());
+        }
+        if (montage.syncSlotIndex() != 0) {
+            tag.putInt("syncSlotIndex", montage.syncSlotIndex());
+        }
+
+        ListTag notifies = new ListTag();
+        for (int i = 0; i < montage.notifyCount(); i++) {
+            notifies.add(NotifyCodec.write(montage.notify(i)));
+        }
+        tag.put("notifies", notifies);
+        return tag;
+    }
+
+    public static Montage read(CompoundTag tag) {
+        String name = tag.getString("name");
+        String group = tag.contains("group", Tag.TAG_STRING) ? tag.getString("group") : Montage.DEFAULT_GROUP;
+
+        ListTag slotsTag = tag.getList("slots", Tag.TAG_COMPOUND);
+        List<MontageSlotTrack> slots = new ArrayList<>(slotsTag.size());
+        for (int i = 0; i < slotsTag.size(); i++) {
+            slots.add(readSlot(slotsTag.getCompound(i)));
+        }
+
+        ListTag sectionsTag = tag.getList("sections", Tag.TAG_COMPOUND);
+        List<MontageSection> sections = new ArrayList<>(sectionsTag.size());
+        for (int i = 0; i < sectionsTag.size(); i++) {
+            CompoundTag sectionTag = sectionsTag.getCompound(i);
+            sections.add(new MontageSection(sectionTag.getString("name"), sectionTag.getFloat("time"),
+                    sectionTag.getString("next")));
+        }
+
+        MontageBlend blendIn = tag.contains("blendIn", Tag.TAG_COMPOUND)
+                ? readBlend(tag.getCompound("blendIn")) : MontageBlend.DEFAULT;
+        MontageBlend blendOut = tag.contains("blendOut", Tag.TAG_COMPOUND)
+                ? readBlend(tag.getCompound("blendOut")) : MontageBlend.DEFAULT;
+        float blendOutTriggerTime = tag.contains("blendOutTriggerTime", Tag.TAG_FLOAT)
+                ? tag.getFloat("blendOutTriggerTime") : Montage.BLEND_OUT_TRIGGER_DEFAULT;
+        boolean autoBlendOut = !tag.contains("autoBlendOut", Tag.TAG_BYTE) || tag.getBoolean("autoBlendOut");
+        String syncGroup = tag.getString("syncGroup");
+        int syncSlotIndex = tag.getInt("syncSlotIndex");
+
+        ListTag notifiesTag = tag.getList("notifies", Tag.TAG_COMPOUND);
+        NotifyEvent[] notifies = new NotifyEvent[notifiesTag.size()];
+        for (int i = 0; i < notifies.length; i++) {
+            notifies[i] = NotifyCodec.read(notifiesTag.getCompound(i));
+        }
+        return new Montage(name, group, slots, sections, blendIn, blendOut, blendOutTriggerTime,
+                autoBlendOut, syncGroup, syncSlotIndex, notifies);
+    }
+
+    private static CompoundTag writeSlot(MontageSlotTrack track) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("slot", track.slot());
+        ListTag segments = new ListTag();
+        for (MontageSegment segment : track.segments()) {
+            CompoundTag segmentTag = new CompoundTag();
+            segmentTag.putString("clip", segment.clipName());
+            segmentTag.putFloat("startPos", segment.startPos());
+            segmentTag.putFloat("animStart", segment.animStart());
+            segmentTag.putFloat("animEnd", segment.animEnd());
+            if (segment.playRate() != 1f) {
+                segmentTag.putFloat("playRate", segment.playRate());
+            }
+            if (segment.loopCount() != 1) {
+                segmentTag.putInt("loopCount", segment.loopCount());
+            }
+            segments.add(segmentTag);
+        }
+        tag.put("segments", segments);
+        return tag;
+    }
+
+    private static MontageSlotTrack readSlot(CompoundTag tag) {
+        ListTag segmentsTag = tag.getList("segments", Tag.TAG_COMPOUND);
+        List<MontageSegment> segments = new ArrayList<>(segmentsTag.size());
+        for (int i = 0; i < segmentsTag.size(); i++) {
+            CompoundTag segmentTag = segmentsTag.getCompound(i);
+            segments.add(new MontageSegment(
+                    segmentTag.getString("clip"),
+                    segmentTag.getFloat("startPos"),
+                    segmentTag.getFloat("animStart"),
+                    segmentTag.getFloat("animEnd"),
+                    segmentTag.contains("playRate", Tag.TAG_FLOAT) ? segmentTag.getFloat("playRate") : 1f,
+                    segmentTag.contains("loopCount", Tag.TAG_INT) ? segmentTag.getInt("loopCount") : 1));
+        }
+        return new MontageSlotTrack(tag.getString("slot"), segments);
+    }
+
+    private static CompoundTag writeBlend(MontageBlend blend) {
+        CompoundTag tag = new CompoundTag();
+        tag.putFloat("time", blend.time());
+        if (blend.option() != AlphaBlendOption.DEFAULT) {
+            tag.putString("option", blend.option().name());
+        }
+        if (blend.hasBlendProfile()) {
+            tag.putString("profile", blend.blendProfile());
+        }
+        return tag;
+    }
+
+    private static MontageBlend readBlend(CompoundTag tag) {
+        return new MontageBlend(
+                tag.contains("time", Tag.TAG_FLOAT) ? tag.getFloat("time") : MontageBlend.DEFAULT_TIME,
+                AlphaBlendOption.parse(tag.getString("option"), AlphaBlendOption.DEFAULT),
+                tag.getString("profile"));
+    }
+}

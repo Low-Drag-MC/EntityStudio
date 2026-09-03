@@ -60,7 +60,7 @@ import java.util.Set;
  * root joint's curve (doc 05 §4) and editing the pose curves without re-extracting would leave the
  * two describing different motion.
  */
-public final class ClipDocument {
+public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLanes {
 
     /** {@link Clip} requires a positive duration; this is the importer's own single-pose fallback. */
     public static final float MIN_DURATION = 1f / 60f;
@@ -75,16 +75,11 @@ public final class ClipDocument {
 
     private String name;
     private boolean loop;
+    private boolean enableRootMotion;
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
-    private final List<Notify> notifies = new ArrayList<>();
-    /**
-     * How many notify lanes the timeline shows — Unreal's {@code AnimNotifyTracks}, which is
-     * editor data ({@code AnimSequenceBase.h}: {@code WITH_EDITORONLY_DATA}). Never below one, and
-     * never below the highest lane a notify sits on; an empty lane an author added survives a
-     * save because it is written to the editor-only segment.
-     */
-    private int notifyLaneCount = 1;
+    /** The notifies and their lanes — the edits live on {@link NotifyLaneList}, shared with the montage document. */
+    private final NotifyLaneList notifyLanes = new NotifyLaneList(this::touch);
     /**
      * Sync markers — landmarks other clips line themselves up against, not things that fire.
      * See {@link com.lowdragmc.entitystudio.core.clip.SyncMarker}.
@@ -305,29 +300,30 @@ public final class ClipDocument {
      * when {@link #duration()} is zero, a window otherwise. Mutable, through the document.
      */
     public static final class Notify {
-        private float time;
-        private float duration;
-        private int track;
-        private String name;
+        // package-private: NotifyLaneList is the one other writer, and it lives beside this class
+        float time;
+        float duration;
+        int track;
+        String name;
         /** Structured arguments; see {@link NotifyEvent}. Live — mutate through the document. */
-        private CompoundTag args;
+        CompoundTag args;
         /** What runs it, or null for a named notify. Live: its rows edit it in place. */
         @Nullable
-        private NotifyHandler handler;
-        private float triggerWeightThreshold = NotifyEvent.DEFAULT_WEIGHT_THRESHOLD;
-        private float triggerChance = 1f;
-        private boolean triggerOnDedicatedServer = true;
-        private boolean triggerOnFollower;
-        private NotifyTickType tickType = NotifyTickType.QUEUED;
+        NotifyHandler handler;
+        float triggerWeightThreshold = NotifyEvent.DEFAULT_WEIGHT_THRESHOLD;
+        float triggerChance = 1f;
+        boolean triggerOnDedicatedServer = true;
+        boolean triggerOnFollower;
+        NotifyTickType tickType = NotifyTickType.QUEUED;
 
-        private Notify(float time, String name, CompoundTag args, int track) {
+        Notify(float time, String name, CompoundTag args, int track) {
             this.time = time;
             this.name = name;
             this.args = args == null ? new CompoundTag() : args;
             this.track = track;
         }
 
-        private Notify(NotifyEvent from) {
+        Notify(NotifyEvent from) {
             this(from.time(), from.name(), from.args(), from.track());   // args() copies
             duration = from.duration();
             handler = from.handler() == null ? null : from.handler().copy();
@@ -380,6 +376,7 @@ public final class ClipDocument {
 
     public static ClipDocument fromAsset(Clip clip) {
         ClipDocument doc = new ClipDocument(clip.name(), clip.loop(), clip.duration(), clip.rootMotion());
+        doc.enableRootMotion = clip.enableRootMotion();
         for (int t = 0; t < clip.trackCount(); t++) {
             Track track = clip.track(t);
             Channel channel = new Channel(track.jointName(), track.path(), track.interp());
@@ -387,9 +384,9 @@ public final class ClipDocument {
             doc.channels.add(channel);
         }
         for (int n = 0; n < clip.notifyCount(); n++) {
-            doc.notifies.add(new Notify(clip.notify(n)));
+            doc.notifyLanes.addFromEvent(clip.notify(n));
         }
-        doc.notifyLaneCount = doc.lanesInUse();
+        doc.notifyLanes.fitLanes();
         for (int m = 0; m < clip.syncMarkerCount(); m++) {
             doc.markers.add(new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
         }
@@ -519,6 +516,7 @@ public final class ClipDocument {
             }
             tracks.add(buildTrack(channel));
         }
+        List<Notify> notifies = notifyLanes.notifies();
         NotifyEvent[] events = new NotifyEvent[notifies.size()];
         for (int i = 0; i < events.length; i++) {
             events[i] = notifies.get(i).toEvent(duration);
@@ -538,7 +536,8 @@ public final class ClipDocument {
                     Math.min(marker.time, duration), marker.name);
         }
         return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events,
-                built.toArray(new ClipCurve[0]), syncMarkers, rootMotion);
+                built.toArray(new ClipCurve[0]), syncMarkers, rootMotion)
+                .withRootMotionEnabled(enableRootMotion);
     }
 
     private Track buildTrack(Channel channel) {
@@ -623,6 +622,15 @@ public final class ClipDocument {
         touch();
     }
 
+    /** {@link Clip#enableRootMotion()}: whether a montage may move the owner by this clip. */
+    public boolean enableRootMotion() { return enableRootMotion; }
+
+    public void setEnableRootMotion(boolean value) {
+        if (value == enableRootMotion) return;
+        enableRootMotion = value;
+        touch();
+    }
+
     /** The effective duration: never below the content, never zero. */
     public float duration() {
         return Math.max(Math.max(authoredDuration, contentEnd()), MIN_DURATION);
@@ -670,7 +678,7 @@ public final class ClipDocument {
         for (Channel channel : channels) {
             end = Math.max(end, channel.endTime());
         }
-        for (Notify notify : notifies) {
+        for (Notify notify : notifyLanes.notifies()) {
             end = Math.max(end, notify.time);
         }
         for (Marker marker : markers) {
@@ -1269,207 +1277,75 @@ public final class ClipDocument {
         markers.sort(Comparator.comparingDouble(Marker::time));
     }
 
-    // ------------------------------------------------------------------ notifies
+    // ------------------------------------------------------------------ notifies (NotifyLanes)
 
     /** Live view, ordered by time. */
-    public List<Notify> notifies() { return notifies; }
+    @Override
+    public List<Notify> notifies() { return notifyLanes.notifies(); }
 
     /** A point on lane 0. */
     public Notify addNotify(float time, String name, @Nullable CompoundTag args) {
         return addNotify(time, name, args, 0);
     }
 
+    @Override
     public Notify addNotify(float time, String name, @Nullable CompoundTag args, int track) {
-        Notify notify = new Notify(Math.max(0f, time), name == null ? "" : name,
-                args == null ? new CompoundTag() : args.copy(), Math.max(0, track));
-        notifies.add(notify);
-        notifyLaneCount = Math.max(notifyLaneCount, notify.track + 1);
-        sortNotifies();
-        touch();
-        return notify;
+        return notifyLanes.add(time, name, args, track);
     }
 
-    /**
-     * Puts an existing notify back — what an undo does.
-     *
-     * <p><b>The same instance, not an equal one.</b> Other history entries hold references to it:
-     * a "move this notify" entry captured the object, and if undoing the *add* and redoing it
-     * produced a fresh instance, that move would afterwards be mutating something the document no
-     * longer contains. It would not throw; the notify would simply stop responding to its own undo
-     * history, which is exactly how an undo stack comes to disagree with the document.
-     */
-    public void insertNotify(Notify notify) {
-        if (notifies.contains(notify)) {
-            return;
-        }
-        notifies.add(notify);
-        notifyLaneCount = Math.max(notifyLaneCount, notify.track + 1);
-        sortNotifies();
-        touch();
-    }
+    /** Puts an existing notify back — the same instance; see {@link NotifyLaneList#insert}. */
+    public void insertNotify(Notify notify) { notifyLanes.insert(notify); }
 
-    public boolean removeNotify(Notify notify) {
-        if (!notifies.remove(notify)) return false;
-        touch();
-        return true;
-    }
+    @Override
+    public boolean removeNotify(Notify notify) { return notifyLanes.remove(notify); }
 
-    public void moveNotify(Notify notify, float time) {
-        float at = Math.max(0f, time);
-        if (at == notify.time) return;
-        notify.time = at;
-        sortNotifies();
-        touch();
-    }
+    @Override
+    public void moveNotify(Notify notify, float time) { notifyLanes.move(notify, time); }
 
-    /** Zero makes it a point again; the window is clamped into the clip only on the way to the asset. */
-    public void setNotifyDuration(Notify notify, float duration) {
-        float length = Math.max(0f, duration);
-        if (length == notify.duration) return;
-        notify.duration = length;
-        touch();
-    }
+    @Override
+    public void setNotifyDuration(Notify notify, float duration) { notifyLanes.setDuration(notify, duration); }
 
-    public void setNotifyTrack(Notify notify, int track) {
-        int lane = Math.max(0, track);
-        if (lane == notify.track) return;
-        notify.track = lane;
-        notifyLaneCount = Math.max(notifyLaneCount, lane + 1);
-        sortNotifies();
-        touch();
-    }
+    @Override
+    public void setNotifyTrack(Notify notify, int track) { notifyLanes.setTrack(notify, track); }
 
-    public void setNotifyName(Notify notify, String name) {
-        String next = name == null ? "" : name;
-        if (next.equals(notify.name)) return;
-        notify.name = next;
-        touch();
-    }
+    @Override
+    public void setNotifyName(Notify notify, String name) { notifyLanes.setName(notify, name); }
 
-    public void setNotifyArgs(Notify notify, @Nullable CompoundTag args) {
-        CompoundTag next = args == null ? new CompoundTag() : args.copy();
-        if (next.equals(notify.args)) return;
-        notify.args = next;
-        touch();
-    }
+    @Override
+    public void setNotifyArgs(Notify notify, @Nullable CompoundTag args) { notifyLanes.setArgs(notify, args); }
 
-    /** A different kind is a different object; null makes the notify a named one. */
-    public void setNotifyHandler(Notify notify, @Nullable NotifyHandler handler) {
-        if (handler == notify.handler) return;
-        notify.handler = handler;
-        touch();
-    }
+    @Override
+    public void setNotifyHandler(Notify notify, @Nullable NotifyHandler handler) { notifyLanes.setHandler(notify, handler); }
 
-    /** A handler's own rows edited it in place; the document only learns that something changed. */
-    public void notifyHandlerEdited(Notify notify) {
-        if (notify.handler != null) {
-            touch();
-        }
-    }
+    @Override
+    public void notifyHandlerEdited(Notify notify) { notifyLanes.handlerEdited(notify); }
 
-    public void setNotifyWeightThreshold(Notify notify, float threshold) {
-        float next = Math.max(0f, threshold);
-        if (next == notify.triggerWeightThreshold) return;
-        notify.triggerWeightThreshold = next;
-        touch();
-    }
+    @Override
+    public void setNotifyWeightThreshold(Notify notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
 
-    public void setNotifyChance(Notify notify, float chance) {
-        float next = Math.max(0f, Math.min(1f, chance));
-        if (next == notify.triggerChance) return;
-        notify.triggerChance = next;
-        touch();
-    }
+    @Override
+    public void setNotifyChance(Notify notify, float chance) { notifyLanes.setChance(notify, chance); }
 
-    public void setNotifyDedicatedServer(Notify notify, boolean on) {
-        if (on == notify.triggerOnDedicatedServer) return;
-        notify.triggerOnDedicatedServer = on;
-        touch();
-    }
+    @Override
+    public void setNotifyDedicatedServer(Notify notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
 
-    public void setNotifyFollower(Notify notify, boolean on) {
-        if (on == notify.triggerOnFollower) return;
-        notify.triggerOnFollower = on;
-        touch();
-    }
+    @Override
+    public void setNotifyFollower(Notify notify, boolean on) { notifyLanes.setFollower(notify, on); }
 
-    public void setNotifyTickType(Notify notify, NotifyTickType tickType) {
-        NotifyTickType next = tickType == null ? NotifyTickType.QUEUED : tickType;
-        if (next == notify.tickType) return;
-        notify.tickType = next;
-        touch();
-    }
+    @Override
+    public void setNotifyTickType(Notify notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
 
-    private void sortNotifies() {
-        notifies.sort(Comparator.comparingDouble(Notify::time).thenComparingInt(Notify::track));
-    }
+    @Override
+    public int notifyLaneCount() { return notifyLanes.laneCount(); }
 
-    /** Lowest lane count that shows every notify: one more than the highest lane in use, at least one. */
-    private int lanesInUse() {
-        int lanes = 1;
-        for (Notify notify : notifies) {
-            lanes = Math.max(lanes, notify.track + 1);
-        }
-        return lanes;
-    }
+    @Override
+    public int addNotifyLane() { return notifyLanes.addLane(); }
 
-    /** How many notify lanes the timeline shows. */
-    public int notifyLaneCount() {
-        return Math.max(notifyLaneCount, lanesInUse());
-    }
+    @Override
+    public boolean removeNotifyLane(int lane) { return notifyLanes.removeLane(lane); }
 
-    /** One more lane, below the last. Unreal's "Add Notify Track". */
-    public int addNotifyLane() {
-        notifyLaneCount = notifyLaneCount() + 1;
-        touch();
-        return notifyLaneCount - 1;
-    }
-
-    /**
-     * Removes a lane and closes the gap — every notify on a later lane moves up one. Refused for
-     * a lane that still carries a notify (Unreal asks first; we simply do not offer it), and for
-     * the last lane standing.
-     */
-    public boolean removeNotifyLane(int lane) {
-        if (lane < 0 || notifyLaneCount() <= 1 || lane >= notifyLaneCount()) {
-            return false;
-        }
-        for (Notify notify : notifies) {
-            if (notify.track == lane) {
-                return false;
-            }
-        }
-        for (Notify notify : notifies) {
-            if (notify.track > lane) {
-                notify.track--;
-            }
-        }
-        notifyLaneCount = notifyLaneCount() - 1;
-        sortNotifies();
-        touch();
-        return true;
-    }
-
-    /**
-     * Replaces the whole notify list from a snapshot.
-     *
-     * <p><b>Snapshot/restore rather than inverse operations.</b> The timeline's undo for notifies is
-     * "here is what the list looked like", which is Photon's shape — and it sidesteps the trap the
-     * previous version fell into: an undo that re-created a notify left every other history entry
-     * holding an object the document no longer contained, silently.
-     *
-     * <p>New {@link Notify} instances every time, deliberately. Nothing outside a single interaction
-     * may hold one across an undo, and that is easier to guarantee than to remember.
-     */
-    public void replaceNotifies(List<Notify> snapshot, int laneCount) {
-        notifies.clear();
-        for (Notify notify : snapshot) {
-            notifies.add(notify.copy());
-        }
-        notifyLaneCount = Math.max(1, laneCount);
-        sortNotifies();
-        touch();
-    }
+    @Override
+    public void replaceNotifies(List<Notify> snapshot, int laneCount) { notifyLanes.replace(snapshot, laneCount); }
 
     /** The marker half of {@link #replaceNotifies}, and what a marker lane's undo restores. */
     public void replaceMarkers(List<float[]> times, List<String> names) {
@@ -1507,12 +1383,12 @@ public final class ClipDocument {
         ClipDocument other = fromAsset(ClipCodec.read(tag));
         name = other.name;
         loop = other.loop;
+        enableRootMotion = other.enableRootMotion;
         authoredDuration = other.authoredDuration;
         rootMotion = other.rootMotion;
         channels.clear();
         channels.addAll(other.channels);
-        notifies.clear();
-        notifies.addAll(other.notifies);
+        notifyLanes.copyFrom(other.notifyLanes);
         markers.clear();
         markers.addAll(other.markers);
         curves.clear();
@@ -1550,10 +1426,7 @@ public final class ClipDocument {
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
-        // only when the author added an empty lane: the ones in use are implied by the notifies
-        if (notifyLaneCount > lanesInUse()) {
-            tag.putInt("notifyLanes", notifyLaneCount);
-        }
+        notifyLanes.writeExtraLanes(tag, "notifyLanes");
         return tag;
     }
 
@@ -1562,7 +1435,7 @@ public final class ClipDocument {
         additive.clear();
         previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
-        notifyLaneCount = Math.max(lanesInUse(), tag == null ? 1 : tag.getInt("notifyLanes"));
+        notifyLanes.readExtraLanes(tag, "notifyLanes");
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {

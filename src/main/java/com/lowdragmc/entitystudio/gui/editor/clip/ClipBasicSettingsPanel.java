@@ -103,6 +103,13 @@ public class ClipBasicSettingsPanel extends UIElement {
                 loop.setTips(Component.translatable("es.clip.loop.tips"));
                 group.addConfigurator(loop);
 
+                BooleanConfigurator rootMotion = new BooleanConfigurator("es.clip.root_motion",
+                        document::enableRootMotion,
+                        value -> view.editRow("es.clip.edit.root_motion", () -> document.setEnableRootMotion(value)),
+                        document.enableRootMotion(), false);
+                rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
+                group.addConfigurator(rootMotion);
+
                 // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
                 // the content is not refused, it simply does not take: the row snaps back on the
                 // next rebuild, which is the honest way to show "the keys decide this".
@@ -120,6 +127,8 @@ public class ClipBasicSettingsPanel extends UIElement {
                         () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
                 group.addConfigurator(readOnlyRow("es.clip.loop",
                         () -> String.valueOf(document.loop())));
+                group.addConfigurator(readOnlyRow("es.clip.root_motion",
+                        () -> String.valueOf(document.enableRootMotion())));
             }
             group.addConfigurator(readOnlyRow("es.clip.summary", this::summary));
 

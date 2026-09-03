@@ -1,0 +1,110 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MontageCodecTest {
+
+    private static final float EPS = 1e-6f;
+
+    @Test
+    void everythingSurvivesTheRoundTrip() {
+        CompoundTag args = new CompoundTag();
+        args.putFloat("damage", 3f);
+        Montage montage = new Montage("Attack", "Combat",
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(
+                                new MontageSegment("swing", 0f, 0.1f, 0.9f, 1.5f, 2),
+                                new MontageSegment("recover", 1.0666667f, 0f, 0.5f, -1f, 1))),
+                        new MontageSlotTrack("UpperBody", List.of())),
+                List.of(new MontageSection("Start", 0f, "Loop"),
+                        new MontageSection("Loop", 0.5f, "Loop"),
+                        new MontageSection("End", 1.2f)),
+                new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "UpperOnly"),
+                new MontageBlend(0.4f, AlphaBlendOption.LINEAR, ""),
+                0.3f, false, "Locomotion", 2,
+                new NotifyEvent[]{
+                        NotifyEvent.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT)
+                                .withArgs(args),
+                        NotifyEvent.point(0.05f, "Swing").withTrack(1)});
+
+        Montage back = MontageCodec.read(MontageCodec.write(montage));
+
+        assertEquals("Attack", back.name());
+        assertEquals("Combat", back.group());
+        assertEquals(2, back.slotTrackCount());
+        assertEquals(montage.slotTrack(0), back.slotTrack(0));
+        assertEquals(montage.slotTrack(1), back.slotTrack(1));
+        assertEquals(3, back.sectionCount());
+        for (int i = 0; i < 3; i++) {
+            assertEquals(montage.section(i), back.section(i));
+        }
+        assertEquals(montage.blendIn(), back.blendIn());
+        assertEquals(montage.blendOut(), back.blendOut());
+        assertEquals(0.3f, back.blendOutTriggerTime(), EPS);
+        assertFalse(back.enableAutoBlendOut());
+        assertEquals("Locomotion", back.syncGroup());
+        assertEquals(2, back.syncSlotIndex());
+        assertEquals(2, back.notifyCount());
+        assertEquals("Swing", back.notify(0).name());
+        assertEquals(1, back.notify(0).track());
+        assertEquals("DamageWindow", back.notify(1).name());
+        assertEquals(0.2f, back.notify(1).duration(), EPS);
+        assertTrue(back.notify(1).isBranchingPoint());
+        assertEquals(3f, back.notify(1).argsView().getFloat("damage"), 0f);
+        assertEquals(montage.length(), back.length(), EPS);
+    }
+
+    @Test
+    void aDefaultMontageWritesOnlyWhatItMustAndReadsBackAsDefaults() {
+        Montage montage = new Montage("Plain", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("idle", 0f, 1f)))),
+                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0, Clip.NO_NOTIFIES);
+        CompoundTag tag = MontageCodec.write(montage);
+        assertEquals(Set.of("name", "slots", "sections", "notifies"), tag.getAllKeys());
+        CompoundTag segment = tag.getList("slots", 10).getCompound(0).getList("segments", 10).getCompound(0);
+        assertEquals(Set.of("clip", "startPos", "animStart", "animEnd"), segment.getAllKeys());
+
+        Montage back = MontageCodec.read(tag);
+        assertEquals(Montage.DEFAULT_GROUP, back.group());
+        assertEquals(MontageBlend.DEFAULT, back.blendIn());
+        assertEquals(MontageBlend.DEFAULT, back.blendOut());
+        assertEquals(-1f, back.blendOutTriggerTime(), 0f);
+        assertTrue(back.enableAutoBlendOut());
+        assertEquals("", back.syncGroup());
+        assertEquals(0, back.syncSlotIndex());
+        assertEquals(1, back.slotTrack(0).segments().get(0).loopCount());
+        assertEquals(1f, back.slotTrack(0).segments().get(0).playRate(), 0f);
+    }
+
+    @Test
+    void anOptionNameFromAnotherBuildFallsBackToTheDefaultCurve() {
+        CompoundTag blend = new CompoundTag();
+        blend.putFloat("time", 0.5f);
+        blend.putString("option", "Bezier");
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", "m");
+        tag.put("blendIn", blend);
+        Montage back = MontageCodec.read(tag);
+        assertEquals(0.5f, back.blendIn().time(), 0f);
+        assertEquals(AlphaBlendOption.DEFAULT, back.blendIn().option());
+        assertEquals(0, back.sectionCount());
+        assertEquals(0, back.slotTrackCount());
+    }
+}
