@@ -35,7 +35,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link JointPoseHandle}, which is the object these rows are drawn from. There is no mode to arm:
  * see {@link ClipRecorder}.
  */
-public class ClipDetailsPanel extends UIElement {
+public class ClipDetailsPanel extends UIElement
+        implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.Details {
 
     private final ClipEditorState state;
     private final ClipEditorView view;

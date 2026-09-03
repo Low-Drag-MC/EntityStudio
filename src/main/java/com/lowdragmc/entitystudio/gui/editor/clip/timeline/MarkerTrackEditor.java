@@ -35,7 +35,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
     @Override
     protected List<ClipDocument.Marker> points(ClipTimelineContext ctx, ClipTrack track) {
-        return ctx.state().document.markers();
+        return ClipTimelineContext.clipDocument(ctx).markers();
     }
 
     @Override
@@ -49,17 +49,20 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected ClipDocument.Marker addPoint(ClipDocument document, ClipTrack track, float time) {
+    protected ClipDocument.Marker addPoint(TimelineDocument timelineDocument, ClipTrack track, float time) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         return document.addMarker(time, "Marker");
     }
 
     @Override
-    protected void movePoint(ClipDocument document, ClipDocument.Marker point, float time) {
+    protected void movePoint(TimelineDocument timelineDocument, ClipDocument.Marker point, float time) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         document.moveMarker(point, time);
     }
 
     @Override
-    protected void removePoint(ClipDocument document, ClipDocument.Marker point) {
+    protected void removePoint(TimelineDocument timelineDocument, ClipDocument.Marker point) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         document.removeMarker(point);
     }
 
@@ -106,7 +109,7 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, ClipDocument.Marker marker,
                               ConfiguratorGroup group) {
-        ClipDocument document = ctx.state().document;
+        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         boolean readOnly = !ctx.writable();
         StringConfigurator name = new StringConfigurator("es.clip.marker.name",
                 marker::name, value -> {
@@ -125,7 +128,8 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected void relabel(ClipDocument document, ClipDocument.Marker point, String label) {
+    protected void relabel(TimelineDocument timelineDocument, ClipDocument.Marker point, String label) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         document.setMarkerName(point, label);
     }
 
@@ -135,7 +139,8 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected Object snapshot(ClipDocument document) {
+    protected Object snapshot(TimelineDocument timelineDocument) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         List<float[]> times = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (ClipDocument.Marker marker : document.markers()) {
@@ -146,7 +151,8 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     }
 
     @Override
-    protected void restore(ClipDocument document, Object snapshot) {
+    protected void restore(TimelineDocument timelineDocument, Object snapshot) {
+        ClipDocument document = (ClipDocument) timelineDocument;
         MarkerSnapshot s = (MarkerSnapshot) snapshot;
         document.replaceMarkers(s.times(), s.names());
     }

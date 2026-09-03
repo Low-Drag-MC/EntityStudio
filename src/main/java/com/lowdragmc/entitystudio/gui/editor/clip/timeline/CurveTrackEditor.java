@@ -56,7 +56,7 @@ public class CurveTrackEditor extends CurveRowEditor {
     @Nullable
     private ClipDocument.Curve curveOf(ClipTimelineContext ctx, ClipTrack track) {
         if (track instanceof CurveTrack row) {
-            return ctx.state().document.curve(row.curve().name());
+            return ClipTimelineContext.clipDocument(ctx).curve(row.curve().name());
         }
         return null;
     }
@@ -89,7 +89,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         value.bindDataSource(SupplierDataSource.of(() -> {
             ClipDocument.Curve curve = curveOf(ctx, track);
             return Component.literal(curve == null ? "-" : String.format(Locale.ROOT, "%.3f",
-                    ctx.state().document.sampleCurve(curve, ctx.playhead())));
+                    ClipTimelineContext.clipDocument(ctx).sampleCurve(curve, ctx.playhead())));
         }));
         value.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         ClipTimelineContext.styleLabel(value);
@@ -142,7 +142,7 @@ public class CurveTrackEditor extends CurveRowEditor {
             StringConfigurator rename = new StringConfigurator("es.clip.curve.name",
                     curve::name, value -> {
                 String previous = curve.name();
-                if (ctx.state().document.renameCurve(curve, value)) {
+                if (ClipTimelineContext.clipDocument(ctx).renameCurve(curve, value)) {
                     // the row's key IS the name, so its UI state is a different row afterwards
                     ctx.pushApplied("es.clip.edit.rename_curve",
                             () -> renameTo(ctx, curve, value), () -> renameTo(ctx, curve, previous));
@@ -156,7 +156,7 @@ public class CurveTrackEditor extends CurveRowEditor {
     }
 
     private void renameTo(ClipTimelineContext ctx, ClipDocument.Curve curve, String name) {
-        ctx.state().document.renameCurve(curve, name);
+        ClipTimelineContext.clipDocument(ctx).renameCurve(curve, name);
         ctx.requestRebuild();
     }
 
@@ -183,7 +183,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         if (!ctx.writable()) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         ClipDocument.Curve created = document.addCurve("Curve", Interpolation.LINEAR);
         ctx.pushApplied("es.clip.edit.add_curve",
                 () -> {
@@ -205,7 +205,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         if (curve == null || !ctx.writable()) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         document.removeCurve(curve);
         ctx.pushApplied("es.clip.edit.remove_curve",
                 () -> {

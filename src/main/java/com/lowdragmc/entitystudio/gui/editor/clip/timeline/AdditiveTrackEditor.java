@@ -103,7 +103,7 @@ public final class AdditiveTrackEditor {
 
         @Override
         protected List<CurveRef> curvesOf(ClipTimelineContext ctx, ClipTrack track) {
-            return curvesFor(ctx.state().document, jointOf(track), null);
+            return curvesFor(ClipTimelineContext.clipDocument(ctx), jointOf(track), null);
         }
 
         @Override
@@ -166,7 +166,7 @@ public final class AdditiveTrackEditor {
                 return;
             }
             menu.leaf("es.clip.key", () -> {
-                ctx.state().setFocusedJoint(jointOf(track));
+                ((com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorState) ctx.state()).setFocusedJoint(jointOf(track));
                 ctx.keyPosedBones();
             });
             menu.leaf("es.clip.additive.remove", () -> removeJoint(ctx, track));
@@ -187,7 +187,7 @@ public final class AdditiveTrackEditor {
         }
 
         private void removeJoint(ClipTimelineContext ctx, ClipTrack track) {
-            ClipDocument document = ctx.state().document;
+            ClipDocument document = ClipTimelineContext.clipDocument(ctx);
             CompoundTag before = document.editorSegment();
             if (!document.removeAdditiveJoint(jointOf(track))) {
                 return;
@@ -212,7 +212,7 @@ public final class AdditiveTrackEditor {
         @Override
         protected List<CurveRef> curvesOf(ClipTimelineContext ctx, ClipTrack track) {
             if (track instanceof AdditiveTrack.Axis row) {
-                return curvesFor(ctx.state().document, row.channel().jointName(), row.channel().path());
+                return curvesFor(ClipTimelineContext.clipDocument(ctx), row.channel().jointName(), row.channel().path());
             }
             return List.of();
         }
@@ -262,7 +262,7 @@ public final class AdditiveTrackEditor {
         if (!ctx.writable() || jointName == null || jointName.isEmpty()) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
         if (document.additiveChannel(jointName, ClipDocument.AdditivePath.TRANSLATION) != null) {
             return;   // already has a row
         }

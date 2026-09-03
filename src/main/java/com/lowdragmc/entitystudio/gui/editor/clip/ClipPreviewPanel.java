@@ -40,7 +40,8 @@ import org.joml.Vector3f;
  * The mirror also brings rendering and per-frame advancement with it, so this class has no draw
  * hook of its own.
  */
-public class ClipPreviewPanel extends UIElement {
+public class ClipPreviewPanel extends UIElement
+        implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.Preview {
 
 
     /**

@@ -37,7 +37,16 @@ public interface ClipTimelineContext {
 
     // ------------------------------------------------------------------ the document
 
-    ClipEditorState state();
+    /** The editor's shared state: playhead, snapping, the document behind the rows. */
+    TimelineState state();
+
+    /**
+     * The clip, for a row that only exists on a clip timeline — curves, corrections, sync markers.
+     * A notify lane must not call this: it is on both timelines and reads {@link NotifyLanes}.
+     */
+    static ClipDocument clipDocument(ClipTimelineContext ctx) {
+        return ((ClipEditorState) ctx.state()).document;
+    }
 
     /** False for a clip that lives where nothing can write — every editor must honour it. */
     boolean writable();

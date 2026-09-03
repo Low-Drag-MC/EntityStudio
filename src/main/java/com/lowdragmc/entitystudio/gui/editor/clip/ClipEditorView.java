@@ -53,7 +53,8 @@ import java.util.function.Predicate;
  * how an undo stack comes to disagree with the document it is undoing. The pair also lets one drag
  * be one history entry rather than one per mouse-move frame.
  */
-public class ClipEditorView extends View {
+public class ClipEditorView extends View
+        implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost {
 
     private static final String VIEW_NAME = "es.clip.view";
 

@@ -104,7 +104,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** Sets a window's length — the far end of an end-handle drag. Only a lane with windows overrides. */
-    protected void resizePoint(ClipDocument document, T point, float duration) {
+    protected void resizePoint(TimelineDocument document, T point, float duration) {
     }
 
     /** Extra entries for the lane's right-click menu — lane management, for a lane that has any. */
@@ -115,19 +115,24 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /** Shown beside the point while Ctrl is held, and as the first tooltip line. */
     protected abstract String labelOf(T point);
 
-    protected abstract T addPoint(ClipDocument document, ClipTrack track, float time);
+    /** Whether the label is drawn without Ctrl — a lane whose points are known by name, like sections. */
+    protected boolean alwaysLabelled() {
+        return false;
+    }
 
-    protected abstract void movePoint(ClipDocument document, T point, float time);
+    protected abstract T addPoint(TimelineDocument document, ClipTrack track, float time);
 
-    protected abstract void removePoint(ClipDocument document, T point);
+    protected abstract void movePoint(TimelineDocument document, T point, float time);
+
+    protected abstract void removePoint(TimelineDocument document, T point);
 
     /** The colour of an unselected point. */
     protected abstract int pointColour(ClipTimelineContext ctx, T point);
 
     /** The whole list, captured for undo. Opaque here; only {@link #restore} reads it. */
-    protected abstract Object snapshot(ClipDocument document);
+    protected abstract Object snapshot(TimelineDocument document);
 
-    protected abstract void restore(ClipDocument document, Object snapshot);
+    protected abstract void restore(TimelineDocument document, Object snapshot);
 
     /** Whether two snapshots put every point at the same time — "was that a drag or a click". */
     protected abstract boolean sameTimes(Object a, Object b);
@@ -271,7 +276,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             DrawerHelper.drawSolidRect(graphics, sx - 0.5f, y + 2, 1, height - 4,
                     selected ? TICK_LINE_SELECTED : TICK_LINE);
             DrawerHelper.drawSolidRect(graphics, sx - 2.5f, cy - 2.5f, 5, 5, colour);
-            if (ctrl) {
+            if (ctrl || alwaysLabelled()) {
                 DrawerHelper.drawText(graphics, labelOf(point), sx + 4, cy - 4, 1f, ColorPattern.WHITE.color);
             }
         }
@@ -445,7 +450,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         for (T point : st.selected) {
             st.dragOrigins.put(point, timeOf(point));
         }
-        st.dragSnapshot = snapshot(ctx.state().document);
+        st.dragSnapshot = snapshot(ctx.state().timelineDocument());
         ctx.beginScrub();
     }
 
@@ -472,7 +477,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             delta = -earliest;
         }
         for (var entry : st.dragOrigins.entrySet()) {
-            movePoint(ctx.state().document, entry.getKey(), Math.max(0f, entry.getValue() + delta));
+            movePoint(ctx.state().timelineDocument(), entry.getKey(), Math.max(0f, entry.getValue() + delta));
         }
         ctx.refreshPreview();
         e.stopPropagation();
@@ -488,7 +493,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (before == null) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        TimelineDocument document = ctx.state().timelineDocument();
         Object after = snapshot(document);
         if (sameTimes(before, after)) {
             return;   // a click, not a drag — no history entry
@@ -500,7 +505,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     private void beginResize(ClipTimelineContext ctx, PointUIState<T> st, T point) {
         st.resizing = point;
-        st.dragSnapshot = snapshot(ctx.state().document);
+        st.dragSnapshot = snapshot(ctx.state().timelineDocument());
         ctx.beginScrub();
     }
 
@@ -515,7 +520,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             return;
         }
         float end = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), java.util.Set.of(point));
-        resizePoint(ctx.state().document, point, Math.max(0f, end - timeOf(point)));
+        resizePoint(ctx.state().timelineDocument(), point, Math.max(0f, end - timeOf(point)));
         ctx.refreshPreview();
         e.stopPropagation();
     }
@@ -528,7 +533,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (before == null) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        TimelineDocument document = ctx.state().timelineDocument();
         Object after = snapshot(document);
         if (sameTimes(before, after)) {
             return;   // grabbed and let go
@@ -569,7 +574,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     @SuppressWarnings("unchecked")
     public void addAt(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float time) {
         PointUIState<T> st = (PointUIState<T>) state;
-        ClipDocument document = ctx.state().document;
+        TimelineDocument document = ctx.state().timelineDocument();
         Object before = snapshot(document);
         T created = addPoint(document, track, Math.max(0f, time));
         Object after = snapshot(document);
@@ -586,7 +591,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (!ctx.writable() || st.selected.isEmpty()) {
             return;
         }
-        ClipDocument document = ctx.state().document;
+        TimelineDocument document = ctx.state().timelineDocument();
         Object before = snapshot(document);
         for (T point : List.copyOf(st.selected)) {
             removePoint(document, point);
@@ -654,11 +659,11 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     /** Puts back what {@link #extraOf} saved, on a point that has just been added. */
-    protected void applyExtra(ClipDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {
+    protected void applyExtra(TimelineDocument document, T point, @Nullable net.minecraft.nbt.CompoundTag extra) {
     }
 
     /** Renames a freshly pasted point to the label it was copied under. */
-    protected abstract void relabel(ClipDocument document, T point, String label);
+    protected abstract void relabel(TimelineDocument document, T point, String label);
 
     @Override
     @SuppressWarnings("unchecked")
@@ -688,7 +693,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             return false;
         }
         PointUIState<T> st = (PointUIState<T>) state;
-        ClipDocument document = ctx.state().document;
+        TimelineDocument document = ctx.state().timelineDocument();
         Object before = snapshot(document);
         float at = Math.max(0f, ctx.playhead());
         st.selected.clear();

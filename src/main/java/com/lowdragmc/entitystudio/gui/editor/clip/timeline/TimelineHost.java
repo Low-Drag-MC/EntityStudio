@@ -1,0 +1,47 @@
+package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
+
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The editor a {@link TimelineView} sits in — everything the timeline reaches outside itself for.
+ * The clip editor's view is one; the montage editor's is the other.
+ */
+public interface TimelineHost {
+
+    /** The surrounding LDLib2 editor: history, menus. Null before the view is placed. */
+    @Nullable
+    Editor getEditor();
+
+    Preview preview();
+
+    Details details();
+
+    /** Ctrl+S from inside the timeline. */
+    boolean saveDocument();
+
+    /** The viewport's Key button: keys every un-keyed pose. A clip editor's affair; 0 elsewhere. */
+    default int keyPosedBones() {
+        return 0;
+    }
+
+    /** The transport's other end: what plays the document. */
+    interface Preview {
+        void play();
+
+        void pause();
+
+        void stop();
+
+        /** The document changed under a paused preview — show it now, not on the next tick. */
+        void refresh();
+    }
+
+    /** The Details pane: shows what a row pushed, or its own default view. */
+    interface Details {
+        void inspect(IConfigurable configurable);
+
+        void inspectDefault();
+    }
+}

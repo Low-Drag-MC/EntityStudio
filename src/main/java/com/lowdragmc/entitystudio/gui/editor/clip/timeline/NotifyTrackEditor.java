@@ -49,7 +49,7 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     @Override
     protected List<ClipDocument.Notify> points(ClipTimelineContext ctx, ClipTrack track) {
         int lane = laneOf(track);
-        List<ClipDocument.Notify> all = ctx.state().document.notifies();
+        List<ClipDocument.Notify> all = lanes(ctx).notifies();
         List<ClipDocument.Notify> mine = new ArrayList<>(all.size());
         for (ClipDocument.Notify notify : all) {
             if (notify.track() == lane) {
@@ -57,6 +57,11 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
             }
         }
         return mine;
+    }
+
+    /** The document as notify lanes — the one thing this editor needs of it, on either timeline. */
+    private static NotifyLanes lanes(ClipTimelineContext ctx) {
+        return (NotifyLanes) ctx.state().timelineDocument();
     }
 
     private static int laneOf(ClipTrack track) {
@@ -79,23 +84,27 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
-    protected ClipDocument.Notify addPoint(ClipDocument document, ClipTrack track, float time) {
-        return document.addNotify(time, "event", null, laneOf(track));
+    protected ClipDocument.Notify addPoint(TimelineDocument document, ClipTrack track, float time) {
+        NotifyLanes lanes = (NotifyLanes) document;
+        return lanes.addNotify(time, "event", null, laneOf(track));
     }
 
     @Override
-    protected void movePoint(ClipDocument document, ClipDocument.Notify point, float time) {
-        document.moveNotify(point, time);
+    protected void movePoint(TimelineDocument document, ClipDocument.Notify point, float time) {
+        NotifyLanes lanes = (NotifyLanes) document;
+        lanes.moveNotify(point, time);
     }
 
     @Override
-    protected void resizePoint(ClipDocument document, ClipDocument.Notify point, float duration) {
-        document.setNotifyDuration(point, duration);
+    protected void resizePoint(TimelineDocument document, ClipDocument.Notify point, float duration) {
+        NotifyLanes lanes = (NotifyLanes) document;
+        lanes.setNotifyDuration(point, duration);
     }
 
     @Override
-    protected void removePoint(ClipDocument document, ClipDocument.Notify point) {
-        document.removeNotify(point);
+    protected void removePoint(TimelineDocument document, ClipDocument.Notify point) {
+        NotifyLanes lanes = (NotifyLanes) document;
+        lanes.removeNotify(point);
     }
 
     /** ⚠️ The firing highlight is the one piece of drawing a marker has no equivalent of. */
@@ -148,7 +157,7 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     @Override
     protected void extendLaneMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
                                   ClipTrackUIState state) {
-        ClipDocument document = ctx.state().document;
+        NotifyLanes document = lanes(ctx);
         menu.leaf("es.clip.menu.add_notify_track", () -> {
             Object before = snapshot(document);
             document.addNotifyLane();
@@ -177,7 +186,7 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, ClipDocument.Notify notify,
                               ConfiguratorGroup group) {
-        ClipDocument document = ctx.state().document;
+        NotifyLanes document = lanes(ctx);
         boolean readOnly = !ctx.writable();
         group.addConfigurator(new StringConfigurator("es.clip.notify.name",
                 notify::name, value -> {
@@ -236,7 +245,7 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
      * the rows' change event is what tells it — one history entry per change, snapshot to snapshot,
      * like every other notify edit.
      */
-    private Configurator handlerRow(ClipTimelineContext ctx, ClipDocument document,
+    private Configurator handlerRow(ClipTimelineContext ctx, NotifyLanes document,
                                     ClipDocument.Notify notify, boolean readOnly) {
         List<String> kinds = new ArrayList<>();
         kinds.add(NAMED);
@@ -283,7 +292,7 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     /** The switches Unreal folds away under a notify's details: when it fires, and where. */
-    private Configurator advancedRows(ClipDocument document, ClipDocument.Notify notify, boolean readOnly) {
+    private Configurator advancedRows(NotifyLanes document, ClipDocument.Notify notify, boolean readOnly) {
         ConfiguratorGroup advanced = new ConfiguratorGroup("es.clip.notify.advanced", true);
         NumberConfigurator threshold = new NumberConfigurator("es.clip.notify.weight_threshold",
                 notify::triggerWeightThreshold,
@@ -311,8 +320,9 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
-    protected void relabel(ClipDocument document, ClipDocument.Notify point, String label) {
-        document.setNotifyName(point, label);
+    protected void relabel(TimelineDocument document, ClipDocument.Notify point, String label) {
+        NotifyLanes lanes = (NotifyLanes) document;
+        lanes.setNotifyName(point, label);
     }
 
     /** Everything but name and time travels with a copied notify — a copied window is a window. */
@@ -322,19 +332,20 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
-    protected void applyExtra(ClipDocument document, ClipDocument.Notify point, @Nullable CompoundTag extra) {
+    protected void applyExtra(TimelineDocument document, ClipDocument.Notify point, @Nullable CompoundTag extra) {
+        NotifyLanes lanes = (NotifyLanes) document;
         if (extra == null) {
             return;
         }
         NotifyEvent copied = com.lowdragmc.entitystudio.runtime.asset.NotifyCodec.read(extra);
-        document.setNotifyDuration(point, copied.duration());
-        document.setNotifyArgs(point, copied.argsView());
-        document.setNotifyHandler(point, copied.handler());
-        document.setNotifyWeightThreshold(point, copied.triggerWeightThreshold());
-        document.setNotifyChance(point, copied.triggerChance());
-        document.setNotifyDedicatedServer(point, copied.triggerOnDedicatedServer());
-        document.setNotifyFollower(point, copied.triggerOnFollower());
-        document.setNotifyTickType(point, copied.tickType());
+        lanes.setNotifyDuration(point, copied.duration());
+        lanes.setNotifyArgs(point, copied.argsView());
+        lanes.setNotifyHandler(point, copied.handler());
+        lanes.setNotifyWeightThreshold(point, copied.triggerWeightThreshold());
+        lanes.setNotifyChance(point, copied.triggerChance());
+        lanes.setNotifyDedicatedServer(point, copied.triggerOnDedicatedServer());
+        lanes.setNotifyFollower(point, copied.triggerOnFollower());
+        lanes.setNotifyTickType(point, copied.tickType());
     }
 
     // ---- undo snapshot -------------------------------------------------------------------------
@@ -350,20 +361,22 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     @Override
-    protected Object snapshot(ClipDocument document) {
+    protected Object snapshot(TimelineDocument document) {
+        NotifyLanes lanes = (NotifyLanes) document;
         List<ClipDocument.Notify> copies = new ArrayList<>();
-        for (ClipDocument.Notify notify : document.notifies()) {
+        for (ClipDocument.Notify notify : lanes.notifies()) {
             // ⚠️ copied: the snapshot is what an undo restores, and a live reference to the very
             // object the author is editing would restore whatever it had become
             copies.add(notify.copy());
         }
-        return new NotifySnapshot(copies, document.notifyLaneCount());
+        return new NotifySnapshot(copies, lanes.notifyLaneCount());
     }
 
     @Override
-    protected void restore(ClipDocument document, Object snapshot) {
+    protected void restore(TimelineDocument document, Object snapshot) {
+        NotifyLanes lanes = (NotifyLanes) document;
         NotifySnapshot s = (NotifySnapshot) snapshot;
-        document.replaceNotifies(s.notifies(), s.lanes());
+        lanes.replaceNotifies(s.notifies(), s.lanes());
     }
 
     /** Times <b>and</b> durations: a resize that changed no start is still a change. */
