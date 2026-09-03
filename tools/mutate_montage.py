@@ -12,6 +12,12 @@ is only reachable from GameTest, so it has its own table, run with:
     python tools/mutate_montage.py --gametest
 
 Each GameTest entry is one full runGameTestServer (~1.5 min).
+
+What only a real connection can judge — a copy that is not the authority — has its own table:
+
+    python tools/mutate_montage.py --mp
+
+Each entry there is one full runMpTest of `es_mp_montage` (~70 s).
 """
 import pathlib
 import subprocess
@@ -191,10 +197,14 @@ GAMETEST_MUTATIONS = [
      "        EsScriptRunner active = runner();\n        listenForMontages();\n        beginIfDue();\n",
      "        EsScriptRunner active = runner();\n        beginIfDue();\n        listenForMontages();\n"),
 
-    ("the frame never advances the montages",
+    # ⚠️ The tick, not the frame. A GameTest entity is a SERVER entity, so its montages advance on
+    # updateTick (doc 24 §4.5) and removing the frame's advance would be invisible here — the old
+    # entry aimed at the frame and, after that split, could not have been killed by anything in
+    # this table. The frame half is covered by the editor's preview, which is a uitest.
+    ("the tick never advances the montages",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
-     "            montages.advance(frameStep);\n            montages.snapshotForEvaluation();\n",
-     "            montages.snapshotForEvaluation();\n"),
+     "        montages.advance(deltaSeconds);\n",
+     ""),
 
     ("a montage's root motion never reaches the owner",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
@@ -203,6 +213,27 @@ GAMETEST_MUTATIONS = [
      "                }\n"
      "                any = true;\n",
      ""),
+]
+
+
+# Mutations only the MULTI-PROCESS suite can judge: they are about what a copy of an entity does on
+# a machine that is not the authority, which neither JUnit nor a GameTest has. One full runMpTest of
+# the montage scenario each (~70 s), so this table is deliberately short.
+#
+#     python tools/mutate_montage.py --mp
+MP_MUTATIONS = [
+    # ⚠️ This one is a fix's own regression test. Minecraft never draws the local player in first
+    # person, so the owning client's prefab gets no frame at all; without the tick fallback its
+    # predicted montage freezes — which every single-process suite reports as green.
+    ("a copy nothing draws never advances its montages",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "            if (montages.instances().isEmpty() || drawnRecently()) {\n",
+     "            if (true) {\n"),
+
+    ("the record's prediction key is ignored, so a predicted play is played again",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageReplication.java",
+     "        MontageInstance predicted = player.instanceByPredictionKey(record.predictionKey());\n",
+     "        MontageInstance predicted = null;\n"),
 ]
 
 
@@ -228,6 +259,22 @@ def run_gametests():
     if proc.returncode == 0 and "required tests passed" in text:
         return None
     fails = [line.strip() for line in text.splitlines() if "required tests failed" in line or "FAILED" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def run_mp():
+    # ⚠️ No -q. The verdict line ("LDLib2 MP test: n/n scenarios passed") is written through
+    # Gradle's own lifecycle logger, which -q silences — and a runner that cannot see the verdict
+    # reads every run as a failure, which reads as "every mutation was killed".
+    proc = subprocess.run(launcher() + ["runMpTest", "-PldMpTest=es_mp_montage", "--console=plain"],
+                          capture_output=True, text=True, timeout=1800)
+    text = proc.stdout + proc.stderr
+    if compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "scenarios passed" in text and "0/1" not in text:
+        return None
+    fails = [line.strip() for line in text.splitlines()
+             if "scenarios passed" in line or "FAILED scenario" in line or "-> FAIL" in line]
     return fails[:5] or ["(build failed for another reason — read the output)"]
 
 
@@ -287,6 +334,15 @@ def main_gametest():
     sweep(GAMETEST_MUTATIONS, lambda entry: run_gametests(), lambda entry: entry)
 
 
+def main_mp():
+    fails = run_mp()
+    if fails:
+        print("ABORTED: the multi-process scenario does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    sweep(MP_MUTATIONS, lambda entry: run_mp(), lambda entry: entry)
+
+
 def main(only=None):
     # --only <text>: just the entries whose label contains it — for the ones a change just added
     table = [m for m in MUTATIONS if only is None or only in m[1]]
@@ -306,5 +362,7 @@ if __name__ == "__main__":
     import sys
     if "--gametest" in sys.argv:
         main_gametest()
+    elif "--mp" in sys.argv:
+        main_mp()
     else:
         main(sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None)
