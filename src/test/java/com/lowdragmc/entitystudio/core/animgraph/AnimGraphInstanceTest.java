@@ -119,7 +119,7 @@ public class AnimGraphInstanceTest {
     }
 
     @Test
-    void eventsFireInIntervalAndNotOnReverse() {
+    void eventsFireInIntervalAndBackwardsAlike() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
         IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "walk"));
@@ -145,9 +145,11 @@ public class AnimGraphInstanceTest {
 
         fired.clear();
         inst.setFloat(inst.paramIndex("rate"), -1f);
-        inst.update(0.3f); // playing backwards: no notifies
+        inst.update(0.3f); // 0.6 -> 0.3 backwards: crosses "half" (0.5) — Unreal's backward rule
         inst.dispatchNotifies(0.3f);
-        assertTrue(fired.isEmpty());
+        assertEquals(List.of("half"), fired);
+
+        fired.clear();
 
         inst.setFloat(inst.paramIndex("rate"), 1f);
         inst.update(0.8f); // 0.3 → 1.1: fires "half" (0.5) then "start" of the next lap (1.0)

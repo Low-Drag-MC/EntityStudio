@@ -36,7 +36,32 @@ class ClipNotifyWindowTest {
         Clip clip = clip(false, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.5f, "b"));
         assertEquals(List.of("a", "b"), reported(clip, 0.4f, 1.6f));
         assertEquals(List.of("b"), reported(clip, 0.5f, 1.5f));   // prev exclusive, cur inclusive
-        assertEquals(List.of(), reported(clip, 1.5f, 1.4f));      // reverse -> nothing
+        assertEquals(List.of(), reported(clip, 1.5f, 1.4f));      // backwards off b itself: prev is exclusive that way too
+    }
+
+    @Test
+    void playingBackwardsCrossesPointsWithPrevExclusiveAndCurInclusive() {
+        // Unreal's backward rule (AnimSequenceBase.cpp:449): time < prev && time >= cur
+        Clip clip = clip(false, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.5f, "b"));
+        assertEquals(List.of("b"), reported(clip, 1.6f, 1.4f));
+        assertEquals(List.of("a"), reported(clip, 1.5f, 0.5f));   // b sits on prev: excluded; a on cur: included
+        assertEquals(List.of("a", "b"), reported(clip, 1.6f, 0.4f));
+    }
+
+    @Test
+    void aWindowPlayedBackwardsEndsAtItsStart() {
+        Clip clip = clip(false, NotifyEvent.state(0.5f, 1.0f, "w"));   // [0.5, 1.5)
+        assertEquals(List.of("w+"), reported(clip, 1.6f, 1.0f));      // entered from above, still inside
+        assertEquals(List.of("w!"), reported(clip, 1.0f, 0.5f));      // cur on its start: reached
+        assertEquals(List.of("w!"), reported(clip, 1.6f, 0.4f));      // straight through it
+        assertEquals(List.of(), reported(clip, 0.4f, 0.2f));          // below it: nothing
+    }
+
+    @Test
+    void loopWrapBackwardsFiresHeadThenTail() {
+        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.8f, "b"));
+        // 2.6 -> 1.6 backwards: lap1's a@2.5 is crossed first, then lap0's b@1.8
+        assertEquals(List.of("a", "b"), reported(clip, 2.6f, 1.6f));
     }
 
     @Test
@@ -108,11 +133,12 @@ class ClipNotifyWindowTest {
 
     /** No progress keeps a window that contains the playhead alive; a point never fires without progress. */
     @Test
-    void noProgressKeepsAWindowOpenAndFiresNoPoint() {
+    void pausedKeepsAWindowOpenAndFiresNoPoint() {
         Clip clip = clip(false, NotifyEvent.state(0.5f, 0.5f, "w"), NotifyEvent.point(0.7f, "p"));
         assertEquals(List.of("w+"), reported(clip, 0.7f, 0.7f), "paused inside");
-        assertEquals(List.of("w+"), reported(clip, 0.9f, 0.7f), "scrubbed back inside");
         assertEquals(List.of(), reported(clip, 0.3f, 0.3f), "paused outside");
+        // a scrub back is not a pause: it crosses p on the way, exactly as Unreal reports it
+        assertEquals(List.of("w+", "p"), reported(clip, 0.9f, 0.7f), "scrubbed back inside");
     }
 
     @Test

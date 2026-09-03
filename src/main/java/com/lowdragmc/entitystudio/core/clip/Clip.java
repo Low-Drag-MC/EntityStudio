@@ -202,11 +202,17 @@ public final class Clip {
      *       dispatcher knows it is still active.</li>
      *   <li>Looping: once per lap; a wrap reports the tail of one lap then the head of the next.</li>
      *   <li>Non-looping: time saturates at {@code duration}; a point exactly there fires once.</li>
-     *   <li><b>No progress</b> ({@code cur <= prev}: paused, scrubbed back, reversed): no point
-     *       fires, but a state whose window contains {@code cur} is still reported, so pausing
-     *       inside a window does not end it — Unreal's zero-delta rule
-     *       ({@code AnimSequenceBase.cpp:475}: "only Notify States will be extracted"). Reverse
-     *       playback is treated as no progress; Unreal's backward rule is not implemented.</li>
+     *   <li><b>Paused</b> ({@code cur == prev}): no point fires, but a state whose window contains
+     *       {@code cur} is still reported, so pausing inside a window does not end it — Unreal's
+     *       zero-delta rule ({@code AnimSequenceBase.cpp:475}: "only Notify States will be
+     *       extracted").</li>
+     *   <li><b>Backwards</b> ({@code cur < prev}: a negative play rate, a scrub to the left):
+     *       Unreal's backward rule ({@code AnimSequenceBase.cpp:441-462}). A point is crossed when
+     *       {@code cur <= time < prev} — the mirror image of forward, with the end the playhead
+     *       came from exclusive. A state is reported when {@code time < prev && endTime >= cur},
+     *       with {@code reachedEnd} once {@code cur} is at or before its <b>start</b>: a window
+     *       played backwards ends where it began. Looping: once per lap, later laps first, so the
+     *       order is still the order they were crossed in.</li>
      *   <li>On playback start pass a {@code prevTime} slightly below 0 (e.g. {@code -1e-4f}) so that
      *       a point at t=0 fires.</li>
      * </ul>
@@ -222,8 +228,8 @@ public final class Clip {
             collectNonLooping(notifies, prevTime, curTime, duration, out);
             return;
         }
-        if (curTime <= prevTime) {
-            float at = wrap(curTime, duration);
+        float at = wrap(curTime, duration);
+        if (curTime == prevTime) {
             for (NotifyEvent notify : notifies) {
                 if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
                     out.accept(notify, at, false);
@@ -231,9 +237,19 @@ public final class Clip {
             }
             return;
         }
+        if (curTime < prevTime) {
+            long lapHigh = (long) Math.floor(prevTime / (double) duration);
+            long lapLow = (long) Math.floor(curTime / (double) duration);
+            for (long lap = lapHigh; lap >= lapLow; lap--) {
+                double base = lap * (double) duration;
+                for (NotifyEvent notify : notifies) {
+                    reportBackwards(notify, base, prevTime, curTime, at, out);
+                }
+            }
+            return;
+        }
         long lapStart = (long) Math.floor(prevTime / (double) duration);
         long lapEnd = (long) Math.floor(curTime / (double) duration);
-        float at = wrap(curTime, duration);
         for (long lap = lapStart; lap <= lapEnd; lap++) {
             double base = lap * (double) duration;
             for (NotifyEvent notify : notifies) {
@@ -252,12 +268,24 @@ public final class Clip {
         if (notifies.length == 0) {
             return;
         }
-        if (curTime <= prevTime) {
+        if (curTime == prevTime) {
             float at = Math.min(Math.max(curTime, 0f), end);
             for (NotifyEvent notify : notifies) {
                 if (notify.isState() && notify.time() <= at && notify.endTime() > at) {
                     out.accept(notify, at, false);
                 }
+            }
+            return;
+        }
+        if (curTime < prevTime) {
+            float at = Math.min(Math.max(curTime, 0f), end);
+            float from = Math.min(prevTime, end);   // saturated at the end: nothing above it was ever reached
+            float to = Math.max(curTime, 0f);
+            if (from <= to) {
+                return;
+            }
+            for (NotifyEvent notify : notifies) {
+                reportBackwards(notify, 0.0, from, to, at, out);
             }
             return;
         }
@@ -268,6 +296,27 @@ public final class Clip {
         }
         for (NotifyEvent notify : notifies) {
             report(notify, 0.0, from, to, to, out);
+        }
+    }
+
+    /**
+     * {@link #report} with the playhead moving the other way — {@code AnimSequenceBase.cpp:449-462}.
+     * The end the playhead left ({@code prev}) is exclusive and the end it reached ({@code cur})
+     * inclusive, as forward; a state has "reached its end" once the playhead is at or before its
+     * start.
+     */
+    private static void reportBackwards(NotifyEvent notify, double base, float prev, float cur, float at,
+                                        NotifyCollector out) {
+        double start = base + notify.time();
+        if (!notify.isState()) {
+            if (start < prev && start >= cur) {
+                out.accept(notify, at, false);
+            }
+            return;
+        }
+        double end = base + notify.endTime();
+        if (start < prev && end >= cur) {
+            out.accept(notify, at, cur <= start);
         }
     }
 
