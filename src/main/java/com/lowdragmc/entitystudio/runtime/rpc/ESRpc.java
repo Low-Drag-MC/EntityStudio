@@ -175,11 +175,93 @@ public final class ESRpc {
 
     // ---- receiving ----
 
+    // ---- calls that arrived before this side had a tree to land them on ----
+
+    /**
+     * One call, waiting for the entity's tree.
+     *
+     * <p><b>Why this exists.</b> Packets are handled <i>before</i> the entity tick, and the tree a
+     * call addresses is built <i>by</i> the entity tick — the same fact the state channel's inbox
+     * is built around ({@code ESEntityRuntime.inbox}). The two sides build their trees
+     * independently from the replicated mount list, so a client whose tick lands first runs its
+     * {@code Begin Play}, sends a Server RPC, and the server drops it for want of a tree it is
+     * about to build. Measured: the multi-process suite lost one call this way roughly one run in
+     * three, in whichever scenario happened to mount and call in the same breath.
+     *
+     * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks and then dropped, loudly.
+     */
+    private record Pending(byte[] message, @Nullable ServerPlayer sender, int attemptsLeft) {
+    }
+
+    /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
+    private static final int PENDING_ATTEMPTS = 2;
+    /** Small on purpose — this is a one-tick gap, not a queue. Oldest goes first, as the inbox does. */
+    private static final int MAX_PENDING = 32;
+
+    private static final java.util.Map<Integer, java.util.List<Pending>> PENDING_SERVER = new java.util.HashMap<>();
+    private static final java.util.Map<Integer, java.util.List<Pending>> PENDING_CLIENT = new java.util.HashMap<>();
+
+    private static java.util.Map<Integer, java.util.List<Pending>> pendingFor(boolean clientSide) {
+        return clientSide ? PENDING_CLIENT : PENDING_SERVER;
+    }
+
+    private static void hold(Entity entity, byte[] message, @Nullable ServerPlayer sender) {
+        var pending = pendingFor(entity.level().isClientSide);
+        int total = 0;
+        for (var list : pending.values()) {
+            total += list.size();
+        }
+        if (total >= MAX_PENDING) {
+            warnOnce("rpc-pending-full", "more than {} rpcs are waiting for trees; the oldest are dropped",
+                    MAX_PENDING);
+            var oldest = pending.entrySet().iterator();
+            if (oldest.hasNext()) {
+                oldest.next();
+                oldest.remove();
+            }
+        }
+        pending.computeIfAbsent(entity.getId(), id -> new java.util.ArrayList<>(1))
+                .add(new Pending(message, sender, PENDING_ATTEMPTS));
+    }
+
+    /**
+     * Runs whatever was waiting for this entity's tree, now that the tick has built it.
+     *
+     * <p>Called from {@code ESLevelRuntime.tick}, on the side that ticked — the same place and the
+     * same tick the state inbox is drained on, so a call is late by nothing an author could see.
+     */
+    public static void deliverPending(Entity entity) {
+        var pending = pendingFor(entity.level().isClientSide);
+        if (pending.isEmpty()) {
+            return;
+        }
+        java.util.List<Pending> waiting = pending.remove(entity.getId());
+        if (waiting == null) {
+            return;
+        }
+        for (Pending call : waiting) {
+            if (call.sender() != null) {
+                receiveOnServer(call.message(), call.sender(), call.attemptsLeft() - 1);
+            } else {
+                receiveOnClient(call.message(), entity.level(), call.attemptsLeft() - 1);
+            }
+        }
+    }
+
+    /** Forgets everything held for a level that is going away. */
+    public static void clearPending(boolean clientSide) {
+        pendingFor(clientSide).clear();
+    }
+
     /**
      * A call that came up from a client. Accepted only from the player the entity is, on a
      * component whose mount controls the host; everything else is dropped with one warning.
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
+        receiveOnServer(message, sender, PENDING_ATTEMPTS);
+    }
+
+    private static void receiveOnServer(byte[] message, ServerPlayer sender, int attemptsLeft) {
         ESStateBytes in = ESStateBytes.reading(message);
         int entityId = in.varInt();
         Entity entity = sender.serverLevel().getEntity(entityId);
@@ -196,8 +278,11 @@ public final class ESRpc {
                     sender.getGameProfile().getName(), entityId);
             return;
         }
-        Target target = resolve(in, entity, "server");
+        Target target = resolve(in, entity, "server", attemptsLeft);
         if (target == null) {
+            if (attemptsLeft > 1 && ESEntityRuntime.of(entity) == null) {
+                hold(entity, message, sender);
+            }
             return;
         }
         if (target.definition.kind() != RpcKind.SERVER) {
@@ -220,14 +305,21 @@ public final class ESRpc {
 
     /** A call that came down from the server: a client rpc for this player, or a multicast. */
     public static void receiveOnClient(byte[] message, Level level) {
+        receiveOnClient(message, level, PENDING_ATTEMPTS);
+    }
+
+    private static void receiveOnClient(byte[] message, Level level, int attemptsLeft) {
         ESStateBytes in = ESStateBytes.reading(message);
         int entityId = in.varInt();
         Entity entity = level.getEntity(entityId);
         if (entity == null) {
             return;   // gone before the call arrived; nothing to run it on
         }
-        Target target = resolve(in, entity, "client");
+        Target target = resolve(in, entity, "client", attemptsLeft);
         if (target == null) {
+            if (attemptsLeft > 1 && ESEntityRuntime.of(entity) == null) {
+                hold(entity, message, null);
+            }
             return;
         }
         if (target.definition.kind() == RpcKind.SERVER) {
@@ -245,13 +337,22 @@ public final class ESRpc {
 
     /** Shape hash, slot and index — the component and the call they name, or null with a reason logged. */
     @Nullable
-    private static Target resolve(ESStateBytes in, Entity entity, String side) {
+    private static Target resolve(ESStateBytes in, Entity entity, String side, int attemptsLeft) {
         short shape = (short) in.i16();
         int slot = in.varInt();
         int rpcIndex = in.varInt();
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
-            return null;   // the tree is not built on this side yet: the call has nothing to land on
+            // ⚠️ Only once the waiting is over. A call that arrives one tick before the tree is
+            // built is normal and is held (see Pending); one that is still homeless after the
+            // entity has ticked is a real loss and has to be said out loud, or it vanishes with
+            // nothing in the log for anyone to act on.
+            if (attemptsLeft <= 1) {
+                warnOnce("rpc-no-tree:" + entity.getId() + ":" + side,
+                        "rpc for entity {} dropped on the {}: still no tree after waiting a tick",
+                        entity.getId(), side);
+            }
+            return null;
         }
         if (shape != runtime.rpcShapeHash()) {
             // The two sides do not agree about which components declare calls. Dropped, as Unreal
@@ -268,11 +369,19 @@ public final class ESRpc {
         }
         List<ESComponent> slots = runtime.rpcSlots();
         if (slot < 0 || slot >= slots.size()) {
+            warnOnce("rpc-slot:" + entity.getId() + ":" + slot + ":" + side,
+                    "rpc for entity {} dropped on the {}: slot {} of {} — the two sides agree about "
+                            + "the shape but not about the list, which should be impossible",
+                    entity.getId(), side, slot, slots.size());
             return null;
         }
         ESComponent component = slots.get(slot);
         ESRpcSchema<ESComponent> schema = component.rpcSchema();
         if (rpcIndex < 0 || rpcIndex >= schema.size()) {
+            warnOnce("rpc-index:" + component.type() + ":" + rpcIndex + ":" + side,
+                    "rpc {} of {} dropped on the {} for component {}: the component declares a "
+                            + "different set of calls here",
+                    rpcIndex, schema.size(), side, component.type());
             return null;
         }
         return new Target(component, schema.get(rpcIndex));

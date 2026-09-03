@@ -233,6 +233,46 @@ public final class RpcGameTest {
         helper.succeed();
     }
 
+    /**
+     * A call that lands before this side has built the entity's tree <b>waits for it</b>.
+     *
+     * <p>⚠️ The case the multi-process suite kept losing a call to, about one run in three: packets
+     * are handled before the entity tick, and the tree a call addresses is built by that tick. Both
+     * sides build their own from the replicated mount list, so a client whose tick lands first runs
+     * its Begin Play and calls the server before the server has anywhere to put it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallThatArrivesBeforeTheTreeWaitsForItRatherThanVanishing(GameTestHelper helper) {
+        // one that has ticked, only to borrow the addressing from: the same prefab gives the same shape
+        StudioEntity ready = mounted(helper, null);
+        PingComponent ping = pingOf(helper, ready);
+        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
+        short shape = runtime.rpcShapeHash();
+        int slot = runtime.rpcSlotOf(ping);
+        int index = ping.rpcSchema().indexOf("shout");
+
+        StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        assertTrue(helper, "no tree yet: this entity has not ticked", ESEntityRuntime.of(fresh) == null);
+        PingComponent.CALLS.clear();
+
+        ESStateBytes out = new ESStateBytes();
+        out.varInt(fresh.getId());
+        out.i16(shape);
+        out.varInt(slot);
+        out.varInt(index);
+        ping.rpcSchema().byName("shout").args().write(out, new Object[]{"waited", new Vector3f()});
+        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+        assertTrue(helper, "nothing ran yet, and nothing was lost either: " + PingComponent.CALLS,
+                PingComponent.CALLS.isEmpty());
+
+        ESLevelRuntime.tick(fresh);
+        assertTrue(helper, "the tick built the tree and the call ran on it: " + PingComponent.CALLS,
+                PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:waited")));
+        helper.succeed();
+    }
+
     /** A message from a copy whose rpc shape differs is dropped, not delivered to whatever is at that slot. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

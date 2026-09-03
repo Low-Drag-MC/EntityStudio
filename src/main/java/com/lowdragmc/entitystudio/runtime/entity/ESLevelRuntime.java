@@ -153,6 +153,10 @@ public final class ESLevelRuntime {
         StudioProfiler.beginEntityTick(clientSide);
         int componentTicks = forEntity.sync(mounts);
         StudioProfiler.endEntityTick(clientSide, componentTicks);
+        // ⚠️ Right after the tree is built, in the same tick — the same place and the same reason
+        // the state inbox is drained: a remote call is handled before the entity tick and may name
+        // a tree this tick has only just made.
+        com.lowdragmc.entitystudio.runtime.rpc.ESRpc.deliverPending(entity);
         return forEntity;
     }
 
