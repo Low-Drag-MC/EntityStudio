@@ -210,28 +210,47 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return host != null && !host.level().isClientSide;
     }
 
+    /** Whether anything has drawn this tree's host recently — see {@link #tickMontages}. */
+    private boolean drawnRecently() {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        var host = tree == null ? null : tree.host();
+        var handle = host == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(host);
+        return handle != null && handle.drawnRecently();
+    }
+
     /**
      * The server's half of {@link #advance}: montages by the tick, their notifies delivered on the
      * spot, their root motion applied. Called from {@link #updateTick} on both sides; a client
      * returns at once, because there the frame owns the montages ({@link #prepareFrame}).
      */
     private void tickMontages(float deltaSeconds) {
-        if (!montagesRunOnTick() || owner() == null) {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        if (tree == null || tree.host() == null) {
+            // ⚠️ No host: an editor preview, which drives this component itself through advance().
+            // Neither clock owns its montages and this must not add a second one.
             return;
         }
-        EntityAnimator current = animator;
-        java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> sink =
-                current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph;
-        // branching points fire synchronously inside advance; without a graph this is where they go
-        montages.setNotifySink(sink);
-        var host = owner().tree().host();
-        montages.notifyQueue().setDedicatedServer(host.getServer() != null && host.getServer().isDedicatedServer());
-        montages.advance(deltaSeconds);
-        // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
-        // exists: a server that runs one (a test) still has no frame to wait for, and a queue
-        // that waits for a join that never comes is a window that never closes
-        tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds, sink);
-        applyRootMotion();
+        if (!montagesRunOnTick()) {
+            // ⚠️ A client, where the frame owns the montages — <b>while something is drawing this
+            // entity</b>. When nothing is, this component gets no frame at all (its type is
+            // WHEN_DRAWN, and rightly: posing something nobody looks at is the work that pass
+            // exists to skip), and a montage on it would freeze: no window would open, nothing
+            // would end. Minecraft draws no local player in first person, so that is not a corner
+            // case — it is the person holding the mouse.
+            //
+            // Unreal answers this with the same split: a mesh nothing has rendered recently runs
+            // OnlyTickMontagesWhenNotRendered — the montages advance on the game thread's tick and
+            // the rest of the animation is skipped (SkeletalMeshComponent.cpp:1735-1738).
+            if (montages.instances().isEmpty() || drawnRecently()) {
+                return;
+            }
+            advanceMontagesAlone(deltaSeconds);
+            return;
+        }
+        advanceMontagesAlone(deltaSeconds);
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
             montageKeyframe = 0;
@@ -240,6 +259,34 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             montageKeyframe = 0;
             markStateDirty();
         }
+    }
+
+    /**
+     * Advances the montages <b>without waiting for a graph's frame</b>: deliver what they queued,
+     * and move whatever their root motion moves.
+     *
+     * <p>Two callers, and they are the same situation seen twice. The server has no frame at all
+     * ({@link #tickMontages}). A client copy of a prefab with <b>no rig</b> has a frame but no
+     * graph — and the frame path returns before it reaches the montages, so before this existed
+     * such a copy played a montage that never advanced: the position it was told stayed, no notify
+     * window ever opened or closed, and nothing ever ended. Which is precisely the shape a
+     * replicated montage arrives in on a watcher.
+     */
+    private void advanceMontagesAlone(float deltaSeconds) {
+        EntityAnimator current = animator;
+        java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> sink =
+                current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph;
+        // branching points fire synchronously inside advance; without a graph this is where they go
+        montages.setNotifySink(sink);
+        var host = owner().tree().host();
+        montages.notifyQueue().setDedicatedServer(host != null && host.getServer() != null
+                && host.getServer().isDedicatedServer());
+        montages.advance(deltaSeconds);
+        // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
+        // exists: a server that runs one (a test) still has no frame to wait for, and a queue
+        // that waits for a join that never comes is a window that never closes
+        tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds, sink);
+        applyRootMotion();
     }
 
     /**
@@ -724,7 +771,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         frameDispatchPending = false;
         maintainLayers();
         EntityAnimator current = animator;
-        if (current == null || owner == null) {
+        if (owner == null) {
+            return;
+        }
+        if (current == null) {
+            // ⚠️ No graph, but possibly montages: a client copy of a prefab with no rig is exactly
+            // what a replicated montage arrives on, and returning here without advancing them is
+            // how such a copy ends up holding a montage frozen at the position it was told.
+            if ((rate == null || rate.shouldUpdate()) && !montagesRunOnTick()
+                    && !montages.instances().isEmpty()) {
+                advanceMontagesAlone(playing ? Math.max(seconds + (rate == null ? 0f : rate.additionalTime()), 0f) * speed : 0f);
+            }
             return;
         }
         bindGraphToTree(current);

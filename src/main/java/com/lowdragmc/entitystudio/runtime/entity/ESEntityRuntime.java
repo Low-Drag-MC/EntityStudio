@@ -854,4 +854,24 @@ public final class ESEntityRuntime {
     public long lastDrawnNanos() {
         return lastDrawnNanos;
     }
+
+    /**
+     * How recently something must have been drawn to count as on screen.
+     *
+     * <p>A window rather than "was it drawn last frame", because the answer is written during the
+     * <i>previous</i> frame's render and a frame is not a fixed length. Unreal's
+     * {@code bRecentlyRendered} works the same way and for the same reason.
+     */
+    public static final long SEEN_WINDOW_NANOS = 200_000_000L;
+
+    /**
+     * Whether anything has drawn this entity recently — the one question only the renderer can
+     * answer, and the one the frame pass is gated on.
+     *
+     * <p>⚠️ <b>False for the local player in first person</b>, whom Minecraft never draws. Anything
+     * that must keep running for the person holding the mouse cannot be built on a frame.
+     */
+    public boolean drawnRecently() {
+        return System.nanoTime() - lastDrawnNanos < SEEN_WINDOW_NANOS;
+    }
 }

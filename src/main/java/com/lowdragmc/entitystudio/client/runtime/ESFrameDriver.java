@@ -48,15 +48,6 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ESFrameDriver {
 
-    /**
-     * How recently something must have been drawn to count as on screen.
-     *
-     * <p>A window rather than "was it drawn last frame", because the answer is written during the
-     * <i>previous</i> frame's render and a frame is not a fixed length. Unreal's
-     * {@code bRecentlyRendered} works the same way and for the same reason.
-     */
-    private static final long SEEN_WINDOW_NANOS = 200_000_000L;
-
     /** Counts frames, so a tree asked twice in one of them is advanced once. Wrapping is harmless. */
     private static int frame;
     /** What the current frame's {@code deltaSeconds} was, for the renderer's catch-up. */
@@ -167,7 +158,7 @@ public final class ESFrameDriver {
         boolean parallel = ESAnimParallel.enabled();
         WORKERS.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
-            boolean seen = now - handle.lastDrawnNanos() < SEEN_WINDOW_NANOS;
+            boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
             handle.updateFrame(frame, lastDeltaSeconds, seen, parallel ? WORKERS : null);
         }
         // ⚠️ Started, NOT waited for. The render thread goes on to draw the sky and all the opaque

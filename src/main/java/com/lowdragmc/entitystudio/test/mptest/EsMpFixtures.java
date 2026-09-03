@@ -72,6 +72,193 @@ public final class EsMpFixtures {
         write(STRAFE_FREE, 180f);
         writeScriptRole();
         writeScriptRpc();
+        writeScriptMontage();
+    }
+
+    // ---- a montage, its clip, and a script that predicts it and asks the server ----
+
+    /** A mover, the input binding, a graph-less animation component and {@link #montageScript}. */
+    public static final ResourceLocation SCRIPT_MONTAGE = PrefabLoader.defaultId("mp_script_montage");
+    /** How far {@link #lungeClip} carries the body in total, blocks along the model's +x. */
+    public static final float LUNGE_DISTANCE = 4f;
+    /**
+     * How long the attack lasts.
+     *
+     * <p>⚠️ Three seconds, not one, and that is a property of the harness rather than of montages:
+     * a scenario's segments are barriers, so the driver, the server and the watcher each look at
+     * this montage <b>in turn</b>. A one-second montage is over before the third of them arrives,
+     * and every check downstream then reads "nothing is playing", which is indistinguishable from
+     * the failures they exist to catch.
+     */
+    public static final float ATTACK_SECONDS = 3f;
+    private static final String GLOBAL = "ldlib2/resources/global/";
+
+    private static java.io.File asset(String name) {
+        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(), GLOBAL + name);
+    }
+
+    /** A clip whose root travels {@link #LUNGE_DISTANCE} blocks along +x, offered as root motion. */
+    private static com.lowdragmc.entitystudio.core.clip.Clip lungeClip() {
+        var travel = new com.lowdragmc.entitystudio.core.clip.Track("root",
+                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, ATTACK_SECONDS}, new float[]{0f, 0f, 0f, LUNGE_DISTANCE, 0f, 0f});
+        return new com.lowdragmc.entitystudio.core.clip.Clip("MpLunge", ATTACK_SECONDS, false,
+                new com.lowdragmc.entitystudio.core.clip.Track[0],
+                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
+    }
+
+    /**
+     * The attack: sections A@0 → B (half way), B has no next so it blends out over its last
+     * quarter second, and a {@code DamageWindow} in the first half a script hears begin and end.
+     */
+    private static com.lowdragmc.entitystudio.core.montage.Montage attackMontage(String clipRef) {
+        var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(0.6f, 0.6f, "DamageWindow")
+                .withHandler(new com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler());
+        return new com.lowdragmc.entitystudio.core.montage.Montage("MpAttack",
+                com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
+                        com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
+                        java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment(
+                                clipRef, 0f, ATTACK_SECONDS)))),
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f, "B"),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("B", ATTACK_SECONDS / 2f)),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
+                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.25f,
+                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0,
+                new com.lowdragmc.entitystudio.core.notify.NotifyEvent[]{window});
+    }
+
+    /**
+     * Writes the clip, the montage and the script as <b>files</b> in every process — the same
+     * question this class exists to answer for prefabs, and the same answer: a shipped asset is a
+     * file each side reads for itself. The server reads these through {@code ServerPrefabAssets},
+     * a client through its library.
+     */
+    private static void writeScriptMontage() {
+        java.io.File clipFile = asset("MpLunge.es_animation.nbt");
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(clipFile, "es_animation",
+                com.lowdragmc.entitystudio.runtime.asset.ClipCodec.write(lungeClip()))) {
+            throw new IllegalStateException("could not write the lunge clip into " + clipFile);
+        }
+        String clipRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(clipFile);
+        java.io.File montageFile = asset("MpAttack.es_montage.nbt");
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(montageFile, "es_montage",
+                com.lowdragmc.entitystudio.runtime.asset.MontageCodec.write(attackMontage(clipRef)))) {
+            throw new IllegalStateException("could not write the attack montage into " + montageFile);
+        }
+        String montageRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(montageFile);
+        java.io.File file = asset("MpMontageScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, montageScript(montageRef))) {
+            throw new IllegalStateException("could not write the montage script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        ESObject root = new ESObject("ScriptMontage");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        // ⚠️ No blueprint and no skeleton. What plays here is the montage player alone, which is
+        // exactly what the server has — and enough for a client to carry the body and hear the
+        // events. Adding a graph would need a .glb, which is the distribution problem this class
+        // refuses to have.
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(SCRIPT_MONTAGE, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + SCRIPT_MONTAGE);
+        }
+        EntityStudio.LOGGER.info("[mptest] wrote {} with script {} and montage {}", SCRIPT_MONTAGE, ref, montageRef);
+    }
+
+    /**
+     * The predicted attack, the way doc 24 §4.5 says an author writes it:
+     * <pre>
+     * Begin Play → Branch(Is Locally Controlled)
+     *   true → Play Montage(attack) → Nbt Set("key", key) → Call Server RPC "attack" → sent = sent
+     * Server RPC "attack" → Nbt Get("key") → Play Montage(attack, that key) → served = instanceId
+     * On Montage Started      → started = montage
+     * On Montage Notify Begin → window  = name
+     * On Montage Ended        → ended   = "yes"
+     * </pre>
+     *
+     * <p>Only the copy that owns the entity takes the true exit, so the server does not predict and
+     * the watcher does not either: what reaches the watcher is the server's replicated record.
+     */
+    private static net.minecraft.nbt.CompoundTag montageScript(String montageRef) {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f(0, 0));
+        var owned = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.IsLocallyControlled.class,
+                new org.joml.Vector2f(0, 120));
+        var branch = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new org.joml.Vector2f(200, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", branch, "in");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, owned, "out", branch, "cond");
+
+        var play = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(play, "montage", montageRef);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, branch, "trueExec", play, "trigger");
+        var create = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtCreateNode.class, new org.joml.Vector2f(400, 200));
+        var put = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtSetNode.class, new org.joml.Vector2f(600, 200));
+        // ⚠️ The enum constant, not its name: setOption writes whatever object it is handed
+        // straight into the constant, so a String here leaves the option at its default and the
+        // int written below goes into a String slot — silently, and the key arrives as 0
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(put, "valueType",
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType.INT);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(put, "key", "key");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, create, "out", put, "tag");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "key", put, "value");
+        var call = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(800, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "attack");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "next", call, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, put, "out", call, "args");
+        var setSent = setVar(model, "sent", call, "sent", 1000, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
+
+        var attack = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.ServerRpc.class, new org.joml.Vector2f(0, 400));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(attack, "name", "attack");
+        var read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode.class, new org.joml.Vector2f(200, 520));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(read, "valueType",
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType.INT);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(read, "key", "key");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "args", read, "tag");
+        var serve = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 400));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(serve, "montage", montageRef);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "next", serve, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, read, "out", serve, "predictionKey");
+        var setServed = setVar(model, "served", serve, "instanceId", 700, 400);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, serve, "next", setServed, "trigger");
+
+        var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageStarted.class,
+                new org.joml.Vector2f(0, 700));
+        var setStarted = setVar(model, "started", started, "montage", 300, 700);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, started, "next", setStarted, "trigger");
+        var window = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageNotifyBegin.class,
+                new org.joml.Vector2f(0, 850));
+        var setWindow = setVar(model, "window", window, "name", 300, 850);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, window, "next", setWindow, "trigger");
+        var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageEnded.class,
+                new org.joml.Vector2f(0, 1000));
+        var yes = literal(model, "yes", 200, 1100);
+        var setEnded = setVar(model, "ended", yes, "out", 400, 1000);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, ended, "next", setEnded, "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
     /** A mover, the input binding, and a script whose Begin Play calls the server — see {@link #rpcScript}. */
