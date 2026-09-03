@@ -37,6 +37,12 @@ MUTATIONS = [
      "            return;\n        }\n        double end = base + notify.endTime();\n        if (start < prev && end >= cur) {\n"),
 
     ("*MontagePlayerTest*",
+     "the auto blend-out gate reads the forward link when playing backwards",
+     INSTANCE,
+     "                    int next = playingForward ? nextSections[sectionIndex] : prevSections[sectionIndex];\n",
+     "                    int next = nextSections[sectionIndex];\n"),
+
+    ("*MontagePlayerTest*",
      "a section boundary reached backwards follows the forward link",
      INSTANCE,
      "                    int recentNext = playingForward ? nextSections[current] : prevSections[current];\n",
@@ -205,6 +211,20 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
      "        montages.advance(deltaSeconds);\n",
      ""),
+
+    # not a montage defect, but it is the montage suite that found it: a call that arrives before
+    # the tree is built used to be dropped, and the multi-process run lost one about one time in three
+    ("a call that arrives before the tree is dropped instead of held",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/rpc/ESRpc.java",
+     "            if (attemptsLeft > 1 && ESEntityRuntime.of(entity) == null) {\n"
+     "                hold(entity, message, null);\n"
+     "            }\n"
+     "            return;\n"
+     "        }\n"
+     "        if (target.definition.kind() == RpcKind.SERVER) {\n",
+     "            return;\n"
+     "        }\n"
+     "        if (target.definition.kind() == RpcKind.SERVER) {\n"),
 
     ("a montage's root motion never reaches the owner",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",

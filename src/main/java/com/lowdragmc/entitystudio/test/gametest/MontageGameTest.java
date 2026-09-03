@@ -177,12 +177,15 @@ public final class MontageGameTest {
         // it inside that very tick
         assertTrue(helper, "the branching point fired on the tick that crossed 0.15 s (" + frames + " calls)",
                 frames == 3);
-        // the pose follows on the next frame, which snapshots where the tick left the montage
+        // ⚠️ An exact value, not a band. The pose follows on the NEXT frame, which snapshots the
+        // montage where the tick left it: three ticks = 0.15 s, and the clip is 10 units per
+        // second, so 1.5. A band wide enough to hold 2.0 as well would accept a snapshot taken
+        // after the tick instead of before it, which is the ordering this is here to pin.
         frameThenTick(pigOf);
         frames++;
         float atBranch = spineX(instance);
-        assertTrue(helper, "and by then the pose is the montage's, not the source's: " + atBranch,
-                atBranch > 1.2f && atBranch < 2.6f);
+        assertEq(helper, "and the pose is the montage at the position the previous tick left it",
+                1.5f, atBranch, 1e-3f);
 
         while (instance.getParam(instance.paramIndex("Speed")) != 42f && frames < 40) {
             frameThenTick(pigOf);

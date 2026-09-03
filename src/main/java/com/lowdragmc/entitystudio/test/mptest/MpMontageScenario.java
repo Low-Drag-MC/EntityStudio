@@ -130,12 +130,33 @@ public class MpMontageScenario implements MPScenario {
                         EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "sent") == null)
                 .waitUntil("its script heard the montage start", ctx ->
                         "MpAttack".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "started")))
+                // ⚠️ This is a replication assertion, not a local one: the bridge that makes this
+                // move stands down on a simulated copy, so the only way one can be here is that
+                // the authority's move arrived in the replicated MoveState.
                 .waitUntil("and its proxy mover carries the root motion as a layered move", ctx -> {
                     var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
                     return mover != null && mover.state().layered.moves().stream()
                             .anyMatch(move -> move instanceof MontageRootMotionMove);
                 }));
+        // ⚠️ Something only the server can have decided, so the driver's checks below cannot be
+        // satisfied by its own prediction alone. Without this, every assertion on the driver is
+        // about the montage IT started — and re-adding GAS's "if locally controlled, ignore the
+        // record" (which §4.5 deliberately rejected) would not fail a single one of them.
+        s.server("the server jumps its copy to the second section", sc -> {
+            ServerPlayer driver = sc.player(EsMpStage.DRIVER);
+            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(driver, AnimationBlueprintComponent.class);
+            sc.check("the server still has it to jump", blueprint != null && !blueprint.montages().instances().isEmpty());
+            var instance = blueprint.montages().instances().get(0);
+            sc.check("and the jump took", blueprint.montages().jumpToSection("B", instance.montage()));
+        });
         s.client(EsMpStage.DRIVER, "the driver's copy was confirmed, not duplicated", b -> b
+                .timeoutMs(15_000)
+                .waitUntil("it followed the server into section B, which nothing here asked for", ctx -> {
+                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
+                    var instances = blueprint == null ? null : blueprint.montages().instances();
+                    return instances != null && instances.size() == 1
+                            && "B".equals(instances.get(0).currentSection());
+                })
                 .check("still the one instance this copy predicted, mid-play", ctx -> {
                     AnimationBlueprintComponent blueprint = montagesOn(ctx);
                     var instances = blueprint == null ? null : blueprint.montages().instances();

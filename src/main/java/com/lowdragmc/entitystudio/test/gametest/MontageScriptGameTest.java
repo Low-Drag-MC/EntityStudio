@@ -187,7 +187,11 @@ public final class MontageScriptGameTest {
                 component.montages().isPlaying(montage));
 
         until(helper, pig, "the instant blend-in reported blended-in", () -> runner.variable("blendedIn") != null, 6);
-        until(helper, pig, "the damage window opened at 0.2 s", () -> "DamageWindow".equals(runner.variable("window")), 16);
+        // ⚠️ Every limit below is in TICKS (0.05 s each), because a GameTest entity is a server
+        // entity and its montages advance on the tick. They used to be 0.2 s × 60 and friends,
+        // sized for the frame clock — 3.4× slack, enough for a montage running at half speed to
+        // still arrive "on time".
+        until(helper, pig, "the damage window opened at 0.2 s", () -> "DamageWindow".equals(runner.variable("window")), 6);
         // a server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four ticks
         assertTrue(helper, "not before its instant: " + frames, frames >= 4);
         assertTrue(helper, "Tick reads the montage as playing", Boolean.TRUE.equals(runner.variable("playing")));
@@ -197,13 +201,13 @@ public final class MontageScriptGameTest {
                 runner.variable("position") instanceof Float p && p >= 0.15f && p < 0.3f
                         && "A".equals(runner.variable("current")));
 
-        until(helper, pig, "the window closed at 0.4 s", () -> runner.variable("windowEnd") != null, 28);
+        until(helper, pig, "the window closed at 0.4 s", () -> runner.variable("windowEnd") != null, 10);
         assertTrue(helper, "with the id the begin carried", runner.variable("windowEnd").equals(runner.variable("played")));
-        until(helper, pig, "section B was entered at 0.5 s", () -> "B".equals(runner.variable("section")), 34);
+        until(helper, pig, "section B was entered at 0.5 s", () -> "B".equals(runner.variable("section")), 12);
         until(helper, pig, "B has no next, so the montage blends out from 0.75 s",
-                () -> runner.variable("blendingOut") != null, 50);
+                () -> runner.variable("blendingOut") != null, 18);
         assertEq(helper, "not interrupted", false, runner.variable("blendingOut"));
-        until(helper, pig, "and ends at 1 s", () -> runner.variable("ended") != null, 68);
+        until(helper, pig, "and ends at 1 s", () -> runner.variable("ended") != null, 24);
         assertEq(helper, "not interrupted either", false, runner.variable("ended"));
         frameThenTick(pig);
         assertEq(helper, "Tick now reads it as not playing", false, runner.variable("playing"));

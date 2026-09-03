@@ -96,6 +96,12 @@ public class MontageMoverGameTest {
     private static AnimationBlueprintComponent onAMovingPig(GameTestHelper helper, Clip lunge, Montage montage) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(3, 2, 3));
+        // face +z, so "the model's +x" has one unambiguous world direction to check against
+        pig.setYRot(0f);
+        if (pig instanceof net.minecraft.world.entity.LivingEntity living) {
+            living.yBodyRot = 0f;
+            living.yBodyRotO = 0f;
+        }
         var component = giveBlueprint(pig, slotBlueprint(),
                 clipLibrary(ref -> "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true)
                                 : lunge.name().equals(ref) ? lunge : null,
@@ -140,22 +146,29 @@ public class MontageMoverGameTest {
         // ten ticks = half a second of a four-block-per-second lunge, pointing where the body faces
         double dx = pigOf.getX() - x0;
         double dz = pigOf.getZ() - z0;
-        assertEq(helper, "half a second of a four-block-per-second lunge, in the world", 2f, (float) travelled(dx, dz), 0.25f);
+        // ⚠️ Where it went, not just how far. A magnitude is the one thing this test could measure
+        // that MontageRootMotionMoveTest cannot — whether the yaw the move is handed is the BODY's
+        // — and it is exactly what a magnitude throws away: a lunge in any direction is 2 blocks.
+        // Facing +z (yaw 0), the model's +x points along the world's −x.
+        assertEq(helper, "half a second of a four-block-per-second lunge, along −x because the body faces +z",
+                -2f, (float) dx, 0.25f);
+        assertEq(helper, "and nothing sideways", 0f, (float) dz, 0.2f);
         assertEq(helper, "the mesh did not also walk off inside its prefab", localBefore,
                 owner.transform().localPosition().x, 1e-4f);
 
         for (int i = 0; i < 12; i++) {
             frameThenTick(pigOf);
         }
-        assertEq(helper, "the whole lunge, and no more", 4f, (float) travelled(pigOf.getX() - x0, pigOf.getZ() - z0), 0.3f);
-        assertTrue(helper, "the move ended with the montage's travel", mover.state().layered.isEmpty());
+        assertEq(helper, "the whole lunge, and no more", -4f, (float) (pigOf.getX() - x0), 0.3f);
+        // ⚠️ This montage has auto blend-out off, so it PARKS at its end rather than ending — the
+        // bridge's cancel never runs here. What empties the group is the move's own duration, and
+        // that is what this line proves. The bridge's cancel has its own test below.
+        assertTrue(helper, "the montage is parked at its end, not ended",
+                !component.montages().instances().isEmpty());
+        assertTrue(helper, "and the move expired on its own duration", mover.state().layered.isEmpty());
         assertTrue(helper, "and the body stopped rather than sliding on: " + mover.state().horizontalSpeed(),
                 mover.state().horizontalSpeed() < 0.5f);
         helper.succeed();
-    }
-
-    private static double travelled(double dx, double dz) {
-        return Math.sqrt(dx * dx + dz * dz);
     }
 
     /** Stopping the montage early takes the move with it — the body does not keep lunging. */

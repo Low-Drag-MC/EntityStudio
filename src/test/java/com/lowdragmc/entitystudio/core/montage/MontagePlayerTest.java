@@ -331,6 +331,30 @@ class MontagePlayerTest {
     }
 
     @Test
+    void playedBackwardsTheAutoBlendOutAsksThePreviousLinkNotTheNextOne() {
+        // ⚠️ The gate that decides "there is nowhere further to go, start blending out" reads the
+        // link in the direction of travel. Both other backwards tests are blind to it: the
+        // three-cycle has a link both ways everywhere, and a default montage has one section and
+        // no links at all, so the two arrays are indistinguishable. Here they are not: B is linked
+        // to A, and nothing is linked to B.
+        Clip clip = clip("combo", 1f);
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f),          // no next: A is the end of the chain
+                new MontageSection("B", 0.5f, "A")));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage, -1f, montage.length(), true));
+        assertEquals("B", instance.currentSection());
+
+        advance(player, 2);                          // 0.75: a blend-out time from B's start
+        assertTrue(instance.isStopped(), "nothing links back out of B, so this is the end of the road");
+        advance(player, 4);
+        assertFalse(instance.isValid());
+        assertEquals(List.of("started:combo_m", "blendedIn:combo_m", "blendOut:combo_m:false", "ended:combo_m:false"),
+                recorder.events, "and it never chained into A, which is only B's FORWARD neighbour");
+    }
+
+    @Test
     void aSectionLinkedToItselfReportsLooped() {
         Clip clip = clip("cycle", 1f);
         Montage montage = simple(clip, List.of(
