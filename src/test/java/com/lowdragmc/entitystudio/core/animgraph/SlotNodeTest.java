@@ -52,6 +52,19 @@ class SlotNodeTest {
         return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle)).newInstance();
     }
 
+    /** {@code SequencePlayer(idle) → Slot(UpperBody) → Slot(DefaultSlot) → Output}: two slots in a chain. */
+    static AnimGraphInstance chained(Clip idle) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode lower = g.add(NodeTypeIds.SLOT, opts("slotName", "DefaultSlot"));
+        IRNode upper = g.add(NodeTypeIds.SLOT, opts("slotName", "UpperBody"));
+        IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name()));
+        g.wire(seq, "pose", upper, "source");
+        g.wire(upper, "pose", lower, "source");
+        g.wire(lower, "pose", out, "result");
+        return AnimGraphBinding.bind(compileOk(g.build()), skeleton3(), resolver(idle)).newInstance();
+    }
+
     static Montage montage(String slot, Clip clip, MontageBlend in, MontageBlend out, NotifyEvent... notifies) {
         return new Montage("m", Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
@@ -121,6 +134,41 @@ class SlotNodeTest {
         player.play(montage("DefaultSlot", swing, INSTANT, INSTANT));
         frame(player, instance, 0.25f);
         assertTrue(player.isSlotRelevant("DefaultSlot"));
+    }
+
+    @Test
+    void twoSlotNodesEachReadTheirOwnSlotAndBlendInTurn() {
+        Clip upperSwing = constX("upper", "spine", 7f, 1f, false);
+        Clip lowerSwing = constX("lower", "spine", 3f, 1f, false);
+        AnimGraphInstance instance = chained(constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, upperSwing, lowerSwing);
+        // two groups, or the second play would stop the first
+        Montage upper = new Montage("upper_m", "Upper",
+                List.of(new MontageSlotTrack("UpperBody", List.of(new MontageSegment("upper", 0f, 1f)))),
+                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+        Montage lower = new Montage("lower_m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("lower", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT,
+                -1f, true, "", 0, Clip.NO_NOTIFIES);
+        player.play(upper);
+        player.play(lower);
+        assertEquals(2, player.instances().size());
+
+        frame(player, instance, 0.25f);
+        // UpperBody owns its slot outright; DefaultSlot is half-way in, so it blends over what the
+        // upper slot handed down — not over the idle, which that slot has already replaced
+        assertEquals(0.5f * 7f + 0.5f * 3f, spineX(instance), EPS);
+        assertTrue(player.isSlotRelevant("UpperBody"));
+        assertTrue(player.isSlotRelevant("DefaultSlot"));
+
+        frame(player, instance, 0.25f);
+        assertEquals(3f, spineX(instance), EPS);
+
+        // and stopping the lower one hands the pose back to the upper slot's montage, not the idle
+        player.stop(0f, lower);
+        frame(player, instance, 0.25f);
+        assertEquals(7f, spineX(instance), EPS);
+        assertEquals(1, player.instances().size());
     }
 
     @Test

@@ -20,9 +20,22 @@ INSTANCE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageInstanc
 PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
 SLOT = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/SlotNode.java"
 DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
+CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
+    (["*ClipNotifyWindowTest*", "*MontagePlayerTest*", "*AnimGraphInstanceTest*"],
+     "playing backwards crosses no point notify",
+     CLIP,
+     "            if (start < prev && start >= cur) {\n                out.accept(notify, at, false);\n            }\n            return;\n        }\n        double end = base + notify.endTime();\n        if (start < prev && end >= cur) {\n",
+     "            return;\n        }\n        double end = base + notify.endTime();\n        if (start < prev && end >= cur) {\n"),
+
+    ("*MontagePlayerTest*",
+     "a section boundary reached backwards follows the forward link",
+     INSTANCE,
+     "                    int recentNext = playingForward ? nextSections[current] : prevSections[current];\n",
+     "                    int recentNext = nextSections[current];\n"),
+
     ("*MontagePlayerTest*",
      "stop forgets to latch interrupted",
      INSTANCE,
@@ -274,16 +287,24 @@ def main_gametest():
     sweep(GAMETEST_MUTATIONS, lambda entry: run_gametests(), lambda entry: entry)
 
 
-def main():
-    every = sorted({p for suites, *_ in MUTATIONS for p in (suites if isinstance(suites, list) else [suites])})
+def main(only=None):
+    # --only <text>: just the entries whose label contains it — for the ones a change just added
+    table = [m for m in MUTATIONS if only is None or only in m[1]]
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table for p in (suites if isinstance(suites, list) else [suites])})
     fails = run_tests(every)
     if fails:
         print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(MUTATIONS, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
+    sweep(table, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
 
 
 if __name__ == "__main__":
     import sys
-    main_gametest() if "--gametest" in sys.argv else main()
+    if "--gametest" in sys.argv:
+        main_gametest()
+    else:
+        main(sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None)

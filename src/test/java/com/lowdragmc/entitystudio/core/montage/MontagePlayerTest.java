@@ -274,6 +274,63 @@ class MontagePlayerTest {
     }
 
     @Test
+    void playedBackwardsTheSectionsChainByTheirPreviousLinksAndNotifiesAreCrossedTheOtherWay() {
+        Clip clip = clip("cycle", 1f);
+        // a three-cycle, so "previous" and "next" are different sections at every boundary
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f, "B"),
+                new MontageSection("B", 0.4f, "C"),
+                new MontageSection("C", 0.7f, "A")),
+                NotifyEvent.point(0.8f, "Hit"));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage, -1f, montage.length(), true));
+        assertEquals(1f, instance.position(), EPS);
+        assertEquals("C", instance.currentSection());
+        // each boundary parks a hair inside the section it lands in, as UE's EndOffset does
+        float slack = MontageInstance.KINDA_SMALL + EPS;
+
+        player.advance(0.625f);                              // 1.0 -> C's start -> B -> B's start -> A -> 0.375
+        assertEquals(0.375f, instance.position(), slack);
+        assertEquals("A", instance.currentSection());
+        assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m", "section:B:false", "section:A:false"),
+                recorder.events);
+        assertEquals(1, player.notifyQueue().size());
+        assertEquals("Hit", player.notifyQueue().refs().get(0).event().name());   // crossed on the way down
+        assertTrue(instance.isPlaying());
+        assertFalse(instance.isStopped());                   // a chained montage never auto blends out
+
+        player.advance(0.5f);                                // A's start -> C's end -> 0.875
+        assertEquals(0.875f, instance.position(), slack);
+        assertEquals("C", instance.currentSection());
+        assertEquals("section:C:false", recorder.events.get(4));
+    }
+
+    @Test
+    void playedBackwardsTheAutoBlendOutTriggersBeforeTheStartAndTheMontageEndsThere() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections());
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage, -1f, montage.length(), true));
+
+        advance(player, 5);                                  // 0.375: more than a blend-out time to the start
+        assertEquals(0.375f, instance.position(), EPS);
+        assertFalse(instance.isStopped());
+
+        advance(player, 1);                                  // 0.25: exactly a blend-out time to go
+        assertTrue(instance.isStopped());
+        assertFalse(instance.isInterrupted());
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);
+
+        advance(player, 2);                                  // 0: ran off the start, blend complete
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m", "blendOut:swing_m:false", "ended:swing_m:false"),
+                recorder.events);
+        assertFalse(instance.isValid());
+        assertTrue(player.instances().isEmpty());
+    }
+
+    @Test
     void aSectionLinkedToItselfReportsLooped() {
         Clip clip = clip("cycle", 1f);
         Montage montage = simple(clip, List.of(
