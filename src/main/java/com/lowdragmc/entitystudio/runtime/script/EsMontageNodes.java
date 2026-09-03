@@ -186,11 +186,22 @@ public final class EsMontageNodes {
         public float playRate = 1f;
         @InputPort
         public float startAt = 0f;
+        /**
+         * The key this play is made under, for the authority to inherit; 0 on the copy that owns
+         * the entity means "make one" — see {@link com.lowdragmc.entitystudio.core.montage.MontageInstance#predictionKey()}.
+         * A script sends the {@code key} output up with its Server RPC and feeds it back into this
+         * input there, which is how the server's play and the client's are known to be one play.
+         */
+        @InputPort
+        public int predictionKey = 0;
         @OutputPort
         public int instanceId = -1;
         /** The montage's length in seconds, 0 when nothing played. */
         @OutputPort
         public float length;
+        /** The prediction key the play was made under — what to send with the request. */
+        @OutputPort
+        public int key;
 
         @Override
         public void execute(ExecContext ctx) {
@@ -200,10 +211,17 @@ public final class EsMontageNodes {
             Montage montage = montageOf(context, ref);
             int id = -1;
             float length = 0f;
+            Integer given = ctx.getInput("predictionKey", Integer.class, 0);
+            int key = given == null ? 0 : given;
             if (player != null && montage != null) {
                 Float rate = ctx.getInput("playRate", Float.class, 1f);
                 Float start = ctx.getInput("startAt", Float.class, 0f);
-                id = player.play(montage, ref, rate == null ? 1f : rate, start == null ? 0f : start, true);
+                if (key == 0 && context != null && context.isClient() && context.isLocallyControlled()) {
+                    // a predicted play: the authority's record confirms it by this rather than
+                    // arriving as a second play of the same montage
+                    key = MontagePlayer.nextPredictionKey();
+                }
+                id = player.play(montage, ref, rate == null ? 1f : rate, start == null ? 0f : start, true, key);
                 length = montage.length();
             } else if (!ref.isEmpty()) {
                 // ⚠️ The key carries which failure it is. Keyed on the reference alone, one
@@ -216,6 +234,7 @@ public final class EsMontageNodes {
             }
             ctx.setOutput("instanceId", id);
             ctx.setOutput("length", length);
+            ctx.setOutput("key", key);
             ctx.flow("next");
         }
     }

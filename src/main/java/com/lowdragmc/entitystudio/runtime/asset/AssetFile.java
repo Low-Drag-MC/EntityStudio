@@ -42,6 +42,35 @@ public final class AssetFile {
         return new File(LDLib2.getAssetsDir(), relative);
     }
 
+    /** The reference that names {@code file}, or null when it is not under the assets directory. */
+    @Nullable
+    public static String refFor(File file) {
+        String root = LDLib2.getAssetsDir().getAbsolutePath().replace('\\', '/');
+        String path = file.getAbsolutePath().replace('\\', '/');
+        if (!path.startsWith(root + "/")) {
+            return null;
+        }
+        return FILE_PREFIX + path.substring(root.length() + 1) + FILE_SUFFIX;
+    }
+
+    /** Writes an asset in the layout the editor's library reads — what a server-side fixture uses. */
+    public static boolean write(File file, String type, CompoundTag data) {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            return false;
+        }
+        CompoundTag nbt = new CompoundTag();
+        nbt.put("data", data);
+        nbt.putString("type", type);
+        try {
+            NbtIo.write(nbt, file.toPath());
+            return true;
+        } catch (IOException e) {
+            EntityStudio.LOGGER.error("[es] could not write the {} asset {}", type, file, e);
+            return false;
+        }
+    }
+
     /** The {@code data} of an asset file of the given type, or null when it is not one or cannot be read. */
     @Nullable
     public static CompoundTag read(File file, String type) {

@@ -58,6 +58,14 @@ public final class MontagePlayer {
     private final List<String> missingClips = new ArrayList<>();
 
     // root motion accumulated by the instances' sub-steps, [dx, dy, dz, dyaw], model space
+    /**
+     * Bumped by everything that changes what a replicated record would say — a play, a stop, a
+     * jump, a link, a rate, an instance ending. The component that replicates the montages asks
+     * this rather than diffing records every tick (doc 24 §4.5).
+     */
+    private int version;
+    private static final java.util.concurrent.atomic.AtomicInteger PREDICTION_KEYS =
+            new java.util.concurrent.atomic.AtomicInteger();
     private final float[] rootMotion = new float[4];
     private final Vector3f scratch = new Vector3f();
 
@@ -136,6 +144,25 @@ public final class MontagePlayer {
      * the object itself. An empty reference plays exactly the same and simply cannot be named.
      */
     public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup) {
+        return play(montage, assetRef, playRate, startAt, stopAllInGroup, 0);
+    }
+
+    /**
+     * The next prediction key this process hands out — one counter per process, which is one per
+     * connection where it matters (a client has one). GAS's {@code FPredictionKey::GenerateNewPredictionKey}.
+     */
+    public static int nextPredictionKey() {
+        int key = PREDICTION_KEYS.incrementAndGet();
+        return key == 0 ? PREDICTION_KEYS.incrementAndGet() : key;
+    }
+
+    /**
+     * {@link #play(Montage, String, float, float, boolean)} under a prediction key — see
+     * {@link MontageInstance#predictionKey()}. Zero is "none": a play the server made on its own,
+     * or a client's play that nobody will confirm.
+     */
+    public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup,
+                    int predictionKey) {
         if (montage == null || montage.length() <= 0f || !montage.hasValidSlotSetup()) {
             return -1;
         }
@@ -144,6 +171,8 @@ public final class MontagePlayer {
         }
         MontageInstance instance = new MontageInstance(this, montage, ++nextInstanceId, clips);
         instance.assetRef(assetRef == null ? "" : assetRef);
+        instance.predictionKey(predictionKey);
+        version++;
         if (instance.hasRootMotion() && rootMotionInstance != null && rootMotionInstance.isValid()) {
             // one root-motion montage at a time: two would both move the owner
             rootMotionInstance.stop(montage.blendIn(), true);
@@ -160,6 +189,62 @@ public final class MontagePlayer {
         return instance.instanceId();
     }
 
+    /** What a replicated record would say has changed since the last time this was asked. */
+    public int version() {
+        return version;
+    }
+
+    /** The valid instance predicted under {@code key}, or null — how a client recognises its own play. */
+    @Nullable
+    public MontageInstance instanceByPredictionKey(int key) {
+        if (key == 0) {
+            return null;
+        }
+        for (MontageInstance instance : instances) {
+            if (instance.isValid() && instance.predictionKey() == key) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    // ---- steering by instance id: what a replicated record applies (doc 24 §4.5) ----
+
+    /** Sets an instance's position, through the notifies in between when {@code withEvents}. */
+    public boolean setPositionOf(int instanceId, float position, boolean withEvents) {
+        MontageInstance instance = instance(instanceId);
+        if (instance == null || !instance.isValid()) {
+            return false;
+        }
+        if (withEvents) {
+            instance.advanceTo(position);
+        } else {
+            instance.setPosition(position);
+        }
+        version++;
+        return true;
+    }
+
+    public boolean setPlayRateOf(int instanceId, float playRate) {
+        MontageInstance instance = instance(instanceId);
+        if (instance == null || !instance.isValid()) {
+            return false;
+        }
+        instance.setPlayRate(playRate);
+        version++;
+        return true;
+    }
+
+    /** Links section {@code from} to section {@code to} by index; {@code -1} clears the link. */
+    public boolean setNextSectionOf(int instanceId, int from, int to) {
+        MontageInstance instance = instance(instanceId);
+        if (instance == null || !instance.isValid() || !instance.setNextSectionId(from, to)) {
+            return false;
+        }
+        version++;
+        return true;
+    }
+
     public int play(Montage montage) {
         return play(montage, 1f, 0f, true);
     }
@@ -170,6 +255,7 @@ public final class MontagePlayer {
             MontageInstance instance = instances.get(i);
             if (instance.isValid() && instance.montage().group().equals(group)) {
                 instance.stop(blendOut, true);
+                version++;
             }
         }
     }
@@ -184,6 +270,7 @@ public final class MontagePlayer {
                 MontageInstance instance = instances.get(i);
                 if (instance.isActive()) {
                     instance.stop(blendOutTime, true);
+                    version++;
                 }
             }
             return;
@@ -191,6 +278,7 @@ public final class MontagePlayer {
         MontageInstance instance = activeInstance(montage);
         if (instance != null) {
             instance.stop(blendOutTime, true);
+            version++;
         }
     }
 
@@ -201,6 +289,7 @@ public final class MontagePlayer {
             return false;
         }
         instance.stop(blendOutTime, true);
+        version++;
         return true;
     }
 
@@ -219,13 +308,21 @@ public final class MontagePlayer {
     /** {@code Montage_JumpToSection}: to its start, or to its end when playing backwards. */
     public boolean jumpToSection(String section, @Nullable Montage montage) {
         MontageInstance instance = target(montage);
-        return instance != null && instance.jumpToSection(section, instance.playRate() < 0f);
+        boolean jumped = instance != null && instance.jumpToSection(section, instance.playRate() < 0f);
+        if (jumped) {
+            version++;
+        }
+        return jumped;
     }
 
     /** {@code Montage_SetNextSection}. */
     public boolean setNextSection(String from, String to, @Nullable Montage montage) {
         MontageInstance instance = target(montage);
-        return instance != null && instance.setNextSection(from, to);
+        boolean linked = instance != null && instance.setNextSection(from, to);
+        if (linked) {
+            version++;
+        }
+        return linked;
     }
 
     /** {@code Montage_SetPlayRate}. */
@@ -235,6 +332,7 @@ public final class MontagePlayer {
             return false;
         }
         instance.setPlayRate(playRate);
+        version++;
         return true;
     }
 
@@ -245,6 +343,7 @@ public final class MontagePlayer {
             return false;
         }
         instance.setPosition(position);
+        version++;
         return true;
     }
 
@@ -358,8 +457,13 @@ public final class MontagePlayer {
         for (int i = 0; i < instances.size(); i++) {
             instances.get(i).advance(deltaSeconds);
         }
+        if (!blendingOut.isEmpty() || !ended.isEmpty() || !sectionChanged.isEmpty()) {
+            version++;   // an auto blend-out, an ending, a section boundary: a record would read differently
+        }
         flushEvents();
-        instances.removeIf(instance -> !instance.isValid());
+        if (instances.removeIf(instance -> !instance.isValid())) {
+            version++;
+        }
         if (rootMotionInstance != null && !rootMotionInstance.isValid()) {
             rootMotionInstance = null;
         }

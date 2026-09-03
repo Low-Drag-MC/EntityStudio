@@ -1,0 +1,197 @@
+package com.lowdragmc.entitystudio.core.montage;
+
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+/**
+ * What the authority says about its montages, and what a copy does with it (doc 24 §4.5) — GAS's
+ * {@code FGameplayAbilityRepAnimMontage} and {@code OnRep_ReplicatedAnimMontage}
+ * ({@code ASC_Abilities.cpp:3279-3502}), for every active instance rather than one.
+ *
+ * <p>The authority writes a record per instance it can name; a copy applies them against the
+ * instances it already has, matched two ways:
+ * <ul>
+ *   <li>by the authority's instance id, remembered from the record that first played it here;</li>
+ *   <li>by <b>prediction key</b>, for a play this copy made itself and sent up with its request —
+ *       that record confirms the play rather than starting a second one.</li>
+ * </ul>
+ * A record for an unknown instance plays it at the authority's position; a stopped record stops;
+ * a different section jumps to that section's start; the same section more than
+ * {@link #POSITION_ERROR} away is corrected <b>through</b> the notifies in between; and an
+ * instance the authority no longer lists is stopped over its own blend-out. A play this copy
+ * predicted and the authority never confirmed is left alone — its rejection is an explicit
+ * message, not an absence (§4.5: the author's {@code Client RPC}).
+ */
+public final class MontageReplication {
+
+    /** {@code MONTAGE_REP_POS_ERR_THRESH}: how far a copy may drift before it is corrected. */
+    public static final float POSITION_ERROR = 0.1f;
+    /** Positions travel in thousandths of a second. */
+    private static final float POSITION_UNIT = 1000f;
+
+    /** One instance as the authority describes it. {@code next[i]} is section i's link, or -1. */
+    public record Record(String ref, int instanceId, int predictionKey, float position, float playRate,
+                         boolean stopped, float blendTime, int section, int[] next) {
+    }
+
+    private MontageReplication() {
+    }
+
+    /** Every valid instance the player can name, in play order. */
+    public static void write(MontagePlayer player, ESStateOut out) {
+        List<MontageInstance> instances = player.instances();
+        int count = 0;
+        for (MontageInstance instance : instances) {
+            if (instance.isValid() && !instance.assetRef().isEmpty()) {
+                count++;
+            }
+        }
+        out.varInt(count);
+        for (MontageInstance instance : instances) {
+            if (!instance.isValid() || instance.assetRef().isEmpty()) {
+                continue;
+            }
+            out.utf(instance.assetRef());
+            out.varInt(instance.instanceId());
+            out.varInt(instance.predictionKey());
+            out.varInt(Math.round(instance.position() * POSITION_UNIT));
+            out.f32(instance.playRate());
+            out.bool(instance.isStopped());
+            out.f32(instance.blend().blendTime());
+            out.varInt(instance.currentSectionIndex() + 1);
+            int sections = instance.montage().sectionCount();
+            out.varInt(sections);
+            for (int i = 0; i < sections; i++) {
+                out.varInt(instance.nextSectionIndex(i) + 1);
+            }
+        }
+    }
+
+    public static List<Record> read(ESStateIn in) {
+        int count = in.varInt();
+        List<Record> records = new ArrayList<>(count);
+        for (int n = 0; n < count; n++) {
+            String ref = in.utf();
+            int instanceId = in.varInt();
+            int key = in.varInt();
+            float position = in.varInt() / POSITION_UNIT;
+            float playRate = in.f32();
+            boolean stopped = in.bool();
+            float blendTime = in.f32();
+            int section = in.varInt() - 1;
+            int sections = in.varInt();
+            int[] next = new int[sections];
+            for (int i = 0; i < sections; i++) {
+                next[i] = in.varInt() - 1;
+            }
+            records.add(new Record(ref, instanceId, key, position, playRate, stopped, blendTime, section, next));
+        }
+        return records;
+    }
+
+    /**
+     * Applies the authority's records to this copy's player.
+     *
+     * @param mapping the authority's instance id → this copy's, owned by the caller and kept across
+     *                calls; what a record is matched against first
+     * @param montages the copy's library
+     * @param missing  told each reference the library could not resolve
+     */
+    public static void apply(List<Record> records, MontagePlayer player, Function<String, Montage> montages,
+                             Map<Integer, Integer> mapping, Consumer<String> missing) {
+        Set<Integer> listed = new HashSet<>();
+        for (Record record : records) {
+            listed.add(record.instanceId());
+            MontageInstance local = localFor(record, player, mapping);
+            if (local == null) {
+                if (record.stopped()) {
+                    continue;   // over before it was ever heard of here
+                }
+                Montage montage = montages.apply(record.ref());
+                if (montage == null) {
+                    missing.accept(record.ref());
+                    continue;
+                }
+                // PlayMontageSimulated: stops the group, as the authority's play did
+                int id = player.play(montage, record.ref(), record.playRate(), record.position(), true);
+                if (id < 0) {
+                    continue;
+                }
+                mapping.put(record.instanceId(), id);
+                applyLinks(player, player.instance(id), record);
+                continue;
+            }
+            int id = local.instanceId();
+            if (record.playRate() != local.playRate()) {
+                player.setPlayRateOf(id, record.playRate());
+            }
+            applyLinks(player, local, record);
+            if (record.stopped()) {
+                if (!local.isStopped()) {
+                    player.stopInstance(id, record.blendTime());
+                }
+                continue;
+            }
+            if (record.section() != local.currentSectionIndex()) {
+                if (record.section() >= 0 && record.section() < local.montage().sectionCount()) {
+                    player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
+                }
+            } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
+                player.setPositionOf(id, record.position(), true);
+            }
+        }
+        // what the authority stopped listing has ended there
+        Iterator<Map.Entry<Integer, Integer>> known = mapping.entrySet().iterator();
+        while (known.hasNext()) {
+            Map.Entry<Integer, Integer> entry = known.next();
+            if (listed.contains(entry.getKey())) {
+                continue;
+            }
+            MontageInstance local = player.instance(entry.getValue());
+            if (local != null && local.isActive()) {
+                player.stopInstance(local.instanceId(), local.montage().blendOut().time());
+            }
+            known.remove();
+        }
+    }
+
+    @Nullable
+    private static MontageInstance localFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
+        Integer localId = mapping.get(record.instanceId());
+        MontageInstance local = localId == null ? null : player.instance(localId);
+        if (local != null && local.isValid()) {
+            return local;
+        }
+        if (localId != null) {
+            mapping.remove(record.instanceId());
+        }
+        // a play this copy predicted, now confirmed by the authority under the key it sent
+        MontageInstance predicted = player.instanceByPredictionKey(record.predictionKey());
+        if (predicted != null) {
+            mapping.put(record.instanceId(), predicted.instanceId());
+        }
+        return predicted;
+    }
+
+    private static void applyLinks(MontagePlayer player, @Nullable MontageInstance local, Record record) {
+        if (local == null) {
+            return;
+        }
+        int sections = Math.min(record.next().length, local.montage().sectionCount());
+        for (int i = 0; i < sections; i++) {
+            if (record.next()[i] != local.nextSectionIndex(i)) {
+                player.setNextSectionOf(local.instanceId(), i, record.next()[i]);
+            }
+        }
+    }
+}

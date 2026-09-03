@@ -51,6 +51,14 @@ public final class MontageInstance {
     private final boolean hasRootMotion;
     /** The reference {@link #montage} was resolved from, or empty — see {@code MontagePlayer.play}. */
     private String assetRef = "";
+    /**
+     * The prediction key this play was made under, or 0 — GAS's {@code FPredictionKey.Current}
+     * on {@code FGameplayAbilityRepAnimMontage} (doc 24 §4.5): a client that predicted a play
+     * generates one and sends it with the request; the server's instance inherits it; when the
+     * server's record comes back, the client recognises its own play by it rather than playing
+     * it again.
+     */
+    private int predictionKey;
 
     private boolean playing;
     private float position;
@@ -135,6 +143,32 @@ public final class MontageInstance {
 
     void assetRef(String ref) {
         this.assetRef = ref;
+    }
+
+    /** The key this play was predicted under, or 0 — see the field. */
+    public int predictionKey() {
+        return predictionKey;
+    }
+
+    void predictionKey(int key) {
+        this.predictionKey = key;
+    }
+
+    /**
+     * Moves to {@code target} <b>through</b> the notifies in between — what a position correction
+     * from the authority does, so a footstep the network skipped over still sounds
+     * ({@code OnRep_ReplicatedAnimMontage}, {@code ASC_Abilities.cpp:3425-3446}: {@code HandleEvents}
+     * over the gap, then {@code Montage_SetPosition}).
+     */
+    void advanceTo(float target) {
+        if (target == position) {
+            return;
+        }
+        float from = position;
+        handleEvents(from, target, -1);
+        if (!terminated) {
+            position = target;
+        }
     }
 
     public Montage montage() {

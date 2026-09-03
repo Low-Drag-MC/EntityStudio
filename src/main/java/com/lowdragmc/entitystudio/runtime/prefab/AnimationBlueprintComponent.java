@@ -232,6 +232,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // that waits for a join that never comes is a window that never closes
         tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds, sink);
         applyRootMotion();
+        // and tell the watchers: on any change at once, and a keyframe a second in between
+        if (montages.version() != publishedMontages) {
+            montageKeyframe = 0;
+            markStateDirty();
+        } else if (!montages.instances().isEmpty() && ++montageKeyframe >= MONTAGE_KEYFRAME_TICKS) {
+            montageKeyframe = 0;
+            markStateDirty();
+        }
     }
 
     /**
@@ -1410,7 +1418,36 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 .custom("layers", both, AnimationBlueprintComponent::writeLayers,
                         AnimationBlueprintComponent::readLayers)
                 .custom("vars", both, AnimationBlueprintComponent::writeVariables,
-                        AnimationBlueprintComponent::readVariables);
+                        AnimationBlueprintComponent::readVariables)
+                // the montages, to every watcher: what is playing, where, and under which key
+                // (doc 24 §4.5) — NET only, a montage is not a decision a world reloads
+                .custom("montages", ESStateField.NET, AnimationBlueprintComponent::writeMontages,
+                        AnimationBlueprintComponent::readMontages);
+    }
+
+    /** The authority's instance ids → this copy's, for the records that played them here. */
+    private final transient java.util.Map<Integer, Integer> replicatedMontages = new java.util.HashMap<>();
+    /** {@code MontagePlayer.version()} as of the last record written. */
+    private transient int publishedMontages = -1;
+    private transient int montageKeyframe;
+    /**
+     * A position keyframe every second while anything plays: the montage's own clock is the
+     * tick on both ends, so what travels between changes is only the drift (doc 24 §4.5; GAS
+     * writes the position every tick and lets {@code NetUpdateFrequency} thin it).
+     */
+    private static final int MONTAGE_KEYFRAME_TICKS = 20;
+
+    private void writeMontages(ESStateOut out) {
+        publishedMontages = montages.version();
+        com.lowdragmc.entitystudio.core.montage.MontageReplication.write(montages, out);
+    }
+
+    private void readMontages(ESStateIn in) {
+        var records = com.lowdragmc.entitystudio.core.montage.MontageReplication.read(in);
+        com.lowdragmc.entitystudio.core.montage.MontageReplication.apply(records, montages,
+                ref -> assets().montage(ref), replicatedMontages,
+                ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
+                        "a replicated montage names '{}', which this side cannot resolve", ref));
     }
 
     private void writeLayers(ESStateOut out) {
