@@ -17,7 +17,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
@@ -1282,10 +1284,14 @@ public class SkeletonEditorScenario implements UIScenario {
                 .group("a second layer arrived, with a pin pair of its own", g -> g
                         .check("the node says two", ctx -> {
                             var node = layeredNode(ctx);
+                            var graphView = EsUiTest.blueprintView(ctx).graphEditor().getCurrentView();
                             ctx.log("layers=" + (node == null ? -1 : node.layerCount())
                                     + " addButtons=" + ctx.count("#es_layer_add")
                                     + " boneRows=" + ctx.count("#es_branch_bone")
-                                    + " removeButtons=" + ctx.count("#es_layer_remove"));
+                                    + " removeButtons=" + ctx.count("#es_layer_remove")
+                                    // the node has to still be selected: the inspector is only on
+                                    // screen while it is, so losing it is how a missed click shows
+                                    + " selected=" + (node != null && graphView.isSelected(node.getNodeModel())));
                             return node != null && node.layerCount() == 2;
                         })
                         // ⚠️ The pin, not just the option. Adding a layer that the ports do not
@@ -1417,13 +1423,93 @@ public class SkeletonEditorScenario implements UIScenario {
      * this: once with the whole node off-screen, once with only its second layer off the bottom.
      */
     private static void clickControl(ScenarioBuilder s, String label, String selector, int index) {
+        float[] at = new float[2];
         s.step(label + " :reveal", ctx -> revealOnCanvas(ctx, selector, index))
                 .settleMs(250)
-                .check(label + " :is on the canvas", ctx -> onCanvas(ctx, selector, index));
-        EsUiTest.clickPoint(s, label, ctx -> centreOf(ctx, selector, index));
+                .waitUntil(label + " :scrolled into view", ctx -> scrollIntoPanel(ctx, selector, index))
+                .settleMs(150)
+                .check(label + " :is on the canvas", ctx -> onCanvas(ctx, selector, index))
+                .step(label + " :hover", ctx -> {
+                    System.arraycopy(centreOf(ctx, selector, index), 0, at, 0, 2);
+                    ctx.input().moveTo(at[0], at[1]);
+                })
+                .settleMs(150)
+                // ⚠️ That the cursor reached it, not that it exists. A control inside the graph's
+                // floating inspector can be laid out and drawn below the panel's fold: it still has
+                // bounds, a click at those bounds passes through to the canvas underneath, and the
+                // canvas answers by clearing the selection — which takes the panel away. Without
+                // this the next assertion reports the edit "did nothing" and says nothing about why.
+                .check(label + " :the cursor is on it", ctx -> {
+                    var control = ctx.query(selector).nth(index).one();
+                    if (control.isHovered()) {
+                        return true;
+                    }
+                    ctx.log("the cursor at " + at[0] + "," + at[1] + " is on " + hoveredPath(ctx)
+                            + " instead of " + selector + " at " + control.bounds());
+                    return false;
+                })
+                .step(label, ctx -> {
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                });
+    }
+
+    /**
+     * Wheels the panel a control lives in until the control is inside it. One notch per call, so a
+     * {@code waitUntil} gives the layout a frame to catch up between them.
+     *
+     * <p>⚠️ The graph's inspector is a small floating panel with a scroller, and a node with several
+     * options puts its lower rows <b>past the fold</b>: laid out, clipped, and still answering with
+     * bounds. A click at those bounds goes to the canvas underneath, which clears the selection and
+     * takes the panel away with it — the edit silently does not happen. This is also why
+     * {@code ScrollerView#scrollToChild} is no use here: it only takes its own direct children, and
+     * the control is several levels down inside one of them.
+     *
+     * @return true once the control is fully inside every clipping ancestor
+     */
+    private static boolean scrollIntoPanel(TestContext ctx, String selector, int index) {
+        UIElement control = ctx.query(selector).nth(index).one().element();
+        UIElement clip = null;
+        for (UIElement up = control.getParent(); up != null; up = up.getParent()) {
+            if (!up.getStyle().overflowVisible()) {
+                clip = up;
+                break;
+            }
+        }
+        if (clip == null) {
+            return true;
+        }
+        float top = control.getPositionY();
+        float bottom = top + control.getSizeHeight();
+        float viewTop = clip.getContentY();
+        float viewBottom = viewTop + clip.getContentHeight();
+        if (top >= viewTop && bottom <= viewBottom) {
+            return true;
+        }
+        ctx.input().scroll(clip.getContentX() + clip.getContentWidth() / 2f,
+                clip.getContentY() + clip.getContentHeight() / 2f,
+                bottom > viewBottom ? -1 : 1);
+        return false;
+    }
+
+    /** What the mouse is actually over, as a path — the useful half of a missed click. */
+    private static String hoveredPath(TestContext ctx) {
+        return describe(ctx.requireUI().getLastHoveredElement());
     }
 
     /** Slides the node until the nth match of {@code selector} is inside the canvas viewport. */
+    /** An element and its ancestors, for a log line. */
+    private static String describe(@Nullable UIElement element) {
+        if (element == null) {
+            return "nothing";
+        }
+        StringBuilder out = new StringBuilder();
+        for (UIElement up = element; up != null; up = up.getParent()) {
+            out.insert(0, "/" + up.getClass().getSimpleName() + (up.getId() == null ? "" : "#" + up.getId()));
+        }
+        return out.toString();
+    }
+
     private static void revealOnCanvas(TestContext ctx, String selector, int index) {
         ABPEditorView abp = EsUiTest.blueprintView(ctx);
         ctx.require("the blueprint editor is open", abp != null);
