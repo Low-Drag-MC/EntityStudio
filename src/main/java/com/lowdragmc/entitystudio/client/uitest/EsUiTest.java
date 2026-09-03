@@ -818,6 +818,19 @@ public final class EsUiTest {
         });
     }
 
+    /** {@link #clickPoint} with the right button — a lane's context menu. */
+    public static void rightClickPoint(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
+        float[] at = new float[2];
+        s.step(label + " :hover", ctx -> {
+            System.arraycopy(point.apply(ctx), 0, at, 0, 2);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :right click", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_RIGHT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_RIGHT);
+        });
+    }
+
     /** Parks the cursor on a computed point without clicking. */
     public static void hoverPoint(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
         s.step(label, ctx -> {
