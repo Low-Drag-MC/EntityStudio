@@ -157,6 +157,12 @@ public interface ClipTimelineContext {
     /** Rebuild the whole row list. Use sparingly — a drag must not need one. */
     void requestRebuild();
 
+    /**
+     * Drops every row's selection and whatever it pushed into the Details pane — what a restore
+     * needs, because it replaces the objects the rows and the pane are holding.
+     */
+    void dropSelections();
+
     void openMenu(float x, float y, TreeBuilder.Menu menu);
 
     // ------------------------------------------------------------------ lane items

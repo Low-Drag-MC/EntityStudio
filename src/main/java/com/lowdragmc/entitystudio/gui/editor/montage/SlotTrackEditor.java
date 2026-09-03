@@ -462,6 +462,10 @@ public class SlotTrackEditor extends ClipTrackEditor {
 
     private static void restore(ClipTimelineContext ctx, CompoundTag tag) {
         doc(ctx).restore(tag);
+        // ⚠️ Before anything is told: the restore rebuilt every slot, segment and section from a
+        // tag, so this row's selection and the Details pane are holding objects the document no
+        // longer contains — and every edit made through them would silently do nothing.
+        ctx.dropSelections();
         ctx.state().notifyReloaded();
         ctx.requestRebuild();
     }
