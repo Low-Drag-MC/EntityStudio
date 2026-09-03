@@ -78,6 +78,8 @@ public final class AnimGraphInstance {
     private boolean editorPreview;
     /** One complaint per instance: a handler that throws does so every crossing for every entity. */
     private boolean notifyHandlerFailed;
+    @org.jetbrains.annotations.Nullable
+    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montages;
     /**
      * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
      * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
@@ -1272,10 +1274,16 @@ public final class AnimGraphInstance {
         for (AnimGraphInstance linked : linkedInstances) {
             linked.dispatchNotifies(deltaSeconds);
         }
+        // what the montages queued before the fork joins the graph's own crossings here, after
+        // it: one dispatch, one active-state table, one order (points, then ends, begins, ticks)
+        if (montages != null && !montages.notifyQueue().isEmpty()) {
+            notifyQueue.addAll(montages.notifyQueue());
+            montages.notifyQueue().reset();
+        }
         if (notifyQueue.isEmpty() && notifyDispatcher.activeCount() == 0) {
             return;
         }
-        notifyDispatcher.dispatch(notifyQueue, deltaSeconds, this::fireNotify);
+        notifyDispatcher.dispatch(notifyQueue, deltaSeconds, this::deliverNotify);
     }
 
     /**
@@ -1287,11 +1295,16 @@ public final class AnimGraphInstance {
             linked.endNotifyStates();
         }
         if (notifyDispatcher.activeCount() != 0) {
-            notifyDispatcher.endAll(this::fireNotify);
+            notifyDispatcher.endAll(this::deliverNotify);
         }
     }
 
-    private void fireNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+    /**
+     * One delivery, routed: a handler runs it, else the Event Graph gets it by name; every
+     * listener sees it afterwards. Public because a montage's branching points arrive here
+     * synchronously from the game thread, before the fork, rather than through the queue.
+     */
+    public void deliverNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
         if (handler != null) {
             if (!notifyHandlerFailed && (!editorPreview || handler.shouldFireInEditor())) {
@@ -1364,6 +1377,20 @@ public final class AnimGraphInstance {
 
     public void setHost(@org.jetbrains.annotations.Nullable Object host) {
         this.host = host;
+    }
+
+    /**
+     * The montages playing on the component this graph belongs to — what every Slot node reads.
+     * Set by the component that owns both; null in a graph nothing plays montages on.
+     */
+    public void setMontagePlayer(@org.jetbrains.annotations.Nullable
+                                 com.lowdragmc.entitystudio.core.montage.MontagePlayer montages) {
+        this.montages = montages;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages() {
+        return montages;
     }
 
     /**

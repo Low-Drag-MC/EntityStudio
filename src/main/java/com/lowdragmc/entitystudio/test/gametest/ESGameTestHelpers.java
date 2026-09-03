@@ -382,6 +382,17 @@ public final class ESGameTestHelpers {
     public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
             com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets) {
+        return giveBlueprint(entity, blueprint, assets, root -> { });
+    }
+
+    /**
+     * The same, with {@code decorate} adding whatever else the prefab's root should carry — a
+     * script component beside the blueprint, for a test of the two talking to each other.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
+            net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(
@@ -391,6 +402,7 @@ public final class ESGameTestHelpers {
             var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
             fresh.setSkeletonRef("s");
             root.addComponent(fresh);
+            decorate.accept(root);
             return root;
         });
         var component = instance.root().getComponent(
@@ -418,10 +430,23 @@ public final class ESGameTestHelpers {
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
             java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
             java.util.function.Function<String, CompoundTag> scripts) {
+        return clipLibrary(clips, scripts, ref -> null);
+    }
+
+    /** The same, also answering montage references — what a {@code Play Montage} node resolves through. */
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary(
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.clip.Clip> clips,
+            java.util.function.Function<String, CompoundTag> scripts,
+            java.util.function.Function<String, com.lowdragmc.entitystudio.core.montage.Montage> montages) {
         return new com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver() {
             @Override
             public CompoundTag script(String ref) {
                 return scripts.apply(ref);
+            }
+
+            @Override
+            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                return montages.apply(ref);
             }
 
             @Override

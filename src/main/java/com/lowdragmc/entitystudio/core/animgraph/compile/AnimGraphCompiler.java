@@ -382,6 +382,13 @@ public final class AnimGraphCompiler {
                 yield new BlendSpaceNode(asset, xPin, yPin, syncGroupOf(node), syncRoleOf(node),
                         nextStateSlot());
             }
+            case NodeTypeIds.SLOT -> {
+                AnimNode source = poseInput(index, node, "source", visited, building, true);
+                String slotName = node.stringOption("slotName", "");
+                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode(
+                        slotName.isEmpty() ? com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT : slotName,
+                        source, nextStateSlot());
+            }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);
             case NodeTypeIds.STATE_MACHINE -> compileStateMachineNode(index, node, visited);
             case NodeTypeIds.BLEND_BOOL -> {

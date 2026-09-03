@@ -171,6 +171,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     /** The kernel: binding + graph instance + local/model pose. Null until the assets resolve. */
     @Nullable
     private EntityAnimator animator;
+    /**
+     * The montages this component plays — Unreal's montage instances on the anim instance
+     * (doc 24 §4.2). Lives here rather than on the animator because it survives a graph rebuild
+     * and, on the server, exists without any graph at all. Advanced on the render thread before
+     * the frame forks; its snapshot is what the Slot nodes read on the worker.
+     */
+    private final transient com.lowdragmc.entitystudio.core.montage.MontagePlayer montages =
+            new com.lowdragmc.entitystudio.core.montage.MontagePlayer(this::resolveMontageClip);
+    private final transient float[] montageRootMotion = new float[4];
     private int poseVersion;
     /**
      * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph.
@@ -313,6 +322,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (animator != null) {
             animator.instance().resetToInitial();
         }
+    }
+
+    /** The montages playing on this component; play, stop and steer them through it. */
+    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages() {
+        return montages;
+    }
+
+    @Nullable
+    private com.lowdragmc.entitystudio.core.clip.Clip resolveMontageClip(String ref) {
+        var tree = owner == null ? null : owner.tree();
+        return tree == null ? null : tree.assets().clip(ref);
     }
 
     public boolean isPlaying() {
@@ -558,6 +578,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         float owed = rate == null ? 0f : rate.additionalTime();
         frameStep = playing ? Math.max(seconds + owed, 0f) * speed : 0f;
         if (frameUpdate) {
+            // montages first, on this thread, before the graph: Unreal's UpdateMontage runs on the
+            // game thread ahead of the graph update because a branching point may run anything
+            // (AnimInstance.cpp:561-586), and what it decided is snapshotted for the worker
+            montages.advance(frameStep);
+            montages.snapshotForEvaluation();
             current.prepareFrame(frameStep, parallelEventGraph);
         }
         framePrepared = true;
@@ -676,8 +701,23 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void applyRootMotion() {
         EntityAnimator current = animator;
-        if (current == null || owner == null || !applyRootMotion
-                || !current.instance().consumeRootMotion(rootMotionDelta)) {
+        if (current == null || owner == null) {
+            return;
+        }
+        boolean any = current.instance().consumeRootMotion(rootMotionDelta);
+        // a montage's root motion is consumed whether or not it is applied, so a mode that
+        // discards it (Ignore) does not let it pile up; only the extracting modes move the owner
+        // (Montage_Advance: LocalExtractedRootMotion vs ExtractedRootMotion)
+        if (montages.consumeRootMotion(montageRootMotion)) {
+            RootMotionMode mode = current.instance().rootMotionMode();
+            if (mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION && mode != RootMotionMode.IGNORE_ROOT_MOTION) {
+                for (int i = 0; i < 4; i++) {
+                    rootMotionDelta[i] += montageRootMotion[i];
+                }
+                any = true;
+            }
+        }
+        if (!applyRootMotion || !any) {
             return;
         }
         Quaternionf rotation = new Quaternionf(owner.transform().localRotation());
@@ -818,6 +858,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         lastFailureSignature = null;
         dropAnimator();
         animator = new EntityAnimator(binding);
+        animator.instance().setMontagePlayer(montages);
+        montages.setNotifySink(animator.instance()::deliverNotify);
         installEventGraph(binding);
         // the links lived on the OLD instance's node states, and the cached implementations were
         // bound to the old skeleton; both have to be redone against what we just built
@@ -852,11 +894,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (current != null) {
             current.instance().endNotifyStates();
         }
+        montages.setNotifySink(null);
         animator = null;
     }
 
     @Override
     public void onDisable() {
+        // the montages go first, while the graph is still there to hear their windows close —
+        // Unreal's UninitializeAnimation stops every montage before the notify states
+        montages.terminateAll();
         // the same closing: a disabled component's windows will not be ticked again
         EntityAnimator current = animator;
         if (current != null) {

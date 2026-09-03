@@ -1,0 +1,248 @@
+package com.lowdragmc.entitystudio.core.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageEvalState;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import org.joml.Vector3f;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * Where montages enter the pose graph — Unreal's {@code FAnimNode_Slot} with
+ * {@code FAnimInstanceProxy::SlotEvaluatePose} folded in (doc 24 §4.3, §4.9.2).
+ *
+ * <p>Reads the {@link MontagePlayer}'s evaluation snapshot, never the live instances: the game
+ * thread advances montages before the frame forks and this runs on a worker afterwards. Every
+ * montage playing on this node's slot is sampled at its snapshot position and blended over the
+ * source by weight; the source is updated only for the weight it has left
+ * ({@code SourceWeight = 1 − Σ montage weight}), and not at all once the montages own the pose.
+ *
+ * <p><b>What is left out</b>, on purpose: additive slots and the per-bone blend-profile path
+ * (§9-16); sync groups (§9-10). A montage's clip is bound to the skeleton here, lazily and per
+ * clip, because which clips will play is not known when the graph is bound.
+ */
+public final class SlotNode extends AnimNode {
+
+    private final String slotName;
+    private final AnimNode source;
+
+    /** One montage clip against this graph's skeleton — {@code ClipBinding} plus its cursors. */
+    static final class Bound {
+        final ClipBinding binding;
+        final SampleCursors cursors;
+        final int[] curveSlots;
+
+        Bound(ClipBinding binding, SampleCursors cursors, int[] curveSlots) {
+            this.binding = binding;
+            this.cursors = cursors;
+            this.curveSlots = curveSlots;
+        }
+    }
+
+    static final class State {
+        float slotWeight;
+        float sourceWeight;
+        final Map<Clip, Bound> bound = new HashMap<>();
+        final Vector3f travel = new Vector3f();
+    }
+
+    public SlotNode(String slotName, AnimNode source, int stateSlot) {
+        super(stateSlot);
+        this.slotName = slotName;
+        this.source = source;
+    }
+
+    public String slotName() {
+        return slotName;
+    }
+
+    @Override
+    protected Object createState(AnimGraphBinding binding) {
+        return new State();
+    }
+
+    @Override
+    protected void visitChildren(Consumer<AnimNode> visitor) {
+        visitor.accept(source);
+    }
+
+    private State state(AnimGraphInstance instance) {
+        return (State) instance.nodeState(stateSlot);
+    }
+
+    /**
+     * {@code Update_AnyThread} + {@code GetSlotWeight}: how much of this pose the montages take,
+     * the source updated for the rest, and the slot's relevance reported for the notify gate.
+     */
+    @Override
+    protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        State s = state(instance);
+        MontagePlayer montages = instance.montages();
+        float total = totalWeight(montages);
+        s.slotWeight = Math.min(1f, total);
+        s.sourceWeight = 1f - s.slotWeight;
+        if (montages != null) {
+            montages.noteSlotRelevance(slotName, relevant(weight));
+        }
+        if (relevant(s.sourceWeight)) {
+            source.update(instance, weight * s.sourceWeight, dt);
+        }
+        if (montages != null && s.slotWeight > RELEVANCY_EPS) {
+            contributeCurves(instance, s, montages, weight, total);
+        }
+    }
+
+    /** Σ weight of every snapshot montage that has segments on this slot. */
+    private float totalWeight(MontagePlayer montages) {
+        if (montages == null) {
+            return 0f;
+        }
+        float total = 0f;
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            if (state.montage().isValidSlot(slotName)) {
+                total += state.weight();
+            }
+        }
+        return total;
+    }
+
+    /** The montage clips' named curves, by the share each montage has of this node's weight. */
+    private void contributeCurves(AnimGraphInstance instance, State s, MontagePlayer montages, float weight,
+                                  float total) {
+        float normalise = total > 1f ? 1f / total : 1f;
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            Montage montage = state.montage();
+            int slotIndex = montage.slotIndex(slotName);
+            if (slotIndex < 0 || !montage.isValidSlot(slotName)) {
+                continue;
+            }
+            MontageSlotTrack track = montage.slotTrack(slotIndex);
+            float position = clampToTrack(state.position(), track);
+            int segmentIndex = track.segmentIndexAt(position);
+            if (segmentIndex < 0) {
+                continue;
+            }
+            Clip clip = state.instance().clip(slotIndex, segmentIndex);
+            if (clip == null || clip.curveCount() == 0) {
+                continue;
+            }
+            Bound bound = bind(instance, s, clip);
+            float share = weight * state.weight() * normalise;
+            float time = sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
+            for (int c = 0; c < bound.curveSlots.length; c++) {
+                instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
+            }
+        }
+    }
+
+    /**
+     * {@code Evaluate_AnyThread} → {@code SlotEvaluatePose}: the source for what weight it kept,
+     * then each montage's pose folded in by weight. Weights over 1 in total normalise themselves:
+     * every pose is blended in at its share of what has been accumulated so far.
+     */
+    @Override
+    public void evaluate(AnimGraphInstance instance, LocalPose out) {
+        State s = state(instance);
+        MontagePlayer montages = instance.montages();
+        if (montages == null || s.slotWeight <= RELEVANCY_EPS) {
+            source.evaluate(instance, out);
+            return;
+        }
+        float sourceWeight = clamp01(s.sourceWeight);
+        float accumulated;
+        if (sourceWeight > RELEVANCY_EPS) {
+            source.evaluate(instance, out);
+            accumulated = sourceWeight;
+        } else {
+            // the first montage pose replaces this outright (alpha 1); it only shows through when
+            // every montage on the slot is weightless, which is the reference pose Unreal shows too
+            instance.binding().skeleton().copyBindPoseTo(out);
+            accumulated = 0f;
+        }
+        LocalPose sample = instance.pool().borrow();
+        for (int i = 0; i < montages.evalCount(); i++) {
+            MontageEvalState state = montages.evalState(i);
+            float w = state.weight();
+            if (w <= RELEVANCY_EPS || !state.montage().isValidSlot(slotName)) {
+                continue;
+            }
+            samplePose(instance, s, state, sample);
+            out.blendWith(sample, w / (accumulated + w));
+            accumulated += w;
+        }
+        instance.pool().release(sample);
+    }
+
+    /** {@code FAnimTrack::GetAnimationPose}: the segment under the position, sampled in clip time. */
+    private void samplePose(AnimGraphInstance instance, State s, MontageEvalState state, LocalPose dest) {
+        AnimGraphBinding binding = instance.binding();
+        binding.skeleton().copyBindPoseTo(dest);
+        Montage montage = state.montage();
+        int slotIndex = montage.slotIndex(slotName);
+        MontageSlotTrack track = montage.slotTrack(slotIndex);
+        float position = clampToTrack(state.position(), track);
+        int segmentIndex = track.segmentIndexAt(position);
+        if (segmentIndex < 0) {
+            return;
+        }
+        Clip clip = state.instance().clip(slotIndex, segmentIndex);
+        if (clip == null) {
+            return;
+        }
+        MontageSegment segment = track.segments().get(segmentIndex);
+        float time = sampleTime(clip, segment.animPositionAt(position));
+        Bound bound = bind(instance, s, clip);
+        clip.sample(time, bound.binding, dest, bound.cursors);
+        // the root's travel stays in the pose unless the montage is taking it as movement — the
+        // mode says no extraction at all, or this clip does not offer its root motion
+        RootMotionTrack motion = clip.rootMotion();
+        if (motion != null && (instance.rootMotionMode() == RootMotionMode.NO_ROOT_MOTION_EXTRACTION
+                || !clip.enableRootMotion())) {
+            RootMotionSupport.applyTravelToPose(bound.binding, dest, motion.samplePosition(time, s.travel));
+        }
+    }
+
+    private static float clampToTrack(float position, MontageSlotTrack track) {
+        return Math.max(0f, Math.min(position, track.length()));
+    }
+
+    /**
+     * A clip time safe to hand to {@link Clip#sample}: inside the clip, and for a looping clip
+     * nudged below the end so its own wrap cannot fold the last frame back to the first.
+     */
+    private static float sampleTime(Clip clip, float animPosition) {
+        float d = clip.duration();
+        float t = Math.max(0f, Math.min(animPosition, d));
+        if (clip.loop() && t >= d) {
+            t = d - Math.min(1e-5f, d * 0.5f);
+        }
+        return t;
+    }
+
+    private Bound bind(AnimGraphInstance instance, State s, Clip clip) {
+        Bound bound = s.bound.get(clip);
+        if (bound == null) {
+            int[] curveSlots = new int[clip.curveCount()];
+            for (int c = 0; c < curveSlots.length; c++) {
+                curveSlots[c] = instance.internCurve(clip.curve(c).name());
+            }
+            bound = new Bound(ClipBinding.bind(clip, instance.binding().skeleton()), new SampleCursors(clip), curveSlots);
+            s.bound.put(clip, bound);
+        }
+        return bound;
+    }
+}

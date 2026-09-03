@@ -17,6 +17,11 @@ public final class NodeTypeIds {
     public static final String SAVE_CACHED_POSE = "anim.save_cached_pose";
     public static final String USE_CACHED_POSE = "anim.use_cached_pose";
     /**
+     * Where montages enter the pose (Unreal's Slot). Option {@code slotName}, default
+     * {@code DefaultSlot}; pose input {@code source}.
+     */
+    public static final String SLOT = "anim.slot";
+    /**
      * Calls an animation layer (Unreal's Linked Anim Layer). Option {@code layer} is the layer
      * name; pose inputs are {@code in0..inN}, positional so renaming an input pose is not a
      * structural change.

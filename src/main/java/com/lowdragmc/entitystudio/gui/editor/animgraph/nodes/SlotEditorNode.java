@@ -1,0 +1,49 @@
+package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
+
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
+/**
+ * Slot (doc 24 §4.3): the point in the pose graph where montages playing on the named slot take
+ * over from the source pose — Unreal's {@code Slot} node. A graph without one never shows a
+ * montage; a character usually has {@code DefaultSlot} just before its output, and an upper-body
+ * slot under a layered blend.
+ */
+@NodeAttribute(name = "es.node.slot", group = "pose", graphTypes = AnimGraph.class)
+public class SlotEditorNode extends AnimEditorNode {
+
+    @Override
+    public String irTypeId() {
+        return NodeTypeIds.SLOT;
+    }
+
+    @Override
+    public void onDefineOptions(IOptionDefinitionContext context) {
+        context.addOption("slotName", TypeHandles.STRING)
+                .withDisplayName(Component.translatable("es.node.option.slot_name"))
+                .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT).build();
+    }
+
+    @Override
+    public void onDefinePorts(IPortDefinitionContext context) {
+        context.addInputPort("source", AnimTypeHandles.POSE_LOCAL)
+                .withDisplayName(Component.translatable("es.node.port.source")).build();
+        context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
+                .withDisplayName(Component.translatable("es.node.port.pose")).build();
+    }
+
+    /** A string option travels to the IR by name; see {@link AnimEditorNode#exportedOptions()}. */
+    @Override
+    public List<String> exportedOptions() {
+        return List.of("slotName");
+    }
+}
