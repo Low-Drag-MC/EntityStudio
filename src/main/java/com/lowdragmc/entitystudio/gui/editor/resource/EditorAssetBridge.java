@@ -120,6 +120,13 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
+        public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+            ensureLibrary();
+            return AssetLookup.findByRef(MontageResource.INSTANCE, ref);
+        }
+
+        @Nullable
+        @Override
         public CompoundTag blueprintIr(String ref) {
             ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
@@ -222,6 +229,9 @@ public final class EditorAssetBridge {
                     ref -> Icons.WIDGET_SETTING);
             case SCRIPT -> new AssetRefConfigurator<>(name, getter, setter,
                     ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
+            case MONTAGE -> new AssetRefConfigurator<>(name, getter, setter,
+                    MontageResource.INSTANCE, com.lowdragmc.entitystudio.core.montage.Montage.class,
+                    ref -> Icons.FILE);
         };
     }
 

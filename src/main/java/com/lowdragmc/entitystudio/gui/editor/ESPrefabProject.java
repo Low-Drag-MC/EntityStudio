@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -76,6 +77,7 @@ public class ESPrefabProject implements IProject {
                 MaterialResource.INSTANCE,
                 ClipResource.INSTANCE,
                 BlendSpaceResource.INSTANCE,
+                MontageResource.INSTANCE,
                 AnimationBlueprintResource.INSTANCE,
                 InputActionResource.INSTANCE,
                 InputContextResource.INSTANCE,

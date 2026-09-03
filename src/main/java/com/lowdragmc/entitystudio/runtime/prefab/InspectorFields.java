@@ -25,7 +25,9 @@ public final class InspectorFields {
         /** A set of key bindings — see {@code InputContextResource}. */
         INPUT_CONTEXT,
         /** A prefab script graph — see {@code ScriptResource}. */
-        SCRIPT
+        SCRIPT,
+        /** A montage (doc 24 §4.1) — see {@code MontageResource}. */
+        MONTAGE
     }
 
     public interface Factory {
