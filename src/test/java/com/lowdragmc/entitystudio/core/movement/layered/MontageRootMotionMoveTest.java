@@ -89,7 +89,7 @@ class MontageRootMotionMoveTest {
         Clip lunge = lunge("lunge", 4f, true);
         env.assets = library(montage(lunge), lunge);
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
 
         // yaw 0 faces +z in Minecraft; the model's +x, after its half turn, points along −x
         state.yaw = 0f;
@@ -113,7 +113,7 @@ class MontageRootMotionMoveTest {
         env.assets = library(montage(offered, declined), offered, declined);
         LayeredMoveGroup group = new LayeredMoveGroup();
         // started three quarters of the way through the first segment, at double speed
-        group.add(MontageRootMotionMove.of("lib:m", 0.75f, 2f, 2f));
+        group.add(MontageRootMotionMove.of("lib:m", 0.75f, 2f, 2f, 1f));
         state.yaw = 180f;   // facing −z: the model's +x is the world's +x
 
         // 0.75 → 0.85 of the first segment: 0.4 blocks in 0.05 s
@@ -133,7 +133,7 @@ class MontageRootMotionMoveTest {
     @Test
     void withoutItsAssetsItContributesNothingRatherThanStoppingTheBody() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f));
+        group.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
         assertNull(generate(group, 0.05f), "no library: no contribution");
         env.assets = library(montage(lunge("lunge", 4f, true)));   // the montage, but not its clip
         assertNull(generate(group, 0.05f), "a montage whose clips are missing offers no travel");
@@ -142,20 +142,40 @@ class MontageRootMotionMoveTest {
 
     @Test
     void itLastsAsLongAsTheMontageHasLeftAtItsRate() {
-        assertEquals(1f, MontageRootMotionMove.of("m", 0f, 1f, 1f).duration, EPS);
-        assertEquals(0.25f, MontageRootMotionMove.of("m", 0.5f, 2f, 1f).duration, EPS);
-        assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, 1f).duration, EPS, "backwards: down to the start");
-        assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, 1f).duration < 0f, "parked: until cancelled");
-        MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, 1f);
+        assertEquals(1f, MontageRootMotionMove.of("m", 0f, 1f, 1f, 1f).duration, EPS);
+        assertEquals(0.25f, MontageRootMotionMove.of("m", 0.5f, 2f, 1f, 1f).duration, EPS);
+        assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, 1f, 1f).duration, EPS, "backwards: down to the start");
+        assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, 1f, 1f).duration < 0f, "parked: until cancelled");
+        MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, 1f, 1f);
         assertSame(MoveMixMode.OVERRIDE_VELOCITY, fresh.mixMode);
         assertSame(FinishVelocity.Mode.SET, fresh.finish.mode, "a lunge ends where it lands");
         assertEquals(0f, fresh.finish.velocity.length(), EPS);
     }
 
     @Test
+    void aClipsUnitsAreTurnedIntoBlocksByTheModelScale() {
+        // ⚠️ A clip's root motion is in the MESH's units. An imported fox is a hundred units tall,
+        // so its travel has to be scaled by what the renderer scales the prefab by, or the body
+        // goes a hundred and forty times too far while the mesh lunges normally.
+        Clip lunge = lunge("lunge", 4f, true);
+        env.assets = library(montage(lunge), lunge);
+        state.yaw = 180f;   // facing −z: the model's +x is the world's +x
+
+        LayeredMoveGroup full = new LayeredMoveGroup();
+        full.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+        generate(full, 0.05f);
+        assertEquals(4f, out.velocity.x, EPS);
+
+        LayeredMoveGroup quarter = new LayeredMoveGroup();
+        quarter.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 0.25f));
+        generate(quarter, 0.05f);
+        assertEquals(1f, out.velocity.x, EPS, "a prefab drawn at a quarter size travels a quarter as far");
+    }
+
+    @Test
     void itRoundTripsThroughTheWireWithItsProgress() {
         LayeredMoveGroup group = new LayeredMoveGroup();
-        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, 2f);
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, 2f, 0.75f);
         move.elapsed = 0.15f;
         group.add(move);
         ESStateBytes bytes = new ESStateBytes(64);
@@ -168,6 +188,7 @@ class MontageRootMotionMoveTest {
         assertEquals("lib:m", back.montageRef);
         assertEquals(0.25f, back.startPosition, EPS);
         assertEquals(1.5f, back.playRate, EPS);
+        assertEquals(0.75f, back.modelScale, EPS, "the scale too: a proxy rebuilds the move from these bytes alone");
         assertEquals(0.15f, back.elapsed, EPS, "elapsed too — a move that forgets its progress restarts on every correction");
         assertSame(MoveMixMode.OVERRIDE_VELOCITY, back.mixMode);
         assertSame(FinishVelocity.Mode.SET, back.finish.mode);

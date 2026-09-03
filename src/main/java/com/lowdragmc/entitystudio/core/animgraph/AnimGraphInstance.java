@@ -1304,6 +1304,22 @@ public final class AnimGraphInstance {
     }
 
     /**
+     * Ends the montage-sourced states this dispatcher is holding, leaving the graph's own running.
+     *
+     * <p>For when a montage stops being advanced on the frame and starts being advanced on the
+     * tick: this dispatcher will never hear of those states again, and the tick's dispatcher is
+     * about to open them a second time. See {@code NotifyDispatcher.endWhere}.
+     */
+    public void endMontageNotifyStates() {
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.endMontageNotifyStates();
+        }
+        if (notifyDispatcher.activeCount() != 0) {
+            notifyDispatcher.endWhere(ref -> ref.montageInstanceId() != 0, this::deliverNotify);
+        }
+    }
+
+    /**
      * One delivery, routed: a handler runs it, else the Event Graph gets it by name; every
      * listener sees it afterwards. Public because a montage's branching points arrive here
      * synchronously from the game thread, before the fork, rather than through the queue.

@@ -58,6 +58,20 @@ public final class MontageRootMotionMove extends LayeredMove {
     public float startPosition;
     /** The montage's play rate; negative plays it backwards. */
     public float playRate = 1f;
+    /**
+     * Model units to blocks — the prefab's own scale on this host, {@code PrefabInstance.hostScale()}.
+     *
+     * <p>⚠️ A clip's root motion is in the <b>mesh's</b> units, whatever the artist exported in: a
+     * Khronos fox is a hundred units tall. The renderer scales the whole prefab by this when it
+     * draws it, and the graph's own root motion is written in prefab-local space and so is scaled
+     * with it. This move writes a <b>world</b> velocity, so it has to do the conversion itself, or
+     * a fox's lunge would carry the body a hundred and forty times too far.
+     *
+     * <p>Captured when the move is made rather than read per tick: the height a scale is derived
+     * from changes when an entity crouches, and a move whose distance depended on that would not
+     * survive a replay.
+     */
+    public float modelScale = 1f;
 
     // the asset, re-resolved whenever the reference or the library changes; never on the wire
     @Nullable
@@ -84,11 +98,13 @@ public final class MontageRootMotionMove extends LayeredMove {
      *
      * @param montageLength the asset's length, seconds
      */
-    public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate, float montageLength) {
+    public static MontageRootMotionMove of(String montageRef, float startPosition, float playRate,
+                                           float montageLength, float modelScale) {
         MontageRootMotionMove move = new MontageRootMotionMove();
         move.montageRef = montageRef;
         move.startPosition = startPosition;
         move.playRate = playRate;
+        move.modelScale = modelScale;
         if (playRate > 0f) {
             move.duration = Math.max(0f, (montageLength - startPosition) / playRate);
         } else if (playRate < 0f) {
@@ -120,6 +136,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         // model space → the world: the model's half turn, then the body's facing (the same two
         // turns the renderer applies to the mesh — PrefabInstance.toHostSpace and the body yaw)
         out.velocity.set(travel[0], travel[1], travel[2])
+                .mul(modelScale)
                 .rotateY((float) Math.toRadians(MontageRootMotion.MODEL_HALF_TURN - state.yaw))
                 .div(dt);
         return true;
@@ -162,6 +179,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         out.utf(montageRef);
         out.f32(startPosition);
         out.f32(playRate);
+        out.f32(modelScale);
     }
 
     @Override
@@ -170,6 +188,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         montageRef = in.utf();
         startPosition = in.f32();
         playRate = in.f32();
+        modelScale = in.f32();
     }
 
     @Override
@@ -178,6 +197,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         copy.montageRef = montageRef;
         copy.startPosition = startPosition;
         copy.playRate = playRate;
+        copy.modelScale = modelScale;
         return copy;
     }
 

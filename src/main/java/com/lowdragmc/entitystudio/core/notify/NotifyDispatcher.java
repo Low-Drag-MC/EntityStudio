@@ -126,6 +126,31 @@ public final class NotifyDispatcher {
      * Ends every active state now, as cut short — the animation stopped, the instance is going
      * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
      */
+    /**
+     * Ends the active states whose ref {@code which} accepts, leaving the rest running.
+     *
+     * <p>What this is for: a montage can be advanced by either of two clocks, and each dispatches
+     * through a different dispatcher. When the owning clock changes — a player presses F5, an
+     * entity walks off the screen — the states the abandoned dispatcher is holding will never be
+     * mentioned again, so they would never end, while the new one opens them a second time. The
+     * clip notifies in the same dispatcher are not affected and must keep running, which is why
+     * this is not {@link #endAll}.
+     */
+    public void endWhere(java.util.function.Predicate<NotifyRef> which, Consumer<NotifyFire> sink) {
+        if (active.isEmpty()) {
+            return;
+        }
+        List<Active> ending = new ArrayList<>();
+        for (int i = active.size() - 1; i >= 0; i--) {
+            if (which.test(active.get(i).ref)) {
+                ending.add(active.remove(i));
+            }
+        }
+        for (Active state : ending) {
+            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false, state.instanceId));
+        }
+    }
+
     public void endAll(Consumer<NotifyFire> sink) {
         if (active.isEmpty()) {
             return;

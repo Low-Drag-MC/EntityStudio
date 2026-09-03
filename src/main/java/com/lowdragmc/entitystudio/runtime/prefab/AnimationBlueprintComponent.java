@@ -244,13 +244,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             // Unreal answers this with the same split: a mesh nothing has rendered recently runs
             // OnlyTickMontagesWhenNotRendered — the montages advance on the game thread's tick and
             // the rest of the animation is skipped (SkeletalMeshComponent.cpp:1735-1738).
-            if (montages.instances().isEmpty() || drawnRecently()) {
+            // ⚠️ And only if no frame has advanced them since the last tick. The two clocks read
+            // the same "drawn recently" window, but the frame moves continuously while the tick
+            // moves in 50 ms lumps that cover time already spent — so at the instant an entity
+            // leaves the screen, the first tick after it would add a whole 50 ms on top of the
+            // frames that already covered the same wall time.
+            if (montages.instances().isEmpty() || drawnRecently() || frameAdvancedMontages) {
+                frameAdvancedMontages = false;
                 return;
             }
-            advanceMontagesAlone(deltaSeconds);
+            claimMontageClock(true);
+            advanceMontagesAlone(montageStep(deltaSeconds));
             return;
         }
-        advanceMontagesAlone(deltaSeconds);
+        claimMontageClock(true);
+        advanceMontagesAlone(montageStep(deltaSeconds));
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
             montageKeyframe = 0;
@@ -272,6 +280,51 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * window ever opened or closed, and nothing ever ended. Which is precisely the shape a
      * replicated montage arrives in on a watcher.
      */
+    /**
+     * How much montage time this component's own settings make of {@code deltaSeconds}.
+     *
+     * <p>The frame path folds {@link #playing} and {@link #speed} into its step; without this the
+     * tick path would not, and the same montage would run at two different rates on one client
+     * depending on whether the entity happened to be on screen.
+     */
+    private float montageStep(float deltaSeconds) {
+        return playing ? Math.max(deltaSeconds, 0f) * speed : 0f;
+    }
+
+    /** Whether a frame advanced the montages since the last tick — see {@link #tickMontages}. */
+    private transient boolean frameAdvancedMontages;
+    /** Which clock last advanced the montages, so a change of hands can close what it left open. */
+    private transient boolean montagesWereOnTheTick;
+    private transient boolean montageClockKnown;
+
+    /**
+     * Says which clock is about to advance the montages, and hands the open notify states over.
+     *
+     * <p>⚠️ The two clocks dispatch through <b>different dispatchers</b> — the tick through this
+     * component's own, the frame through the graph's, at the join. Each keeps its own table of
+     * which states are open. So when the owner changes, whatever the previous one was holding
+     * would never be mentioned again (its END would never fire) while the new one meets the same
+     * state for the first time and fires a second BEGIN. That is one keypress away: F5 stops
+     * Minecraft drawing the local player, which is exactly what moves a montage from the frame to
+     * the tick.
+     */
+    private void claimMontageClock(boolean onTheTick) {
+        if (montageClockKnown && montagesWereOnTheTick == onTheTick) {
+            return;
+        }
+        if (montageClockKnown) {
+            EntityAnimator current = animator;
+            if (montagesWereOnTheTick) {
+                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0,
+                        current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph);
+            } else if (current != null) {
+                current.instance().endMontageNotifyStates();
+            }
+        }
+        montageClockKnown = true;
+        montagesWereOnTheTick = onTheTick;
+    }
+
     private void advanceMontagesAlone(float deltaSeconds) {
         EntityAnimator current = animator;
         java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> sink =
@@ -329,6 +382,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             if (mover == null) {
                 return;
             }
+            // ⚠️ Only a copy that decides where this body goes. On a simulated proxy the solver
+            // never runs, and queueing here would delete the authority's replicated move out of
+            // state.layered and put a locally invented one in its place — the watcher would then
+            // be carrying its own guess instead of what the server sent, and would mark a
+            // client-side component dirty every time a record starts a montage.
+            if (mover.role() == com.lowdragmc.entitystudio.runtime.movement.MovementRole.SIMULATED) {
+                return;
+            }
             RootMotionMode mode = rootMotionMode();
             if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION || mode == RootMotionMode.IGNORE_ROOT_MOTION) {
                 return;
@@ -341,8 +402,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 return;
             }
             mover.cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.TYPE);
+            ESObject root = owner();
+            var tree = root == null ? null : root.tree();
             var move = com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.of(
-                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length());
+                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length(),
+                    tree == null ? 1f : tree.hostScale());
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
             } else {
@@ -371,7 +435,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
         var host = tree == null ? null : tree.host();
-        return host == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(host);
+        // ⚠️ The DRIVING mover, not any mover. ESEntityRuntime.mover() falls back to one that is
+        // only observing — on an entity wearing a second prefab that carries one, the travel would
+        // be queued on something whose proposals never reach the body, while applyRootMotion below
+        // stands down because it believes a mover has it. The lunge would then move nothing at all.
+        return host == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(host);
     }
 
     /**
@@ -780,7 +848,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             // how such a copy ends up holding a montage frozen at the position it was told.
             if ((rate == null || rate.shouldUpdate()) && !montagesRunOnTick()
                     && !montages.instances().isEmpty()) {
-                advanceMontagesAlone(playing ? Math.max(seconds + (rate == null ? 0f : rate.additionalTime()), 0f) * speed : 0f);
+                claimMontageClock(false);
+                advanceMontagesAlone(montageStep(seconds + (rate == null ? 0f : rate.additionalTime())));
+                frameAdvancedMontages = true;
             }
             return;
         }
@@ -800,7 +870,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             // On a server the tick already advanced them (updateTick); the frame — a test's —
             // only poses from where they are
             if (!montagesRunOnTick()) {
+                claimMontageClock(false);
                 montages.advance(frameStep);
+                frameAdvancedMontages = true;
             }
             montages.snapshotForEvaluation();
             current.prepareFrame(frameStep, parallelEventGraph);
@@ -1123,6 +1195,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void dropAnimator() {
         EntityAnimator current = animator;
+        if (current == null) {
+            // ⚠️ Nothing to drop, so nothing to end. This is not a formality: rebuild() calls this
+            // on every failed resolve, and a failed resolve is retried on a backoff — so a copy
+            // whose blueprint or skeleton it does not have (a client without the rig, which is
+            // exactly the shape a replicated montage arrives on) would terminate its montages
+            // about once a second. Scripts would hear the attack end and start again, for ever.
+            return;
+        }
         // ⚠️ The montages go FIRST, while the sink is still live. Ending them closes any open
         // branching-point window through the graph that opened it — a script that heard
         // "notify begin" hears "notify end" and "montage ended", instead of an instance frozen
