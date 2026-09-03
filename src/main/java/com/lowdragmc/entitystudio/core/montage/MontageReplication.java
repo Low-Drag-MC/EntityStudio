@@ -135,19 +135,39 @@ public final class MontageReplication {
             if (record.playRate() != local.playRate()) {
                 player.setPlayRateOf(id, record.playRate());
             }
-            applyLinks(player, local, record);
             if (record.stopped()) {
+                // ⚠️ Before the links. Writing a link calls onPositionChanged, which blends a
+                // stopping montage back IN — and the stop below would then restart the blend out.
+                // A record that says "stopped" has nothing to say about where the chain goes next.
                 if (!local.isStopped()) {
                     player.stopInstance(id, record.blendTime());
                 }
                 continue;
             }
-            if (record.section() != local.currentSectionIndex()) {
-                if (record.section() >= 0 && record.section() < local.montage().sectionCount()) {
+            applyLinks(player, local, record);
+            int here = local.currentSectionIndex();
+            if (record.section() != here) {
+                // ⚠️ …unless this copy has moved on to the section the record itself says comes
+                // next. A record is written one round trip ago: near a boundary it names the
+                // section the playhead has just left, and teleporting to that section's start
+                // replays the whole of it — a stutter at every boundary, for a copy that was
+                // exactly right. Unreal guards the same way, and for the same reason
+                // (ASC_Abilities.cpp:3407-3409, "the client hasn't already jumped to another
+                // section").
+                boolean movedOnAsTheRecordExpects = record.section() >= 0
+                        && record.section() < record.next().length
+                        && record.next()[record.section()] == here;
+                if (!movedOnAsTheRecordExpects
+                        && record.section() >= 0 && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
             } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
-                player.setPositionOf(id, record.position(), true);
+                // ⚠️ Only a correction that moves FORWARD walks the notifies. Going back over
+                // ground this copy has already covered would fire everything in the overlap a
+                // second time — and now that a backwards step really does cross notifies, that
+                // is a damage window that opens twice. Unreal skips it explicitly
+                // (ASC_Abilities.cpp:3430-3432, "we've already triggered them").
+                player.setPositionOf(id, record.position(), record.position() > local.position());
             }
         }
         // what the authority stopped listing has ended there

@@ -108,10 +108,27 @@ class MontageReplicationTest {
 
     @Test
     void aPredictedPlayTheAuthorityHasNotConfirmedIsLeftAlone() {
-        copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
-        replicate();   // the authority lists nothing yet: the request is still in flight
-        assertEquals(1, copy.instances().size());
-        assertTrue(copy.instances().get(0).isPlaying());
+        int predicted = copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
+        // ⚠️ The authority lists a DIFFERENT montage of its own, so apply() really runs. With an
+        // empty record list the whole body of apply() is unreachable and an empty method would
+        // pass this test.
+        Clip other = clip("other", 1f);
+        library.with(other);
+        // ⚠️ A different group. In the same group the authority's play legitimately stops the
+        // prediction, and this test would be measuring that rule instead of the one it names.
+        Montage otherMontage = MontagePlayerTest.montage("other_m", "Upper",
+                List.of(MontagePlayerTest.slot("UpperBody", other)), Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), -1f, true);
+        authority.play(otherMontage, "lib:other", 1f, 0f, true);
+        MontageReplication.apply(records(), copy,
+                ref -> "lib:other".equals(ref) ? otherMontage : REF.equals(ref) ? montage : null,
+                mapping, missing::add);
+        assertEquals(2, copy.instances().size(), "the authority's arrived beside the prediction");
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+        assertTrue(mine.isPlaying(), "and the unconfirmed prediction was left running");
+        assertFalse(mine.isStopped());
     }
 
     @Test
@@ -137,13 +154,79 @@ class MontageReplicationTest {
     }
 
     @Test
-    void aDifferentSectionJumpsToThatSectionsStart() {
+    void aDifferentSectionJumpsToThatSectionsStartRatherThanToTheAuthoritysPosition() {
         authority.play(montage, REF, 1f, 0f, true);
         replicate();
         authority.jumpToSection("B", montage);
+        // ⚠️ The authority runs on past the section's start before the record is written. Without
+        // this the two branches below are indistinguishable: both would land on 0.5, and deleting
+        // the section branch entirely would leave the test green.
+        authority.advance(0.1f);
         replicate();
-        assertEquals(0.5f, copy.instances().get(0).position(), EPS);
+        assertEquals(0.5f, copy.instances().get(0).position(), EPS,
+                "the section's start, not the authority's 0.6");
         assertEquals("B", copy.instances().get(0).currentSection());
+    }
+
+    @Test
+    void aCopyThatHasAlreadyMovedOnToTheNextSectionIsLeftWhereItIs() {
+        // ⚠️ The record is a round trip old. Near a boundary it names the section the playhead has
+        // just left, and rewinding to that section's start replays the whole of it — a stutter at
+        // every boundary, on a copy that was exactly right. Unreal guards the same way.
+        authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        copy.advance(0.52f);                     // this copy has crossed into B
+        assertEquals("B", copy.instances().get(0).currentSection());
+        authority.advance(0.48f);                // the authority is still in A, at 0.48
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        assertEquals("B", local.currentSection(), "not dragged back into A");
+        assertEquals(0.52f, local.position(), EPS, "and not moved at all");
+    }
+
+    @Test
+    void aCorrectionBackwardsMovesThePlayheadWithoutFiringWhatItPassesAgain() {
+        // ⚠️ Since notifies fire on a backwards step, walking the events on a backwards correction
+        // would fire everything in the overlap a second time — a damage window that opens twice.
+        authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        // both stay inside section A: a copy that has crossed into the next section is left alone
+        // entirely (see the test above), so that would not exercise this branch at all
+        copy.advance(0.45f);                     // this copy is ahead, past the notify at 0.3
+        assertEquals(1, copy.notifyQueue().size());
+        copy.notifyQueue().reset();
+        authority.advance(0.1f);                 // the authority is at 0.1, behind by 0.35
+        replicate();
+        assertEquals(0.1f, copy.instances().get(0).position(), EPS, "pulled back to the authority");
+        assertTrue(copy.notifyQueue().isEmpty(), "and nothing fired on the way back");
+    }
+
+    @Test
+    void aStoppedRecordDoesNotBlendTheMontageBackInOnItsWayToStoppingIt() {
+        // ⚠️ Writing a section link calls onPositionChanged, which blends a stopping montage back
+        // IN. Applying the links before the stopped branch made a fading montage bump back to full
+        // weight and then restart its blend out.
+        int id = authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        authority.advance(0.1f);
+        authority.setNextSection("B", "A", montage);   // a link this copy does not have yet
+        authority.stopInstance(id, 0.3f);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        assertTrue(local.isStopped());
+        assertEquals(0.3f, local.blend().blendTime(), EPS);
+        assertEquals(0f, local.blend().desiredValue(), EPS,
+                "blending out, not back in: the weight it is heading for is zero");
+    }
+
+    @Test
+    void thePositionOnTheWireKeepsAThousandthOfASecond() {
+        // ⚠️ Every other test here uses hundredths, which a coarser unit would round to just as
+        // well. POSITION_ERROR is 0.1 s, so a copy can legitimately sit 0.099 s away — a wire that
+        // rounded to hundredths would move the difference around by up to half a hundredth.
+        authority.play(montage, REF, 1f, 0.1234f, true);
+        MontageReplication.Record record = records().get(0);
+        assertEquals(0.123f, record.position(), 1e-6f);
     }
 
     @Test
