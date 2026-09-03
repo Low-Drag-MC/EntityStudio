@@ -22,5 +22,6 @@ public final class RuntimeNotifyHandlers {
         // ship() is idempotent, so this and the handler class's own static registration agree
         // whichever runs first — a clip that loaded before mod init has already done it
         NotifyHandlers.ship(ScriptNotifyHandler.ID, ScriptNotifyHandler::new);
+        NotifyHandlers.ship(MontageNotifyWindowHandler.ID, MontageNotifyWindowHandler::new);
     }
 }

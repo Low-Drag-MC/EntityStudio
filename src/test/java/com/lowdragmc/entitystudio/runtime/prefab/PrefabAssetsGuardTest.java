@@ -226,6 +226,12 @@ class PrefabAssetsGuardTest {
         }
 
         @Override
+        public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+            asked.add("montage");
+            return null;
+        }
+
+        @Override
         public ESObject prefabTemplate(net.minecraft.resources.ResourceLocation ref) {
             asked.add("prefabTemplate");
             return null;

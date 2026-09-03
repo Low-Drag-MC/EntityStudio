@@ -59,7 +59,8 @@ import java.util.List;
  * for it; the notify handler path is separate and does fire in the clip editor's preview, because
  * lighting a notify up is what that preview is for.
  */
-public class ScriptComponent extends ESComponent {
+public class ScriptComponent extends ESComponent
+        implements com.lowdragmc.entitystudio.core.montage.MontageListener {
 
     public static final String TYPE = "script";
 
@@ -82,6 +83,11 @@ public class ScriptComponent extends ESComponent {
     private List<NodeModel> endPlay = List.of();
     private List<NodeModel> tick = List.of();
     private List<InputEntry> input = List.of();
+    /** The montage entries by the event they wait on; empty until a script with any resolves. */
+    private java.util.Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = java.util.Map.of();
+    /** The player this component listens to, once it found one on its tree. */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montagesListenedTo;
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -128,6 +134,10 @@ public class ScriptComponent extends ESComponent {
 
     @Override
     public void onDisable() {
+        if (montagesListenedTo != null) {
+            montagesListenedTo.removeListener(this);
+            montagesListenedTo = null;
+        }
         if (begun) {
             begun = false;
             EsScriptRunner active = runner;
@@ -148,10 +158,107 @@ public class ScriptComponent extends ESComponent {
         if (!runsHere()) {
             return;
         }
-        beginIfDue();
+        // resolve (which indexes the entries) and subscribe BEFORE Begin Play: a Play Montage in
+        // Begin Play fires started on the spot, and a listener attached afterwards misses it
         EsScriptRunner active = runner();
+        listenForMontages();
+        beginIfDue();
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
+        }
+    }
+
+    // ---- montage events (doc 24 §4.9.3): the component is the listener, its entries the handlers ----
+
+    /**
+     * Subscribes to the montages of the first animation blueprint component on the tree, once
+     * there is one and the script has an entry that wants to hear. Retried every tick until then:
+     * the blueprint component may resolve after this one, or be added later.
+     */
+    private void listenForMontages() {
+        if (montagesListenedTo != null || montageEntries.isEmpty()) {
+            return;
+        }
+        com.lowdragmc.entitystudio.core.montage.MontagePlayer player =
+                EsMontageNodes.playerOf(context(0f, null));
+        if (player != null) {
+            player.addListener(this);
+            montagesListenedTo = player;
+        }
+    }
+
+    @Override
+    public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+        fireMontage(EsMontageNodes.Kind.STARTED, instance.montage().name(), instance.instanceId(), false, "", false, "");
+    }
+
+    @Override
+    public void onMontageBlendingOut(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
+                                     boolean interrupted) {
+        fireMontage(EsMontageNodes.Kind.BLENDING_OUT, instance.montage().name(), instance.instanceId(), interrupted,
+                "", false, "");
+    }
+
+    @Override
+    public void onMontageBlendedIn(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+        fireMontage(EsMontageNodes.Kind.BLENDED_IN, instance.montage().name(), instance.instanceId(), false, "", false, "");
+    }
+
+    @Override
+    public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
+                               boolean interrupted) {
+        fireMontage(EsMontageNodes.Kind.ENDED, montage.name(), instanceId, interrupted, "", false, "");
+    }
+
+    @Override
+    public void onMontageSectionChanged(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
+                                        String section, boolean looped) {
+        fireMontage(EsMontageNodes.Kind.SECTION_CHANGED, instance.montage().name(), instance.instanceId(), false,
+                section, looped, "");
+    }
+
+    @Override
+    public void onMontageNotifyBegin(int instanceId, String notifyName,
+                                     com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        fireMontage(EsMontageNodes.Kind.NOTIFY_BEGIN, montageNameOf(fire), instanceId, false, "", false, notifyName);
+    }
+
+    @Override
+    public void onMontageNotifyEnd(int instanceId, String notifyName,
+                                   com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        fireMontage(EsMontageNodes.Kind.NOTIFY_END, montageNameOf(fire), instanceId, false, "", false, notifyName);
+    }
+
+    private static String montageNameOf(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        return fire.ref().source() instanceof com.lowdragmc.entitystudio.core.montage.Montage montage
+                ? montage.name() : "";
+    }
+
+    /**
+     * Runs the entries of that kind whose filter accepts the subject — the montage's name, or the
+     * notify's for the two notify kinds. A fresh list per event rather than {@link #live}: a
+     * {@code Play Montage} inside a run fires {@code started} at once, from inside that run.
+     */
+    private void fireMontage(EsMontageNodes.Kind kind, String montage, int instanceId, boolean interrupted,
+                             String section, boolean looped, String notify) {
+        List<NodeModel> entries = montageEntries.get(kind);
+        EsScriptRunner active = runner;
+        if (entries == null || entries.isEmpty() || active == null) {
+            return;
+        }
+        String subject = kind == EsMontageNodes.Kind.NOTIFY_BEGIN || kind == EsMontageNodes.Kind.NOTIFY_END
+                ? notify : montage;
+        List<NodeModel> wanted = new ArrayList<>(entries.size());
+        for (NodeModel node : entries) {
+            String filter = node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsMontageNodes.MontageEntry entry ? entry.filter() : "";
+            if (filter.isEmpty() || filter.equals(subject)) {
+                wanted.add(node);
+            }
+        }
+        if (!wanted.isEmpty()) {
+            active.execute(context(0f, new EsMontageNodes.MontageEvent(kind, montage, instanceId, interrupted,
+                    section, looped, notify)), wanted);
         }
     }
 
@@ -345,6 +452,7 @@ public class ScriptComponent extends ESComponent {
             endPlay = List.of();
             tick = List.of();
             input = List.of();
+            montageEntries = java.util.Map.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -355,6 +463,15 @@ public class ScriptComponent extends ESComponent {
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
+        java.util.Map<EsMontageNodes.Kind, List<NodeModel>> montage = new java.util.EnumMap<>(EsMontageNodes.Kind.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.BLENDED_IN, EsMontageNodes.OnMontageBlendedIn.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.ENDED, EsMontageNodes.OnMontageEnded.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.SECTION_CHANGED, EsMontageNodes.OnMontageSectionChanged.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_BEGIN, EsMontageNodes.OnMontageNotifyBegin.class);
+        putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_END, EsMontageNodes.OnMontageNotifyEnd.class);
+        montageEntries = montage.isEmpty() ? java.util.Map.of() : montage;
         // An entry naming no action is kept out: it would be asked about the empty id every frame,
         // and a silent action never fires. An author who has dropped the node in and not yet picked
         // an action has exactly that node.
@@ -367,6 +484,16 @@ public class ScriptComponent extends ESComponent {
             }
         }
         input = List.copyOf(found);
+    }
+
+    /** Only kinds with an entry go in, so an empty map means "nothing to listen for". */
+    private static void putEntries(java.util.Map<EsMontageNodes.Kind, List<NodeModel>> into, EsScriptGraph graph,
+                                   EsMontageNodes.Kind kind,
+                                   Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type) {
+        List<NodeModel> found = graph.entriesOf(type);
+        if (!found.isEmpty()) {
+            into.put(kind, found);
+        }
     }
 
     /**

@@ -135,6 +135,15 @@ public final class PrefabAssets {
             return null;
         }
 
+        /**
+         * A montage (doc 24 §4.1), by reference. A {@code default} because the server plays
+         * montages only from P5 on, and until then answers nothing, like {@link #clip}.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+            return null;
+        }
+
         /** Human-readable form of a reference, for labels. The raw reference is a fine fallback. */
         default String displayName(String ref) {
             return ref;
@@ -311,6 +320,12 @@ public final class PrefabAssets {
             @Override
             public CompoundTag script(String ref) {
                 return isBlank(ref) ? null : inner.script(ref);
+            }
+
+            @Nullable
+            @Override
+            public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                return isBlank(ref) ? null : inner.montage(ref);
             }
 
             @Nullable
