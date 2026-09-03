@@ -826,21 +826,43 @@ public class SkeletonEditorScenario implements UIScenario {
         // the node rectangle and applied the drop to layer 0 whatever was under the cursor. Every
         // target is a visible control that knows which layer it is now, and there is no node-wide
         // drop left to guess with.
-        s.step("bring the node into view for the drop", ctx -> {
+        // ⚠️⚠️ SELECTED, or there are no rows to drop onto. A node's option rows live in the graph
+        // inspector and are put there by `NodeElement.onSelectionInspect` — so they exist only while
+        // that node is the selection. Everything since the layer-list section selected something
+        // else (a bone, a table, a transition), which is why this read zero of every id and looked
+        // like "the branch filter mode did not come back".
+        s.step("select the node, which is what puts its rows in the inspector", ctx -> {
             ABPEditorView abp = EsUiTest.blueprintView(ctx);
             ctx.require("the blueprint editor is open", abp != null);
             var view = abp.graphEditor().getCurrentView();
             var node = layeredNode(ctx);
             ctx.require("the layered node is still there", node != null);
-            var container = view.getContentViewContainer();
-            node.getNodeModel().setPosition(container.worldToLocalLayoutOffset(new org.joml.Vector2f(
-                    view.getPositionX() + 30f, view.getPositionY() + 90f)));
-        }).settleMs(400);
+            view.clearAllSelected();
+            view.addSelected(node.getNodeModel());
+        }).settleMs(400)
+                .step("bring the node into view for the drop", ctx -> placeLayeredNode(ctx, 30f, 90f))
+                .settleMs(400)
+                // ⚠️ And correct it. The first placement converts a screen point through the
+                // canvas's CURRENT transform, and the canvas has been panned by every drag since —
+                // measured once, the node landed at y = -33, entirely above the viewport, where
+                // LDLib2 builds none of its option rows. So the node is measured and nudged by
+                // whatever the first pass was out by, which is transform-independent.
+                .step("correct it by where it actually landed", ctx -> placeLayeredNode(ctx, 30f, 90f))
+                .settleMs(400);
         s.check("the layer's bone list is on screen to drop onto", ctx -> {
+            ABPEditorView abp = EsUiTest.blueprintView(ctx);
+            var canvas = abp == null ? null : abp.graphEditor().getCurrentView();
+            var element = canvas == null ? null
+                    : canvas.getModelElements().get(layeredNode(ctx).getNodeModel());
+            // ⚠️ The node's own position is logged with the counts: rows of zero mean "the node is
+            // off the top of the canvas", not "the mode is wrong", and the two read identically
+            // from the counts alone.
             ctx.log("headers=" + ctx.count("#es_bones_header")
                     + " adds=" + ctx.count("#es_bones_add")
                     + " bones=" + ctx.count("#es_branch_bone")
-                    + " mode=" + layeredNode(ctx).usesBlendMasks());
+                    + " mode=" + layeredNode(ctx).usesBlendMasks()
+                    + " node=" + (element == null ? "none"
+                        : element.getPositionX() + "," + element.getPositionY()));
             return ctx.count("#es_bones_header") >= 1;
         });
         EsUiTest.drag(s, "drag a bone onto layer 0's header",
@@ -1260,6 +1282,10 @@ public class SkeletonEditorScenario implements UIScenario {
                 .group("a second layer arrived, with a pin pair of its own", g -> g
                         .check("the node says two", ctx -> {
                             var node = layeredNode(ctx);
+                            ctx.log("layers=" + (node == null ? -1 : node.layerCount())
+                                    + " addButtons=" + ctx.count("#es_layer_add")
+                                    + " boneRows=" + ctx.count("#es_branch_bone")
+                                    + " removeButtons=" + ctx.count("#es_layer_remove"));
                             return node != null && node.layerCount() == 2;
                         })
                         // ⚠️ The pin, not just the option. Adding a layer that the ports do not
@@ -1468,6 +1494,37 @@ public class SkeletonEditorScenario implements UIScenario {
             throw new IllegalStateException("no blueprint editor is open");
         }
         return abp.skeletonPanel();
+    }
+
+    /**
+     * Puts the Layered Blend Per Bone node at {@code (canvasX, canvasY)} inside the canvas.
+     *
+     * <p>Two passes: the first converts the screen point through the canvas transform, the second
+     * measures where the element actually is and adds the difference. One pass is not enough — the
+     * conversion is only right if nothing has panned the canvas since, and by this point in the
+     * scenario several drags have.
+     */
+    private static void placeLayeredNode(TestContext ctx, float canvasX, float canvasY) {
+        ABPEditorView abp = EsUiTest.blueprintView(ctx);
+        ctx.require("the blueprint editor is open", abp != null);
+        var view = abp.graphEditor().getCurrentView();
+        var node = layeredNode(ctx);
+        ctx.require("the layered node is still there", node != null);
+        var container = view.getContentViewContainer();
+        var wanted = new org.joml.Vector2f(view.getPositionX() + canvasX, view.getPositionY() + canvasY);
+        var element = view.getModelElements().get(node.getNodeModel());
+        if (element == null) {
+            node.getNodeModel().setPosition(container.worldToLocalLayoutOffset(wanted));
+            return;
+        }
+        // the difference of two conversions cancels the origin and keeps the scale, so this is the
+        // screen error expressed in the canvas's own units
+        var here = container.worldToLocalLayoutOffset(
+                new org.joml.Vector2f(element.getPositionX(), element.getPositionY()));
+        var there = container.worldToLocalLayoutOffset(wanted);
+        var current = node.getNodeModel().getPosition();
+        node.getNodeModel().setPosition(new org.joml.Vector2f(
+                current.x + (there.x - here.x), current.y + (there.y - here.y)));
     }
 
     /** The middle of the Layered Blend Per Bone node's element on the canvas. */
