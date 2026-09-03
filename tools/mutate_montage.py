@@ -1,0 +1,289 @@
+"""Mutation check for the montage work (doc 24, P4).
+
+Applies one deliberate defect at a time, runs the JUnit suites that claim to cover it, and
+reports whether they noticed. A mutation that SURVIVES is a claim the tests do not actually make.
+
+Run from the repository root:  python tools/mutate_montage.py
+
+The component-level chain (the frame advancing the montages before the graph, the join merging
+their notifies, the owner moving by their root motion, a script listening before its Begin Play)
+is only reachable from GameTest, so it has its own table, run with:
+
+    python tools/mutate_montage.py --gametest
+
+Each GameTest entry is one full runGameTestServer (~1.5 min).
+"""
+import pathlib
+import subprocess
+
+INSTANCE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageInstance.java"
+PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
+SLOT = "src/main/java/com/lowdragmc/entitystudio/core/animgraph/nodes/SlotNode.java"
+DOCUMENT = "src/main/java/com/lowdragmc/entitystudio/gui/editor/montage/MontageDocument.java"
+
+# (suites, label, path, old, new) — suites is one --tests pattern or a list of them
+MUTATIONS = [
+    ("*MontagePlayerTest*",
+     "stop forgets to latch interrupted",
+     INSTANCE,
+     "        if (!interrupted && interrupt) {\n            interrupted = true;\n        }\n",
+     ""),
+
+    ("*MontagePlayerTest*",
+     "a second stop restarts the blend instead of only shortening it",
+     INSTANCE,
+     "        } else if (blendOut.time() < blend.blendTime()) {\n",
+     "        } else if (true) {\n"),
+
+    ("*MontagePlayerTest*",
+     "the automatic blend-out never triggers",
+     INSTANCE,
+     "                        if (playTimeToEnd <= Math.max(trigger, KINDA_SMALL)) {\n",
+     "                        if (false) {\n"),
+
+    ("*MontagePlayerTest*",
+     "terminate ends an open window as if it had been reached",
+     INSTANCE,
+     "            player.fireBranchingPoint(this, state.event(), NotifyPhase.END, false, 0f, state.notifyInstanceId());\n"
+     "        }\n"
+     "        activeStateBranchingPoints.clear();\n",
+     "            player.fireBranchingPoint(this, state.event(), NotifyPhase.END, true, 0f, state.notifyInstanceId());\n"
+     "        }\n"
+     "        activeStateBranchingPoints.clear();\n"),
+
+    ("*MontagePlayerTest*",
+     "play does not stop the group first",
+     PLAYER,
+     "        if (stopAllInGroup) {\n            stopAllInGroup(montage.group(), montage.blendIn());\n        }\n",
+     ""),
+
+    ("*MontagePlayerTest*",
+     "ended is delivered before blending-out",
+     PLAYER,
+     "        MontageListener[] targets = listeners.toArray(new MontageListener[0]);\n"
+     "        Object[][] outs = blendingOut.toArray(new Object[0][]);\n",
+     "        MontageListener[] targets = listeners.toArray(new MontageListener[0]);\n"
+     "        Object[][] endsFirst = ended.toArray(new Object[0][]);\n"
+     "        ended.clear();\n"
+     "        for (Object[] event : endsFirst) {\n"
+     "            for (MontageListener listener : targets) {\n"
+     "                listener.onMontageEnded((Montage) event[0], (Integer) event[1], (Boolean) event[2]);\n"
+     "            }\n"
+     "        }\n"
+     "        Object[][] outs = blendingOut.toArray(new Object[0][]);\n"),
+
+    ("*MontagePlayerTest*",
+     "segment-clip notifies ignore slot relevance",
+     PLAYER,
+     "            if (!isSlotRelevant(track.slot())) {\n                continue;\n            }\n",
+     ""),
+
+    ("*MontagePlayerTest*",
+     "branching points are queued as well as fired",
+     PLAYER,
+     "        if (instance != null && !event.isBranchingPoint()) {\n",
+     "        if (instance != null) {\n"),
+
+    ("*MontagePlayerTest*",
+     "root motion is taken from clips that do not offer it",
+     PLAYER,
+     "            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {\n",
+     "            if (clip == null || clip.rootMotion() == null) {\n"),
+
+    ("*SlotNodeTest*",
+     "the slot keeps updating its source while the montages own the pose",
+     SLOT,
+     "        if (relevant(s.sourceWeight)) {\n            source.update(instance, weight * s.sourceWeight, dt);\n        }\n",
+     "        source.update(instance, weight * Math.max(s.sourceWeight, 1e-3f), dt);\n"),
+
+    ("*SlotNodeTest*",
+     "the slot puts root travel back into the pose of a clip that offered it",
+     SLOT,
+     "        if (motion != null && (instance.rootMotionMode() == RootMotionMode.NO_ROOT_MOTION_EXTRACTION\n"
+     "                || !clip.enableRootMotion())) {\n",
+     "        if (motion != null) {\n"),
+
+    ("*SlotNodeTest*",
+     "the join never merges the montages' queue",
+     "src/main/java/com/lowdragmc/entitystudio/core/animgraph/AnimGraphInstance.java",
+     "        if (montages != null && !montages.notifyQueue().isEmpty()) {\n"
+     "            notifyQueue.addAll(montages.notifyQueue());\n"
+     "            montages.notifyQueue().reset();\n"
+     "        }\n",
+     ""),
+
+    ("*MontageTest*",
+     "the last frame belongs to no section",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/Montage.java",
+     "        if (position >= length) {\n            return start <= position && end >= position;\n        }\n",
+     ""),
+
+    ("*MontageSegmentTest*",
+     "a backwards segment plays from its start",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageSegment.java",
+     "        return rate > 0f ? animStart + delta * rate : animEnd + delta * rate;\n",
+     "        return animStart + delta * rate;\n"),
+
+    ("*AlphaBlendTest*",
+     "update swallows the overshoot",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/AlphaBlend.java",
+     "                float overshoot = deltaSeconds - blendTimeRemaining;\n"
+     "                blendTimeRemaining = 0f;\n"
+     "                setAlpha(1f);\n"
+     "                return overshoot;\n",
+     "                blendTimeRemaining = 0f;\n"
+     "                setAlpha(1f);\n"
+     "                return 0f;\n"),
+
+    ("*MontageDocumentTest*",
+     "a block dragged left of the first cannot get in front of it",
+     DOCUMENT,
+     "        segment.startPos = startPos;\n        collapse(slot);\n",
+     "        segment.startPos = Math.max(0f, startPos);\n        collapse(slot);\n"),
+
+    ("*MontageDocumentTest*",
+     "renaming a section breaks the links to it",
+     DOCUMENT,
+     "        for (Section other : sections) {\n"
+     "            if (other.next.equals(old)) {\n"
+     "                other.next = name;\n"
+     "            }\n"
+     "        }\n",
+     ""),
+
+    ("*MontageCodecTest*",
+     "the codec drops the blend-out trigger time",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/MontageCodec.java",
+     "        if (montage.blendOutTriggerTime() != Montage.BLEND_OUT_TRIGGER_DEFAULT) {\n"
+     "            tag.putFloat(\"blendOutTriggerTime\", montage.blendOutTriggerTime());\n"
+     "        }\n",
+     ""),
+
+    ("*ClipDocumentTest*",
+     "a notify lane in use can be removed",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyLaneList.java",
+     "        for (ClipDocument.Notify notify : notifies) {\n"
+     "            if (notify.track == lane) {\n"
+     "                return false;\n"
+     "            }\n"
+     "        }\n",
+     ""),
+]
+
+
+# GameTest-only: (label, path, old, new). Each entry is one full runGameTestServer.
+GAMETEST_MUTATIONS = [
+    ("the script subscribes to the montages only after Begin Play",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        EsScriptRunner active = runner();\n        listenForMontages();\n        beginIfDue();\n",
+     "        EsScriptRunner active = runner();\n        beginIfDue();\n        listenForMontages();\n"),
+
+    ("the frame never advances the montages",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "            montages.advance(frameStep);\n            montages.snapshotForEvaluation();\n",
+     "            montages.snapshotForEvaluation();\n"),
+
+    ("a montage's root motion never reaches the owner",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "                for (int i = 0; i < 4; i++) {\n"
+     "                    rootMotionDelta[i] += montageRootMotion[i];\n"
+     "                }\n"
+     "                any = true;\n",
+     ""),
+]
+
+
+def launcher():
+    # ⚠️ by ABSOLUTE PATH: this machine sets NoDefaultCurrentDirectoryInExePath=1, so
+    # `cmd /c gradlew.bat` does not look in the working directory and the RUN fails, which
+    # reads as "every mutation was killed" — the baseline check in main() is the other guard
+    bat = pathlib.Path("gradlew.bat")
+    return ["cmd", "/c", str(bat.resolve())] if bat.exists() else ["bash", "gradlew"]
+
+
+def compile_failed(text):
+    return any("Compilation failed" in line or ("error:" in line and ".java" in line)
+               for line in text.splitlines())
+
+
+def run_gametests():
+    proc = subprocess.run(launcher() + ["runGameTestServer", "--console=plain", "-q"],
+                          capture_output=True, text=True, timeout=1800)
+    text = proc.stdout + proc.stderr
+    if compile_failed(text):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    if proc.returncode == 0 and "required tests passed" in text:
+        return None
+    fails = [line.strip() for line in text.splitlines() if "required tests failed" in line or "FAILED" in line]
+    return fails[:5] or ["(build failed for another reason — read the output)"]
+
+
+def run_tests(suites):
+    command = launcher()
+    patterns = suites if isinstance(suites, list) else [suites]
+    args = ["test"]
+    for pattern in patterns:
+        args += ["--tests", pattern]
+    proc = subprocess.run(command + args + ["--console=plain", "-q"], capture_output=True, text=True, timeout=900)
+    if proc.returncode == 0:
+        return None
+    lines = (proc.stdout + proc.stderr).splitlines()
+    if compile_failed(proc.stdout + proc.stderr):
+        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
+    fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
+    counts = [line.strip() for line in lines if "tests completed" in line]
+    return fails or counts or ["(build failed for another reason — read the output)"]
+
+
+def sweep(table, run, label_of):
+    survived = []
+    for entry in table:
+        label, path, old, new = label_of(entry)
+        target = pathlib.Path(path)
+        original = target.read_text(encoding="utf-8")
+        if old not in original:
+            print(f"SKIPPED    {label}  <- mutation no longer applies, update this script")
+            continue
+        target.write_text(original.replace(old, new, 1), encoding="utf-8")
+        try:
+            fails = run(entry)
+        finally:
+            target.write_text(original, encoding="utf-8")
+        if fails is None:
+            print(f"SURVIVED   {label}")
+            survived.append(label)
+        elif fails[0].startswith("(COMPILE FAILED"):
+            print(f"INVALID    {label}  <- did not compile; fix the mutation")
+            survived.append(label + " (invalid)")
+        else:
+            print(f"killed     {label}  ({len(fails)} failing)")
+            for line in fails[:3]:
+                print(f"             {line}")
+    print()
+    print("survivors:", len(survived))
+    for label in survived:
+        print("  -", label)
+
+
+def main_gametest():
+    fails = run_gametests()
+    if fails:
+        print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    sweep(GAMETEST_MUTATIONS, lambda entry: run_gametests(), lambda entry: entry)
+
+
+def main():
+    every = sorted({p for suites, *_ in MUTATIONS for p in (suites if isinstance(suites, list) else [suites])})
+    fails = run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    sweep(MUTATIONS, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
+
+
+if __name__ == "__main__":
+    import sys
+    main_gametest() if "--gametest" in sys.argv else main()
