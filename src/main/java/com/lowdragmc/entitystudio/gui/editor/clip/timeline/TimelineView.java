@@ -30,9 +30,11 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A timeline — transport bar over a header column and a lane column — for any document with a
@@ -437,6 +439,18 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         laneViews.clear();
         headersContainer.clearAllChildren();
         lanesContainer.clearAllChildren();
+
+        // ⚠️ Forget the state of rows the document no longer has, BEFORE the new rows ask for
+        // theirs. The map is keyed by name so a row keeps its expansion across a rebuild — which
+        // also means a slot deleted and one created later under the same name inherits the dead
+        // one's state, including a selection pointing at a segment that is no longer anywhere.
+        // Everything in the tree counts as live, not just what is visible: a row inside a collapsed
+        // parent still exists and must keep what the author set on it.
+        Set<String> live = new HashSet<>();
+        for (ClipTrack track : ClipTrack.flatten(buildRoots(), track -> true)) {
+            live.add(track.key());
+        }
+        states.keySet().retainAll(live);
 
         rows = ClipTrack.flatten(buildRoots(), track -> stateFor(track).expanded);
         builtSignature = rowKeys();
@@ -1221,6 +1235,11 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     /** Which rows exist, as one string — a test hook, so a spurious rebuild can be diffed. */
     public String rowSignatureForTest() {
         return rowKeys();
+    }
+
+    /** Which rows the state map still remembers — a test hook for the pruning in {@code rebuild}. */
+    public Set<String> stateKeysForTest() {
+        return Set.copyOf(states.keySet());
     }
 
     /** A row's UI state — a test hook, so a scenario can assert a selection it just made. */
