@@ -263,7 +263,8 @@ public final class PrefabInstance {
      * they agree on the right answer is settled by looking at the screenshots, and that has not
      * changed with the camera layer arriving.
      */
-    public static final float MODEL_HALF_TURN = 180f;
+    public static final float MODEL_HALF_TURN =
+            com.lowdragmc.entitystudio.core.montage.MontageRootMotion.MODEL_HALF_TURN;
 
     // ---- environment ----
 

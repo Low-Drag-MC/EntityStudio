@@ -49,6 +49,8 @@ public final class MontageInstance {
     /** {@code [slot][segment]}; null where the clip could not be resolved. */
     private final Clip[][] clips;
     private final boolean hasRootMotion;
+    /** The reference {@link #montage} was resolved from, or empty — see {@code MontagePlayer.play}. */
+    private String assetRef = "";
 
     private boolean playing;
     private float position;
@@ -125,6 +127,15 @@ public final class MontageInstance {
     }
 
     // ---- reads ----
+
+    /** The reference this montage was played by, so another copy can find it; empty if none was given. */
+    public String assetRef() {
+        return assetRef;
+    }
+
+    void assetRef(String ref) {
+        this.assetRef = ref;
+    }
 
     public Montage montage() {
         return montage;

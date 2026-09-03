@@ -126,6 +126,16 @@ public final class MontagePlayer {
      * @return the new instance's id, or -1 for a montage with nothing to play
      */
     public int play(Montage montage, float playRate, float startAt, boolean stopAllInGroup) {
+        return play(montage, "", playRate, startAt, stopAllInGroup);
+    }
+
+    /**
+     * {@link #play(Montage, float, float, boolean)} with the reference the montage was resolved
+     * from. The instance carries it for whoever has to name this montage to another copy of the
+     * entity — a mover's root-motion move, a replicated record — neither of which can hand over
+     * the object itself. An empty reference plays exactly the same and simply cannot be named.
+     */
+    public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup) {
         if (montage == null || montage.length() <= 0f || !montage.hasValidSlotSetup()) {
             return -1;
         }
@@ -133,6 +143,7 @@ public final class MontagePlayer {
             stopAllInGroup(montage.group(), montage.blendIn());
         }
         MontageInstance instance = new MontageInstance(this, montage, ++nextInstanceId, clips);
+        instance.assetRef(assetRef == null ? "" : assetRef);
         if (instance.hasRootMotion() && rootMotionInstance != null && rootMotionInstance.isValid()) {
             // one root-motion montage at a time: two would both move the owner
             rootMotionInstance.stop(montage.blendIn(), true);
@@ -549,25 +560,8 @@ public final class MontagePlayer {
      * enables root motion, each lap piece as one delta.
      */
     void accumulateRootMotion(MontageInstance instance, float previousTrackPos, float currentTrackPos) {
-        Montage montage = instance.montage();
-        if (montage.slotTrackCount() == 0) {
-            return;
-        }
-        List<MontageSegment> segments = montage.slotTrack(0).segments();
-        for (int i = 0; i < segments.size(); i++) {
-            Clip clip = instance.clip(0, i);
-            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {
-                continue;
-            }
-            RootMotionTrack track = clip.rootMotion();
-            forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
-                track.deltaBetween(from, to, false, scratch);
-                rootMotion[0] += scratch.x;
-                rootMotion[1] += scratch.y;
-                rootMotion[2] += scratch.z;
-                rootMotion[3] += track.deltaYawBetween(from, to, false);
-            });
-        }
+        MontageRootMotion.accumulate(instance.montage(), i -> instance.clip(0, i),
+                previousTrackPos, currentTrackPos, rootMotion, scratch);
     }
 
     interface PieceVisitor {

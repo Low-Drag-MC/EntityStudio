@@ -203,7 +203,7 @@ public final class EsMontageNodes {
             if (player != null && montage != null) {
                 Float rate = ctx.getInput("playRate", Float.class, 1f);
                 Float start = ctx.getInput("startAt", Float.class, 0f);
-                id = player.play(montage, rate == null ? 1f : rate, start == null ? 0f : start, true);
+                id = player.play(montage, ref, rate == null ? 1f : rate, start == null ? 0f : start, true);
                 length = montage.length();
             } else if (!ref.isEmpty()) {
                 // ⚠️ The key carries which failure it is. Keyed on the reference alone, one

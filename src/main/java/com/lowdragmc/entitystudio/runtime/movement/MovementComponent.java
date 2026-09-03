@@ -1673,6 +1673,39 @@ public abstract class MovementComponent extends ESComponent
     /** Reads the world into this tick's {@link MoveEnv}. */
     void sampleEnv(Entity entity) {
         MoveEnvSampler.sample(entity, env, settings);
+        env.assets = montageAssets();
+    }
+
+    // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the
+    // tree's resolver changes, which is never in practice and once on a test's re-adoption
+    @Nullable
+    private transient com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets;
+    @Nullable
+    private transient com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver montageAssetsOf;
+
+    @Nullable
+    private com.lowdragmc.entitystudio.core.montage.MontageAssets montageAssets() {
+        var tree = owner() == null ? null : owner().tree();
+        var resolver = tree == null ? null : tree.assets();
+        if (resolver == null) {
+            return null;
+        }
+        if (resolver != montageAssetsOf) {
+            montageAssetsOf = resolver;
+            var library = resolver;
+            montageAssets = new com.lowdragmc.entitystudio.core.montage.MontageAssets() {
+                @Override
+                public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+                    return library.montage(ref);
+                }
+
+                @Override
+                public com.lowdragmc.entitystudio.core.clip.Clip clip(String name) {
+                    return library.clip(name);
+                }
+            };
+        }
+        return montageAssets;
     }
 
     /**

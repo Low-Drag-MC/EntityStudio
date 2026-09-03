@@ -132,6 +132,17 @@ public final class MoveEnv {
      */
     public float swimSpeedFactor = 1f;
 
+    /**
+     * Where a montage-driven move finds its montage and clips — see
+     * {@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove}.
+     *
+     * <p>Not world state: set by the component that owns this env, carried across
+     * {@link #copyFrom} and left alone by {@link #reset()}, so a replayed tick resolves the same
+     * asset the recorded one did.
+     */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.montage.MontageAssets assets;
+
     public void reset() {
         gravity = VANILLA_GRAVITY;
         descentGravity = VANILLA_GRAVITY;
@@ -166,6 +177,7 @@ public final class MoveEnv {
     }
 
     public void copyFrom(MoveEnv other) {
+        assets = other.assets;
         gravity = other.gravity;
         descentGravity = other.descentGravity;
         groundFriction = other.groundFriction;

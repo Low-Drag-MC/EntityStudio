@@ -180,6 +180,89 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     private final transient com.lowdragmc.entitystudio.core.montage.MontagePlayer montages =
             new com.lowdragmc.entitystudio.core.montage.MontagePlayer(this::resolveMontageClip);
     private final transient float[] montageRootMotion = new float[4];
+
+    {
+        montages.addListener(new MontageRootMotionBridge());
+    }
+
+    /**
+     * Hands a root-motion montage's travel to the host's mover as a layered move, and takes it
+     * back when the montage ends (doc 24 §4.4; Unreal's {@code FLayeredMove_AnimRootMotion}, which
+     * "will end itself if the animation is interrupted").
+     *
+     * <p>Started, not blending out: the move keeps carrying the body through the blend-out tail,
+     * as the montage keeps extracting until it terminates. A new root-motion montage cancels the
+     * previous move by type — the player already allows one such montage at a time.
+     */
+    private final class MontageRootMotionBridge implements com.lowdragmc.entitystudio.core.montage.MontageListener {
+        private int carried = -1;
+
+        @Override
+        public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+            if (!instance.hasRootMotion()) {
+                return;
+            }
+            var mover = hostMover();
+            if (mover == null) {
+                return;
+            }
+            RootMotionMode mode = rootMotionMode();
+            if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION || mode == RootMotionMode.IGNORE_ROOT_MOTION) {
+                return;
+            }
+            if (instance.assetRef().isEmpty()) {
+                // played by object, not by name: nothing another copy could resolve, so the move
+                // cannot exist — the montage still plays, its travel is simply not applied
+                EntityStudio.LOGGER.warn("montage '{}' has root motion but was played without a reference; "
+                        + "a mover cannot carry it", instance.montage().name());
+                return;
+            }
+            mover.cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.TYPE);
+            var move = com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.of(
+                    instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length());
+            if (mover.queueLayeredMove(move)) {
+                carried = instance.instanceId();
+            } else {
+                EntityStudio.LOGGER.warn("montage '{}': the mover's layered move group is full, its root motion is dropped",
+                        instance.montage().name());
+            }
+        }
+
+        @Override
+        public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
+                                   boolean interrupted) {
+            if (instanceId != carried) {
+                return;
+            }
+            carried = -1;
+            var mover = hostMover();
+            if (mover != null) {
+                mover.cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.TYPE);
+            }
+        }
+    }
+
+    /** The mover of the entity this tree hangs on, or null — the body a montage's travel belongs to. */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.movement.MovementComponent hostMover() {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        var host = tree == null ? null : tree.host();
+        return host == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(host);
+    }
+
+    /**
+     * The graph's root motion mode, or the class default where there is no graph.
+     *
+     * <p>⚠️ The server holds no graph (doc 16 §4.1), so it answers {@link RootMotionMode#DEFAULT}
+     * — montages drive the body — whatever the blueprint says. The two modes that would differ
+     * both mean "a montage does not move the owner", which an author expresses per clip by leaving
+     * {@code enableRootMotion} off; doc 24 §9 records the gap.
+     */
+    private RootMotionMode rootMotionMode() {
+        EntityAnimator current = animator;
+        return current == null ? RootMotionMode.DEFAULT : current.instance().rootMotionMode();
+    }
     private int poseVersion;
     /**
      * Bumped whenever the timeline is discontinuous — pressing play, or a rebuilt graph.
@@ -710,7 +793,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // (Montage_Advance: LocalExtractedRootMotion vs ExtractedRootMotion)
         if (montages.consumeRootMotion(montageRootMotion)) {
             RootMotionMode mode = current.instance().rootMotionMode();
-            if (mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION && mode != RootMotionMode.IGNORE_ROOT_MOTION) {
+            // ⚠️ With a mover on the host the travel is the mover's, carried as a layered move
+            // (MontageRootMotionBridge); applying it here as well would move the body twice — once
+            // in the world and once inside its own prefab space
+            boolean moverCarries = hostMover() != null;
+            if (!moverCarries && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION
+                    && mode != RootMotionMode.IGNORE_ROOT_MOTION) {
                 for (int i = 0; i < 4; i++) {
                     rootMotionDelta[i] += montageRootMotion[i];
                 }

@@ -52,6 +52,7 @@ public final class LayeredMoves {
         // — LayeredMovesBootstrapTest reads the compiled classes and compares them against exactly
         // what this method touched.
         touch(LinearVelocityMove.TYPE);
+        touch(MontageRootMotionMove.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */

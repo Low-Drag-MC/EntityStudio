@@ -1,0 +1,75 @@
+package com.lowdragmc.entitystudio.core.montage;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/**
+ * {@code UAnimMontage::ExtractRootMotionFromTrackRange} ({@code AnimMontage.cpp:953-965}): the
+ * travel between two track positions, from the <b>first slot track only</b>, from the segments
+ * whose clip offers its root motion.
+ *
+ * <p>One implementation for the two readers — the player, which accumulates it as the montage
+ * advances on the game thread, and {@code MontageRootMotionMove}, which re-derives it inside the
+ * movement solver from a position it computes itself. They must agree to the float, or the body
+ * a mover carries and the mesh the graph draws drift apart over a montage.
+ */
+public final class MontageRootMotion {
+
+    /**
+     * The turn between a model's own space and its host's, in degrees. Minecraft's models face
+     * −Z, so a body facing yaw is drawn at 180 − yaw, and a prefab authored facing the camera is
+     * turned to match.
+     *
+     * <p>⚠️ <b>One number, three readers.</b> {@code PrefabInstance.MODEL_HALF_TURN} (a point in
+     * host space), {@code ESMountRenderer.drawMounts} (the pose a mount is drawn at) and
+     * {@code MontageRootMotionMove} (which way a clip's travel points in the world) all apply it;
+     * if any one applied a different turn, a montage would carry the body one way while the mesh
+     * lunged another — a defect no test of either half alone can see.
+     */
+    public static final float MODEL_HALF_TURN = 180f;
+
+    /** The resolved clip of a segment on the first slot track, or null where it could not be. */
+    public interface SegmentClips {
+        @Nullable
+        Clip clip(int segmentIndex);
+    }
+
+    private MontageRootMotion() {
+    }
+
+    /**
+     * Adds the travel between {@code previousTrackPos} and {@code currentTrackPos} into
+     * {@code out}: {@code [dx, dy, dz, dyaw]}, model space, yaw in radians.
+     *
+     * @return whether the first slot track has any segment that offers root motion at all — not
+     *         whether this particular step crossed one
+     */
+    public static boolean accumulate(Montage montage, SegmentClips clips, float previousTrackPos,
+                                     float currentTrackPos, float[] out, Vector3f scratch) {
+        if (montage.slotTrackCount() == 0) {
+            return false;
+        }
+        List<MontageSegment> segments = montage.slotTrack(0).segments();
+        boolean any = false;
+        for (int i = 0; i < segments.size(); i++) {
+            Clip clip = clips.clip(i);
+            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {
+                continue;
+            }
+            any = true;
+            RootMotionTrack track = clip.rootMotion();
+            MontagePlayer.forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
+                track.deltaBetween(from, to, false, scratch);
+                out[0] += scratch.x;
+                out[1] += scratch.y;
+                out[2] += scratch.z;
+                out[3] += track.deltaYawBetween(from, to, false);
+            });
+        }
+        return any;
+    }
+}
