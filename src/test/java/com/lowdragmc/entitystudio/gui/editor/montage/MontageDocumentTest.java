@@ -1,0 +1,269 @@
+package com.lowdragmc.entitystudio.gui.editor.montage;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import net.minecraft.nbt.CompoundTag;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The montage document's Persona rules: packed segments, pinned sections, relinking renames. */
+class MontageDocumentTest {
+
+    private static final float EPS = 1e-5f;
+
+    @Test
+    void anEmptyDocumentHasOneSlotOneSectionAndNoLength() {
+        MontageDocument doc = MontageDocument.empty("m");
+        assertEquals(1, doc.slots().size());
+        assertEquals(MontageSlotTrack.DEFAULT_SLOT, doc.slots().get(0).name());
+        assertEquals(1, doc.sections().size());
+        assertEquals(Montage.DEFAULT_SECTION, doc.sections().get(0).name());
+        assertEquals(0f, doc.duration(), 0f);
+        assertFalse(doc.toAsset().hasValidSlotSetup());
+        assertEquals(MontageSlotTrack.DEFAULT_SLOT, doc.previewSlot());
+    }
+
+    @Test
+    void segmentsPackFromZeroInStartOrderAndTheLengthFollows() {
+        MontageDocument doc = MontageDocument.empty("m");
+        MontageDocument.Slot slot = doc.slots().get(0);
+        MontageDocument.Segment a = doc.addSegment(slot, "a", 1f, 5f);     // asked for 5, lands at 0
+        assertEquals(0f, a.startPos(), 0f);
+        assertEquals(1f, doc.duration(), EPS);
+        MontageDocument.Segment b = doc.addSegment(slot, "b", 0.5f, 0.2f); // asked for 0.2: sorts after a's 0, packs to a's end
+        assertEquals(0f, a.startPos(), 0f);
+        assertEquals(1f, b.startPos(), EPS);
+        assertEquals(1.5f, doc.duration(), EPS);
+
+        doc.moveSegment(a, 10f);                                         // drag past the neighbour: reordered
+        assertEquals(0f, b.startPos(), 0f);
+        assertEquals(0.5f, a.startPos(), EPS);
+        assertEquals(List.of(b, a), slot.segments());
+        doc.moveSegment(a, -0.3f);                                       // and back, dragged left of the first
+        assertEquals(List.of(a, b), slot.segments());
+        assertEquals(0f, a.startPos(), 0f);
+        assertEquals(1f, b.startPos(), EPS);
+
+        assertTrue(doc.removeSegment(a));
+        assertEquals(0f, b.startPos(), 0f);
+        assertEquals(0.5f, doc.duration(), EPS);
+    }
+
+    @Test
+    void segmentRangeRateAndLoopsRepackTheTrack() {
+        MontageDocument doc = MontageDocument.empty("m");
+        MontageDocument.Slot slot = doc.slots().get(0);
+        MontageDocument.Segment a = doc.addSegment(slot, "a", 2f, 0f);
+        MontageDocument.Segment b = doc.addSegment(slot, "b", 1f, 9f);
+        assertEquals(2f, b.startPos(), EPS);
+        assertTrue(doc.setSegmentRange(a, 0.5f, 1.5f));
+        assertEquals(1f, b.startPos(), EPS);
+        doc.setSegmentPlayRate(a, 2f);
+        assertEquals(0.5f, b.startPos(), EPS);
+        doc.setSegmentLoopCount(a, 4);
+        assertEquals(2f, b.startPos(), EPS);
+        assertFalse(doc.setSegmentRange(a, 1f, 1f));                     // an empty range is refused
+        doc.resetSegmentLength(a, 2f);
+        assertEquals(0f, a.animStart(), 0f);
+        assertEquals(2f, a.animEnd(), 0f);
+        assertEquals(4f, b.startPos(), EPS);                              // 4 laps of 2 s at rate 2
+    }
+
+    @Test
+    void sectionsStaySortedTheFirstPinnedAndNamesUnique() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        MontageDocument.Section b = doc.addSection(null, 1.5f);
+        assertEquals("Section2", b.name());
+        assertEquals("Section2", doc.sections().get(0).next());          // the previous one got linked to it
+        MontageDocument.Section c = doc.addSection("Section2", 0.5f);   // taken: uniquified
+        assertEquals("Section2 2", c.name());
+        assertEquals(List.of("Default", "Section2 2", "Section2"),
+                doc.sections().stream().map(MontageDocument.Section::name).toList());
+
+        doc.moveSection(doc.sections().get(0), 1f);                     // the first does not move
+        assertEquals(0f, doc.sections().get(0).time(), 0f);
+        doc.moveSection(c, 1.8f);
+        assertEquals(List.of("Default", "Section2", "Section2 2"),
+                doc.sections().stream().map(MontageDocument.Section::name).toList());
+        doc.moveSection(c, 9f);                                          // clamped to the length
+        assertEquals(2f, c.time(), 0f);
+    }
+
+    @Test
+    void deletingASectionUnlinksItAndTheLastOneCannotGo() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        MontageDocument.Section first = doc.sections().get(0);
+        MontageDocument.Section second = doc.addSection("B", 1f);
+        doc.setSectionNext(second, "B");
+        assertEquals("B", first.next());
+        assertTrue(doc.removeSection(second));
+        assertEquals("", first.next());
+        assertFalse(doc.removeSection(first));
+        assertEquals(1, doc.sections().size());
+
+        // deleting the first pins the next one to 0
+        MontageDocument.Section c = doc.addSection("C", 1f);
+        assertTrue(doc.removeSection(first));
+        assertSame(c, doc.sections().get(0));
+        assertEquals(0f, c.time(), 0f);
+    }
+
+    @Test
+    void renamingASectionRelinksEverythingThatPointedAtIt() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        MontageDocument.Section loop = doc.addSection("Loop", 1f);
+        doc.setSectionNext(loop, "Loop");
+        assertEquals("Loop", doc.sections().get(0).next());
+        assertTrue(doc.renameSection(loop, "Cycle"));
+        assertEquals("Cycle", doc.sections().get(0).next());
+        assertEquals("Cycle", loop.next());
+        assertFalse(doc.renameSection(loop, "Default"));                  // taken
+        assertFalse(doc.renameSection(loop, ""));
+        assertFalse(doc.setSectionNext(loop, "Nowhere"));
+        assertTrue(doc.setSectionNext(loop, ""));
+        assertFalse(loop.hasNext());
+    }
+
+    @Test
+    void theBulkLinkActionsAreCreateDefaultAndClear() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 3f, 0f);
+        doc.addSection("B", 1f);
+        doc.addSection("C", 2f);
+        doc.clearSectionLinks();
+        for (MontageDocument.Section section : doc.sections()) {
+            assertFalse(section.hasNext());
+        }
+        doc.linkSectionsInOrder();
+        assertEquals("B", doc.sections().get(0).next());
+        assertEquals("C", doc.sections().get(1).next());
+        assertFalse(doc.sections().get(2).hasNext());
+    }
+
+    @Test
+    void slotsAreAddedRenamedDuplicatedAndNeverAllRemoved() {
+        MontageDocument doc = MontageDocument.empty("m");
+        MontageDocument.Slot first = doc.slots().get(0);
+        MontageDocument.Slot second = doc.addSlot(null);
+        assertEquals("Slot", second.name());
+        assertEquals("Slot 2", doc.addSlot("Slot").name());
+        assertTrue(doc.renameSlot(second, "UpperBody"));
+        assertFalse(doc.renameSlot(second, "DefaultSlot"));
+        doc.setPreviewSlot("UpperBody");
+        assertTrue(doc.renameSlot(second, "Arms"));
+        assertEquals("Arms", doc.previewSlot());                          // the preview slot follows a rename
+        doc.addSegment(second, "a", 1f, 0f);
+        MontageDocument.Slot copy = doc.duplicateSlot(second);
+        assertEquals("Arms Copy", copy.name());
+        assertEquals(1, copy.segments().size());
+        assertNotSame(second.segments().get(0), copy.segments().get(0));
+        assertTrue(doc.removeSlot(copy));
+        assertTrue(doc.removeSlot(second));
+        assertTrue(doc.removeSlot(doc.slots().get(1)));
+        assertFalse(doc.removeSlot(first));
+        assertEquals("DefaultSlot", doc.previewSlot());                   // back to the first when the named one is gone
+    }
+
+    @Test
+    void theAssetIsCachedByVersionAndCarriesEverything() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.setName("Attack");
+        doc.setGroup("Combat");
+        doc.setBlendIn(new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, ""));
+        doc.setBlendOutTriggerTime(0.3f);
+        doc.setAutoBlendOut(false);
+        doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
+        doc.addSection("B", 0.5f);
+        doc.addNotify(0.2f, "hit", null, 1);
+        Montage once = doc.toAsset();
+        assertSame(once, doc.toAsset());
+        assertEquals("Attack", once.name());
+        assertEquals("Combat", once.group());
+        assertEquals(AlphaBlendOption.EXP_OUT, once.blendIn().option());
+        assertEquals(0.3f, once.blendOutTriggerTime(), 0f);
+        assertFalse(once.enableAutoBlendOut());
+        assertEquals(1f, once.length(), EPS);
+        assertEquals("B", once.sectionName(1));
+        assertEquals("B", once.section(0).next());
+        assertEquals(1, once.notifyCount());
+        assertEquals(1, once.notify(0).track());
+        doc.setSyncGroup("g");
+        assertNotSame(once, doc.toAsset());
+    }
+
+    @Test
+    void aSnapshotRestoresInPlaceAndTheFileTagCarriesTheEditorSegment() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.setPreviewMeshRef("mesh");
+        doc.setPreviewSkeletonRef("rig");
+        doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
+        doc.addNotifyLane();
+        doc.addNotifyLane();
+        doc.setPreviewSlot("DefaultSlot");
+        CompoundTag snapshot = doc.snapshot();
+        int version = doc.version();
+
+        doc.addSection("B", 0.5f);
+        doc.removeSegment(doc.slots().get(0).segments().get(0));
+        assertEquals(2, doc.sections().size());
+        doc.restore(snapshot);
+        assertEquals(1, doc.sections().size());
+        assertEquals(1, doc.slots().get(0).segments().size());
+        assertNotEquals(version, doc.version());
+
+        MontageDocument reopened = MontageDocument.fromFileTag(doc.toFileTag());
+        assertEquals("mesh", reopened.previewMeshRef());
+        assertEquals("rig", reopened.previewSkeletonRef());
+        assertEquals(3, reopened.notifyLaneCount());
+        assertEquals("DefaultSlot", reopened.previewSlot());
+        assertEquals(1f, reopened.duration(), EPS);
+    }
+
+    @Test
+    void anAssetRoundTripsThroughTheDocument() {
+        Montage montage = new Montage("m", "G",
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 0.2f, 1f, -1f, 2))),
+                        new MontageSlotTrack("Face")),
+                List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 1f, "B")),
+                new MontageBlend(0.5f), MontageBlend.DEFAULT, -1f, true, "", 0,
+                new NotifyEvent[]{NotifyEvent.state(0.1f, 0.3f, "w")});
+        MontageDocument doc = MontageDocument.fromAsset(montage);
+        Montage back = doc.toAsset();
+        assertEquals(montage.length(), back.length(), EPS);
+        assertEquals(montage.slotTrack(0), back.slotTrack(0));
+        assertEquals(montage.slotTrack(1), back.slotTrack(1));
+        assertEquals(montage.section(1), back.section(1));
+        assertEquals(0.5f, back.blendIn().time(), 0f);
+        assertEquals("w", back.notify(0).name());
+        assertEquals(0.3f, back.notify(0).duration(), EPS);
+    }
+
+    @Test
+    void openingWithoutARigGuessesQuietly() {
+        MontageDocument doc = MontageDocument.empty("m");
+        int version = doc.version();
+        doc.setPreviewRigIfUnset("mesh", "rig");
+        assertEquals(version, doc.version());                            // not an edit
+        assertEquals("mesh", doc.previewMeshRef());
+        doc.setPreviewRigIfUnset("other", "other");
+        assertEquals("mesh", doc.previewMeshRef());                       // only when unset
+        assertEquals(Clip.NO_NOTIFIES.length, doc.notifies().size());
+    }
+}

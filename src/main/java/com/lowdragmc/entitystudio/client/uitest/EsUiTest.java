@@ -480,6 +480,22 @@ public final class EsUiTest {
         return fallback;
     }
 
+    /** The montage under test is the FRONT tab; several can be open at once. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView montageView(TestContext ctx) {
+        com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView fallback = null;
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView montage) {
+                var host = montage.getViewContainer();
+                if (host != null && host.isViewSelected(montage)) {
+                    return montage;
+                }
+                fallback = montage;
+            }
+        }
+        return fallback;
+    }
+
     @Nullable
     public static AnimationBlueprintComponent previewDriver(TestContext ctx) {
         ABPEditorView view = blueprintView(ctx);
@@ -858,6 +874,13 @@ public final class EsUiTest {
             throw new IllegalStateException(label + " reference " + ref + " does not resolve");
         }
         var window = ctx.mc().getWindow();
+        // one at a time: a scenario that arms a second drag leaves the first source in the tree,
+        // and the query the drag aims with then finds two of them and refuses
+        for (UIElement stale : new java.util.ArrayList<>(ui.ui.rootElement.getChildren())) {
+            if (DRAG_SOURCE.substring(1).equals(stale.getId())) {
+                stale.removeSelf();
+            }
+        }
         UIElement source = new UIElement();
         source.setId(DRAG_SOURCE.substring(1));
         source.layout(layout -> {

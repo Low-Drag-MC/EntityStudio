@@ -1,0 +1,500 @@
+package com.lowdragmc.entitystudio.gui.editor.montage;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimAssetNodes;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * One slot's row: its segments as blocks — Persona's {@code SAnimSegmentsPanel}, as it behaves in
+ * 5.8 (doc 24 §4.9.4): a block is <b>moved</b>, never resized; dragging it past its neighbour
+ * reorders the two ({@code CollapseAnimSegments} runs on every drag frame); a clip is added by
+ * dropping it from the library onto the row; the clip range, rate and loops are in the Details.
+ * A block turns orange when its range runs past the clip it names ({@code IsPlayLengthOutOfDate}).
+ *
+ * <p>Blocks are drawn, not elements, like the notify lane's points: the only affordance is the
+ * move, which is a distance hit and a drag, and a rebuild mid-drag would destroy the element under
+ * the mouse.
+ */
+public class SlotTrackEditor extends ClipTrackEditor {
+
+    public static final SlotTrackEditor INSTANCE = new SlotTrackEditor();
+
+    private static final int LANE_BG = 0xFF1A1A1A;
+    private static final int LANE_SELECTED = 0x22FFFFFF;
+    private static final int BLOCK = 0xFF3C8D5A;
+    private static final int BLOCK_STALE = 0xFFC27A2A;
+    private static final int BLOCK_SELECTED_EDGE = 0xFFFFFFFF;
+    private static final int BLOCK_EDGE = 0xFF1A1A1A;
+
+    private SlotTrackEditor() {
+    }
+
+    /** What a slot row remembers between frames: which block is selected, and the drag in flight. */
+    public static final class SlotUIState extends ClipTrackUIState {
+        @Nullable
+        MontageDocument.Segment selected;
+        boolean dragging;
+        float grabOffset;
+        @Nullable
+        CompoundTag dragSnapshot;
+    }
+
+    @Override
+    public ClipTrackUIState createState() {
+        return new SlotUIState();
+    }
+
+    private static MontageDocument doc(ClipTimelineContext ctx) {
+        return ((MontageEditorState) ctx.state()).document;
+    }
+
+    @Nullable
+    private static MontageDocument.Slot slotOf(ClipTimelineContext ctx, ClipTrack track) {
+        return track instanceof SlotTrack slotTrack ? doc(ctx).slotNamed(slotTrack.slotName()) : null;
+    }
+
+    private static List<MontageDocument.Segment> segments(ClipTimelineContext ctx, ClipTrack track) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        return slot == null ? List.of() : slot.segments();
+    }
+
+    // ---- header ----
+
+    @Override
+    public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        UIElement row = new UIElement();
+        row.setId("es_montage_slot_header");
+        row.addClass("es-clip-track-notify");
+        row.layout(l -> {
+            l.flex(1);
+            l.heightPercent(100);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.gapAll(2);
+        });
+        Label label = new Label();
+        String name = track instanceof SlotTrack slotTrack ? slotTrack.slotName() : "";
+        boolean previewed = name.equals(doc(ctx).previewSlot());
+        label.setValue(Component.literal(previewed ? name + " ●" : name));
+        label.textStyle(style -> style.textColor(previewed ? ColorPattern.WHITE.color : ColorPattern.LIGHT_GRAY.color));
+        ClipTimelineContext.styleLabel(label);
+        label.layout(l -> l.flex(1).heightPercent(100));
+        row.addChild(label);
+        return row;
+    }
+
+    // ---- lane ----
+
+    @Override
+    public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        SlotUIState st = (SlotUIState) state;
+        UIElement lane = new UIElement();
+        lane.setId("es_montage_lane_slot");
+        lane.addClass("es-clip-lane");
+        lane.layout(l -> {
+            l.widthPercent(100);
+            l.height(ClipTimelineContext.ROW_HEIGHT);
+        });
+        lane.setOverflowVisible(false);
+        lane.style(style -> style
+                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
+                    DrawerHelper.drawSolidRect(graphics, x, y, w, h, LANE_BG);
+                    if (ctx.isTrackSelected(track)) {
+                        DrawerHelper.drawSolidRect(graphics, x, y, w, h, LANE_SELECTED);
+                    }
+                    drawSegments(ctx, graphics, track, st, x, y, w, h);
+                })
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> ctx.drawPlayhead(graphics, x, y, w, h)));
+        lane.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onHoverTooltips(ctx, track, lane, e));
+        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));
+        lane.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
+            if (st.dragging) {
+                updateDrag(ctx, st, e);
+            }
+        });
+        lane.addEventListener(UIEvents.DRAG_END, e -> {
+            if (st.dragging) {
+                endDrag(ctx, st);
+            }
+        });
+        // a clip tile from the library, dropped on the row: Persona's only way to add a segment
+        lane.addEventListener(UIEvents.DRAG_PERFORM, e -> onDrop(ctx, track, st, e));
+        return lane;
+    }
+
+    private void drawSegments(ClipTimelineContext ctx, GuiGraphics graphics, ClipTrack track, SlotUIState st,
+                              float x, float y, float width, float height) {
+        for (MontageDocument.Segment segment : segments(ctx, track)) {
+            float x0 = ctx.timeToScreenX(segment.startPos());
+            float x1 = ctx.timeToScreenX(segment.endPos());
+            if (x1 < x - 1 || x0 > x + width + 1) {
+                continue;
+            }
+            boolean selected = segment == st.selected;
+            Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
+            boolean stale = clip == null || segment.toSegment().isPlayLengthOutOfDate(clip.duration());
+            float w = Math.max(1f, x1 - x0);
+            DrawerHelper.drawSolidRect(graphics, x0, y + 2, w, height - 4, stale ? BLOCK_STALE : BLOCK);
+            DrawerHelper.drawBorder(graphics, x0, y + 2, w, height - 4, selected ? BLOCK_SELECTED_EDGE : BLOCK_EDGE, 1);
+            if (w > 24f) {
+                String name = clip == null ? AssetLookup.displayName(segment.clipRef()) : clip.name();
+                DrawerHelper.drawText(graphics, name, x0 + 3, y + height / 2f - 4, 1f, ColorPattern.WHITE.color);
+            }
+        }
+    }
+
+    @Nullable
+    private static MontageDocument.Segment segmentAt(ClipTimelineContext ctx, ClipTrack track, float mouseX) {
+        float time = ctx.xToTime(mouseX);
+        List<MontageDocument.Segment> segments = segments(ctx, track);
+        for (int i = segments.size() - 1; i >= 0; i--) {
+            MontageDocument.Segment segment = segments.get(i);
+            if (time >= segment.startPos() && time <= segment.endPos()) {
+                return segment;
+            }
+        }
+        return null;
+    }
+
+    private void onHoverTooltips(ClipTimelineContext ctx, ClipTrack track, UIElement lane, UIEvent event) {
+        var ui = lane.getModularUI();
+        if (ui == null) {
+            return;
+        }
+        MontageDocument.Segment hit = segmentAt(ctx, track, ui.getLastMouseX());
+        if (hit == null) {
+            return;
+        }
+        event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
+                List.of(Component.literal(AssetLookup.displayName(hit.clipRef())),
+                        Component.translatable("es.montage.segment.at",
+                                String.format(Locale.ROOT, "%.3f", hit.startPos()),
+                                String.format(Locale.ROOT, "%.3f", hit.endPos()))),
+                null, null, null);
+    }
+
+    // ---- interaction ----
+
+    private void onMouseDown(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, UIEvent e) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        if (slot == null) {
+            return;
+        }
+        if (e.button == 1) {
+            if (!ctx.writable()) {
+                return;
+            }
+            MontageDocument.Segment hit = segmentAt(ctx, track, e.x);
+            TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+            if (hit != null) {
+                select(ctx, track, st, hit);
+                menu.leaf("es.montage.menu.delete_segment", () -> removeSegment(ctx, st, hit));
+                menu.leaf("es.montage.menu.reset_segment", () -> resetSegment(ctx, hit));
+            }
+            slotMenu(menu, ctx, track, slot);
+            ctx.openMenu(e.x, e.y, menu);
+            e.stopPropagation();
+            return;
+        }
+        if (e.button != 0) {
+            return;
+        }
+        MontageDocument.Segment hit = segmentAt(ctx, track, e.x);
+        if (hit == null) {
+            st.selected = null;
+            ctx.selectTrack(track);
+            e.stopPropagation();
+            return;
+        }
+        select(ctx, track, st, hit);
+        if (ctx.writable()) {
+            st.dragging = true;
+            st.grabOffset = ctx.xToTime(e.x) - hit.startPos();
+            st.dragSnapshot = doc(ctx).snapshot();
+            ctx.beginScrub();
+            e.currentElement.startDrag(null, null);
+        }
+        e.stopPropagation();
+    }
+
+    private void select(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, MontageDocument.Segment segment) {
+        st.selected = segment;
+        ctx.setActiveTrack(track);
+        ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, segment, group)));
+    }
+
+    private void updateDrag(ClipTimelineContext ctx, SlotUIState st, UIEvent e) {
+        MontageDocument.Segment segment = st.selected;
+        if (segment == null) {
+            return;
+        }
+        // ⚠️ Not snapped below zero: the frame grid clamps at 0, and a block dragged left of the
+        // first one has to ASK for a negative start — that is what puts it first (see
+        // MontageDocument.moveSegment). Clamping here made the two tie at 0 and never swap.
+        float raw = ctx.xToTime(e.x) - st.grabOffset;
+        float target = raw <= 0f ? raw : ctx.snap(raw, e.isCtrlDown());
+        doc(ctx).moveSegment(segment, target);
+        ctx.refreshPreview();
+        e.stopPropagation();
+    }
+
+    private void endDrag(ClipTimelineContext ctx, SlotUIState st) {
+        st.dragging = false;
+        CompoundTag before = st.dragSnapshot;
+        st.dragSnapshot = null;
+        ctx.endScrub();
+        if (before != null) {
+            push(ctx, "es.montage.edit.move_segment", before);
+        }
+    }
+
+    /** A clip from the library: a segment the length of the clip, wherever the collapse puts it. */
+    private void onDrop(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, UIEvent e) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        Object payload = e.dragHandler == null ? null : e.dragHandler.draggingObject;
+        String ref = AnimAssetNodes.clipRefOf(payload);
+        if (slot == null || ref == null || !ctx.writable()) {
+            return;
+        }
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+        if (clip == null) {
+            return;
+        }
+        CompoundTag before = doc(ctx).snapshot();
+        MontageDocument.Segment added = doc(ctx).addSegment(slot, ref, clip.duration(), ctx.xToTime(e.x));
+        push(ctx, "es.montage.edit.add_segment", before);
+        select(ctx, track, st, added);
+        ctx.refreshPreview();
+        e.stopPropagation();
+    }
+
+    private void removeSegment(ClipTimelineContext ctx, SlotUIState st, MontageDocument.Segment segment) {
+        CompoundTag before = doc(ctx).snapshot();
+        if (doc(ctx).removeSegment(segment)) {
+            st.selected = null;
+            push(ctx, "es.montage.edit.remove_segment", before);
+            ctx.clearInspection();
+            ctx.refreshPreview();
+        }
+    }
+
+    private void resetSegment(ClipTimelineContext ctx, MontageDocument.Segment segment) {
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
+        if (clip == null) {
+            return;
+        }
+        CompoundTag before = doc(ctx).snapshot();
+        doc(ctx).resetSegmentLength(segment, clip.duration());
+        push(ctx, "es.montage.edit.segment", before);
+        ctx.refreshPreview();
+    }
+
+    // ---- slots ----
+
+    private void slotMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, MontageDocument.Slot slot) {
+        menu.leaf("es.montage.menu.new_slot", () -> addSlot(ctx));
+        if (doc(ctx).slots().size() > 1) {
+            menu.leaf("es.montage.menu.delete_slot", () -> {
+                CompoundTag before = doc(ctx).snapshot();
+                if (doc(ctx).removeSlot(slot)) {
+                    push(ctx, "es.montage.edit.remove_slot", before);
+                    ctx.clearInspection();
+                }
+            });
+        }
+        menu.leaf("es.montage.menu.duplicate_slot", () -> {
+            CompoundTag before = doc(ctx).snapshot();
+            doc(ctx).duplicateSlot(slot);
+            push(ctx, "es.montage.edit.duplicate_slot", before);
+        });
+        menu.leaf("es.montage.menu.preview_slot", () -> {
+            ((MontageEditorState) ctx.state()).setPreviewSlot(slot.name());
+            ctx.requestRebuild();   // the header's mark moved
+        });
+    }
+
+    /** Persona's "New Slot" — the group header's "+" and the row menu both end here. */
+    public void addSlot(ClipTimelineContext ctx) {
+        if (!ctx.writable()) {
+            return;
+        }
+        CompoundTag before = doc(ctx).snapshot();
+        doc(ctx).addSlot(null);
+        push(ctx, "es.montage.edit.add_slot", before);
+    }
+
+    @Override
+    public void buildTrackMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        if (slot != null && ctx.writable()) {
+            slotMenu(menu, ctx, track, slot);
+        }
+    }
+
+    /** The row itself selected: the slot's name and whether the preview listens on it. */
+    @Override
+    @Nullable
+    public IConfigurable trackConfigurator(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        if (slot == null) {
+            return null;
+        }
+        boolean readOnly = !ctx.writable();
+        return IConfigurable.create(group -> {
+            group.addConfigurator(new StringConfigurator("es.montage.slot.name", slot::name, value -> {
+                CompoundTag before = doc(ctx).snapshot();
+                if (doc(ctx).renameSlot(slot, value)) {
+                    push(ctx, "es.montage.edit.rename_slot", before);
+                }
+            }, slot.name(), readOnly));
+            BooleanConfigurator preview = new BooleanConfigurator("es.montage.slot.preview",
+                    () -> slot.name().equals(doc(ctx).previewSlot()),
+                    on -> {
+                        if (on) {
+                            ((MontageEditorState) ctx.state()).setPreviewSlot(slot.name());
+                            ctx.requestRebuild();
+                        }
+                    }, slot.name().equals(doc(ctx).previewSlot()), false);
+            preview.setTips(Component.translatable("es.montage.slot.preview.tips"));
+            group.addConfigurator(preview);
+        });
+    }
+
+    // ---- a segment's details ----
+
+    private void inspectSegment(ClipTimelineContext ctx, MontageDocument.Segment segment,
+                                com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+        MontageDocument document = doc(ctx);
+        boolean readOnly = !ctx.writable();
+        group.addConfigurator(InspectorFields.assetRef("es.montage.segment.clip", InspectorFields.AssetKind.CLIP,
+                segment::clipRef, ref -> {
+                    if (readOnly) {
+                        return;
+                    }
+                    Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+                    CompoundTag before = document.snapshot();
+                    document.setSegmentClip(segment, ref, clip == null ? segment.animEnd() : clip.duration());
+                    push(ctx, "es.montage.edit.segment", before);
+                    ctx.refreshPreview();
+                }));
+        NumberConfigurator start = new NumberConfigurator("es.montage.segment.start",
+                segment::startPos, value -> { }, segment.startPos(), true);
+        start.setTips(Component.translatable("es.montage.segment.start.tips"));
+        group.addConfigurator(start);
+        NumberConfigurator animStart = new NumberConfigurator("es.montage.segment.anim_start",
+                segment::animStart, value -> segmentEdit(ctx, segment,
+                        () -> document.setSegmentRange(segment, value.floatValue(), segment.animEnd())),
+                segment.animStart(), readOnly);
+        animStart.setRange(0f, Float.MAX_VALUE);
+        group.addConfigurator(animStart);
+        NumberConfigurator animEnd = new NumberConfigurator("es.montage.segment.anim_end",
+                segment::animEnd, value -> segmentEdit(ctx, segment,
+                        () -> document.setSegmentRange(segment, segment.animStart(), value.floatValue())),
+                segment.animEnd(), readOnly);
+        animEnd.setRange(0f, Float.MAX_VALUE);
+        group.addConfigurator(animEnd);
+        NumberConfigurator rate = new NumberConfigurator("es.montage.segment.play_rate",
+                segment::playRate, value -> segmentEdit(ctx, segment,
+                        () -> document.setSegmentPlayRate(segment, value.floatValue())),
+                segment.playRate(), readOnly);
+        rate.setTips(Component.translatable("es.montage.segment.play_rate.tips"));
+        group.addConfigurator(rate);
+        NumberConfigurator loops = new NumberConfigurator("es.montage.segment.loop_count",
+                segment::loopCount, value -> segmentEdit(ctx, segment,
+                        () -> document.setSegmentLoopCount(segment, value.intValue())),
+                segment.loopCount(), readOnly);
+        loops.setRange(1, 1000);
+        group.addConfigurator(loops);
+        if (!readOnly) {
+            group.addConfigurator(new ButtonConfigurator("es.montage.segment.reset",
+                    "es.montage.segment.reset.button", button -> resetSegment(ctx, segment)));
+        }
+    }
+
+    private void segmentEdit(ClipTimelineContext ctx, MontageDocument.Segment segment, Runnable mutation) {
+        CompoundTag before = doc(ctx).snapshot();
+        mutation.run();
+        push(ctx, "es.montage.edit.segment", before);
+        ctx.refreshPreview();
+    }
+
+    /** One history entry for whatever changed since {@code before}; nothing when nothing did. */
+    private static void push(ClipTimelineContext ctx, String key, CompoundTag before) {
+        MontageDocument document = doc(ctx);
+        CompoundTag after = document.snapshot();
+        if (before.equals(after)) {
+            return;
+        }
+        ctx.pushApplied(key, () -> restore(ctx, after), () -> restore(ctx, before));
+        ctx.requestRebuild();   // a slot may have come or gone; a segment redraws anyway
+    }
+
+    private static void restore(ClipTimelineContext ctx, CompoundTag tag) {
+        doc(ctx).restore(tag);
+        ctx.state().notifyReloaded();
+        ctx.requestRebuild();
+    }
+
+    // ---- selection plumbing ----
+
+    @Override
+    public boolean deleteSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        SlotUIState st = (SlotUIState) state;
+        if (st.selected == null || !ctx.writable()) {
+            return false;
+        }
+        removeSegment(ctx, st, st.selected);
+        return true;
+    }
+
+    @Override
+    public boolean hasSubSelection(ClipTrackUIState state) {
+        return ((SlotUIState) state).selected != null;
+    }
+
+    @Override
+    public boolean clearSubSelection(ClipTrackUIState state) {
+        ((SlotUIState) state).selected = null;
+        return false;
+    }
+
+    @Override
+    public float contentEnd(ClipTimelineContext ctx, ClipTrack track) {
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        return slot == null ? 0f : slot.length();
+    }
+
+    /** The selected segment of a row — a test hook, since blocks are drawn. */
+    @Nullable
+    public static MontageDocument.Segment selectionOf(ClipTrackUIState state) {
+        return ((SlotUIState) state).selected;
+    }
+}
