@@ -111,8 +111,16 @@ class SlotNodeTest {
         player.play(montage("UpperBody", swing, INSTANT, INSTANT));
         frame(player, instance, 0.25f);
         assertEquals(1f, spineX(instance), EPS);
+        // ⚠️ Relevance is the SLOT's weight, which is Unreal's SlotNodeWeight — so the node on
+        // DefaultSlot reports "not relevant" while nothing is playing on its slot, and UpperBody
+        // reports nothing at all because no node reads it.
+        assertFalse(player.isSlotRelevant("DefaultSlot"));
+        assertFalse(player.isSlotRelevant("UpperBody"));
+
+        // and it becomes relevant as soon as something is playing on it
+        player.play(montage("DefaultSlot", swing, INSTANT, INSTANT));
+        frame(player, instance, 0.25f);
         assertTrue(player.isSlotRelevant("DefaultSlot"));
-        assertFalse(player.isSlotRelevant("UpperBody"));    // no node listens on it
     }
 
     @Test
@@ -169,6 +177,34 @@ class SlotNodeTest {
         assertEquals(1f, instance.curveValue("Speed"), EPS);
         frame(player, instance, 0.25f);                     // weight 1
         assertEquals(2f, instance.curveValue("Speed"), EPS);
+    }
+
+    /**
+     * ⚠️ Only the FIRST slot track's travel is taken as movement ({@code ExtractRootMotionFromTrackRange}),
+     * so only that slot may strip it from the pose. Stripping it everywhere lost a second slot's
+     * travel completely: not in the pose, and not on the owner either.
+     */
+    @Test
+    void aRootMotionClipOnASecondSlotKeepsItsTravelInThePose() {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Clip offered = new Clip("offered", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
+        AnimGraphInstance instance = instance("UpperBody", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, offered);
+        // the montage's first slot is something else; the clip with root motion is on the second
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("idle", 0f, 1f))),
+                        new MontageSlotTrack("UpperBody", List.of(new MontageSegment("offered", 0f, 1f)))),
+                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0, Clip.NO_NOTIFIES);
+        player.play(montage);
+        frame(player, instance, 0.5f);
+
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        assertEquals(2f, pose.tx(0), EPS);
+        float[] delta = new float[4];
+        assertFalse(player.consumeRootMotion(delta), "only slot 0 is extracted from");
     }
 
     @Test

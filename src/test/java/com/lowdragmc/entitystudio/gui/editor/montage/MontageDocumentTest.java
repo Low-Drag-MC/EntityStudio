@@ -157,6 +157,71 @@ class MontageDocumentTest {
         assertFalse(doc.sections().get(2).hasNext());
     }
 
+    /**
+     * ⚠️ Clamped when the length changes, not on the way to disk. The asset's constructor clamps
+     * too — it must — but that is only reached by Save, so a montage whose segments got shorter
+     * showed a section past its own end and then silently rewrote it the moment it was saved.
+     */
+    @Test
+    void shorteningTheMontagePullsSectionsAndNotifiesBackWithIt() {
+        MontageDocument doc = MontageDocument.empty("m");
+        MontageDocument.Slot slot = doc.slots().get(0);
+        MontageDocument.Segment segment = doc.addSegment(slot, "a", 2f, 0f);
+        MontageDocument.Section late = doc.addSection("Late", 1.5f);
+        var notify = doc.addNotify(1.8f, "hit", null, 0);
+        doc.setNotifyDuration(notify, 0.2f);
+
+        doc.setSegmentRange(segment, 0f, 1f);                    // the montage is now 1 s long
+        assertEquals(1f, doc.duration(), EPS);
+        assertEquals(1f, late.time(), EPS);
+        assertEquals(1f, notify.time(), EPS);
+        assertEquals(0f, notify.duration(), EPS);
+        // and what the asset says is what the document showed
+        assertEquals(1f, doc.toAsset().section(1).time(), EPS);
+        assertEquals(1f, doc.toAsset().notify(0).time(), EPS);
+    }
+
+    /**
+     * ⚠️ The section BEFORE the new one in time. The list is kept sorted, so linking "the last
+     * element" links the latest section — and playback reaching the end of the montage jumps
+     * backwards into the newly inserted one.
+     */
+    @Test
+    void insertingASectionLinksTheOneBeforeItNotTheLastOne() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        MontageDocument.Section second = doc.addSection("B", 1.5f);
+        assertEquals("B", doc.sections().get(0).next());
+        MontageDocument.Section middle = doc.addSection("C", 0.5f);
+        assertEquals(List.of("Default", "C", "B"),
+                doc.sections().stream().map(MontageDocument.Section::name).toList());
+        // Default already led to B, so it keeps that; C is what the new one hangs off nothing
+        assertEquals("B", doc.sections().get(0).next());
+        assertFalse(middle.hasNext());
+        assertFalse(second.hasNext());
+
+        // and with an unlinked neighbour, the neighbour is what gets linked
+        doc.clearSectionLinks();
+        MontageDocument.Section last = doc.addSection("D", 1.8f);
+        assertEquals("D", second.next());
+        assertFalse(last.hasNext());
+    }
+
+    @Test
+    void theBulkLinkActionsDoNothingWhenThereIsNothingToDo() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        doc.addSection("B", 1f);
+        doc.linkSectionsInOrder();
+        int version = doc.version();
+        doc.linkSectionsInOrder();
+        assertEquals(version, doc.version(), "already linked in order");
+        doc.clearSectionLinks();
+        version = doc.version();
+        doc.clearSectionLinks();
+        assertEquals(version, doc.version(), "already unlinked");
+    }
+
     @Test
     void slotsAreAddedRenamedDuplicatedAndNeverAllRemoved() {
         MontageDocument doc = MontageDocument.empty("m");

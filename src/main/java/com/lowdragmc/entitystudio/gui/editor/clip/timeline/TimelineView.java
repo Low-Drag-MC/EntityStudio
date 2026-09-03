@@ -1096,6 +1096,24 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         return selectedTrack == track && !track.editor().hasSubSelection(stateFor(track));
     }
 
+    /**
+     * Drops every row's selection and whatever it pushed into the Details pane — what an undo
+     * needs, because a restore replaces the objects the rows and the pane are holding.
+     *
+     * <p>⚠️ Without this an undo leaves the Details pane editing a {@code Section} the document no
+     * longer contains: renaming it there rewrites the LIVE sections' links from a name that is not
+     * on screen, and every other row of that pane silently does nothing. The rows themselves are
+     * the same story — a selected segment that was replaced by the restore refuses every edit,
+     * because the document cannot find which slot it belongs to.
+     */
+    public void dropSelections() {
+        clearSubSelections();
+        selectedTrack = null;
+        activeTrack = null;
+        clearInspection();
+        requestRebuild();
+    }
+
     /** Drops every row's sub-selection; rebuilds only if one of them had backing elements. */
     private void clearSubSelections() {
         boolean rebuild = false;

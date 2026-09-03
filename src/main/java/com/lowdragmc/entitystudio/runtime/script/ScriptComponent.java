@@ -176,14 +176,24 @@ public class ScriptComponent extends ESComponent
      * the blueprint component may resolve after this one, or be added later.
      */
     private void listenForMontages() {
-        if (montagesListenedTo != null || montageEntries.isEmpty()) {
+        if (montageEntries.isEmpty()) {
             return;
         }
         com.lowdragmc.entitystudio.core.montage.MontagePlayer player =
                 EsMontageNodes.playerOf(context(0f, null));
+        if (player == montagesListenedTo) {
+            return;
+        }
+        // ⚠️ Compared, not latched. The player is a field of one animation blueprint component,
+        // and removing that component and adding another (an ordinary edit in the Inspector)
+        // leaves a script subscribed to a player nothing advances any more — the montage events
+        // simply stop arriving, with nothing to say why.
+        if (montagesListenedTo != null) {
+            montagesListenedTo.removeListener(this);
+        }
+        montagesListenedTo = player;
         if (player != null) {
             player.addListener(this);
-            montagesListenedTo = player;
         }
     }
 

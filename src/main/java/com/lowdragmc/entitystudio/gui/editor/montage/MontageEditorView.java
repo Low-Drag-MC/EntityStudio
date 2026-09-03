@@ -254,6 +254,11 @@ public class MontageEditorView extends View implements TimelineHost {
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
+        // ⚠️ Before the panels are told. The restore rebuilds every slot, segment and section from
+        // a tag, so anything still pointing at the old objects — a row's selection, the Details
+        // pane's rows — is now editing something the document does not contain. See
+        // TimelineView.dropSelections.
+        timeline.dropSelections();
         state.notifyReloaded();
     }
 

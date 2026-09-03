@@ -47,7 +47,17 @@ public class MontageResource extends Resource<Montage> {
     @Override
     public Montage deserializeResource(Tag tag, HolderLookup.Provider provider) {
         if (tag instanceof CompoundTag compound) {
-            return MontageCodec.read(compound);
+            try {
+                return MontageCodec.read(compound);
+            } catch (RuntimeException malformed) {
+                // ⚠️ The model's constructors REFUSE nonsense (an unnamed slot, a segment that
+                // loops zero times, two sections of one name) and the library reads every file in
+                // a folder to list it — so without this one bad file throws out of the listing and
+                // the whole panel is empty, naming nothing.
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                        "montage: a file could not be read and is listed as empty", malformed);
+                return empty("Montage");
+            }
         }
         return empty("Montage");
     }

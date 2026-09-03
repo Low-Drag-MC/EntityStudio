@@ -885,6 +885,10 @@ public final class AnimGraphInstance {
     /** Takes an implementation into our frame: same host, and our sync groups where names agree. */
     private void adopt(AnimGraphInstance impl) {
         impl.setHost(host);
+        // ⚠️ And the montages. A Slot node inside a linked layer reads them exactly as one in the
+        // main graph does, and without this it reads null — the layer shows the source pose and
+        // every montage is silently invisible in a layered blueprint.
+        impl.setMontagePlayer(montages);
         impl.syncHost = this;
         CompiledAnimGraph mine = binding.graph();
         CompiledAnimGraph theirs = impl.binding().graph();
@@ -1386,6 +1390,11 @@ public final class AnimGraphInstance {
     public void setMontagePlayer(@org.jetbrains.annotations.Nullable
                                  com.lowdragmc.entitystudio.core.montage.MontagePlayer montages) {
         this.montages = montages;
+        // the links are made before the component hands the player over, so the layers are told
+        // again here rather than only in adopt()
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setMontagePlayer(montages);
+        }
     }
 
     @org.jetbrains.annotations.Nullable

@@ -407,6 +407,7 @@ public final class MontageDocument implements NotifyLanes {
         if (slots.size() <= 1 || !slots.remove(slot)) {
             return false;
         }
+        clampToLength();
         touch();
         return true;
     }
@@ -463,6 +464,7 @@ public final class MontageDocument implements NotifyLanes {
         Segment segment = new Segment(clipRef, Math.max(0f, atTrackPos), 0f, duration, 1f, 1);
         slot.segments.add(segment);
         collapse(slot);
+        clampToLength();
         touch();
         return segment;
     }
@@ -473,6 +475,7 @@ public final class MontageDocument implements NotifyLanes {
             return false;
         }
         collapse(slot);
+        clampToLength();
         touch();
         return true;
     }
@@ -489,6 +492,7 @@ public final class MontageDocument implements NotifyLanes {
         }
         segment.startPos = startPos;
         collapse(slot);
+        clampToLength();
         touch();
     }
 
@@ -502,6 +506,7 @@ public final class MontageDocument implements NotifyLanes {
         segment.animStart = 0f;
         segment.animEnd = Math.max(TIME_EPSILON, clipDuration);
         collapse(slot);
+        clampToLength();
         touch();
     }
 
@@ -518,6 +523,7 @@ public final class MontageDocument implements NotifyLanes {
         segment.animStart = start;
         segment.animEnd = animEnd;
         collapse(slot);
+        clampToLength();
         touch();
         return true;
     }
@@ -530,6 +536,7 @@ public final class MontageDocument implements NotifyLanes {
         }
         segment.playRate = playRate;
         collapse(slot);
+        clampToLength();
         touch();
     }
 
@@ -541,12 +548,41 @@ public final class MontageDocument implements NotifyLanes {
         }
         segment.loopCount = laps;
         collapse(slot);
+        clampToLength();
         touch();
     }
 
     /** Persona's "Reset Segment Length": the clip's whole range again. */
     public void resetSegmentLength(Segment segment, float clipDuration) {
         setSegmentRange(segment, 0f, Math.max(TIME_EPSILON, clipDuration));
+    }
+
+    /**
+     * {@code FAnimModel_AnimMontage::ClampToEndTime}: sections and notifies past the new end are
+     * pulled back to it.
+     *
+     * <p>⚠️ Done <b>here</b>, when the length changes, and not left to {@link Montage}'s
+     * constructor. The constructor clamps too — it has to, an asset cannot describe something
+     * after its own end — but it is only reached on the way to disk, so a montage whose segments
+     * got shorter would go on showing a section at 1.5 s in a 1 s montage and then silently
+     * rewrite it to 1 s the moment the author pressed Save.
+     */
+    private void clampToLength() {
+        float end = duration();
+        for (Section section : sections) {
+            if (section.time > end) {
+                section.time = end;
+            }
+        }
+        for (ClipDocument.Notify notify : notifyLanes.notifies()) {
+            if (notify.time() > end) {
+                notifyLanes.move(notify, end);
+            }
+            if (notify.endTime() > end) {
+                notifyLanes.setDuration(notify, Math.max(0f, end - notify.time()));
+            }
+        }
+        sections.sort(Comparator.comparingDouble(Section::time));
     }
 
     /** {@code FAnimTrack::CollapseAnimSegments}: sorted by start, packed from 0, no gaps. */
@@ -584,13 +620,21 @@ public final class MontageDocument implements NotifyLanes {
         for (int i = 2; sectionNamed(unique) != null; i++) {
             unique = base + " " + i;
         }
-        Section previous = sections.isEmpty() ? null : sections.get(sections.size() - 1);
-        Section section = new Section(unique, Math.max(0f, Math.min(time, Math.max(0f, duration()))), MontageSection.NONE);
-        if (previous != null && !previous.hasNext()) {
-            previous.next = unique;
-        }
+        Section section = new Section(unique, Math.max(0f, Math.min(time, Math.max(0f, duration()))),
+                MontageSection.NONE);
         sections.add(section);
         ensureStartingSection();
+        // ⚠️ The section BEFORE this one in time, which is what an author inserting one in the
+        // middle means. Unreal links the array-previous entry, and its array is in insertion
+        // order; ours is kept sorted, so "the last element" is the latest in time — linking that
+        // one makes playback jump backwards from the end of the montage to the new section.
+        int index = sections.indexOf(section);
+        if (index > 0) {
+            Section previous = sections.get(index - 1);
+            if (!previous.hasNext()) {
+                previous.next = unique;
+            }
+        }
         touch();
         return section;
     }
@@ -657,18 +701,27 @@ public final class MontageDocument implements NotifyLanes {
 
     /** Persona's "Create Default": each section leads to the next by time, the last to none. */
     public void linkSectionsInOrder() {
+        boolean changed = false;
         for (int i = 0; i < sections.size(); i++) {
-            sections.get(i).next = i + 1 < sections.size() ? sections.get(i + 1).name : MontageSection.NONE;
+            String wanted = i + 1 < sections.size() ? sections.get(i + 1).name : MontageSection.NONE;
+            changed |= !wanted.equals(sections.get(i).next);
+            sections.get(i).next = wanted;
         }
-        touch();
+        if (changed) {
+            touch();
+        }
     }
 
     /** Persona's "Clear": no section leads anywhere. */
     public void clearSectionLinks() {
+        boolean changed = false;
         for (Section section : sections) {
+            changed |= section.hasNext();
             section.next = MontageSection.NONE;
         }
-        touch();
+        if (changed) {
+            touch();
+        }
     }
 
     /** Wholesale, from an undo snapshot: {@code {name, time, next}} triples. */

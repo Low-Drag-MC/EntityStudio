@@ -188,11 +188,16 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
                               ConfiguratorGroup group) {
         NotifyLanes document = lanes(ctx);
         boolean readOnly = !ctx.writable();
+        // ⚠️ The 5th argument is forceUpdate, NOT read-only — see MontageBasicSettingsPanel. The
+        // setter is gated instead, or a read-only clip takes every edit and only Save refuses.
         group.addConfigurator(new StringConfigurator("es.clip.notify.name",
                 notify::name, value -> {
+                    if (readOnly) {
+                        return;
+                    }
                     document.setNotifyName(notify, value);
                     ctx.refreshPreview();
-                }, notify.name(), readOnly));
+                }, notify.name(), false));
         NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
                 notify::time, value -> {
                     document.moveNotify(notify, value.floatValue());

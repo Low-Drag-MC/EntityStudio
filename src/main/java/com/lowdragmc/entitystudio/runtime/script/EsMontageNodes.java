@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -100,6 +101,32 @@ public final class EsMontageNodes {
         return context.tree().assets().montage(ref);
     }
 
+    /**
+     * What a node's {@code montage} option means for the calls below: {@code null} is "every
+     * montage" and is only ever the answer for an <b>empty</b> option.
+     *
+     * <p>⚠️ A reference that names a montage the library cannot resolve is NOT "every montage".
+     * Collapsing the two is how a Stop Montage whose asset was renamed comes to stop everything
+     * the character is playing, and how Montage Is Playing on a missing asset reports true because
+     * something unrelated is running. This throws the call away instead, and says so once.
+     */
+    private record Target(@Nullable Montage montage, boolean valid) {
+        static final Target ALL = new Target(null, true);
+    }
+
+    private static Target targetOf(@Nullable ScriptContext context, String ref, String what) {
+        if (ref.isEmpty()) {
+            return Target.ALL;
+        }
+        Montage montage = montageOf(context, ref);
+        if (montage == null) {
+            ESRpc.warnOnce("montage-ref:" + what + ":" + ref,
+                    "{} names a montage the library cannot resolve: '{}' — the call was dropped", what, ref);
+            return new Target(null, false);
+        }
+        return new Target(montage, true);
+    }
+
     /** The option every steering node carries: a montage reference, picked from the library. */
     static void defineMontageOption(IOptionDefinitionContext ctx) {
         ctx.addOption(MONTAGE_OPTION, TypeHandles.STRING)
@@ -114,6 +141,16 @@ public final class EsMontageNodes {
     }
 
     public static final String MONTAGE_OPTION = "montage";
+
+    /** Whether {@code section} is a section of the montage being steered (or of the playing one). */
+    private static boolean namesASection(MontagePlayer player, @Nullable Montage montage, String section) {
+        Montage subject = montage;
+        if (subject == null) {
+            MontageInstance instance = player.instances().isEmpty() ? null : player.instances().get(0);
+            subject = instance == null ? null : instance.montage();
+        }
+        return subject != null && subject.isValidSectionName(section);
+    }
 
     @Nullable
     private static MontageEvent eventOf(ExecContext ctx) {
@@ -169,9 +206,13 @@ public final class EsMontageNodes {
                 id = player.play(montage, rate == null ? 1f : rate, start == null ? 0f : start, true);
                 length = montage.length();
             } else if (!ref.isEmpty()) {
-                ESRpc.warnOnce("play-montage:" + ref, player == null
-                        ? "Play Montage '{}' ran on a prefab with no animation blueprint component"
-                        : "Play Montage found no montage at '{}'", ref);
+                // ⚠️ The key carries which failure it is. Keyed on the reference alone, one
+                // entity missing a blueprint component burns the key and the next entity's
+                // genuinely unresolvable reference says nothing at all.
+                ESRpc.warnOnce((player == null ? "play-montage-no-component:" : "play-montage-missing:") + ref,
+                        player == null
+                                ? "Play Montage '{}' ran on a prefab with no animation blueprint component"
+                                : "Play Montage found no montage at '{}'", ref);
             }
             ctx.setOutput("instanceId", id);
             ctx.setOutput("length", length);
@@ -201,10 +242,10 @@ public final class EsMontageNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
             MontagePlayer player = playerOf(context);
-            if (player != null) {
-                String ref = ctx.getOption("montage", String.class, "");
+            Target target = targetOf(context, ctx.getOption("montage", String.class, ""), "Stop Montage");
+            if (player != null && target.valid()) {
                 Float time = ctx.getInput("blendOut", Float.class, -1f);
-                player.stop(time == null ? -1f : time, ref.isEmpty() ? null : montageOf(context, ref));
+                player.stop(time == null ? -1f : time, target.montage());
             }
             ctx.flow("next");
         }
@@ -231,10 +272,11 @@ public final class EsMontageNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
             MontagePlayer player = playerOf(context);
-            String ref = ctx.getOption("montage", String.class, "");
+            Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
+                    "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
-            boolean ok = player != null && section != null && !section.isEmpty()
-                    && player.jumpToSection(section, ref.isEmpty() ? null : montageOf(context, ref));
+            boolean ok = player != null && target.valid() && section != null && !section.isEmpty()
+                    && player.jumpToSection(section, target.montage());
             ctx.setOutput("ok", ok);
             ctx.flow("next");
         }
@@ -263,11 +305,17 @@ public final class EsMontageNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
             MontagePlayer player = playerOf(context);
-            String ref = ctx.getOption("montage", String.class, "");
+            Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
+                    "Montage Set Next Section");
             String from = ctx.getInput("from", String.class, "");
             String to = ctx.getInput("to", String.class, "");
-            boolean ok = player != null && from != null && !from.isEmpty()
-                    && player.setNextSection(from, to == null ? "" : to, ref.isEmpty() ? null : montageOf(context, ref));
+            boolean ok = player != null && target.valid() && from != null && !from.isEmpty()
+                    && namesASection(player, target.montage(), from)
+                    // ⚠️ An empty `to` is a deliberate unlink; a `to` that names nothing is a typo,
+                    // and passing it through would unlink too — silently cutting a combo chain and
+                    // reporting success. Unreal validates both ends.
+                    && (to == null || to.isEmpty() || namesASection(player, target.montage(), to))
+                    && player.setNextSection(from, to == null ? "" : to, target.montage());
             ctx.setOutput("ok", ok);
             ctx.flow("next");
         }
@@ -288,9 +336,9 @@ public final class EsMontageNodes {
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
             MontagePlayer player = playerOf(context);
-            String ref = ctx.getOption("montage", String.class, "");
-            ctx.setOutput("playing", player != null
-                    && player.isPlaying(ref.isEmpty() ? null : montageOf(context, ref)));
+            Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
+                    "Montage Is Playing");
+            ctx.setOutput("playing", player != null && target.valid() && player.isPlaying(target.montage()));
         }
     }
 
@@ -311,10 +359,11 @@ public final class EsMontageNodes {
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
             MontagePlayer player = playerOf(context);
-            String ref = ctx.getOption("montage", String.class, "");
-            Montage montage = ref.isEmpty() ? null : montageOf(context, ref);
-            ctx.setOutput("position", player == null ? 0f : player.position(montage));
-            ctx.setOutput("section", player == null ? "" : player.currentSection(montage));
+            Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
+                    "Get Montage Position");
+            boolean answerable = player != null && target.valid();
+            ctx.setOutput("position", answerable ? player.position(target.montage()) : 0f);
+            ctx.setOutput("section", answerable ? player.currentSection(target.montage()) : "");
         }
     }
 

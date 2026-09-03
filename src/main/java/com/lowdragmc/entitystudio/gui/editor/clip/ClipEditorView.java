@@ -400,6 +400,9 @@ public class ClipEditorView extends View
 
     private void applySnapshot(CompoundTag snapshot) {
         state.document.restore(snapshot);
+        // the same reason as the montage editor's: a restore hands out new Notify and Marker
+        // objects, and a row still selecting an old one edits nothing
+        timeline.dropSelections();
         // reloaded, not merely changed: every value in every configurator row moved behind its
         // back, so the panels built out of them have to be rebuilt rather than redrawn
         state.notifyReloaded();

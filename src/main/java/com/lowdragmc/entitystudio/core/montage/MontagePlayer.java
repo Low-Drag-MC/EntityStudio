@@ -48,8 +48,13 @@ public final class MontagePlayer {
     private int nextNotifyInstanceId = 1;
     @Nullable
     private MontageInstance rootMotionInstance;
+    /**
+  * Which slots a Slot node reported as relevant during the last frame's graph update — Unreal's
+  * {@code SlotNodeWeights}, and like Unreal's it is cleared every frame
+  * ({@code ClearSlotNodeWeights}). Written on a worker, read here on the game thread, so it is
+  * concurrent; empty means nobody has reported, which is a server with no graph.
+  */
     private final Map<String, Boolean> slotRelevance = new ConcurrentHashMap<>();
-    private boolean slotRelevanceKnown;
     private final List<String> missingClips = new ArrayList<>();
 
     // root motion accumulated by the instances' sub-steps, [dx, dy, dz, dyaw], model space
@@ -105,13 +110,12 @@ public final class MontagePlayer {
 
     /** A Slot node saying whether its slot was relevant this frame. Read by the next advance. */
     public void noteSlotRelevance(String slot, boolean relevant) {
-        slotRelevanceKnown = true;
         slotRelevance.put(slot, relevant);
     }
 
     /** Whether a slot's segment-clip notifies are wanted: yes unless a Slot node has said otherwise. */
     public boolean isSlotRelevant(String slot) {
-        return !slotRelevanceKnown || Boolean.TRUE.equals(slotRelevance.get(slot));
+        return slotRelevance.isEmpty() || Boolean.TRUE.equals(slotRelevance.get(slot));
     }
 
     // ---- the API (Montage_* on UAnimInstance) ----
@@ -277,11 +281,22 @@ public final class MontagePlayer {
     public MontageInstance activeInstance(Montage montage) {
         for (int i = instances.size() - 1; i >= 0; i--) {
             MontageInstance instance = instances.get(i);
-            if (instance.isActive() && instance.montage() == montage) {
+            if (instance.isActive() && sameMontage(instance.montage(), montage)) {
                 return instance;
             }
         }
         return null;
+    }
+
+    /**
+     * ⚠️ Identity first, then the asset's name. An instance holds the {@code Montage} it was
+     * played from, and the library hands out a <b>new</b> object for the same asset whenever it is
+     * saved over — so after an author saves a montage an entity is playing, identity alone stops
+     * finding it and Is Playing / Stop / Get Position all quietly answer about nothing.
+     */
+    private static boolean sameMontage(Montage playing, Montage wanted) {
+        return playing == wanted
+                || (!wanted.name().isEmpty() && wanted.name().equals(playing.name()));
     }
 
     @Nullable
@@ -337,6 +352,11 @@ public final class MontagePlayer {
         if (rootMotionInstance != null && !rootMotionInstance.isValid()) {
             rootMotionInstance = null;
         }
+        // ⚠️ Cleared AFTER the advance that read it, so what the graph writes during this frame's
+        // update is what the next advance sees. A stale entry is worse than none: a slot whose
+        // node stopped being updated — a state machine branch went inactive, a rebuilt graph no
+        // longer has it — would keep queueing its segments' notifies for ever.
+        slotRelevance.clear();
     }
 
     /**

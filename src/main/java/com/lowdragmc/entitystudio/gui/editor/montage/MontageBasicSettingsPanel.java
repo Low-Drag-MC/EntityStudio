@@ -73,13 +73,18 @@ public class MontageBasicSettingsPanel extends UIElement {
 
     private IConfigurable build() {
         MontageDocument document = state.document;
+        // ⚠️ NOT passed as a configurator's 5th argument: that parameter is `forceUpdate`, not
+        // "read only". Passing it there left a read-only montage fully editable — every field
+        // took the edit, the tab went dirty, and Save refused. The setters below are gated
+        // instead, and forceUpdate is set on the rows that follow the document rather than the
+        // ones that are typed into.
         boolean readOnly = !state.writable;
         return IConfigurable.create(group -> {
             group.addConfigurator(new StringConfigurator("es.montage.name", document::name,
-                    value -> view.editRow("es.montage.edit.name", () -> document.setName(value)),
+                    value -> { if (!readOnly) view.editRow("es.montage.edit.name", () -> document.setName(value)); },
                     document.name(), readOnly));
             StringConfigurator groupRow = new StringConfigurator("es.montage.group", document::group,
-                    value -> view.editRow("es.montage.edit.group", () -> document.setGroup(value)),
+                    value -> { if (!readOnly) view.editRow("es.montage.edit.group", () -> document.setGroup(value)); },
                     document.group(), readOnly);
             groupRow.setTips(Component.translatable("es.montage.group.tips"));
             group.addConfigurator(groupRow);
@@ -89,39 +94,50 @@ public class MontageBasicSettingsPanel extends UIElement {
 
             NumberConfigurator trigger = new NumberConfigurator("es.montage.blend_out_trigger",
                     document::blendOutTriggerTime,
-                    value -> view.editRow("es.montage.edit.blend", () -> document.setBlendOutTriggerTime(value.floatValue())),
+                    value -> { if (!readOnly) view.editRow("es.montage.edit.blend",
+                            () -> document.setBlendOutTriggerTime(value.floatValue())); },
                     document.blendOutTriggerTime(), readOnly);
             trigger.setRange(-1f, Float.MAX_VALUE);
             trigger.setTips(Component.translatable("es.montage.blend_out_trigger.tips"));
             group.addConfigurator(trigger);
             BooleanConfigurator auto = new BooleanConfigurator("es.montage.auto_blend_out",
                     document::autoBlendOut,
-                    value -> view.editRow("es.montage.edit.blend", () -> document.setAutoBlendOut(value)),
+                    value -> { if (!readOnly) view.editRow("es.montage.edit.blend", () -> document.setAutoBlendOut(value)); },
                     document.autoBlendOut(), readOnly);
             auto.setTips(Component.translatable("es.montage.auto_blend_out.tips"));
             group.addConfigurator(auto);
             group.addConfigurator(new StringConfigurator("es.montage.sync_group", document::syncGroup,
-                    value -> view.editRow("es.montage.edit.sync_group", () -> document.setSyncGroup(value)),
+                    value -> { if (!readOnly) view.editRow("es.montage.edit.sync_group", () -> document.setSyncGroup(value)); },
                     document.syncGroup(), readOnly));
 
             // --- sections: the two bulk actions of Persona's Montage Sections tab
             ButtonConfigurator defaults = new ButtonConfigurator("es.montage.sections.default",
                     "es.montage.sections.default.button",
-                    button -> view.edit("es.montage.edit.link_sections", document::linkSectionsInOrder));
+                    button -> {
+                        if (!readOnly) {
+                            view.edit("es.montage.edit.link_sections", document::linkSectionsInOrder);
+                        }
+                    });
             defaults.setTips(Component.translatable("es.montage.sections.default.tips"));
             group.addConfigurator(defaults);
             ButtonConfigurator clear = new ButtonConfigurator("es.montage.sections.clear",
                     "es.montage.sections.clear.button",
-                    button -> view.edit("es.montage.edit.link_sections", document::clearSectionLinks));
+                    button -> {
+                        if (!readOnly) {
+                            view.edit("es.montage.edit.link_sections", document::clearSectionLinks);
+                        }
+                    });
             clear.setTips(Component.translatable("es.montage.sections.clear.tips"));
             group.addConfigurator(clear);
 
             // --- preview: saved with the montage, like the clip's
             group.addConfigurator(new AssetRefConfigurator<>("es.montage.preview_mesh",
-                    state::previewMeshRef, state::setPreviewMeshRef,
+                    state::previewMeshRef,
+                    ref -> view.editRow("es.montage.edit.preview", () -> state.setPreviewMeshRef(ref)),
                     MeshResource.INSTANCE, com.lowdragmc.entitystudio.core.mesh.Mesh.class, ref -> Icons.MESH));
             group.addConfigurator(new AssetRefConfigurator<>("es.montage.preview_skeleton",
-                    state::previewSkeletonRef, state::setPreviewSkeletonRef,
+                    state::previewSkeletonRef,
+                    ref -> view.editRow("es.montage.edit.preview", () -> state.setPreviewSkeletonRef(ref)),
                     SkeletonResource.INSTANCE, com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
                     ref -> Icons.MODEL));
             List<String> slotNames = new ArrayList<>();
@@ -129,7 +145,9 @@ public class MontageBasicSettingsPanel extends UIElement {
                 slotNames.add(slot.name());
             }
             SelectorConfigurator<String> previewSlot = new SelectorConfigurator<>("es.montage.preview_slot",
-                    state::previewSlot, state::setPreviewSlot, document.previewSlot(), false, slotNames, name -> name);
+                    state::previewSlot,
+                    slot -> view.editRow("es.montage.edit.preview", () -> state.setPreviewSlot(slot)),
+                    document.previewSlot(), false, slotNames, name -> name);
             previewSlot.selector.layout(l -> l.widthPercent(100));
             previewSlot.setTips(Component.translatable("es.montage.preview_slot.tips"));
             group.addConfigurator(previewSlot);
@@ -152,14 +170,15 @@ public class MontageBasicSettingsPanel extends UIElement {
         ConfiguratorGroup rows = new ConfiguratorGroup(nameKey, false);
         NumberConfigurator time = new NumberConfigurator("es.montage.blend.time",
                 () -> getter.get().time(),
-                value -> view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withTime(value.floatValue()))),
+                value -> { if (!readOnly) view.editRow("es.montage.edit.blend",
+                        () -> setter.accept(getter.get().withTime(value.floatValue()))); },
                 getter.get().time(), readOnly);
         time.setRange(0f, Float.MAX_VALUE);
         rows.addConfigurator(time);
         SelectorConfigurator<String> curve = new SelectorConfigurator<>("es.montage.blend.curve",
                 () -> getter.get().option().name(),
-                name -> view.editRow("es.montage.edit.blend",
-                        () -> setter.accept(getter.get().withOption(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT)))),
+                name -> { if (!readOnly) view.editRow("es.montage.edit.blend",
+                        () -> setter.accept(getter.get().withOption(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT)))); },
                 getter.get().option().name(), false, MontageDocument.blendOptionNames(), name -> name);
         curve.selector.layout(l -> l.widthPercent(100));
         rows.addConfigurator(curve);

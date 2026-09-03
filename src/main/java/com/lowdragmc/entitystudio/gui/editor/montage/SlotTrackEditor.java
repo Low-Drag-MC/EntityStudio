@@ -370,11 +370,14 @@ public class SlotTrackEditor extends ClipTrackEditor {
         boolean readOnly = !ctx.writable();
         return IConfigurable.create(group -> {
             group.addConfigurator(new StringConfigurator("es.montage.slot.name", slot::name, value -> {
+                if (readOnly) {
+                    return;
+                }
                 CompoundTag before = doc(ctx).snapshot();
                 if (doc(ctx).renameSlot(slot, value)) {
                     push(ctx, "es.montage.edit.rename_slot", before);
                 }
-            }, slot.name(), readOnly));
+            }, slot.name(), false));
             BooleanConfigurator preview = new BooleanConfigurator("es.montage.slot.preview",
                     () -> slot.name().equals(doc(ctx).previewSlot()),
                     on -> {

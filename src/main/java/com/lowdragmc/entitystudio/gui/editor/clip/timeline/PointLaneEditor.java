@@ -115,6 +115,18 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     /** Shown beside the point while Ctrl is held, and as the first tooltip line. */
     protected abstract String labelOf(T point);
 
+    /**
+     * What a copy remembers and a paste puts back — the point's <b>name</b>.
+     *
+     * <p>Separate from {@link #labelOf} because a lane may draw more than the name: the section
+     * lane draws "Intro &gt; Loop", and pasting that back through {@link #relabel} would create a
+     * section literally called {@code Intro > Loop}, which then appears in every Next Section
+     * dropdown and is written to the file.
+     */
+    protected String copyLabelOf(T point) {
+        return labelOf(point);
+    }
+
     /** Whether the label is drawn without Ctrl — a lane whose points are known by name, like sections. */
     protected boolean alwaysLabelled() {
         return false;
@@ -678,7 +690,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         List<Copied> copied = new java.util.ArrayList<>();
         for (T point : st.selected) {
-            copied.add(new Copied(timeOf(point) - earliest, labelOf(point), extraOf(point)));
+            copied.add(new Copied(timeOf(point) - earliest, copyLabelOf(point), extraOf(point)));
         }
         copied.sort(java.util.Comparator.comparingDouble(Copied::offset));
         CLIPBOARD.put(getClass(), copied);

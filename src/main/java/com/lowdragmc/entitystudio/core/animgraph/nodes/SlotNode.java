@@ -94,7 +94,10 @@ public final class SlotNode extends AnimNode {
         s.slotWeight = Math.min(1f, total);
         s.sourceWeight = 1f - s.slotWeight;
         if (montages != null) {
-            montages.noteSlotRelevance(slotName, relevant(weight));
+            // ⚠️ The SLOT's weight, not this node's. Unreal reports SlotNodeWeight
+            // (AnimNode_Slot.cpp:58); the node's own weight says whether the node is being asked
+            // for a pose, which is true of a slot with nothing playing on it.
+            montages.noteSlotRelevance(slotName, relevant(weight) && relevant(s.slotWeight));
         }
         if (relevant(s.sourceWeight)) {
             source.update(instance, weight * s.sourceWeight, dt);
@@ -207,11 +210,15 @@ public final class SlotNode extends AnimNode {
         float time = sampleTime(clip, segment.animPositionAt(position));
         Bound bound = bind(instance, s, clip);
         clip.sample(time, bound.binding, dest, bound.cursors);
-        // the root's travel stays in the pose unless the montage is taking it as movement — the
-        // mode says no extraction at all, or this clip does not offer its root motion
+        // The root's travel stays in the pose unless this montage is actually taking it as
+        // movement. ⚠️ "Taking it" means the FIRST slot track: that is the only one
+        // MontagePlayer extracts from (Unreal's ExtractRootMotionFromTrackRange). Stripping it
+        // from a second slot's clip as well would lose the travel entirely — not in the pose,
+        // not on the owner.
         RootMotionTrack motion = clip.rootMotion();
-        if (motion != null && (instance.rootMotionMode() == RootMotionMode.NO_ROOT_MOTION_EXTRACTION
-                || !clip.enableRootMotion())) {
+        boolean taken = slotIndex == 0 && clip.enableRootMotion()
+                && instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
+        if (motion != null && !taken) {
             RootMotionSupport.applyTravelToPose(bound.binding, dest, motion.samplePosition(time, s.travel));
         }
     }
@@ -233,9 +240,21 @@ public final class SlotNode extends AnimNode {
         return t;
     }
 
+    /**
+     * How many montage clips one slot keeps bindings for. ⚠️ A cap, because the map is keyed by
+     * clip and a character that plays fifty different montages over its life would otherwise hold
+     * fifty bindings until its graph is rebuilt. Cleared wholesale rather than evicted one by one:
+     * the cost of a miss is one bind, and a slot showing more than this many distinct clips inside
+     * one session is not the case worth optimising.
+     */
+    private static final int MAX_BOUND_CLIPS = 16;
+
     private Bound bind(AnimGraphInstance instance, State s, Clip clip) {
         Bound bound = s.bound.get(clip);
         if (bound == null) {
+            if (s.bound.size() >= MAX_BOUND_CLIPS) {
+                s.bound.clear();
+            }
             int[] curveSlots = new int[clip.curveCount()];
             for (int c = 0; c < curveSlots.length; c++) {
                 curveSlots[c] = instance.internCurve(clip.curve(c).name());

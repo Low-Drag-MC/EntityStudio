@@ -20,6 +20,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -480,6 +481,54 @@ class MontagePlayerTest {
         muted.noteSlotRelevance("DefaultSlot", true);
         assertTrue(muted.isSlotRelevant("DefaultSlot"));
         assertFalse(muted.isSlotRelevant("Other"));
+    }
+
+    /**
+     * ⚠️ Relevance is what the last frame's graph update said, and only that. Unreal clears its
+     * slot weights every frame; keeping ours meant a slot whose node stopped being updated — a
+     * state machine branch went inactive — went on queueing its segments' notifies for ever.
+     */
+    @Test
+    void slotRelevanceLastsOneFrameAndAnUnreportedSlotIsRelevant() {
+        Clip first = clip("first", 1f);
+        Clip second = clip("second", 1f, NotifyEvent.point(0.1f, "Early"), NotifyEvent.point(0.5f, "Late"));
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+        MontagePlayer player = player(new Library().with(first, second), new Recorder());
+
+        assertTrue(player.isSlotRelevant("DefaultSlot"));        // nobody has reported: relevant
+        player.noteSlotRelevance("DefaultSlot", false);
+        assertFalse(player.isSlotRelevant("DefaultSlot"));
+        player.play(montage);
+        player.advance(1.125f);                                  // crosses Early, and drops it
+        assertTrue(player.notifyQueue().isEmpty());
+        assertTrue(player.isSlotRelevant("DefaultSlot"), "the report is one frame old and is gone");
+
+        // the next frame nobody reports (the node is not being updated) — which is relevant again
+        player.advance(0.5f);                                    // crosses Late
+        assertEquals(1, player.notifyQueue().size());
+        assertEquals("Late", player.notifyQueue().refs().get(0).event().name());
+    }
+
+    /**
+     * ⚠️ An instance holds the {@code Montage} it was played from, and saving in the editor hands
+     * out a new object for the same asset. Matching by identity alone made Is Playing / Stop /
+     * Get Position quietly stop finding a montage the character was visibly playing.
+     */
+    @Test
+    void aResavedAssetIsStillTheMontageThatIsPlaying() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections());
+        Montage resaved = simple(clip, Montage.defaultSections());   // same name, a new object
+        assertNotSame(montage, resaved);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        player.play(montage);
+        advance(player, 2);
+        assertTrue(player.isPlaying(resaved));
+        assertEquals(0.25f, player.position(resaved), EPS);
+        assertNotNull(player.activeInstance(resaved));
+        player.stop(-1f, resaved);
+        assertTrue(player.instance(1).isStopped());
     }
 
     @Test

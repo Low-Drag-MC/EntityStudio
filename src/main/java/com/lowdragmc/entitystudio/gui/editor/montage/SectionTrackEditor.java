@@ -61,6 +61,12 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
         return true;
     }
 
+    /** The name alone — {@link #labelOf} also draws where the section leads. */
+    @Override
+    protected String copyLabelOf(MontageDocument.Section point) {
+        return point.name();
+    }
+
     @Override
     protected MontageDocument.Section addPoint(TimelineDocument document, ClipTrack track, float time) {
         return ((MontageDocument) document).addSection(null, time);
@@ -124,9 +130,12 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
         boolean first = document.sections().indexOf(section) == 0;
         group.addConfigurator(new StringConfigurator("es.montage.section.name",
                 section::name, value -> {
+                    if (readOnly) {
+                        return;
+                    }
                     document.renameSection(section, value);
                     ctx.refreshPreview();
-                }, section.name(), readOnly));
+                }, section.name(), false));
         NumberConfigurator at = new NumberConfigurator("es.montage.section.time",
                 section::time, value -> {
                     document.moveSection(section, value.floatValue());

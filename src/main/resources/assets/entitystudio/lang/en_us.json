@@ -466,6 +466,7 @@
   "es.montage.segment.reset.button": "Reset to Clip",
   "es.montage.segment.at": "%s – %ss",
   "es.montage.edit.name": "Rename Montage",
+  "es.montage.edit.preview": "Change Preview",
   "es.montage.edit.group": "Set Group",
   "es.montage.edit.blend": "Edit Blend",
   "es.montage.edit.sync_group": "Set Sync Group",

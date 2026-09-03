@@ -891,6 +891,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void dropAnimator() {
         EntityAnimator current = animator;
+        // ⚠️ The montages go FIRST, while the sink is still live. Ending them closes any open
+        // branching-point window through the graph that opened it — a script that heard
+        // "notify begin" hears "notify end" and "montage ended", instead of an instance frozen
+        // mid-play that nothing will ever advance again. Unreal ends them in
+        // UninitializeAnimation for the same reason.
+        montages.terminateAll();
         if (current != null) {
             current.instance().endNotifyStates();
         }
