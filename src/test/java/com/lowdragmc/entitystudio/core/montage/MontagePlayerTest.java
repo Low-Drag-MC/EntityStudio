@@ -1,0 +1,645 @@
+package com.lowdragmc.entitystudio.core.montage;
+
+import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link MontagePlayer} and {@link MontageInstance} against the behaviour {@code FAnimMontageInstance}
+ * has (doc 24 §4.9.2). Steps are eighths of a second so positions stay exact in float.
+ */
+class MontagePlayerTest {
+
+    private static final float STEP = 0.125f;
+    private static final float EPS = 1e-4f;
+    private static final MontageBlend INSTANT = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
+    private static final MontageBlend LINEAR_QUARTER = new MontageBlend(0.25f, AlphaBlendOption.LINEAR, "");
+
+    // ---- fixtures ----
+
+    static Clip clip(String name, float duration, NotifyEvent... notifies) {
+        return new Clip(name, duration, false, new Track[0], notifies, null);
+    }
+
+    /** A 1 s clip whose root travels one block along +x, root motion enabled. */
+    static Clip rootClip(String name, boolean enabled) {
+        return rootClip(name, enabled, 1f, 0f);
+    }
+
+    /** A 1 s clip whose root travels {@code x} and {@code z}; {@code enabled} offers it as movement. */
+    static Clip rootClip(String name, boolean enabled, float x, float z) {
+        Track position = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, x, 0f, z});
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(position, 1f))
+                .withRootMotionEnabled(enabled);
+    }
+
+    static final class Library implements ClipResolver {
+        final Map<String, Clip> clips = new HashMap<>();
+
+        Library with(Clip... added) {
+            for (Clip clip : added) {
+                clips.put(clip.name(), clip);
+            }
+            return this;
+        }
+
+        @Override
+        public Clip resolve(String name) {
+            return clips.get(name);
+        }
+    }
+
+    static MontageSlotTrack slot(String slot, Clip... clips) {
+        List<MontageSegment> segments = new ArrayList<>();
+        float cursor = 0f;
+        for (Clip clip : clips) {
+            segments.add(new MontageSegment(clip.name(), cursor, clip.duration()));
+            cursor += clip.duration();
+        }
+        return new MontageSlotTrack(slot, segments);
+    }
+
+    static Montage montage(String name, String group, List<MontageSlotTrack> slots, List<MontageSection> sections,
+                           MontageBlend blendIn, MontageBlend blendOut, float trigger, boolean autoBlendOut,
+                           NotifyEvent... notifies) {
+        return new Montage(name, group, slots, sections, blendIn, blendOut, trigger, autoBlendOut, "", 0, notifies);
+    }
+
+    /** One clip on the default slot, instant blend in, a quarter-second linear blend out. */
+    static Montage simple(Clip clip, List<MontageSection> sections, NotifyEvent... notifies) {
+        return montage(clip.name() + "_m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)), sections,
+                INSTANT, LINEAR_QUARTER, Montage.BLEND_OUT_TRIGGER_DEFAULT, true, notifies);
+    }
+
+    static final class Recorder implements MontageListener {
+        final List<String> events = new ArrayList<>();
+        final List<NotifyFire> fires = new ArrayList<>();
+
+        @Override
+        public void onMontageStarted(MontageInstance instance) {
+            events.add("started:" + instance.montage().name());
+        }
+
+        @Override
+        public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
+            events.add("blendOut:" + instance.montage().name() + ":" + interrupted);
+        }
+
+        @Override
+        public void onMontageBlendedIn(MontageInstance instance) {
+            events.add("blendedIn:" + instance.montage().name());
+        }
+
+        @Override
+        public void onMontageEnded(Montage montage, int instanceId, boolean interrupted) {
+            events.add("ended:" + montage.name() + ":" + interrupted);
+        }
+
+        @Override
+        public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
+            events.add("section:" + section + ":" + looped);
+        }
+
+        String fire(int i) {
+            NotifyFire fire = fires.get(i);
+            return fire.phase() + ":" + fire.name() + (fire.phase() == NotifyPhase.END ? ":" + fire.reachedEnd() : "");
+        }
+    }
+
+    static MontagePlayer player(Library library, Recorder recorder) {
+        MontagePlayer player = new MontagePlayer(library);
+        player.addListener(recorder);
+        player.setNotifySink(recorder.fires::add);
+        return player;
+    }
+
+    static void advance(MontagePlayer player, int steps) {
+        for (int i = 0; i < steps; i++) {
+            player.advance(STEP);
+        }
+    }
+
+    // ---- tests ----
+
+    @Test
+    void playStartsAtOnceAndBlendsInOverTheMontagesBlendInTime() {
+        Clip clip = clip("walk", 2f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), LINEAR_QUARTER,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT, true);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+
+        int id = player.play(montage);
+        assertTrue(id > 0);
+        assertEquals(List.of("started:m"), recorder.events);
+        MontageInstance instance = player.instance(id);
+        assertNotNull(instance);
+        assertEquals(0f, instance.weight(), 0f);
+        assertTrue(instance.isActive());
+        assertTrue(instance.isPlaying());
+
+        player.advance(0.25f);
+        assertEquals(0.5f, instance.weight(), EPS);
+        assertEquals(0.25f, instance.position(), EPS);
+        assertEquals(List.of("started:m"), recorder.events);
+
+        player.advance(0.25f);
+        assertEquals(1f, instance.weight(), 0f);
+        assertEquals(List.of("started:m", "blendedIn:m"), recorder.events);
+        assertEquals("Default", player.currentSection(montage));
+        assertTrue(player.isPlaying(montage));
+        assertTrue(player.isPlaying(null));
+    }
+
+    @Test
+    void aMontageWithNothingToPlayIsRefused() {
+        Montage empty = montage("e", Montage.DEFAULT_GROUP, List.of(new MontageSlotTrack("DefaultSlot")),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, true);
+        MontagePlayer player = player(new Library(), new Recorder());
+        assertEquals(-1, player.play(empty));
+        assertTrue(player.instances().isEmpty());
+    }
+
+    @Test
+    void theDefaultAutoBlendOutStartsABlendOutTimeBeforeTheEndAndEndsWithTheMontage() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections());
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        int id = player.play(montage);
+        MontageInstance instance = player.instance(id);
+
+        advance(player, 5);                                  // 0.625: 0.375 to go, more than the blend out
+        // an instant blend-in is complete on the first update, and says so — as UpdateWeight does
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m"), recorder.events);
+        assertFalse(instance.isStopped());
+
+        advance(player, 1);                                  // 0.75: exactly a blend-out time to go
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m", "blendOut:swing_m:false"), recorder.events);
+        assertTrue(instance.isStopped());
+        assertFalse(instance.isInterrupted());
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);   // the time left, so it ends with the montage
+        assertEquals(1f, instance.weight(), 0f);                   // nothing gone yet
+
+        advance(player, 1);                                  // 0.875
+        assertEquals(0.5f, instance.weight(), EPS);
+        assertTrue(instance.isValid());
+
+        advance(player, 1);                                  // 1.0: ran off the end, blend complete
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m", "blendOut:swing_m:false", "ended:swing_m:false"),
+                recorder.events);
+        assertFalse(instance.isValid());
+        assertTrue(player.instances().isEmpty());
+        assertFalse(player.isActive(montage));
+    }
+
+    @Test
+    void aCustomTriggerTimeBlendsOverTheAuthoredTimeInstead() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""), 0.5f, true);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+
+        advance(player, 3);                                  // 0.375: 0.625 to go
+        assertFalse(instance.isStopped());
+        advance(player, 1);                                  // 0.5: 0.5 to go → trigger
+        assertTrue(instance.isStopped());
+        assertEquals(0.1f, instance.blend().blendTime(), EPS);
+        advance(player, 1);                                  // blend of 0.1 finished inside this step
+        assertEquals(List.of("started:m", "blendedIn:m", "blendOut:m:false", "ended:m:false"), recorder.events);
+        assertFalse(instance.isValid());
+    }
+
+    @Test
+    void anAuthorMaySwitchAutoBlendOutOffAndTheMontageThenParksAtItsEnd() {
+        Clip clip = clip("hold", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        advance(player, 12);
+        assertFalse(instance.isPlaying());
+        assertTrue(instance.isActive());
+        assertEquals(1f, instance.weight(), 0f);
+        assertEquals(1f - MontageInstance.KINDA_SMALL / 2f, instance.position(), 1e-6f);
+        assertEquals(List.of("started:m", "blendedIn:m"), recorder.events);
+    }
+
+    @Test
+    void sectionsChainAndLoopAcrossTheirBoundaries() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f, "B"),
+                new MontageSection("B", 0.5f, "A")));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+
+        player.advance(0.625f);
+        assertEquals(0.625f, instance.position(), EPS);
+        assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m", "section:B:false"), recorder.events);
+        assertEquals("B", instance.currentSection());
+
+        player.advance(0.5f);
+        assertEquals(0.125f, instance.position(), EPS);
+        assertEquals("section:A:false", recorder.events.get(3));
+        assertTrue(instance.isPlaying());
+        assertFalse(instance.isStopped());   // a chained montage never auto blends out
+    }
+
+    @Test
+    void aSectionLinkedToItselfReportsLooped() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f, "B"),
+                new MontageSection("B", 0.5f, "B")));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        player.advance(1.125f);
+        assertEquals(0.625f, instance.position(), EPS);
+        assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m", "section:B:false", "section:B:true"),
+                recorder.events);
+    }
+
+    @Test
+    void aLinkChangedByABranchingPointHandlerIsHonouredAtTheBoundaryItFiredBefore() {
+        Clip clip = clip("combo", 1f);
+        NotifyEvent branch = NotifyEvent.point(0.2f, "Decide").withTickType(NotifyTickType.BRANCHING_POINT);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
+                INSTANT, LINEAR_QUARTER, -1f, false, branch);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        player.setNotifySink(fire -> {
+            recorder.fires.add(fire);
+            if (fire.name().equals("Decide")) {
+                player.setNextSection("A", "C", montage);
+            }
+        });
+        MontageInstance instance = player.instance(player.play(montage));
+
+        player.advance(0.5f);
+        assertEquals(1, recorder.fires.size());
+        assertEquals(0.2f, recorder.fires.get(0).ref().atTime(), EPS);   // fired exactly on its instant
+        assertEquals(0.8f, instance.position(), EPS);                     // A's end → C's start → the rest
+        assertEquals(List.of("started:m", "blendedIn:m", "section:C:false"), recorder.events);
+    }
+
+    @Test
+    void stopBlendsOutAsInterruptedSilencesNotifiesAndOnlyEverShortens() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections(), NotifyEvent.point(0.75f, "Late"));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        advance(player, 4);                                  // 0.5
+
+        player.stop(-1f, montage);                           // the montage's own 0.25
+        assertTrue(instance.isStopped());
+        assertTrue(instance.isInterrupted());
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);
+        // a stopping montage is no longer "the active instance of" its asset, so a second stop
+        // through the player finds nothing — Montage_Stop after ClearMontageInstanceReferences
+        player.stop(0.01f, montage);
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);
+        // the instance itself (a same-group play reaches it this way) only ever shortens
+        instance.stop(1f, true);
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);
+        instance.stop(0.125f, true);
+        assertEquals(0.125f, instance.blend().blendTime(), EPS);
+
+        advance(player, 1);                                  // 0.625, weight → 0, complete → gone
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m", "blendOut:swing_m:true", "ended:swing_m:true"),
+                recorder.events);
+        assertFalse(instance.isValid());
+        assertTrue(player.notifyQueue().isEmpty());
+    }
+
+    @Test
+    void anInterruptedInstanceQueuesNothingMore() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, new MontageBlend(1f, AlphaBlendOption.LINEAR, ""), -1f, false,
+                NotifyEvent.point(0.375f, "Muted"));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        advance(player, 2);                                  // 0.25
+        player.stop(-1f, montage);                           // a whole second of blend out: still playing through 0.375
+        advance(player, 2);                                  // 0.5
+        assertTrue(instance.isPlaying());
+        assertTrue(player.notifyQueue().isEmpty());
+    }
+
+    @Test
+    void jumpingToASectionWhileBlendingOutBringsTheMontageBack() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(clip, List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f, "A")));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        advance(player, 1);
+        player.stop(-1f, montage);
+        assertTrue(instance.isStopped());
+
+        assertFalse(player.jumpToSection("B", montage));      // not the active instance any more
+        assertTrue(instance.jumpToSection("B", false));       // but a held instance can be steered
+        assertEquals(0.5f, instance.position(), 0f);
+        assertFalse(instance.isStopped());                   // OnMontagePositionChanged → Play again
+        assertTrue(instance.isActive());
+        player.advance(0f);
+        assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m", "blendOut:cycle_m:true", "section:B:false"),
+                recorder.events);
+        assertFalse(instance.jumpToSection("Nowhere", false));
+        assertTrue(player.jumpToSection("A", montage));       // active again, so the player finds it
+        assertEquals(0f, instance.position(), 0f);
+    }
+
+    @Test
+    void branchingPointsFireOnTheirInstantAndAWindowTicksUntilItsEnd() {
+        Clip clip = clip("attack", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
+                NotifyEvent.point(0.25f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
+                NotifyEvent.state(0.5f, 0.25f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        int id = player.play(montage);
+
+        advance(player, 8);
+        assertEquals(5, recorder.fires.size(), recorder.fires.toString());
+        assertEquals("POINT:Swing", recorder.fire(0));
+        assertEquals(0.25f, recorder.fires.get(0).ref().atTime(), EPS);
+        assertEquals("BEGIN:Window", recorder.fire(1));
+        assertEquals(0.5f, recorder.fires.get(1).ref().atTime(), EPS);
+        assertEquals(0.25f, recorder.fires.get(1).totalDuration(), 0f);
+        assertEquals("TICK:Window", recorder.fire(2));
+        assertEquals(STEP, recorder.fires.get(2).frameDelta(), 0f);
+        assertEquals("TICK:Window", recorder.fire(3));
+        assertEquals("END:Window:true", recorder.fire(4));
+        assertEquals(0.75f, recorder.fires.get(4).ref().atTime(), EPS);
+        int windowId = recorder.fires.get(1).instanceId();
+        assertEquals(windowId, recorder.fires.get(2).instanceId());
+        assertEquals(windowId, recorder.fires.get(4).instanceId());
+        for (NotifyFire fire : recorder.fires) {
+            assertEquals(id, fire.ref().montageInstanceId());
+        }
+        assertTrue(player.notifyQueue().isEmpty());        // branching points never queue
+    }
+
+    @Test
+    void terminatingInsideAWindowEndsItAsNotReached() {
+        Clip clip = clip("attack", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
+                NotifyEvent.state(0.5f, 0.4f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        player.play(montage);
+        advance(player, 5);                                  // 0.625: inside the window
+        assertEquals("BEGIN:Window", recorder.fire(0));
+
+        player.terminateAll();
+        assertEquals("END:Window:false", recorder.fire(recorder.fires.size() - 1));
+        assertEquals("ended:m:false", recorder.events.get(recorder.events.size() - 1));
+        assertTrue(player.instances().isEmpty());
+    }
+
+    @Test
+    void queuedNotifiesCarryTheInstanceIdAndBranchingPointsStayOutOfTheQueue() {
+        Clip clip = clip("attack", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
+                NotifyEvent.point(0.3f, "Foot"),
+                NotifyEvent.point(0.4f, "Branch").withTickType(NotifyTickType.BRANCHING_POINT),
+                NotifyEvent.state(0.45f, 0.2f, "Held"));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        int id = player.play(montage);
+        player.advance(0.5f);
+        assertEquals(2, player.notifyQueue().size());
+        assertEquals("Foot", player.notifyQueue().refs().get(0).event().name());
+        assertEquals(id, player.notifyQueue().refs().get(0).montageInstanceId());
+        assertSame(montage, player.notifyQueue().refs().get(0).source());
+        assertEquals("Held", player.notifyQueue().refs().get(1).event().name());
+        assertFalse(player.notifyQueue().refs().get(1).reachedEnd());
+        assertEquals(1, recorder.fires.size());
+        assertEquals("POINT:Branch", recorder.fire(0));
+    }
+
+    @Test
+    void notifiesInsideASegmentsClipQueueInTheClipsOwnTimeAndOnlyWhenTheSlotIsRelevant() {
+        Clip first = clip("first", 1f);
+        Clip second = clip("second", 1f, NotifyEvent.point(0.1f, "ClipFoot"));
+        Montage montage = simple(first, Montage.defaultSections());
+        montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+        Library library = new Library().with(first, second);
+
+        MontagePlayer player = player(library, new Recorder());
+        player.play(montage);
+        player.advance(1.0f);
+        assertTrue(player.notifyQueue().isEmpty());          // the second segment has not been entered
+        player.advance(STEP);                                // 1.125 → 0.125 into the second clip
+        assertEquals(1, player.notifyQueue().size());
+        assertEquals("ClipFoot", player.notifyQueue().refs().get(0).event().name());
+        assertSame(second, player.notifyQueue().refs().get(0).source());
+        assertEquals(0.125f, player.notifyQueue().refs().get(0).atTime(), EPS);
+
+        MontagePlayer muted = player(library, new Recorder());
+        muted.noteSlotRelevance("DefaultSlot", false);
+        muted.play(montage);
+        muted.advance(1.125f);
+        assertTrue(muted.notifyQueue().isEmpty());
+        muted.noteSlotRelevance("DefaultSlot", true);
+        assertTrue(muted.isSlotRelevant("DefaultSlot"));
+        assertFalse(muted.isSlotRelevant("Other"));
+    }
+
+    @Test
+    void rootMotionComesFromTheFirstSlotOnlyAndOnlyFromClipsThatEnableIt() {
+        Clip moving = rootClip("moving", true);
+        Clip still = rootClip("still", false);
+        Library library = new Library().with(moving, still);
+        float[] delta = new float[4];
+
+        MontagePlayer player = player(library, new Recorder());
+        MontageInstance instance = player.instance(player.play(simple(moving, Montage.defaultSections())));
+        assertTrue(instance.hasRootMotion());
+        assertSame(instance, player.rootMotionInstance());
+        advance(player, 2);
+        assertTrue(player.consumeRootMotion(delta));
+        assertEquals(0.25f, delta[0], EPS);
+        assertEquals(0f, delta[2], EPS);
+        assertFalse(player.consumeRootMotion(delta));        // consumed
+
+        MontagePlayer off = player(library, new Recorder());
+        assertFalse(off.instance(off.play(simple(still, Montage.defaultSections()))).hasRootMotion());
+        advance(off, 2);
+        assertFalse(off.consumeRootMotion(delta));
+
+        Montage secondSlotOnly = montage("m", Montage.DEFAULT_GROUP,
+                List.of(slot("DefaultSlot", still), slot("UpperBody", moving)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        MontagePlayer other = player(library, new Recorder());
+        assertFalse(other.instance(other.play(secondSlotOnly)).hasRootMotion());
+        assertNull(other.rootMotionInstance());
+    }
+
+    /**
+     * ⚠️ The per-segment gate, on a montage that <b>does</b> have root motion.
+     *
+     * <p>The test above only proves the instance-level one: a montage whose every clip declines
+     * never reaches the extraction at all, so deleting the per-segment check left it green. This
+     * is a montage where the first clip offers its travel and the second does not — the only shape
+     * in which the inner gate is the thing deciding.
+     */
+    @Test
+    void aSegmentWhoseClipDeclinesContributesNothingEvenOnAMontageThatMoves() {
+        Clip moving = rootClip("moving", true, 1f, 0f);
+        Clip ghost = rootClip("ghost", false, 0f, 4f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP,
+                List.of(slot("DefaultSlot", moving, ghost)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        MontagePlayer player = player(new Library().with(moving, ghost), new Recorder());
+        MontageInstance instance = player.instance(player.play(montage));
+        assertTrue(instance.hasRootMotion());
+
+        float[] delta = new float[4];
+        advance(player, 8);                                  // the whole of the first clip
+        assertTrue(player.consumeRootMotion(delta));
+        assertEquals(1f, delta[0], EPS);
+        assertEquals(0f, delta[2], EPS);
+
+        advance(player, 4);                                  // half of the second, which declines
+        assertEquals(1.5f, instance.position(), EPS);
+        assertFalse(player.consumeRootMotion(delta), "the declining clip contributed " + delta[2] + " along z");
+        assertEquals(0f, delta[2], EPS);
+    }
+
+    @Test
+    void playingInTheSameGroupStopsTheOldOneAsInterruptedWhileAnotherGroupCoexists() {
+        Clip a = clip("a", 1f);
+        Clip b = clip("b", 1f);
+        Clip c = clip("c", 1f);
+        Montage m1 = montage("m1", "Combat", List.of(slot("DefaultSlot", a)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        Montage m2 = montage("m2", "Combat", List.of(slot("DefaultSlot", b)), Montage.defaultSections(),
+                LINEAR_QUARTER, LINEAR_QUARTER, -1f, false);   // its blend-in is the old one's blend-out
+        Montage m3 = montage("m3", "Face", List.of(slot("Face", c)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(a, b, c), recorder);
+
+        MontageInstance first = player.instance(player.play(m1));
+        player.play(m3);
+        advance(player, 1);
+        MontageInstance second = player.instance(player.play(m2));
+        assertTrue(first.isStopped());
+        assertTrue(first.isInterrupted());
+        assertTrue(player.isActive(m3));
+        assertSame(second, player.activeInstance(m2));
+        assertNull(player.activeInstance(m1));
+
+        assertEquals(0.25f, first.blend().blendTime(), EPS);
+        player.snapshotForEvaluation();
+        assertEquals(2, player.evalCount());                 // the stopping one still has weight; the new one none yet
+        advance(player, 1);
+        assertTrue(recorder.events.contains("blendOut:m1:true"));
+        assertEquals(0.5f, first.weight(), EPS);
+        assertEquals(0.5f, second.weight(), EPS);
+        player.snapshotForEvaluation();
+        assertEquals(3, player.evalCount());
+        advance(player, 2);
+        assertFalse(first.isValid());
+        player.snapshotForEvaluation();
+        assertEquals(2, player.evalCount());
+    }
+
+    @Test
+    void theSnapshotSkipsInstancesWithoutWeight() {
+        Clip clip = clip("walk", 2f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), LINEAR_QUARTER,
+                -1f, true);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        int id = player.play(montage);
+        player.snapshotForEvaluation();
+        assertEquals(0, player.evalCount());
+        advance(player, 1);
+        player.snapshotForEvaluation();
+        assertEquals(1, player.evalCount());
+        MontageEvalState state = player.evalState(0);
+        assertEquals(id, state.instanceId());
+        assertSame(montage, state.montage());
+        assertEquals(0.125f, state.position(), EPS);
+        assertEquals(0.25f, state.weight(), EPS);
+        assertTrue(state.playing());
+        assertTrue(state.active());
+    }
+
+    @Test
+    void subStepsAreCappedPerAdvanceAndTheRestOfTheTimeIsBanked() {
+        Clip clip = clip("long", 2f);
+        List<MontageSection> sections = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            sections.add(new MontageSection("S" + i, i * 0.1f, i < 19 ? "S" + (i + 1) : MontageSection.NONE));
+        }
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)), sections,
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+
+        player.advance(2f);
+        assertEquals(0.9f, instance.position(), EPS);        // nine sub-steps, one section each
+        assertEquals(9, recorder.events.stream().filter(e -> e.startsWith("section:")).count());
+        assertEquals(1.1f, instance.timeRemaining(), EPS);
+
+        player.advance(0f);
+        assertEquals(1.8f, instance.position(), EPS);
+        player.advance(STEP);
+        assertFalse(instance.isPlaying());                   // ran off the end of S19
+        assertEquals(2f, instance.position(), 1e-3f);
+    }
+
+    @Test
+    void aMissingClipIsReportedOnceAndTheSegmentPlaysNothing() {
+        Montage montage = montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("ghost", 0f, 1f)))),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+        MontagePlayer player = player(new Library(), new Recorder());
+        MontageInstance instance = player.instance(player.play(montage));
+        assertNull(instance.clip(0, 0));
+        assertEquals(List.of("m -> ghost"), player.drainMissingClips());
+        assertTrue(player.drainMissingClips().isEmpty());
+        advance(player, 2);
+        assertEquals(0.25f, instance.position(), EPS);       // time still passes
+    }
+}

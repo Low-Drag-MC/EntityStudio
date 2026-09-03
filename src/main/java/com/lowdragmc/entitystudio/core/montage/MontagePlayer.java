@@ -1,0 +1,602 @@
+package com.lowdragmc.entitystudio.core.montage;
+
+import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
+import com.lowdragmc.entitystudio.core.notify.NotifyRef;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+
+/**
+ * The montage half of Unreal's {@code UAnimInstance} (doc 24 §4.2, §4.9.2): the list of playing
+ * {@link MontageInstance}s, the calls that start and steer them, one {@link #advance} per frame,
+ * the snapshot the worker's Slot nodes read, and the event queue that keeps listeners out of the
+ * middle of a step. Lives on the animation blueprint component on both sides; needs no graph.
+ *
+ * <p><b>Notifies leave here two ways.</b> Queued ones (the montage's own track, and the notifies
+ * inside the segments' clips) go into {@link #notifyQueue()} and are dispatched by whoever owns
+ * the frame's join — the graph instance's dispatcher on a client, the player's own on a server
+ * without a graph. Branching points fire <i>synchronously</i> from inside {@link #advance},
+ * through {@link #setNotifySink}, because a handler is allowed to change the montage that is
+ * mid-step ({@code AnimInstance.cpp:561}: "branch points need to execute arbitrary code").
+ *
+ * <p><b>Segment-clip notifies are gated on slot relevance</b>: a Slot node reports whether it
+ * was relevant this frame ({@link #noteSlotRelevance}), and the next frame's advance queues that
+ * slot's clip notifies only if it was ({@code IsSlotNodeRelevantForNotifies}). A player nobody
+ * has reported to (a server with no graph) treats every slot as relevant.
+ */
+public final class MontagePlayer {
+
+    private final ClipResolver clips;
+    private final List<MontageInstance> instances = new ArrayList<>();
+    private final List<MontageListener> listeners = new ArrayList<>();
+    private final NotifyQueue notifyQueue = new NotifyQueue();
+    @Nullable
+    private Consumer<NotifyFire> notifySink;
+    private int nextInstanceId;
+    private int nextNotifyInstanceId = 1;
+    @Nullable
+    private MontageInstance rootMotionInstance;
+    private final Map<String, Boolean> slotRelevance = new ConcurrentHashMap<>();
+    private boolean slotRelevanceKnown;
+    private final List<String> missingClips = new ArrayList<>();
+
+    // root motion accumulated by the instances' sub-steps, [dx, dy, dz, dyaw], model space
+    private final float[] rootMotion = new float[4];
+    private final Vector3f scratch = new Vector3f();
+
+    // the queues TriggerQueuedMontageEvents drains, in this order
+    private final List<Object[]> blendingOut = new ArrayList<>();
+    private final List<MontageInstance> blendedIn = new ArrayList<>();
+    private final List<Object[]> sectionChanged = new ArrayList<>();
+    private final List<Object[]> ended = new ArrayList<>();
+
+    private MontageEvalState[] evalStates = new MontageEvalState[2];
+    private int evalCount;
+
+    /** The instance whose own track {@link #ownTrack} is collecting for. */
+    @Nullable
+    private MontageInstance collectingFor;
+    private final NotifyCollector ownTrack = (event, atTime, reachedEnd) -> {
+        // branching points are handled synchronously by the sub-stepper, never queued
+        MontageInstance instance = collectingFor;
+        if (instance != null && !event.isBranchingPoint()) {
+            notifyQueue.add(event, instance.montage(), instance.notifyWeight(), atTime, reachedEnd, true,
+                    instance.instanceId());
+        }
+    };
+
+    public MontagePlayer(ClipResolver clips) {
+        this.clips = clips;
+    }
+
+    // ---- wiring ----
+
+    /** Where branching points go, synchronously — the graph instance's delivery, or a stand-in. */
+    public void setNotifySink(@Nullable Consumer<NotifyFire> sink) {
+        this.notifySink = sink;
+    }
+
+    /** What {@link #advance} queued: the montage's own track and the segments' clips. */
+    public NotifyQueue notifyQueue() {
+        return notifyQueue;
+    }
+
+    public void addListener(MontageListener listener) {
+        if (!listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public void removeListener(MontageListener listener) {
+        listeners.remove(listener);
+    }
+
+    /** A Slot node saying whether its slot was relevant this frame. Read by the next advance. */
+    public void noteSlotRelevance(String slot, boolean relevant) {
+        slotRelevanceKnown = true;
+        slotRelevance.put(slot, relevant);
+    }
+
+    /** Whether a slot's segment-clip notifies are wanted: yes unless a Slot node has said otherwise. */
+    public boolean isSlotRelevant(String slot) {
+        return !slotRelevanceKnown || Boolean.TRUE.equals(slotRelevance.get(slot));
+    }
+
+    // ---- the API (Montage_* on UAnimInstance) ----
+
+    /**
+     * {@code Montage_Play}: stop the group, make an instance, start it at {@code startAt}.
+     *
+     * @return the new instance's id, or -1 for a montage with nothing to play
+     */
+    public int play(Montage montage, float playRate, float startAt, boolean stopAllInGroup) {
+        if (montage == null || montage.length() <= 0f || !montage.hasValidSlotSetup()) {
+            return -1;
+        }
+        if (stopAllInGroup) {
+            stopAllInGroup(montage.group(), montage.blendIn());
+        }
+        MontageInstance instance = new MontageInstance(this, montage, ++nextInstanceId, clips);
+        if (instance.hasRootMotion() && rootMotionInstance != null && rootMotionInstance.isValid()) {
+            // one root-motion montage at a time: two would both move the owner
+            rootMotionInstance.stop(montage.blendIn(), true);
+        }
+        instance.play(playRate, montage.blendIn());
+        instance.setPosition(Math.max(0f, Math.min(startAt, montage.length())));
+        instances.add(instance);
+        if (instance.hasRootMotion()) {
+            rootMotionInstance = instance;
+        }
+        for (MontageListener listener : listeners.toArray(new MontageListener[0])) {
+            listener.onMontageStarted(instance);
+        }
+        return instance.instanceId();
+    }
+
+    public int play(Montage montage) {
+        return play(montage, 1f, 0f, true);
+    }
+
+    /** {@code StopAllMontagesByGroupName}: every instance of the group, stopping ones included. */
+    public void stopAllInGroup(String group, MontageBlend blendOut) {
+        for (int i = instances.size() - 1; i >= 0; i--) {
+            MontageInstance instance = instances.get(i);
+            if (instance.isValid() && instance.montage().group().equals(group)) {
+                instance.stop(blendOut, true);
+            }
+        }
+    }
+
+    /**
+     * {@code Montage_Stop}: blend out the active instance of {@code montage}, or every active one
+     * for null. {@code blendOutTime < 0} means the montage's own.
+     */
+    public void stop(float blendOutTime, @Nullable Montage montage) {
+        if (montage == null) {
+            for (int i = instances.size() - 1; i >= 0; i--) {
+                MontageInstance instance = instances.get(i);
+                if (instance.isActive()) {
+                    instance.stop(blendOutTime, true);
+                }
+            }
+            return;
+        }
+        MontageInstance instance = activeInstance(montage);
+        if (instance != null) {
+            instance.stop(blendOutTime, true);
+        }
+    }
+
+    /** Stop one instance by id — what a rejected prediction does. */
+    public boolean stopInstance(int instanceId, float blendOutTime) {
+        MontageInstance instance = instance(instanceId);
+        if (instance == null || !instance.isActive()) {
+            return false;
+        }
+        instance.stop(blendOutTime, true);
+        return true;
+    }
+
+    /** {@code Montage_Pause} / {@code Montage_Resume}. */
+    public void setPaused(boolean paused, @Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        if (instance != null) {
+            if (paused) {
+                instance.pause();
+            } else {
+                instance.resume();
+            }
+        }
+    }
+
+    /** {@code Montage_JumpToSection}: to its start, or to its end when playing backwards. */
+    public boolean jumpToSection(String section, @Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        return instance != null && instance.jumpToSection(section, instance.playRate() < 0f);
+    }
+
+    /** {@code Montage_SetNextSection}. */
+    public boolean setNextSection(String from, String to, @Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        return instance != null && instance.setNextSection(from, to);
+    }
+
+    /** {@code Montage_SetPlayRate}. */
+    public boolean setPlayRate(float playRate, @Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        if (instance == null) {
+            return false;
+        }
+        instance.setPlayRate(playRate);
+        return true;
+    }
+
+    /** {@code Montage_SetPosition}. */
+    public boolean setPosition(float position, @Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        if (instance == null) {
+            return false;
+        }
+        instance.setPosition(position);
+        return true;
+    }
+
+    /** {@code Montage_GetPosition}: 0 when nothing matches. */
+    public float position(@Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        return instance == null ? 0f : instance.position();
+    }
+
+    /** {@code Montage_IsPlaying}: for null, whether any instance is. */
+    public boolean isPlaying(@Nullable Montage montage) {
+        if (montage == null) {
+            for (MontageInstance instance : instances) {
+                if (instance.isPlaying()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        MontageInstance instance = activeInstance(montage);
+        return instance != null && instance.isPlaying();
+    }
+
+    /** {@code Montage_IsActive}. */
+    public boolean isActive(@Nullable Montage montage) {
+        if (montage == null) {
+            for (MontageInstance instance : instances) {
+                if (instance.isActive()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return activeInstance(montage) != null;
+    }
+
+    /** {@code Montage_GetCurrentSection}: empty when nothing matches. */
+    public String currentSection(@Nullable Montage montage) {
+        MontageInstance instance = target(montage);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    /** {@code GetActiveInstanceForMontage}: the most recently played active instance of it. */
+    @Nullable
+    public MontageInstance activeInstance(Montage montage) {
+        for (int i = instances.size() - 1; i >= 0; i--) {
+            MontageInstance instance = instances.get(i);
+            if (instance.isActive() && instance.montage() == montage) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    public MontageInstance instance(int instanceId) {
+        for (MontageInstance instance : instances) {
+            if (instance.instanceId() == instanceId) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /** Every instance still around, terminated ones excluded. */
+    public List<MontageInstance> instances() {
+        return instances;
+    }
+
+    /** Which instance drives the owner's movement, if any. */
+    @Nullable
+    public MontageInstance rootMotionInstance() {
+        return rootMotionInstance != null && rootMotionInstance.isValid() ? rootMotionInstance : null;
+    }
+
+    /** null → the first active instance, else the active instance of that montage. */
+    @Nullable
+    private MontageInstance target(@Nullable Montage montage) {
+        if (montage != null) {
+            return activeInstance(montage);
+        }
+        for (MontageInstance instance : instances) {
+            if (instance.isActive()) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    // ---- per frame ----
+
+    /**
+     * {@code UpdateMontage}: every instance's weight, then every instance's advance, then the
+     * queued events in Unreal's order, then the terminated instances are let go.
+     */
+    public void advance(float deltaSeconds) {
+        for (int i = 0; i < instances.size(); i++) {
+            instances.get(i).updateWeight(deltaSeconds);
+        }
+        for (int i = 0; i < instances.size(); i++) {
+            instances.get(i).advance(deltaSeconds);
+        }
+        flushEvents();
+        instances.removeIf(instance -> !instance.isValid());
+        if (rootMotionInstance != null && !rootMotionInstance.isValid()) {
+            rootMotionInstance = null;
+        }
+    }
+
+    /**
+     * Ends everything now — the component is going away or the preview was reset. Active
+     * branching-point windows end as not reached; every listener hears ended.
+     */
+    public void terminateAll() {
+        for (int i = instances.size() - 1; i >= 0; i--) {
+            instances.get(i).terminate();
+        }
+        flushEvents();
+        instances.clear();
+        rootMotionInstance = null;
+        notifyQueue.reset();
+    }
+
+    /** {@code UpdateMontageEvaluationData}: what the worker reads — instances with any weight. */
+    public void snapshotForEvaluation() {
+        evalCount = 0;
+        for (int i = 0; i < instances.size(); i++) {
+            MontageInstance instance = instances.get(i);
+            if (!instance.isValid() || instance.weight() <= MontageInstance.ZERO_WEIGHT) {
+                continue;
+            }
+            if (evalCount == evalStates.length) {
+                MontageEvalState[] grown = new MontageEvalState[evalStates.length * 2];
+                System.arraycopy(evalStates, 0, grown, 0, evalStates.length);
+                evalStates = grown;
+            }
+            if (evalStates[evalCount] == null) {
+                evalStates[evalCount] = new MontageEvalState();
+            }
+            evalStates[evalCount++].set(instance);
+        }
+    }
+
+    public int evalCount() {
+        return evalCount;
+    }
+
+    public MontageEvalState evalState(int index) {
+        return evalStates[index];
+    }
+
+    /**
+     * Hands out what the instances' sub-steps accumulated since the last call, and clears it.
+     * Model space, unweighted — Unreal applies a montage's root motion at full strength.
+     *
+     * @return whether anything was accumulated
+     */
+    public boolean consumeRootMotion(float[] dest) {
+        boolean any = rootMotion[0] != 0f || rootMotion[1] != 0f || rootMotion[2] != 0f || rootMotion[3] != 0f;
+        System.arraycopy(rootMotion, 0, dest, 0, 4);
+        rootMotion[0] = rootMotion[1] = rootMotion[2] = rootMotion[3] = 0f;
+        return any;
+    }
+
+    /** Clip names the resolver had nothing for, first occurrence each. Drained by the reader. */
+    public List<String> drainMissingClips() {
+        List<String> out = new ArrayList<>(missingClips);
+        missingClips.clear();
+        return out;
+    }
+
+    // ---- what instances call back into ----
+
+    void clipMissing(Montage montage, String clipName) {
+        String key = montage.name() + " -> " + clipName;
+        if (!missingClips.contains(key)) {
+            missingClips.add(key);
+        }
+    }
+
+    int nextNotifyInstanceId() {
+        return nextNotifyInstanceId++;
+    }
+
+    void queueBlendingOut(MontageInstance instance, boolean interrupted) {
+        blendingOut.add(new Object[]{instance, interrupted});
+    }
+
+    void queueBlendedIn(MontageInstance instance) {
+        blendedIn.add(instance);
+    }
+
+    void queueSectionChanged(MontageInstance instance, String section, boolean looped) {
+        sectionChanged.add(new Object[]{instance, section, looped});
+    }
+
+    void queueEnded(Montage montage, int instanceId, boolean interrupted) {
+        ended.add(new Object[]{montage, instanceId, interrupted});
+    }
+
+    /** {@code TriggerQueuedMontageEvents}: from copies, in order, each queue emptied first. */
+    private void flushEvents() {
+        if (blendingOut.isEmpty() && blendedIn.isEmpty() && sectionChanged.isEmpty() && ended.isEmpty()) {
+            return;
+        }
+        MontageListener[] targets = listeners.toArray(new MontageListener[0]);
+        Object[][] outs = blendingOut.toArray(new Object[0][]);
+        blendingOut.clear();
+        for (Object[] event : outs) {
+            for (MontageListener listener : targets) {
+                listener.onMontageBlendingOut((MontageInstance) event[0], (Boolean) event[1]);
+            }
+        }
+        MontageInstance[] ins = blendedIn.toArray(new MontageInstance[0]);
+        blendedIn.clear();
+        for (MontageInstance instance : ins) {
+            for (MontageListener listener : targets) {
+                listener.onMontageBlendedIn(instance);
+            }
+        }
+        Object[][] sections = sectionChanged.toArray(new Object[0][]);
+        sectionChanged.clear();
+        for (Object[] event : sections) {
+            for (MontageListener listener : targets) {
+                listener.onMontageSectionChanged((MontageInstance) event[0], (String) event[1], (Boolean) event[2]);
+            }
+        }
+        Object[][] ends = ended.toArray(new Object[0][]);
+        ended.clear();
+        for (Object[] event : ends) {
+            for (MontageListener listener : targets) {
+                listener.onMontageEnded((Montage) event[0], (Integer) event[1], (Boolean) event[2]);
+            }
+        }
+    }
+
+    /**
+     * A branching point, now. Builds the same {@code NotifyFire} the dispatcher would and hands it
+     * to the sink; nothing happens without one.
+     */
+    void fireBranchingPoint(MontageInstance instance, NotifyEvent event, NotifyPhase phase, boolean reachedEnd,
+                            float frameDelta, int notifyInstanceId) {
+        if (notifySink == null) {
+            return;
+        }
+        NotifyRef ref = new NotifyRef(event, instance.montage(), instance.notifyWeight(), instance.position(),
+                reachedEnd, instance.instanceId());
+        float totalDuration = phase == NotifyPhase.BEGIN ? event.duration() : 0f;
+        notifySink.accept(new NotifyFire(ref, phase, totalDuration, phase == NotifyPhase.TICK ? frameDelta : 0f,
+                phase == NotifyPhase.END && reachedEnd, notifyInstanceId));
+    }
+
+    /** What {@code es:montage_notify_window} calls to reach the listeners. */
+    public void fireNotifyWindow(NotifyFire fire, boolean begin) {
+        int instanceId = fire.ref().montageInstanceId();
+        for (MontageListener listener : listeners.toArray(new MontageListener[0])) {
+            if (begin) {
+                listener.onMontageNotifyBegin(instanceId, fire.name(), fire);
+            } else {
+                listener.onMontageNotifyEnd(instanceId, fire.name(), fire);
+            }
+        }
+    }
+
+    /**
+     * {@code HandleEvents}' queued half: the montage's own track over the step, then every
+     * relevant slot's segment clips over the same step in their own time.
+     */
+    void collectQueuedNotifies(MontageInstance instance, float previousTrackPos, float currentTrackPos) {
+        Montage montage = instance.montage();
+        if (montage.notifyCount() > 0) {
+            collectingFor = instance;
+            Clip.collectNonLooping(montage.notifies(), previousTrackPos, currentTrackPos, montage.length(), ownTrack);
+            collectingFor = null;
+        }
+        for (int s = 0; s < montage.slotTrackCount(); s++) {
+            MontageSlotTrack track = montage.slotTrack(s);
+            if (!isSlotRelevant(track.slot())) {
+                continue;
+            }
+            List<MontageSegment> segments = track.segments();
+            for (int i = 0; i < segments.size(); i++) {
+                Clip clip = instance.clip(s, i);
+                if (clip == null || clip.notifyCount() == 0) {
+                    continue;
+                }
+                MontageSegment segment = segments.get(i);
+                forEachAnimPiece(segment, previousTrackPos, currentTrackPos, (from, to) ->
+                        notifyQueue.collectFrom(clip, from, to, false, instance.notifyWeight(), true,
+                                instance.instanceId()));
+            }
+        }
+    }
+
+    /**
+     * {@code ExtractRootMotionFromTrackRange}: the first slot track only, segments whose clip
+     * enables root motion, each lap piece as one delta.
+     */
+    void accumulateRootMotion(MontageInstance instance, float previousTrackPos, float currentTrackPos) {
+        Montage montage = instance.montage();
+        if (montage.slotTrackCount() == 0) {
+            return;
+        }
+        List<MontageSegment> segments = montage.slotTrack(0).segments();
+        for (int i = 0; i < segments.size(); i++) {
+            Clip clip = instance.clip(0, i);
+            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {
+                continue;
+            }
+            RootMotionTrack track = clip.rootMotion();
+            forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
+                track.deltaBetween(from, to, false, scratch);
+                rootMotion[0] += scratch.x;
+                rootMotion[1] += scratch.y;
+                rootMotion[2] += scratch.z;
+                rootMotion[3] += track.deltaYawBetween(from, to, false);
+            });
+        }
+    }
+
+    interface PieceVisitor {
+        void piece(float animFrom, float animTo);
+    }
+
+    /**
+     * {@code FAnimSegment::GetAnimNotifiesFromTrackPositions}' walk, shared with root motion: the
+     * part of a track step that lies on {@code segment}, as one or more pieces of <b>clip</b> time,
+     * one per lap, each in the direction the clip is being played. A step that did not move yields
+     * one empty piece at the playhead — what keeps notify states alive while paused.
+     */
+    static void forEachAnimPiece(MontageSegment segment, float previousTrackPos, float currentTrackPos,
+                                 PieceVisitor visitor) {
+        boolean trackBackwards = previousTrackPos > currentTrackPos;
+        boolean zeroDelta = previousTrackPos == currentTrackPos;
+        float segmentStart = segment.startPos();
+        float segmentEnd = segment.endPos();
+        boolean overlaps;
+        if (zeroDelta) {
+            overlaps = segment.isInRange(currentTrackPos);
+        } else if (trackBackwards) {
+            overlaps = currentTrackPos < segmentEnd && previousTrackPos > segmentStart;
+        } else {
+            overlaps = previousTrackPos < segmentEnd && currentTrackPos > segmentStart;
+        }
+        if (!overlaps) {
+            return;
+        }
+        float from = Math.max(segmentStart, Math.min(previousTrackPos, segmentEnd));
+        float to = Math.max(segmentStart, Math.min(currentTrackPos, segmentEnd));
+        float animStart = segment.animStart();
+        float animEnd = segment.animEnd();
+        float rate = segment.validPlayRate();
+        float animPos = Math.max(animStart, Math.min(segment.convertTrackPosToAnimPos(from), animEnd));
+        float trackTimeToGo = Math.abs(to - from);
+        boolean animBackwards = trackBackwards ^ (rate < 0f);
+        float resetStart = animBackwards ? animEnd : animStart;
+        float endPoint = animBackwards ? animStart : animEnd;
+        float signedRate = animBackwards ? -Math.abs(rate) : Math.abs(rate);
+        for (int lapsLeft = Math.max(segment.loopCount(), 1); lapsLeft > 0 && (trackTimeToGo > 0f || zeroDelta); lapsLeft--) {
+            float trackTimeToEnd = Math.abs(endPoint - animPos) / Math.abs(rate);
+            if (zeroDelta || trackTimeToGo < trackTimeToEnd) {
+                visitor.piece(animPos, animPos + trackTimeToGo * signedRate);
+                return;
+            }
+            visitor.piece(animPos, endPoint);
+            trackTimeToGo -= trackTimeToEnd;
+            animPos = resetStart;
+        }
+    }
+}
