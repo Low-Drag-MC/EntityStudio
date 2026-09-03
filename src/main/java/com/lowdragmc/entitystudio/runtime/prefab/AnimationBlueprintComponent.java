@@ -186,6 +186,74 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     /**
+     * The notify dispatcher for montages advanced on the tick — a server's. On a client the
+     * montage queue joins the graph's own dispatch after the frame's fork; a server has no frame,
+     * so its montage notifies are dispatched here, on the tick that queued them, the way
+     * {@code UpdateMontage} delivers them on a server that runs no graph ({@code AnimInstance.cpp:703-747}).
+     */
+    private final transient com.lowdragmc.entitystudio.core.notify.NotifyDispatcher tickNotifies =
+            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+    private transient boolean tickHandlerFailed;
+
+    /**
+     * Whether this tree's montages advance by the tick rather than by the frame.
+     *
+     * <p>A server: it has no frame ({@code ESComponent.updateFrame} is never called there) and
+     * what it decides about a montage — the notify window a hit is judged in, the root motion the
+     * body is moved by — has to be decided on the clock the other side can agree with (doc 24 §4.5).
+     * A client, and an editor preview with no host at all, advance them by the frame.
+     */
+    private boolean montagesRunOnTick() {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        var host = tree == null ? null : tree.host();
+        return host != null && !host.level().isClientSide;
+    }
+
+    /**
+     * The server's half of {@link #advance}: montages by the tick, their notifies delivered on the
+     * spot, their root motion applied. Called from {@link #updateTick} on both sides; a client
+     * returns at once, because there the frame owns the montages ({@link #prepareFrame}).
+     */
+    private void tickMontages(float deltaSeconds) {
+        if (!montagesRunOnTick() || owner() == null) {
+            return;
+        }
+        EntityAnimator current = animator;
+        java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> sink =
+                current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph;
+        // branching points fire synchronously inside advance; without a graph this is where they go
+        montages.setNotifySink(sink);
+        var host = owner().tree().host();
+        montages.notifyQueue().setDedicatedServer(host.getServer() != null && host.getServer().isDedicatedServer());
+        montages.advance(deltaSeconds);
+        // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
+        // exists: a server that runs one (a test) still has no frame to wait for, and a queue
+        // that waits for a join that never comes is a window that never closes
+        tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds, sink);
+        applyRootMotion();
+    }
+
+    /**
+     * A notify with nothing to run it on: its handler, or nothing — a named notify is for an Event
+     * Graph, and a server holds none. The mirror of {@code AnimGraphInstance.deliverNotify}'s
+     * first half, with the same one-failure latch.
+     */
+    private void deliverWithoutGraph(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+        com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
+        if (handler == null || tickHandlerFailed) {
+            return;
+        }
+        try {
+            handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner()));
+        } catch (RuntimeException e) {
+            tickHandlerFailed = true;
+            EntityStudio.LOGGER.warn("Notify handler {} threw on '{}'; handlers are disabled for this component",
+                    handler.type(), fire.name(), e);
+        }
+    }
+
+    /**
      * Hands a root-motion montage's travel to the host's mover as a layered move, and takes it
      * back when the montage ends (doc 24 §4.4; Unreal's {@code FLayeredMove_AnimRootMotion}, which
      * "will end itself if the animation is interrupted").
@@ -663,8 +731,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (frameUpdate) {
             // montages first, on this thread, before the graph: Unreal's UpdateMontage runs on the
             // game thread ahead of the graph update because a branching point may run anything
-            // (AnimInstance.cpp:561-586), and what it decided is snapshotted for the worker
-            montages.advance(frameStep);
+            // (AnimInstance.cpp:561-586), and what it decided is snapshotted for the worker.
+            // On a server the tick already advanced them (updateTick); the frame — a test's —
+            // only poses from where they are
+            if (!montagesRunOnTick()) {
+                montages.advance(frameStep);
+            }
             montages.snapshotForEvaluation();
             current.prepareFrame(frameStep, parallelEventGraph);
         }
@@ -784,15 +856,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private void applyRootMotion() {
         EntityAnimator current = animator;
-        if (current == null || owner == null) {
+        if (owner == null) {
             return;
         }
-        boolean any = current.instance().consumeRootMotion(rootMotionDelta);
+        boolean any;
+        if (current != null) {
+            any = current.instance().consumeRootMotion(rootMotionDelta);
+        } else {
+            // no graph: only a montage can have moved anything
+            java.util.Arrays.fill(rootMotionDelta, 0f);
+            any = false;
+        }
         // a montage's root motion is consumed whether or not it is applied, so a mode that
         // discards it (Ignore) does not let it pile up; only the extracting modes move the owner
         // (Montage_Advance: LocalExtractedRootMotion vs ExtractedRootMotion)
         if (montages.consumeRootMotion(montageRootMotion)) {
-            RootMotionMode mode = current.instance().rootMotionMode();
+            RootMotionMode mode = rootMotionMode();
             // ⚠️ With a mover on the host the travel is the mover's, carried as a layered move
             // (MontageRootMotionBridge); applying it here as well would move the body twice — once
             // in the world and once inside its own prefab space
@@ -988,8 +1067,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (current != null) {
             current.instance().endNotifyStates();
         }
+        endTickNotifyStates();
         montages.setNotifySink(null);
         animator = null;
+    }
+
+    /** Ends what the tick's dispatcher still has open — a server's montage windows. */
+    private void endTickNotifyStates() {
+        if (tickNotifies.activeCount() != 0) {
+            EntityAnimator current = animator;
+            tickNotifies.endAll(current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph);
+        }
     }
 
     @Override
@@ -1002,6 +1090,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (current != null) {
             current.instance().endNotifyStates();
         }
+        endTickNotifyStates();
         super.onDisable();
     }
 
@@ -1393,9 +1482,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * the display's clock in {@link #updateFrame} — including the layer-asset
      * re-checks it does on its own counters, which are counted in <i>calls</i> and belong to that
      * clock. {@link #setTickInterval} is the simulation's and would be the wrong instrument for them.
+     *
+     * <p><b>The montages, on a server, are</b> — see {@link #tickMontages}: a server has no frame,
+     * and a montage is the one animation whose clock the other side has to agree with.
      */
     @Override
     public void updateTick(float deltaSeconds) {
+        tickMontages(deltaSeconds);
         AnimContext context = animContext();
         if (context != null && pendingVariables != null) {
             context.read(ESStateBytes.reading(pendingVariables));

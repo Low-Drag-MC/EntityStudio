@@ -188,10 +188,13 @@ public final class MontageScriptGameTest {
 
         until(helper, pig, "the instant blend-in reported blended-in", () -> runner.variable("blendedIn") != null, 6);
         until(helper, pig, "the damage window opened at 0.2 s", () -> "DamageWindow".equals(runner.variable("window")), 16);
-        assertTrue(helper, "not before its instant: " + frames, frames >= 12);
+        // a server entity: the montage advances a twentieth of a second per tick, so 0.2 s is four ticks
+        assertTrue(helper, "not before its instant: " + frames, frames >= 4);
         assertTrue(helper, "Tick reads the montage as playing", Boolean.TRUE.equals(runner.variable("playing")));
         assertTrue(helper, "and its position, in section A: " + runner.variable("position") + " " + runner.variable("current"),
-                runner.variable("position") instanceof Float p && p > 0.15f && p < 0.3f
+                // the script's own Tick ran before the montage's on the tick the window opened,
+                // so what it read is one tick behind the window's 0.2 s
+                runner.variable("position") instanceof Float p && p >= 0.15f && p < 0.3f
                         && "A".equals(runner.variable("current")));
 
         until(helper, pig, "the window closed at 0.4 s", () -> runner.variable("windowEnd") != null, 28);

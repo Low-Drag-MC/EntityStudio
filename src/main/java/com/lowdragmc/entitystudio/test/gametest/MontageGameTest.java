@@ -165,25 +165,35 @@ public final class MontageGameTest {
         int id = montages.play(montage);
         assertTrue(helper, "the montage started", id > 0 && montages.isPlaying(montage));
 
+        // ⚠️ This pig is a SERVER entity, so its montages advance by the tick (doc 24 §4.5) — a
+        // twentieth of a second per call here, whatever the frame the driver also runs says.
+        // The frame is what poses the slot from where the tick left the montage.
         int frames = 0;
         while (instance.getParam(instance.paramIndex("Speed")) != 7f && frames < 20) {
             frameThenTick(pigOf);
             frames++;
         }
-        assertTrue(helper, "the branching point reached the Event Graph on its own frame (" + frames + " frames)",
-                frames >= 8 && frames <= 11);
+        // the third tick crosses 0.15 s; a branching point is synchronous, so the Event Graph ran
+        // it inside that very tick
+        assertTrue(helper, "the branching point fired on the tick that crossed 0.15 s (" + frames + " calls)",
+                frames == 3);
+        // the pose follows on the next frame, which snapshots where the tick left the montage
+        frameThenTick(pigOf);
+        frames++;
         float atBranch = spineX(instance);
         assertTrue(helper, "and by then the pose is the montage's, not the source's: " + atBranch,
-                atBranch > 1.2f && atBranch < 2.2f);
+                atBranch > 1.2f && atBranch < 2.6f);
 
         while (instance.getParam(instance.paramIndex("Speed")) != 42f && frames < 40) {
             frameThenTick(pigOf);
             frames++;
         }
-        assertTrue(helper, "the queued notify was delivered by the frame's join, not by anything the test called ("
-                + frames + " frames)", frames >= 17 && frames <= 20);
-        assertEq(helper, "the montage's position is the frames it was given", frames / 60f,
-                montages.position(montage), 0.02f);
+        // the sixth tick crosses 0.3 s and the tick's own dispatch delivers what it queued —
+        // nothing the test called, and no frame join
+        assertTrue(helper, "the queued notify was delivered on the tick that crossed 0.3 s (" + frames + " calls)",
+                frames == 6);
+        assertEq(helper, "the montage's position is the ticks it was given", frames / 20f,
+                montages.position(montage), 0.001f);
         assertTrue(helper, "nothing is left in either queue",
                 montages.notifyQueue().isEmpty() && instance.notifyQueue().isEmpty());
         helper.succeed();
@@ -199,8 +209,8 @@ public final class MontageGameTest {
         float before = owner.transform().localPosition().x;
 
         component.montages().play(montageOf(lunge));
-        for (int i = 0; i < 30; i++) {
-            frameThenTick(pigOf);
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);   // ten ticks: half a second of montage on a server entity
         }
         float travelled = owner.transform().localPosition().x - before;
         assertEq(helper, "half a second of a four-block-per-second lunge", 2f, travelled, 0.15f);

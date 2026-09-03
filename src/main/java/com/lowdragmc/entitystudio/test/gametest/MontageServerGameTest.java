@@ -1,0 +1,137 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+
+/**
+ * A montage on a server that has <b>no graph and no frame</b> (doc 24 §4.5–4.6): the tick advances
+ * it, its notify window opens and closes on the tick through its handler, its root motion moves
+ * the tree, and it ends. Nothing here calls the frame driver — the shape a dedicated server has.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class MontageServerGameTest {
+
+    private static final String MONTAGE_REF = "lunge_m";
+
+    private static Clip lunge(NotifyEvent... notifies) {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1f}, new float[]{0, 0, 0, 4f, 0, 0});
+        return new Clip("lunge", 1f, false, new Track[0], notifies, new RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
+    }
+
+    /** A 1 s montage over the lunge with a hit window at 0.2–0.4 s on its own track, sections A@0 → B@0.5. */
+    private static Montage montageOf(Clip clip) {
+        NotifyEvent window = NotifyEvent.state(0.2f, 0.2f, "DamageWindow")
+                .withHandler(new MontageNotifyWindowHandler());
+        return new Montage("lunge_montage", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, new NotifyEvent[]{window});
+    }
+
+    /** A pig whose body carries a graph-less animation component: the server's shape. */
+    private static AnimationBlueprintComponent onAServerPig(GameTestHelper helper, Clip lunge, Montage montage) {
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(2, 2, 2));
+        var instance = MoverPrefabs.giveBody(pig, () -> {
+            ESObject root = new ESObject();
+            root.addComponent(new AnimationBlueprintComponent());
+            return root;
+        });
+        var component = instance.root().getComponent(AnimationBlueprintComponent.class);
+        PrefabInstance.in(clipLibrary(ref -> lunge.name().equals(ref) ? lunge : null, ref -> null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null))
+                .host(pig).controlledBy(() -> true).adopt(instance.root());
+        assertTrue(helper, "no blueprint, so no graph: the server's shape", component.instance() == null);
+        return component;
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void withNoGraphAndNoFrameTheTickAdvancesAMontageFiresItsWindowAndMovesTheBody(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf(lunge);
+        var component = onAServerPig(helper, lunge, montage);
+        var owner = component.owner();
+        var pig = owner.tree().host();
+        List<String> heard = new ArrayList<>();
+        component.montages().addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
+            @Override
+            public void onMontageNotifyBegin(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                heard.add("begin:" + notifyName + "@" + component.montages().position(montage));
+            }
+
+            @Override
+            public void onMontageNotifyEnd(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                heard.add("end:" + notifyName + "@" + component.montages().position(montage));
+            }
+
+            @Override
+            public void onMontageSectionChanged(com.lowdragmc.entitystudio.core.montage.MontageInstance instance, String section, boolean looped) {
+                heard.add("section:" + section);
+            }
+
+            @Override
+            public void onMontageEnded(Montage ended, int instanceId, boolean interrupted) {
+                heard.add("ended:" + interrupted);
+            }
+        });
+        float x0 = owner.transform().localPosition().x;
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        for (int i = 0; i < 4; i++) {
+            tick(pig);
+        }
+        assertEq(helper, "four ticks: a fifth of a second", 0.2f, component.montages().position(montage), 1e-4f);
+        assertEq(helper, "the window opened on the tick that reached it, through its handler, with no graph anywhere",
+                List.of("begin:DamageWindow@0.2"), heard);
+        for (int i = 0; i < 4; i++) {
+            tick(pig);
+        }
+        assertEq(helper, "and closed on the tick that reached its end",
+                List.of("begin:DamageWindow@0.2", "end:DamageWindow@0.4"), heard);
+        assertEq(helper, "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
+                1.6f, owner.transform().localPosition().x - x0, 0.05f);
+        for (int i = 0; i < 12; i++) {
+            tick(pig);
+        }
+        assertTrue(helper, "section B, then the blend-out ran the montage to its end: " + heard,
+                heard.contains("section:B") && heard.getLast().equals("ended:false"));
+        assertTrue(helper, "and it is gone", component.montages().instances().isEmpty());
+        assertEq(helper, "the whole lunge", 4f, owner.transform().localPosition().x - x0, 0.05f);
+        helper.succeed();
+    }
+}

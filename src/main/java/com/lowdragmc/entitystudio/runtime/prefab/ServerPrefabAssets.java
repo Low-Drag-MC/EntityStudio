@@ -40,6 +40,18 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     private final PrefabLoader.Cache prefabs = new PrefabLoader.Cache();
     private final com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache scripts =
             new com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache();
+    /**
+     * The two animation assets a server does read (doc 24 §4.6): a montage, because the server
+     * advances montages itself — their notify windows are where gameplay is decided — and a clip,
+     * because a montage's root motion is one curve out of one clip and the server is authoritative
+     * over movement. The type ids are the editor resources' names, which is what the file says.
+     */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<com.lowdragmc.entitystudio.core.montage.Montage> montages =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_montage",
+                    com.lowdragmc.entitystudio.runtime.asset.MontageCodec::read);
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<Clip> clips =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_animation",
+                    com.lowdragmc.entitystudio.runtime.asset.ClipCodec::read);
 
     /**
      * The template tree of a prefab.
@@ -69,6 +81,15 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     public void clear() {
         prefabs.clear();
         scripts.clear();
+        montages.clear();
+        clips.clear();
+    }
+
+    /** A montage, read from its file: the server plays them (doc 24 §4.5). */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+        return montages.get(ref);
     }
 
     // ---- everything below is client-only, on purpose ----
@@ -93,16 +114,17 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     }
 
     /**
-     * Animation data.
+     * A clip, read from its file.
      *
-     * <p>Null today because the server evaluates no animation. It is the first of these that will
-     * stop being null: montage root motion is server-authoritative (doc 16 §4.2), and what the
-     * server needs for it is one curve out of one clip — not a rig, not a graph, not a pose.
+     * <p>The one of these that stopped being null: a montage's root motion is one curve out of
+     * one clip and the server is authoritative over movement (doc 16 §4.2), and a montage's
+     * notifies live on its clips as well as on its own track. A clip the server never plays
+     * through a graph costs it a file read and nothing more.
      */
     @Nullable
     @Override
     public Clip clip(String ref) {
-        return null;
+        return clips.get(ref);
     }
 
     @Nullable

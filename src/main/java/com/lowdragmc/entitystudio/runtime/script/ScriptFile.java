@@ -49,14 +49,7 @@ public final class ScriptFile {
      */
     @Nullable
     public static File fileFor(@Nullable String ref) {
-        if (ref == null || !ref.startsWith(FILE_PREFIX) || !ref.endsWith(FILE_SUFFIX)) {
-            return null;
-        }
-        String relative = ref.substring(FILE_PREFIX.length(), ref.length() - FILE_SUFFIX.length());
-        if (relative.isEmpty() || relative.contains("..")) {
-            return null;
-        }
-        return new File(LDLib2.getAssetsDir(), relative);
+        return com.lowdragmc.entitystudio.runtime.asset.AssetFile.fileFor(ref);
     }
 
     /** The reference that names a file under the assets directory — the inverse of {@link #fileFor}. */
