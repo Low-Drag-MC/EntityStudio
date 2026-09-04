@@ -1132,7 +1132,7 @@ public final class CharacterExample {
         return writeAsset(BlendSpaceResource.INSTANCE, name, space);
     }
 
-    static <T> String writeAsset(Resource<T> resource, String name, T value) {
+    public static <T> String writeAsset(Resource<T> resource, String name, T value) {
         IResourceProvider<T> provider = fileProvider(resource);
         if (provider == null) {
             throw new IllegalStateException("no writable provider for " + resource.getName());

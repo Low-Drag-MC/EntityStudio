@@ -252,6 +252,73 @@ public class InspectorComponentScenario implements UIScenario {
                         find(ctx, PRODUCER) != null && find(ctx, COMPANION) != null);
         });
 
+        // ---- a script's exposed variables are Details rows on its component (doc 24 §12.3 item 5) ----
+        s.group("a script's exposed variable is a row on the script component", g -> g
+                .step("give the subject a script declaring an exposed 'speed' of 2", ctx -> {
+                    var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+                    var speed = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                            graph.graphModel.createVariable("speed", float.class, 2f,
+                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+                    speed.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+                    graph.graphModel.createVariable("hidden", float.class, 1f,
+                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+                    String ref = com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
+                            com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource.INSTANCE, "UiTestVars",
+                            graph.graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+                    var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                    script.setScriptRef(ref);
+                    subject(ctx).addComponent(script);
+                    EsUiTest.editor(ctx).onObjectSelected(subject(ctx));
+                })
+                .settleMs(600)
+                // the groups come up folded and build their rows when unfolded; the bar is the fold
+                // control, so a click on its title is what a user does to open it
+                .step("unfold the Script group", ctx -> {
+                    var script = scriptGroup(ctx);
+                    ctx.require("the Script group is in the Inspector", script != null);
+                    ctx.require("and folded to begin with", script.isCollapse());
+                    var title = script.label;
+                    float x = title.getPositionX() + title.getSizeWidth() / 2f;
+                    float y = title.getPositionY() + title.getSizeHeight() / 2f;
+                    ctx.input().mouseDown(x, y, 0);
+                    ctx.input().mouseUp(x, y, 0);
+                })
+                .settleMs(400)
+                .waitUntil("the 'speed' row came up under the script component", ctx -> numberRow(ctx, "speed") != null)
+                .check("and the private 'hidden' one did not", ctx -> numberRow(ctx, "hidden") == null)
+                .check("it shows the declaration's default", ctx -> {
+                    String text = numberRow(ctx, "speed").textField.getText();
+                    ctx.log("speed row shows '" + text + "'");
+                    return text.startsWith("2");
+                })
+                .step("type 5 into it", ctx -> {
+                    var field = numberRow(ctx, "speed").textField;
+                    float x = field.getPositionX() + field.getSizeWidth() / 2f;
+                    float y = field.getPositionY() + field.getSizeHeight() / 2f;
+                    ctx.input().mouseDown(x, y, 0);
+                    ctx.input().mouseUp(x, y, 0);
+                    for (int i = 0; i < 8; i++) {
+                        ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                        ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                    }
+                    ctx.input().charTyped('5', 0);
+                    ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                })
+                .settleMs(400)
+                .check("the component took it as this instance's value", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    Object own = script.variableOverride("speed");
+                    ctx.log("override = " + own);
+                    return own instanceof Number n && Math.abs(n.floatValue() - 5f) < 1e-4f;
+                })
+                .check("and the running script reads it", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    Object seen = script.runner() == null ? null : script.runner().variable("speed");
+                    return seen instanceof Number n && Math.abs(n.floatValue() - 5f) < 1e-4f;
+                })
+                .screenshot("81_inspector_script_variable"));
+
         s.settleMs(300).screenshot("82_inspector_after");
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
@@ -301,6 +368,50 @@ public class InspectorComponentScenario implements UIScenario {
     /** The object's component order, as type ids — the thing a Move Up/Down actually changes. */
     private static List<String> order(TestContext ctx) {
         return subject(ctx).components().stream().map(ESComponent::type).toList();
+    }
+
+    /** The Inspector's group for the script component, or null. */
+    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup scriptGroup(TestContext ctx) {
+        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup> groups = new java.util.ArrayList<>();
+        collect(EsUiTest.editor(ctx).inspectorView, com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup.class, groups);
+        for (var group : groups) {
+            if ("script".equalsIgnoreCase(group.getLabel().getString())) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The number row labelled {@code name} <b>inside the script group</b>, or null.
+     *
+     * <p>⚠️ Inside the group, not anywhere in the Inspector: the folded groups keep their rows in the
+     * element tree, and a search over the whole pane found Character Movement's own "Speed" row —
+     * hidden, at 1.0 — and typed into that.
+     */
+    private static com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator numberRow(TestContext ctx, String name) {
+        var group = scriptGroup(ctx);
+        if (group == null) {
+            return null;
+        }
+        List<com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator> rows = new java.util.ArrayList<>();
+        collect(group, com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator.class, rows);
+        for (var row : rows) {
+            // the row shows the name title-cased ("Speed"), so compare without case
+            if (name.equalsIgnoreCase(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static <T> void collect(com.lowdragmc.lowdraglib2.gui.ui.UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (var child : element.getChildren()) {
+            collect(child, type, out);
+        }
     }
 
     private static ESObject subject(TestContext ctx) {
