@@ -37,6 +37,35 @@ public interface ScriptInputHost {
     MoveIntentBuilder intent();
 
     /**
+     * <b>What somebody else is asking of this body.</b> The cache a writing node fills when its
+     * {@code target} pin names an object other than the one whose input handlers are running — a
+     * vehicle script steering its passenger, a script on the character telling a summoned pet
+     * where to go — and the cache a script's own {@code Tick} writes into, since a tick is not a
+     * frame of this host's either.
+     *
+     * <p>Separate from {@link #intent()} on purpose: that one is reset at the top of every frame
+     * this host runs, so a write arriving from another object's frame — which may run before or
+     * after this one's in the same render — would survive or vanish by iteration order. This one
+     * is emptied only when a simulation tick takes it (see
+     * {@code PlayerInputComponent.produceInput}), so it holds whatever was asked since the last
+     * tick, whoever asked and whenever. Levels (push, reference, facing) are last-writer-wins,
+     * flags are the union — the same rules as the frame cache across a tick.
+     *
+     * <p>Null where there is nothing to cache into, as for {@link #intent()}.
+     */
+    @Nullable
+    default MoveIntentBuilder externalIntent() {
+        return null;
+    }
+
+    /**
+     * {@link #addControlRotation} for a writer that is not one of this host's own frame handlers:
+     * applied at once rather than at the end of a frame this host may not be running.
+     */
+    default void addExternalControlRotation(float yaw, float pitch) {
+    }
+
+    /**
      * <b>Asks the view to turn</b> — Unreal's {@code AddYawInput} / {@code AddPitchInput}.
      *
      * <p>Accumulated, not applied: the host adds up everything a frame's handlers asked for and

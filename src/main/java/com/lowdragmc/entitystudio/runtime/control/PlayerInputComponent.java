@@ -161,13 +161,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     @Override
     public void produceInput(int simTick, MoveIntentBuilder out) {
-        if (!anyScriptListens()) {
+        boolean external = externalCache.touched();
+        if (!anyScriptListens() && !external) {
             // no script, no opinion — which is what a component nobody has finished configuring
-            // should be, rather than a thing that actively asks for zero
+            // should be, rather than a thing that actively asks for zero. Unless somebody else's
+            // script asked this body for something since the last tick: that is an opinion too.
             return;
         }
         out.look(controlYaw(), controlPitch());
         drainInto(out);
+        if (external) {
+            // after the body's own handlers, so a script that reaches in from outside has the
+            // last word on the levels; the flags union either way
+            drain(externalCache, true, out);
+            externalCache.reset(controlYaw(), controlPitch());
+        }
     }
 
     /**
@@ -195,26 +203,41 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * the wire.
      */
     private void drainInto(MoveIntentBuilder out) {
-        CharacterIntentBlock cached = frameCache.peekCharacter();
-        if (cached != null) {
-            if (cached.forward != 0f || cached.strafe != 0f) {
-                out.move(cached.forward, cached.strafe);
-            }
-            if ((cached.flags & MoveFlags.LOOK) != 0) {
-                // a Set Move Reference ran; it overrides the camera stated above
-                out.look(cached.yaw, cached.pitch);
-            }
-            if (frameCache.orientationDecided()) {
-                if ((cached.flags & MoveFlags.ORIENT) != 0) {
-                    out.orientTo(cached.orientationYaw);
-                } else {
-                    out.orientToNothing();
-                }
-            }
-        }
+        // the frame cache's edges do not come from here: they are the union in accumulatedFlags
+        drain(frameCache, false, out);
         if (accumulatedFlags != MoveFlags.NONE) {
             out.flag(accumulatedFlags, true);
             accumulatedFlags = MoveFlags.NONE;
+        }
+    }
+
+    /**
+     * The levels of one cache into the request — and its edges too when {@code withEdges}, which
+     * is the external cache's case: nothing resets it between ticks, so the flags it holds are
+     * already the union since the last one.
+     */
+    private static void drain(MoveIntentBuilder cache, boolean withEdges, MoveIntentBuilder out) {
+        CharacterIntentBlock cached = cache.peekCharacter();
+        if (cached == null) {
+            return;
+        }
+        if (cached.forward != 0f || cached.strafe != 0f) {
+            out.move(cached.forward, cached.strafe);
+        }
+        if ((cached.flags & MoveFlags.LOOK) != 0) {
+            // a Set Move Reference ran; it overrides the camera stated above
+            out.look(cached.yaw, cached.pitch);
+        }
+        if (cache.orientationDecided()) {
+            if ((cached.flags & MoveFlags.ORIENT) != 0) {
+                out.orientTo(cached.orientationYaw);
+            } else {
+                out.orientToNothing();
+            }
+        }
+        int edges = cached.flags & ~(MoveFlags.LOOK | MoveFlags.ORIENT);
+        if (withEdges && edges != MoveFlags.NONE) {
+            out.flag(edges, true);
         }
     }
 
@@ -277,6 +300,14 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * is writing the same API it wrote before this indirection existed — the nodes did not change.
      */
     private final MoveIntentBuilder frameCache = new MoveIntentBuilder();
+
+    /**
+     * <b>What other objects' scripts asked of this body</b> since the last simulation tick — see
+     * {@link ScriptInputHost#externalIntent()}. Never reset by a frame; taken and emptied by
+     * {@link #produceInput}, so it works the same on a server (a script there steering an entity
+     * it does not ride) as on the steering client.
+     */
+    private final MoveIntentBuilder externalCache = new MoveIntentBuilder();
 
     /**
      * Every flag raised on any frame since the last simulation tick took them.
@@ -407,6 +438,18 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Override
     public MoveIntentBuilder intent() {
         return frameCache;
+    }
+
+    @Override
+    public MoveIntentBuilder externalIntent() {
+        return externalCache;
+    }
+
+    @Override
+    public void addExternalControlRotation(float yaw, float pitch) {
+        pendingYaw += yaw;
+        pendingPitch += pitch;
+        applyControlRotation();
     }
 
     /**

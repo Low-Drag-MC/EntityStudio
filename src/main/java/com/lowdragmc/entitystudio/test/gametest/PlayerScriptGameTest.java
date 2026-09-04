@@ -1034,15 +1034,124 @@ public final class PlayerScriptGameTest {
             assertTrue(helper, "while the move script still steers: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
 
             jumper.setEnabled(true);
+            // one frame and tick, not two: the switch is read on the spot, a second would hide a
+            // tick of latency
             ESGameTestHelpers.frameThenTick(entity);
-            ESGameTestHelpers.frameThenTick(entity);
-            assertTrue(helper, "switched back on, it hears again, flags="
+            assertTrue(helper, "switched back on, it hears again on the very next tick, flags="
                     + Integer.toBinaryString(mover.consumedInput().flags),
                     MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
             helper.succeed();
         } finally {
             uninstallSource();
         }
+    }
+
+    /**
+     * A switched-off script does not claim the body either. The input component authors a request
+     * only when some script listens — "no script, no opinion" — and a script that is off is not
+     * listening: the request stays untouched, as for a prefab with no script, rather than becoming
+     * "steering, asking for nothing", which is a stop.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffScriptDoesNotClaimTheBody(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            if (input == null || script == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            assertTrue(helper, "with the script on, a tick's request is authored (the look is stated)",
+                    taken(input).touched());
+            script.setEnabled(false);
+            assertTrue(helper, "with it off, the request is left alone", !taken(input).touched());
+            script.setEnabled(true);
+            assertTrue(helper, "and back on, authored again", taken(input).touched());
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /**
+     * The {@code target} pin on the writing nodes (design doc 24 §12.3). The input component sits
+     * on a child object, {@code controls}, and a second one on {@code other}; the script on the
+     * root has no input entries at all — it writes from {@code Tick}, where no handler of either
+     * host is running. {@code Set Flag(JUMP)} aimed at {@code controls} lands in that host's
+     * external cache and nowhere else; an unwired {@code Set Flag(SPRINT)} lands on the owner's
+     * first input component, which is {@code controls} too. Both reach the body's request through
+     * the tree's producers on the next tick.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTickHandlerReachesAnInputComponentThroughItsTarget(GameTestHelper helper) {
+        installSource();
+        try {
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+            PrefabAssets.installServer(new ScriptResolver(tickFlagScript(), null, root -> {
+                root.removeComponent(root.getComponent(PlayerInputComponent.class));
+                ESObject controls = new ESObject("controls");
+                controls.addComponent(new PlayerInputComponent());
+                root.addChild(controls);
+                ESObject other = new ESObject("other");
+                other.addComponent(new PlayerInputComponent());
+                root.addChild(other);
+            }));
+            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            if (mover == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            ESObject root = mover.owner();
+            PlayerInputComponent controls = root.findByName("controls").getComponent(PlayerInputComponent.class);
+            PlayerInputComponent other = root.findByName("other").getComponent(PlayerInputComponent.class);
+            assertTrue(helper, "neither input component has a script of its own to listen with",
+                    !taken(other).touched());
+
+            // the first tick ran Begin Play and the first Tick; what Tick wrote is taken on the next
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            int flags = mover.consumedInput().flags;
+            assertTrue(helper, "the aimed JUMP and the unwired SPRINT both reached the request, flags="
+                    + Integer.toBinaryString(flags),
+                    MoveFlags.has(flags, MoveFlags.JUMP) && MoveFlags.has(flags, MoveFlags.SPRINT));
+            // and through the right host: Tick wrote again this tick, so each cache shows its share
+            var viaControls = taken(controls);
+            var viaOther = taken(other);
+            assertTrue(helper, "through 'controls' (aimed JUMP, owner-default SPRINT), flags="
+                    + Integer.toBinaryString(viaControls.flags()),
+                    MoveFlags.has(viaControls.flags(), MoveFlags.JUMP) && MoveFlags.has(viaControls.flags(), MoveFlags.SPRINT));
+            assertTrue(helper, "and not through 'other', which nothing aimed at", !viaOther.touched());
+            // the external cache is emptied by the take, so a script that stops writing stops asking
+            assertTrue(helper, "taken once, the cache is empty until Tick writes again", !taken(controls).touched());
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** Tick → Set Flag(JUMP, target = Get Object("controls")) → Set Flag(SPRINT) unwired. */
+    private static CompoundTag tickFlagScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.Tick.class,
+                new Vector2f(0, 0));
+        NodeModel controls = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetObject.class,
+                new Vector2f(0, 200));
+        GraphAuthoring.setInputConstant(controls, "name", "controls");
+        NodeModel jump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
+        GraphAuthoring.setOption(jump, "flag", "JUMP");
+        GraphAuthoring.wire(model, controls, "object", jump, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, tick, "next", jump, "trigger");
+        NodeModel sprint = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(640, 0));
+        GraphAuthoring.setOption(sprint, "flag", "SPRINT");
+        GraphAuthoring.wire(model, jump, "next", sprint, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** Move → Set Move Input, nothing else. */
@@ -1067,14 +1176,19 @@ public final class PlayerScriptGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second) implements PrefabAssets.Resolver {
+    private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second,
+                                  @Nullable java.util.function.Consumer<ESObject> reshape) implements PrefabAssets.Resolver {
 
         private static final String SCRIPT_REF = "estest:player_script";
         /** A second script component on the same root, when {@code second} is given. */
         static final String SECOND_REF = "estest:player_script_2";
 
         ScriptResolver(CompoundTag script) {
-            this(script, null);
+            this(script, null, null);
+        }
+
+        ScriptResolver(CompoundTag script, @Nullable CompoundTag second) {
+            this(script, second, null);
         }
 
         @Nullable
@@ -1098,6 +1212,9 @@ public final class PlayerScriptGameTest {
             // touch it is unaffected. It is here so that the one that DOES touch it
             // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
             root.addComponent(new FollowCameraComponent());
+            if (reshape != null) {
+                reshape.accept(root);   // a test that wants the input component somewhere else
+            }
             return root;
         }
 

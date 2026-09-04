@@ -14,8 +14,12 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -73,9 +77,81 @@ public final class EsInputNodes {
     }
 
     @Nullable
-    private static MoveIntentBuilder intentOf(ExecContext ctx) {
-        ScriptInputHost host = hostOf(ctx);
-        return host == null ? null : host.intent();
+    private static ScriptContext contextOf(ExecContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.context();
+    }
+
+    @Nullable
+    private static ScriptContext contextOf(EvalContext ctx) {
+        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
+        return env == null ? null : env.context();
+    }
+
+    // ---- the target pin: whose input this node reads or writes (doc 24 §12.3) ----
+
+    /**
+     * <b>Where a node's request lands</b>: the host it writes through, and whether that host is
+     * running this node's handlers right now ({@code own}) or is being written to from outside.
+     *
+     * <p>The distinction picks the cache. A node inside one of the host's own frame handlers
+     * writes the frame cache, which the host resets every frame and takes every tick — the
+     * arrangement {@code PlayerInputComponent.updateFrame} describes. Anything else — another
+     * object's script, this script's own {@code Tick} or {@code Begin Play}, a server-side script
+     * steering an entity nobody rides — writes the {@linkplain ScriptInputHost#externalIntent()
+     * external cache}, which only a tick empties, so the write cannot be lost to a frame that ran
+     * in the wrong order.
+     */
+    record Aim(ScriptInputHost host, boolean own) {
+
+        @Nullable
+        MoveIntentBuilder intent() {
+            return own ? host.intent() : host.externalIntent();
+        }
+
+        void addControlRotation(float yaw, float pitch) {
+            if (own) {
+                host.addControlRotation(yaw, pitch);
+            } else {
+                host.addExternalControlRotation(yaw, pitch);
+            }
+        }
+    }
+
+    /**
+     * Resolves a node's {@code target} pin to the input host it means. Unwired, the pin is the
+     * script's owner ({@link ScriptTargets}): the host whose handlers are running when there is
+     * one, else the owner object's own input component. Wired, it is the input component of the
+     * object that arrived — its own, else the first below it — and a null arrival, or an object
+     * with no input component under it, means nothing happens (said once).
+     */
+    @Nullable
+    private static Aim aimOf(ExecContext ctx, String node) {
+        return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
+                ScriptTargets.of(ctx, contextOf(ctx), node), node);
+    }
+
+    @Nullable
+    private static Aim aimOf(EvalContext ctx, String node) {
+        return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
+                ScriptTargets.of(ctx, contextOf(ctx), node), node);
+    }
+
+    @Nullable
+    private static Aim aim(@Nullable ScriptInputHost running, boolean wired, @Nullable ESObject target, String node) {
+        if (!wired && running != null) {
+            return new Aim(running, true);
+        }
+        if (target == null) {
+            return null;   // ScriptTargets already said why, if there was anything to say
+        }
+        ScriptInputHost host = target.getComponentInChildren(ScriptInputHost.class);
+        if (host == null) {
+            ESRpc.warnOnce("input-target-no-host:" + node + ":" + target.name(),
+                    "{} was aimed at '{}', which has no input component under it — nothing was written", node, target.name());
+            return null;
+        }
+        return new Aim(host, host == running);
     }
 
     // ---- the entry: one node per action, five events ----
@@ -292,6 +368,9 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_get_action_value", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetActionValue extends AnnotatedNode {
 
+        /** Whose input: an object with an input component under it; unwired, the script's owner. */
+        @InputPort
+        public ESObject target;
         @OutputPort
         public float magnitude;
 
@@ -308,9 +387,9 @@ public final class EsInputNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptInputHost host = hostOf(ctx);
+            Aim aim = aimOf(ctx, "Get Action Value");
             String id = ctx.getOption(ACTION_OPTION, String.class, "");
-            ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
+            ActionInstance instance = aim == null ? ActionSource.SILENT : aim.host().action(id);
             publishValue(ctx::setOutput, instance);
             ctx.setOutput("magnitude", instance.value().magnitude());
         }
@@ -326,6 +405,8 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_action_time", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetActionTime extends AnnotatedNode {
 
+        @InputPort
+        public ESObject target;
         /** Ongoing plus triggered — the whole attempt. */
         @OutputPort
         public float elapsed;
@@ -340,9 +421,9 @@ public final class EsInputNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptInputHost host = hostOf(ctx);
+            Aim aim = aimOf(ctx, "Action Time");
             String id = ctx.getOption(ACTION_OPTION, String.class, "");
-            ActionInstance instance = host == null ? ActionSource.SILENT : host.action(id);
+            ActionInstance instance = aim == null ? ActionSource.SILENT : aim.host().action(id);
             ctx.setOutput("elapsed", instance.elapsedSeconds());
             ctx.setOutput("triggered", instance.triggeredSeconds());
         }
@@ -360,6 +441,8 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetControlRotation extends AnnotatedNode {
 
+        @InputPort
+        public ESObject target;
         @OutputPort
         public float yaw;
         @OutputPort
@@ -367,9 +450,9 @@ public final class EsInputNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptInputHost host = hostOf(ctx);
-            ctx.setOutput("yaw", host == null ? 0f : host.controlYaw());
-            ctx.setOutput("pitch", host == null ? 0f : host.controlPitch());
+            Aim aim = aimOf(ctx, "Control Rotation");
+            ctx.setOutput("yaw", aim == null ? 0f : aim.host().controlYaw());
+            ctx.setOutput("pitch", aim == null ? 0f : aim.host().controlPitch());
         }
     }
 
@@ -390,6 +473,10 @@ public final class EsInputNodes {
         @ExecOutputPort
         public ExecutionFlow next;
 
+        /** Whose request: an object with an input component under it; unwired, the script's owner. */
+        @InputPort
+        public ESObject target;
+
         /**
          * X is forward, Y is strafe — <b>one pin, so a 2D Move action wires straight in</b>.
          *
@@ -403,13 +490,20 @@ public final class EsInputNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx);
+            MoveIntentBuilder intent = intentOf(ctx, "Set Move Input");
             if (intent != null) {
                 Vector2f value = ctx.getInput("move", Vector2f.class, ZERO_2);
                 intent.move(value.x, value.y);
             }
             ctx.flow("next");
         }
+    }
+
+    /** The cache a writing node's {@code target} means, or null when there is none to write. */
+    @Nullable
+    private static MoveIntentBuilder intentOf(ExecContext ctx, String node) {
+        Aim aim = aimOf(ctx, node);
+        return aim == null ? null : aim.intent();
     }
 
     /** Handed out when a {@code move} pin is unwired. Never mutated — {@code move()} only reads. */
@@ -453,13 +547,15 @@ public final class EsInputNodes {
         public ExecutionFlow next;
 
         @InputPort
+        public ESObject target;
+        @InputPort
         public float yaw;
         @InputPort
         public float pitch;
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx);
+            MoveIntentBuilder intent = intentOf(ctx, "Set Move Reference");
             if (intent != null) {
                 intent.look(ctx.getInput("yaw", Float.class, 0f),
                         ctx.getInput("pitch", Float.class, 0f));
@@ -500,6 +596,10 @@ public final class EsInputNodes {
         @ExecOutputPort
         public ExecutionFlow next;
 
+        /** Whose view: an object with an input component under it; unwired, the script's owner. */
+        @InputPort
+        public ESObject target;
+
         /**
          * X turns left and right, Y up and down — <b>one pin, so a Look action wires straight in</b>.
          *
@@ -516,10 +616,10 @@ public final class EsInputNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptInputHost host = hostOf(ctx);
-            if (host != null) {
+            Aim aim = aimOf(ctx, "Add Control Rotation");
+            if (aim != null) {
                 Vector2f value = ctx.getInput("look", Vector2f.class, ZERO_2);
-                host.addControlRotation(value.x, value.y);
+                aim.addControlRotation(value.x, value.y);
             }
             ctx.flow("next");
         }
@@ -541,6 +641,8 @@ public final class EsInputNodes {
         public ExecutionFlow next;
 
         @InputPort
+        public ESObject target;
+        @InputPort
         public float yaw;
 
         /** Off means "deliberately do not turn", which is a third state — see the builder. */
@@ -549,7 +651,7 @@ public final class EsInputNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx);
+            MoveIntentBuilder intent = intentOf(ctx, "Orient To");
             if (intent != null) {
                 if (ctx.getInput("enabled", Boolean.class, true)) {
                     intent.orientTo(ctx.getInput("yaw", Float.class, 0f));
@@ -584,6 +686,10 @@ public final class EsInputNodes {
         @ExecOutputPort
         public ExecutionFlow next;
 
+        /** Whose request: an object with an input component under it; unwired, the script's owner. */
+        @InputPort
+        public ESObject target;
+
         /**
          * ⚠️ Defaults to <b>true</b>, because reaching this node at all means the event fired.
          * Defaulting to false made an unwired node a silent no-op — the author drew "on Triggered,
@@ -594,7 +700,7 @@ public final class EsInputNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            MoveIntentBuilder intent = intentOf(ctx);
+            MoveIntentBuilder intent = intentOf(ctx, "Set Flag");
             if (intent != null) {
                 int bit = builtInFlag(ctx.getOption("flag", String.class, ""));
                 if (bit != 0) {
@@ -632,16 +738,21 @@ public final class EsInputNodes {
         @ExecOutputPort
         public ExecutionFlow next;
 
+        @InputPort
+        public ESObject target;
+
         /** True by default — see {@link SetFlag#value}. */
         @InputPort
         public boolean value = true;
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptInputHost host = hostOf(ctx);
-            MoveIntentBuilder intent = host == null ? null : host.intent();
+            Aim aim = aimOf(ctx, "Set Custom Flag");
+            MoveIntentBuilder intent = aim == null ? null : aim.intent();
             if (intent != null) {
-                int bit = host.customFlagBit(ctx.getOption("flag", String.class, ""));
+                // the name is the target's declaration, not this script's: the bit is claimed by
+                // whoever registered it, and the host answering is the one being written
+                int bit = aim.host().customFlagBit(ctx.getOption("flag", String.class, ""));
                 if (bit != 0) {
                     intent.flag(bit, ctx.getInput("value", Boolean.class, true));
                 }
