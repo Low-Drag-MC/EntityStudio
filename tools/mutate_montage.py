@@ -405,6 +405,11 @@ GAMETEST_MUTATIONS = [
      "        AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);\n",
      "        AnimationBlueprintComponent component = object.getComponent(AnimationBlueprintComponent.class);\n"),
 
+    ("the cast to the chosen script is skipped",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "        boolean casts = scriptRef.isEmpty() || scriptRef.equals(script.scriptRef());\n",
+     "        boolean casts = true;\n"),
+
     ("a script listens to the whole tree's first blueprint, not its owner's",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
      "                EsMontageNodes.playerOn(owner);\n",

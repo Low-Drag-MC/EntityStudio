@@ -8,8 +8,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
@@ -291,34 +294,86 @@ public final class EsScriptNodes {
 
     // ---- another script's exposed variables (doc 24 §12.3): Unreal's Target.Var ----
 
+    /** The two options the script variable nodes share: which script asset, and which of its exposed variables. */
+    public static final String SCRIPT_OPTION = "script";
+    public static final String VARIABLE_OPTION = "name";
+
+    /**
+     * Unreal's {@code Cast To BP_X} folded into the node: the {@code script} option names the
+     * asset, the {@code name} option is then a list of that script's exposed variables (a free
+     * text field while the asset cannot be read), and the value pin takes the declaration's type
+     * — see {@link #variablePinType}. Left empty, the node stays untyped and matches by name
+     * alone, which is the dynamic case Unreal has no equivalent for.
+     */
+    static void defineScriptVariableOptions(IOptionDefinitionContext ctx, java.util.function.Supplier<String> scriptRef) {
+        ctx.addOption(SCRIPT_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group ->
+                        group.addConfigurator(InspectorFields.assetRef("es.node.option.script",
+                                InspectorFields.AssetKind.SCRIPT,
+                                () -> value.getValue() instanceof String ref ? ref : "",
+                                value::setValue))))
+                .build();
+        ctx.addOption(VARIABLE_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    List<String> names = new ArrayList<>();
+                    for (ScriptAssets.Exposed variable : ScriptAssets.exposedVariables(scriptRef.get())) {
+                        names.add(variable.name());
+                    }
+                    java.util.function.Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+                    if (names.isEmpty()) {
+                        group.addConfigurator(new StringConfigurator("es.node.option.variable", current, value::setValue, "", false));
+                    } else {
+                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.variable", current, value::setValue,
+                                "", false, names, Function.identity()));
+                    }
+                }))
+                .build();
+    }
+
+    /** The value pin's type: the named declaration's when the script asset can be read, else untyped. */
+    static TypeHandle variablePinType(String scriptRef, String name) {
+        TypeHandle declared = ScriptAssets.exposedType(scriptRef, name);
+        return declared == null ? TypeHandles.UNKNOWN : declared;
+    }
+
     /**
      * Reads an <b>exposed</b> variable of a script on the target object (unwired: this script's
      * own) — the value its running script sees, which is the instance's value when one was given
      * and the declaration's default otherwise. Unreal's {@code Get <Var>} on another actor's
-     * reference. {@code ok} is false, and {@code value} null, when nothing on the target exposes
-     * that name; a private variable is private.
+     * reference, the cast included: with a script asset chosen the value pin has the variable's
+     * type and only a component running that script answers. {@code ok} is false, and
+     * {@code value} null, when nothing on the target matches; a private variable is private.
      */
     @NodeAttribute(name = "es_get_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetScriptVariable extends AnnotatedNode {
 
-        @Option
-        public String name = "";
         @InputPort
         public ESObject target;
         @OutputPort
         public boolean ok;
 
-        /** Untyped, like {@code Set Var}'s: the declaration is on the other script, not here. */
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineScriptVariableOptions(ctx, () -> optionValue(SCRIPT_OPTION, String.class, ""));
+        }
+
         @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addOutputPort("value", TypeHandles.UNKNOWN);
+            ctx.addOutputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
+                    optionValue(VARIABLE_OPTION, String.class, ""))).build();
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            String name = ctx.getOption("name", String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Get Script Variable"), name, context);
+            String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
+            String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
+            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Get Script Variable"),
+                    scriptRef, name, context);
             ctx.setOutput("value", script == null ? null : script.readVariable(name));
             ctx.setOutput("ok", script != null);
         }
@@ -326,17 +381,15 @@ public final class EsScriptNodes {
 
     /**
      * Writes an <b>exposed</b> variable of a script on the target object (unwired: this script's
-     * own) — Unreal's {@code Set <Var>} on another actor's reference. The running script reads
-     * the new value on its next node; the write is for the game, not the asset — it is not saved
-     * with the component the way a value typed into the Inspector is. An Object variable takes an
-     * object of the target's tree. {@code ok} is false when nothing on the target exposes the
-     * name.
+     * own) — Unreal's {@code Set <Var>} on another actor's reference, the cast included (see
+     * {@link GetScriptVariable}). The running script reads the new value on its next node; the
+     * write is for the game, not the asset — it is not saved with the component the way a value
+     * typed into the Inspector is. An Object variable takes an object of the target's tree.
+     * {@code ok} is false when nothing on the target matches.
      */
     @NodeAttribute(name = "es_set_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetScriptVariable extends AnnotatedNode {
 
-        @Option
-        public String name = "";
         @ExecInputPort
         public ExecutionFlow trigger;
         @ExecOutputPort
@@ -347,15 +400,25 @@ public final class EsScriptNodes {
         public boolean ok;
 
         @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineScriptVariableOptions(ctx, () -> optionValue(SCRIPT_OPTION, String.class, ""));
+        }
+
+        @Override
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort("value", TypeHandles.UNKNOWN);
+            // no build(): an input builder is registered as it is made — KilaGraph's own Set Var
+            // and Print declare theirs this way, and building it again leaves the node without it
+            ctx.addInputPort("value", variablePinType(optionValue(SCRIPT_OPTION, String.class, ""),
+                    optionValue(VARIABLE_OPTION, String.class, "")));
         }
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            String name = ctx.getOption("name", String.class, "");
-            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Set Script Variable"), name, context);
+            String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
+            String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
+            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Set Script Variable"),
+                    scriptRef, name, context);
             boolean ok = script != null && script.writeVariable(name, ctx.getInputRaw("value"));
             ctx.setOutput("ok", ok);
             ctx.flow("next");
@@ -364,26 +427,33 @@ public final class EsScriptNodes {
 
     /**
      * The script component on {@code object} (its own, else the first below it) that exposes the
-     * variable — the running script's own component first when the object is its owner, so a
-     * script with a sibling script on the same object reads its own {@code speed} and not the
-     * sibling's. Null when none does, or when the object is null.
+     * variable <b>and runs the chosen script</b> when one is chosen — the cast. The running
+     * script's own component first when the object is its owner, so a script with a sibling
+     * script on the same object reads its own {@code speed} and not the sibling's. Null when none
+     * matches, or when the object is null.
      */
     @Nullable
-    static ScriptComponent scriptExposing(@Nullable ESObject object, String name, @Nullable ScriptContext context) {
+    static ScriptComponent scriptExposing(@Nullable ESObject object, String scriptRef, String name,
+                                          @Nullable ScriptContext context) {
         if (object == null || name.isEmpty()) {
             return null;
         }
         if (context != null && context.component() instanceof ScriptComponent own
-                && own.owner() == object && own.exposes(name)) {
+                && own.owner() == object && matches(own, scriptRef, name)) {
             return own;
         }
         List<ScriptComponent> scripts = object.getComponentsInChildren(ScriptComponent.class, new ArrayList<>());
         for (ScriptComponent script : scripts) {
-            if (script.exposes(name)) {
+            if (matches(script, scriptRef, name)) {
                 return script;
             }
         }
         return null;
+    }
+
+    private static boolean matches(ScriptComponent script, String scriptRef, String name) {
+        boolean casts = scriptRef.isEmpty() || scriptRef.equals(script.scriptRef());
+        return casts && script.exposes(name);
     }
 
     /** Unreal's {@code HasAuthority}: the server, or a world with no server to defer to. */

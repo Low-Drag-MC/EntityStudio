@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -373,7 +374,12 @@ public final class ScriptContextGameTest {
     public static void anotherObjectsExposedVariableIsReachedThroughTheTarget(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        PrefabAssets.installServer(new Library(crossScript(), null, null, brainScript()));
+        // the brain's script goes into the library first: the root's script is authored against
+        // it — its Set Script Variable names the asset, and the value pin's type comes from there
+        CompoundTag brainTag = brainScript();
+        PrefabAssets.installServer(new Library(new CompoundTag(), null, null, brainTag));
+        CompoundTag cross = crossScript();
+        PrefabAssets.installServer(new Library(cross, null, null, brainTag));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         ScriptComponent root = scriptOf(helper, entity);
@@ -386,6 +392,7 @@ public final class ScriptContextGameTest {
                 brain.runner().variable("seen") instanceof Float f && Math.abs(f - 7f) < EPS);
         assertTrue(helper, "and the root reads it back through the same target: " + root.runner().variable("peek"),
                 root.runner().variable("peek") instanceof Float f && Math.abs(f - 7f) < EPS);
+        assertEq(helper, "a write cast to a script the brain does not run was refused", false, root.runner().variable("castOk"));
         assertEq(helper, "the brain's private variable was refused", false, root.runner().variable("hiddenOk"));
         assertTrue(helper, "and left alone", brain.runner().variable("hiddenSeen") instanceof Float f && Math.abs(f - 1f) < EPS);
         assertTrue(helper, "the write was for the game, not the asset: nothing was saved on the brain's component",
@@ -403,9 +410,14 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * Root script: Tick → Set Script Variable(target = brain, "speed", 7) → Set Script Variable
-     * (brain, "hidden", 9) → hiddenOk; peek = Get Script Variable(brain, "speed"); when the
-     * exposed {@code switchOff} is true, Set Component Enabled(Get Component(brain, script), false).
+     * Root script: Tick → Set Script Variable(target = brain, script = the brain's, "speed", 7 as a
+     * typed constant) → Set Script Variable(brain, "hidden", 9) → hiddenOk → Set Script Variable
+     * (brain, script = the ROOT's own asset, "speed", 9) → castOk; peek = Get Script Variable
+     * (brain, script = the brain's, "speed"); when the exposed {@code switchOff} is true, Set
+     * Component Enabled(Get Component(brain, script), false).
+     *
+     * <p>Authored with the brain's script already in the library: naming it types the value pins,
+     * which is what lets 7 sit on the pin as a plain constant — an untyped pin has no constant slot.
      */
     private static CompoundTag crossScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -416,30 +428,46 @@ public final class ScriptContextGameTest {
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
         NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(brain, "name", "brain");
-        // 7, as a value on an untyped pin: a sum of two constants, since a dynamic pin has no constant slot
-        NodeModel seven = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 350));
-        GraphAuthoring.setInputConstant(seven, PortIds.in(1), 7f);
-        GraphAuthoring.setInputConstant(seven, PortIds.in(2), 0f);
+        // 9, for the two pins that stay untyped (a private name, a script that does not declare speed)
         NodeModel nine = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 500));
         GraphAuthoring.setInputConstant(nine, PortIds.in(1), 9f);
         GraphAuthoring.setInputConstant(nine, PortIds.in(2), 0f);
         NodeModel setSpeed = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(300, 0));
-        GraphAuthoring.setOption(setSpeed, "name", "speed");
+        GraphAuthoring.setOption(setSpeed, EsScriptNodes.SCRIPT_OPTION, Library.BRAIN_REF);
+        GraphAuthoring.setOption(setSpeed, EsScriptNodes.VARIABLE_OPTION, "speed");
+        if (!TypeHandles.FLOAT.equals(GraphAuthoring.port(setSpeed, "value", true).getDataTypeHandle())) {
+            throw new IllegalStateException("naming the brain's script did not type the value pin: "
+                    + GraphAuthoring.port(setSpeed, "value", true).getDataTypeHandle());
+        }
+        GraphAuthoring.setInputConstant(setSpeed, "value", 7f);
         GraphAuthoring.wire(model, brain, "object", setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
-        GraphAuthoring.wire(model, seven, "out", setSpeed, "value");
         GraphAuthoring.wire(model, tick, "next", setSpeed, "trigger");
         NodeModel setHidden = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 0));
-        GraphAuthoring.setOption(setHidden, "name", "hidden");
+        GraphAuthoring.setOption(setHidden, EsScriptNodes.SCRIPT_OPTION, Library.BRAIN_REF);
+        GraphAuthoring.setOption(setHidden, EsScriptNodes.VARIABLE_OPTION, "hidden");
         GraphAuthoring.wire(model, brain, "object", setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         GraphAuthoring.wire(model, nine, "out", setHidden, "value");
         GraphAuthoring.wire(model, setSpeed, "next", setHidden, "trigger");
         NodeModel setHiddenOk = setFrom(model, "hiddenOk", setHidden, "ok", 900, 0);
         GraphAuthoring.wire(model, setHidden, "next", setHiddenOk, "trigger");
+        // the cast: the brain runs BRAIN_REF, not the root's own script, so this one is refused
+        NodeModel setWrong = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 350));
+        GraphAuthoring.setOption(setWrong, EsScriptNodes.SCRIPT_OPTION, SCRIPT_REF);
+        GraphAuthoring.setOption(setWrong, EsScriptNodes.VARIABLE_OPTION, "speed");
+        GraphAuthoring.wire(model, brain, "object", setWrong, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, nine, "out", setWrong, "value");
+        GraphAuthoring.wire(model, setHiddenOk, "next", setWrong, "trigger");
+        NodeModel setCastOk = setFrom(model, "castOk", setWrong, "ok", 900, 350);
+        GraphAuthoring.wire(model, setWrong, "next", setCastOk, "trigger");
         NodeModel peek = GraphAuthoring.addNode(model, EsScriptNodes.GetScriptVariable.class, new Vector2f(900, 200));
-        GraphAuthoring.setOption(peek, "name", "speed");
+        GraphAuthoring.setOption(peek, EsScriptNodes.SCRIPT_OPTION, Library.BRAIN_REF);
+        GraphAuthoring.setOption(peek, EsScriptNodes.VARIABLE_OPTION, "speed");
+        if (!TypeHandles.FLOAT.equals(GraphAuthoring.port(peek, "value", false).getDataTypeHandle())) {
+            throw new IllegalStateException("naming the brain's script did not type Get Script Variable's value pin");
+        }
         GraphAuthoring.wire(model, brain, "object", peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
         NodeModel setPeek = setFrom(model, "peek", peek, "value", 1200, 0);
-        GraphAuthoring.wire(model, setHiddenOk, "next", setPeek, "trigger");
+        GraphAuthoring.wire(model, setCastOk, "next", setPeek, "trigger");
         // switchOff ? Set Component Enabled(Get Component(brain, "script"), false)
         var readSwitch = model.createVariableNode(switchOff, new Vector2f(1200, 350), null, null);
         NodeModel branch = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
@@ -468,9 +496,11 @@ public final class ScriptContextGameTest {
         var ticks = (VariableDeclarationModelBase) model.createVariable("ticks", float.class, 0f,
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        // its own speed through Get Script Variable with the target unwired: the owner's own script
+        // its own speed through Get Script Variable with the target unwired: the owner's own script.
+        // No script named — this script is not in any library while it is being authored — so
+        // this is the untyped, match-by-name form
         NodeModel readSpeed = GraphAuthoring.addNode(model, EsScriptNodes.GetScriptVariable.class, new Vector2f(200, 150));
-        GraphAuthoring.setOption(readSpeed, "name", "speed");
+        GraphAuthoring.setOption(readSpeed, EsScriptNodes.VARIABLE_OPTION, "speed");
         NodeModel setSeen = setFrom(model, "seen", readSpeed, "value", 400, 0);
         GraphAuthoring.wire(model, tick, "next", setSeen, "trigger");
         var readHidden = model.createVariableNode(hidden, new Vector2f(400, 150), null, null);

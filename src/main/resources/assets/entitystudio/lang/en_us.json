@@ -1120,7 +1120,7 @@
   "kg.node.es_get_script_variable.in.target": "The object whose script to read. Unwired: the owner.",
   "kg.node.es_get_script_variable.out.value": "The variable's current value. Untyped here — the declaration lives in the other script.",
   "kg.node.es_get_script_variable.out.ok": "True when a script on the target exposes that name.",
-  "kg.node.es_get_script_variable.option.name.tooltip": "The variable's name, exactly as declared in the other script's blackboard.",
+  "kg.node.es_get_script_variable.option.name.tooltip": "Which exposed variable to read. A list once a Script is chosen; typed by hand otherwise, exactly as declared in the other script's blackboard.",
   "kg.node.es_set_script_variable.tooltip": "Writes an exposed variable of a script on the target object — Unreal's Set on another actor's reference.",
   "kg.node.es_set_script_variable.desc.1": "That script reads the new value on its next node. This is a change to the running game, not to the asset: it is not saved with the component the way a value typed into the Inspector is. Only Exposed variables can be written from outside; a private one gives Ok false. An Object variable takes an object of the target's tree. Unwired, the target is this script's own object.",
   "kg.node.es_set_script_variable.in.trigger": "Run this.",
@@ -1128,7 +1128,7 @@
   "kg.node.es_set_script_variable.in.value": "The new value. Untyped here — it is coerced to the declaration's numeric type on arrival.",
   "kg.node.es_set_script_variable.out.next": "Continues here.",
   "kg.node.es_set_script_variable.out.ok": "True when a script on the target exposes that name and took the value.",
-  "kg.node.es_set_script_variable.option.name.tooltip": "The variable's name, exactly as declared in the other script's blackboard.",
+  "kg.node.es_set_script_variable.option.name.tooltip": "Which exposed variable to write. A list once a Script is chosen; typed by hand otherwise, exactly as declared in the other script's blackboard.",
   "kg.node.es_is_server.desc.1": "True on the server, and in a world with no server to defer to (single player's integrated server, the editor). Unreal's HasAuthority. Gate what changes the world on this; clients predict, the server decides.",
   "kg.node.es_is_server.out.out": "True where this script is the authority.",
   "kg.node.es_is_client.desc.1": "True on a copy that is told what happened rather than deciding it — the opposite of Is Server. Effects, sounds and camera work live here.",
@@ -1323,5 +1323,9 @@
   "kg.node.es_set_flag.out.next": "Continues here.",
   "kg.node.es_set_custom_flag.in.trigger": "Run this.",
   "kg.node.es_set_custom_flag.in.target": "Whose request to write: an object with an input component under it. Unwired: the owner. The flag name is looked up on that host.",
-  "kg.node.es_set_custom_flag.out.next": "Continues here."
+  "kg.node.es_set_custom_flag.out.next": "Continues here.",
+  "es.node.option.script": "Script",
+  "es.node.option.variable": "Variable",
+  "kg.node.es_get_script_variable.option.script.tooltip": "Which script asset the variable belongs to — Unreal's Cast To. With it chosen, Variable lists that script's exposed variables and Value takes the variable's type; only a component running that script answers. Left empty, the node matches by name alone and Value is untyped.",
+  "kg.node.es_set_script_variable.option.script.tooltip": "Which script asset the variable belongs to — Unreal's Cast To. With it chosen, Variable lists that script's exposed variables and Value takes the variable's type; only a component running that script takes the write. Left empty, the node matches by name alone and Value is untyped."
 }
