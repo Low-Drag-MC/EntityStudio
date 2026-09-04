@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -411,7 +412,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
                                 com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
         boolean readOnly = !ctx.writable();
-        group.addConfigurator(InspectorFields.assetRef("es.montage.segment.clip", InspectorFields.AssetKind.CLIP,
+        group.addConfigurator(InspectorFields.assetRef("es.montage.segment.clip", ESAssetKinds.CLIP,
                 segment::clipRef, ref -> {
                     if (readOnly) {
                         return;

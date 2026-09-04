@@ -94,10 +94,20 @@ public class EsScriptGraph extends BlueprintGraph {
             @Override
             public List<TypeHandle> getVariableSupportTypes() {
                 List<TypeHandle> types = new ArrayList<>(super.getVariableSupportTypes());
-                if (!types.contains(EsScriptTypeHandles.OBJECT)) {
-                    types.add(EsScriptTypeHandles.OBJECT);
+                // an object of the tree, a component of one, and a reference into each asset
+                // library — all of them exposable, each with its own Inspector row (ScriptVariableKinds)
+                addOnce(types, EsScriptTypeHandles.OBJECT);
+                addOnce(types, EsScriptTypeHandles.COMPONENT);
+                for (TypeHandle asset : EsAssetTypeHandles.all()) {
+                    addOnce(types, asset);
                 }
                 return types;
+            }
+
+            private void addOnce(List<TypeHandle> types, TypeHandle handle) {
+                if (!types.contains(handle)) {
+                    types.add(handle);
+                }
             }
         };
     }

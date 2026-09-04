@@ -29,8 +29,9 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
     }
 
-    /** Forces the class to load, so the colours are set before the first graph is drawn. */
+    /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */
     public static void init() {
+        EsAssetTypeHandles.init();
     }
 
     private EsScriptTypeHandles() {

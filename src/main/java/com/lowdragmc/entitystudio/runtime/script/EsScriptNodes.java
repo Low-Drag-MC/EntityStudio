@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -178,9 +179,14 @@ public final class EsScriptNodes {
     }
 
     /**
-     * An object of the tree by name, searched from {@code from} down (unwired: from the owner).
-     * The first match in hierarchy order; {@code ok} is false and {@code object} null when there is
-     * none — feed that into a target pin and the node it reaches does nothing, by design.
+     * An object of the tree by <b>path</b>, from {@code from} down (unwired: from the owner).
+     *
+     * <p>Unity's {@code transform.Find}: {@code "arm/hand/sword"} walks the children by name, one
+     * segment per level. A single name searches the whole subtree, depth first, and takes the first
+     * match — the convenience for a tree whose names are unique, and what a grandchild is reached by
+     * without spelling the path. {@code ok} is false and {@code object} null when nothing matches;
+     * feed that into a target pin and the node it reaches does nothing, by design. Several matches
+     * are {@code Get ESObjects}' business.
      */
     @NodeAttribute(name = "es_get_object", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetObject extends AnnotatedNode {
@@ -188,7 +194,7 @@ public final class EsScriptNodes {
         @InputPort
         public ESObject from;
         @InputPort
-        public String name = "";
+        public String path = "";
         @OutputPort
         public ESObject object;
         @OutputPort
@@ -196,28 +202,144 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
-            ESObject root = ScriptTargets.wired(ctx.getNode(), "from")
-                    ? ctx.getInput("from", ESObject.class, null)
-                    : context == null ? null : context.owner();
-            String name = ctx.getInput("name", String.class, "");
-            ESObject found = root == null || name == null || name.isEmpty() ? null : root.findByName(name);
+            ESObject root = fromOf(ctx);
+            String path = ctx.getInput("path", String.class, "");
+            ESObject found = findByPath(root, path);
             ctx.setOutput("object", found);
             ctx.setOutput("ok", found != null);
         }
     }
 
     /**
+     * Every object of the subtree with that name, in hierarchy order — for the case a name is
+     * shared on purpose (every {@code socket}, every {@code hitbox}). Empty name: every object
+     * below {@code from}. Feed it to the list nodes, or to {@code For Each}.
+     */
+    @NodeAttribute(name = "es_get_objects", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetObjects extends AnnotatedNode {
+
+        @InputPort
+        public ESObject from;
+        @InputPort
+        public String name = "";
+        @OutputPort
+        public List<ESObject> objects;
+        @OutputPort
+        public int count;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESObject root = fromOf(ctx);
+            String name = ctx.getInput("name", String.class, "");
+            List<ESObject> found = new ArrayList<>();
+            if (root != null) {
+                collectObjects(root, name == null ? "" : name, found);
+            }
+            ctx.setOutput("objects", found);
+            ctx.setOutput("count", found.size());
+        }
+    }
+
+    /** The {@code from} pin: wired, the object that arrived (null included); unwired, the owner. */
+    @Nullable
+    private static ESObject fromOf(EvalContext ctx) {
+        if (ScriptTargets.wired(ctx.getNode(), "from")) {
+            return ctx.getInput("from", ESObject.class, null);
+        }
+        ScriptContext context = contextOf(ctx);
+        return context == null ? null : context.owner();
+    }
+
+    /** {@code a/b/c} walks children by name from {@code root}; a bare name searches the subtree. */
+    @Nullable
+    static ESObject findByPath(@Nullable ESObject root, @Nullable String path) {
+        if (root == null || path == null || path.isEmpty()) {
+            return null;
+        }
+        if (path.indexOf('/') < 0) {
+            return root.findByName(path);
+        }
+        ESObject at = root;
+        for (String segment : path.split("/")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            ESObject next = null;
+            for (ESObject child : at.childObjects()) {
+                if (segment.equals(child.name())) {
+                    next = child;
+                    break;
+                }
+            }
+            if (next == null) {
+                return null;
+            }
+            at = next;
+        }
+        return at == root ? null : at;
+    }
+
+    /** Every object strictly below {@code root} named {@code name} (or all of them, for an empty name), depth first. */
+    private static void collectObjects(ESObject root, String name, List<ESObject> out) {
+        for (ESObject child : root.childObjects()) {
+            if (name.isEmpty() || name.equals(child.name())) {
+                out.add(child);
+            }
+            collectObjects(child, name, out);
+        }
+    }
+
+    /** The component-type option the component nodes share: a list of the ids the Add Component menu offers. */
+    static void defineComponentTypeOption(IOptionDefinitionContext ctx) {
+        ctx.addOption(TYPE_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    List<String> ids = new ArrayList<>();
+                    for (ESComponentType candidate : ESComponents.all()) {
+                        ids.add(candidate.id());
+                    }
+                    Collections.sort(ids);
+                    group.addConfigurator(new SelectorConfigurator<>("es.node.option.component_type",
+                            () -> value.getValue() instanceof String id ? id : "",
+                            value::setValue, "", false, ids, Function.identity()));
+                }))
+                .build();
+    }
+
+    public static final String TYPE_OPTION = "type";
+
+    /** The object's own components of that type, in the order they sit on it — empty type: all of them. */
+    static List<ESComponent> componentsOf(@Nullable ESObject object, @Nullable String type) {
+        List<ESComponent> found = new ArrayList<>();
+        if (object == null) {
+            return found;
+        }
+        for (ESComponent candidate : object.components()) {
+            if (type == null || type.isEmpty() || type.equals(candidate.type())) {
+                found.add(candidate);
+            }
+        }
+        return found;
+    }
+
+    /**
      * Unreal's {@code Get Component By Class}: the component of the chosen type on an object
      * (unwired: the owner). The object's own only — a component on a child is another object's.
+     * {@code index} picks among several of the type (a second script component), from 0;
+     * {@code Get ESComponents} lists them all.
      */
     @NodeAttribute(name = "es_get_component", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class GetComponent extends AnnotatedNode {
 
-        public static final String TYPE_OPTION = "type";
+        /** Kept for the graphs and tests that name it here. */
+        public static final String TYPE_OPTION = EsScriptNodes.TYPE_OPTION;
 
         @InputPort
         public ESObject target;
+        /** Which one, when the object has several of the type — 0 is the first. */
+        @InputPort
+        public int index = 0;
         @OutputPort
         public ESComponent component;
         @OutputPort
@@ -225,38 +347,81 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
-            ctx.addOption(TYPE_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
-                    .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        List<String> ids = new ArrayList<>();
-                        for (ESComponentType candidate : ESComponents.all()) {
-                            ids.add(candidate.id());
-                        }
-                        Collections.sort(ids);
-                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.component_type",
-                                () -> value.getValue() instanceof String id ? id : "",
-                                value::setValue, "", false, ids, Function.identity()));
-                    }))
-                    .build();
+            defineComponentTypeOption(ctx);
         }
 
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            ESObject object = ScriptTargets.of(ctx, context, "Get Component");
+            ESObject object = ScriptTargets.of(ctx, context, "Get ESComponent");
             String id = ctx.getOption(TYPE_OPTION, String.class, "");
-            ESComponent found = null;
-            if (object != null && id != null && !id.isEmpty()) {
-                for (ESComponent candidate : object.components()) {
-                    if (id.equals(candidate.type())) {
-                        found = candidate;
-                        break;
-                    }
-                }
-            }
+            Integer index = ctx.getInput("index", Integer.class, 0);
+            int at = index == null ? 0 : index;
+            List<ESComponent> candidates = id == null || id.isEmpty() ? List.of() : componentsOf(object, id);
+            ESComponent found = at >= 0 && at < candidates.size() ? candidates.get(at) : null;
             ctx.setOutput("component", found);
             ctx.setOutput("ok", found != null);
+        }
+    }
+
+    /**
+     * Unreal's {@code Get Components By Class}: every component of the chosen type on the object
+     * (unwired: the owner), in the order they sit on it. Empty type: all of the object's components.
+     */
+    @NodeAttribute(name = "es_get_components", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetComponents extends AnnotatedNode {
+
+        @InputPort
+        public ESObject target;
+        @OutputPort
+        public List<ESComponent> components;
+        @OutputPort
+        public int count;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineComponentTypeOption(ctx);
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ESObject object = ScriptTargets.of(ctx, context, "Get ESComponents");
+            List<ESComponent> found = componentsOf(object, ctx.getOption(TYPE_OPTION, String.class, ""));
+            ctx.setOutput("components", found);
+            ctx.setOutput("count", found.size());
+        }
+    }
+
+    /** Whether a component is switched on — the reading half of {@code Set ESComponent Enabled}. */
+    @NodeAttribute(name = "es_is_component_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsComponentEnabled extends AnnotatedNode {
+
+        @InputPort
+        public ESComponent component;
+        @OutputPort
+        public boolean enabled;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESComponent component = ctx.getInput("component", ESComponent.class, null);
+            ctx.setOutput("enabled", component != null && component.isEnabled());
+        }
+    }
+
+    /** The object a component sits on — back from a component to an {@code ESObject} pin. */
+    @NodeAttribute(name = "es_get_component_owner", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetComponentOwner extends AnnotatedNode {
+
+        @InputPort
+        public ESComponent component;
+        @OutputPort
+        public ESObject object;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESComponent component = ctx.getInput("component", ESComponent.class, null);
+            ctx.setOutput("object", component == null ? null : component.owner());
         }
     }
 
@@ -311,7 +476,7 @@ public final class EsScriptNodes {
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group ->
                         group.addConfigurator(InspectorFields.assetRef("es.node.option.script",
-                                InspectorFields.AssetKind.SCRIPT,
+                                ESAssetKinds.SCRIPT,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
                 .build();

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -53,7 +54,7 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
             NotifyHandlers.ship(ID, ScriptNotifyHandler::new);
 
     @Configurable(name = "es.notify.script", tips = "es.notify.script.tips")
-    @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
+    @ESAssetRef(ESAssetKinds.SCRIPT_ID)
     private AssetRef script = AssetRef.EMPTY;
 
     /**

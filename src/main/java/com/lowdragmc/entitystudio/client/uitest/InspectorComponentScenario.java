@@ -255,20 +255,7 @@ public class InspectorComponentScenario implements UIScenario {
         // ---- a script's exposed variables are Details rows on its component (doc 24 §12.3 item 5) ----
         s.group("a script's exposed variable is a row on the script component", g -> g
                 .step("give the subject a script declaring an exposed 'speed' of 2", ctx -> {
-                    var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
-                    var speed = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                            graph.graphModel.createVariable("speed", float.class, 2f,
-                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-                    speed.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
-                    graph.graphModel.createVariable("hidden", float.class, 1f,
-                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-                    var weapon = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
-                            graph.graphModel.createVariable("weapon", ESObject.class, null,
-                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
-                    weapon.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
-                    String ref = com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
-                            com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource.INSTANCE, "UiTestVars",
-                            graph.graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+                    String ref = writeVarsScript(false);
                     var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
                     script.setScriptRef(ref);
                     subject(ctx).addComponent(script);
@@ -326,13 +313,111 @@ public class InspectorComponentScenario implements UIScenario {
                     Object seen = script.runner() == null ? null : script.runner().variable("speed");
                     return seen instanceof Float f && Math.abs(f - 5f) < 1e-4f;
                 })
+                // every asset kind is a variable type (doc 24 §12.9): the row is that kind's picker
+                .check("an exposed montage variable is the montage picker row, empty to begin with", ctx -> {
+                    var row = labelledRow(ctx, "attack");
+                    ctx.log("attack row = " + (row == null ? null : row.getClass().getSimpleName()));
+                    // the picker's value is the library path, "" for none — not null
+                    return row instanceof com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?> picker
+                            && (picker.getValue() == null || picker.getValue().isEmpty());
+                })
+                .check("an exposed ESComponent variable is the component-drop reference row", ctx ->
+                        labelledRow(ctx, "brainScript") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator)
                 .screenshot("81_inspector_script_variable"));
+
+        // ---- a component reference is set by dragging a component's bar onto the row (doc 24 §12.9) ----
+        // the source is the Script group's own bar: pressing it must not fold the group, or the row
+        // being aimed at is gone before the drop
+        EsUiTest.drag(s, "drag the Script bar onto the 'brainScript' row",
+                ctx -> center(scriptGroup(ctx).label),
+                ctx -> center(labelledRow(ctx, "brainScript")));
+        s.settleMs(400)
+                .check("the group did not fold on the press", ctx -> !scriptGroup(ctx).isCollapse())
+                .check("the component holds a reference to that component: this object's script[0]", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    Object own = script.variableOverride("brainScript");
+                    ctx.log("brainScript override = " + own);
+                    return own instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
+                            && subject(ctx).uuid().equals(ref.object())
+                            && com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE.equals(ref.type())
+                            && ref.index() == 0;
+                })
+                .check("and the runner's store resolves it to the component itself", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    return script.runner() != null && script.runner().variable("brainScript") == script;
+                })
+                .check("the row shows it", ctx -> {
+                    var row = (com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator) labelledRow(ctx, "brainScript");
+                    return row.getValue() == component(ctx, "script");
+                })
+                .screenshot("81b_inspector_component_reference");
+
+        // ---- saving the script over brings its new variable up with no refresh by hand (review point 5) ----
+        s.group("saving the script over refreshes the rows on its own", g -> g
+                .step("save the script asset over with an extra exposed 'extra' of 3", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    String again = writeVarsScript(true);
+                    ctx.log("saved over as " + again);
+                    ctx.require("the same asset the component points at, not a second one",
+                            again.equals(script.scriptRef()));
+                })
+                .waitUntil("the 'extra' row came up under the script component, unasked", ctx -> numberRow(ctx, "extra") != null)
+                .check("showing its default, 3", ctx -> Float.parseFloat(numberRow(ctx, "extra").textField.getText()) == 3f)
+                .check("the value typed before survived the rebuild, in the component and on the row", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    return script.variableOverride("speed") instanceof Float f && Math.abs(f - 5f) < 1e-4f
+                            && numberRow(ctx, "speed") != null
+                            && Float.parseFloat(numberRow(ctx, "speed").textField.getText()) == 5f;
+                })
+                .check("and so did the component reference", ctx -> {
+                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                    return script.runner() != null && script.runner().variable("brainScript") == script;
+                })
+                .screenshot("81c_inspector_script_refreshed"));
 
         s.settleMs(300).screenshot("82_inspector_after");
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
     private static final String UNFOLDED = "es.inspector.unfolded_groups";
+
+    /**
+     * The script the subject is given, written to the library under one name — so the second call
+     * saves it over, the way the script editor's save does, and the component notices by the tag's
+     * identity. Exposed: {@code speed} 2, {@code weapon} (ESObject), {@code attack} (montage asset),
+     * {@code brainScript} (ESComponent); private: {@code hidden}; and, saved over, an exposed
+     * {@code extra} of 3.
+     */
+    private static String writeVarsScript(boolean withExtra) {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var local = com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL;
+        exposed(model.createVariable("speed", float.class, 2f, local));
+        model.createVariable("hidden", float.class, 1f, local);
+        exposed(model.createVariable("weapon", ESObject.class, null, local));
+        exposed(model.createVariable("attack", String.class, "", local)).setDataTypeHandle(
+                com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                        com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE));
+        exposed(model.createVariable("brainScript", ESComponent.class, null, local));
+        if (withExtra) {
+            exposed(model.createVariable("extra", float.class, 3f, local));
+        }
+        return com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
+                com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource.INSTANCE, "UiTestVars",
+                model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+    }
+
+    private static com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase exposed(Object declaration) {
+        var model = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase) declaration;
+        model.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        return model;
+    }
+
+    /** The middle of an element, for a drag between two computed points. */
+    private static float[] center(com.lowdragmc.lowdraglib2.gui.ui.UIElement element) {
+        return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
+                element.getPositionY() + element.getSizeHeight() / 2f};
+    }
 
     /**
      * Two clicks at one aimed point, inside the double-click window.

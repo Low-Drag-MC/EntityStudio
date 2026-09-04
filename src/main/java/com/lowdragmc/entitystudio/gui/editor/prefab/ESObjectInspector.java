@@ -26,7 +26,11 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The Inspector's view of one {@link ESObject} — object name, transform, one collapsible group per
@@ -82,13 +86,59 @@ public class ESObjectInspector implements IConfigurable {
         if (proxy != null) {
             proxy.data().transform().buildConfigurator(father);   // the object's own local TRS
         }
+        detailsEpochs.clear();
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());
             component.buildConfigurator(group);
             decorateComponentBar(group, component);
+            // a group the user opened stays open across a rebuild — a refresh (a script saved over,
+            // a component switched) would otherwise fold every component away again
+            group.setCollapse(!UNFOLDED.contains(foldKey(component)));
             father.addConfigurators(group);
+            detailsEpochs.put(component, component.detailsEpoch());
         }
         father.addConfigurators(createAddComponentRow());
+    }
+
+    /** What each component's rows were built from — see {@link #detailsChanged()}. */
+    private final Map<ESComponent, Integer> detailsEpochs = new HashMap<>();
+
+    /**
+     * Whether a component on show has new rows to build since the pane was built — a script saved
+     * over with another exposed variable. The editor polls this every tick for the object on show
+     * and asks for a refresh when it says so; the rows themselves cannot, since the change may be
+     * that there are rows where there were none.
+     */
+    public boolean detailsChanged() {
+        for (var entry : detailsEpochs.entrySet()) {
+            if (entry.getKey().detailsEpoch() != entry.getValue()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Which component groups are open, by object and component, for the session — Unity remembers
+     * its foldouts the same way. Keyed by the component's place rather than the component, which
+     * a rebuild from a fresh instantiation replaces.
+     */
+    private static final Set<String> UNFOLDED = new HashSet<>();
+
+    private static String foldKey(ESComponent component) {
+        ESObject owner = component.owner();
+        int index = 0;
+        if (owner != null) {
+            for (ESComponent other : owner.components()) {
+                if (other == component) {
+                    break;
+                }
+                if (other.type().equals(component.type())) {
+                    index++;
+                }
+            }
+        }
+        return (owner == null ? "?" : owner.uuid().toString()) + "/" + component.type() + "#" + index;
     }
 
     // ---- the component header bar ----
@@ -117,6 +167,39 @@ public class ESObjectInspector implements IConfigurable {
         group.label.layout(layout -> layout.flex(1));
         group.label.setOverflowVisible(false);
         group.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        // the bar is also where a component reference is dragged from: onto an ESComponent row of
+        // another component, or an exposed ESComponent variable of a script — the way a Hierarchy
+        // row is dragged onto an ESObject row. Press, then leave the bar with the button held, the
+        // way a resource tile starts its drag. The bar's own fold fires on the press, which would
+        // fold the rows away under a drag that has only just begun, so the press is taken here and
+        // the fold moved to the release: a click without a move still folds, a drag does not.
+        boolean[] pressed = new boolean[1];
+        group.label.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 0) {
+                pressed[0] = true;
+                e.stopPropagation();
+            }
+        });
+        group.label.addEventListener(UIEvents.MOUSE_UP, e -> {
+            if (pressed[0] && e.button == 0) {
+                pressed[0] = false;
+                boolean open = group.isCollapse();
+                group.setCollapse(!open);
+                String key = foldKey(component);
+                if (open) {
+                    UNFOLDED.add(key);
+                } else {
+                    UNFOLDED.remove(key);
+                }
+            }
+        });
+        group.label.addEventListener(UIEvents.MOUSE_LEAVE, e -> {
+            if (pressed[0]) {
+                pressed[0] = false;
+                group.label.startDrag(component,
+                        com.lowdragmc.entitystudio.client.prefab.ComponentIcons.of(component.componentType()));
+            }
+        });
 
         var toggle = new Toggle()
                 .setOn(component.isEnabled(), false)

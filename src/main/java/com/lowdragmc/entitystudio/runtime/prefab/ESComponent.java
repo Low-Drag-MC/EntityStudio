@@ -437,6 +437,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * A number that changes whenever the <b>set of Details rows</b> this component would build has
+     * changed under the Inspector — not a value on a row, which the row itself follows, but the
+     * rows: a script component whose script was saved over with a new exposed variable. The editor
+     * polls it for the object on show and rebuilds the pane when it moves. Editor only; nothing in
+     * a game world reads it, so a component may resolve its asset afresh in here.
+     */
+    public int detailsEpoch() {
+        return 0;
+    }
+
+    /**
      * The rest of this component's frame, <b>on whatever thread the driver has spare</b>.
      *
      * <p>Called immediately after {@link #updateFrame} and only for the same frame — so a component

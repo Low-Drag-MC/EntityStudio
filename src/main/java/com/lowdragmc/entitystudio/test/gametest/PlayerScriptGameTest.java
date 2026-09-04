@@ -1143,7 +1143,7 @@ public final class PlayerScriptGameTest {
                 new Vector2f(0, 0));
         NodeModel controls = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.GetObject.class,
                 new Vector2f(0, 200));
-        GraphAuthoring.setInputConstant(controls, "name", "controls");
+        GraphAuthoring.setInputConstant(controls, "path", "controls");
         NodeModel jump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
         GraphAuthoring.setOption(jump, "flag", "JUMP");
         GraphAuthoring.wire(model, controls, "object", jump, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);

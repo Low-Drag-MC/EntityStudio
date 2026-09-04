@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -53,6 +57,7 @@ public final class EditorAssetBridge {
         }
         installed = true;
         PrefabAssets.installClient(new LibraryResolver());
+        registerPickers();
         InspectorFields.install(new EditorFields());
     }
 
@@ -195,9 +200,9 @@ public final class EditorAssetBridge {
 
     private static final class EditorFields implements InspectorFields.Factory {
         @Override
-        public Configurator assetRef(String name, InspectorFields.AssetKind kind,
+        public Configurator assetRef(String name, ESAssetKind kind,
                                      Supplier<String> getter, Consumer<String> setter) {
-            return assetRefRow(name, kind, getter, setter);
+            return AssetPickers.row(name, kind, getter, setter);
         }
 
         @Override
@@ -205,34 +210,33 @@ public final class EditorAssetBridge {
                                       Consumer<ESObject> setter, Supplier<ESObject> root) {
             return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
         }
+
+        @Override
+        public Configurator componentRef(String name, Supplier<ESComponentRef> getter,
+                                         Consumer<ESComponent> setter, Supplier<ESObject> root) {
+            return new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, "None");
+        }
     }
 
-    private static Configurator assetRefRow(String name, InspectorFields.AssetKind kind,
-                                            Supplier<String> getter, Consumer<String> setter) {
-        return switch (kind) {
-            case MESH -> new AssetRefConfigurator<>(name, getter, setter,
-                    MeshResource.INSTANCE, Mesh.class, ref -> Icons.MESH);
-            case MATERIAL -> new AssetRefConfigurator<>(name, getter, setter,
-                    MaterialResource.INSTANCE, MaterialData.class, EditorAssetBridge::materialPreview);
-            case CLIP -> new AssetRefConfigurator<>(name, getter, setter,
-                    ClipResource.INSTANCE, Clip.class, ref -> Icons.FILE);
-            case SKELETON -> new AssetRefConfigurator<>(name, getter, setter,
-                    SkeletonResource.INSTANCE, Skeleton.class, ref -> Icons.FILE);
-            case BLUEPRINT -> new AssetRefConfigurator<>(name, getter, setter,
-                    AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
-            case BLEND_SPACE -> new AssetRefConfigurator<>(name, getter, setter,
-                    BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
-            case INPUT_ACTION -> new AssetRefConfigurator<>(name, getter, setter,
-                    InputActionResource.INSTANCE, InputActionDef.class, ref -> Icons.LEFT_CLICK);
-            case INPUT_CONTEXT -> new AssetRefConfigurator<>(name, getter, setter,
-                    InputContextResource.INSTANCE, InputContextDef.class,
-                    ref -> Icons.WIDGET_SETTING);
-            case SCRIPT -> new AssetRefConfigurator<>(name, getter, setter,
-                    ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
-            case MONTAGE -> new AssetRefConfigurator<>(name, getter, setter,
-                    MontageResource.INSTANCE, com.lowdragmc.entitystudio.core.montage.Montage.class,
-                    ref -> Icons.FILE);
-        };
+    /**
+     * The built-in kinds' pickers. An add-on registers its own the same way, after registering the
+     * kind with {@code ESAssetKinds.register} on both sides.
+     */
+    private static void registerPickers() {
+        AssetPickers.register(ESAssetKinds.MESH, MeshResource.INSTANCE, Mesh.class, ref -> Icons.MESH);
+        AssetPickers.register(ESAssetKinds.MATERIAL, MaterialResource.INSTANCE, MaterialData.class,
+                EditorAssetBridge::materialPreview);
+        AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, Clip.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, Skeleton.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.BLUEPRINT, AnimationBlueprintResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, BlendSpace.class, ref -> Icons.FILE);
+        AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, InputActionDef.class,
+                ref -> Icons.LEFT_CLICK);
+        AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE, InputContextDef.class,
+                ref -> Icons.WIDGET_SETTING);
+        AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
+                com.lowdragmc.entitystudio.core.montage.Montage.class, ref -> Icons.FILE);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

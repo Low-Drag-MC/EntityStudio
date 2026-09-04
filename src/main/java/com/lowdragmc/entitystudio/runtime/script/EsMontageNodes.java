@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -136,18 +137,13 @@ public final class EsMontageNodes {
 
     /**
      * The montage pin every steering node carries — Unreal's {@code Montage to Play}: an
-     * <b>input</b>, so a variable or another node can feed it, with the library picker as its
-     * editor while it is unwired. A montage reference is the asset's library path, a string, so
-     * a String variable in the blackboard is a montage variable.
+     * <b>input</b> of the montage asset type ({@link EsAssetTypeHandles}), so a Montage variable or
+     * another node can feed it, with the library picker as its editor while it is unwired (the
+     * picker comes with the type). The value is the asset's library path.
      */
     static void defineMontagePin(IPortDefinitionContext ctx) {
-        ctx.addInputPort(MONTAGE_PIN, TypeHandles.STRING)
+        ctx.addInputPort(MONTAGE_PIN, EsAssetTypeHandles.of(ESAssetKinds.MONTAGE))
                 .withDefaultValue("")
-                .withConfigurable((value, type) -> IConfigurable.create(group ->
-                        group.addConfigurator(InspectorFields.assetRef("es.node.option.montage",
-                                InspectorFields.AssetKind.MONTAGE,
-                                () -> value.getValue() instanceof String ref ? ref : "",
-                                value::setValue))))
                 .build();
     }
 

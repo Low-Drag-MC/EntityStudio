@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -68,7 +69,7 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         // the rest of this refactor exists to remove: a reference to an asset is a reference to an
         // asset, whether it is held by a component, a node option or a row in a list.
         row.addConfigurators(InspectorFields.assetRef("es.input.action",
-                InspectorFields.AssetKind.INPUT_ACTION,
+                ESAssetKinds.INPUT_ACTION,
                 () -> getter.get().actionId(),
                 action -> setter.accept(new InputBinding(getter.get().key(), remap(getter, action)))));
 

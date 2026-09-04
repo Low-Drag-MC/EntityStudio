@@ -410,6 +410,104 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * The rest of the object and component kit (design doc 24 §12.9): a path into the tree, the
+     * list forms, the index among several components of one type, the enabled read, the way back
+     * from a component to its object. The tree: root (this script) → brain (two script components)
+     * → hand.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theObjectAndComponentKitReachesEverythingInTheTree(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(kitScript(), null, root -> {
+            ESObject brain = root.findByName("brain");
+            ScriptComponent second = new ScriptComponent();
+            second.setScriptRef(Library.BRAIN_REF);
+            brain.addComponent(second);
+            brain.addChild(new ESObject("hand"));
+        }, brainScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        ESObject brain = root.owner().findByName("brain");
+        ESLevelRuntime.tick(entity);
+        EsScriptRunner runner = root.runner();
+        assertEq(helper, "Get ESObject walks a path: brain/hand", true, runner.variable("pathOk"));
+        assertEq(helper, "and a bare name finds a grandchild", true, runner.variable("bareOk"));
+        assertEq(helper, "a wrong path finds nothing", false, runner.variable("wrongOk"));
+        assertEq(helper, "Get ESObjects with no name lists every object below the root", 2f,
+                ((Number) runner.variable("allBelow")).floatValue(), EPS);
+        assertEq(helper, "Get ESComponent index 1 is the brain's second script component",
+                brain.components().stream().filter(c -> c instanceof ScriptComponent).toList().get(1),
+                runner.variable("secondScript"));
+        assertEq(helper, "Get ESComponents counts both", 2f, ((Number) runner.variable("scriptCount")).floatValue(), EPS);
+        assertEq(helper, "index 2 is nothing", false, runner.variable("thirdOk"));
+        assertEq(helper, "Is ESComponent Enabled reads the switch", true, runner.variable("firstEnabled"));
+        assertEq(helper, "Get ESComponent Owner is the brain", brain, runner.variable("ownerOfSecond"));
+
+        ((ScriptComponent) runner.variable("secondScript")).setEnabled(false);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "switched off, Is ESComponent Enabled says so", false, runner.variable("secondEnabled"));
+        helper.succeed();
+    }
+
+    /** Tick → the kit's readings into variables. */
+    private static CompoundTag kitScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel path = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        GraphAuthoring.setInputConstant(path, "path", "brain/hand");
+        NodeModel bare = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 250));
+        GraphAuthoring.setInputConstant(bare, "path", "hand");
+        NodeModel wrong = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 350));
+        GraphAuthoring.setInputConstant(wrong, "path", "hand/brain");
+        NodeModel all = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 450));
+        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 550));
+        GraphAuthoring.setInputConstant(brain, "path", "brain");
+        NodeModel second = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 550));
+        GraphAuthoring.setOption(second, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(second, "index", 1);
+        GraphAuthoring.wire(model, brain, "object", second, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel third = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 650));
+        GraphAuthoring.setOption(third, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(third, "index", 2);
+        GraphAuthoring.wire(model, brain, "object", third, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel first = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 750));
+        GraphAuthoring.setOption(first, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, "object", first, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel scripts = GraphAuthoring.addNode(model, EsScriptNodes.GetComponents.class, new Vector2f(300, 850));
+        GraphAuthoring.setOption(scripts, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, "object", scripts, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel firstEnabled = GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(600, 750));
+        GraphAuthoring.wire(model, first, "component", firstEnabled, "component");
+        NodeModel secondEnabled = GraphAuthoring.addNode(model, EsScriptNodes.IsComponentEnabled.class, new Vector2f(600, 550));
+        GraphAuthoring.wire(model, second, "component", secondEnabled, "component");
+        NodeModel ownerOfSecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponentOwner.class, new Vector2f(600, 600));
+        GraphAuthoring.wire(model, second, "component", ownerOfSecond, "component");
+
+        NodeModel chain = setFrom(model, "pathOk", path, "ok", 300, 0);
+        GraphAuthoring.wire(model, tick, "next", chain, "trigger");
+        NodeModel[] steps = {
+                setFrom(model, "bareOk", bare, "ok", 500, 0),
+                setFrom(model, "wrongOk", wrong, "ok", 700, 0),
+                setFrom(model, "allBelow", all, "count", 900, 0),
+                setFrom(model, "secondScript", second, "component", 1100, 0),
+                setFrom(model, "scriptCount", scripts, "count", 1300, 0),
+                setFrom(model, "thirdOk", third, "ok", 1500, 0),
+                setFrom(model, "firstEnabled", firstEnabled, "enabled", 1700, 0),
+                setFrom(model, "secondEnabled", secondEnabled, "enabled", 1900, 0),
+                setFrom(model, "ownerOfSecond", ownerOfSecond, "object", 2100, 0),
+        };
+        for (NodeModel step : steps) {
+            GraphAuthoring.wire(model, chain, "next", step, "trigger");
+            chain = step;
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
      * Root script: Tick → Set Script Variable(target = brain, script = the brain's, "speed", 7 as a
      * typed constant) → Set Script Variable(brain, "hidden", 9) → hiddenOk → Set Script Variable
      * (brain, script = the ROOT's own asset, "speed", 9) → castOk; peek = Get Script Variable
@@ -427,7 +525,7 @@ public final class ScriptContextGameTest {
         switchOff.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
         NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 200));
-        GraphAuthoring.setInputConstant(brain, "name", "brain");
+        GraphAuthoring.setInputConstant(brain, "path", "brain");
         // 9, for the two pins that stay untyped (a private name, a script that does not declare speed)
         NodeModel nine = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 500));
         GraphAuthoring.setInputConstant(nine, PortIds.in(1), 9f);
@@ -514,6 +612,76 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
         NodeModel setTicks = setFrom(model, "ticks", add, "out", 1000, 0);
         GraphAuthoring.wire(model, setHiddenSeen, "next", setTicks, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * An exposed <b>ESComponent</b> variable: set to the brain's script component, the running
+     * script reads that component; the component keeps it as a reference by object uuid, type and
+     * place, which survives its NBT and follows a uuid remap.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExposedComponentVariableIsAReferenceToOneComponent(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(componentReferenceScript(), null, root -> {
+            ESObject brain = root.findByName("brain");
+            ScriptComponent second = new ScriptComponent();
+            second.setScriptRef(Library.BRAIN_REF);
+            brain.addComponent(second);
+        }, brainScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        ESObject brain = root.owner().findByName("brain");
+        java.util.List<ScriptComponent> scripts = brain.components().stream()
+                .filter(c -> c instanceof ScriptComponent).map(c -> (ScriptComponent) c).toList();
+        assertEq(helper, "the brain carries two script components", 2, scripts.size());
+        EsScriptRunner runner = root.runner();
+        assertTrue(helper, "unset, the script reads null", runner.variable("seenComponent") == null);
+
+        root.setVariable("brainScript", scripts.get(1));
+        Object stored = root.variableOverride("brainScript");
+        assertTrue(helper, "kept as a reference: " + stored,
+                stored instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
+                        && brain.uuid().equals(ref.object()) && ScriptComponent.TYPE.equals(ref.type()) && ref.index() == 1);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "and the running script reads the second script component itself",
+                runner.variable("seenComponent") == scripts.get(1));
+
+        CompoundTag saved = root.serialize();
+        ScriptComponent copy = new ScriptComponent();
+        copy.deserialize(saved);
+        assertTrue(helper, "the reference survives the component's NBT, readable off any tree",
+                copy.variableOverride("brainScript") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
+                        && ref.index() == 1);
+
+        java.util.UUID elsewhere = java.util.UUID.randomUUID();
+        root.remapReferences(java.util.Map.of(brain.uuid(), elsewhere));
+        assertTrue(helper, "a uuid remap carries it along",
+                root.variableOverride("brainScript") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef ref
+                        && elsewhere.equals(ref.object()));
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "and, pointing at no object of this tree, the script reads null again",
+                runner.variable("seenComponent") == null);
+        helper.succeed();
+    }
+
+    /** Tick → seenComponent = brainScript (exposed, ESComponent). */
+    private static CompoundTag componentReferenceScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var brainScript = (VariableDeclarationModelBase) model.createVariable("brainScript",
+                com.lowdragmc.entitystudio.runtime.prefab.ESComponent.class, null,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        brainScript.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        var read = model.createVariableNode(brainScript, new Vector2f(200, 150), null, null);
+        NodeModel setSeen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(setSeen, "varName", "seenComponent");
+        model.createWire(GraphAuthoring.port(setSeen, "value", true), read.getOutputPort());
+        GraphAuthoring.wire(model, tick, "next", setSeen, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

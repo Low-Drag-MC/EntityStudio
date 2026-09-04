@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
@@ -37,14 +39,17 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
     @Override
     public Configurator create(String name, Supplier<AssetRef> supplier, Consumer<AssetRef> consumer,
                                boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
-        // An unannotated field still gets a working row rather than a component that cannot be
-        // edited at all. MESH is the stand-in and it is arbitrary — the annotation is what makes the
-        // row right, and this only decides which library an unannotated field browses. It used to be
-        // PREFAB, which stopped meaning anything when prefabs became the editor's document rather
-        // than a browsable resource.
-        InspectorFields.AssetKind kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
-                ? field.getAnnotation(ESAssetRef.class).value()
-                : InspectorFields.AssetKind.MESH;
+        // An unannotated field, or one naming a kind nobody registered, still gets a working row
+        // rather than a component that cannot be edited at all. MESH is the stand-in and it is
+        // arbitrary — the annotation is what makes the row right, and this only decides which
+        // library such a field browses. It used to be PREFAB, which stopped meaning anything when
+        // prefabs became the editor's document rather than a browsable resource.
+        ESAssetKind kind = field != null && field.isAnnotationPresent(ESAssetRef.class)
+                ? ESAssetKinds.byId(field.getAnnotation(ESAssetRef.class).value())
+                : null;
+        if (kind == null) {
+            kind = ESAssetKinds.MESH;
+        }
         return InspectorFields.assetRef(name, kind,
                 () -> supplier.get() == null ? "" : supplier.get().ref(),
                 ref -> consumer.accept(AssetRef.of(ref)));

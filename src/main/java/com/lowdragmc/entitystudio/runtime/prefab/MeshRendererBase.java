@@ -29,7 +29,7 @@ import java.util.Arrays;
 public abstract class MeshRendererBase extends ESComponent {
 
     @Configurable(name = "entitystudio.renderer.mesh")
-    @ESAssetRef(InspectorFields.AssetKind.MESH)
+    @ESAssetRef(ESAssetKinds.MESH_ID)
     private AssetRef mesh = AssetRef.EMPTY;
 
     /**
@@ -187,7 +187,7 @@ public abstract class MeshRendererBase extends ESComponent {
         for (int slot = 0; slot < materials.length; slot++) {
             int s = slot;
             father.addConfigurators(InspectorFields.assetRef("Material " + s,
-                    InspectorFields.AssetKind.MATERIAL,
+                    ESAssetKinds.MATERIAL,
                     () -> s < materials.length ? materials[s] : "",
                     name -> {
                         if (s < materials.length) {

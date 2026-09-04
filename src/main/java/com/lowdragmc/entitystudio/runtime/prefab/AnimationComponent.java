@@ -26,10 +26,10 @@ import java.util.function.Supplier;
 public class AnimationComponent extends PoseSourceComponent implements ITransportTarget {
 
     @Configurable(name = "entitystudio.animation.clip")
-    @ESAssetRef(InspectorFields.AssetKind.CLIP)
+    @ESAssetRef(ESAssetKinds.CLIP_ID)
     private AssetRef clip = AssetRef.EMPTY;
     @Configurable(name = "es.abp.skeleton")
-    @ESAssetRef(InspectorFields.AssetKind.SKELETON)
+    @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
     @Configurable(name = "speed")
     private float speed = 1f;

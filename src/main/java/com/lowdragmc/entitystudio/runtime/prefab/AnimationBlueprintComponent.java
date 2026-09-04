@@ -50,10 +50,10 @@ import java.util.function.Supplier;
 public class AnimationBlueprintComponent extends PoseSourceComponent implements ITransportTarget {
 
     @Configurable(name = "es.abp.blueprint")
-    @ESAssetRef(InspectorFields.AssetKind.BLUEPRINT)
+    @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
     private AssetRef blueprint = AssetRef.EMPTY;
     @Configurable(name = "es.abp.skeleton")
-    @ESAssetRef(InspectorFields.AssetKind.SKELETON)
+    @ESAssetRef(ESAssetKinds.SKELETON_ID)
     private AssetRef skeleton = AssetRef.EMPTY;
     /**
      * Blueprints whose animation layers override this one's — Unreal's {@code Link Anim Class

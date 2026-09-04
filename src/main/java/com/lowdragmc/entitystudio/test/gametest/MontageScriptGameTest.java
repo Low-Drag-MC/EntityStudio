@@ -376,7 +376,7 @@ public final class MontageScriptGameTest {
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel owner = addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(-300, 150));
         NodeModel weapon = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
-        setInputConstant(weapon, "name", "weapon");
+        setInputConstant(weapon, "path", "weapon");
         wire(model, owner, "object", weapon, "from");
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
         setInputConstant(play, "montage", MONTAGE_REF);
@@ -385,7 +385,7 @@ public final class MontageScriptGameTest {
         NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 600, 0);
         wire(model, play, "next", setPlayed, "trigger");
         NodeModel nobody = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(600, 150));
-        setInputConstant(nobody, "name", "nobody");
+        setInputConstant(nobody, "path", "nobody");
         NodeModel miss = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
         setInputConstant(miss, "montage", MONTAGE_REF);
         wire(model, nobody, "object", miss, ScriptTargets.PORT);
@@ -529,6 +529,68 @@ public final class MontageScriptGameTest {
         assertTrue(helper, "and neither on On Completed", runner.variable("completedA") == null
                 && runner.variable("completedB") == null);
         helper.succeed();
+    }
+
+    /**
+     * A montage as an exposed <b>variable</b> (design doc 24 §12.9): the script declares
+     * {@code attack} of the montage asset type with no default, the instance is given the asset in
+     * the Inspector (here through the same call), and Play Montage plays whatever the variable
+     * names. Unset, it plays nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageVariableFeedsPlayMontage(GameTestHelper helper) {
+        CompoundTag script = variableMontageScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent fresh = new ScriptComponent();
+                    fresh.setScriptRef(SCRIPT_REF);
+                    root.addComponent(fresh);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "the first Tick ran", () -> runner(scripted) != null && runner(scripted).variable("played") != null, 3);
+        assertEq(helper, "with the variable unset, nothing played", -1, runner(scripted).variable("played"));
+        scripted.setVariable("attack", MONTAGE_REF);
+        assertEq(helper, "the instance keeps the asset's path", MONTAGE_REF, scripted.variableOverride("attack"));
+        // the saved shape names the kind: an asset, which is what tells the Inspector to draw the
+        // montage picker rather than a text box — a plain String constant would read back the same
+        CompoundTag saved = (CompoundTag) scripted.serializeAdditionalNBT(Platform.getFrozenRegistry());
+        assertEq(helper, "and saves it as an asset, not a plain constant", "asset",
+                saved.getCompound("attack").getString("kind"));
+        until(helper, pig, "the next Tick played it", () -> runner(scripted).variable("played") instanceof Integer id && id > 0, 3);
+        assertTrue(helper, "on the blueprint", component.montages().isPlaying(montage));
+        helper.succeed();
+    }
+
+    /** Exposed {@code attack} (montage asset type); Tick → Play Montage(montage ← attack) → played, gated on not playing. */
+    private static CompoundTag variableMontageScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var attackVar = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("attack", String.class, "",
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        attackVar.setDataTypeHandle(com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE));
+        attackVar.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel playing = addNode(model, EsMontageNodes.MontageIsPlaying.class, new Vector2f(0, 150));
+        NodeModel branch = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
+        wire(model, playing, "playing", branch, "cond");
+        wire(model, tick, "next", branch, "in");
+        var read = model.createVariableNode(attackVar, new Vector2f(300, 150), null, null);
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
+        model.createWire(port(play, "montage", true), read.getOutputPort());
+        wire(model, branch, "falseExec", play, "trigger");
+        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 900, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** Begin Play → Play Montage → played; each callback pin into its own variable. */

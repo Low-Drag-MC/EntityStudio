@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -320,7 +321,7 @@ public final class EsInputNodes {
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group ->
                         group.addConfigurator(InspectorFields.assetRef("es.node.option.action",
-                                InspectorFields.AssetKind.INPUT_ACTION,
+                                ESAssetKinds.INPUT_ACTION,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
                 .build();

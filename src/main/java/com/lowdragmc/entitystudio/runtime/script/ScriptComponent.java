@@ -15,32 +15,27 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
-import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 
-import java.lang.reflect.Type;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -96,7 +91,7 @@ public class ScriptComponent extends ESComponent
      * until somebody assigns a script.
      */
     @Configurable(name = "es.script.asset", tips = "es.script.asset.tips")
-    @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
+    @ESAssetRef(ESAssetKinds.SCRIPT_ID)
     private AssetRef script = AssetRef.EMPTY;
 
     /**
@@ -128,6 +123,8 @@ public class ScriptComponent extends ESComponent
     private String resolvedScript = "";
     @Nullable
     private CompoundTag resolvedTag;
+    /** Bumped every time the runner is resolved anew or dropped; {@link #detailsEpoch} reports it. */
+    private int runnerEpoch;
 
     private List<NodeModel> beginPlay = List.of();
     private List<NodeModel> endPlay = List.of();
@@ -186,8 +183,13 @@ public class ScriptComponent extends ESComponent
      * default with {@code null}. Takes effect at once on a running script — the next node that
      * reads the variable sees it — and is saved with the component.
      *
-     * <p>Needs the script resolvable, for the variable's declared type; a name the script does
-     * not declare as exposed is refused and said so once.
+     * <p>What a value <i>is</i> for a given variable — an object becomes a uuid reference, a
+     * montage a library path, a number the declared width — is the variable's kind's business
+     * ({@link ScriptVariableKinds}); nothing here branches on a type.
+     *
+     * <p>Needs the script resolvable, for the variable's declaration; before that the value is
+     * kept and applied when a runner appears. A name the script does not declare as exposed is
+     * refused and said so once.
      */
     public void setVariable(String name, @Nullable Object value) {
         EsScriptRunner active = runner();
@@ -203,75 +205,31 @@ public class ScriptComponent extends ESComponent
                     "script {} declares no exposed variable '{}' — the value was not set", script.ref(), name);
             return;
         }
-        if (isObjectReference(declaration)) {
-            // an Object variable: kept as a reference to an object of this tree (by uuid, so it
-            // survives saving and instantiation), handed to the script resolved. No declared
-            // default to fall back to — an unset reference reads null (doc 14 §7.4.3)
-            ESObjectRef ref = value instanceof ESObjectRef given ? given
-                    : new ESObjectRef(value instanceof ESObject object ? object : null);
-            if (!ref.isSet()) {
-                variableOverrides.remove(name);
-                active.setVariable(name, null);
-                return;
-            }
-            CompoundTag tag = new CompoundTag();
-            tag.put(REFERENCE_KEY, ref.serialize());
-            variableOverrides.put(name, tag);
-            active.setVariable(name, ref.resolve(root()));
-            return;
-        }
-        if (value == null) {
+        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+        Object stored = kind.stored(value, root(), declaration);
+        if (stored == null) {
             variableOverrides.remove(name);
             active.clearVariable(name);   // absent, so the graph reads the declaration's default
             return;
         }
-        TypeConstant constant = new TypeConstant();
-        constant.init(declaration.getDataTypeHandle());
-        constant.setValue(coerced(declaration.getDataType(), value));
-        variableOverrides.put(name, TypeConstant.serializeConstant(constant, ESRegistries.lookup()));
-        active.setVariable(name, constant.getValue());
+        variableOverrides.put(name, ScriptVariableKinds.wrap(kind, stored, declaration));
+        active.setVariable(name, kind.resolve(stored, root()));
     }
 
     /**
-     * A number in the declared numeric type. A row hands over whatever it parsed, a Java caller
-     * whatever it had; LDLib2's constant would refuse to encode an {@code Integer} under a
-     * {@code float} declaration and the override would save without its value.
-     */
-    private static Object coerced(Type declared, Object value) {
-        if (!(value instanceof Number number)) {
-            return value;
-        }
-        if (declared == float.class || declared == Float.class) {
-            return number.floatValue();
-        }
-        if (declared == int.class || declared == Integer.class) {
-            return number.intValue();
-        }
-        if (declared == double.class || declared == Double.class) {
-            return number.doubleValue();
-        }
-        if (declared == long.class || declared == Long.class) {
-            return number.longValue();
-        }
-        return value;
-    }
-
-    /**
-     * This instance's value of an exposed variable, or null when it has none of its own. An Object
-     * variable's is the {@link ESObjectRef}, not the object: what the component saves and what the
-     * Hierarchy row shows; {@code resolve} it against the tree's root for the object itself.
+     * This instance's value of an exposed variable in its <b>stored</b> form, or null when it has
+     * none of its own: the number, the {@link ESObjectRef} (not the object), the
+     * {@link ESComponentRef}, the asset's path. What the component saves and what a row shows;
+     * readable off any tree, since the saved value carries its kind.
      */
     @Nullable
     public Object variableOverride(String name) {
-        CompoundTag tag = variableOverrides.get(name);
-        if (tag == null) {
+        CompoundTag saved = variableOverrides.get(name);
+        if (saved == null) {
             return null;
         }
-        if (tag.contains(REFERENCE_KEY)) {
-            return ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));
-        }
-        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
-        return constant == null ? null : constant.getValue();
+        EsScriptRunner active = runner();
+        return ScriptVariableKinds.unwrap(saved, active == null ? null : exposedVariable(active, name));
     }
 
     /** The names this instance has values of its own for. */
@@ -305,8 +263,9 @@ public class ScriptComponent extends ESComponent
     /**
      * Writes an exposed variable of the running script — what {@code Set Script Variable} does,
      * from this script or another object's. For the game, not the asset: unlike
-     * {@link #setVariable} it is not saved with the component. An Object variable takes an object
-     * or a reference into the tree. False, and a warning, for a name the script does not expose.
+     * {@link #setVariable} it is not saved with the component. Takes whatever the kind takes: an
+     * object or a reference for an ESObject variable, a component for an ESComponent one, a path
+     * for an asset. False, and a warning, for a name the script does not expose.
      */
     public boolean writeVariable(String name, @Nullable Object value) {
         EsScriptRunner active = runner();
@@ -316,13 +275,9 @@ public class ScriptComponent extends ESComponent
                     "script {} exposes no variable '{}' — the write was dropped", script.ref(), name);
             return false;
         }
-        if (isObjectReference(declaration)) {
-            ESObject object = value instanceof ESObjectRef ref ? ref.resolve(root())
-                    : value instanceof ESObject given ? given : null;
-            active.setVariable(name, object);
-            return true;
-        }
-        active.setVariable(name, value == null ? null : coerced(declaration.getDataType(), value));
+        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+        Object stored = kind.stored(value, root(), declaration);
+        active.setVariable(name, stored == null ? null : kind.resolve(stored, root()));
         return true;
     }
 
@@ -331,7 +286,7 @@ public class ScriptComponent extends ESComponent
      * variable is cleared first, so a value no longer overridden reads its default again after an
      * undo or a reload rather than what the store held before.
      *
-     * <p>Only what the script <b>still</b> exposes, and only under the type it declares now.
+     * <p>Only what the script <b>still</b> exposes, and only under the kind it declares now.
      * Overrides outlive scripts: the variable may have been made private since, its type changed,
      * or the whole entry left over from another script this component pointed at. Each such entry
      * is dropped from the map (and so from the next save) rather than pushed into a store that
@@ -345,7 +300,6 @@ public class ScriptComponent extends ESComponent
         for (Iterator<Map.Entry<String, CompoundTag>> it = variableOverrides.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<String, CompoundTag> entry = it.next();
             String name = entry.getKey();
-            CompoundTag tag = entry.getValue();
             VariableDeclarationModelBase declaration = null;
             for (VariableDeclarationModelBase candidate : exposed) {
                 if (name.equals(candidate.getName())) {
@@ -356,22 +310,14 @@ public class ScriptComponent extends ESComponent
                 dropOverride(it, name, "the script no longer exposes it");
                 continue;
             }
-            if (tag.contains(REFERENCE_KEY)) {
-                if (!isObjectReference(declaration)) {
-                    dropOverride(it, name, "it is saved as an object reference but declared " + declaration.getDataType());
-                    continue;
-                }
-                runner.setVariable(name, ESObjectRef.deserialize(tag.getString(REFERENCE_KEY)).resolve(root()));
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
+            Object stored = ScriptVariableKinds.unwrap(entry.getValue(), declaration);
+            if (kind == null || stored == null) {
+                dropOverride(it, name, "it was saved as " + (kind == null ? "nothing readable" : kind.id())
+                        + " but is declared " + declaration.getDataType());
                 continue;
             }
-            Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
-            if (constant == null || isObjectReference(declaration)
-                    || !Objects.equals(declaration.getDataType(), constant.getType())) {
-                dropOverride(it, name, "it is saved as " + (constant == null ? "nothing readable" : constant.getType())
-                        + " but declared " + declaration.getDataType());
-                continue;
-            }
-            runner.setVariable(name, constant.getValue());
+            runner.setVariable(name, kind.resolve(stored, root()));
         }
         ESObject root = root();
         resolvedStructureEpoch = root == null ? -1 : root.structureEpoch();
@@ -384,10 +330,10 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
-     * Re-resolves the Object references when the tree changed shape since they were resolved: an
-     * object the reference names may have arrived (added in the editor after the script resolved,
-     * a nested prefab attached later) or gone, and the store must not go on handing the script an
-     * object that is no longer in the tree.
+     * Re-resolves the references when the tree changed shape since they were resolved: an object
+     * a reference names may have arrived (added in the editor after the script resolved, a nested
+     * prefab attached later) or gone, and the store must not go on handing the script an object
+     * that is no longer in the tree.
      */
     private void followTreeChanges(EsScriptRunner runner) {
         ESObject root = root();
@@ -396,9 +342,13 @@ public class ScriptComponent extends ESComponent
         }
         resolvedStructureEpoch = root.structureEpoch();
         for (Map.Entry<String, CompoundTag> entry : variableOverrides.entrySet()) {
-            CompoundTag tag = entry.getValue();
-            if (tag.contains(REFERENCE_KEY)) {
-                runner.setVariable(entry.getKey(), ESObjectRef.deserialize(tag.getString(REFERENCE_KEY)).resolve(root));
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
+            if (kind == null || !kind.isReference()) {
+                continue;
+            }
+            Object stored = ScriptVariableKinds.unwrap(entry.getValue(), null);
+            if (stored != null) {
+                runner.setVariable(entry.getKey(), kind.resolve(stored, root));
             }
         }
     }
@@ -406,23 +356,20 @@ public class ScriptComponent extends ESComponent
     /** The prefab copies its objects with new uuids; the references follow (like every other component's). */
     @Override
     public void remapReferences(Map<UUID, UUID> oldToNew) {
-        for (CompoundTag tag : variableOverrides.values()) {
-            if (tag.contains(REFERENCE_KEY)) {
-                ESObjectRef ref = ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));
-                ref.remap(oldToNew);
-                tag.put(REFERENCE_KEY, ref.serialize());
+        for (Map.Entry<String, CompoundTag> entry : variableOverrides.entrySet()) {
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
+            if (kind == null || !kind.isReference()) {
+                continue;
+            }
+            Object stored = ScriptVariableKinds.unwrap(entry.getValue(), null);
+            if (stored != null) {
+                entry.setValue(ScriptVariableKinds.wrap(kind, kind.remap(stored, oldToNew), null));
             }
         }
         EsScriptRunner active = runner;
         if (active != null) {
             applyOverrides(active);
         }
-    }
-
-    private static final String REFERENCE_KEY = "ref";
-
-    private static boolean isObjectReference(VariableDeclarationModelBase declaration) {
-        return ESObject.class.equals(declaration.getDataType());
     }
 
     @Nullable
@@ -458,9 +405,9 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
-     * The exposed variables as Details rows under the script row, each edited through the
-     * configurator LDLib2 keeps for the declared type — the same one the blackboard's own default
-     * value row uses, here with the variable's name on it.
+     * The exposed variables as Details rows under the script row, each drawn by its kind
+     * ({@link ScriptVariableKinds#row}): a number row, a Hierarchy-drop row for an ESObject, a
+     * component-drop row for an ESComponent, the library picker for an asset.
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
@@ -471,46 +418,14 @@ public class ScriptComponent extends ESComponent
         }
         for (VariableDeclarationModelBase declaration : exposedVariables(active)) {
             String name = declaration.getName();
-            if (isObjectReference(declaration)) {
-                // the "drag a Hierarchy row here" reference row, the same one PoseSourceComponent's bones use
-                father.addConfigurators(InspectorFields.objectRef(name,
-                        () -> variableOverride(name) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
-                        object -> setVariable(name, object), this::root));
-                continue;
+            ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+            Configurator row = ScriptVariableKinds.row(kind, name,
+                    () -> variableOverride(name), value -> setVariable(name, value), this::root,
+                    declaredDefault(declaration), declaration);
+            if (row != null) {
+                father.addConfigurators(row);
             }
-            IConfiguratorAccessor<?> accessor = ConfiguratorAccessors.findByType(declaration.getDataType());
-            if (accessor == IConfiguratorAccessor.DEFAULT) {
-                // a type LDLib2 has no editor for (an entity, a compound…): the fallback accessor
-                // would draw a labelled row with nothing in it, which reads as broken. Such a value
-                // is set from a graph (Set Script Variable), not typed in
-                continue;
-            }
-            Object fallback = declaredDefault(declaration);
-            Configurator row = valueRow(accessor, name,
-                    () -> {
-                        Object own = variableOverride(name);
-                        return own == null ? fallback : own;
-                    },
-                    value -> setVariable(name, value));
-            if (row instanceof ValueConfigurator<?> value && fallback != null) {
-                // the declaration's default, not the accessor's own zero — it is what the row shows
-                // when the value is cleared and what a reset returns to
-                setDefault(value, fallback);
-            }
-            father.addConfigurators(row);
         }
-    }
-
-    /** {@code forceUpdate} on: the value changes under the row — undo, a Java caller, Set Script Variable. */
-    @SuppressWarnings("unchecked")
-    private static <T> Configurator valueRow(IConfiguratorAccessor<T> accessor, String name,
-                                             Supplier<Object> getter, java.util.function.Consumer<Object> setter) {
-        return accessor.create(name, () -> (T) getter.get(), setter::accept, true, null, null);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> void setDefault(ValueConfigurator<T> row, Object value) {
-        row.setDefaultValue((T) value);
     }
 
     // ---- persistence of the overrides (the @Persisted fields go the usual way) ----
@@ -593,6 +508,22 @@ public class ScriptComponent extends ESComponent
      * tick the asset resolves when it resolved late; a script with no {@code Tick} entry then costs
      * one empty check per tick.
      */
+    /**
+     * The exposed-variable rows follow the script: saved over — with a new exposed variable, say —
+     * the library hands out a new tag, {@link #runner()} resolves anew and the epoch moves, and the
+     * editor polling this rebuilds the pane. Resolving in here is what lets a component with no
+     * rows yet notice at all; nothing else in the editor asks for the runner.
+     *
+     * <p>⚠️ An epoch, not "did the runner change since the frame last looked": the Inspector's own
+     * rows read the variables every tick and that read re-resolves the runner first, so a
+     * before/after comparison at any one call site sees nothing move.
+     */
+    @Override
+    public int detailsEpoch() {
+        runner();
+        return runnerEpoch;
+    }
+
     @Override
     public void updateTick(float deltaSeconds) {
         if (!runsHere()) {
@@ -994,6 +925,7 @@ public class ScriptComponent extends ESComponent
             resolvedScript = ref;
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
+            runnerEpoch++;
             index(runner);
             if (runner != null) {
                 applyOverrides(runner);
@@ -1011,6 +943,7 @@ public class ScriptComponent extends ESComponent
         runner = null;
         resolvedScript = "";
         resolvedTag = null;
+        runnerEpoch++;
         index(null);
         forgetLatentPlays();
     }

@@ -17,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.io.File;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 /**
@@ -95,6 +96,22 @@ public class ESEditor extends Editor {
     }
 
     /**
+     * The pane follows the <b>shape</b> of what it shows: a component whose set of rows has changed
+     * under it — a script saved over with a new exposed variable — is rebuilt without anybody
+     * re-selecting. Polled here rather than pushed from the component, because the component that
+     * changed may have had no rows at all to notice from.
+     */
+    @Override
+    public void screenTick() {
+        super.screenTick();
+        if (lastSelected != null && current() == this
+                && inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                && shown.object() == lastSelected && shown.detailsChanged()) {
+            InspectorRefresh.request();
+        }
+    }
+
+    /**
      * What the Hierarchy, the Inspector and the transform gizmo are all on, or null.
      *
      * <p>One field, read in several places, rather than each of them keeping its own idea of the
@@ -113,7 +130,7 @@ public class ESEditor extends Editor {
         // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
         // drags the data directly and there is nothing to copy back
         sceneView.sceneEditor.setTransformGizmoTarget(proxy == null ? null : proxy.data().transform());
-        inspectorView.inspect(new com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector(object, proxy, this));
+        inspectorView.inspect(new ESObjectInspector(object, proxy, this));
         transportView.setTarget(findTransportTarget(object));
     }
 

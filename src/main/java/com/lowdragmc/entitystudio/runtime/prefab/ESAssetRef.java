@@ -12,12 +12,14 @@ import java.lang.annotation.Target;
  * decides that the field is authored and persisted, this decides what the row looks like. LDLib2
  * hands the {@code Field} to the accessor, which is what lets a plain annotation carry the kind.
  *
- * <p>Without it the row still works, it just offers every asset — so a missing annotation is a
- * usability bug, not a correctness one.
+ * <p>The kind goes by its <b>id</b> ({@link ESAssetKinds#MONTAGE_ID} and friends, or an add-on's
+ * own), because an annotation can only carry a compile-time constant and the kinds are an open
+ * registry rather than an enum. An id nobody registered, or no annotation at all, still gives a
+ * working row — the plain mesh picker — so a wrong one is a usability bug, not a correctness one.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.FIELD)
 public @interface ESAssetRef {
 
-    InspectorFields.AssetKind value();
+    String value();
 }

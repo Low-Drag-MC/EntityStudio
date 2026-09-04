@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
@@ -47,7 +48,7 @@ public class InputContextComponent extends ESComponent {
      * by the first — see {@code ESInputRuntime.rebuild}.
      */
     @Configurable(name = "es.input.context", tips = "es.input.context.tip")
-    @ESAssetRef(InspectorFields.AssetKind.INPUT_CONTEXT)
+    @ESAssetRef(ESAssetKinds.INPUT_CONTEXT_ID)
     private AssetRef context = AssetRef.of(BuiltinInputs.DEFAULT_CONTROLS);
 
     @Override

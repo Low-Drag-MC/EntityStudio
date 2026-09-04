@@ -1,0 +1,81 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * <b>The kinds of library asset a reference can point into — an open set.</b>
+ *
+ * <p>Used to be an enum on {@code InspectorFields}, which an add-on could not extend: a mod adding
+ * its own resource type had no way to get a picker row, a typed variable or an annotation for it.
+ * Now a kind is registered by id, here, and everything downstream — the annotation
+ * ({@link ESAssetRef}), the Inspector row ({@link InspectorFields#assetRef}), the graph type handle
+ * and the blackboard variable type ({@code EsAssetTypeHandles}) — is looked up by that id. The
+ * editor registers a picker per id on the client ({@code EditorAssetBridge}); a kind with no picker
+ * still degrades to a plain text row, as every reference did before there was an editor.
+ *
+ * <p>The ten built-in kinds are constants so code can name them, and their ids are constants so an
+ * annotation can (an annotation takes a compile-time constant, which is why the annotation carries
+ * the id rather than the kind). Add-ons call {@link #register} from their own initialisation and
+ * keep the returned kind.
+ */
+public final class ESAssetKinds {
+
+    private static final Map<String, ESAssetKind> KINDS = new LinkedHashMap<>();
+
+    public static final String MESH_ID = "mesh";
+    public static final String MATERIAL_ID = "material";
+    public static final String CLIP_ID = "clip";
+    public static final String SKELETON_ID = "skeleton";
+    public static final String BLUEPRINT_ID = "blueprint";
+    public static final String BLEND_SPACE_ID = "blend_space";
+    public static final String INPUT_ACTION_ID = "input_action";
+    public static final String INPUT_CONTEXT_ID = "input_context";
+    public static final String SCRIPT_ID = "script";
+    public static final String MONTAGE_ID = "montage";
+
+    public static final ESAssetKind MESH = register(MESH_ID);
+    public static final ESAssetKind MATERIAL = register(MATERIAL_ID);
+    public static final ESAssetKind CLIP = register(CLIP_ID);
+    public static final ESAssetKind SKELETON = register(SKELETON_ID);
+    public static final ESAssetKind BLUEPRINT = register(BLUEPRINT_ID);
+    public static final ESAssetKind BLEND_SPACE = register(BLEND_SPACE_ID);
+    /** An input action — see {@code InputActionResource}. */
+    public static final ESAssetKind INPUT_ACTION = register(INPUT_ACTION_ID);
+    /** A set of key bindings — see {@code InputContextResource}. */
+    public static final ESAssetKind INPUT_CONTEXT = register(INPUT_CONTEXT_ID);
+    /** A prefab script graph — see {@code ScriptResource}. */
+    public static final ESAssetKind SCRIPT = register(SCRIPT_ID);
+    /** A montage (doc 24 §4.1) — see {@code MontageResource}. */
+    public static final ESAssetKind MONTAGE = register(MONTAGE_ID);
+
+    private ESAssetKinds() {
+    }
+
+    /**
+     * Registers a kind, or returns the one already registered under the id — so two mods naming
+     * the same id share it rather than fight over it, and a constant re-run by a class reload is
+     * harmless.
+     */
+    public static synchronized ESAssetKind register(String id) {
+        if (id == null || id.isEmpty()) {
+            throw new IllegalArgumentException("an asset kind needs an id");
+        }
+        return KINDS.computeIfAbsent(id, ESAssetKind::new);
+    }
+
+    /** The kind registered under the id, or null — an annotation naming a kind nobody registered. */
+    @Nullable
+    public static synchronized ESAssetKind byId(@Nullable String id) {
+        return id == null ? null : KINDS.get(id);
+    }
+
+    /** Every kind, in registration order. */
+    public static synchronized Collection<ESAssetKind> all() {
+        return Collections.unmodifiableList(new java.util.ArrayList<>(KINDS.values()));
+    }
+}
