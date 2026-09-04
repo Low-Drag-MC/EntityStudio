@@ -234,8 +234,18 @@ GAMETEST_MUTATIONS = [
 
     ("the script subscribes to the montages only after Begin Play",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        EsScriptRunner active = runner();\n        listenForMontages();\n        beginIfDue();\n",
-     "        EsScriptRunner active = runner();\n        beginIfDue();\n        listenForMontages();\n"),
+     "        EsScriptRunner active = runner();\n"
+     "        listenForMontages();\n"
+     "        if (active != null) {\n"
+     "            followTreeChanges(active);\n"
+     "        }\n"
+     "        beginIfDue();\n",
+     "        EsScriptRunner active = runner();\n"
+     "        if (active != null) {\n"
+     "            followTreeChanges(active);\n"
+     "        }\n"
+     "        beginIfDue();\n"
+     "        listenForMontages();\n"),
 
     # ⚠️ The tick, not the frame. A GameTest entity is a SERVER entity, so its montages advance on
     # updateTick (doc 24 §4.5) and removing the frame's advance would be invisible here — the old
@@ -271,27 +281,19 @@ GAMETEST_MUTATIONS = [
     # ---- script targets and variables (doc 24 §12) ----
     ("a target wired to nothing falls back to the owner",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptTargets.java",
-     "        if (!wired(ctx.getNode())) {\n"
-     "            return context == null ? null : context.owner();\n"
-     "        }\n"
-     "        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);\n"
+     "        return arrived;\n"
      "    }\n"
      "\n"
-     "    @Nullable\n"
-     "    public static ESObject of(EvalContext ctx",
-     "        if (!wired(ctx.getNode()) || ctx.getInput(PORT, ESObject.class, null) == null) {\n"
-     "            return context == null ? null : context.owner();\n"
-     "        }\n"
-     "        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);\n"
+     "    /** Whether the node's target pin has a wire into it.",
+     "        return arrived == null ? (context == null ? null : context.owner()) : arrived;\n"
      "    }\n"
      "\n"
-     "    @Nullable\n"
-     "    public static ESObject of(EvalContext ctx"),
+     "    /** Whether the node's target pin has a wire into it."),
 
     ("a wired target is never noticed",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptTargets.java",
-     "                return !port.getConnectedWires().isEmpty();\n",
-     "                return false;\n"),
+     "        return port != null && !port.getConnectedWires().isEmpty();\n",
+     "        return false;\n"),
 
     ("a switched-off script still hears input",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
@@ -312,8 +314,10 @@ GAMETEST_MUTATIONS = [
      "            index(runner);\n"
      "            if (runner != null) {\n"
      "                applyOverrides(runner);\n"
-     "            }\n",
-     "            index(runner);\n"),
+     "                if (!pendingVariables.isEmpty()) {\n",
+     "            index(runner);\n"
+     "            if (runner != null) {\n"
+     "                if (!pendingVariables.isEmpty()) {\n"),
 
     ("a reference variable does not follow the prefab's uuid remap",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
@@ -329,6 +333,82 @@ GAMETEST_MUTATIONS = [
      "                .allowMultiple());\n",
      "                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)\n"
      "                .category(ESComponentType.CONTROL));\n"),
+
+    # ---- the review round (doc 24 §12.5): targets everywhere, external intent, variables ----
+    ("what another object asked of a body is never taken",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/control/PlayerInputComponent.java",
+     "        boolean external = externalCache.touched();\n",
+     "        boolean external = false;\n"),
+
+    ("a write from outside a host's own handlers goes to the frame cache anyway",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/input/EsInputNodes.java",
+     "        return new Aim(host, host == running);\n",
+     "        return new Aim(host, true);\n"),
+
+    ("a switched-off script still claims the body",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        return isActive() && runner() != null && !input.isEmpty();\n",
+     "        return runner() != null && !input.isEmpty();\n"),
+
+    ("a restore from NBT leaves the runner's old values in place",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        List<VariableDeclarationModelBase> exposed = exposedVariables(runner);\n"
+     "        for (VariableDeclarationModelBase declaration : exposed) {\n"
+     "            runner.clearVariable(declaration.getName());\n"
+     "        }\n",
+     "        List<VariableDeclarationModelBase> exposed = exposedVariables(runner);\n"),
+
+    ("clearing a value writes null instead of forgetting it",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "            active.clearVariable(name);   // absent, so the graph reads the declaration's default\n",
+     "            active.setVariable(name, null);\n"),
+
+    ("a private variable can be set from outside",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "            if (declaration.getScope() == VariableScope.EXPOSED) {\n",
+     "            if (declaration.getScope() != null) {\n"),
+
+    ("a reference is not re-resolved when the tree changes shape",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        resolvedStructureEpoch = root.structureEpoch();\n"
+     "        for (Map.Entry<String, CompoundTag> entry : variableOverrides.entrySet()) {\n",
+     "        resolvedStructureEpoch = root.structureEpoch();\n"
+     "        for (Map.Entry<String, CompoundTag> entry : java.util.Map.<String, CompoundTag>of().entrySet()) {\n"),
+
+    ("a saved reference reads as its uuid, not as null, when unresolved",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        if (tag.contains(REFERENCE_KEY)) {\n"
+     "            return ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));\n"
+     "        }\n"
+     "        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());\n"
+     "        return constant == null ? null : constant.getValue();\n",
+     "        if (tag.contains(REFERENCE_KEY)) {\n"
+     "            return null;\n"
+     "        }\n"
+     "        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());\n"
+     "        return constant == null ? null : constant.getValue();\n"),
+
+    ("Get Script Variable ignores what was written and reads the declaration",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        return active.hasVariable(name) ? active.variable(name) : declaredDefault(declaration);\n",
+     "        return declaredDefault(declaration);\n"),
+
+    ("Set Component Enabled switches nothing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "            if (component != null) {\n"
+     "                component.setEnabled(ctx.getInput(\"enabled\", Boolean.class, true));\n"
+     "            }\n",
+     ""),
+
+    ("an unwired montage target looks only at the owner's own components",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
+     "        AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);\n",
+     "        AnimationBlueprintComponent component = object.getComponent(AnimationBlueprintComponent.class);\n"),
+
+    ("a script listens to the whole tree's first blueprint, not its owner's",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                EsMontageNodes.playerOn(owner);\n",
+     "                EsMontageNodes.playerOn(owner == null ? null : owner.root());\n"),
 ]
 
 
