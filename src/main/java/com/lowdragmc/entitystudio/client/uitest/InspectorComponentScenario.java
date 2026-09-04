@@ -290,12 +290,13 @@ public class InspectorComponentScenario implements UIScenario {
                 .settleMs(400)
                 .waitUntil("the 'speed' row came up under the script component", ctx -> numberRow(ctx, "speed") != null)
                 .check("and the private 'hidden' one did not", ctx -> numberRow(ctx, "hidden") == null)
-                .check("an exposed Object variable is a reference row, not a number", ctx ->
-                        numberRow(ctx, "weapon") == null && labelledRow(ctx, "weapon") != null)
-                .check("it shows the declaration's default", ctx -> {
+                .check("an exposed Object variable is the Hierarchy-drop reference row, not a number", ctx ->
+                        numberRow(ctx, "weapon") == null
+                                && labelledRow(ctx, "weapon") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator)
+                .check("it shows the declaration's default, exactly 2", ctx -> {
                     String text = numberRow(ctx, "speed").textField.getText();
                     ctx.log("speed row shows '" + text + "'");
-                    return text.startsWith("2");
+                    return Float.parseFloat(text) == 2f;
                 })
                 .step("type 5 into it", ctx -> {
                     var field = numberRow(ctx, "speed").textField;
@@ -312,16 +313,18 @@ public class InspectorComponentScenario implements UIScenario {
                     ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
                 })
                 .settleMs(400)
-                .check("the component took it as this instance's value", ctx -> {
+                .check("the component took it as this instance's value, a Float", ctx -> {
                     var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
                     Object own = script.variableOverride("speed");
                     ctx.log("override = " + own);
-                    return own instanceof Number n && Math.abs(n.floatValue() - 5f) < 1e-4f;
+                    return own instanceof Float f && Math.abs(f - 5f) < 1e-4f;
                 })
-                .check("and the running script reads it", ctx -> {
+                // the editor runs no script, so this is the store the graph would read, as a Float;
+                // that a running script reads it is ScriptContextGameTest's claim
+                .check("and the runner's store holds it, typed as the declaration is", ctx -> {
                     var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
                     Object seen = script.runner() == null ? null : script.runner().variable("speed");
-                    return seen instanceof Number n && Math.abs(n.floatValue() - 5f) < 1e-4f;
+                    return seen instanceof Float f && Math.abs(f - 5f) < 1e-4f;
                 })
                 .screenshot("81_inspector_script_variable"));
 

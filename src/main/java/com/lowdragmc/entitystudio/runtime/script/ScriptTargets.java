@@ -33,26 +33,33 @@ public final class ScriptTargets {
 
     @Nullable
     public static ESObject of(ExecContext ctx, @Nullable ScriptContext context, String node) {
-        if (!wired(ctx.getNode())) {
-            return context == null ? null : context.owner();
-        }
-        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);
+        return resolve(ctx.getNode(), ctx.getInput(PORT, ESObject.class, null), context, node);
     }
 
     @Nullable
     public static ESObject of(EvalContext ctx, @Nullable ScriptContext context, String node) {
-        if (!wired(ctx.getNode())) {
-            return context == null ? null : context.owner();
-        }
-        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);
+        return resolve(ctx.getNode(), ctx.getInput(PORT, ESObject.class, null), context, node);
     }
 
     @Nullable
-    private static ESObject wiredValue(@Nullable ESObject value, String node) {
-        if (value == null) {
-            ESRpc.warnOnce("target-null:" + node, "{}'s target is wired but nothing arrived on it — the call was dropped", node);
+    private static ESObject resolve(@Nullable NodeModel node, @Nullable ESObject arrived,
+                                    @Nullable ScriptContext context, String what) {
+        if (node == null) {
+            // no model to read the wiring off — the one case that is neither "unwired" nor
+            // "wired to nothing". Dropping is the failure the design allows; the owner is not
+            ESRpc.warnOnce("target-no-model:" + what, "{} ran without a node model, so its target could not be read — the call was dropped", what);
+            return null;
         }
-        return value;
+        if (!wired(node, PORT)) {
+            return context == null ? null : context.owner();
+        }
+        if (arrived == null) {
+            // keyed on the owner too: two prefabs with the same unset reference each get told
+            String owner = context == null || context.owner() == null ? "?" : context.owner().name();
+            ESRpc.warnOnce("target-null:" + what + ":" + owner,
+                    "{}'s target on '{}' is wired but nothing arrived on it — the call was dropped", what, owner);
+        }
+        return arrived;
     }
 
     /** Whether the node's target pin has a wire into it. A node without the pin counts as unwired. */
@@ -65,11 +72,7 @@ public final class ScriptTargets {
         if (node == null) {
             return false;
         }
-        for (PortModel port : node.getInputsByDisplayOrder()) {
-            if (pin.equals(port.getPortId())) {
-                return !port.getConnectedWires().isEmpty();
-            }
-        }
-        return false;
+        PortModel port = node.getInputsById().get(pin);
+        return port != null && !port.getConnectedWires().isEmpty();
     }
 }

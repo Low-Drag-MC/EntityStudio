@@ -12,6 +12,13 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Function;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -36,14 +43,16 @@ import org.jetbrains.annotations.Nullable;
  * every run has. A node asked outside a run — the editor drawing a pin — answers its declared
  * default rather than throwing, the same tolerance every node in this project extends.
  *
- * <h2>Why an {@code Entity} pin and not an "ES object" pin</h2>
+ * <h2>Two kinds of reference pin</h2>
  *
  * <p>{@code Get Host Entity} publishes a KilaGraph {@link Entity}, which is the type its whole
  * {@code mc/entity}, {@code mc/action} and {@code mc/world} libraries take: position, health,
- * damage, effects, sounds, particles, commands. That is what a gameplay script wants to reach, and
- * it costs nothing to expose. The prefab-side objects — the {@code ESObject}, the component — have
- * no consumers on the wire yet; a pin nothing can be wired to is a dead pin (doc 24 §9), so they
- * wait for the first node that reads them.
+ * damage, effects, sounds, particles, commands. The prefab side has its own pair (doc 24 §12.3):
+ * an {@code Object} of the tree — what every {@code target} pin takes, published by
+ * {@code Get Owner} / {@code Get Object} and by an exposed Object variable — and a
+ * {@code Component} of one, published by {@code Get Component} and consumed by
+ * {@code Set Component Enabled}. A pin nothing can be wired to is a dead pin (doc 24 §9), which
+ * is why each type arrived together with its first consumer.
  */
 public final class EsScriptNodes {
 
@@ -214,17 +223,17 @@ public final class EsScriptNodes {
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             ctx.addOption(TYPE_OPTION, TypeHandles.STRING)
-                    .withDisplayName(net.minecraft.network.chat.Component.empty())
+                    .withDisplayName(Component.empty())
                     .withDefaultValue("")
                     .withConfigurable((value, type) -> IConfigurable.create(group -> {
-                        java.util.List<String> ids = new java.util.ArrayList<>();
+                        List<String> ids = new ArrayList<>();
                         for (ESComponentType candidate : ESComponents.all()) {
                             ids.add(candidate.id());
                         }
-                        java.util.Collections.sort(ids);
+                        Collections.sort(ids);
                         group.addConfigurator(new SelectorConfigurator<>("es.node.option.component_type",
                                 () -> value.getValue() instanceof String id ? id : "",
-                                value::setValue, "", false, ids, java.util.function.Function.identity()));
+                                value::setValue, "", false, ids, Function.identity()));
                     }))
                     .build();
         }
@@ -246,6 +255,135 @@ public final class EsScriptNodes {
             ctx.setOutput("component", found);
             ctx.setOutput("ok", found != null);
         }
+    }
+
+    /**
+     * Unity's {@code Behaviour.enabled} from a graph: switches a component on or off — the same
+     * switch as the one on its bar in the Inspector. Off, a component stops ticking, a script stops
+     * hearing input, rpc and montage events, a renderer stops drawing. The first consumer of a
+     * {@code Component} pin, which is what {@code Get Component} is for.
+     */
+    @NodeAttribute(name = "es_set_component_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetComponentEnabled extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESComponent component;
+        @InputPort
+        public boolean enabled = true;
+        /** False when no component arrived. */
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESComponent component = ctx.getInput("component", ESComponent.class, null);
+            if (component != null) {
+                component.setEnabled(ctx.getInput("enabled", Boolean.class, true));
+            }
+            ctx.setOutput("ok", component != null);
+            ctx.flow("next");
+        }
+    }
+
+    // ---- another script's exposed variables (doc 24 §12.3): Unreal's Target.Var ----
+
+    /**
+     * Reads an <b>exposed</b> variable of a script on the target object (unwired: this script's
+     * own) — the value its running script sees, which is the instance's value when one was given
+     * and the declaration's default otherwise. Unreal's {@code Get <Var>} on another actor's
+     * reference. {@code ok} is false, and {@code value} null, when nothing on the target exposes
+     * that name; a private variable is private.
+     */
+    @NodeAttribute(name = "es_get_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetScriptVariable extends AnnotatedNode {
+
+        @Option
+        public String name = "";
+        @InputPort
+        public ESObject target;
+        @OutputPort
+        public boolean ok;
+
+        /** Untyped, like {@code Set Var}'s: the declaration is on the other script, not here. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addOutputPort("value", TypeHandles.UNKNOWN);
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            String name = ctx.getOption("name", String.class, "");
+            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Get Script Variable"), name, context);
+            ctx.setOutput("value", script == null ? null : script.readVariable(name));
+            ctx.setOutput("ok", script != null);
+        }
+    }
+
+    /**
+     * Writes an <b>exposed</b> variable of a script on the target object (unwired: this script's
+     * own) — Unreal's {@code Set <Var>} on another actor's reference. The running script reads
+     * the new value on its next node; the write is for the game, not the asset — it is not saved
+     * with the component the way a value typed into the Inspector is. An Object variable takes an
+     * object of the target's tree. {@code ok} is false when nothing on the target exposes the
+     * name.
+     */
+    @NodeAttribute(name = "es_set_script_variable", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetScriptVariable extends AnnotatedNode {
+
+        @Option
+        public String name = "";
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @InputPort
+        public ESObject target;
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("value", TypeHandles.UNKNOWN);
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            String name = ctx.getOption("name", String.class, "");
+            ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Set Script Variable"), name, context);
+            boolean ok = script != null && script.writeVariable(name, ctx.getInputRaw("value"));
+            ctx.setOutput("ok", ok);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * The script component on {@code object} (its own, else the first below it) that exposes the
+     * variable — the running script's own component first when the object is its owner, so a
+     * script with a sibling script on the same object reads its own {@code speed} and not the
+     * sibling's. Null when none does, or when the object is null.
+     */
+    @Nullable
+    static ScriptComponent scriptExposing(@Nullable ESObject object, String name, @Nullable ScriptContext context) {
+        if (object == null || name.isEmpty()) {
+            return null;
+        }
+        if (context != null && context.component() instanceof ScriptComponent own
+                && own.owner() == object && own.exposes(name)) {
+            return own;
+        }
+        List<ScriptComponent> scripts = object.getComponentsInChildren(ScriptComponent.class, new ArrayList<>());
+        for (ScriptComponent script : scripts) {
+            if (script.exposes(name)) {
+                return script;
+            }
+        }
+        return null;
     }
 
     /** Unreal's {@code HasAuthority}: the server, or a world with no server to defer to. */

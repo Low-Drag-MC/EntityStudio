@@ -71,8 +71,10 @@ public class CharacterScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        // what the server's montage player reports opening, written by its listener and read here
-        String[] serverWindow = {""};
+        // what the server's montage player reports opening, written by its listener and read here.
+        // ⚠️ Every name, not the last: a notify that opens after the damage window but before the
+        // poll would otherwise overwrite it and read as "never opened"
+        java.util.List<String> serverWindow = new java.util.concurrent.CopyOnWriteArrayList<>();
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
@@ -352,13 +354,13 @@ public class CharacterScenario implements UIScenario {
             // variable the script would have had to write for this test's benefit: its montage
             // player says which notify windows open there.
             g.step("listen on the server for the damage window", ctx -> {
-                serverWindow[0] = "";
+                serverWindow.clear();
                 var blueprint = serverBlueprint(ctx);
                 if (blueprint != null) {
                     blueprint.montages().addListener(new MontageListener() {
                         @Override
                         public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
-                            serverWindow[0] = notifyName;
+                            serverWindow.add(notifyName);
                         }
                     });
                 }
@@ -386,7 +388,7 @@ public class CharacterScenario implements UIScenario {
                 return instances != null && instances.stream().anyMatch(i -> i.predictionKey() != 0 && i.isActive());
             });
             g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged", ctx ->
-                    CharacterExample.DAMAGE_WINDOW.equals(serverWindow[0]));
+                    serverWindow.contains(CharacterExample.DAMAGE_WINDOW));
             // the record came back and recognised the prediction: had it not, the server's play would
             // have arrived as a second instance and blended the predicted one out
             g.check("and the prediction was confirmed rather than replaced", ctx -> {

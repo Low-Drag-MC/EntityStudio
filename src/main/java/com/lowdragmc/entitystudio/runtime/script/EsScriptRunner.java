@@ -168,4 +168,18 @@ public final class EsScriptRunner {
     public void setVariable(String name, @Nullable Object value) {
         environment.variables().put(name, value);
     }
+
+    /** Whether the store holds a value under the name — a null one counts; an absent one does not. */
+    public boolean hasVariable(String name) {
+        return environment.variables().contains(name);
+    }
+
+    /**
+     * Forgets a graph variable, so the next read falls back to the declaration's default. Not
+     * {@code setVariable(name, null)}: that is a value, and a reference variable reads it as
+     * "unset" while a number reads it as nothing at all.
+     */
+    public void clearVariable(String name) {
+        environment.variables().remove(name);
+    }
 }

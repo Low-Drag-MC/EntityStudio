@@ -211,7 +211,21 @@ public final class ScriptContextGameTest {
         component.setVariable("speed", null);
         assertTrue(helper, "cleared, the instance has no value of its own again", component.overriddenVariables().isEmpty());
         ESLevelRuntime.tick(entity);
-        assertEq(helper, "and the script is back on the default", 2f, ((Number) runner.variable("seen")).floatValue(), EPS);
+        assertTrue(helper, "and the script is back on the default, as a Float",
+                runner.variable("seen") instanceof Float f && Math.abs(f - 2f) < EPS);
+
+        // the editor's undo restores the live component from NBT: the store must follow the
+        // restore, both ways — the value comes back, and a restore with no value clears it
+        component.deserialize(saved);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "restored from the NBT that held 5, the running script reads 5 again",
+                runner.variable("seen") instanceof Float f && Math.abs(f - 5f) < EPS);
+        ScriptComponent blank = new ScriptComponent();
+        blank.setScriptRef(SCRIPT_REF);   // the same script, no values — what an undo past the edit restores
+        component.deserialize(blank.serialize());
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "restored from an NBT with no values, it reads the default again: " + runner.variable("seen"),
+                runner.variable("seen") instanceof Float f && Math.abs(f - 2f) < EPS);
         helper.succeed();
     }
 
@@ -297,7 +311,180 @@ public final class ScriptContextGameTest {
         assertTrue(helper, "cleared, nothing of its own is left", component.overriddenVariables().isEmpty());
         ESLevelRuntime.tick(entity);
         assertTrue(helper, "and the script reads null", runner.variable("seenWeapon") == null);
+
+        // the tree changed shape after the reference was resolved: the store follows
+        component.setVariable("weapon", weapon);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "set again, the script reads the object", runner.variable("seenWeapon") == weapon);
+        weapon.setParent(null, false);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "the object taken out of the tree, the script no longer gets it: " + runner.variable("seenWeapon"),
+                runner.variable("seenWeapon") == null);
+        component.owner().addChild(weapon);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "put back, it reads it again without anybody re-setting it",
+                runner.variable("seenWeapon") == weapon);
         helper.succeed();
+    }
+
+    /**
+     * A reference saved in a prefab points at the <b>template's</b> object; every instance gets its
+     * own copy of the tree with new uuids, and its script must read its own copy — not the
+     * template's object, not null. That is {@code remapReferences} on the instantiate path, end
+     * to end, rather than called by hand.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSavedReferencePointsAtEachInstancesOwnCopy(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        ESObject templateWeapon = new ESObject("weapon");
+        // a live component to author the saved NBT with: a reference to the template's weapon
+        StudioEntity author = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(referenceScript()));
+        IESEntity.of(author).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(author);
+        ScriptComponent authoring = scriptOf(helper, author);
+        authoring.setVariable("weapon", new com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef(templateWeapon));
+        CompoundTag saved = authoring.serialize();
+
+        StudioEntity instance = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 4));
+        PrefabAssets.installServer(new Library(referenceScript(), saved, root -> root.addChild(templateWeapon), null));
+        IESEntity.of(instance).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(instance);
+        ScriptComponent component = scriptOf(helper, instance);
+        ESObject copy = component.owner().findByName("weapon");
+        assertTrue(helper, "the instance has its own copy of the weapon", copy != null && copy != templateWeapon);
+        assertTrue(helper, "and the reference was remapped onto it: "
+                        + ((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) component.variableOverride("weapon")).target(),
+                copy.uuid().equals(((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) component.variableOverride("weapon")).target()));
+        ESLevelRuntime.tick(instance);
+        assertTrue(helper, "so the instance's script reads its own copy, seen=" + component.runner().variable("seenWeapon"),
+                component.runner().variable("seenWeapon") == copy);
+        helper.succeed();
+    }
+
+    /**
+     * Another object's exposed variable through the target pin (design doc 24 §12.3): a script on
+     * the root writes and reads {@code speed} of the script on {@code brain}; the brain's own
+     * script reads the written value on its next tick; the brain's private variable is refused.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anotherObjectsExposedVariableIsReachedThroughTheTarget(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(crossScript(), null, null, brainScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        ScriptComponent brain = root.owner().findByName("brain").getComponent(ScriptComponent.class);
+        assertTrue(helper, "the brain's script resolved", brain.runner() != null);
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "the root wrote the brain's speed and the brain's own script reads 7: "
+                        + brain.runner().variable("seen"),
+                brain.runner().variable("seen") instanceof Float f && Math.abs(f - 7f) < EPS);
+        assertTrue(helper, "and the root reads it back through the same target: " + root.runner().variable("peek"),
+                root.runner().variable("peek") instanceof Float f && Math.abs(f - 7f) < EPS);
+        assertEq(helper, "the brain's private variable was refused", false, root.runner().variable("hiddenOk"));
+        assertTrue(helper, "and left alone", brain.runner().variable("hiddenSeen") instanceof Float f && Math.abs(f - 1f) < EPS);
+        assertTrue(helper, "the write was for the game, not the asset: nothing was saved on the brain's component",
+                brain.overriddenVariables().isEmpty());
+
+        // and the root switches the brain's script off through Get Component → Set Component Enabled
+        root.writeVariable("switchOff", true);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "the brain's script component is off", !brain.isEnabled());
+        Object ticks = brain.runner().variable("ticks");
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and its Tick no longer runs", ticks, brain.runner().variable("ticks"));
+        helper.succeed();
+    }
+
+    /**
+     * Root script: Tick → Set Script Variable(target = brain, "speed", 7) → Set Script Variable
+     * (brain, "hidden", 9) → hiddenOk; peek = Get Script Variable(brain, "speed"); when the
+     * exposed {@code switchOff} is true, Set Component Enabled(Get Component(brain, script), false).
+     */
+    private static CompoundTag crossScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var switchOff = (VariableDeclarationModelBase) model.createVariable("switchOff", boolean.class, false,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        switchOff.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 200));
+        GraphAuthoring.setInputConstant(brain, "name", "brain");
+        // 7, as a value on an untyped pin: a sum of two constants, since a dynamic pin has no constant slot
+        NodeModel seven = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 350));
+        GraphAuthoring.setInputConstant(seven, PortIds.in(1), 7f);
+        GraphAuthoring.setInputConstant(seven, PortIds.in(2), 0f);
+        NodeModel nine = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(0, 500));
+        GraphAuthoring.setInputConstant(nine, PortIds.in(1), 9f);
+        GraphAuthoring.setInputConstant(nine, PortIds.in(2), 0f);
+        NodeModel setSpeed = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(300, 0));
+        GraphAuthoring.setOption(setSpeed, "name", "speed");
+        GraphAuthoring.wire(model, brain, "object", setSpeed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, seven, "out", setSpeed, "value");
+        GraphAuthoring.wire(model, tick, "next", setSpeed, "trigger");
+        NodeModel setHidden = GraphAuthoring.addNode(model, EsScriptNodes.SetScriptVariable.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(setHidden, "name", "hidden");
+        GraphAuthoring.wire(model, brain, "object", setHidden, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        GraphAuthoring.wire(model, nine, "out", setHidden, "value");
+        GraphAuthoring.wire(model, setSpeed, "next", setHidden, "trigger");
+        NodeModel setHiddenOk = setFrom(model, "hiddenOk", setHidden, "ok", 900, 0);
+        GraphAuthoring.wire(model, setHidden, "next", setHiddenOk, "trigger");
+        NodeModel peek = GraphAuthoring.addNode(model, EsScriptNodes.GetScriptVariable.class, new Vector2f(900, 200));
+        GraphAuthoring.setOption(peek, "name", "speed");
+        GraphAuthoring.wire(model, brain, "object", peek, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel setPeek = setFrom(model, "peek", peek, "value", 1200, 0);
+        GraphAuthoring.wire(model, setHiddenOk, "next", setPeek, "trigger");
+        // switchOff ? Set Component Enabled(Get Component(brain, "script"), false)
+        var readSwitch = model.createVariableNode(switchOff, new Vector2f(1200, 350), null, null);
+        NodeModel branch = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(1500, 0));
+        model.createWire(GraphAuthoring.port(branch, "cond", true), readSwitch.getOutputPort());
+        GraphAuthoring.wire(model, setPeek, "next", branch, "in");
+        NodeModel getScript = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(1500, 350));
+        GraphAuthoring.setOption(getScript, EsScriptNodes.GetComponent.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.wire(model, brain, "object", getScript, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        NodeModel off = GraphAuthoring.addNode(model, EsScriptNodes.SetComponentEnabled.class, new Vector2f(1800, 0));
+        GraphAuthoring.setInputConstant(off, "enabled", false);
+        GraphAuthoring.wire(model, getScript, "component", off, "component");
+        GraphAuthoring.wire(model, branch, "trueExec", off, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** The brain: exposed speed (2), private hidden (1); Tick → seen = speed, hiddenSeen = hidden, ticks + 1. */
+    private static CompoundTag brainScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var speed = (VariableDeclarationModelBase) model.createVariable("speed", float.class, 2f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        speed.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        var hidden = (VariableDeclarationModelBase) model.createVariable("hidden", float.class, 1f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var ticks = (VariableDeclarationModelBase) model.createVariable("ticks", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        // its own speed through Get Script Variable with the target unwired: the owner's own script
+        NodeModel readSpeed = GraphAuthoring.addNode(model, EsScriptNodes.GetScriptVariable.class, new Vector2f(200, 150));
+        GraphAuthoring.setOption(readSpeed, "name", "speed");
+        NodeModel setSeen = setFrom(model, "seen", readSpeed, "value", 400, 0);
+        GraphAuthoring.wire(model, tick, "next", setSeen, "trigger");
+        var readHidden = model.createVariableNode(hidden, new Vector2f(400, 150), null, null);
+        NodeModel setHiddenSeen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(setHiddenSeen, "varName", "hiddenSeen");
+        model.createWire(GraphAuthoring.port(setHiddenSeen, "value", true), readHidden.getOutputPort());
+        GraphAuthoring.wire(model, setSeen, "next", setHiddenSeen, "trigger");
+        var readTicks = model.createVariableNode(ticks, new Vector2f(600, 300), null, null);
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(800, 300));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), readTicks.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel setTicks = setFrom(model, "ticks", add, "out", 1000, 0);
+        GraphAuthoring.wire(model, setHiddenSeen, "next", setTicks, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** Tick → seenWeapon = weapon (exposed, Object). */
@@ -329,10 +516,19 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    private record Library(CompoundTag script, @Nullable CompoundTag savedComponent) implements PrefabAssets.Resolver {
+    private record Library(CompoundTag script, @Nullable CompoundTag savedComponent,
+                           @Nullable java.util.function.Consumer<ESObject> decorate,
+                           @Nullable CompoundTag brainScript) implements PrefabAssets.Resolver {
+
+        /** A second script, on a child object called {@code brain}, when {@code brainScript} is given. */
+        static final String BRAIN_REF = "estest:brain_script";
 
         Library(CompoundTag script) {
-            this(script, null);
+            this(script, null, null, null);
+        }
+
+        Library(CompoundTag script, @Nullable CompoundTag savedComponent) {
+            this(script, savedComponent, null, null);
         }
 
         @Nullable
@@ -349,13 +545,23 @@ public final class ScriptContextGameTest {
             }
             component.setScriptRef(SCRIPT_REF);
             root.addComponent(component);
+            if (brainScript != null) {
+                ESObject brain = new ESObject("brain");
+                ScriptComponent second = new ScriptComponent();
+                second.setScriptRef(BRAIN_REF);
+                brain.addComponent(second);
+                root.addChild(brain);
+            }
+            if (decorate != null) {
+                decorate.accept(root);
+            }
             return root;
         }
 
         @Nullable
         @Override
         public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : null;
+            return SCRIPT_REF.equals(ref) ? script : BRAIN_REF.equals(ref) ? brainScript : null;
         }
 
         @Nullable

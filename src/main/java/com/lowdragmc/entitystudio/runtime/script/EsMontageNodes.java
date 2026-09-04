@@ -34,9 +34,10 @@ import java.util.List;
  *
  * <p>One event, one entry node (doc 22 §6.5), not Unreal's one latent node with five exec pins;
  * a run is tied to its montage by the instance id the play call returns (§9-19). The steering
- * calls find the player through the script's owner: the first
- * {@link AnimationBlueprintComponent} on the tree, which is where the montages of a character
- * live.
+ * calls act on their {@code target} pin (doc 24 §12.3): the object's own
+ * {@link AnimationBlueprintComponent}, else the first below it; unwired, the target is the
+ * script's owner, and the entries listen on that same object's montages — so a script hears
+ * what it plays on itself, and not what it aims at a weapon.
  */
 public final class EsMontageNodes {
 
@@ -92,25 +93,9 @@ public final class EsMontageNodes {
         if (object == null) {
             return null;
         }
-        AnimationBlueprintComponent component = object.getComponent(AnimationBlueprintComponent.class);
-        if (component == null) {
-            component = object.getComponentInChildren(AnimationBlueprintComponent.class);
-        }
+        // getComponentInChildren looks at the object's own components before its children's
+        AnimationBlueprintComponent component = object.getComponentInChildren(AnimationBlueprintComponent.class);
         return component == null ? null : component.montages();
-    }
-
-    /**
-     * The montages a node acts on: those of its {@code target} pin, which unwired is the script's
-     * owner ({@link ScriptTargets}). Null when the target is null or has no blueprint under it.
-     */
-    @Nullable
-    static MontagePlayer playerFor(ExecContext ctx, @Nullable ScriptContext context, String node) {
-        return playerOn(ScriptTargets.of(ctx, context, node));
-    }
-
-    @Nullable
-    static MontagePlayer playerFor(EvalContext ctx, @Nullable ScriptContext context, String node) {
-        return playerOn(ScriptTargets.of(ctx, context, node));
     }
 
     /** The montage a reference names through the tree's library, or null (an empty ref too). */
@@ -187,10 +172,11 @@ public final class EsMontageNodes {
     // ---- steering: Montage_* on the component's player ----
 
     /**
-     * {@code Montage_Play}: starts the montage the reference names on the prefab's animation
-     * blueprint, stopping whatever was playing in its group. {@code instanceId} is how the
-     * entries below are told apart, and -1 when nothing played — no blueprint component on the
-     * tree, no such montage, or one with nothing on its slots.
+     * {@code Montage_Play}: starts the montage the reference names on the target's animation
+     * blueprint (unwired: the script's owner's), stopping whatever was playing in its group.
+     * {@code instanceId} is how the entries below are told apart, and -1 when nothing played — a
+     * null target, no blueprint component under it, no such montage, or one with nothing on its
+     * slots.
      */
     @NodeAttribute(name = "es_play_montage", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class PlayMontage extends AnnotatedNode {
@@ -231,7 +217,8 @@ public final class EsMontageNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
             String ref = ctx.getOption("montage", String.class, "");
-            MontagePlayer player = playerFor(ctx, context, "Play Montage");
+            ESObject target = ScriptTargets.of(ctx, context, "Play Montage");
+            MontagePlayer player = playerOn(target);
             Montage montage = montageOf(context, ref);
             int id = -1;
             float length = 0f;
@@ -247,13 +234,14 @@ public final class EsMontageNodes {
                 }
                 id = player.play(montage, ref, rate == null ? 1f : rate, start == null ? 0f : start, true, key);
                 length = montage.length();
-            } else if (!ref.isEmpty()) {
+            } else if (!ref.isEmpty() && (player != null || target != null)) {
                 // ⚠️ The key carries which failure it is. Keyed on the reference alone, one
                 // entity missing a blueprint component burns the key and the next entity's
-                // genuinely unresolvable reference says nothing at all.
+                // genuinely unresolvable reference says nothing at all. A null target is not a
+                // failure of this node's — ScriptTargets already said so, once, in its own words.
                 ESRpc.warnOnce((player == null ? "play-montage-no-component:" : "play-montage-missing:") + ref,
                         player == null
-                                ? "Play Montage '{}' ran on a prefab with no animation blueprint component"
+                                ? "Play Montage '{}' was aimed at an object with no animation blueprint component under it"
                                 : "Play Montage found no montage at '{}'", ref);
             }
             ctx.setOutput("instanceId", id);
@@ -287,7 +275,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Stop Montage");
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Stop Montage"));
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""), "Stop Montage");
             if (player != null && target.valid()) {
                 Float time = ctx.getInput("blendOut", Float.class, -1f);
@@ -320,7 +308,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Jump To Section");
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Jump To Section"));
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
@@ -356,7 +344,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Set Next Section");
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Set Next Section"));
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Set Next Section");
             String from = ctx.getInput("from", String.class, "");
@@ -390,7 +378,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Montage Is Playing");
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Is Playing"));
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Is Playing");
             ctx.setOutput("playing", player != null && target.valid() && player.isPlaying(target.montage()));
@@ -416,7 +404,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerFor(ctx, context, "Get Montage Position");
+            MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Get Montage Position"));
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Get Montage Position");
             boolean answerable = player != null && target.valid();

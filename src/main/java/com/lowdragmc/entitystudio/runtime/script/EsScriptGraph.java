@@ -3,9 +3,12 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
+import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.resources.ResourceLocation;
@@ -86,12 +89,11 @@ public class EsScriptGraph extends BlueprintGraph {
      * other; read in the graph, it is what a {@code target} pin takes.
      */
     @Override
-    protected com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl createGraphModel() {
-        return new com.lowdragmc.kilagraph.graph.type.KGGraphModel(this) {
+    protected CustomGraphModelImpl createGraphModel() {
+        return new KGGraphModel(this) {
             @Override
-            public List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle> getVariableSupportTypes() {
-                List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle> types =
-                        new ArrayList<>(super.getVariableSupportTypes());
+            public List<TypeHandle> getVariableSupportTypes() {
+                List<TypeHandle> types = new ArrayList<>(super.getVariableSupportTypes());
                 if (!types.contains(EsScriptTypeHandles.OBJECT)) {
                     types.add(EsScriptTypeHandles.OBJECT);
                 }
