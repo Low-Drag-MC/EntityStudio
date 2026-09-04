@@ -143,6 +143,18 @@ MUTATIONS = [
      "        if (position >= length) {\n            return start <= position && end >= position;\n        }\n",
      ""),
 
+    ("*MoveSolverTest*",
+     "an override deletes the mode's vertical velocity as well",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java",
+     "            float keepY = mix.keepsVerticalVelocity() ? proposed.velocity.y : layered.velocity.y;\n",
+     "            float keepY = layered.velocity.y;\n"),
+
+    ("*MoveSolverTest*",
+     "a finished move zeroes the fall speed it had been leaving alone",
+     "src/main/java/com/lowdragmc/entitystudio/core/movement/layered/LayeredMoveGroup.java",
+     "                float keepY = residualKeepsVertical ? out.velocity.y : residual.y;\n",
+     "                float keepY = residual.y;\n"),
+
     ("*MontageSegmentTest*",
      "a backwards segment plays from its start",
      "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageSegment.java",

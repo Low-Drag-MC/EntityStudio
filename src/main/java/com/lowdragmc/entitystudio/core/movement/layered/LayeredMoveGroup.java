@@ -228,6 +228,8 @@ public final class LayeredMoveGroup {
     // to restore — see `copyFrom`.
 
     private boolean applyResidual;
+    /** Whether the move that left the residual was one that kept the mode's vertical velocity. */
+    private boolean residualKeepsVertical;
     private final org.joml.Vector3f residual = new org.joml.Vector3f();
     private float residualClamp = -1f;
     private boolean residualOverridden;
@@ -249,6 +251,11 @@ public final class LayeredMoveGroup {
                 // nothing: the velocity the move was producing is the answer, and the mode inherits it
             }
             case SET -> {
+                // ⚠️ A move that left the vertical alone while it ran must leave it alone as it
+                // ends, too. Otherwise a montage that finishes in mid-air zeroes the fall speed
+                // the body had built up, and it starts falling again from nothing — the same
+                // deletion the mix mode exists to prevent, one tick later.
+                residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
                 if (move.mixMode.overridesVelocity()) {
                     residual.set(finish.velocity);
                     residualOverridden = true;
@@ -289,7 +296,8 @@ public final class LayeredMoveGroup {
     public void applyFinishVelocity(ProposedMove out, float dt) {
         if (applyResidual || residualClamp >= 0f) {
             if (applyResidual) {
-                out.velocity.set(residual);
+                float keepY = residualKeepsVertical ? out.velocity.y : residual.y;
+                out.velocity.set(residual.x, keepY, residual.z);
             }
             if (residualClamp >= 0f) {
                 float speed = out.velocity.length();
@@ -304,6 +312,7 @@ public final class LayeredMoveGroup {
 
     private void resetResidual() {
         applyResidual = false;
+        residualKeepsVertical = false;
         residual.zero();
         residualClamp = -1f;
         residualOverridden = false;

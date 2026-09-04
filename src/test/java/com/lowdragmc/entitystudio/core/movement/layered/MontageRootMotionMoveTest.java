@@ -93,7 +93,7 @@ class MontageRootMotionMoveTest {
 
         // yaw 0 faces +z in Minecraft; the model's +x, after its half turn, points along −x
         state.yaw = 0f;
-        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group, 0.05f));
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
         assertEquals(-4f, out.velocity.x, EPS);
         assertEquals(0f, out.velocity.y, EPS);
         assertEquals(0f, out.velocity.z, EPS);
@@ -126,7 +126,7 @@ class MontageRootMotionMoveTest {
         generate(group, 0.05f);
         assertEquals(0.2f / 0.05f, out.velocity.x, EPS);
         // inside the declined segment: an override of zero, not an absent move
-        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, generate(group, 0.05f));
+        assertEquals(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, generate(group, 0.05f));
         assertEquals(0f, out.velocity.x, EPS);
     }
 
@@ -147,7 +147,9 @@ class MontageRootMotionMoveTest {
         assertEquals(0.4f, MontageRootMotionMove.of("m", 0.8f, -2f, 1f, 1f).duration, EPS, "backwards: down to the start");
         assertTrue(MontageRootMotionMove.of("m", 0.5f, 0f, 1f, 1f).duration < 0f, "parked: until cancelled");
         MontageRootMotionMove fresh = MontageRootMotionMove.of("m", 0f, 1f, 1f, 1f);
-        assertSame(MoveMixMode.OVERRIDE_VELOCITY, fresh.mixMode);
+        // ⚠️ Except the vertical: this move's dy is always zero (the importer leaves vertical
+        // motion in the pose), so overriding with it could only delete the mode's gravity
+        assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, fresh.mixMode);
         assertSame(FinishVelocity.Mode.SET, fresh.finish.mode, "a lunge ends where it lands");
         assertEquals(0f, fresh.finish.velocity.length(), EPS);
     }
@@ -190,7 +192,7 @@ class MontageRootMotionMoveTest {
         assertEquals(1.5f, back.playRate, EPS);
         assertEquals(0.75f, back.modelScale, EPS, "the scale too: a proxy rebuilds the move from these bytes alone");
         assertEquals(0.15f, back.elapsed, EPS, "elapsed too — a move that forgets its progress restarts on every correction");
-        assertSame(MoveMixMode.OVERRIDE_VELOCITY, back.mixMode);
+        assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, back.mixMode);
         assertSame(FinishVelocity.Mode.SET, back.finish.mode);
         assertEquals(0f, back.finish.velocity.length(), EPS);
     }

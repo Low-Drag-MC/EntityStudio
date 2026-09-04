@@ -85,7 +85,12 @@ public final class MontageRootMotionMove extends LayeredMove {
     private final transient Vector3f scratch = new Vector3f();
 
     public MontageRootMotionMove() {
-        mixMode = MoveMixMode.OVERRIDE_VELOCITY;
+        // ⚠️ Except the vertical. The importer leaves an animation's vertical motion in the pose
+        // and lifts only the horizontal travel, so this move's dy is always zero — overriding with
+        // it would delete the mode's gravity and give nothing back, and a character who rolls off
+        // a ledge would float until the montage ended. Unreal keeps the vertical for the same
+        // reason (CharacterMovementComponent.cpp:2170-2188).
+        mixMode = MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
         finish.stop();
     }
 

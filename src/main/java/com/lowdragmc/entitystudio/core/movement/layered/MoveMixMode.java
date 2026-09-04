@@ -35,16 +35,39 @@ public enum MoveMixMode {
      * add to each other is not layering, it is a second velocity accumulator — and because leaving
      * it out would mean the mixing code has to be rewritten rather than extended when S4 lands.
      *
-     * <p>Unreal has a fourth, {@code OverrideAllExceptVerticalVelocity}, for exactly one situation:
-     * root motion playing while the falling mode wants to keep applying gravity. It is not here
-     * because it is <b>not</b> the general concept — it is a patch for one interaction — and because
-     * inventing our answer to that interaction before we have a montage is inventing the wrong one.
+     * <p>The fourth mode below is Unreal's answer to one interaction this one has: root motion
+     * playing while the falling mode wants to keep applying gravity. It was deliberately left out
+     * until there was a montage to judge it against; there is one now.
      */
-    OVERRIDE_ALL;
+    OVERRIDE_ALL,
+
+    /**
+     * Replaces the horizontal velocity and <b>leaves the vertical alone</b>, so gravity, a jump
+     * still rising and a lift still carrying all survive the override.
+     *
+     * <p>Unreal's, twice over. {@code UCharacterMovementComponent::ConstrainAnimRootMotionVelocity}
+     * applies it conditionally — <i>"Do not override Velocity.Z if in falling physics, we want to
+     * keep the effect of gravity"</i> ({@code CharacterMovementComponent.cpp:2170-2188}) — and
+     * Mover 2.0 gives it a name of its own, {@code EMoveMixMode::OverrideAllExceptVerticalVelocity},
+     * which a root-motion move switches to while it blends out
+     * ({@code AnimRootMotionLayeredMove.cpp:411}).
+     *
+     * <p>⚠️ A montage's root motion uses it <b>unconditionally</b>, where Unreal asks whether the
+     * body is falling — and that is not a shortcut. The importer leaves an animation's vertical
+     * motion in the pose and lifts only the horizontal travel
+     * ({@code GltfImporter.extractRootMotion}), so such a move's vertical contribution is always
+     * zero: overriding with it could never add anything, only delete what the mode computed.
+     */
+    OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
 
     /** Whether this replaces the mode's velocity rather than adding to it. */
     public boolean overridesVelocity() {
         return this != ADDITIVE_VELOCITY;
+    }
+
+    /** Whether the mode keeps the vertical velocity it computed, override or not. */
+    public boolean keepsVerticalVelocity() {
+        return this == OVERRIDE_EXCEPT_VERTICAL_VELOCITY;
     }
 
     /** Whether the mode need not be asked at all this tick. */

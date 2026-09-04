@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import org.joml.Vector3f;
@@ -128,6 +130,75 @@ class MoveSolverTest {
         MoveInput input = new MoveInput();
         input.intent.set(0f, 0f, amount);
         return input;
+    }
+
+    /**
+     * A move that carries the body sideways must not delete the gravity the mode computed.
+     *
+     * <p>⚠️ The case: a character rolls off a ledge. The montage's root motion owns the horizontal
+     * velocity for as long as it plays; if it owned the vertical too, the body would float across
+     * the gap and only start falling when the animation ended. Unreal keeps the vertical for the
+     * same reason — {@code ConstrainAnimRootMotionVelocity}, "we want to keep the effect of
+     * gravity".
+     */
+    @Test
+    void anOverrideThatKeepsTheVerticalLetsTheBodyFallWhileItCarriesIt() {
+        FlatWorld world = new FlatWorld();
+        world.hasFloor = false;                       // stepped off the ledge
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.FALLING;
+        MoveSettings settings = new MoveSettings();
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        ModeTable modes = humanoid();
+
+        LinearVelocityMove carry = LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f,
+                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+        state.layered.add(carry);
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, scratch);
+        }
+        assertEquals(4f, state.velocity.z, 1e-3f, "the move still owns the horizontal");
+        assertTrue(state.velocity.y < -1f,
+                "and the mode's gravity survived the override: " + state.velocity.y);
+
+        // the same move overriding everything about the velocity deletes it
+        MoveState plain = new MoveState();
+        plain.modeId = MovementModes.FALLING;
+        FlatWorld other = new FlatWorld();
+        other.hasFloor = false;
+        plain.layered.add(LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 1f,
+                MoveMixMode.OVERRIDE_VELOCITY));
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(plain, forward(0f), new MoveEnv(), settings, modes, other,
+                    new MoveSolver.Scratch());
+        }
+        assertEquals(0f, plain.velocity.y, 1e-3f, "which is what the plain override does");
+    }
+
+    /** And it leaves the vertical alone on the tick it ends, rather than zeroing the fall. */
+    @Test
+    void suchAMoveDoesNotZeroTheFallSpeedAsItFinishes() {
+        FlatWorld world = new FlatWorld();
+        world.hasFloor = false;
+        MoveState state = new MoveState();
+        state.modeId = MovementModes.FALLING;
+        MoveSettings settings = new MoveSettings();
+        ModeTable modes = humanoid();
+        // one tick long, and it settles at zero when it ends — a montage's root motion move
+        LinearVelocityMove carry = LinearVelocityMove.push(new Vector3f(0f, 0f, 4f), 0f,
+                MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+        carry.finish.stop();
+        state.layered.add(carry);
+
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, new MoveSolver.Scratch());
+        float falling = state.velocity.y;
+        assertTrue(falling < 0f, "falling by the end of the move's only tick: " + falling);
+
+        MoveSolver.step(state, forward(0f), new MoveEnv(), settings, modes, world, new MoveSolver.Scratch());
+        assertTrue(state.layered.isEmpty(), "the move is over");
+        assertEquals(0f, state.velocity.z, 1e-3f, "its horizontal was settled to zero");
+        assertTrue(state.velocity.y < falling,
+                "and the fall kept accelerating rather than being reset: " + state.velocity.y);
     }
 
     private static MoveState grounded() {

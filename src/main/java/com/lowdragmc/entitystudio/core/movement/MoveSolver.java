@@ -222,8 +222,13 @@ public final class MoveSolver {
     private static void merge(ProposedMove proposed, ProposedMove layered, MoveMixMode mix,
                               float dt) {
         if (mix.overridesVelocity()) {
-            proposed.velocity.set(layered.velocity);
-            proposed.delta.set(layered.velocity).mul(dt);
+            // ⚠️ The vertical survives when the mode asked it to. Without this, a montage that
+            // carries a body horizontally also deletes the gravity the mode just computed, and a
+            // character rolling off a ledge floats until the montage ends. Unreal keeps it for the
+            // same reason, in ConstrainAnimRootMotionVelocity.
+            float keepY = mix.keepsVerticalVelocity() ? proposed.velocity.y : layered.velocity.y;
+            proposed.velocity.set(layered.velocity.x, keepY, layered.velocity.z);
+            proposed.delta.set(proposed.velocity).mul(dt);
         } else {
             proposed.velocity.add(layered.velocity);
             proposed.delta.add(layered.velocity.x * dt, layered.velocity.y * dt,
