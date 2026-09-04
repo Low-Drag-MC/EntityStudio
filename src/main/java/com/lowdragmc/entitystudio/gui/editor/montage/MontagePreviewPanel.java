@@ -171,8 +171,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 return;
             }
             state.setPlayhead(instance.position());
-        } else if (instance != null && Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
-            montages.setPosition(state.playhead(), null);
+        } else if (instance != null) {
+            if (Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
+                montages.setPosition(state.playhead(), null);
+            }
+        } else if (asset.length() > 0f && asset.hasValidSlotSetup()) {
+            // ⚠️ Paused and nothing to pose: a preview that has never been played, or one whose
+            // chain ran out. Persona keeps a preview instance alive the whole time the editor is
+            // open, so that a scrub always has something to move — without this, dragging the
+            // playhead before the first press of Play changed the number and nothing else, and the
+            // author had to play and pause once to make the timeline "work".
+            restartWith(montages, asset);
         }
     }
 

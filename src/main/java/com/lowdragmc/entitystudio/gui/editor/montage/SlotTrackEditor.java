@@ -217,7 +217,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
             if (hit != null) {
                 select(ctx, track, st, hit);
                 menu.leaf("es.montage.menu.delete_segment", () -> removeSegment(ctx, st, hit));
-                menu.leaf("es.montage.menu.reset_segment", () -> resetSegment(ctx, hit));
+                menu.leaf("es.montage.menu.reset_segment", () -> resetSegment(ctx, track, hit));
             }
             slotMenu(menu, ctx, track, slot);
             ctx.openMenu(e.x, e.y, menu);
@@ -248,7 +248,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
     private void select(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, MontageDocument.Segment segment) {
         st.selected = segment;
         ctx.setActiveTrack(track);
-        ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, segment, group)));
+        ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
     }
 
     private void updateDrag(ClipTimelineContext ctx, SlotUIState st, UIEvent e) {
@@ -306,7 +306,7 @@ public class SlotTrackEditor extends ClipTrackEditor {
         }
     }
 
-    private void resetSegment(ClipTimelineContext ctx, MontageDocument.Segment segment) {
+    private void resetSegment(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
         if (clip == null) {
             return;
@@ -315,6 +315,11 @@ public class SlotTrackEditor extends ClipTrackEditor {
         doc(ctx).resetSegmentLength(segment, clip.duration());
         push(ctx, "es.montage.edit.segment", before);
         ctx.refreshPreview();
+        // ⚠️ The rows are rebuilt, not left to catch up. A value row reads its supplier only when
+        // told to (LDLib2's ValueConfigurator polls under forceUpdate alone), so after a reset the
+        // End Time field went on showing whatever the author had typed into it until the block was
+        // clicked again — a reset that looked as if it had not happened.
+        ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
     }
 
     // ---- slots ----
@@ -393,7 +398,16 @@ public class SlotTrackEditor extends ClipTrackEditor {
 
     // ---- a segment's details ----
 
-    private void inspectSegment(ClipTimelineContext ctx, MontageDocument.Segment segment,
+    /**
+     * The segment's rows. Start Time / End Time are the <b>window of the clip</b> this segment
+     * plays, Play Rate its speed, Loop Count its repeats — Unreal's {@code FAnimSegment}, field for
+     * field — and the segment's length on the track follows from the three:
+     * {@code loops × (end − start) / |rate|}. That derived length is shown as a live row, because
+     * "End Time got shorter and the block shrank" reads as "it got faster" until the arithmetic is
+     * in front of you. Starting Position is derived too (the segments before it decide it), so it
+     * is a live row as well rather than a number field nobody can type into.
+     */
+    private void inspectSegment(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Segment segment,
                                 com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
         boolean readOnly = !ctx.writable();
@@ -408,8 +422,8 @@ public class SlotTrackEditor extends ClipTrackEditor {
                     push(ctx, "es.montage.edit.segment", before);
                     ctx.refreshPreview();
                 }));
-        NumberConfigurator start = new NumberConfigurator("es.montage.segment.start",
-                segment::startPos, value -> { }, segment.startPos(), true);
+        var start = MontageDetailsPanel.readOnlyRow("es.montage.segment.start",
+                () -> String.format(Locale.ROOT, "%.3f s", segment.startPos()));
         start.setTips(Component.translatable("es.montage.segment.start.tips"));
         group.addConfigurator(start);
         NumberConfigurator animStart = new NumberConfigurator("es.montage.segment.anim_start",
@@ -417,12 +431,14 @@ public class SlotTrackEditor extends ClipTrackEditor {
                         () -> document.setSegmentRange(segment, value.floatValue(), segment.animEnd())),
                 segment.animStart(), readOnly);
         animStart.setRange(0f, Float.MAX_VALUE);
+        animStart.setTips(Component.translatable("es.montage.segment.anim_start.tips"));
         group.addConfigurator(animStart);
         NumberConfigurator animEnd = new NumberConfigurator("es.montage.segment.anim_end",
                 segment::animEnd, value -> segmentEdit(ctx, segment,
                         () -> document.setSegmentRange(segment, segment.animStart(), value.floatValue())),
                 segment.animEnd(), readOnly);
         animEnd.setRange(0f, Float.MAX_VALUE);
+        animEnd.setTips(Component.translatable("es.montage.segment.anim_end.tips"));
         group.addConfigurator(animEnd);
         NumberConfigurator rate = new NumberConfigurator("es.montage.segment.play_rate",
                 segment::playRate, value -> segmentEdit(ctx, segment,
@@ -435,10 +451,19 @@ public class SlotTrackEditor extends ClipTrackEditor {
                         () -> document.setSegmentLoopCount(segment, value.intValue())),
                 segment.loopCount(), readOnly);
         loops.setRange(1, 1000);
+        loops.setTips(Component.translatable("es.montage.segment.loop_count.tips"));
         group.addConfigurator(loops);
+        var length = MontageDetailsPanel.readOnlyRow("es.montage.segment.length",
+                () -> String.format(Locale.ROOT, "%.3f s  =  %d × (%.3f − %.3f) ÷ %.2f",
+                        segment.length(), segment.loopCount(), segment.animEnd(), segment.animStart(),
+                        Math.abs(segment.playRate())));
+        length.setTips(Component.translatable("es.montage.segment.length.tips"));
+        group.addConfigurator(length);
         if (!readOnly) {
-            group.addConfigurator(new ButtonConfigurator("es.montage.segment.reset",
-                    "es.montage.segment.reset.button", button -> resetSegment(ctx, segment)));
+            ButtonConfigurator reset = new ButtonConfigurator("es.montage.segment.reset",
+                    "es.montage.segment.reset.button", button -> resetSegment(ctx, track, segment));
+            reset.setId("es_montage_segment_reset");
+            group.addConfigurator(reset);
         }
     }
 

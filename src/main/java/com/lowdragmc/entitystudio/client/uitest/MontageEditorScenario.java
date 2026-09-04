@@ -197,6 +197,19 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.put(NOTIFY, doc(ctx).notifies().get(0));
                 })
                 .settleMs(200);
+        // ⚠️ Before anything has been played. The preview used to have no montage instance until
+        // the first press of Play, so a scrub moved the number and nothing else; Persona keeps a
+        // preview instance alive from the moment the editor opens, and so does this now.
+        s.step("scrub to 0.25 s before anything has been played", ctx -> view(ctx).timeline().setPlayhead(0.25f))
+                .settleMs(300)
+                .check("a paused instance is already there and followed it", ctx -> {
+                    var montages = view(ctx).preview().montages();
+                    float at = montages == null ? -1f : montages.position(null);
+                    ctx.log("instance position before any Play = " + at);
+                    return montages != null && !view(ctx).state().isPlaying() && Math.abs(at - 0.25f) < 0.02f;
+                })
+                .step("and back to 0, so the play below starts where it always did", ctx -> view(ctx).timeline().setPlayhead(0f))
+                .settleMs(200);
         EsUiTest.clickPoint(s, "press Play", EsUiTest.at("#es_montage_play"));
         s.waitUntil("the montage is playing and the playhead moves", ctx -> {
                     var montages = view(ctx).preview().montages();
@@ -232,8 +245,15 @@ public class MontageEditorScenario implements UIScenario {
                 });
         EsUiTest.clickPoint(s, "press Stop", EsUiTest.at("#es_montage_stop"));
         s.settleMs(200)
-                .check("stopped: playhead at 0 and no instance left", ctx -> view(ctx).state().playhead() == 0f
-                        && view(ctx).preview().montages().instances().isEmpty());
+                // Persona's Stop: back to 0, showing frame 0 — the preview keeps an instance alive so
+                // that the next scrub has something to move, so "stopped" is paused-at-zero, not empty
+                .check("stopped: playhead at 0, not playing, and the pose is frame 0", ctx -> {
+                    var montages = view(ctx).preview().montages();
+                    float at = montages == null ? -1f : montages.position(null);
+                    ctx.log("after stop: playhead " + view(ctx).state().playhead() + ", instance at " + at);
+                    return view(ctx).state().playhead() == 0f && !view(ctx).state().isPlaying()
+                            && montages != null && Math.abs(at) < 0.02f;
+                });
 
         // ---- 5b. the three kinds of row each push their own Details, and a click is what does it
         s.group("what is selected is what the Details pane shows", g -> g
@@ -251,6 +271,27 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("selected = " + (selected == null ? "none" : selected.clipRef()));
                     return selected == segments(ctx).get(0) && ctx.get(PUSHED) != null;
                 }));
+        // Reset to Clip rebuilds the rows. A value row only re-reads its supplier when told to, so
+        // before this the End Time field kept the typed value across a reset until the block was
+        // clicked again — the document was right and the pane said otherwise.
+        s.step("shorten the segment's window, as typing an End Time would", ctx -> {
+                    doc(ctx).setSegmentRange(segments(ctx).get(0), 0f, 0.3f);
+                    ctx.put(PUSHED, view(ctx).details().pushedConfigurable());
+                })
+                .settleMs(200);
+        EsUiTest.clickPoint(s, "press Reset to Clip in the Details pane", EsUiTest.at("#es_montage_segment_reset"));
+        s.settleMs(300)
+                .check("the window is the whole clip again", ctx -> {
+                    var segment = segments(ctx).get(0);
+                    Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
+                    ctx.log("after reset: " + segment.animStart() + " .. " + segment.animEnd()
+                            + " of " + (clip == null ? "?" : clip.duration()));
+                    return clip != null && segment.animStart() == 0f && Math.abs(segment.animEnd() - clip.duration()) < EPS;
+                })
+                .check("and the pane was rebuilt to show it, not left holding the old value",
+                        ctx -> view(ctx).details().pushedConfigurable() != null
+                                && view(ctx).details().pushedConfigurable() != ctx.get(PUSHED))
+                .step("remember what is pushed now", ctx -> ctx.put(PUSHED, view(ctx).details().pushedConfigurable()));
         EsUiTest.clickPoint(s, "click the second section marker", ctx -> sectionPoint(ctx, 1));
         s.settleMs(300)
                 .check("the section took the pane over", ctx -> {
@@ -374,15 +415,17 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
                 })
                 .settleMs(300)
-                .check("its five number rows are up: start, in, out, rate, loops", ctx -> {
+                // four, not five: Starting Position is derived from the segments before, so it is a
+                // live read-only row now rather than a number field nobody could type into
+                .check("its four number rows are up: in, out, rate, loops", ctx -> {
                     List<NumberConfigurator> rows = numberRows(ctx);
                     ctx.log("number rows = " + rows.size());
                     ctx.put(LENGTH_BEFORE, doc(ctx).duration());
                     ctx.put(BLOCK_WIDTH, blockWidth(ctx, 1));
-                    return rows.size() == 5 && segments(ctx).get(1).loopCount() == 1;
+                    return rows.size() == 4 && segments(ctx).get(1).loopCount() == 1;
                 })
                 .step("type 2 into the loop count", ctx -> {
-                    UIElement field = numberRows(ctx).get(4).textField;
+                    UIElement field = numberRows(ctx).get(3).textField;
                     float x = field.getPositionX() + field.getSizeWidth() - 3f;
                     float y = field.getPositionY() + field.getSizeHeight() / 2f;
                     ctx.input().moveTo(x, y);
