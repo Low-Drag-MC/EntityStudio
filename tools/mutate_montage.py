@@ -109,9 +109,10 @@ MUTATIONS = [
      "        if (instance != null && !event.isBranchingPoint()) {\n",
      "        if (instance != null) {\n"),
 
+    # re-anchored 2026-09-05: the gate moved out of the player into MontageRootMotion
     ("*MontagePlayerTest*",
      "root motion is taken from clips that do not offer it",
-     PLAYER,
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageRootMotion.java",
      "            if (clip == null || !clip.enableRootMotion() || clip.rootMotion() == null) {\n",
      "            if (clip == null || clip.rootMotion() == null) {\n"),
 
@@ -124,8 +125,7 @@ MUTATIONS = [
     ("*SlotNodeTest*",
      "the slot puts root travel back into the pose of a clip that offered it",
      SLOT,
-     "        if (motion != null && (instance.rootMotionMode() == RootMotionMode.NO_ROOT_MOTION_EXTRACTION\n"
-     "                || !clip.enableRootMotion())) {\n",
+     "        if (motion != null && !taken) {\n",
      "        if (motion != null) {\n"),
 
     ("*SlotNodeTest*",
@@ -319,11 +319,10 @@ GAMETEST_MUTATIONS = [
      "            if (runner != null) {\n"
      "                if (!pendingVariables.isEmpty()) {\n"),
 
+    # re-anchored 2026-09-05 when the variable kinds became a registry (doc 24 §12.9)
     ("a reference variable does not follow the prefab's uuid remap",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "                ESObjectRef ref = ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));\n"
-     "                ref.remap(oldToNew);\n"
-     "                tag.put(REFERENCE_KEY, ref.serialize());\n",
+     "                entry.setValue(ScriptVariableKinds.wrap(kind, kind.remap(stored, oldToNew), null));\n",
      ""),
 
     ("only one script component fits on an object",
@@ -375,18 +374,12 @@ GAMETEST_MUTATIONS = [
      "        resolvedStructureEpoch = root.structureEpoch();\n"
      "        for (Map.Entry<String, CompoundTag> entry : java.util.Map.<String, CompoundTag>of().entrySet()) {\n"),
 
+    # re-anchored 2026-09-05: the saved shape is {kind, value} and a component off any tree — no
+    # declaration to check against — is taken on the kind's word
     ("a saved reference reads as its uuid, not as null, when unresolved",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        if (tag.contains(REFERENCE_KEY)) {\n"
-     "            return ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));\n"
-     "        }\n"
-     "        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());\n"
-     "        return constant == null ? null : constant.getValue();\n",
-     "        if (tag.contains(REFERENCE_KEY)) {\n"
-     "            return null;\n"
-     "        }\n"
-     "        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());\n"
-     "        return constant == null ? null : constant.getValue();\n"),
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptVariableKinds.java",
+     "        return kind.load(saved.get(VALUE_KEY), declaration);\n",
+     "        return declaration == null ? null : kind.load(saved.get(VALUE_KEY), declaration);\n"),
 
     ("Get Script Variable ignores what was written and reads the declaration",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
@@ -429,6 +422,35 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
      "                EsMontageNodes.playerOn(owner);\n",
      "                EsMontageNodes.playerOn(owner == null ? null : owner.root());\n"),
+
+    # ---- the object and component kit, the variable kinds (doc 24 §12.9) ----
+    # ⚠️ the replacement has to be text the source does not already contain — "return
+    # root.findByName(path);" is in there at a deeper indent, and a substring match on it made both
+    # the sweep and verify_no_mutations see the mutation as already applied
+    ("Get ESObject takes a path's last name and walks a bare one",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "        if (path.indexOf('/') < 0) {\n            return root.findByName(path);\n        }\n",
+     "        if (path.indexOf('/') >= 0) {\n            return root.findByName(path.substring(path.lastIndexOf('/') + 1));\n        }\n"),
+
+    ("Get ESComponent ignores its index",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "            ESComponent found = at >= 0 && at < candidates.size() ? candidates.get(at) : null;\n",
+     "            ESComponent found = candidates.isEmpty() ? null : candidates.get(0);\n"),
+
+    ("Is ESComponent Enabled ignores the switch",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
+     "            ctx.setOutput(\"enabled\", component != null && component.isEnabled());\n",
+     "            ctx.setOutput(\"enabled\", component != null);\n"),
+
+    ("a component reference resolves to the first of its type, whatever its index",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESComponentRef.java",
+     "                if (seen == index) {\n                    return candidate;\n                }\n                seen++;\n",
+     "                return candidate;\n"),
+
+    ("an asset variable is saved as a plain constant, not as an asset",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptVariableKinds.java",
+     "            return EsAssetTypeHandles.kindOf(declaration.getDataTypeHandle()) != null;\n",
+     "            return false;\n"),
 ]
 
 
@@ -541,13 +563,20 @@ def sweep(table, run, label_of):
         print("  -", label)
 
 
-def main_gametest():
+def main_gametest(only=None):
+    # --only a,b,c: just the entries whose label contains one of the pieces — a change that added a
+    # few entries reruns those, not the whole table at a full GameTest run each
+    pieces = None if only is None else only.split(",")
+    table = [m for m in GAMETEST_MUTATIONS if pieces is None or any(p in m[0] for p in pieces)]
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
     fails = run_gametests()
     if fails:
         print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(GAMETEST_MUTATIONS, lambda entry: run_gametests(), lambda entry: entry)
+    sweep(table, lambda entry: run_gametests(), lambda entry: entry)
 
 
 def main_mp():
@@ -560,8 +589,9 @@ def main_mp():
 
 
 def main(only=None):
-    # --only <text>: just the entries whose label contains it — for the ones a change just added
-    table = [m for m in MUTATIONS if only is None or only in m[1]]
+    # --only a,b,c: just the entries whose label contains one of the pieces — the ones a change just added
+    pieces = None if only is None else only.split(",")
+    table = [m for m in MUTATIONS if pieces is None or any(p in m[1] for p in pieces)]
     if not table:
         print("no mutation label contains", repr(only))
         return
@@ -576,9 +606,10 @@ def main(only=None):
 
 if __name__ == "__main__":
     import sys
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     if "--gametest" in sys.argv:
-        main_gametest()
+        main_gametest(only)
     elif "--mp" in sys.argv:
         main_mp()
     else:
-        main(sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None)
+        main(only)
