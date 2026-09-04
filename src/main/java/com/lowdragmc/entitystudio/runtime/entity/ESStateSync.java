@@ -190,7 +190,7 @@ public final class ESStateSync {
                 continue;
             }
             any = true;
-            if (!componentDeclared) {
+            if (!componentDeclared && component.declaresEveryStateChange()) {
                 // nobody said anything changed and something did: a missing markStateDirty.
                 // Reported rather than merely fixed, because the same omission means every other
                 // change to that component is late by however long the audit takes to come round

@@ -403,12 +403,6 @@ public class ESObject {
         child.setParent(this, false);
     }
 
-    public void removeChild(ESObject child) {
-        if (child.parent == this) {
-            child.setParent(null, false);
-        }
-    }
-
     /**
      * How many times this subtree's shape has changed — objects or components added or removed.
      *

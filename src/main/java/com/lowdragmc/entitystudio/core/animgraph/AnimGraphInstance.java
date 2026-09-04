@@ -2,13 +2,24 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
+import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
+import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -44,11 +55,11 @@ public final class AnimGraphInstance {
      * runtime sets it to the prefab instance; an editor preview leaves it null, which every host
      * function has to tolerate.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Object host;
 
     /** See {@link #setMovementSource}. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private Object movementSource;
 
     /**
@@ -56,7 +67,7 @@ public final class AnimGraphInstance {
      * Graph — which is every blueprint that has not asked for one. Installed by the host, because
      * {@code core} cannot name what implements it (see {@link EventGraphRunner}).
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private EventGraphRunner eventGraph;
     private final PosePool pool;
     /** State-machine enter/exit events, for the host to drain. See {@link GraphEvent}. */
@@ -64,22 +75,27 @@ public final class AnimGraphInstance {
     /**
      * What this update's players crossed, filled during the tree walk on whatever thread it runs
      * on, and delivered by {@link #dispatchNotifies} on the game thread. See
-     * {@link com.lowdragmc.entitystudio.core.notify.NotifyQueue} for why the two are separate.
+     * {@link NotifyQueue} for why the two are separate.
      */
-    private final com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue =
-            new com.lowdragmc.entitystudio.core.notify.NotifyQueue();
+    private final NotifyQueue notifyQueue =
+            new NotifyQueue();
     /** Which state notifies are between their begin and their end — per instance, like Unreal's. */
-    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
-            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+    private final NotifyDispatcher notifyDispatcher =
+            new NotifyDispatcher();
     /** Host-facing observers of every delivery — the editor's highlight, a test. Never the dispatch itself. */
-    private final List<java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire>>
+    private final List<java.util.function.Consumer<NotifyFire>>
             notifyListeners = new ArrayList<>();
     /** Whether a preview is playing this, so a handler's {@code shouldFireInEditor} is honoured. */
     private boolean editorPreview;
-    /** One complaint per instance: a handler that throws does so every crossing for every entity. */
-    private boolean notifyHandlerFailed;
-    @org.jetbrains.annotations.Nullable
-    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montages;
+    /**
+     * The handler kinds that threw, each muted after one complaint: a handler that throws does so
+     * every crossing for every entity. Per kind, not per instance — a footstep that throws must
+     * not take the damage window's END with it — and an END is still delivered to a muted kind,
+     * so a window that opened before the failure is closed rather than left open for good.
+     */
+    private final Set<NotifyHandlerType<?>> failedNotifyHandlers = new HashSet<>();
+    @Nullable
+    private MontagePlayer montages;
     /**
      * This frame's named curve values, indexed by {@link #curveNames} — Unreal's
      * {@code FBlendedCurve}, flattened into an array because the set of names is known at bind time.
@@ -247,7 +263,7 @@ public final class AnimGraphInstance {
      * The first Blend Space node in the graph, for tooling that wants to look inside one — the
      * blend space editor's preview, whose synthesized blueprint holds exactly one.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode debugFindBlendSpaceNode() {
         var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode[1];
         for (AnimNode graphRoot : binding.graph().roots()) {
@@ -334,7 +350,7 @@ public final class AnimGraphInstance {
      *             candidate can still lead; the group simply falls back to phase sync under it.
      */
     public void reportSyncCandidate(int group, float weight, float duration,
-                                    @org.jetbrains.annotations.Nullable
+                                    @Nullable
                                     com.lowdragmc.entitystudio.core.clip.Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
@@ -554,7 +570,7 @@ public final class AnimGraphInstance {
      * thing to invalidate.
      */
     /** This instance's Event Graph runner, or null when the blueprint carries none. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public EventGraphRunner eventGraph() {
         return eventGraph;
     }
@@ -694,10 +710,10 @@ public final class AnimGraphInstance {
     /** Guards a diamond (two call sites, one implementation) against opening the frame twice. */
     private boolean linkedFrameOpen;
     /** Whose sync groups we share while running as a linked layer. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private AnimGraphInstance syncHost;
     /** Our sync group index → the host's index for the group of the same name, or -1. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private int[] syncHostGroups;
     /**
      * The poses a caller published for the layer currently being evaluated. A STACK, not one slot
@@ -713,7 +729,7 @@ public final class AnimGraphInstance {
     private int updatedLayerRootCount;
 
     /** A layer root of this graph by name, or {@code null} — Main is never a layer. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public AnimNode layerRoot(String layerName) {
         return CompiledAnimGraph.MAIN_ROOT.equals(layerName) ? null : binding.graph().root(layerName);
     }
@@ -779,7 +795,7 @@ public final class AnimGraphInstance {
      * @throws IllegalArgumentException when the implementation was bound to a different skeleton:
      *         its poses would be indexed by joint numbers that mean something else here
      */
-    public int linkLayers(@org.jetbrains.annotations.Nullable AnimGraphInstance impl) {
+    public int linkLayers(@Nullable AnimGraphInstance impl) {
         if (impl != null) {
             requireSameSkeleton(impl);
             if (wouldCycle(impl)) {
@@ -802,7 +818,7 @@ public final class AnimGraphInstance {
     }
 
     /** The implementation currently serving that layer, or {@code null} when it is our own. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public AnimGraphInstance linkedImplementation(String layerName) {
         for (LinkedAnimLayerNode node : layerCallSites()) {
             if (node.layerName().equals(layerName)) {
@@ -1007,9 +1023,9 @@ public final class AnimGraphInstance {
     }
 
     /** Cached target of {@link #hoistCurvesTo}; a relink or a grown table rebuilds it. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private AnimGraphInstance curveHoistParent;
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     private int[] curveHoist;
 
     // ---- layer input poses (published by LinkedAnimLayerNode, read by LayerInputPoseNode)
@@ -1033,7 +1049,7 @@ public final class AnimGraphInstance {
     }
 
     /** The caller's pose for that input, or {@code null} when read outside a layer call. */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public LocalPose layerInput(int index) {
         if (layerInputBase < 0 || index < 0) {
             return null;
@@ -1097,13 +1113,13 @@ public final class AnimGraphInstance {
      * What that reference currently points at, or {@code null} — which is a real answer, not a
      * failure: an object that is gone has to read as nothing rather than as the last thing it was.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public Object getRef(int refIndex) {
         return refIndex >= 0 && refIndex < refs.length ? refs[refIndex] : null;
     }
 
     /** Out-of-range writes are dropped rather than thrown: a stale editor row can ask for one. */
-    public void setRef(int refIndex, @org.jetbrains.annotations.Nullable Object value) {
+    public void setRef(int refIndex, @Nullable Object value) {
         if (refIndex >= 0 && refIndex < refs.length) {
             refs[refIndex] = value;
         }
@@ -1208,7 +1224,11 @@ public final class AnimGraphInstance {
         events.add(event);
     }
 
-    /** Hands out every state change collected by the last update, then clears the buffer. */
+    /**
+     * Hands out every state change collected by the last update, then clears the buffer.
+     *
+     * <p>⚠️ Called only by tests — see {@link GraphEvent} for why it is still here.
+     */
     public void drainEvents(Consumer<GraphEvent> out) {
         for (GraphEvent event : events) {
             out.accept(event);
@@ -1219,12 +1239,12 @@ public final class AnimGraphInstance {
     // ---- notifies
 
     /** Where this instance's players record what they crossed. Filled by the update, read by {@link #dispatchNotifies}. */
-    public com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue() {
+    public NotifyQueue notifyQueue() {
         return notifyQueue;
     }
 
     /** Which state notifies are currently between their begin and their end. */
-    public com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher() {
+    public NotifyDispatcher notifyDispatcher() {
         return notifyDispatcher;
     }
 
@@ -1245,11 +1265,11 @@ public final class AnimGraphInstance {
     }
 
     /** Observes every delivery this instance makes, after the handler or the Event Graph has had it. */
-    public void addNotifyListener(java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+    public void addNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
         notifyListeners.add(listener);
     }
 
-    public void removeNotifyListener(java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+    public void removeNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
         notifyListeners.remove(listener);
     }
 
@@ -1268,7 +1288,7 @@ public final class AnimGraphInstance {
      * blueprint with its own Event Graph, so its notify belongs to that graph; Unreal's
      * {@code ConditionallyDispatchQueuedAnimEvents} calls each linked instance before the main one.
      *
-     * <p>Routing: a notify with a {@link com.lowdragmc.entitystudio.core.notify.NotifyHandler} runs
+     * <p>Routing: a notify with a {@link NotifyHandler} runs
      * it; one without is <i>named</i> and goes to the Event Graph ({@link EventGraphRunner#onNotify}).
      * Exclusive, as in {@code TriggerSingleAnimNotify}. Listeners see every delivery afterwards.
      *
@@ -1279,8 +1299,11 @@ public final class AnimGraphInstance {
             linked.dispatchNotifies(deltaSeconds);
         }
         // what the montages queued before the fork joins the graph's own crossings here, after
-        // it: one dispatch, one active-state table, one order (points, then ends, begins, ticks)
-        if (montages != null && !montages.notifyQueue().isEmpty()) {
+        // it: one dispatch, one active-state table, one order (points, then ends, begins, ticks).
+        // ⚠️ On the root instance only: the layers share the player, and were the first of them
+        // to look allowed to drain the queue, the montage's notifies would go to the layer's Event
+        // Graph and its state windows would be tracked by a dispatcher a relink can discard.
+        if (syncHost == null && montages != null && !montages.notifyQueue().isEmpty()) {
             notifyQueue.addAll(montages.notifyQueue());
             montages.notifyQueue().reset();
         }
@@ -1324,18 +1347,20 @@ public final class AnimGraphInstance {
      * listener sees it afterwards. Public because a montage's branching points arrive here
      * synchronously from the game thread, before the fork, rather than through the queue.
      */
-    public void deliverNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-        com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
+    public void deliverNotify(NotifyFire fire) {
+        NotifyHandler handler = fire.event().handler();
         if (handler != null) {
-            if (!notifyHandlerFailed && (!editorPreview || handler.shouldFireInEditor())) {
+            boolean muted = failedNotifyHandlers.contains(handler.type()) && fire.phase() != NotifyPhase.END;
+            if (!muted && (!editorPreview || handler.shouldFireInEditor())) {
                 try {
-                    handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, host));
+                    handler.fire(new NotifyContext(fire, host));
                 } catch (RuntimeException e) {
-                    // once, and it is worth saying: the alternative is a stack trace per crossing
-                    // per entity, or a frame that dies because a footstep did
-                    notifyHandlerFailed = true;
-                    LOGGER.warn("Notify handler {} threw on '{}'; handlers are disabled for this instance",
-                            handler.type(), fire.name(), e);
+                    // once per kind, and it is worth saying: the alternative is a stack trace per
+                    // crossing per entity, or a frame that dies because a footstep did
+                    if (failedNotifyHandlers.add(handler.type())) {
+                        LOGGER.warn("Notify handler {} threw on '{}'; that kind is disabled for this instance",
+                                handler.type(), fire.name(), e);
+                    }
                 }
             }
         } else if (eventGraph != null) {
@@ -1357,7 +1382,7 @@ public final class AnimGraphInstance {
      * {@link #syncMarkerPosition}). A group whose leader reported no clip — a blend space — has no
      * single clip to name, and then every member counts as leading rather than none of them.
      */
-    public boolean isSyncLeader(int group, @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
+    public boolean isSyncLeader(int group, @Nullable com.lowdragmc.entitystudio.core.clip.Clip clip) {
         int hosted = hostSyncGroup(group);
         if (hosted >= 0) {
             return syncHost.isSyncLeader(hosted, clip);
@@ -1386,7 +1411,7 @@ public final class AnimGraphInstance {
      * value's memory, an edge detector's last sample), so two entities playing one blueprint must
      * not share one.
      */
-    public void setEventGraph(@org.jetbrains.annotations.Nullable EventGraphRunner runner) {
+    public void setEventGraph(@Nullable EventGraphRunner runner) {
         this.eventGraph = runner;
     }
 
@@ -1395,7 +1420,7 @@ public final class AnimGraphInstance {
         return eventGraph != null;
     }
 
-    public void setHost(@org.jetbrains.annotations.Nullable Object host) {
+    public void setHost(@Nullable Object host) {
         this.host = host;
     }
 
@@ -1403,8 +1428,8 @@ public final class AnimGraphInstance {
      * The montages playing on the component this graph belongs to — what every Slot node reads.
      * Set by the component that owns both; null in a graph nothing plays montages on.
      */
-    public void setMontagePlayer(@org.jetbrains.annotations.Nullable
-                                 com.lowdragmc.entitystudio.core.montage.MontagePlayer montages) {
+    public void setMontagePlayer(@Nullable
+                                 MontagePlayer montages) {
         this.montages = montages;
         // the links are made before the component hands the player over, so the layers are told
         // again here rather than only in adopt()
@@ -1413,8 +1438,8 @@ public final class AnimGraphInstance {
         }
     }
 
-    @org.jetbrains.annotations.Nullable
-    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages() {
+    @Nullable
+    public MontagePlayer montages() {
         return montages;
     }
 
@@ -1430,16 +1455,16 @@ public final class AnimGraphInstance {
      * <p>{@code Object} for the same reason {@link #host} is: this layer may not name a type that
      * lives in {@code runtime}. The one reader casts.
      */
-    public void setMovementSource(@org.jetbrains.annotations.Nullable Object source) {
+    public void setMovementSource(@Nullable Object source) {
         this.movementSource = source;
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public Object movementSource() {
         return movementSource;
     }
 
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     public Object host() {
         return host;
     }

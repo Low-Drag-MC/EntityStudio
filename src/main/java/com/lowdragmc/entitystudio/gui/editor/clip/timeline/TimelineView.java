@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -9,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -35,6 +37,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
 /**
  * A timeline — transport bar over a header column and a lane column — for any document with a
@@ -111,7 +116,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private float viewStart;
     private boolean syncingScroll;
     private boolean rebuildRequested = true;
-    /** What {@link #rowSignature()} said when the rows were last built. */
+    /** What {@link #rowKeys()} said when the rows were last built. */
     private String builtSignature = "";
     /** How many times the rows have been rebuilt — a test hook; a rebuild per tick is a bug. */
     private int rebuilds;
@@ -153,7 +158,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onCommand);
         addEventListener(UIEvents.TICK, e -> onTick());
-        state.addListener(this::onStateChanged);
     }
 
     // ------------------------------------------------------------------ construction
@@ -188,7 +192,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                 String.format(Locale.ROOT, "%.3f / %.3fs  f%d",
                         state.playhead(), state.timelineDocument().duration(), state.frameOf(state.playhead())))));
         readout.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
+                .textAlignVertical(Vertical.CENTER));
         readout.layout(l -> l.width(104).heightPercent(100));
 
         Toggle snap = new Toggle();
@@ -414,10 +418,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         }
     }
 
-    private void onStateChanged() {
-        // the playhead moving is not a structural change; only redraws, which happen anyway
-    }
-
     // ------------------------------------------------------------------ rebuild
 
     public void requestRebuild() {
@@ -426,11 +426,20 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     /** Which rows exist right now, as one string. Structure only — see {@link #syncRowStructure}. */
     private String rowKeys() {
+        return rowKeys(ClipTrack.flatten(buildRoots(), track -> stateFor(track).expanded));
+    }
+
+    private static String rowKeys(List<ClipTrack> rows) {
         StringBuilder out = new StringBuilder();
-        for (ClipTrack track : ClipTrack.flatten(buildRoots(), track -> stateFor(track).expanded)) {
+        for (ClipTrack track : rows) {
             out.append(track.key()).append('\n');
         }
         return out.toString();
+    }
+
+    @Override
+    public String idPrefix() {
+        return idPrefix;
     }
 
     private void rebuild() {
@@ -446,14 +455,15 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         // one's state, including a selection pointing at a segment that is no longer anywhere.
         // Everything in the tree counts as live, not just what is visible: a row inside a collapsed
         // parent still exists and must keep what the author set on it.
+        List<ClipTrack> roots = buildRoots();   // once: the live set, the rows and the signature all read it
         Set<String> live = new HashSet<>();
-        for (ClipTrack track : ClipTrack.flatten(buildRoots(), track -> true)) {
+        for (ClipTrack track : ClipTrack.flatten(roots, track -> true)) {
             live.add(track.key());
         }
         states.keySet().retainAll(live);
 
-        rows = ClipTrack.flatten(buildRoots(), track -> stateFor(track).expanded);
-        builtSignature = rowKeys();
+        rows = ClipTrack.flatten(roots, track -> stateFor(track).expanded);
+        builtSignature = rowKeys(rows);
         for (ClipTrack track : rows) {
             addRow(track);
         }
@@ -544,10 +554,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         return grip;
     }
 
-    private static String safeKey(ClipTrack track) {
-        return track.key().replace(':', '_').replace(' ', '_');
-    }
-
     /**
      * The row tree, derived from the document on every rebuild and never stored: a track is a
      * cheap value object and the mutable per-row state is keyed by {@link ClipTrack#key()}, so a
@@ -556,8 +562,10 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      */
     protected abstract List<ClipTrack> buildRoots();
 
+    // ⚠️ The pair is built together in `addRow`, so `expandedRight` is non-null exactly when
+    // `expandedLeft` is — `expandedLeft != null` is the one test, here and there.
     private UIElement buildHeaderRow(ClipTrack track, ClipTrackUIState rowState,
-                                     @Nullable UIElement expandedLeft, @Nullable UIElement expandedRight) {
+                                     @Nullable UIElement expandedLeft, UIElement expandedRight) {
         UIElement row = new UIElement();
         row.setId(idPrefix + "_header_" + safeKey(track));
         row.addClass("es-clip-track-header");
@@ -597,9 +605,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
                     requestRebuild();
                 } else {
                     expandedLeft.setDisplay(on);
-                    if (expandedRight != null) {
-                        expandedRight.setDisplay(on);
-                    }
+                    expandedRight.setDisplay(on);
                 }
             });
             expand.getToggleStyle()
@@ -843,7 +849,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     @Override
-    public float snapKeyTime(float time, boolean ctrl, @Nullable java.util.Set<?> exclude) {
+    public float snapKeyTime(float time, boolean ctrl, @Nullable Set<?> exclude) {
         float raw = Math.max(0f, time);
         if (ctrl) {
             return raw;
@@ -871,7 +877,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * A subclass's own snap candidates — the clip timeline's keyframes. {@code best} is
      * {@code {time, distance}}; offer each candidate through {@link #consider}.
      */
-    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable java.util.Set<?> exclude) {
+    protected void considerMoreSnaps(float[] best, float raw, float tolerance, @Nullable Set<?> exclude) {
     }
 
     /** Takes {@code candidate} if it is inside the tolerance and nearer than {@code best}. */
@@ -993,7 +999,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * clicking elsewhere in the same lane and pasting has to work, and after a paste the active row
      * is the one that was pasted into, which is what makes a second paste go to the same place.
      */
-    private boolean routeToRow(java.util.function.Predicate<ClipTrack> action) {
+    private boolean routeToRow(Predicate<ClipTrack> action) {
         ClipTrack active = activeTrack;
         if (active != null && rows.contains(active) && action.test(active)) {
             return true;
@@ -1042,7 +1048,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             return;
         }
         editor.historyView.pushHistory(Component.translatable(nameKey),
-                com.lowdragmc.lowdraglib2.configurator.EditAction.of(doFn, undoFn));
+                EditAction.of(doFn, undoFn));
     }
 
     @Override
@@ -1052,7 +1058,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             return;
         }
         editor.historyView.pushHistory(Component.translatable(nameKey),
-                com.lowdragmc.lowdraglib2.configurator.EditAction.of(redo, undo), null, false);
+                EditAction.of(redo, undo), null, false);
     }
 
     @Override
@@ -1247,7 +1253,4 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         return stateFor(track);
     }
 
-    public Scroller horizontalScroller() {
-        return hScroll;
-    }
 }

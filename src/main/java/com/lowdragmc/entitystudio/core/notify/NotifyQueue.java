@@ -119,7 +119,7 @@ public final class NotifyQueue implements NotifyCollector {
             // a state seen twice in one update — two players, or two laps — is one state
             for (int i = 0; i < refs.size(); i++) {
                 NotifyRef existing = refs.get(i);
-                if (existing.event().sameWindow(event)) {
+                if (existing.montageInstanceId() == montageInstanceId && existing.event().sameWindow(event)) {
                     if (reachedEnd && !existing.reachedEnd()) {
                         // the later crossing knows more: it saw the window close
                         refs.set(i, new NotifyRef(event, source, weight, atTime, true, montageInstanceId));
@@ -143,7 +143,7 @@ public final class NotifyQueue implements NotifyCollector {
             if (ref.event().isState()) {
                 boolean present = false;
                 for (NotifyRef mine : refs) {
-                    if (mine.event().sameWindow(ref.event())) {
+                    if (mine.sameWindow(ref)) {
                         present = true;
                         break;
                     }

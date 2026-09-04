@@ -97,6 +97,12 @@ public final class MontageCodec {
             sections.add(new MontageSection(sectionTag.getString("name"), sectionTag.getFloat("time"),
                     sectionTag.getString("next")));
         }
+        if (sections.isEmpty()) {
+            // a file with no sections — hand-written, or from before the editor insisted on one —
+            // would play and stop on its first sub-step (no section at 0 → INVALID_SECTION);
+            // Unreal's EnsureStartingSection gives it the default one, and so does this
+            sections = Montage.defaultSections();
+        }
 
         MontageBlend blendIn = tag.contains("blendIn", Tag.TAG_COMPOUND)
                 ? readBlend(tag.getCompound("blendIn")) : MontageBlend.DEFAULT;

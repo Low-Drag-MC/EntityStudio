@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
@@ -302,6 +301,11 @@ public final class MontagePlayer {
             } else {
                 instance.resume();
             }
+            // ⚠️ Steering, like every other call here, so the authority publishes it. The record
+            // carries no paused bit yet (doc 24 §9), so a copy learns of a pause only through the
+            // position the next keyframe snaps it to; the editor's preview, the one caller today,
+            // has no copies.
+            version++;
         }
     }
 
@@ -479,6 +483,9 @@ public final class MontagePlayer {
      * branching-point windows end as not reached; every listener hears ended.
      */
     public void terminateAll() {
+        if (!instances.isEmpty()) {
+            version++;   // the copies must hear that everything ended, as they hear a stop
+        }
         for (int i = instances.size() - 1; i >= 0; i--) {
             instances.get(i).terminate();
         }
@@ -531,6 +538,9 @@ public final class MontagePlayer {
 
     /** Clip names the resolver had nothing for, first occurrence each. Drained by the reader. */
     public List<String> drainMissingClips() {
+        if (missingClips.isEmpty()) {
+            return List.of();
+        }
         List<String> out = new ArrayList<>(missingClips);
         missingClips.clear();
         return out;
@@ -538,12 +548,21 @@ public final class MontagePlayer {
 
     // ---- what instances call back into ----
 
+    /**
+     * Said once per montage-and-clip, when it happens: a segment whose clip the resolver has
+     * nothing for poses the bind pose and offers no root motion, and had nothing said, that was
+     * "the montage plays but the body stands still and does not move" with no line in the log.
+     */
     void clipMissing(Montage montage, String clipName) {
         String key = montage.name() + " -> " + clipName;
         if (!missingClips.contains(key)) {
             missingClips.add(key);
+            LOGGER.warn("[es] montage '{}' plays a clip the library cannot resolve: '{}' — that segment poses nothing",
+                    montage.name(), clipName);
         }
     }
+
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MontagePlayer.class);
 
     int nextNotifyInstanceId() {
         return nextNotifyInstanceId++;

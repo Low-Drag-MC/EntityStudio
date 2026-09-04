@@ -19,7 +19,7 @@ import java.util.Set;
  * The section row: named points the montage's playback jumps between — Persona's section markers,
  * with the {@code next} link chosen in the section's Details rather than in a separate tab
  * (doc 24 §9-15). The label always shows, and says where the section leads:
- * {@code Loop > Loop} is a loop, {@code End} leads nowhere.
+ * {@code Loop (loop)} points at itself, {@code Intro > Loop} leads on, {@code End} leads nowhere.
  *
  * <p>The rules are the document's ({@link MontageDocument#addSection} and friends): the first
  * section stays at 0, the last cannot be deleted, a rename relinks. This lane only draws and asks.
@@ -35,7 +35,7 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
     }
 
     private static MontageDocument doc(ClipTimelineContext ctx) {
-        return ((MontageEditorState) ctx.state()).document;
+        return MontageEditorState.documentOf(ctx);
     }
 
     @Override
@@ -128,19 +128,19 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
         MontageDocument document = doc(ctx);
         boolean readOnly = !ctx.writable();
         boolean first = document.sections().indexOf(section) == 0;
+        // every row through edit(): read-only refused there, and one history entry per change —
+        // a rename relinks every section that named this one, which is not a thing to lose to
+        // an undo that skips it. ⚠️ The 5th argument is forceUpdate, not read-only.
         group.addConfigurator(new StringConfigurator("es.montage.section.name",
-                section::name, value -> {
-                    if (readOnly) {
-                        return;
-                    }
-                    document.renameSection(section, value);
-                    ctx.refreshPreview();
-                }, section.name(), false));
+                section::name, value -> edit(ctx, "es.montage.edit.section",
+                        () -> document.renameSection(section, value)),
+                section.name(), false));
         NumberConfigurator at = new NumberConfigurator("es.montage.section.time",
                 section::time, value -> {
-                    document.moveSection(section, value.floatValue());
-                    ctx.refreshPreview();
-                }, section.time(), readOnly || first);
+                    if (!first) {
+                        edit(ctx, "es.montage.edit.section", () -> document.moveSection(section, value.floatValue()));
+                    }
+                }, section.time(), false);
         at.setRange(0f, Float.MAX_VALUE);
         if (first) {
             at.setTips(Component.translatable("es.montage.section.time.first"));
@@ -153,12 +153,9 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
             targets.add(other.name());
         }
         SelectorConfigurator<String> next = new SelectorConfigurator<>("es.montage.section.next",
-                section::next, value -> {
-                    if (!readOnly) {
-                        document.setSectionNext(section, value);
-                        ctx.refreshPreview();
-                    }
-                }, section.next(), false, targets,
+                section::next, value -> edit(ctx, "es.montage.edit.section",
+                        () -> document.setSectionNext(section, value)),
+                section.next(), false, targets,
                 name -> name.isEmpty() ? Component.translatable("es.montage.section.next.none").getString() : name);
         next.selector.layout(l -> l.widthPercent(100));
         next.setTips(Component.translatable("es.montage.section.next.tips"));

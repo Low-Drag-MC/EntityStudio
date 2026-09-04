@@ -8,7 +8,6 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The Sync Markers lane — Unreal's {@code FAnimSyncMarker}.
@@ -170,10 +169,5 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
             }
         }
         return true;
-    }
-
-    /** @see PointLaneEditor#selectionOf */
-    public static Set<ClipDocument.Marker> selectionOf(ClipTrackUIState state) {
-        return PointLaneEditor.selectionOf(state);
     }
 }

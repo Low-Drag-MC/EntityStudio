@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;

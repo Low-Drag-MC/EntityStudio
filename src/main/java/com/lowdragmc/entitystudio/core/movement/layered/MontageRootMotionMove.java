@@ -39,10 +39,11 @@ import java.util.List;
  *       out, as the game-thread move in Unreal does not scale it either.</li>
  * </ul>
  *
- * <p>{@link MoveMixMode#OVERRIDE_VELOCITY}, not {@code OverrideAll}: doc 19 §6.7 settled that a
- * body keeps its mode's turning while a layered move carries it, and the same applies here. That
- * also means yaw root motion is not applied by this move ({@code OVERRIDE_VELOCITY} leaves the
- * turn to the mode); the importer produces no yaw curves today, so nothing is lost yet.
+ * <p>{@link MoveMixMode#OVERRIDE_EXCEPT_VERTICAL_VELOCITY}, not {@code OverrideAll}: doc 19 §6.7
+ * settled that a body keeps its mode's turning while a layered move carries it, and the same
+ * applies here — so yaw root motion is not applied by this move (the turn is the mode's; the
+ * importer produces no yaw curves today, so nothing is lost yet) — and the vertical is the mode's
+ * too, for the reason the constructor gives.
  *
  * <p>{@link FinishVelocity#stop()}: a lunge ends where it lands, it does not slide on at the speed
  * of its last frame.
@@ -135,7 +136,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         float from = startPosition + elapsed * playRate;
         float to = from + dt * playRate;
         travel[0] = travel[1] = travel[2] = travel[3] = 0f;
-        if (!MontageRootMotion.accumulate(montage, this::clipAt, from, to, travel, scratch)) {
+        if (!MontageRootMotion.accumulate(montage, segmentClips, from, to, travel, scratch)) {
             return false;
         }
         // model space → the world: the model's half turn, then the body's facing (the same two
@@ -153,7 +154,16 @@ public final class MontageRootMotionMove extends LayeredMove {
         return bound == null || segment >= bound.length ? null : bound[segment];
     }
 
-    /** Resolves the montage and its first slot's clips, once per (library, reference). */
+    /** Bound once: a method reference made per tick per moving entity is an allocation per tick. */
+    private final MontageRootMotion.SegmentClips segmentClips = this::clipAt;
+
+    /**
+     * Resolves the montage and its first slot's clips, once per (library, reference). ⚠️ Not
+     * re-asked every tick: a resolver that decodes per call would make every tick a re-bind, and a
+     * clip the library happened not to answer on one of them would be a tick of travel lost — so
+     * a montage saved over mid-lunge is finished with the segments the lunge started with, which
+     * is a second of the old asset at most.
+     */
     private boolean bind(@Nullable MontageAssets assets) {
         if (assets == null || montageRef.isEmpty()) {
             return false;

@@ -80,7 +80,7 @@ public final class MontageDocument implements NotifyLanes {
             return new MontageSegment(clipRef, startPos, animStart, animEnd, playRate, loopCount);
         }
 
-        public float length() { return toSegment().length(); }
+        public float length() { return MontageSegment.lengthOf(animStart, animEnd, playRate, loopCount); }
         public float endPos() { return startPos + length(); }
 
         Segment copy() {
@@ -319,13 +319,6 @@ public final class MontageDocument implements NotifyLanes {
 
     public int syncSlotIndex() { return syncSlotIndex; }
 
-    public void setSyncSlotIndex(int value) {
-        int next = Math.max(0, value);
-        if (next == syncSlotIndex) return;
-        syncSlotIndex = next;
-        touch();
-    }
-
     // ------------------------------------------------------------------ preview (editor-only)
 
     public String previewMeshRef() { return previewMeshRef; }
@@ -385,7 +378,7 @@ public final class MontageDocument implements NotifyLanes {
     }
 
     @Nullable
-    public Slot slotOf(Segment segment) {
+    private Slot slotOf(Segment segment) {
         for (Slot slot : slots) {
             if (slot.segments.contains(segment)) {
                 return slot;
@@ -574,9 +567,14 @@ public final class MontageDocument implements NotifyLanes {
                 section.time = end;
             }
         }
-        for (ClipDocument.Notify notify : notifyLanes.notifies()) {
-            if (notify.time() > end) {
-                notifyLanes.move(notify, end);
+        // ⚠️ Over a copy: move() re-sorts the live list, and the second notify past the end would
+        // have been the iterator's ConcurrentModificationException. A state is pulled back whole
+        // where it fits rather than pinned to the end with no duration left — that would make it
+        // a point (BEGIN and no END), the same rule Montage's constructor keeps on the way to disk.
+        for (ClipDocument.Notify notify : List.copyOf(notifyLanes.notifies())) {
+            float span = Math.min(notify.duration(), end);
+            if (notify.time() > end - span) {
+                notifyLanes.move(notify, Math.max(0f, end - span));
             }
             if (notify.endTime() > end) {
                 notifyLanes.setDuration(notify, Math.max(0f, end - notify.time()));
@@ -601,7 +599,7 @@ public final class MontageDocument implements NotifyLanes {
     public List<Section> sections() { return sections; }
 
     @Nullable
-    public Section sectionNamed(String name) {
+    private Section sectionNamed(String name) {
         for (Section section : sections) {
             if (section.name.equals(name)) {
                 return section;
@@ -834,7 +832,7 @@ public final class MontageDocument implements NotifyLanes {
     }
 
     /** What the runtime never reads: the preview rig and slot, and an empty notify lane the author added. */
-    public CompoundTag editorSegment() {
+    private CompoundTag editorSegment() {
         CompoundTag tag = new CompoundTag();
         if (!previewMeshRef.isEmpty()) {
             tag.putString("previewMesh", previewMeshRef);
@@ -849,7 +847,7 @@ public final class MontageDocument implements NotifyLanes {
         return tag;
     }
 
-    public void applyEditorSegment(@Nullable CompoundTag tag) {
+    private void applyEditorSegment(@Nullable CompoundTag tag) {
         previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         previewSlot = tag == null ? "" : tag.getString("previewSlot");
@@ -870,7 +868,7 @@ public final class MontageDocument implements NotifyLanes {
         return doc;
     }
 
-    /** "2 slots, 3 sections, 1.250s" — for the Details pane's default view. */
+    /** "2 slots, 5 segments, 3 sections, 1.250s" — for the Details pane's default view. */
     public String summary() {
         int segments = 0;
         for (Slot slot : slots) {

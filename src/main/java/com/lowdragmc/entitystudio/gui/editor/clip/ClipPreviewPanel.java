@@ -2,10 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
-import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -390,10 +388,11 @@ public class ClipPreviewPanel extends UIElement
     /**
      * A delivery the preview just made, back to the document object the timeline drew.
      *
-     * <p>Matched on id <b>and</b> time rather than by index: {@code toAsset} happens to build the
-     * event array in notify order today, and a highlight that lights the wrong marker the day it
-     * stops doing so would be a very quiet lie. Two notifies that genuinely agree on both light
-     * together, which is the honest answer — they are indistinguishable to everything downstream too.
+     * <p>Matched on name, track, time <b>and</b> duration rather than by index: {@code toAsset}
+     * happens to build the event array in notify order today, and a highlight that lights the wrong
+     * marker the day it stops doing so would be a very quiet lie. Two notifies that genuinely agree
+     * on all four light together, which is the honest answer — they are indistinguishable to
+     * everything downstream too.
      */
     private void onNotifyFired(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         var event = fire.event();
@@ -525,30 +524,9 @@ public class ClipPreviewPanel extends UIElement
     }
 
     private void frameCamera(ESObject root) {
-        if (sceneEditor == null) {
-            return;
+        if (sceneEditor != null) {
+            PreviewCamera.frame(sceneEditor.scene, root);
         }
-        float[] bounds = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
-                -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-        boolean[] seen = {false};
-        root.forEachInSubtree(object -> {
-            Vector3f p = object.transform().worldPosition();
-            bounds[0] = Math.min(bounds[0], p.x);
-            bounds[1] = Math.min(bounds[1], p.y);
-            bounds[2] = Math.min(bounds[2], p.z);
-            bounds[3] = Math.max(bounds[3], p.x);
-            bounds[4] = Math.max(bounds[4], p.y);
-            bounds[5] = Math.max(bounds[5], p.z);
-            seen[0] = true;
-        });
-        if (!seen[0]) {
-            return;
-        }
-        sceneEditor.scene.setCenter(new Vector3f((bounds[0] + bounds[3]) / 2f,
-                (bounds[1] + bounds[4]) / 2f, (bounds[2] + bounds[5]) / 2f));
-        float extent = Math.max(bounds[4] - bounds[1],
-                Math.max(bounds[3] - bounds[0], bounds[5] - bounds[2]));
-        sceneEditor.scene.setZoom(Math.max(1.5f, extent * 1.9f));   // headroom, not flush to the edge
     }
 
     // ------------------------------------------------------------------ accessors

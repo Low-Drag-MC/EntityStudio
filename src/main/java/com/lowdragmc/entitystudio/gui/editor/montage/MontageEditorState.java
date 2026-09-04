@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
 import org.jetbrains.annotations.Nullable;
@@ -21,6 +22,11 @@ public final class MontageEditorState extends TimelineState {
     @Override
     public TimelineDocument timelineDocument() {
         return document;
+    }
+
+    /** The montage behind a timeline — what a row editor has instead of a typed context. */
+    public static MontageDocument documentOf(ClipTimelineContext ctx) {
+        return ((MontageEditorState) ctx.state()).document;
     }
 
     public String previewMeshRef() {

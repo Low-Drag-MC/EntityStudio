@@ -17,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Unreal has three different {@code self}s for three kinds of blueprint — the AnimInstance, the
  * shared const notify object, the actor component — and each reaches its owner and its role by a
  * different getter. Here every script gets the same context, and the host that started the run says
- * what it is for through {@link #extra()}: a {@code ScriptInputHost} for an input entry, a
+ * what it is for through {@link #extra(Class)}: a {@code ScriptInputHost} for an input entry, a
  * {@code NotifyContext} for a notify entry, nothing at all for {@code Begin Play}.
  *
  * <p><b>Bound for one run and read by nodes</b> through {@link EsScriptEnv#context()}. Everything
@@ -172,11 +172,6 @@ public final class ScriptContext {
     @Nullable
     public <T> T extra(Class<T> type) {
         return type.isInstance(extra) ? type.cast(extra) : null;
-    }
-
-    @Nullable
-    public Object extra() {
-        return extra;
     }
 
     @Override

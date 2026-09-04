@@ -72,25 +72,6 @@ public final class NotifyLaneList {
         return notify;
     }
 
-    /**
-     * Puts an existing notify back — what an undo does.
-     *
-     * <p><b>The same instance, not an equal one.</b> Other history entries hold references to it:
-     * a "move this notify" entry captured the object, and if undoing the *add* and redoing it
-     * produced a fresh instance, that move would afterwards be mutating something the document no
-     * longer contains. It would not throw; the notify would simply stop responding to its own undo
-     * history, which is exactly how an undo stack comes to disagree with the document.
-     */
-    public void insert(ClipDocument.Notify notify) {
-        if (notifies.contains(notify)) {
-            return;
-        }
-        notifies.add(notify);
-        laneCount = Math.max(laneCount, notify.track + 1);
-        sort();
-        touched.run();
-    }
-
     public boolean remove(ClipDocument.Notify notify) {
         if (!notifies.remove(notify)) {
             return false;

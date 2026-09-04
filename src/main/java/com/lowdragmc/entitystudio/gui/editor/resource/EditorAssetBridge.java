@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -11,6 +13,7 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
@@ -18,10 +21,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 
-import java.io.File;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -30,8 +31,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -85,7 +84,7 @@ public final class EditorAssetBridge {
          * {@code init} is idempotent and a boolean after the first call.
          */
         private static void ensureLibrary() {
-            com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.init();
+            SourceCache.init();
         }
 
         @Nullable
@@ -125,7 +124,7 @@ public final class EditorAssetBridge {
 
         @Nullable
         @Override
-        public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
+        public Montage montage(String ref) {
             ensureLibrary();
             return AssetLookup.findByRef(MontageResource.INSTANCE, ref);
         }
@@ -144,9 +143,7 @@ public final class EditorAssetBridge {
         public CompoundTag blueprintEventGraph(String ref) {
             ensureLibrary();
             CompoundTag asset = AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, ref);
-            return asset != null
-                    && asset.get(com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint
-                            .EVENT_TAG) instanceof CompoundTag event
+            return asset != null && asset.get(AnimationBlueprint.EVENT_TAG) instanceof CompoundTag event
                     ? event : null;
         }
 
@@ -236,7 +233,7 @@ public final class EditorAssetBridge {
                 ref -> Icons.WIDGET_SETTING);
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, CompoundTag.class, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE,
-                com.lowdragmc.entitystudio.core.montage.Montage.class, ref -> Icons.FILE);
+                Montage.class, ref -> Icons.FILE);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

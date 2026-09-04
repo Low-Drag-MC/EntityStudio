@@ -137,7 +137,16 @@ public final class ESRpcSchema<T> {
         }
 
         public Builder<T> multicast(String name, RpcArgs args, RpcHandler<T> handler) {
-            return add(new Definition<>(name, RpcKind.MULTICAST, args, handler, null));
+            return multicast(name, args, handler, null);
+        }
+
+        /**
+         * A multicast with a validator: asked on the server before the call runs there or goes to
+         * anyone — a refused multicast is not broadcast, a handler that threw still is.
+         */
+        public Builder<T> multicast(String name, RpcArgs args, RpcHandler<T> handler,
+                                    @Nullable RpcValidator<T> validator) {
+            return add(new Definition<>(name, RpcKind.MULTICAST, args, handler, validator));
         }
 
         Builder<T> add(Definition<T> definition) {

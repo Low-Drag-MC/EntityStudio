@@ -67,17 +67,11 @@ public final class MontageInstance {
     private boolean interrupted;
     private float previousWeight;
     private float notifyWeight;
-    private float blendStartAlpha;
     private boolean enableAutoBlendOut = true;
     private final int[] nextSections;
     private final int[] prevSections;
     private final List<ActiveState> activeStateBranchingPoints = new ArrayList<>();
-    private int disableRootMotionCount;
     private boolean terminated;
-
-    // ---- FDeltaTimeRecord ----
-    private float previousPosition;
-    private float deltaMoved;
 
     // ---- FMontageSubStepper ----
     private float timeRemaining;
@@ -114,7 +108,6 @@ public final class MontageInstance {
         }
         this.hasRootMotion = rootMotion;
         this.position = 0f;
-        this.blendStartAlpha = 0f;
         this.blend.setValueRange(0f, 1f);
         this.nextSections = new int[montage.sectionCount()];
         this.prevSections = new int[montage.sectionCount()];
@@ -183,16 +176,6 @@ public final class MontageInstance {
         return position;
     }
 
-    /** Where the last {@link #advance} started — {@code DeltaTimeRecord.GetPrevious()}. */
-    public float previousPosition() {
-        return previousPosition;
-    }
-
-    /** How far the last {@link #advance} moved, sub-steps summed — {@code GetDeltaMoved()}. */
-    public float deltaMoved() {
-        return deltaMoved;
-    }
-
     public float playRate() {
         return playRate;
     }
@@ -200,11 +183,6 @@ public final class MontageInstance {
     /** {@code GetWeight}: the blend's current value. */
     public float weight() {
         return blend.blendedValue();
-    }
-
-    /** {@code GetDesiredWeight}. */
-    public float desiredWeight() {
-        return blend.desiredValue();
     }
 
     /** The weight notifies queued this step are filtered by: the larger of before and after. */
@@ -244,10 +222,6 @@ public final class MontageInstance {
         return hasRootMotion;
     }
 
-    public boolean isRootMotionDisabled() {
-        return disableRootMotionCount > 0;
-    }
-
     /** The section under the playhead, or -1. */
     public int currentSectionIndex() {
         return montage.sectionIndexFromPosition(position);
@@ -273,10 +247,6 @@ public final class MontageInstance {
         return timeRemaining;
     }
 
-    List<ActiveState> activeStateBranchingPoints() {
-        return activeStateBranchingPoints;
-    }
-
     // ---- lifecycle ----
 
     /** {@code Play(InPlayRate, BlendInSettings)}. Does not touch the position. */
@@ -285,7 +255,6 @@ public final class MontageInstance {
         playRate = rate;
         float currentWeight = blend.blendedValue();
         blend.initializeBlend(blendIn);
-        blendStartAlpha = blend.alpha();
         blend.setValueRange(currentWeight, 1f);
         enableAutoBlendOut = montage.enableAutoBlendOut();
     }
@@ -300,7 +269,6 @@ public final class MontageInstance {
         }
         if (!isStopped()) {
             blend.initializeBlend(blendOut);
-            blendStartAlpha = blend.alpha();
             blend.setDesiredValue(0f);
             // forces ResetAlpha / ResetBlendTime now, so this frame's weight is already on the
             // way out (AnimMontage.cpp:1586)
@@ -308,7 +276,6 @@ public final class MontageInstance {
             player.queueBlendingOut(this, interrupted);
         } else if (blendOut.time() < blend.blendTime()) {
             blend.setBlendTime(blendOut.time());
-            blendStartAlpha = blend.alpha();
             blend.setDesiredValue(0f);
         }
         if (blend.blendTime() <= 0f) {
@@ -405,14 +372,6 @@ public final class MontageInstance {
         playRate = rate;
     }
 
-    void pushDisableRootMotion() {
-        disableRootMotionCount++;
-    }
-
-    void popDisableRootMotion() {
-        disableRootMotionCount = Math.max(0, disableRootMotionCount - 1);
-    }
-
     // ---- per frame ----
 
     /** {@code UpdateWeight}: advance the blend; the blended-in event on the rising edge of complete. */
@@ -435,8 +394,6 @@ public final class MontageInstance {
             return;
         }
         if (playing) {
-            previousPosition = position;
-            deltaMoved = 0f;
             int iterations = 0;
             // time is banked, not spent per call; a step that hits MaxIterations keeps the rest
             if (timeRemaining < 10f) {
@@ -457,7 +414,6 @@ public final class MontageInstance {
                     stop(montage.blendOut(), false);
                     break;
                 }
-                deltaMoved += deltaMove;
 
                 // auto blend-out: checked even when this sub-step did not move
                 if (!isStopped() && enableAutoBlendOut) {
@@ -477,7 +433,7 @@ public final class MontageInstance {
                 }
 
                 boolean moved = result == SubStepResult.MOVED;
-                if (moved && hasRootMotion && !isRootMotionDisabled()) {
+                if (moved && hasRootMotion) {
                     player.accumulateRootMotion(this, previousSubStepPosition, position);
                 }
 

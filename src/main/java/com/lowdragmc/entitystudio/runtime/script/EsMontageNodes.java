@@ -5,11 +5,8 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -24,8 +21,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The montage half of a script's vocabulary (doc 24 §4.8, §4.9.3): the calls that play and steer
@@ -110,8 +105,8 @@ public final class EsMontageNodes {
     }
 
     /**
-     * What a node's {@code montage} option means for the calls below: {@code null} is "every
-     * montage" and is only ever the answer for an <b>empty</b> option.
+     * What a node's {@code montage} input pin means for the calls below: {@code null} is "every
+     * montage" and is only ever the answer for an <b>empty</b> pin.
      *
      * <p>⚠️ A reference that names a montage the library cannot resolve is NOT "every montage".
      * Collapsing the two is how a Stop Montage whose asset was renamed comes to stop everything
@@ -308,6 +303,13 @@ public final class EsMontageNodes {
                 if (id > 0 && context != null && context.component() instanceof ScriptComponent script) {
                     script.trackPlay(player, id, ctx.getNode());
                 }
+            } else if (ref.isEmpty() && (player != null || target != null)) {
+                // an unwired, unchosen pin — or a script saved when the montage was still an
+                // option, which this build reads as nothing chosen: quietly playing nothing is
+                // exactly how that migration would go unnoticed
+                ESRpc.warnOnce("play-montage-empty:" + (context == null ? "?" : context.owner().name()),
+                        "Play Montage on '{}' has no montage chosen — pick one on the node or wire the pin",
+                        context == null ? "?" : context.owner().name());
             } else if (!ref.isEmpty() && (player != null || target != null)) {
                 // ⚠️ The key carries which failure it is. Keyed on the reference alone, one
                 // entity missing a blueprint component burns the key and the next entity's

@@ -38,8 +38,13 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
 
     /** Parsed trees, this side's own — see {@link PrefabLoader.Cache}. */
     private final PrefabLoader.Cache prefabs = new PrefabLoader.Cache();
-    private final com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache scripts =
-            new com.lowdragmc.entitystudio.runtime.script.ScriptFile.Cache();
+    /**
+     * A script's asset is its graph, so the decode is identity — see
+     * {@link com.lowdragmc.entitystudio.runtime.script.ScriptFile}.
+     */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<CompoundTag> scripts =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>(
+                    com.lowdragmc.entitystudio.runtime.script.ScriptFile.TYPE, graph -> graph);
     /**
      * The two animation assets a server does read (doc 24 §4.6): a montage, because the server
      * advances montages itself — their notify windows are where gameplay is decided — and a clip,
@@ -74,7 +79,6 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         return prefabs.template(ref);
     }
 
-    /** Drops every parsed tree. For a server shutting down, so one world does not feed the next. */
     /**
      * A script, read from the file its reference names — the one kind of asset besides a prefab
      * a server needs, because a {@code ScriptComponent} runs on it (doc 24 §5.3). Anything not
@@ -83,9 +87,10 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     @Nullable
     @Override
     public CompoundTag script(String ref) {
-        return scripts.graph(ref);
+        return scripts.get(ref);
     }
 
+    /** Drops every parsed asset. For a server shutting down, so one world does not feed the next. */
     public void clear() {
         prefabs.clear();
         scripts.clear();

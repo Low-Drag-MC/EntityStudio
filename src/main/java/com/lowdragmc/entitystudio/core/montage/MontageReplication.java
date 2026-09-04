@@ -78,7 +78,9 @@ public final class MontageReplication {
     }
 
     public static List<Record> read(ESStateIn in) {
-        int count = in.varInt();
+        // bounded by what is left to read, as every other reader is: a record is several bytes,
+        // so a count past the remaining length is a broken frame, not a list to allocate for
+        int count = Math.min(in.varInt(), in.remaining());
         List<Record> records = new ArrayList<>(count);
         for (int n = 0; n < count; n++) {
             String ref = in.utf();
@@ -89,7 +91,7 @@ public final class MontageReplication {
             boolean stopped = in.bool();
             float blendTime = in.f32();
             int section = in.varInt() - 1;
-            int sections = in.varInt();
+            int sections = Math.min(in.varInt(), in.remaining());
             int[] next = new int[sections];
             for (int i = 0; i < sections; i++) {
                 next[i] = in.varInt() - 1;

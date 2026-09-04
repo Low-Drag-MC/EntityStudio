@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
@@ -21,10 +24,11 @@ import java.util.List;
  * <b>A script attached to a prefab component.</b> One graph type, whose entry points are contributed
  * by whatever hosts it.
  *
- * <p>The first host is {@code PlayerInputComponent}, which contributes one entry per input action
- * ({@code InputActionEvent}) and runs the ones that fired. Nothing about this class knows that: it
- * offers {@link #entriesOf} and the host decides what an entry is. A component that later wants
- * {@code On Begin Play} or {@code On Tick} adds an entry node and a host, not a second graph type
+ * <p>There are two hosts. {@code PlayerInputComponent} contributes one entry per input action
+ * ({@code InputActionEvent}) and runs the ones that fired; {@code ScriptComponent} contributes
+ * {@code On Begin Play}, {@code On End Play}, {@code On Tick} and the notify and rpc entries.
+ * Nothing about this class knows either: it offers {@link #entriesOf} and the host decides what an
+ * entry is, so a third kind of run is an entry node and a host rather than a second graph type
  * with a second overlapping node library.
  *
  * <h2>It extends {@link BlueprintGraph}, and the merge below is the only thing that costs</h2>
@@ -51,9 +55,10 @@ import java.util.List;
  * <h2>Variables are KilaGraph's here, unlike the Event Graph</h2>
  *
  * <p>{@code EsEventGraph} suppresses the blackboard because the ABP variable table is the single
- * source and two tables that can drift is a bug shape. A script has no such table — it derives a
- * request from input and forgets — so KilaGraph's own variables are simply the variables, and
- * {@code SetVarNode} stays in the library.
+ * source and two tables that can drift is a bug shape. A script has no second table: KilaGraph's
+ * own variables <b>are</b> the script's variables, and the ones declared exposed are the rows the
+ * script component shows in the Inspector — one table, read from both ends. So the blackboard
+ * stays, and {@code SetVarNode} stays in the library.
  */
 public class EsScriptGraph extends BlueprintGraph {
 
@@ -83,10 +88,11 @@ public class EsScriptGraph extends BlueprintGraph {
     }
 
     /**
-     * KilaGraph's model — every one of its wire rules — with one more type a blackboard variable
-     * can be: an {@code Object} of the tree (design doc 24 §12.3 item 6). Declared exposed, such a
-     * variable is a reference row on the script component, dragged from the Hierarchy like any
-     * other; read in the graph, it is what a {@code target} pin takes.
+     * KilaGraph's model — every one of its wire rules — with the extra types a blackboard variable
+     * can be: an {@code ESObject} of the tree, an {@code ESComponent} of one, and a handle to every
+     * registered asset kind (design doc 24 §12.3 item 6). Declared exposed, such a variable is a
+     * reference row on the script component, dragged from the Hierarchy or picked from the asset
+     * library; read in the graph, an {@code ESObject} is what a {@code target} pin takes.
      */
     @Override
     protected CustomGraphModelImpl createGraphModel() {
@@ -117,11 +123,11 @@ public class EsScriptGraph extends BlueprintGraph {
      * from. The filter each carries is read with {@link #notifyFilterOf} at delivery, so an
      * author changing it in an open editor is seen on the next fire.
      */
-    public List<NodeModel> notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
+    public List<NodeModel> notifyEntries(NotifyPhase phase) {
         List<NodeModel> found = new ArrayList<>(2);
         for (var model : graphModel.getNodeModels()) {
             if (model instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry entry
+                    && custom.getNode() instanceof NotifyEntry entry
                     && entry.phase() == phase
                     && model instanceof NodeModel nodeModel) {
                 found.add(nodeModel);
@@ -133,7 +139,7 @@ public class EsScriptGraph extends BlueprintGraph {
     /** The name filter a notify entry node carries; empty for a node that is not one. */
     public static String notifyFilterOf(NodeModel node) {
         return node instanceof ICustomNodeModel custom
-                && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry entry
+                && custom.getNode() instanceof NotifyEntry entry
                 ? entry.notifyFilter() : "";
     }
 
@@ -189,7 +195,7 @@ public class EsScriptGraph extends BlueprintGraph {
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
         return getSupportNodes().stream()
-                .filter(node -> node != com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode.class)
+                .filter(node -> node != EntryNode.class)
                 .toList();
     }
 

@@ -11,13 +11,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import dev.vfyjxf.taffy.style.AlignItems;
-import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
+
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
 /**
  * One named float curve — Unreal's {@code FAnimTimelineTrack_FloatCurve}, the Curves column.
@@ -65,22 +65,8 @@ public class CurveTrackEditor extends CurveRowEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        UIElement row = new UIElement();
-        row.setId("es_clip_curve_header_" + safeKey(track));
-        row.addClass("es-clip-track-curve");
-        row.layout(l -> {
-            l.flex(1);
-            l.heightPercent(100);
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.gapAll(2);
-        });
-
-        Label name = new Label();
-        name.setValue(track.displayName());
-        name.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-        ClipTimelineContext.styleLabel(name);
-        name.layout(l -> l.flex(1).heightPercent(100));
+        UIElement row = labelHeader("es_clip_curve_header_" + safeKey(track), "es-clip-track-curve",
+                track.displayName(), ColorPattern.LIGHT_GRAY.color);
 
         // Unreal shows a curve's value at the playhead right in the outliner row, and it is the one
         // number an author actually wants from a curve they are not editing.
@@ -95,7 +81,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         ClipTimelineContext.styleLabel(value);
         value.layout(l -> l.width(32).heightPercent(100));
 
-        row.addChildren(name, value);
+        row.addChild(value);
         return row;
     }
 

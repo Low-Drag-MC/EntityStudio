@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.core.notify;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Turns one update's queue into deliveries, in the order Unreal's
@@ -78,7 +81,7 @@ public final class NotifyDispatcher {
                 sink.accept(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, nextInstanceId++));
                 continue;
             }
-            Active found = find(ref.event());
+            Active found = find(ref);
             if (found != null) {
                 found.ref = ref;   // the newer reference: where the playhead is now, and whether it reached the end
                 found.touched = true;
@@ -123,10 +126,6 @@ public final class NotifyDispatcher {
     }
 
     /**
-     * Ends every active state now, as cut short — the animation stopped, the instance is going
-     * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
-     */
-    /**
      * Ends the active states whose ref {@code which} accepts, leaving the rest running.
      *
      * <p>What this is for: a montage can be advanced by either of two clocks, and each dispatches
@@ -136,7 +135,7 @@ public final class NotifyDispatcher {
      * clip notifies in the same dispatcher are not affected and must keep running, which is why
      * this is not {@link #endAll}.
      */
-    public void endWhere(java.util.function.Predicate<NotifyRef> which, Consumer<NotifyFire> sink) {
+    public void endWhere(Predicate<NotifyRef> which, Consumer<NotifyFire> sink) {
         if (active.isEmpty()) {
             return;
         }
@@ -151,6 +150,10 @@ public final class NotifyDispatcher {
         }
     }
 
+    /**
+     * Ends every active state now, as cut short — the animation stopped, the instance is going
+     * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
+     */
     public void endAll(Consumer<NotifyFire> sink) {
         if (active.isEmpty()) {
             return;
@@ -174,6 +177,19 @@ public final class NotifyDispatcher {
         return find(event) != null;
     }
 
+    /** The active state a queued ref continues: the same window from the same montage play. */
+    @Nullable
+    private Active find(NotifyRef ref) {
+        for (int i = 0; i < active.size(); i++) {
+            Active state = active.get(i);
+            if (state.ref.sameWindow(ref)) {
+                return state;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
     private Active find(NotifyEvent event) {
         for (int i = 0; i < active.size(); i++) {
             Active state = active.get(i);

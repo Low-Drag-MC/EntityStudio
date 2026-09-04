@@ -125,6 +125,11 @@ public class ESObjectInspector implements IConfigurable {
      */
     private static final Set<String> UNFOLDED = new HashSet<>();
 
+    /** Forgets every fold — with the project, as {@code EditorVisibility.clear()} forgets its hides. */
+    public static void forgetFolds() {
+        UNFOLDED.clear();
+    }
+
     private static String foldKey(ESComponent component) {
         ESObject owner = component.owner();
         int index = 0;

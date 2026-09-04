@@ -1,19 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
 
@@ -122,15 +120,15 @@ public class ClipBasicSettingsPanel extends UIElement {
                 duration.setTips(Component.translatable("es.clip.duration.tips"));
                 group.addConfigurator(duration);
             } else {
-                group.addConfigurator(readOnlyRow("es.clip.name", document::name));
-                group.addConfigurator(readOnlyRow("es.clip.duration",
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.name", document::name));
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.duration",
                         () -> String.format(java.util.Locale.ROOT, "%.3fs", document.duration())));
-                group.addConfigurator(readOnlyRow("es.clip.loop",
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.loop",
                         () -> String.valueOf(document.loop())));
-                group.addConfigurator(readOnlyRow("es.clip.root_motion",
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.root_motion",
                         () -> String.valueOf(document.enableRootMotion())));
             }
-            group.addConfigurator(readOnlyRow("es.clip.summary", this::summary));
+            group.addConfigurator(DetailsRows.readOnlyRow("es.clip.summary", this::summary));
 
             // --- view settings: not the clip's, written nowhere, available read-only or not
             //
@@ -185,28 +183,6 @@ public class ClipBasicSettingsPanel extends UIElement {
             // broken. It now lives on the Additive Layer Track row that does the recording, where
             // Photon and Unreal both put it.
         });
-    }
-
-    /**
-     * A labelled row that only reports — no control, so nothing looks editable that is not.
-     *
-     * <p>⚠️ The value label needs {@code adaptiveWidth} and a vertical alignment of its own.
-     * {@link Configurator} gives its NAME both ({@code Configurator:68-73}) and the inline container
-     * is {@code flex(1)}, so a bare Label handed to it is stretched across the row and draws its
-     * text at the top-left of that box — beside a name that is centred in 14 pixels. That is the
-     * whole of "the text is not centred".
-     */
-    private static Configurator readOnlyRow(String nameKey, java.util.function.Supplier<String> value) {
-        Configurator row = new Configurator(nameKey);
-        Label label = new Label();
-        label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.literal(value.get())));
-        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
-                .adaptiveWidth(true)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
-        label.layout(l -> l.height(14));
-        row.addInlineChild(label);
-        return row;
     }
 
     /** "25 joints, 74 keys" — what the read-only view is mostly for. */

@@ -15,7 +15,7 @@ import java.util.function.Function;
 /**
  * An asset file the editor's library wrote, read back by the reference that names it — without
  * the library. What a server uses for the few assets it does need (doc 24 §4.6): a script, a
- * montage, the clips a montage's first slot names.
+ * montage, a skeleton, and the clips any of a montage's slots name.
  *
  * <p>The layout is LDLib2's {@code FileResourceProvider.serializeNBT}: {@code {type, data}}, named
  * by {@code file(./ldlib2/assets/…)}. Those three facts — the prefix, the {@code data} key and the
@@ -57,6 +57,7 @@ public final class AssetFile {
     public static boolean write(File file, String type, CompoundTag data) {
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            EntityStudio.LOGGER.error("[es] could not create {}", parent);
             return false;
         }
         CompoundTag nbt = new CompoundTag();

@@ -9,6 +9,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -79,7 +81,12 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
             new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
     /** One complaint per component: a handler that throws does so every crossing. */
-    private boolean notifyHandlerFailed;
+    /**
+     * The handler kinds that threw, each muted after one complaint — per kind, and an END is still
+     * delivered to a muted kind, the same rule as {@code AnimGraphInstance.deliverNotify}: a
+     * throwing footstep must not silence the damage window, nor leave it open for good.
+     */
+    private final Set<com.lowdragmc.entitystudio.core.notify.NotifyHandlerType<?>> failedNotifyHandlers = new HashSet<>();
     /**
      * Whether the next {@link #advance} should treat the playhead as having just arrived.
      *
@@ -298,10 +305,18 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
             return;
         }
         frameStep = deltaSeconds;
+        frameDispatchPending = true;
     }
 
     /** How much {@link #evaluateFrame()} will advance by, decided on the render thread. */
     private transient float frameStep;
+    /**
+     * Whether this frame's {@link #updateFrame} ran. ⚠️ {@code afterFrame} is not gated on the
+     * frame's visibility the way {@code updateFrame} is, so on a frame the component was skipped
+     * on (nothing drew the entity) {@code frameStep} still holds the last value — and dispatching
+     * on an empty queue would end every open state window for want of a mention.
+     */
+    private transient boolean frameDispatchPending;
 
     /**
      * Sampling and posing, on whatever thread the driver has spare — see
@@ -329,8 +344,11 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      */
     @Override
     public void afterFrame(float deltaSeconds) {
-        if (frameStep > 0f) {
-            dispatchNotifies(frameStep);
+        if (frameDispatchPending) {
+            frameDispatchPending = false;
+            if (frameStep > 0f) {
+                dispatchNotifies(frameStep);
+            }
         }
     }
 
@@ -395,17 +413,20 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
 
     private void fireNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         var handler = fire.event().handler();
-        if (handler != null && !notifyHandlerFailed) {
+        boolean muted = handler != null && failedNotifyHandlers.contains(handler.type())
+                && fire.phase() != com.lowdragmc.entitystudio.core.notify.NotifyPhase.END;
+        if (handler != null && !muted) {
             var tree = owner == null ? null : owner.tree();
             boolean preview = liveClip != null || (tree != null && tree.isEditor());
             if (!preview || handler.shouldFireInEditor()) {
                 try {
                     handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner));
                 } catch (RuntimeException e) {
-                    notifyHandlerFailed = true;
-                    com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                            "Notify handler {} threw on '{}'; handlers are disabled for this component",
-                            handler.type(), fire.name(), e);
+                    if (failedNotifyHandlers.add(handler.type())) {
+                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                                "Notify handler {} threw on '{}'; that kind is disabled for this component",
+                                handler.type(), fire.name(), e);
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -18,9 +19,10 @@ import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 
 /**
  * <b>Remote calls between the copies of a component</b> — doc 24 §6, the four rules of Unreal's
@@ -61,18 +63,14 @@ public final class ESRpc {
     private ESRpc() {
     }
 
-    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
-
     /** Logs a warning once per key — the layer's way of saying something without saying it per tick. */
     public static void warnOnce(String key, String message, Object... args) {
-        if (WARNED.add(key)) {
-            EntityStudio.LOGGER.warn("[es] " + message, args);
-        }
+        WarnOnce.warn(key, message, args);
     }
 
     /** For tests: the next warning with a key already seen is logged again. */
     public static void forgetWarnings() {
-        WARNED.clear();
+        WarnOnce.forget();
     }
 
     // ---- calling ----
@@ -130,7 +128,9 @@ public final class ESRpc {
             }
             case CLIENT -> {
                 if (client) {
-                    if (host.isControlledByLocalInstance()) {
+                    // the same test the server applies (the host is a player, and this one): not
+                    // isControlledByLocalInstance, which is also true of what the local player rides
+                    if (host instanceof Player owner && owner.isLocalPlayer()) {
                         return execute(component, definition, copy(definition, args), RpcInvocation.local(RpcKind.CLIENT));
                     }
                     return false;
@@ -154,10 +154,12 @@ public final class ESRpc {
                 }
                 byte[] message = encode(component, host, index, definition, args);
                 Object[] values = copy(definition, args);
-                boolean ran = execute(component, definition, values, RpcInvocation.local(RpcKind.MULTICAST));
-                if (!ran) {
-                    return false;
+                Outcome ran = run(component, definition, values, RpcInvocation.local(RpcKind.MULTICAST));
+                if (ran == Outcome.REFUSED) {
+                    return false;   // the validator said no: nothing happened, so nobody is told
                 }
+                // ⚠️ A handler that threw is still broadcast: the server has decided the event
+                // happened, and the copies' handlers are not the one that failed
                 if (message == null) {
                     return false;   // ran here, but nobody else was told — which is what "sent" asks
                 }
@@ -190,7 +192,7 @@ public final class ESRpc {
      *
      * <p>Held for {@link #PENDING_ATTEMPTS} of the entity's own ticks and then dropped, loudly.
      */
-    private record Pending(byte[] message, @Nullable ServerPlayer sender, int attemptsLeft) {
+    private record Pending(byte[] message, @Nullable ServerPlayer sender, int attemptsLeft, int ticksLeft) {
     }
 
     /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
@@ -198,10 +200,18 @@ public final class ESRpc {
     /** Small on purpose — this is a one-tick gap, not a queue. Oldest goes first, as the inbox does. */
     private static final int MAX_PENDING = 32;
 
-    private static final java.util.Map<Integer, java.util.List<Pending>> PENDING_SERVER = new java.util.HashMap<>();
-    private static final java.util.Map<Integer, java.util.List<Pending>> PENDING_CLIENT = new java.util.HashMap<>();
+    /**
+     * How many level ticks a held call may wait for its entity's tree. A tree is built on the
+     * entity's next tick; an entity that never ticks with a tree — a player with no mounts who
+     * sent a call anyway — would otherwise hold its message, and its sender, for good.
+     */
+    private static final int PENDING_TTL_TICKS = 40;
 
-    private static java.util.Map<Integer, java.util.List<Pending>> pendingFor(boolean clientSide) {
+    // insertion-ordered, so "the oldest" below is the oldest, not whichever hashes first
+    private static final Map<Integer, List<Pending>> PENDING_SERVER = new LinkedHashMap<>();
+    private static final Map<Integer, List<Pending>> PENDING_CLIENT = new LinkedHashMap<>();
+
+    private static Map<Integer, List<Pending>> pendingFor(boolean clientSide) {
         return clientSide ? PENDING_CLIENT : PENDING_SERVER;
     }
 
@@ -220,8 +230,38 @@ public final class ESRpc {
                 oldest.remove();
             }
         }
-        pending.computeIfAbsent(entity.getId(), id -> new java.util.ArrayList<>(1))
-                .add(new Pending(message, sender, PENDING_ATTEMPTS));
+        pending.computeIfAbsent(entity.getId(), id -> new ArrayList<>(1))
+                .add(new Pending(message, sender, PENDING_ATTEMPTS, PENDING_TTL_TICKS));
+    }
+
+    /**
+     * Ages what is held on one side by a level tick and drops what has waited too long — the
+     * entity's own tick delivers a call whose tree arrived; this is for the tree that never does.
+     */
+    public static void expirePending(boolean clientSide) {
+        var pending = pendingFor(clientSide);
+        if (pending.isEmpty()) {
+            return;
+        }
+        var byEntity = pending.entrySet().iterator();
+        while (byEntity.hasNext()) {
+            var entry = byEntity.next();
+            var list = entry.getValue();
+            for (int i = list.size() - 1; i >= 0; i--) {
+                Pending call = list.get(i);
+                if (call.ticksLeft() <= 1) {
+                    list.remove(i);
+                    warnOnce("rpc-pending-expired:" + (clientSide ? "client" : "server"),
+                            "an rpc for entity {} waited {} ticks for a tree that never came and was dropped",
+                            entry.getKey(), PENDING_TTL_TICKS);
+                } else {
+                    list.set(i, new Pending(call.message(), call.sender(), call.attemptsLeft(), call.ticksLeft() - 1));
+                }
+            }
+            if (list.isEmpty()) {
+                byEntity.remove();
+            }
+        }
     }
 
     /**
@@ -235,7 +275,7 @@ public final class ESRpc {
         if (pending.isEmpty()) {
             return;
         }
-        java.util.List<Pending> waiting = pending.remove(entity.getId());
+        List<Pending> waiting = pending.remove(entity.getId());
         if (waiting == null) {
             return;
         }
@@ -347,8 +387,11 @@ public final class ESRpc {
             // built is normal and is held (see Pending); one that is still homeless after the
             // entity has ticked is a real loss and has to be said out loud, or it vanishes with
             // nothing in the log for anyone to act on.
+            // ⚠️ Keyed without the entity id (here and below): the set is never cleared, ids are
+            // never reused, and one prefab that fails the same way on every entity would grow it
+            // for the life of the process
             if (attemptsLeft <= 1) {
-                warnOnce("rpc-no-tree:" + entity.getId() + ":" + side,
+                warnOnce("rpc-no-tree:" + entity.getType() + ":" + side,
                         "rpc for entity {} dropped on the {}: still no tree after waiting a tick",
                         entity.getId(), side);
             }
@@ -360,7 +403,7 @@ public final class ESRpc {
             // one script that resolves on only one side (a reference the server cannot read, a
             // graph that failed to load) takes every call on the entity with it, the Java ones
             // included, and a debug line would make that the one failure in this layer nobody sees.
-            warnOnce("rpc-shape:" + entity.getId() + ":" + shape + ":" + runtime.rpcShapeHash(),
+            warnOnce("rpc-shape:" + entity.getType() + ":" + shape + ":" + runtime.rpcShapeHash(),
                     "rpc for entity {} dropped on the {}: the two sides disagree about which "
                             + "components declare calls ({} here, {} sent) — a script that has not "
                             + "resolved on one side, most likely",
@@ -369,7 +412,7 @@ public final class ESRpc {
         }
         List<ESComponent> slots = runtime.rpcSlots();
         if (slot < 0 || slot >= slots.size()) {
-            warnOnce("rpc-slot:" + entity.getId() + ":" + slot + ":" + side,
+            warnOnce("rpc-slot:" + entity.getType() + ":" + slot + ":" + side,
                     "rpc for entity {} dropped on the {}: slot {} of {} — the two sides agree about "
                             + "the shape but not about the list, which should be impossible",
                     entity.getId(), side, slot, slots.size());
@@ -421,7 +464,17 @@ public final class ESRpc {
         out.varInt(slot);
         out.varInt(index);
         definition.args().write(out, args);
-        return out.toByteArray();
+        byte[] message = out.toByteArray();
+        if (message.length > ESRpcPayload.MAX_MESSAGE) {
+            // checked where it is made, not only where it is read: over the limit the decoder
+            // throws, and a throw in a decoder closes the connection — this layer's promise is a
+            // log line and a dropped call (doc 24 §9)
+            warnOnce("rpc-too-large:" + component.type() + ":" + definition.name(),
+                    "rpc '{}' on {} was not sent: {} bytes, the most a message may carry is {}",
+                    definition.name(), component.type(), message.length, ESRpcPayload.MAX_MESSAGE);
+            return null;
+        }
+        return message;
     }
 
     private static ESStateBytes encodeArgs(ESRpcSchema.Definition<ESComponent> definition, Object[] args) {
@@ -441,18 +494,31 @@ public final class ESRpc {
     /** Validates, then runs; false when the validator said no or the handler threw. */
     private static boolean execute(ESComponent component, ESRpcSchema.Definition<ESComponent> definition,
                                    Object[] values, RpcInvocation invocation) {
+        return run(component, definition, values, invocation) == Outcome.RAN;
+    }
+
+    /** What became of a call: the validator refused it, the handler ran, or the handler threw. */
+    private enum Outcome { REFUSED, RAN, THREW }
+
+    private static Outcome run(ESComponent component, ESRpcSchema.Definition<ESComponent> definition,
+                               Object[] values, RpcInvocation invocation) {
         try {
             if (definition.validator() != null
                     && !definition.validator().validate(component, values, invocation)) {
                 warnOnce("rpc-invalid:" + component.type() + ":" + definition.name(),
                         "rpc '{}' on {} failed validation and was dropped", definition.name(), component.type());
-                return false;
+                return Outcome.REFUSED;
             }
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.warn("[es] rpc '{}' on {}: the validator threw", definition.name(), component.type(), e);
+            return Outcome.REFUSED;
+        }
+        try {
             definition.handler().call(component, values, invocation);
-            return true;
+            return Outcome.RAN;
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] rpc '{}' on {} threw", definition.name(), component.type(), e);
-            return false;
+            return Outcome.THREW;
         }
     }
 

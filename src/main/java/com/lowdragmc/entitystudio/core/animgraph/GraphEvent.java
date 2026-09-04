@@ -2,8 +2,13 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 /**
  * A state-machine state change emitted during {@link AnimGraphInstance#update}. Buffered on the
- * instance and drained by the host ({@link AnimGraphInstance#drainEvents}); the buffer is cleared at
- * the start of each update.
+ * instance; the buffer is cleared at the start of each update.
+ *
+ * <p>⚠️ <b>Nothing in the game reads it.</b> {@link AnimGraphInstance#drainEvents} has no caller
+ * outside the tests, which use it to assert what a state machine did. It is kept because that is
+ * the only way a test can see a transition at all, and because a host that wants to hang a sound
+ * or a script off entering a state is the obvious next consumer — but until one exists, this is a
+ * buffer written every update and read by no one but a test.
  *
  * <p>Clip notifies used to travel this buffer too. They have their own path now —
  * {@link com.lowdragmc.entitystudio.core.notify.NotifyQueue} into

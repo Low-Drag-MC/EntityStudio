@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -255,12 +256,16 @@ public final class LayeredMoveGroup {
                 // ends, too. Otherwise a montage that finishes in mid-air zeroes the fall speed
                 // the body had built up, and it starts falling again from nothing — the same
                 // deletion the mix mode exists to prevent, one tick later.
-                residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
+                // ⚠️ Inside the branches, so the flag always describes the residual actually kept:
+                // written before them, an additive move finishing on the same tick as an
+                // overriding one left the override's velocity in place but took its flag away.
                 if (move.mixMode.overridesVelocity()) {
                     residual.set(finish.velocity);
                     residualOverridden = true;
+                    residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
                 } else if (!residualOverridden) {
                     residual.add(finish.velocity);
+                    residualKeepsVertical = move.mixMode.keepsVerticalVelocity();
                 }
                 applyResidual = true;
             }
@@ -405,15 +410,11 @@ public final class LayeredMoveGroup {
      * Said once per index, not once per packet: a mismatch repeats every correction, and a log line
      * twenty times a second is a log nobody reads.
      */
-    private static final java.util.Set<Integer> WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-
     private static void warnDropped(int index) {
-        if (WARNED.add(index)) {
-            System.err.println("[es] a layered move of wire index " + index + " was dropped: this "
-                    + "side has " + LayeredMoves.sorted().size() + " kind(s) registered. Either "
-                    + "LayeredMoves.bootstrap() did not run, or a kind was added without being "
-                    + "listed there.");
-        }
+        WarnOnce.warn("layered-move-index:" + index,
+                "a layered move of wire index {} was dropped: this side has {} kind(s) registered. "
+                        + "Either LayeredMoves.bootstrap() did not run, or a kind was added without "
+                        + "being listed there.", index, LayeredMoves.sorted().size());
     }
 
     /** One move's bytes, length-prefixed, so a receiver that lacks its kind can skip exactly it. */

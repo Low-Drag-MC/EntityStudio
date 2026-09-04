@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.core.rpc;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import org.joml.Vector3f;
+import org.slf4j.Logger;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -117,17 +119,27 @@ public enum RpcArgType {
             out.bytes(raw, 0, raw.length);
         }
 
+        /**
+         * ⚠️ A compound that does not decode — a truncated frame, one past {@link #MAX_NBT} — reads
+         * as an empty one rather than throwing: this runs inside the packet handler, where every
+         * other refusal on the path is a log line and a dropped call, not an exception on the
+         * network thread.
+         */
         @Override
         public Object read(ESStateBytes in) {
             byte[] raw = in.bytes();
             try {
                 return NbtIo.read(new DataInputStream(new ByteArrayInputStream(raw)),
                         NbtAccounter.create(MAX_NBT));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
+            } catch (IOException | RuntimeException e) {
+                LOGGER.warn("[es] an rpc compound argument did not decode ({} bytes) and was read as empty: {}",
+                        raw.length, e.toString());
+                return new CompoundTag();
             }
         }
     };
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     /** The most a single compound argument may decode to; beyond it is not a legitimate call. */
     public static final long MAX_NBT = 64 * 1024;

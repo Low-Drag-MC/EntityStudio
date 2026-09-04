@@ -171,6 +171,7 @@ public class ESEditor extends Editor {
             documentTree.destroy();
         }
         EditorVisibility.clear();
+        ESObjectInspector.forgetFolds();
         ESObject root = project instanceof ESPrefabProject prefab ? prefab.getPrefabRoot() : null;
         // The document is a tree with an owner, exactly like a mount on an entity. Built HERE and
         // nowhere else: a tree has one owner, so a view that adopted the root it was handed would
@@ -256,6 +257,7 @@ public class ESEditor extends Editor {
         }
         documentTree = null;
         EditorVisibility.clear();
+        ESObjectInspector.forgetFolds();
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         transportView.setTarget(null);

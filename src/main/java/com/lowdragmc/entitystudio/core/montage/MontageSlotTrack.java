@@ -85,11 +85,4 @@ public record MontageSlotTrack(String slot, List<MontageSegment> segments) {
         return new MontageSlotTrack(slot, collapse(segments));
     }
 
-    public MontageSlotTrack withSlot(String slot) {
-        return new MontageSlotTrack(slot, segments);
-    }
-
-    public MontageSlotTrack withSegments(List<MontageSegment> segments) {
-        return new MontageSlotTrack(slot, segments);
-    }
 }

@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 
@@ -48,7 +49,7 @@ public final class EsAssetTypeHandles {
         if (handle != null) {
             return handle;
         }
-        handle = TypeHandleHelpers.customType(String.class, ID_PREFIX + kind.id().toUpperCase(java.util.Locale.ROOT),
+        handle = TypeHandleHelpers.customType(String.class, ID_PREFIX + kind.id().toUpperCase(Locale.ROOT),
                 kind.displayName());
         TypeHandleHelpers.setCustomColor(handle, 0xFFD9A55B);
         TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");

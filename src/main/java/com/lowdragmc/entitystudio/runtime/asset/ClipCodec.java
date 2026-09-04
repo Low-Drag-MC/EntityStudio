@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.clip.SyncMarker;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -83,17 +84,17 @@ public final class ClipCodec {
         float duration = tag.getFloat("duration");
         boolean loop = tag.getBoolean("loop");
 
-        com.lowdragmc.entitystudio.core.notify.NotifyEvent[] notifies;
+        NotifyEvent[] notifies;
         if (tag.contains("notifies", Tag.TAG_LIST)) {
             ListTag list = tag.getList("notifies", Tag.TAG_COMPOUND);
-            notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[list.size()];
+            notifies = new NotifyEvent[list.size()];
             for (int i = 0; i < notifies.length; i++) {
                 notifies[i] = NotifyCodec.read(list.getCompound(i));
             }
         } else {
             // the shape before notifies had a duration, a lane or a handler — see NotifyCodec
             ListTag list = tag.getList("events", Tag.TAG_COMPOUND);
-            notifies = new com.lowdragmc.entitystudio.core.notify.NotifyEvent[list.size()];
+            notifies = new NotifyEvent[list.size()];
             for (int i = 0; i < notifies.length; i++) {
                 notifies[i] = NotifyCodec.readLegacyEvent(list.getCompound(i));
             }

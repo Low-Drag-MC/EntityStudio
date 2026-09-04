@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
-import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
@@ -75,11 +74,6 @@ public class ComponentRefConfigurator extends ValueConfigurator<ESComponent> {
         slot.addChild(label);
         slot.addEventListener(UIEvents.MOUSE_DOWN, this::onRightClickClear);
         inlineContainer.addChildren(slot);
-    }
-
-    /** The dragged component's icon, for the row and for the drag ghost — see {@code ESObjectInspector}. */
-    public static IGuiTexture iconOf(ESComponent component) {
-        return ComponentIcons.of(component.componentType());
     }
 
     private void onRightClickClear(UIEvent event) {

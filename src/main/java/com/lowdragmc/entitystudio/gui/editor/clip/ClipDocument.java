@@ -679,7 +679,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             end = Math.max(end, channel.endTime());
         }
         for (Notify notify : notifyLanes.notifies()) {
-            end = Math.max(end, notify.time);
+            end = Math.max(end, notify.endTime());   // a window's end, or the point itself
         }
         for (Marker marker : markers) {
             end = Math.max(end, marker.time);
@@ -843,7 +843,15 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         return created;
     }
 
-    /** Puts an existing curve back — what an undo does. Same instance; see {@link #insertNotify}. */
+    /**
+     * Puts an existing curve back — what an undo does.
+     *
+     * <p><b>The same instance, not an equal one.</b> Other history entries hold references to it:
+     * a "move this curve" entry captured the object, and if undoing the *add* and redoing it
+     * produced a fresh instance, that move would afterwards be mutating something the document no
+     * longer contains. It would not throw; the curve would simply stop responding to its own undo
+     * history, which is exactly how an undo stack comes to disagree with the document.
+     */
     public void insertCurve(Curve curve) {
         if (curves.contains(curve)) return;
         curves.add(curve);
@@ -1239,7 +1247,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         return marker;
     }
 
-    /** Puts an existing marker back — see {@link #insertNotify} for why it is the same instance. */
+    /** Puts an existing marker back — see {@link #insertCurve} for why it is the same instance. */
     public void insertMarker(Marker marker) {
         if (markers.contains(marker)) {
             return;
@@ -1292,9 +1300,6 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
     public Notify addNotify(float time, String name, @Nullable CompoundTag args, int track) {
         return notifyLanes.add(time, name, args, track);
     }
-
-    /** Puts an existing notify back — the same instance; see {@link NotifyLaneList#insert}. */
-    public void insertNotify(Notify notify) { notifyLanes.insert(notify); }
 
     @Override
     public boolean removeNotify(Notify notify) { return notifyLanes.remove(notify); }

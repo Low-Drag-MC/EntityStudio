@@ -198,28 +198,26 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
                     document.setNotifyName(notify, value);
                     ctx.refreshPreview();
                 }, notify.name(), false));
+        // the rest through edit(): read-only refused there, one history entry per change
         NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
-                notify::time, value -> {
-                    document.moveNotify(notify, value.floatValue());
-                    ctx.refreshPreview();
-                }, notify.time(), readOnly);
+                notify::time, value -> edit(ctx, "es.clip.edit.notify",
+                        () -> document.moveNotify(notify, value.floatValue())),
+                notify.time(), false);
         at.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(at);
         // zero is a point; anything above turns it into a window. The same row, because Unreal's
         // panel shows the same "Duration" for both and an author turns one into the other by typing
         NumberConfigurator duration = new NumberConfigurator("es.clip.notify.duration",
-                notify::duration, value -> {
-                    document.setNotifyDuration(notify, value.floatValue());
-                    ctx.refreshPreview();
-                }, notify.duration(), readOnly);
+                notify::duration, value -> edit(ctx, "es.clip.edit.notify",
+                        () -> document.setNotifyDuration(notify, value.floatValue())),
+                notify.duration(), false);
         duration.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(duration);
         NumberConfigurator lane = new NumberConfigurator("es.clip.notify.track",
                 notify::track, value -> {
-                    document.setNotifyTrack(notify, value.intValue());
+                    edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTrack(notify, value.intValue()));
                     ctx.requestRebuild();   // it moved lanes, and lanes are rows
-                    ctx.refreshPreview();
-                }, notify.track(), readOnly);
+                }, notify.track(), false);
         lane.setRange(0, 63);
         group.addConfigurator(lane);
         group.addConfigurator(handlerRow(ctx, document, notify, readOnly));
@@ -228,14 +226,14 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
         // one line of text.
         var args = new com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator(
                 "es.clip.notify.args", notify::args,
-                value -> document.setNotifyArgs(notify,
-                        value instanceof CompoundTag compound ? compound : new CompoundTag()),
+                value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyArgs(notify,
+                        value instanceof CompoundTag compound ? compound : new CompoundTag())),
                 new CompoundTag(), false);
         args.setTips(Component.translatable("es.clip.notify.args.tips"));
         args.tagField.setCompoundTagOnly();
         args.tagField.setActive(!readOnly);
         group.addConfigurator(args);
-        group.addConfigurator(advancedRows(document, notify, readOnly));
+        group.addConfigurator(advancedRows(ctx, document, notify));
     }
 
     /**
@@ -297,28 +295,33 @@ public class NotifyTrackEditor extends PointLaneEditor<ClipDocument.Notify> {
     }
 
     /** The switches Unreal folds away under a notify's details: when it fires, and where. */
-    private Configurator advancedRows(NotifyLanes document, ClipDocument.Notify notify, boolean readOnly) {
+    private Configurator advancedRows(ClipTimelineContext ctx, NotifyLanes document, ClipDocument.Notify notify) {
         ConfiguratorGroup advanced = new ConfiguratorGroup("es.clip.notify.advanced", true);
         NumberConfigurator threshold = new NumberConfigurator("es.clip.notify.weight_threshold",
                 notify::triggerWeightThreshold,
-                value -> document.setNotifyWeightThreshold(notify, value.floatValue()),
-                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, readOnly);
+                value -> edit(ctx, "es.clip.edit.notify",
+                        () -> document.setNotifyWeightThreshold(notify, value.floatValue())),
+                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, false);
         threshold.setRange(0f, 1f);
         threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
         advanced.addConfigurator(threshold);
         NumberConfigurator chance = new NumberConfigurator("es.clip.notify.chance",
-                notify::triggerChance, value -> document.setNotifyChance(notify, value.floatValue()),
-                1f, readOnly);
+                notify::triggerChance, value -> edit(ctx, "es.clip.edit.notify",
+                        () -> document.setNotifyChance(notify, value.floatValue())),
+                1f, false);
         chance.setRange(0f, 1f);
         chance.setTips(Component.translatable("es.clip.notify.chance.tips"));
         advanced.addConfigurator(chance);
         var dedicated = new BooleanConfigurator("es.clip.notify.dedicated_server",
                 notify::triggerOnDedicatedServer,
-                value -> document.setNotifyDedicatedServer(notify, value), true, readOnly);
+                value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyDedicatedServer(notify, value)),
+                true, false);
         dedicated.setTips(Component.translatable("es.clip.notify.dedicated_server.tips"));
         advanced.addConfigurator(dedicated);
         var follower = new BooleanConfigurator("es.clip.notify.follower",
-                notify::triggerOnFollower, value -> document.setNotifyFollower(notify, value), false, readOnly);
+                notify::triggerOnFollower,
+                value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFollower(notify, value)),
+                false, false);
         follower.setTips(Component.translatable("es.clip.notify.follower.tips"));
         advanced.addConfigurator(follower);
         return advanced;

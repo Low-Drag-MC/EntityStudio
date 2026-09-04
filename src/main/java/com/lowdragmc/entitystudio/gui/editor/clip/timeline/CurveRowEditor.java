@@ -17,7 +17,6 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -31,6 +30,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
 /**
  * A row whose content is <b>float curves</b> — Unreal's {@code FAnimTimelineTrack_Curve}, which is
@@ -73,8 +74,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     /** A single unnamed float curve — Unreal uses the curve's own colour; ours have none. */
     protected static final int FLOAT_COLOR = 0xFFE0C060;
 
-    private static final int LANE_BG = 0xFF1A1A1A;
-    private static final int LANE_SELECTED = 0x22FFFFFF;
     private static final int BOX_BG = 0xFF101010;
     private static final int GRID = 0x22FFFFFF;
     private static final int MIDLINE = 0x33FFFFFF;
@@ -184,28 +183,8 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     @Override
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         CurveRowUIState st = (CurveRowUIState) state;
-        UIElement lane = new UIElement();
-        lane.setId("es_clip_lane_" + safeKey(track));
-        lane.addClass("es-clip-lane");
-        lane.layout(l -> {
-            l.widthPercent(100);
-            l.height(ClipTimelineContext.ROW_HEIGHT);
-        });
-        lane.setOverflowVisible(false);
-        lane.style(style -> style
-                // ⚠️ Content in the BACKGROUND. The overlay paints over every child element, so a
-                // grid drawn there is a grid drawn on top of the keyframes — which is exactly what
-                // "关键点渲染在 track 的线框下面" was.
-                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
-                    DrawerHelper.drawSolidRect(graphics, x, y, w, h, LANE_BG);
-                    if (ctx.isTrackSelected(track)) {
-                        DrawerHelper.drawSolidRect(graphics, x, y, w, h, LANE_SELECTED);
-                    }
-                    drawLaneContent(ctx, graphics, track, st, x, y, w, h);
-                })
-                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
-                        ctx.drawPlayhead(graphics, x, y, w, h)));
-        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        UIElement lane = laneShell(ctx, track, "es_clip_lane_" + safeKey(track),
+                (graphics, x, y, w, h) -> drawLaneContent(ctx, graphics, track, st, x, y, w, h));
         lane.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 0) {
                 ctx.selectTrack(track);

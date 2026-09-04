@@ -6,7 +6,6 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -17,6 +16,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
 
 /**
  * Additive Layer Tracks — Unreal's third timeline column, and the only place this editor writes bone
@@ -108,23 +109,8 @@ public final class AdditiveTrackEditor {
 
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            UIElement row = new UIElement();
-            row.setId("es_clip_additive_header_" + safeKey(track));
-            row.addClass("es-clip-track-additive");
-            row.layout(l -> {
-                l.flex(1);
-                l.heightPercent(100);
-                l.flexDirection(FlexDirection.ROW);
-                l.alignItems(AlignItems.CENTER);
-                l.gapAll(2);
-            });
-            Label label = new Label();
-            label.setValue(track.displayName());
-            label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
-            ClipTimelineContext.styleLabel(label);
-            label.layout(l -> l.flex(1).heightPercent(100));
-            row.addChild(label);
-            return row;
+            return labelHeader("es_clip_additive_header_" + safeKey(track), "es-clip-track-additive",
+                    track.displayName(), ColorPattern.LIGHT_GRAY.color);
         }
 
         /**
@@ -219,23 +205,8 @@ public final class AdditiveTrackEditor {
 
         @Override
         public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-            UIElement row = new UIElement();
-            row.setId("es_clip_additive_axis_" + safeKey(track));
-            row.addClass("es-clip-track-additive-axis");
-            row.layout(l -> {
-                l.flex(1);
-                l.heightPercent(100);
-                l.flexDirection(FlexDirection.ROW);
-                l.alignItems(AlignItems.CENTER);
-                l.gapAll(2);
-            });
-            Label label = new Label();
-            label.setValue(track.displayName());
-            label.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
-            ClipTimelineContext.styleLabel(label);
-            label.layout(l -> l.flex(1).heightPercent(100));
-            row.addChild(label);
-            return row;
+            return labelHeader("es_clip_additive_axis_" + safeKey(track), "es-clip-track-additive-axis",
+                    track.displayName(), ColorPattern.GRAY.color);
         }
 
         @Override

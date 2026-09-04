@@ -67,7 +67,7 @@ public final class MontageNotifyWindowHandler extends ConfiguredNotifyHandler {
 
     /** The player of the animated object's blueprint component — the one whose montage fired this. */
     @Nullable
-    static MontagePlayer playerOf(NotifyContext ctx) {
+    private static MontagePlayer playerOf(NotifyContext ctx) {
         if (!(ctx.host() instanceof ESObject owner)) {
             return null;
         }

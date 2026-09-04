@@ -1,0 +1,43 @@
+package com.lowdragmc.entitystudio.gui.editor.view;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
+import org.joml.Vector3f;
+
+/** Aiming a preview viewport's camera at what is in it. */
+public final class PreviewCamera {
+
+    private PreviewCamera() {
+    }
+
+    /**
+     * Points {@code scene} at the middle of {@code root}'s subtree and pulls back far enough to
+     * hold all of it. Does nothing for a subtree with no objects in it.
+     *
+     * <p>Bounds over object <b>positions</b>, not over meshes: every preview here is a rig, and the
+     * joints are what an author wants framed. A mesh's own bounds would be the same box plus its
+     * skin, which is the same shot.
+     */
+    public static void frame(Scene scene, ESObject root) {
+        float[] bounds = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
+                -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        boolean[] seen = {false};
+        root.forEachInSubtree(object -> {
+            Vector3f p = object.transform().worldPosition();
+            bounds[0] = Math.min(bounds[0], p.x);
+            bounds[1] = Math.min(bounds[1], p.y);
+            bounds[2] = Math.min(bounds[2], p.z);
+            bounds[3] = Math.max(bounds[3], p.x);
+            bounds[4] = Math.max(bounds[4], p.y);
+            bounds[5] = Math.max(bounds[5], p.z);
+            seen[0] = true;
+        });
+        if (!seen[0]) {
+            return;
+        }
+        scene.setCenter(new Vector3f((bounds[0] + bounds[3]) / 2f,
+                (bounds[1] + bounds[4]) / 2f, (bounds[2] + bounds[5]) / 2f));
+        float extent = Math.max(bounds[4] - bounds[1], Math.max(bounds[3] - bounds[0], bounds[5] - bounds[2]));
+        scene.setZoom(Math.max(1.5f, extent * 1.9f));   // headroom, not flush to the pane edges
+    }
+}

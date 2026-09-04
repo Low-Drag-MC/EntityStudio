@@ -11,7 +11,7 @@ import java.util.OptionalLong;
  * What one run of a prefab script can see: its {@link ScriptContext}.
  *
  * <p>Nodes reach the context through {@link #context()} and the host that started the run through
- * {@link #host(Class)} — the latter is the context's {@link ScriptContext#extra() extra}, kept
+ * {@link #host(Class)} — the latter is the context's {@link ScriptContext#extra(Class) extra}, kept
  * under its old name because every input node reads it and none of them care what else a context
  * carries. Each node casts to the type it needs and answers its declared default when the cast
  * fails, which is the same tolerance {@code EsEvalEnvironment} already requires: the editor pulls

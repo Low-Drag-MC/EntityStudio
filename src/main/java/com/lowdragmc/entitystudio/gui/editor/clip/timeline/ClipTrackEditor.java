@@ -2,7 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -45,6 +52,32 @@ public abstract class ClipTrackEditor {
      */
     public abstract UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state);
 
+    /**
+     * The header row nearly every editor starts from: a full-height flex row holding one label.
+     *
+     * <p>Anything after the label — a value readout, an add button — is the editor's own and is
+     * added to the row this returns.
+     */
+    protected static UIElement labelHeader(String id, String styleClass, Component text, int textColor) {
+        UIElement row = new UIElement();
+        row.setId(id);
+        row.addClass(styleClass);
+        row.layout(l -> {
+            l.flex(1);
+            l.heightPercent(100);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.gapAll(2);
+        });
+        Label label = new Label();
+        label.setValue(text);
+        label.textStyle(style -> style.textColor(textColor));
+        ClipTimelineContext.styleLabel(label);
+        label.layout(l -> l.flex(1).heightPercent(100));
+        row.addChild(label);
+        return row;
+    }
+
     /** Optional trailing header controls, inserted before the host's own. */
     @Nullable
     public UIElement buildHeaderControls(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
@@ -53,6 +86,45 @@ public abstract class ClipTrackEditor {
 
     /** The collapsed lane: one row high, its content drawn, its interactions its own. */
     public abstract UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state);
+
+    /** What a lane paints inside its own background, over the fill and under the playhead. */
+    @FunctionalInterface
+    protected interface LaneContent {
+        void draw(GuiGraphics graphics, float x, float y, float width, float height);
+    }
+
+    /**
+     * The shell every collapsed lane is: one row high, its own fill, the selection tint, the row's
+     * drawing, the playhead on top, and the wheel zooming the timeline. The listeners that make a
+     * lane <i>do</i> something are the editor's and go on the element this returns.
+     *
+     * <p>⚠️ The content is drawn in the BACKGROUND, not the overlay. An overlay texture paints over
+     * every child element and escapes the element's own overflow scissor — a grid drawn there is a
+     * grid drawn on top of the keyframes, and a marquee drawn there spills past the lane's bottom
+     * edge. Only the playhead belongs on top.
+     */
+    protected static UIElement laneShell(ClipTimelineContext ctx, ClipTrack track, String id, LaneContent content) {
+        UIElement lane = new UIElement();
+        lane.setId(id);
+        lane.addClass("es-clip-lane");
+        lane.layout(l -> {
+            l.widthPercent(100);
+            l.height(ClipTimelineContext.ROW_HEIGHT);
+        });
+        lane.setOverflowVisible(false);
+        lane.style(style -> style
+                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) -> {
+                    DrawerHelper.drawSolidRect(graphics, x, y, w, h, ClipTimelineContext.LANE_BG);
+                    if (ctx.isTrackSelected(track)) {
+                        DrawerHelper.drawSolidRect(graphics, x, y, w, h, ClipTimelineContext.LANE_SELECTED);
+                    }
+                    content.draw(graphics, x, y, w, h);
+                })
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
+                        ctx.drawPlayhead(graphics, x, y, w, h)));
+        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        return lane;
+    }
 
     /** Whether this kind of row has an expanded panel at all (decides the expand toggle). */
     public boolean isExpandable() {

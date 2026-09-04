@@ -4,10 +4,10 @@ import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -74,21 +74,30 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
         List<NodeModel> tick = List.of();
         List<NodeModel> end = List.of();
 
-        /** Re-resolves when the library hands out another tag — which is how a saved-over asset shows. */
+        /** Whether {@link #tag} has been given to the runner factory — a graph that failed to load stays tried. */
+        boolean attempted;
+
+        /**
+         * Re-resolves when the library hands out another tag — which is how a saved-over asset
+         * shows. ⚠️ A tag that produced no runner is not retried: the factory logs the failure with
+         * its stack trace, and a broken graph on a state notify would otherwise be re-parsed and
+         * re-logged on every frame the window is open.
+         */
         void follow(@Nullable CompoundTag current) {
-            if (current == tag && (current == null || runner != null || tag == null)) {
+            if (current == tag && attempted) {
                 return;
             }
             tag = current;
+            attempted = true;
             runner = EsScriptRunner.of(current);
             EsScriptGraph graph = runner == null ? null : runner.graph();
-            point = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.POINT);
-            begin = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.BEGIN);
-            tick = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK);
-            end = graph == null ? List.of() : graph.notifyEntries(com.lowdragmc.entitystudio.core.notify.NotifyPhase.END);
+            point = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.POINT);
+            begin = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.BEGIN);
+            tick = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.TICK);
+            end = graph == null ? List.of() : graph.notifyEntries(NotifyPhase.END);
         }
 
-        List<NodeModel> entries(com.lowdragmc.entitystudio.core.notify.NotifyPhase phase) {
+        List<NodeModel> entries(NotifyPhase phase) {
             return switch (phase) {
                 case POINT -> point;
                 case BEGIN -> begin;
@@ -176,7 +185,7 @@ public final class ScriptNotifyHandler extends ConfiguredNotifyHandler {
             }
         }
         if (!live.isEmpty()) {
-            float delta = ctx.phase() == com.lowdragmc.entitystudio.core.notify.NotifyPhase.TICK
+            float delta = ctx.phase() == NotifyPhase.TICK
                     ? ctx.frameDelta() : 0f;
             runner.execute(ScriptContext.of(owner, null, delta, ctx), live);
         }

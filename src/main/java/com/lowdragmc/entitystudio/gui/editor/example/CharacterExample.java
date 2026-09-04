@@ -47,7 +47,6 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -59,7 +58,6 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -366,13 +364,18 @@ public final class CharacterExample {
         }
         String[] wanted = {set.dodgeForward(), set.dodgeBack(), set.dodgeLeft(), set.dodgeRight()};
         String[] sections = {DODGE_F, DODGE_B, DODGE_L, DODGE_R};
+        // all four first: the loop below writes a clip asset per dodge, and finding the third
+        // missing after two were written would leave orphan clips in the library and a half-filled
+        // dodgeStarts behind a null
+        for (String clip : wanted) {
+            if (!clips.has(clip)) {
+                return null;
+            }
+        }
         List<MontageSegment> segments = new ArrayList<>();
         List<MontageSection> starts = new ArrayList<>();
         float at = 0f;
         for (int i = 0; i < 4; i++) {
-            if (!clips.has(wanted[i])) {
-                return null;
-            }
             String ref = clips.byName.get(wanted[i]);
             Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
             float duration = clip == null || clip.duration() <= 0f ? 1f : clip.duration();

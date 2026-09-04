@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -21,8 +21,6 @@ import java.util.Map;
 public final class AssetLookup {
     private static final long REFRESH_INTERVAL_NANOS = 500_000_000L;
     private static final Map<Resource<?>, Long> LAST_REFRESH = new IdentityHashMap<>();
-    /** {@code <type>/<name>} pairs already reported as ambiguous, so the warning stays readable. */
-    private static final java.util.Set<String> AMBIGUOUS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     private AssetLookup() {
     }
@@ -68,11 +66,10 @@ public final class AssetLookup {
      * reached from resolve paths that run every frame.
      */
     private static void warnAmbiguous(Resource<?> resource, String ref, int matches) {
-        if (AMBIGUOUS_WARNED.add(resource.getName() + "/" + ref)) {
-            EntityStudio.LOGGER.warn("Asset reference '{}' ({}) matches {} assets by name and was "
-                    + "resolved to the first. Re-import the source to write path references.",
-                    ref, resource.getName(), matches);
-        }
+        WarnOnce.warn("ambiguous-asset:" + resource.getName() + "/" + ref,
+                "asset reference '{}' ({}) matches {} assets by name and was resolved to the first. "
+                        + "Re-import the source to write path references.",
+                ref, resource.getName(), matches);
     }
 
     /**

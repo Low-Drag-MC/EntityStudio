@@ -7,6 +7,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 
 /**
  * Drives every entity's prefab trees, on both sides.
@@ -108,6 +109,8 @@ public final class ESEntityTicker {
         // before the sweep: the tick's changes are collected per entity and sent per player, so the
         // sending happens once, here, after every entity has had its say
         ESStateSync.flush(event.getLevel());
+        // a remote call held for a tree that never comes is aged out here, not left for good
+        ESRpc.expirePending(event.getLevel().isClientSide);
         StudioProfiler.onLevelTick(event.getLevel().isClientSide, event.getLevel().getGameTime());
         // the other half of onEntityLeaveLevel, not a fallback for it: this is what ends the
         // entities of an unloading chunk, which are untracked before they are removed and so reach

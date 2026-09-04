@@ -98,7 +98,12 @@ public final class Montage {
         NotifyEvent[] clamped = notifies.clone();
         for (int i = 0; i < clamped.length; i++) {
             NotifyEvent notify = clamped[i];
-            float time = Math.max(0f, Math.min(notify.time(), length));
+            // ⚠️ A state keeps its span: pulled back so the whole window still fits, not pinned to
+            // the end with its duration cut to nothing — that would turn it into a point, which
+            // fires BEGIN and never END, and a damage window that never closes is worse than one
+            // that moved
+            float span = notify.isState() ? Math.min(notify.duration(), length) : 0f;
+            float time = Math.max(0f, Math.min(notify.time(), length - span));
             float duration = notify.isState() ? Math.max(0f, Math.min(notify.duration(), length - time)) : 0f;
             if (time != notify.time() || duration != notify.duration()) {
                 clamped[i] = notify.withTime(time).withDuration(duration);

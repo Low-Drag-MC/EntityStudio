@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 
 /**
  * <b>Everything EntityStudio is running in one level.</b> Unreal's {@code UWorldSubsystem} slot,
@@ -156,7 +157,7 @@ public final class ESLevelRuntime {
         // ⚠️ Right after the tree is built, in the same tick — the same place and the same reason
         // the state inbox is drained: a remote call is handled before the entity tick and may name
         // a tree this tick has only just made.
-        com.lowdragmc.entitystudio.runtime.rpc.ESRpc.deliverPending(entity);
+        ESRpc.deliverPending(entity);
         return forEntity;
     }
 
@@ -301,6 +302,9 @@ public final class ESLevelRuntime {
         }
         runtime.entities.clear();
         runtime.pending = null;
+        // and the remote calls still waiting for trees on this side: nothing on a level that is
+        // going away will build one
+        ESRpc.clearPending(level.isClientSide);
     }
 
     /** Live runtime count for one level — one per entity carrying anything. Used by the tests. */

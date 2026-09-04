@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -31,7 +32,6 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 
 
@@ -225,38 +225,9 @@ public class AnimPreviewPanel extends UIElement {
      * the build frame left the subject off to one side with its feet cut off.
      */
     private void frameCamera(ESObject root) {
-        if (scene == null) {
-            return;
+        if (scene != null) {
+            PreviewCamera.frame(scene, root);
         }
-        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
-        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
-        boolean any = false;
-        float[] bounds = {minX, minY, minZ, maxX, maxY, maxZ};
-        boolean[] seen = {false};
-        root.forEachInSubtree(object -> {
-            Vector3f p = object.transform().worldPosition();
-            bounds[0] = Math.min(bounds[0], p.x);
-            bounds[1] = Math.min(bounds[1], p.y);
-            bounds[2] = Math.min(bounds[2], p.z);
-            bounds[3] = Math.max(bounds[3], p.x);
-            bounds[4] = Math.max(bounds[4], p.y);
-            bounds[5] = Math.max(bounds[5], p.z);
-            seen[0] = true;
-        });
-        minX = bounds[0];
-        minY = bounds[1];
-        minZ = bounds[2];
-        maxX = bounds[3];
-        maxY = bounds[4];
-        maxZ = bounds[5];
-        any = seen[0];
-        if (!any) {
-            return;
-        }
-        scene.setCenter(new Vector3f((minX + maxX) / 2f, (minY + maxY) / 2f, (minZ + maxZ) / 2f));
-        float extent = Math.max(maxY - minY, Math.max(maxX - minX, maxZ - minZ));
-        // headroom so the silhouette is not flush against the pane edges
-        scene.setZoom(Math.max(1.5f, extent * 1.9f));
     }
 
     @Nullable

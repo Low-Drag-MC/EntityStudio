@@ -14,6 +14,12 @@ import org.jetbrains.annotations.Nullable;
  * here the duration says it, so a named notify can be a window too (a decision recorded in doc 24
  * §3.4 — Unreal's named notifies are points only).
  *
+ * <p>⚠️ <b>The branching-point path uses the other half-open convention</b>, and that is Unreal's
+ * own split rather than ours: {@code MontageInstance.updateActiveStateBranchingPoints} treats a
+ * window as active on {@code (time, endTime]}. A branching point is evaluated at the sub-step
+ * boundary the montage lands on, so a step that arrives exactly at {@code time} has not entered it
+ * yet, and one that lands exactly on the end is still inside.
+ *
  * <p><b>Two ways to be handled.</b> A {@link #handler} runs it; without one it is <i>named</i>, and
  * the Animation Blueprint's Event Graph gets it under {@link #name} — Unreal's
  * {@code AnimNotify_<Name>} function. The two are exclusive, as in

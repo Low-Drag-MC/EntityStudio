@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -52,10 +54,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>{@code Get Host Entity} publishes a KilaGraph {@link Entity}, which is the type its whole
  * {@code mc/entity}, {@code mc/action} and {@code mc/world} libraries take: position, health,
  * damage, effects, sounds, particles, commands. The prefab side has its own pair (doc 24 §12.3):
- * an {@code Object} of the tree — what every {@code target} pin takes, published by
- * {@code Get Owner} / {@code Get Object} and by an exposed Object variable — and a
- * {@code Component} of one, published by {@code Get Component} and consumed by
- * {@code Set Component Enabled}. A pin nothing can be wired to is a dead pin (doc 24 §9), which
+ * an {@code ESObject} of the tree — what every {@code target} pin takes, published by
+ * {@code Get Owner} / {@code Get ESObject} and by an exposed ESObject variable — and an
+ * {@code ESComponent} of one, published by {@code Get ESComponent} and consumed by
+ * {@code Set ESComponent Enabled}. A pin nothing can be wired to is a dead pin (doc 24 §9), which
  * is why each type arrived together with its first consumer.
  */
 public final class EsScriptNodes {
@@ -233,7 +235,13 @@ public final class EsScriptNodes {
             String name = ctx.getInput("name", String.class, "");
             List<ESObject> found = new ArrayList<>();
             if (root != null) {
-                collectObjects(root, name == null ? "" : name, found);
+                String wanted = name == null ? "" : name;
+                // From itself counts when it has the name — the same rule as Get ESObject, whose
+                // findByName answers the root first; an empty name lists what is below it
+                if (!wanted.isEmpty() && wanted.equals(root.name())) {
+                    found.add(root);
+                }
+                collectObjects(root, wanted, found);
             }
             ctx.setOutput("objects", found);
             ctx.setOutput("count", found.size());
@@ -357,7 +365,8 @@ public final class EsScriptNodes {
             String id = ctx.getOption(TYPE_OPTION, String.class, "");
             Integer index = ctx.getInput("index", Integer.class, 0);
             int at = index == null ? 0 : index;
-            List<ESComponent> candidates = id == null || id.isEmpty() ? List.of() : componentsOf(object, id);
+            // an empty type means any kind, as it does on Get ESComponents: the object's Nth component
+            List<ESComponent> candidates = componentsOf(object, id);
             ESComponent found = at >= 0 && at < candidates.size() ? candidates.get(at) : null;
             ctx.setOutput("component", found);
             ctx.setOutput("ok", found != null);
@@ -428,8 +437,8 @@ public final class EsScriptNodes {
     /**
      * Unity's {@code Behaviour.enabled} from a graph: switches a component on or off — the same
      * switch as the one on its bar in the Inspector. Off, a component stops ticking, a script stops
-     * hearing input, rpc and montage events, a renderer stops drawing. The first consumer of a
-     * {@code Component} pin, which is what {@code Get Component} is for.
+     * hearing input, rpc and montage events, a renderer stops drawing. The first consumer of an
+     * {@code ESComponent} pin, which is what {@code Get ESComponent} is for.
      */
     @NodeAttribute(name = "es_set_component_enabled", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetComponentEnabled extends AnnotatedNode {
@@ -470,7 +479,7 @@ public final class EsScriptNodes {
      * — see {@link #variablePinType}. Left empty, the node stays untyped and matches by name
      * alone, which is the dynamic case Unreal has no equivalent for.
      */
-    static void defineScriptVariableOptions(IOptionDefinitionContext ctx, java.util.function.Supplier<String> scriptRef) {
+    static void defineScriptVariableOptions(IOptionDefinitionContext ctx, Supplier<String> scriptRef) {
         ctx.addOption(SCRIPT_OPTION, TypeHandles.STRING)
                 .withDisplayName(Component.empty())
                 .withDefaultValue("")
@@ -488,7 +497,7 @@ public final class EsScriptNodes {
                     for (ScriptAssets.Exposed variable : ScriptAssets.exposedVariables(scriptRef.get())) {
                         names.add(variable.name());
                     }
-                    java.util.function.Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+                    Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
                     if (names.isEmpty()) {
                         group.addConfigurator(new StringConfigurator("es.node.option.variable", current, value::setValue, "", false));
                     } else {
@@ -1053,7 +1062,7 @@ public final class EsScriptNodes {
             // a notify script, most likely: it is entered for an animated object, not for a
             // component, and a call has nothing to be addressed to. Said once, like every other
             // misuse in this layer, rather than a pin that silently reads false
-            com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("rpc-call-no-component:" + name,
+            ESRpc.warnOnce("rpc-call-no-component:" + name,
                     "Call RPC '{}' ran in a script no component owns (a notify script?); there is "
                             + "nothing to call it on", name);
         }

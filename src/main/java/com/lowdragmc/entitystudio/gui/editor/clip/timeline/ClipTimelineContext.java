@@ -34,6 +34,9 @@ public interface ClipTimelineContext {
      * the cursor, not turned into elements with bounds.
      */
     float KEY_HIT_PX = 4f;
+    /** A collapsed lane's background, and the tint laid over it while its row is selected. */
+    int LANE_BG = 0xFF1A1A1A;
+    int LANE_SELECTED = 0x22FFFFFF;
 
     // ------------------------------------------------------------------ the document
 
@@ -157,6 +160,9 @@ public interface ClipTimelineContext {
     /** Rebuild the whole row list. Use sparingly — a drag must not need one. */
     void requestRebuild();
 
+    /** The element-id prefix of this timeline ({@code es_clip}, {@code es_montage}), so two open tabs' controls stay apart. */
+    String idPrefix();
+
     /**
      * Drops every row's selection and whatever it pushed into the Details pane — what a restore
      * needs, because it replaces the objects the rows and the pane are holding.
@@ -232,6 +238,17 @@ public interface ClipTimelineContext {
     boolean hasPosedBones();
 
     // ------------------------------------------------------------------ shared helper
+
+    /**
+     * A track key as a fragment of an element id.
+     *
+     * <p>⚠️ Every character a key may carry that an id may not, in one place: there used to be two
+     * of these and they disagreed about {@code '.'}, so the same row answered to two different ids
+     * depending on which file had built it.
+     */
+    static String safeKey(ClipTrack track) {
+        return track.key().replace(':', '_').replace(' ', '_').replace('.', '_');
+    }
 
     /** Vertically centre a label, clip its overflow, and roll long text on hover. */
     static void styleLabel(TextElement label) {

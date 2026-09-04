@@ -39,7 +39,4 @@ public record MontageBlend(float time, AlphaBlendOption option, String blendProf
         return new MontageBlend(time, option, blendProfile);
     }
 
-    public MontageBlend withBlendProfile(String blendProfile) {
-        return new MontageBlend(time, option, blendProfile);
-    }
 }

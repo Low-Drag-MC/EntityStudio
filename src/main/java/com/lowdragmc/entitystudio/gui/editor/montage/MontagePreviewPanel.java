@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -30,7 +31,6 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.Map;
@@ -106,7 +106,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
-        sceneEditor.scene.setRenderedCore(java.util.List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
+        sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
         addChild(sceneEditor);
         addEventListener(UIEvents.TICK, e -> tick());
@@ -193,9 +193,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         montages.terminateAll();
         state.clearFiredNotifies();
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
+            followPreviewSlot(asset);
             montages.play(asset, 1f, Math.min(position, asset.length()), true);
             montages.setPaused(paused, null);
-            if (paused && !montages.instances().isEmpty()) {
+            scrubInstance = paused && !montages.instances().isEmpty();
+            if (scrubInstance) {
                 // ⚠️ A paused instance never blends in — its weight only climbs as it advances —
                 // so a preview scrubbed before Play showed the number moving and the rig standing
                 // in the source pose, exactly the symptom this instance exists to cure. Persona
@@ -234,7 +236,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (asset.length() <= 0f || !asset.hasValidSlotSetup()) {
             return;   // nothing on any slot: there is nothing to play, and Montage_Play says so too
         }
-        if (playingAsset == null || montages.instances().isEmpty()) {
+        followPreviewSlot(asset);
+        // ⚠️ A scrub instance is replaced, not resumed: it was pinned to full weight so the
+        // scrubbed frame would show, and resuming it would play the montage with no Blend In —
+        // the author raises Blend In and sees nothing change
+        if (playingAsset == null || montages.instances().isEmpty() || scrubInstance) {
             float from = state.playhead();
             if (from >= state.document.duration() - MontageDocument.TIME_EPSILON) {
                 from = 0f;
@@ -244,10 +250,33 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             state.clearFiredNotifies();
             montages.play(asset, 1f, from, true);
             playingAsset = asset;
+            scrubInstance = false;
         } else {
             montages.setPaused(false, null);
         }
         state.setPlaying(true);
+    }
+
+    /** Whether the instance on the player is the scrub stand-in at full weight, not a real play. */
+    private boolean scrubInstance;
+
+    /**
+     * The preview listens on one slot. When that slot has nothing and another has segments —
+     * the author added a second slot and put the content there — the preview follows the content
+     * rather than playing a montage that poses nothing and saying nothing about why.
+     */
+    private void followPreviewSlot(Montage asset) {
+        String slot = state.document.previewSlot();
+        if (asset.isValidSlot(slot)) {
+            return;
+        }
+        for (int i = 0; i < asset.slotTrackCount(); i++) {
+            String candidate = asset.slotTrack(i).slot();
+            if (asset.isValidSlot(candidate)) {
+                state.setPreviewSlot(candidate);
+                return;
+            }
+        }
     }
 
     @Override
@@ -376,29 +405,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     }
 
     private void frameCamera(ESObject root) {
-        if (sceneEditor == null) {
-            return;
+        if (sceneEditor != null) {
+            PreviewCamera.frame(sceneEditor.scene, root);
         }
-        float[] bounds = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE,
-                -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
-        boolean[] seen = {false};
-        root.forEachInSubtree(object -> {
-            Vector3f p = object.transform().worldPosition();
-            bounds[0] = Math.min(bounds[0], p.x);
-            bounds[1] = Math.min(bounds[1], p.y);
-            bounds[2] = Math.min(bounds[2], p.z);
-            bounds[3] = Math.max(bounds[3], p.x);
-            bounds[4] = Math.max(bounds[4], p.y);
-            bounds[5] = Math.max(bounds[5], p.z);
-            seen[0] = true;
-        });
-        if (!seen[0]) {
-            return;
-        }
-        sceneEditor.scene.setCenter(new Vector3f((bounds[0] + bounds[3]) / 2f,
-                (bounds[1] + bounds[4]) / 2f, (bounds[2] + bounds[5]) / 2f));
-        float extent = Math.max(bounds[4] - bounds[1], Math.max(bounds[3] - bounds[0], bounds[5] - bounds[2]));
-        sceneEditor.scene.setZoom(Math.max(1.5f, extent * 1.9f));
     }
 
     // ------------------------------------------------------------------ accessors
@@ -427,8 +436,4 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return previewRoot;
     }
 
-    @Nullable
-    public SceneEditor sceneEditor() {
-        return sceneEditor;
-    }
 }

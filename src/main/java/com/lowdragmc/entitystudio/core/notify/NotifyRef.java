@@ -21,4 +21,14 @@ package com.lowdragmc.entitystudio.core.notify;
  */
 public record NotifyRef(NotifyEvent event, Object source, float weight, float atTime, boolean reachedEnd,
                         int montageInstanceId) {
+
+    /**
+     * Whether two refs name one state window: the same event window <b>from the same montage
+     * play</b>. Two plays of one montage (two slots, or a group that does not stop its previous)
+     * each open their own window — that is what the instance id is carried for — and two clip
+     * players on one clip (id 0 both) share one, as {@code AddUnique} has it.
+     */
+    public boolean sameWindow(NotifyRef other) {
+        return montageInstanceId == other.montageInstanceId && event.sameWindow(other.event);
+    }
 }

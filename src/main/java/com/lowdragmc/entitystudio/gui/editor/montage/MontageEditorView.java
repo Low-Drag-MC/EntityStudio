@@ -240,12 +240,29 @@ public class MontageEditorView extends View implements TimelineHost {
         commitEdit(nameKey);
     }
 
-    /** An edit made by a configurator row — marked so the row's own panel does not rebuild under it. */
+    /**
+     * An edit made by a configurator row — marked so the row's own panel does not rebuild under
+     * it. ⚠️ Marked <b>during</b> the mutation as well as after: a setter that notifies from
+     * inside (the preview rows do) reaches the panel before {@code lastRowEditVersion} could be
+     * set, and the panel latched a rebuild it then carried out under the row.
+     */
     public void editRow(String nameKey, Runnable mutation) {
         beginEdit();
-        mutation.run();
+        rowEditing = true;
+        try {
+            mutation.run();
+        } finally {
+            rowEditing = false;
+        }
         lastRowEditVersion = state.document.version();
         commitEdit(nameKey);
+    }
+
+    private boolean rowEditing;
+
+    /** Whether a row's own edit is running right now — a change heard then is that row's. */
+    public boolean isRowEditing() {
+        return rowEditing;
     }
 
     public int lastRowEditVersion() {
@@ -300,10 +317,6 @@ public class MontageEditorView extends View implements TimelineHost {
 
     public MontageTimelineView timeline() {
         return timeline;
-    }
-
-    public MontageBasicSettingsPanel basicSettings() {
-        return basicSettings;
     }
 
     /** The toolbar's Save — a test reads whether it is live. */

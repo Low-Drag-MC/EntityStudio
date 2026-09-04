@@ -55,11 +55,6 @@ public interface ClipTrack {
         return List.of();
     }
 
-    /** True for a row that only groups others — "Notifies", "Curves", "Additive Layer Tracks". */
-    default boolean isHeader() {
-        return false;
-    }
-
     /**
      * Flattens a track tree into the rows actually on screen, honouring each header's expansion.
      *
@@ -91,11 +86,6 @@ public interface ClipTrack {
         @Override
         public ClipTrackEditor editor() {
             return GroupTrackEditor.INSTANCE;
-        }
-
-        @Override
-        public boolean isHeader() {
-            return true;
         }
     }
 }

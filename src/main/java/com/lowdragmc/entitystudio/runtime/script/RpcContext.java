@@ -6,7 +6,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a script's rpc entry is entered with — the {@link ScriptContext#extra() extra} of that run.
+ * What a script's rpc entry is entered with — the {@link ScriptContext#extra(Class) extra} of that run.
  *
  * @param kind   which kind of call this is
  * @param args   the compound the caller built; a blueprint call carries its arguments as one

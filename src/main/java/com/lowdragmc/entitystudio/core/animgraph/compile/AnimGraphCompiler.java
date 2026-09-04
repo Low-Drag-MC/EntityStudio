@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.core.animgraph.compile;
 
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import org.jetbrains.annotations.Nullable;
-import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.animgraph.BlendProfileSlot;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
@@ -22,9 +21,11 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -385,8 +386,8 @@ public final class AnimGraphCompiler {
             case NodeTypeIds.SLOT -> {
                 AnimNode source = poseInput(index, node, "source", visited, building, true);
                 String slotName = node.stringOption("slotName", "");
-                yield new com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode(
-                        slotName.isEmpty() ? com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT : slotName,
+                yield new SlotNode(
+                        slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName,
                         source, nextStateSlot());
             }
             case NodeTypeIds.LAYERED_BLEND_PER_BONE -> compileLayeredBlend(index, node, visited, building);

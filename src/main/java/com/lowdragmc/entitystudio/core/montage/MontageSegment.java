@@ -60,7 +60,13 @@ public record MontageSegment(String clipName, float startPos, float animStart, f
 
     /** {@code FAnimSegment::GetLength}: track seconds this segment occupies. */
     public float length() {
-        return loopCount * animLength() / Math.abs(validPlayRate());
+        return lengthOf(animStart, animEnd, playRate, loopCount);
+    }
+
+    /** The same arithmetic on bare fields — for an editor's segment, which asks every frame and allocates nothing. */
+    public static float lengthOf(float animStart, float animEnd, float playRate, int loopCount) {
+        float rate = Math.abs(playRate) < MIN_RATE ? 1f : playRate;
+        return loopCount * (animEnd - animStart) / Math.abs(rate);
     }
 
     /** {@code GetEndPos}. */
@@ -122,19 +128,4 @@ public record MontageSegment(String clipName, float startPos, float animStart, f
                 : new MontageSegment(clipName, startPos, animStart, animEnd, playRate, loopCount);
     }
 
-    public MontageSegment withClip(String clipName, float clipDuration) {
-        return new MontageSegment(clipName, startPos, 0f, clipDuration, playRate, loopCount);
-    }
-
-    public MontageSegment withAnimRange(float animStart, float animEnd) {
-        return new MontageSegment(clipName, startPos, animStart, animEnd, playRate, loopCount);
-    }
-
-    public MontageSegment withPlayRate(float playRate) {
-        return new MontageSegment(clipName, startPos, animStart, animEnd, playRate, loopCount);
-    }
-
-    public MontageSegment withLoopCount(int loopCount) {
-        return new MontageSegment(clipName, startPos, animStart, animEnd, playRate, loopCount);
-    }
 }

@@ -12,6 +12,15 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.montage.MontagePose;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageReplication;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
+import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -31,8 +40,11 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -161,10 +173,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         this.updateRateOptimization = enabled;
     }
 
-    public ServerPoseEvaluation serverPoseEvaluation() {
-        return serverPoseEvaluation;
-    }
-
     /** Takes effect on the next server tick; turning it off hands the bones back at once. */
     public void setServerPoseEvaluation(ServerPoseEvaluation value) {
         this.serverPoseEvaluation = value;
@@ -182,10 +190,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return parallelEventGraph;
     }
 
-    public void setParallelEventGraph(boolean enabled) {
-        this.parallelEventGraph = enabled;
-    }
-
     // ---- playback state (never serialized) ----
     private boolean playing = true;
 
@@ -198,8 +202,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * and, on the server, exists without any graph at all. Advanced on the render thread before
      * the frame forks; its snapshot is what the Slot nodes read on the worker.
      */
-    private final transient com.lowdragmc.entitystudio.core.montage.MontagePlayer montages =
-            new com.lowdragmc.entitystudio.core.montage.MontagePlayer(this::resolveMontageClip);
+    private final transient MontagePlayer montages =
+            new MontagePlayer(this::resolveMontageClip);
     private final transient float[] montageRootMotion = new float[4];
 
     {
@@ -214,7 +218,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private final transient com.lowdragmc.entitystudio.core.notify.NotifyDispatcher tickNotifies =
             new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
-    private transient boolean tickHandlerFailed;
+    /** The handler kinds that threw on the graphless path, muted per kind — see {@link #deliverWithoutGraph}. */
+    private final transient Set<NotifyHandlerType<?>> failedTickHandlers = new HashSet<>();
 
     /**
      * Whether this tree's montages advance by the tick rather than by the frame.
@@ -283,6 +288,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         evaluateServerPose();
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
+            publishedMontages = montages.version();
             montageKeyframe = 0;
             markStateDirty();
         } else if (!montages.instances().isEmpty() && ++montageKeyframe >= MONTAGE_KEYFRAME_TICKS) {
@@ -351,11 +357,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
         Skeleton rig = serverRig;
         if (rig == null || !skeleton.ref().equals(serverRigKey)) {
-            rig = assets().skeleton(skeleton.ref());
-            if (rig == null) {
+            // a skeleton the server cannot read is asked for again every few seconds, not every
+            // tick: the lookup is a file stat, and this runs for every such entity while it plays
+            if (skeleton.ref().equals(serverRigFailedKey) && --serverRigRetryIn > 0) {
                 dropServerPose();
                 return;
             }
+            rig = assets().skeleton(skeleton.ref());
+            if (rig == null) {
+                serverRigFailedKey = skeleton.ref();
+                serverRigRetryIn = SERVER_RIG_RETRY_TICKS;
+                dropServerPose();
+                return;
+            }
+            serverRigFailedKey = null;
             serverRig = rig;
             serverRigKey = skeleton.ref();
             serverLocalPose = new LocalPose(rig.jointCount());
@@ -403,12 +418,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (montageClockKnown && montagesWereOnTheTick == onTheTick) {
             return;
         }
-        if (montageClockKnown) {
-            EntityAnimator current = animator;
+        EntityAnimator current = animator;
+        // ⚠️ Nothing to hand over without a graph: both clocks then dispatch through
+        // tickNotifies, and ending its montage states here would close every open window for
+        // the other clock to open again a moment later — a damage window blinking on a copy with
+        // no rig each time the entity crosses the drawn/not-drawn line.
+        if (montageClockKnown && current != null) {
             if (montagesWereOnTheTick) {
-                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0,
-                        current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph);
-            } else if (current != null) {
+                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0, current.instance()::deliverNotify);
+            } else {
                 current.instance().endMontageNotifyStates();
             }
         }
@@ -418,7 +436,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     private void advanceMontagesAlone(float deltaSeconds) {
         EntityAnimator current = animator;
-        java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> sink =
+        Consumer<NotifyFire> sink =
                 current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph;
         // branching points fire synchronously inside advance; without a graph this is where they go
         montages.setNotifySink(sink);
@@ -436,19 +454,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     /**
      * A notify with nothing to run it on: its handler, or nothing — a named notify is for an Event
      * Graph, and a server holds none. The mirror of {@code AnimGraphInstance.deliverNotify}'s
-     * first half, with the same one-failure latch.
+     * first half, with the same rule for a handler that throws: muted per kind after one
+     * complaint, and an END still delivered to a muted kind so an open window is closed.
      */
-    private void deliverWithoutGraph(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+    private void deliverWithoutGraph(NotifyFire fire) {
         com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
-        if (handler == null || tickHandlerFailed) {
+        if (handler == null
+                || (failedTickHandlers.contains(handler.type()) && fire.phase() != NotifyPhase.END)) {
             return;
         }
         try {
             handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner()));
         } catch (RuntimeException e) {
-            tickHandlerFailed = true;
-            EntityStudio.LOGGER.warn("Notify handler {} threw on '{}'; handlers are disabled for this component",
-                    handler.type(), fire.name(), e);
+            if (failedTickHandlers.add(handler.type())) {
+                EntityStudio.LOGGER.warn("Notify handler {} threw on '{}'; that kind is disabled for this component",
+                        handler.type(), fire.name(), e);
+            }
         }
     }
 
@@ -461,11 +482,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * as the montage keeps extracting until it terminates. A new root-motion montage cancels the
      * previous move by type — the player already allows one such montage at a time.
      */
-    private final class MontageRootMotionBridge implements com.lowdragmc.entitystudio.core.montage.MontageListener {
+    private final class MontageRootMotionBridge implements MontageListener {
         private int carried = -1;
 
         @Override
-        public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+        public void onMontageStarted(MontageInstance instance) {
             if (!instance.hasRootMotion()) {
                 return;
             }
@@ -492,10 +513,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                         + "a mover cannot carry it", instance.montage().name());
                 return;
             }
-            mover.cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.TYPE);
+            mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
-            var move = com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.of(
+            var move = MontageRootMotionMove.of(
                     instance.assetRef(), instance.position(), instance.playRate(), instance.montage().length(),
                     tree == null ? 1f : tree.hostScale());
             if (mover.queueLayeredMove(move)) {
@@ -507,15 +528,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
 
         @Override
-        public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
+        public void onMontageEnded(Montage montage, int instanceId,
                                    boolean interrupted) {
             if (instanceId != carried) {
                 return;
             }
             carried = -1;
-            var mover = hostMover();
+            // ⚠️ Only an interrupted montage takes its move with it. One that ran its length is
+            // left to finish on its own duration: this component ticks after the mover, so the
+            // tick the montage ends on has not been solved yet, and cancelling here would drop
+            // that last tick's travel every time — the body a step short of where the animation went.
+            var mover = interrupted ? hostMover() : null;
             if (mover != null) {
-                mover.cancelLayeredMoves(com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove.TYPE);
+                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             }
         }
     }
@@ -696,7 +721,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     /** The montages playing on this component; play, stop and steer them through it. */
-    public com.lowdragmc.entitystudio.core.montage.MontagePlayer montages() {
+    public MontagePlayer montages() {
         return montages;
     }
 
@@ -1599,7 +1624,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return defaults;
     }
 
-    private void withInstance(java.util.function.Consumer<AnimGraphInstance> action) {
+    private void withInstance(Consumer<AnimGraphInstance> action) {
         AnimGraphInstance inst = instance();
         if (inst != null) {
             action.accept(inst);
@@ -1671,14 +1696,36 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private static final int MONTAGE_KEYFRAME_TICKS = 20;
 
+    /** How long the server waits before asking the library again for a skeleton it could not read. */
+    private static final int SERVER_RIG_RETRY_TICKS = 200;
+    @Nullable
+    private transient String serverRigFailedKey;
+    private transient int serverRigRetryIn;
+
+    /**
+     * The replicated montage record moves every tick a montage plays (its position is in it) but
+     * is declared only on a change and on the keyframe — so the audit's "changed without saying
+     * so" is expected then, not a missing {@code markStateDirty()}.
+     */
+    @Override
+    public boolean declaresEveryStateChange() {
+        return montages.instances().isEmpty();
+    }
+
+    /**
+     * ⚠️ Writes only. {@code publishedMontages} is advanced by {@link #tickMontages} when it
+     * declares the change, not here: this is also how a <b>full</b> snapshot is written — a resync
+     * one client asked for, a player starting to track — and had that counted as published, a
+     * play that landed in the same tick would have been sent to the asker alone and every other
+     * watcher would have waited for the keyframe, or missed a montage shorter than one.
+     */
     private void writeMontages(ESStateOut out) {
-        publishedMontages = montages.version();
-        com.lowdragmc.entitystudio.core.montage.MontageReplication.write(montages, out);
+        MontageReplication.write(montages, out);
     }
 
     private void readMontages(ESStateIn in) {
-        var records = com.lowdragmc.entitystudio.core.montage.MontageReplication.read(in);
-        com.lowdragmc.entitystudio.core.montage.MontageReplication.apply(records, montages,
+        var records = MontageReplication.read(in);
+        MontageReplication.apply(records, montages,
                 ref -> assets().montage(ref), replicatedMontages,
                 ref -> com.lowdragmc.entitystudio.runtime.rpc.ESRpc.warnOnce("montage-rep-missing:" + ref,
                         "a replicated montage names '{}', which this side cannot resolve", ref));

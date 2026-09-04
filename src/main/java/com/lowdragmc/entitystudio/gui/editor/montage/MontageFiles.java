@@ -19,9 +19,6 @@ import java.io.File;
  */
 public final class MontageFiles {
 
-    /** {@code .es_montage.nbt}, derived from the resource name rather than written out. */
-    public static final String EXTENSION = MontageResource.INSTANCE.getFileExtension();
-
     private MontageFiles() {
     }
 

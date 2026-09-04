@@ -1,17 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * One {@link NotifyEvent} to and from NBT — shared by the clip codec and, later, the montage's.
@@ -29,8 +26,6 @@ public final class NotifyCodec {
 
     private NotifyCodec() {
     }
-
-    private static final Set<String> WARNED_KINDS = new HashSet<>();
 
     public static CompoundTag write(NotifyEvent notify) {
         CompoundTag tag = new CompoundTag();
@@ -115,10 +110,8 @@ public final class NotifyCodec {
         String id = tag.getString("type");
         NotifyHandlerType<?> type = NotifyHandlers.byId(id);
         if (type == null) {
-            if (WARNED_KINDS.add(id)) {
-                EntityStudio.LOGGER.warn("Notify handler kind '{}' is not registered in this build; "
-                        + "notifies carrying it load as named notifies", id);
-            }
+            WarnOnce.warn("notify-kind:" + id, "notify handler kind '{}' is not registered in this "
+                    + "build; notifies carrying it load as named notifies", id);
             return null;
         }
         NotifyHandler handler = type.create();

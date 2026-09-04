@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,6 +23,30 @@ import java.util.Map;
  * annotation can (an annotation takes a compile-time constant, which is why the annotation carries
  * the id rather than the kind). Add-ons call {@link #register} from their own initialisation and
  * keep the returned kind.
+ *
+ * <h2>What a new kind has to touch</h2>
+ *
+ * <ul>
+ *   <li>{@link #register}{@code (id)} — <b>on both sides</b>, from initialisation that runs on the
+ *       server too; a kind registered only on the client makes a reference the server cannot type.</li>
+ *   <li>{@code AssetPickers.register(kind, resource, valueClass, preview)} — <b>client only</b>, so
+ *       the Inspector row and the graph pin get a picker instead of a text box.</li>
+ *   <li>An {@code es.asset.kind.<id>} lang key, which is what the row and the pin are labelled with.</li>
+ *   <li>A {@code <KIND>_ID} constant is <b>optional</b>: it is only needed to put
+ *       {@code @}{@link ESAssetRef} on one of the add-on's own fields, because an annotation takes a
+ *       compile-time constant.</li>
+ * </ul>
+ *
+ * <p>⚠️ <b>And then nothing resolves it.</b> {@code PrefabAssets.Resolver} is a closed interface —
+ * one method per built-in kind — so a new kind can be referenced, typed, picked and saved, and the
+ * asset behind the reference still cannot be loaded until that interface grows a method and both
+ * implementations grow with it. That is the real limit of the open set, and it is deliberate: the
+ * resolver is the boundary a dedicated server is allowed to reach across, and widening it is a
+ * decision, not a registration.
+ *
+ * <p>⚠️ A kind that is not registered by the time the Inspector builds a row falls back to the
+ * <b>mesh</b> picker ({@code AssetRefAccessor}) rather than to nothing — an editable row pointed at
+ * the wrong library, which is easier to notice than a component that cannot be edited at all.
  */
 public final class ESAssetKinds {
 
@@ -76,6 +101,6 @@ public final class ESAssetKinds {
 
     /** Every kind, in registration order. */
     public static synchronized Collection<ESAssetKind> all() {
-        return Collections.unmodifiableList(new java.util.ArrayList<>(KINDS.values()));
+        return Collections.unmodifiableList(new ArrayList<>(KINDS.values()));
     }
 }

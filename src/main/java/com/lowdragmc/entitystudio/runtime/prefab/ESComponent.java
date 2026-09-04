@@ -587,10 +587,6 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     /** The same switch for {@link #updateFrame}. See {@link #tickEnabled}. */
     private boolean frameEnabled = true;
 
-    public final boolean isFrameEnabled() {
-        return frameEnabled;
-    }
-
     /** Turns this component's frame update on or off. See {@link #frameEnabled}. */
     public final void setFrameEnabled(boolean frameEnabled) {
         this.frameEnabled = frameEnabled;
@@ -980,6 +976,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /** Whether this component has declared a change since it was last collected. */
+    /**
+     * Whether every change to this component's replicated state is announced with
+     * {@link #markStateDirty()}. The sync audit reports a change nobody announced as a missing
+     * call; a component that deliberately publishes a moving value at a lower rate answers false
+     * while it does, and is not reported.
+     */
+    public boolean declaresEveryStateChange() {
+        return true;
+    }
+
     public final boolean isStateDirty() {
         return stateDirty;
     }

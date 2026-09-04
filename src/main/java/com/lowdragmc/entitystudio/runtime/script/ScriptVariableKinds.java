@@ -365,7 +365,6 @@ public final class ScriptVariableKinds {
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         public Configurator row(String name, Supplier<Object> stored, Consumer<Object> set,
                                 Supplier<ESObject> root, @Nullable Object fallback) {
             throw new IllegalStateException("use row(name, stored, set, root, fallback, declaration)");

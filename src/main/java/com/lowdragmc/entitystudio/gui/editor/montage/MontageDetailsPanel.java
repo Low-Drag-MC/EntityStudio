@@ -1,14 +1,11 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -77,23 +74,11 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
     private void rebuild() {
         drawnVersion = state.document.version();
         inspector.inspect(pushed != null ? pushed : IConfigurable.create(group -> {
-            group.addConfigurator(readOnlyRow("es.montage.name", state.document::name));
-            group.addConfigurator(readOnlyRow("es.montage.length",
+            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.name", state.document::name));
+            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.length",
                     () -> String.format(java.util.Locale.ROOT, "%.3fs", state.document.duration())));
-            group.addConfigurator(readOnlyRow("es.montage.summary", state.document::summary));
+            group.addConfigurator(DetailsRows.readOnlyRow("es.montage.summary", state.document::summary));
         }));
     }
 
-    static Configurator readOnlyRow(String nameKey, java.util.function.Supplier<String> value) {
-        Configurator row = new Configurator(nameKey);
-        Label label = new Label();
-        label.bindDataSource(com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource.of(
-                () -> Component.literal(value.get())));
-        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
-                .adaptiveWidth(true)
-                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER));
-        label.layout(l -> l.height(14));
-        row.addInlineChild(label);
-        return row;
-    }
 }

@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -14,12 +19,10 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
-import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -33,12 +36,14 @@ import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.Tag;
 
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -82,7 +87,7 @@ import java.util.List;
  * lighting a notify up is what that preview is for.
  */
 public class ScriptComponent extends ESComponent
-        implements com.lowdragmc.entitystudio.core.montage.MontageListener {
+        implements MontageListener {
 
     public static final String TYPE = "script";
 
@@ -131,10 +136,10 @@ public class ScriptComponent extends ESComponent
     private List<NodeModel> tick = List.of();
     private List<InputEntry> input = List.of();
     /** The montage entries by the event they wait on; empty until a script with any resolves. */
-    private java.util.Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = java.util.Map.of();
+    private Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = Map.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
-    private com.lowdragmc.entitystudio.core.montage.MontagePlayer montagesListenedTo;
+    private MontagePlayer montagesListenedTo;
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -287,10 +292,13 @@ public class ScriptComponent extends ESComponent
      * undo or a reload rather than what the store held before.
      *
      * <p>Only what the script <b>still</b> exposes, and only under the kind it declares now.
-     * Overrides outlive scripts: the variable may have been made private since, its type changed,
-     * or the whole entry left over from another script this component pointed at. Each such entry
-     * is dropped from the map (and so from the next save) rather than pushed into a store that
-     * would read it as null.
+     * Overrides outlive scripts. A value for a variable the script no longer exposes (made private,
+     * or left over from another script this component pointed at) is dropped from the map, and so
+     * from the next save. A value that is still declared but cannot be read the way it was saved —
+     * a kind this build does not know, or a type the declaration has since changed away from — is
+     * <b>kept and not applied</b>: the bytes may read again under the add-on that wrote them or
+     * after the author changes the type back, and a store that would have read it as null is no
+     * worse for being left at the declaration's default.
      */
     private void applyOverrides(EsScriptRunner runner) {
         List<VariableDeclarationModelBase> exposed = exposedVariables(runner);
@@ -307,26 +315,25 @@ public class ScriptComponent extends ESComponent
                 }
             }
             if (declaration == null) {
-                dropOverride(it, name, "the script no longer exposes it");
+                ESRpc.warnOnce("script-override-stale:" + script.ref() + ":" + name,
+                        "script {}: the saved value of '{}' was dropped — the script no longer exposes it",
+                        script.ref(), name);
+                it.remove();
                 continue;
             }
             ScriptVariableKinds.Kind kind = ScriptVariableKinds.kindOf(entry.getValue());
             Object stored = ScriptVariableKinds.unwrap(entry.getValue(), declaration);
             if (kind == null || stored == null) {
-                dropOverride(it, name, "it was saved as " + (kind == null ? "nothing readable" : kind.id())
-                        + " but is declared " + declaration.getDataType());
+                ESRpc.warnOnce("script-override-unread:" + script.ref() + ":" + name,
+                        "script {}: the saved value of '{}' was kept but not applied — saved as {}, declared {}",
+                        script.ref(), name, kind == null ? "a kind this build does not know" : kind.id(),
+                        declaration.getDataType());
                 continue;
             }
             runner.setVariable(name, kind.resolve(stored, root()));
         }
         ESObject root = root();
         resolvedStructureEpoch = root == null ? -1 : root.structureEpoch();
-    }
-
-    private void dropOverride(Iterator<?> it, String name, String why) {
-        ESRpc.warnOnce("script-override-stale:" + script.ref() + ":" + name,
-                "script {}: the saved value of '{}' was dropped — {}", script.ref(), name, why);
-        it.remove();
     }
 
     /**
@@ -450,12 +457,18 @@ public class ScriptComponent extends ESComponent
     @Override
     public void beforeDeserialize() {
         variableOverrides.clear();
-        EsScriptRunner active = runner;
-        if (active != null) {
-            applyOverrides(active);
-        }
+        reapplyOverrides();
     }
 
+    /**
+     * ⚠️ Applied to the running graph only when it is still the graph {@code script} names. The
+     * parser has just read the fields, so {@code script} may now name another graph while
+     * {@link #runner} is still the one before; checking the restored values against that one
+     * dropped them as "no longer exposed" (an undo across a script change did exactly that). Then
+     * the resolution is invalidated instead and the next {@link #runner()} applies them to the
+     * graph they belong to. Same graph, the runner keeps its identity and its state, and the
+     * values land in it at once — which is also what an undo back to "no values" needs.
+     */
     @Override
     public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
         variableOverrides.clear();
@@ -466,9 +479,15 @@ public class ScriptComponent extends ESComponent
                 }
             }
         }
+        reapplyOverrides();
+    }
+
+    private void reapplyOverrides() {
         EsScriptRunner active = runner;
-        if (active != null) {
+        if (active != null && script.ref().equals(resolvedScript)) {
             applyOverrides(active);
+        } else {
+            resolvedTag = null;
         }
     }
 
@@ -492,22 +511,27 @@ public class ScriptComponent extends ESComponent
             montagesListenedTo.removeListener(this);
             montagesListenedTo = null;
         }
+        retireRunner();
+    }
+
+    /**
+     * The graph on its way out — the component switched off, the script re-assigned or saved
+     * over, the reference cleared: its {@code End Play} runs if its {@code Begin Play} did, its
+     * latent plays are forgotten (their nodes belong to it, and executing them on the next graph
+     * would at best do nothing and at worst disable the script), and {@code Begin Play} is owed
+     * again to whatever graph comes next.
+     */
+    private void retireRunner() {
         forgetLatentPlays();
         if (begun) {
             begun = false;
-            EsScriptRunner active = runner;
-            if (active != null && !endPlay.isEmpty()) {
-                active.execute(context(0f, null), endPlay);
+            EsScriptRunner outgoing = runner;
+            if (outgoing != null && !endPlay.isEmpty()) {
+                outgoing.execute(context(0f, null), endPlay);
             }
         }
     }
 
-    /**
-     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first
-     * tick the component runs on — see {@link #onEnable} for why not earlier — and on the first
-     * tick the asset resolves when it resolved late; a script with no {@code Tick} entry then costs
-     * one empty check per tick.
-     */
     /**
      * The exposed-variable rows follow the script: saved over — with a new exposed variable, say —
      * the library hands out a new tag, {@link #runner()} resolves anew and the epoch moves, and the
@@ -524,6 +548,12 @@ public class ScriptComponent extends ESComponent
         return runnerEpoch;
     }
 
+    /**
+     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first
+     * tick the component runs on — see {@link #onEnable} for why not earlier — and on the first
+     * tick the asset resolves when it resolved late; a script with no {@code Tick} entry then costs
+     * one empty check per tick.
+     */
     @Override
     public void updateTick(float deltaSeconds) {
         if (!runsHere()) {
@@ -552,11 +582,9 @@ public class ScriptComponent extends ESComponent
      * the blueprint component may resolve after this one, or be added later.
      */
     private void listenForMontages() {
-        if (montageEntries.isEmpty()) {
-            return;
-        }
-        com.lowdragmc.entitystudio.core.montage.MontagePlayer player =
-                EsMontageNodes.playerOn(owner);
+        // no entry wants to hear (any more — the script may have changed): off whatever player
+        // the previous script was on, not left registered there for nothing
+        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner);
         if (player == montagesListenedTo) {
             return;
         }
@@ -574,30 +602,30 @@ public class ScriptComponent extends ESComponent
     }
 
     @Override
-    public void onMontageStarted(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+    public void onMontageStarted(MontageInstance instance) {
         fireMontage(EsMontageNodes.Kind.STARTED, instance.montage().name(), instance.instanceId(), false, "", false, "");
     }
 
     @Override
-    public void onMontageBlendingOut(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
+    public void onMontageBlendingOut(MontageInstance instance,
                                      boolean interrupted) {
         fireMontage(EsMontageNodes.Kind.BLENDING_OUT, instance.montage().name(), instance.instanceId(), interrupted,
                 "", false, "");
     }
 
     @Override
-    public void onMontageBlendedIn(com.lowdragmc.entitystudio.core.montage.MontageInstance instance) {
+    public void onMontageBlendedIn(MontageInstance instance) {
         fireMontage(EsMontageNodes.Kind.BLENDED_IN, instance.montage().name(), instance.instanceId(), false, "", false, "");
     }
 
     @Override
-    public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
+    public void onMontageEnded(Montage montage, int instanceId,
                                boolean interrupted) {
         fireMontage(EsMontageNodes.Kind.ENDED, montage.name(), instanceId, interrupted, "", false, "");
     }
 
     @Override
-    public void onMontageSectionChanged(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
+    public void onMontageSectionChanged(MontageInstance instance,
                                         String section, boolean looped) {
         fireMontage(EsMontageNodes.Kind.SECTION_CHANGED, instance.montage().name(), instance.instanceId(), false,
                 section, looped, "");
@@ -605,25 +633,34 @@ public class ScriptComponent extends ESComponent
 
     @Override
     public void onMontageNotifyBegin(int instanceId, String notifyName,
-                                     com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                                     NotifyFire fire) {
         fireMontage(EsMontageNodes.Kind.NOTIFY_BEGIN, montageNameOf(fire), instanceId, false, "", false, notifyName);
     }
 
     @Override
     public void onMontageNotifyEnd(int instanceId, String notifyName,
-                                   com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                                   NotifyFire fire) {
         fireMontage(EsMontageNodes.Kind.NOTIFY_END, montageNameOf(fire), instanceId, false, "", false, notifyName);
     }
 
     // ---- the Play Montage node's latent pins (doc 24 §12.8): Unreal's PlayMontageCallbackProxy ----
 
-    /** A play a {@code Play Montage} node of this script made, whose events come back to that node. */
-    private record LatentPlay(NodeModel node, com.lowdragmc.entitystudio.core.montage.MontagePlayer player) {
+    /**
+     * A play a {@code Play Montage} node of this script made, whose events come back to that node.
+     *
+     * <p>⚠️ Keyed by the <b>player and</b> the instance id, not the id alone: ids are one player's
+     * counter, so a play on the character and a play aimed at a weapon can both be instance 1, and
+     * the second would have taken over the first's node.
+     */
+    private record LatentKey(MontagePlayer player, int instanceId) {
     }
 
-    private final Map<Integer, LatentPlay> latentPlays = new LinkedHashMap<>();
-    /** Players the latent listener is on — the owner's, a weapon's: wherever a tracked play landed. */
-    private final Set<com.lowdragmc.entitystudio.core.montage.MontagePlayer> latentListened = new java.util.HashSet<>();
+    private final Map<LatentKey, NodeModel> latentPlays = new LinkedHashMap<>();
+    /**
+     * The listener on each player a tracked play landed on — the owner's, a weapon's. One per
+     * player, so an event knows which player's instance it names.
+     */
+    private final Map<MontagePlayer, MontageListener> latentListened = new HashMap<>();
 
     /**
      * ⚠️ A listener of its own, not the component. The component listens on the <b>owner's</b>
@@ -631,45 +668,44 @@ public class ScriptComponent extends ESComponent
      * else; a play aimed at a weapon is tracked on the weapon's player, and had the component
      * itself listened there, the character's entries would have heard the weapon's plays.
      */
-    private final com.lowdragmc.entitystudio.core.montage.MontageListener latentListener =
-            new com.lowdragmc.entitystudio.core.montage.MontageListener() {
-                @Override
-                public void onMontageBlendingOut(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
-                                                 boolean interrupted) {
-                    // Unreal's PlayMontageCallbackProxy: OnMontageBlendingOut → OnInterrupted or OnBlendOut
-                    resumePlay(instance.instanceId(), interrupted ? "onInterrupted" : "onBlendOut", "", false);
-                }
+    private MontageListener latentListenerOn(MontagePlayer player) {
+        return new MontageListener() {
+            @Override
+            public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
+                // Unreal's PlayMontageCallbackProxy: OnMontageBlendingOut → OnInterrupted or OnBlendOut
+                resumePlay(player, instance.instanceId(), interrupted ? "onInterrupted" : "onBlendOut", "", false);
+            }
 
-                @Override
-                public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
-                                           boolean interrupted) {
-                    // OnMontageEnded → OnCompleted only when it was not interrupted (that pin already fired)
-                    resumePlay(instanceId, interrupted ? null : "onCompleted", "", true);
-                }
+            @Override
+            public void onMontageEnded(Montage montage, int instanceId, boolean interrupted) {
+                // OnMontageEnded → OnCompleted only when it was not interrupted (that pin already fired)
+                resumePlay(player, instanceId, interrupted ? null : "onCompleted", "", true);
+            }
 
-                @Override
-                public void onMontageNotifyBegin(int instanceId, String notifyName,
-                                                 com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-                    resumePlay(instanceId, "onNotifyBegin", notifyName, false);
-                }
+            @Override
+            public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
+                resumePlay(player, instanceId, "onNotifyBegin", notifyName, false);
+            }
 
-                @Override
-                public void onMontageNotifyEnd(int instanceId, String notifyName,
-                                               com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-                    resumePlay(instanceId, "onNotifyEnd", notifyName, false);
-                }
-            };
+            @Override
+            public void onMontageNotifyEnd(int instanceId, String notifyName, NotifyFire fire) {
+                resumePlay(player, instanceId, "onNotifyEnd", notifyName, false);
+            }
+        };
+    }
 
     /**
      * Remembers a play a {@code Play Montage} node of this script just made, so the montage's
      * later events come back to that node's latent pins, and listens on the player the play landed
      * on — the owner's or another object's alike.
      */
-    public void trackPlay(com.lowdragmc.entitystudio.core.montage.MontagePlayer player, int instanceId, NodeModel node) {
-        latentPlays.put(instanceId, new LatentPlay(node, player));
-        if (latentListened.add(player)) {
-            player.addListener(latentListener);
-        }
+    public void trackPlay(MontagePlayer player, int instanceId, NodeModel node) {
+        latentPlays.put(new LatentKey(player, instanceId), node);
+        latentListened.computeIfAbsent(player, p -> {
+            MontageListener listener = latentListenerOn(p);
+            p.addListener(listener);
+            return listener;
+        });
     }
 
     /**
@@ -677,33 +713,35 @@ public class ScriptComponent extends ESComponent
      * extra, so it fires the matching pin ({@link EsMontageNodes.MontageCallback}). {@code pin}
      * null means the event ends the tracking without firing anything.
      */
-    private void resumePlay(int instanceId, @Nullable String pin, String notifyName, boolean over) {
-        LatentPlay play = latentPlays.get(instanceId);
+    private void resumePlay(MontagePlayer player, int instanceId, @Nullable String pin, String notifyName,
+                            boolean over) {
+        LatentKey key = new LatentKey(player, instanceId);
+        NodeModel node = latentPlays.get(key);
         EsScriptRunner active = runner;
-        if (play == null) {
+        if (node == null) {
             return;
         }
         if (pin != null && active != null && isActive()) {
-            active.execute(context(0f, new EsMontageNodes.MontageCallback(play.node(), pin, instanceId, notifyName)),
-                    List.of(play.node()));
+            active.execute(context(0f, new EsMontageNodes.MontageCallback(node, pin, instanceId, notifyName)),
+                    List.of(node));
         }
         if (over) {
-            latentPlays.remove(instanceId);
+            latentPlays.remove(key);
             forgetIdleLatentPlayers();
         }
     }
 
     /** Drops the listener on a player none of the tracked plays is on any more. */
     private void forgetIdleLatentPlayers() {
-        Iterator<com.lowdragmc.entitystudio.core.montage.MontagePlayer> it = latentListened.iterator();
+        Iterator<Map.Entry<MontagePlayer, MontageListener>> it = latentListened.entrySet().iterator();
         while (it.hasNext()) {
-            com.lowdragmc.entitystudio.core.montage.MontagePlayer player = it.next();
+            Map.Entry<MontagePlayer, MontageListener> listened = it.next();
             boolean inUse = false;
-            for (LatentPlay play : latentPlays.values()) {
-                inUse |= play.player() == player;
+            for (LatentKey key : latentPlays.keySet()) {
+                inUse |= key.player() == listened.getKey();
             }
             if (!inUse) {
-                player.removeListener(latentListener);
+                listened.getKey().removeListener(listened.getValue());
                 it.remove();
             }
         }
@@ -711,15 +749,12 @@ public class ScriptComponent extends ESComponent
 
     private void forgetLatentPlays() {
         latentPlays.clear();
-        for (com.lowdragmc.entitystudio.core.montage.MontagePlayer player : latentListened) {
-            player.removeListener(latentListener);
-        }
+        latentListened.forEach(MontagePlayer::removeListener);
         latentListened.clear();
     }
 
-    private static String montageNameOf(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-        return fire.ref().source() instanceof com.lowdragmc.entitystudio.core.montage.Montage montage
-                ? montage.name() : "";
+    private static String montageNameOf(NotifyFire fire) {
+        return fire.ref().source() instanceof Montage montage ? montage.name() : "";
     }
 
     /**
@@ -865,7 +900,7 @@ public class ScriptComponent extends ESComponent
             entries.addAll(graph.entriesOf(type));
         }
         // by name, so the index is the same on both ends whatever order the author placed them in
-        entries.sort(java.util.Comparator.comparing(node -> nameOf(node)));
+        entries.sort(Comparator.comparing(node -> nameOf(node)));
         ESRpcSchema.Builder<ESComponent> builder = ESRpcSchema.builder();
         String last = null;
         for (NodeModel node : entries) {
@@ -922,6 +957,7 @@ public class ScriptComponent extends ESComponent
         // is how a component notices an edit without diffing anything. Same trick
         // AnimationBlueprintComponent uses on the blueprint's IR.
         if (!ref.equals(resolvedScript) || tag != resolvedTag) {
+            retireRunner();
             resolvedScript = ref;
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
@@ -940,12 +976,12 @@ public class ScriptComponent extends ESComponent
     }
 
     private void drop() {
+        retireRunner();
         runner = null;
         resolvedScript = "";
         resolvedTag = null;
         runnerEpoch++;
         index(null);
-        forgetLatentPlays();
     }
 
     private void index(@Nullable EsScriptRunner runner) {
@@ -955,7 +991,7 @@ public class ScriptComponent extends ESComponent
             endPlay = List.of();
             tick = List.of();
             input = List.of();
-            montageEntries = java.util.Map.of();
+            montageEntries = Map.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -966,7 +1002,7 @@ public class ScriptComponent extends ESComponent
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
-        java.util.Map<EsMontageNodes.Kind, List<NodeModel>> montage = new java.util.EnumMap<>(EsMontageNodes.Kind.class);
+        Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDED_IN, EsMontageNodes.OnMontageBlendedIn.class);
@@ -974,7 +1010,7 @@ public class ScriptComponent extends ESComponent
         putEntries(montage, graph, EsMontageNodes.Kind.SECTION_CHANGED, EsMontageNodes.OnMontageSectionChanged.class);
         putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_BEGIN, EsMontageNodes.OnMontageNotifyBegin.class);
         putEntries(montage, graph, EsMontageNodes.Kind.NOTIFY_END, EsMontageNodes.OnMontageNotifyEnd.class);
-        montageEntries = montage.isEmpty() ? java.util.Map.of() : montage;
+        montageEntries = montage.isEmpty() ? Map.of() : montage;
         // An entry naming no action is kept out: it would be asked about the empty id every frame,
         // and a silent action never fires. An author who has dropped the node in and not yet picked
         // an action has exactly that node.
@@ -990,7 +1026,7 @@ public class ScriptComponent extends ESComponent
     }
 
     /** Only kinds with an entry go in, so an empty map means "nothing to listen for". */
-    private static void putEntries(java.util.Map<EsMontageNodes.Kind, List<NodeModel>> into, EsScriptGraph graph,
+    private static void putEntries(Map<EsMontageNodes.Kind, List<NodeModel>> into, EsScriptGraph graph,
                                    EsMontageNodes.Kind kind,
                                    Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type) {
         List<NodeModel> found = graph.entriesOf(type);

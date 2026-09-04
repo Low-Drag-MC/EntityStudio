@@ -190,31 +190,11 @@ public final class AlphaBlend {
         return blendTimeRemaining;
     }
 
-    public float beginValue() {
-        return beginValue;
-    }
-
     public float desiredValue() {
         return desiredValue;
     }
 
     public AlphaBlendOption option() {
         return option;
-    }
-
-    /** Field-for-field copy — what an evaluation snapshot takes across the fork. */
-    public void copyFrom(AlphaBlend other) {
-        option = other.option;
-        blendTime = other.blendTime;
-        alphaLerp = other.alphaLerp;
-        alphaBlend = other.alphaBlend;
-        blendTimeRemaining = other.blendTimeRemaining;
-        blendedValue = other.blendedValue;
-        beginValue = other.beginValue;
-        desiredValue = other.desiredValue;
-        needsResetAlpha = other.needsResetAlpha;
-        needsResetBlendTime = other.needsResetBlendTime;
-        desiredCacheDirty = other.desiredCacheDirty;
-        cachedDesiredBlendedValue = other.cachedDesiredBlendedValue;
     }
 }

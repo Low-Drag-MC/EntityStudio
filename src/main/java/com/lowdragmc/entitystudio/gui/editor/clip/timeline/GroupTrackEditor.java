@@ -3,9 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import dev.vfyjxf.taffy.style.AlignItems;
-import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -39,29 +36,13 @@ public class GroupTrackEditor extends ClipTrackEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        UIElement row = new UIElement();
-        row.setId("es.clip.timeline.groupHeader");
-        row.addClass("es-clip-track-group");
-        row.layout(l -> {
-            l.flex(1);
-            l.heightPercent(100);
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.gapAll(2);
-        });
-
-        Label label = new Label();
-        label.setValue(track.displayName());
-        label.textStyle(style -> style.textColor(ColorPattern.WHITE.color));
-        ClipTimelineContext.styleLabel(label);
-        label.layout(l -> l.flex(1).heightPercent(100));
-        row.addChild(label);
-
+        UIElement row = labelHeader("es.clip.timeline.groupHeader", "es-clip-track-group",
+                track.displayName(), ColorPattern.WHITE.color);
         if (track instanceof ClipTrack.Group group && group.onAdd() != null && ctx.writable()) {
             Button add = new Button();
             add.setText("+")
                     .setOnClick(e -> group.onAdd().run())
-                    .setId("es_clip_add_" + group.key())
+                    .setId(ctx.idPrefix() + "_add_" + group.key())
                     .layout(l -> {
                         l.width(11);
                         l.height(11);

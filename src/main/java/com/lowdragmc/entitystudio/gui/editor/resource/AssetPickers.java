@@ -42,11 +42,6 @@ public final class AssetPickers {
         PICKERS.put(kind, new Picker<>(resource, valueClass, preview));
     }
 
-    /** Whether a picker is registered for the kind. */
-    public static boolean has(@Nullable ESAssetKind kind) {
-        return kind != null && PICKERS.containsKey(kind);
-    }
-
     /** The kind's picker row, or a text box for a kind nobody registered a picker for. */
     public static Configurator row(String name, @Nullable ESAssetKind kind,
                                    Supplier<String> getter, Consumer<String> setter) {
