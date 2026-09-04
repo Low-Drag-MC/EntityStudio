@@ -577,6 +577,7 @@ public class ScriptComponent extends ESComponent
             montagesListenedTo.removeListener(this);
             montagesListenedTo = null;
         }
+        forgetLatentPlays();
         if (begun) {
             begun = false;
             EsScriptRunner active = runner;
@@ -681,6 +682,108 @@ public class ScriptComponent extends ESComponent
     public void onMontageNotifyEnd(int instanceId, String notifyName,
                                    com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         fireMontage(EsMontageNodes.Kind.NOTIFY_END, montageNameOf(fire), instanceId, false, "", false, notifyName);
+    }
+
+    // ---- the Play Montage node's latent pins (doc 24 §12.8): Unreal's PlayMontageCallbackProxy ----
+
+    /** A play a {@code Play Montage} node of this script made, whose events come back to that node. */
+    private record LatentPlay(NodeModel node, com.lowdragmc.entitystudio.core.montage.MontagePlayer player) {
+    }
+
+    private final Map<Integer, LatentPlay> latentPlays = new LinkedHashMap<>();
+    /** Players the latent listener is on — the owner's, a weapon's: wherever a tracked play landed. */
+    private final Set<com.lowdragmc.entitystudio.core.montage.MontagePlayer> latentListened = new java.util.HashSet<>();
+
+    /**
+     * ⚠️ A listener of its own, not the component. The component listens on the <b>owner's</b>
+     * player for the On Montage entry nodes, which must hear that object's montages and nothing
+     * else; a play aimed at a weapon is tracked on the weapon's player, and had the component
+     * itself listened there, the character's entries would have heard the weapon's plays.
+     */
+    private final com.lowdragmc.entitystudio.core.montage.MontageListener latentListener =
+            new com.lowdragmc.entitystudio.core.montage.MontageListener() {
+                @Override
+                public void onMontageBlendingOut(com.lowdragmc.entitystudio.core.montage.MontageInstance instance,
+                                                 boolean interrupted) {
+                    // Unreal's PlayMontageCallbackProxy: OnMontageBlendingOut → OnInterrupted or OnBlendOut
+                    resumePlay(instance.instanceId(), interrupted ? "onInterrupted" : "onBlendOut", "", false);
+                }
+
+                @Override
+                public void onMontageEnded(com.lowdragmc.entitystudio.core.montage.Montage montage, int instanceId,
+                                           boolean interrupted) {
+                    // OnMontageEnded → OnCompleted only when it was not interrupted (that pin already fired)
+                    resumePlay(instanceId, interrupted ? null : "onCompleted", "", true);
+                }
+
+                @Override
+                public void onMontageNotifyBegin(int instanceId, String notifyName,
+                                                 com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                    resumePlay(instanceId, "onNotifyBegin", notifyName, false);
+                }
+
+                @Override
+                public void onMontageNotifyEnd(int instanceId, String notifyName,
+                                               com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
+                    resumePlay(instanceId, "onNotifyEnd", notifyName, false);
+                }
+            };
+
+    /**
+     * Remembers a play a {@code Play Montage} node of this script just made, so the montage's
+     * later events come back to that node's latent pins, and listens on the player the play landed
+     * on — the owner's or another object's alike.
+     */
+    public void trackPlay(com.lowdragmc.entitystudio.core.montage.MontagePlayer player, int instanceId, NodeModel node) {
+        latentPlays.put(instanceId, new LatentPlay(node, player));
+        if (latentListened.add(player)) {
+            player.addListener(latentListener);
+        }
+    }
+
+    /**
+     * Runs the {@code Play Montage} node that made the play again, with the event as the run's
+     * extra, so it fires the matching pin ({@link EsMontageNodes.MontageCallback}). {@code pin}
+     * null means the event ends the tracking without firing anything.
+     */
+    private void resumePlay(int instanceId, @Nullable String pin, String notifyName, boolean over) {
+        LatentPlay play = latentPlays.get(instanceId);
+        EsScriptRunner active = runner;
+        if (play == null) {
+            return;
+        }
+        if (pin != null && active != null && isActive()) {
+            active.execute(context(0f, new EsMontageNodes.MontageCallback(play.node(), pin, instanceId, notifyName)),
+                    List.of(play.node()));
+        }
+        if (over) {
+            latentPlays.remove(instanceId);
+            forgetIdleLatentPlayers();
+        }
+    }
+
+    /** Drops the listener on a player none of the tracked plays is on any more. */
+    private void forgetIdleLatentPlayers() {
+        Iterator<com.lowdragmc.entitystudio.core.montage.MontagePlayer> it = latentListened.iterator();
+        while (it.hasNext()) {
+            com.lowdragmc.entitystudio.core.montage.MontagePlayer player = it.next();
+            boolean inUse = false;
+            for (LatentPlay play : latentPlays.values()) {
+                inUse |= play.player() == player;
+            }
+            if (!inUse) {
+                player.removeListener(latentListener);
+                it.remove();
+            }
+        }
+    }
+
+    private void forgetLatentPlays() {
+        latentPlays.clear();
+        for (com.lowdragmc.entitystudio.core.montage.MontagePlayer player : latentListened) {
+            player.removeListener(latentListener);
+        }
+        latentListened.clear();
     }
 
     private static String montageNameOf(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
@@ -909,6 +1012,7 @@ public class ScriptComponent extends ESComponent
         resolvedScript = "";
         resolvedTag = null;
         index(null);
+        forgetLatentPlays();
     }
 
     private void index(@Nullable EsScriptRunner runner) {

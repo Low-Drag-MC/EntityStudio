@@ -410,6 +410,21 @@ GAMETEST_MUTATIONS = [
      "        boolean casts = scriptRef.isEmpty() || scriptRef.equals(script.scriptRef());\n",
      "        boolean casts = true;\n"),
 
+    ("an interrupted blend-out calls back On Blend Out",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                    resumePlay(instance.instanceId(), interrupted ? \"onInterrupted\" : \"onBlendOut\", \"\", false);\n",
+     "                    resumePlay(instance.instanceId(), \"onBlendOut\", \"\", false);\n"),
+
+    ("Starting Section is ignored",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
+     "                if (id > 0 && section != null && !section.isEmpty() && !player.jumpToSection(section, montage)) {\n",
+     "                if (false) {\n"),
+
+    ("Stop All Montages off still stops the group",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
+     "                        stopAll == null || stopAll, key);\n",
+     "                        true, key);\n"),
+
     ("a script listens to the whole tree's first blueprint, not its owner's",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
      "                EsMontageNodes.playerOn(owner);\n",

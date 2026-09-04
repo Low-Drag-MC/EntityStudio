@@ -64,7 +64,7 @@ public final class MontageScriptGameTest {
         // Begin Play -> Play Montage(attack) -> played = instanceId, length = length
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(200, 0));
-        setOption(play, "montage", MONTAGE_REF);
+        setInputConstant(play, "montage", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
         NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 400, 0);
         wire(model, play, "next", setPlayed, "trigger");
@@ -379,7 +379,7 @@ public final class MontageScriptGameTest {
         setInputConstant(weapon, "name", "weapon");
         wire(model, owner, "object", weapon, "from");
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setOption(play, "montage", MONTAGE_REF);
+        setInputConstant(play, "montage", MONTAGE_REF);
         wire(model, weapon, "object", play, ScriptTargets.PORT);
         wire(model, begin, "next", play, "trigger");
         NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 600, 0);
@@ -387,7 +387,7 @@ public final class MontageScriptGameTest {
         NodeModel nobody = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(600, 150));
         setInputConstant(nobody, "name", "nobody");
         NodeModel miss = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
-        setOption(miss, "montage", MONTAGE_REF);
+        setInputConstant(miss, "montage", MONTAGE_REF);
         wire(model, nobody, "object", miss, ScriptTargets.PORT);
         wire(model, setPlayed, "next", miss, "trigger");
         NodeModel setFound = setFrom(model, "found", nobody, "ok", 1200, 150);
@@ -419,7 +419,7 @@ public final class MontageScriptGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setOption(play, "montage", MONTAGE_REF);
+        setInputConstant(play, "montage", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
         wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
         NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 300));
@@ -433,9 +433,143 @@ public final class MontageScriptGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setOption(play, "montage", MONTAGE_REF);
+        setInputConstant(play, "montage", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
         wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * Unreal's Play Montage callbacks, on the node itself: the notify window of the play comes
+     * back on On Notify Begin / End with its name, the blend-out on On Blend Out, the end on On
+     * Completed — and On Interrupted stays silent for a montage that played through.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void playMontageCallsBackOnItsOwnPins(GameTestHelper helper) {
+        CompoundTag script = callbackScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                : constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play played", () -> runner(scripted) != null
+                && runner(scripted).variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = runner(scripted);
+        Object played = runner.variable("played");
+        until(helper, pig, "the damage window opened, on the node's own pin",
+                () -> "DamageWindow".equals(runner.variable("notifyBegin")), 8);
+        assertEq(helper, "with this play's id on Instance Id", played, runner.variable("windowId"));
+        assertTrue(helper, "nothing else fired yet", runner.variable("blendOut") == null
+                && runner.variable("completed") == null && runner.variable("interrupted") == null);
+        until(helper, pig, "and closed", () -> "DamageWindow".equals(runner.variable("notifyEnd")), 8);
+        until(helper, pig, "On Blend Out fired when the montage reached its blend-out",
+                () -> runner.variable("blendOut") != null, 40);
+        assertEq(helper, "for this play", played, runner.variable("blendOut"));
+        until(helper, pig, "and On Completed once it was over", () -> runner.variable("completed") != null, 40);
+        assertEq(helper, "for this play too", played, runner.variable("completed"));
+        assertTrue(helper, "On Interrupted never fired for a montage that played through",
+                runner.variable("interrupted") == null);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * The other two Play Montage pins, and the other callback. {@code Starting Section} lands the
+     * play in section B (0.5 s in); a second play with {@code Stop All Montages} off leaves the
+     * first alive beside it; stopping everything from outside calls both back on On Interrupted
+     * and neither on On Completed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void startingSectionStopAllAndTheInterruptedCallback(GameTestHelper helper) {
+        CompoundTag script = twoPlaysScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> "swing".equals(ref) ? constX("swing", "spine", 7f, 1f, false)
+                                : constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                });
+        component.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play played twice", () -> runner(scripted) != null
+                && runner(scripted).variable("playedB") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = runner(scripted);
+        var instances = component.montages().instances();
+        assertEq(helper, "with Stop All Montages off on the second, both plays are alive", 2, instances.size());
+        assertEq(helper, "the first, asked for Starting Section B, is in B", "B", instances.get(0).currentSection());
+        assertTrue(helper, "half a second in: " + instances.get(0).position(), instances.get(0).position() >= 0.5f);
+        assertEq(helper, "the second, not asked, is in A", "A", instances.get(1).currentSection());
+
+        component.montages().stop(0f, null);
+        until(helper, pig, "both came back on On Interrupted", () -> runner.variable("interruptedA") != null
+                && runner.variable("interruptedB") != null, 6);
+        assertEq(helper, "each with its own id", runner.variable("playedA"), runner.variable("interruptedA"));
+        assertEq(helper, "each with its own id (B)", runner.variable("playedB"), runner.variable("interruptedB"));
+        until(helper, pig, "a few ticks more", () -> frames >= 12, 12);
+        assertTrue(helper, "and neither on On Completed", runner.variable("completedA") == null
+                && runner.variable("completedB") == null);
+        helper.succeed();
+    }
+
+    /** Begin Play → Play Montage → played; each callback pin into its own variable. */
+    private static CompoundTag callbackScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        wire(model, begin, "next", play, "trigger");
+        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        NodeModel notifyBegin = setFrom(model, "notifyBegin", play, "notifyName", 600, 150);
+        wire(model, play, "onNotifyBegin", notifyBegin, "trigger");
+        wire(model, notifyBegin, "next", setFrom(model, "windowId", play, "instanceId", 900, 150), "trigger");
+        wire(model, play, "onNotifyEnd", setFrom(model, "notifyEnd", play, "notifyName", 600, 300), "trigger");
+        wire(model, play, "onBlendOut", setFrom(model, "blendOut", play, "instanceId", 600, 450), "trigger");
+        wire(model, play, "onCompleted", setFrom(model, "completed", play, "instanceId", 600, 600), "trigger");
+        wire(model, play, "onInterrupted", setFrom(model, "interrupted", play, "instanceId", 600, 750), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Begin Play → Play Montage A (Starting Section B) → Play Montage B (Stop All Montages off). */
+    private static CompoundTag twoPlaysScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel playA = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        setInputConstant(playA, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        setInputConstant(playA, "startingSection", "B");
+        wire(model, begin, "next", playA, "trigger");
+        NodeModel setA = setFrom(model, "playedA", playA, "instanceId", 600, 0);
+        wire(model, playA, "next", setA, "trigger");
+        NodeModel playB = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
+        setInputConstant(playB, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        setInputConstant(playB, "stopAllMontages", false);
+        wire(model, setA, "next", playB, "trigger");
+        wire(model, playB, "next", setFrom(model, "playedB", playB, "instanceId", 1200, 0), "trigger");
+        wire(model, playA, "onInterrupted", setFrom(model, "interruptedA", playA, "instanceId", 600, 300), "trigger");
+        wire(model, playA, "onCompleted", setFrom(model, "completedA", playA, "instanceId", 600, 450), "trigger");
+        wire(model, playB, "onInterrupted", setFrom(model, "interruptedB", playB, "instanceId", 1200, 300), "trigger");
+        wire(model, playB, "onCompleted", setFrom(model, "completedB", playB, "instanceId", 1200, 450), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

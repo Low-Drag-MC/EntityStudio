@@ -14,11 +14,15 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
  * script's own owner ({@code self}), see {@link ScriptTargets}. Made with {@code fromType}, the same
  * way KilaGraph makes its {@code Entity} handle, so a node declaring a field of the class gets this
  * handle without naming it.
+ *
+ * <p>Shown as {@code ESObject} / {@code ESComponent}, with the prefix: the blueprint library already
+ * has an {@code Object} (anything at all), and a pin that reads "Object" beside it would be taken
+ * for that one.
  */
 public final class EsScriptTypeHandles {
 
-    public static final TypeHandle OBJECT = TypeHandleHelpers.fromType(ESObject.class, "Object");
-    public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "Component");
+    public static final TypeHandle OBJECT = TypeHandleHelpers.fromType(ESObject.class, "ESObject");
+    public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "ESComponent");
 
     static {
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);

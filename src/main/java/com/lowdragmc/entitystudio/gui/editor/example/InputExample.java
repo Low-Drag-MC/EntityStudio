@@ -423,12 +423,12 @@ public final class InputExample {
         GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
     }
 
-    /** A montage node with its montage option set; an empty option means "any montage". */
+    /** A montage node with its montage pin's constant set; an empty one means "any montage". */
     private static NodeModel montageNode(CustomGraphModelImpl model,
                                          Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
                                          String montage, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
-        GraphAuthoring.setOption(node, "montage", montage);
+        GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
         return node;
     }
 
