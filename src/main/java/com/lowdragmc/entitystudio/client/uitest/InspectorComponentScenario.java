@@ -262,6 +262,10 @@ public class InspectorComponentScenario implements UIScenario {
                     speed.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
                     graph.graphModel.createVariable("hidden", float.class, 1f,
                             com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+                    var weapon = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                            graph.graphModel.createVariable("weapon", ESObject.class, null,
+                                    com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+                    weapon.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
                     String ref = com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
                             com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource.INSTANCE, "UiTestVars",
                             graph.graphModel.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
@@ -286,6 +290,8 @@ public class InspectorComponentScenario implements UIScenario {
                 .settleMs(400)
                 .waitUntil("the 'speed' row came up under the script component", ctx -> numberRow(ctx, "speed") != null)
                 .check("and the private 'hidden' one did not", ctx -> numberRow(ctx, "hidden") == null)
+                .check("an exposed Object variable is a reference row, not a number", ctx ->
+                        numberRow(ctx, "weapon") == null && labelledRow(ctx, "weapon") != null)
                 .check("it shows the declaration's default", ctx -> {
                     String text = numberRow(ctx, "speed").textField.getText();
                     ctx.log("speed row shows '" + text + "'");
@@ -399,6 +405,22 @@ public class InspectorComponentScenario implements UIScenario {
         for (var row : rows) {
             // the row shows the name title-cased ("Speed"), so compare without case
             if (name.equalsIgnoreCase(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** Any configurator row labelled {@code name} inside the script group, or null. */
+    private static com.lowdragmc.lowdraglib2.configurator.ui.Configurator labelledRow(TestContext ctx, String name) {
+        var group = scriptGroup(ctx);
+        if (group == null) {
+            return null;
+        }
+        List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows = new java.util.ArrayList<>();
+        collect(group, com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
+        for (var row : rows) {
+            if (row != group && name.equalsIgnoreCase(row.getLabel().getString())) {
                 return row;
             }
         }

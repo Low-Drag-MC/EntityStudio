@@ -76,6 +76,28 @@ public class EsScriptGraph extends BlueprintGraph {
         EsInputNodes.init();
         EsScriptNodes.init();
         EsMontageNodes.init();
+        EsScriptTypeHandles.init();
+    }
+
+    /**
+     * KilaGraph's model — every one of its wire rules — with one more type a blackboard variable
+     * can be: an {@code Object} of the tree (design doc 24 §12.3 item 6). Declared exposed, such a
+     * variable is a reference row on the script component, dragged from the Hierarchy like any
+     * other; read in the graph, it is what a {@code target} pin takes.
+     */
+    @Override
+    protected com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl createGraphModel() {
+        return new com.lowdragmc.kilagraph.graph.type.KGGraphModel(this) {
+            @Override
+            public List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle> getVariableSupportTypes() {
+                List<com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle> types =
+                        new ArrayList<>(super.getVariableSupportTypes());
+                if (!types.contains(EsScriptTypeHandles.OBJECT)) {
+                    types.add(EsScriptTypeHandles.OBJECT);
+                }
+                return types;
+            }
+        };
     }
 
     /**

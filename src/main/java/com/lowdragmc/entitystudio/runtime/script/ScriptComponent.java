@@ -16,7 +16,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
@@ -173,6 +176,23 @@ public class ScriptComponent extends ESComponent
                     "script {} declares no exposed variable '{}' — the value was not set", script.ref(), name);
             return;
         }
+        if (isObjectReference(declaration)) {
+            // an Object variable: kept as a reference to an object of this tree (by uuid, so it
+            // survives saving and instantiation), handed to the script resolved. No declared
+            // default to fall back to — an unset reference reads null (doc 14 §7.4.3)
+            ESObjectRef ref = value instanceof ESObjectRef given ? given
+                    : new ESObjectRef(value instanceof ESObject object ? object : null);
+            if (!ref.isSet()) {
+                variableOverrides.remove(name);
+                active.setVariable(name, null);
+                return;
+            }
+            CompoundTag tag = new CompoundTag();
+            tag.put(REFERENCE_KEY, ref.serialize());
+            variableOverrides.put(name, tag);
+            active.setVariable(name, ref.resolve(root()));
+            return;
+        }
         if (value == null) {
             variableOverrides.remove(name);
             active.setVariable(name, declaredDefault(declaration));
@@ -185,12 +205,19 @@ public class ScriptComponent extends ESComponent
         active.setVariable(name, constant.getValue());
     }
 
-    /** This instance's value of an exposed variable, or null when it has none of its own. */
+    /**
+     * This instance's value of an exposed variable, or null when it has none of its own. An Object
+     * variable's is the {@link ESObjectRef}, not the object: what the component saves and what the
+     * Hierarchy row shows; {@code resolve} it against the tree's root for the object itself.
+     */
     @Nullable
     public Object variableOverride(String name) {
         CompoundTag tag = variableOverrides.get(name);
         if (tag == null) {
             return null;
+        }
+        if (tag.contains(REFERENCE_KEY)) {
+            return ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));
         }
         Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
         return constant == null ? null : constant.getValue();
@@ -203,11 +230,43 @@ public class ScriptComponent extends ESComponent
 
     private void applyOverrides(EsScriptRunner runner) {
         for (var entry : variableOverrides.entrySet()) {
-            Constant constant = TypeConstant.deserializeConstant(entry.getValue(), ESRegistries.lookup());
+            CompoundTag tag = entry.getValue();
+            if (tag.contains(REFERENCE_KEY)) {
+                runner.setVariable(entry.getKey(), ESObjectRef.deserialize(tag.getString(REFERENCE_KEY)).resolve(root()));
+                continue;
+            }
+            Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
             if (constant != null) {
                 runner.setVariable(entry.getKey(), constant.getValue());
             }
         }
+    }
+
+    /** The prefab copies its objects with new uuids; the references follow (like every other component's). */
+    @Override
+    public void remapReferences(java.util.Map<java.util.UUID, java.util.UUID> oldToNew) {
+        for (CompoundTag tag : variableOverrides.values()) {
+            if (tag.contains(REFERENCE_KEY)) {
+                ESObjectRef ref = ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));
+                ref.remap(oldToNew);
+                tag.put(REFERENCE_KEY, ref.serialize());
+            }
+        }
+        EsScriptRunner active = runner;
+        if (active != null) {
+            applyOverrides(active);
+        }
+    }
+
+    private static final String REFERENCE_KEY = "ref";
+
+    private static boolean isObjectReference(VariableDeclarationModelBase declaration) {
+        return ESObject.class.equals(declaration.getDataType());
+    }
+
+    @Nullable
+    private ESObject root() {
+        return owner == null ? null : owner.root();
     }
 
     /** The script's exposed variables, in blackboard order. */
@@ -252,6 +311,13 @@ public class ScriptComponent extends ESComponent
         }
         for (VariableDeclarationModelBase declaration : exposedVariables(active)) {
             String name = declaration.getName();
+            if (isObjectReference(declaration)) {
+                // the "drag a Hierarchy row here" reference row, the same one PoseSourceComponent's bones use
+                father.addConfigurators(InspectorFields.objectRef(name,
+                        () -> variableOverride(name) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
+                        object -> setVariable(name, object), this::root));
+                continue;
+            }
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(declaration.getDataType());
             if (accessor == null) {
                 continue;

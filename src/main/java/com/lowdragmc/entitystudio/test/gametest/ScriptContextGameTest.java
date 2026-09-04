@@ -238,6 +238,97 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /**
+     * A reference variable (design doc 24 §12.3 item 6): an exposed {@code weapon} of type Object.
+     * Unset it reads null — no default to fall back to. Given an object of the tree, the running
+     * script reads that object; the component keeps it as a reference by uuid, which is what its
+     * NBT carries and what follows the prefab's uuid remap when it is copied.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExposedObjectVariableIsAReferenceIntoTheTree(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(referenceScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent component = scriptOf(helper, entity);
+        EsScriptRunner runner = component.runner();
+        ESObject weapon = new ESObject("weapon");
+        component.owner().addChild(weapon);
+        ESLevelRuntime.tick(entity);
+        // ⚠️ all three at once: KilaGraph used to throw on a variable whose declared default is
+        // null (DataResult.result() on a null success), which took the whole script down — the
+        // read after it never ran and the runner went silent for good. Fixed in KilaGraph
+        // 21.1.0.13.1; this is what would come back.
+        assertTrue(helper, "unset, the script reads null and keeps running (failed=" + runner.hasFailed()
+                        + ", label=" + runner.variable("seenLabel") + ")",
+                runner.variable("seenWeapon") == null && !runner.hasFailed() && "".equals(runner.variable("seenLabel")));
+
+        component.setVariable("weapon", weapon);
+        assertTrue(helper, "the component keeps it as a reference to the object: " + component.variableOverride("weapon"),
+                component.variableOverride("weapon") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef ref
+                        && weapon.uuid().equals(ref.target()));
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "and the running script reads the object itself (store has " + runner.variable("weapon")
+                        + ", script saw " + runner.variable("seenWeapon") + ", resolve gives "
+                        + ((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) component.variableOverride("weapon"))
+                        .resolve(component.owner().root()) + ")",
+                runner.variable("seenWeapon") == weapon);
+
+        CompoundTag saved = component.serialize();
+        ScriptComponent copy = new ScriptComponent();
+        copy.deserialize(saved);
+        assertTrue(helper, "the reference survives the component's NBT",
+                copy.variableOverride("weapon") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef ref
+                        && weapon.uuid().equals(ref.target()));
+
+        java.util.UUID copied = java.util.UUID.randomUUID();
+        component.remapReferences(java.util.Map.of(weapon.uuid(), copied));
+        assertTrue(helper, "a prefab copy's uuid remap carries the reference along",
+                component.variableOverride("weapon") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef ref
+                        && copied.equals(ref.target()));
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "which no object of this tree answers to, so the script reads null again",
+                runner.variable("seenWeapon") == null);
+
+        component.setVariable("weapon", weapon);
+        component.setVariable("weapon", null);
+        assertTrue(helper, "cleared, nothing of its own is left", component.overriddenVariables().isEmpty());
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "and the script reads null", runner.variable("seenWeapon") == null);
+        helper.succeed();
+    }
+
+    /** Tick → seenWeapon = weapon (exposed, Object). */
+    private static CompoundTag referenceScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var weapon = (VariableDeclarationModelBase) model.createVariable("weapon", ESObject.class, null,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        weapon.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        var readWeapon = model.createVariableNode(weapon, new Vector2f(200, 150), null, null);
+        NodeModel setSeen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(setSeen, "varName", "seenWeapon");
+        var wire = model.createWire(GraphAuthoring.port(setSeen, "value", true), readWeapon.getOutputPort());
+        if (wire == null) {
+            throw new IllegalStateException("the script graph refused an Object variable into Set Var's value ("
+                    + readWeapon.getOutputPort().getDataTypeHandle() + " -> "
+                    + GraphAuthoring.port(setSeen, "value", true).getDataTypeHandle() + ")");
+        }
+        GraphAuthoring.wire(model, tick, "next", setSeen, "trigger");
+        // a second read behind the first: proves a null reference does not stop the chain
+        var label = (VariableDeclarationModelBase) model.createVariable("label", String.class, "",
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var readLabel = model.createVariableNode(label, new Vector2f(400, 150), null, null);
+        NodeModel setLabel = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(setLabel, "varName", "seenLabel");
+        model.createWire(GraphAuthoring.port(setLabel, "value", true), readLabel.getOutputPort());
+        GraphAuthoring.wire(model, setSeen, "next", setLabel, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     private record Library(CompoundTag script, @Nullable CompoundTag savedComponent) implements PrefabAssets.Resolver {
 
         Library(CompoundTag script) {
