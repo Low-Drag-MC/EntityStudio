@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -307,6 +309,41 @@ public class CharacterScenario implements UIScenario {
             g.screenshot("65_character_worn");
         });
 
+        s.group("a left click attacks: predicted here, judged on the integrated server", g -> {
+            g.step("let go of the walk", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.settleMs(500).step("click", ctx -> HeldKeys.raw(InputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.timeoutMs(10_000).waitUntil("the attack montage plays here at once, under a prediction key",
+                    ctx -> {
+                        var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                        var instances = blueprint == null ? null : blueprint.montages().instances();
+                        return instances != null && !instances.isEmpty()
+                                && instances.get(0).predictionKey() != 0;
+                    });
+            g.timeoutMs(10_000).waitUntil("this side's script heard it start", ctx ->
+                    (NAME + CharacterExample.ATTACK).equals(clientVariable(ctx, InputExample.VAR_ATTACK_STARTED)));
+            g.timeoutMs(10_000).waitUntil("the server served it", ctx ->
+                    serverVariable(ctx, InputExample.VAR_ATTACK_SERVED) instanceof Integer id && id > 0);
+            g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged",
+                    ctx -> CharacterExample.DAMAGE_WINDOW.equals(serverVariable(ctx, InputExample.VAR_DAMAGE_WINDOW)));
+            g.timeoutMs(10_000).waitUntil("and this side saw its effects", ctx ->
+                    CharacterExample.DAMAGE_WINDOW.equals(clientVariable(ctx, InputExample.VAR_WINDOW_FX)));
+            g.check("never the judgement", ctx -> clientVariable(ctx, InputExample.VAR_DAMAGE_WINDOW) == null);
+            g.check("and nothing was refused", ctx ->
+                    clientVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null
+                            && serverVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null);
+        });
+
         s.group("the first-person hand stays fixed to the camera", g -> {
             // ⚠️ This asserts the renderer's own expression, not a proxy for it.
             // ItemInHandRenderer.renderHandsWithItems turns the whole first-person hand and its
@@ -609,5 +646,25 @@ public class CharacterScenario implements UIScenario {
                 }
             }
         });
+    }
+
+    /** A variable of the local player's own copy of the script — the client's side of the attack. */
+    @Nullable
+    private static Object clientVariable(TestContext ctx, String name) {
+        LocalPlayer player = ctx.mc().player;
+        var script = player == null ? null : ESEntityRuntime.find(player, ScriptComponent.class);
+        var runner = script == null ? null : script.runner();
+        return runner == null ? null : runner.variable(name);
+    }
+
+    /** The same variable on the integrated server's copy — where the attack is served and judged. */
+    @Nullable
+    private static Object serverVariable(TestContext ctx, String name) {
+        var server = ctx.mc().getSingleplayerServer();
+        LocalPlayer local = ctx.mc().player;
+        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
+        var script = player == null ? null : ESEntityRuntime.find(player, ScriptComponent.class);
+        var runner = script == null ? null : script.runner();
+        return runner == null ? null : runner.variable(name);
     }
 }

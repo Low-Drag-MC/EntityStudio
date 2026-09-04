@@ -36,7 +36,8 @@ public record ClipSet(
         @Nullable String walkBack,
         @Nullable String strafeLeft,
         @Nullable String strafeRight,
-        @Nullable String crouchBack) {
+        @Nullable String crouchBack,
+        @Nullable String attack) {
 
     /**
      * <b>The default: a Minecraft character.</b> 472 triangles, 25 joints, 14 clips, and it is
@@ -83,7 +84,8 @@ public record ClipSet(
             "跳", "掉落", null,
             "浮起水面", "浮起水面",
             "攀爬", "创造idle", "创造fly", null,
-            null, null, null, null);
+            null, null, null, null,
+            null);
 
     /**
      * Quaternius <b>Universal Animation Library</b> (CC0), 46 clips on a 53-joint humanoid.
@@ -98,7 +100,8 @@ public record ClipSet(
             "Jump_Start", "Jump_Loop", "Jump_Land",
             "Swim_Idle_Loop", "Swim_Fwd_Loop",
             null, null, null, null,
-            null, null, null, null);
+            null, null, null, null,
+            "Sword_Attack_RM");
 
     /**
      * KayKit <b>Adventurers</b> + <b>Character Animations</b> (CC0), on the 41-joint KayKit rig.
@@ -113,9 +116,15 @@ public record ClipSet(
             "Jump_Start", "Jump_Idle", "Jump_Land",
             null, null,
             null, null, null, null,
-            "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", null);
+            "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", null,
+            null);
 
     /** Whether this set can describe moving in a direction other than the one it faces. */
+    /** Whether this source has an attack animation; without one the example plays a stand-in. */
+    public boolean hasAttack() {
+        return attack != null;
+    }
+
     public boolean hasStrafe() {
         return walkBack != null && strafeLeft != null && strafeRight != null;
     }

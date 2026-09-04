@@ -117,6 +117,11 @@ public final class EsMpClient {
         }
     }
 
+    /** Holds a raw key by its {@code InputConstants} name — {@code key.mouse.left} for the attack. */
+    public static void hold(TestContext ctx, String inputConstantsName) {
+        HeldKeys.raw(inputConstantsName);
+    }
+
     /** Gives the keyboard back. Safe to call when nothing was held. */
     public static void release(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;

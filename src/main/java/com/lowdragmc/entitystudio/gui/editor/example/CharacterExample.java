@@ -23,6 +23,17 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -155,6 +166,19 @@ public final class CharacterExample {
     public static final String GLIDE = "Glide";
     public static final String CLIMB = "Climb";
 
+    // ---- the attack (doc 24 §7) ----
+
+    /** Suffix of the attack montage's asset and name: {@code <name>Attack}. */
+    public static final String ATTACK = "Attack";
+    /** The notify state over the middle of the attack; the script hears it begin and end. */
+    public static final String DAMAGE_WINDOW = "DamageWindow";
+    /**
+     * How long a stand-in attack is made to last, by looping — see {@link #writeAttackMontage}.
+     * Three seconds, so that a multi-process scenario's barriers between "the driver clicked" and
+     * "the watcher looked" cannot outrun it; a one-second stand-in was over before the watcher saw it.
+     */
+    static final float MIN_ATTACK_SECONDS = 3f;
+
     /**
      * The speeds the locomotion blend space is laid out over, in blocks per second.
      *
@@ -198,7 +222,8 @@ public final class CharacterExample {
                             boolean twoDimensional, boolean climbState, boolean glideState,
                             float bodyLookLeash,
                             List<String> missingClips,
-                            InputExample.Built input) {
+                            InputExample.Built input,
+                            String attackMontageRef) {
     }
 
 
@@ -249,7 +274,8 @@ public final class CharacterExample {
         // The other half of a character: what the keys mean, and what it does about them. Written
         // as ordinary assets for the same reason the blueprint is — an example nobody can open and
         // edit is a binary blob with a recipe next to it.
-        InputExample.Built input = InputExample.build(name);
+        String attackMontageRef = writeAttackMontage(name, resolved);
+        InputExample.Built input = InputExample.build(name, attackMontageRef);
 
         var prefabRef = writePrefab(name,
                 buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
@@ -260,7 +286,39 @@ public final class CharacterExample {
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
                 twoDimensional, climbState, glideState, bodyLookLeash,
-                List.copyOf(resolved.missing), input);
+                List.copyOf(resolved.missing), input, attackMontageRef);
+    }
+
+    /**
+     * The attack montage (doc 24 §7): one segment of the attack clip on the default slot, one
+     * section, and a {@value #DAMAGE_WINDOW} notify state over the middle of it handled by
+     * {@code es:montage_notify_window} — which is how the script hears "the blade is live" on the
+     * server, where a hit is judged, and on every client, where it is only shown.
+     *
+     * <p>⚠️ A source with no attack animation ({@link ClipSet#hasAttack()}) gets the jump's take-off
+     * as a <b>stand-in</b>, looped until the montage lasts at least {@value #MIN_ATTACK_SECONDS}
+     * seconds so the flow is visible and testable. The window sits at 30–50 % of whatever the
+     * montage's length turns out to be, for the same reason. The default character is such a
+     * source: mc_man has no attack clip.
+     */
+    static String writeAttackMontage(String name, Clips clips) {
+        String wanted = clips.set.attack();
+        String clipRef = clips.or(wanted, clips.set.jumpStart());
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
+        float duration = clip == null || clip.duration() <= 0f ? 1f : clip.duration();
+        boolean standIn = wanted == null || !clipRef.equals(clips.byName.get(wanted));
+        int laps = standIn ? Math.max(1, (int) Math.ceil(MIN_ATTACK_SECONDS / duration)) : 1;
+        MontageSegment segment = new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps);
+        float length = duration * laps;
+        NotifyEvent window = NotifyEvent.state(0.3f * length, 0.2f * length, DAMAGE_WINDOW)
+                .withHandler(new MontageNotifyWindowHandler());
+        Montage montage = new Montage(name + ATTACK, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(segment))),
+                List.of(new MontageSection("Default", 0f)),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, new NotifyEvent[]{window});
+        return writeAsset(MontageResource.INSTANCE, name + ATTACK, montage);
     }
 
     // ---- clips ----
@@ -630,7 +688,11 @@ public final class CharacterExample {
                 new Vector2f(-160, 0), null, node -> node.setLocalSubgraph(machine.graphModel),
                 SpawnFlags.DEFAULT);
         machineNode.defineNode();
-        wire(model, machineNode, "pose", require(model, OutputPoseEditorNode.class), "result");
+        // the slot montages play through (doc 24 §7): the state machine underneath, an attack on
+        // top of it while one plays, and nothing at all the rest of the time
+        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(60, 0));
+        wire(model, machineNode, "pose", slot, "source");
+        wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
 
         var sm = (AnimStateMachineGraphModel) machine.graphModel;
         NodeModel ground = blendSpaceState(sm, GROUND, locomotionRef, twoDimensional, -120, 0);

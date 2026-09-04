@@ -14,6 +14,15 @@ import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtCreateNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtSetNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -71,9 +80,15 @@ public final class InputExample {
     private InputExample() {
     }
 
-    /** What {@link #build} produced — the two references a prefab points at. */
-    public record Built(String contextRef, String scriptRef) {
+    /**
+     * What {@link #build} produced — the two references a prefab points at, and the attack action
+     * when the character was given one (null for the controls alone).
+     */
+    public record Built(String contextRef, String scriptRef, @Nullable String attackActionRef) {
     }
+
+    /** The key the attack is on. Left mouse, as Unreal's third-person template binds it. */
+    public static final String ATTACK_KEY = "key.mouse.left";
 
     /** How long C is held before the body goes down. Long enough not to fire on a stray tap. */
     private static final float PRONE_HOLD_SECONDS = 0.3f;
@@ -88,15 +103,25 @@ public final class InputExample {
      * @param name the asset name prefix, matching {@link CharacterExample#install}'s
      */
     public static Built build(String name) {
+        return build(name, null);
+    }
+
+    /**
+     * The same, with an attack (doc 24 §7) when {@code attackMontageRef} names a montage: an
+     * action on {@link #ATTACK_KEY}, and the script that predicts the montage locally, asks the
+     * server, is served or refused, and hears the damage window on whichever side it is on.
+     */
+    public static Built build(String name, @Nullable String attackMontageRef) {
         String prone = CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Prone",
                 new InputActionDef().valueType(InputValueType.BOOL));
-
+        String attack = attackMontageRef == null ? null
+                : CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Attack",
+                        new InputActionDef().valueType(InputValueType.BOOL));
         String context = CharacterExample.writeAsset(InputContextResource.INSTANCE,
-                name + "Controls", controls(prone));
+                name + "Controls", controls(prone, attack));
         String script = CharacterExample.writeAsset(ScriptResource.INSTANCE, name + "Input",
-                buildScript(prone));
-
-        return new Built(context, script);
+                buildScript(prone, attack, attackMontageRef));
+        return new Built(context, script, attack);
     }
 
     /**
@@ -115,7 +140,7 @@ public final class InputExample {
      * happily fire alongside anything else on that key. Every <i>built-in</i> binding is a
      * {@code vanilla:} mapping and has none of that problem — see {@link KeySpec}.
      */
-    private static InputContextDef controls(String prone) {
+    private static InputContextDef controls(String prone, @Nullable String attack) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
@@ -124,6 +149,9 @@ public final class InputExample {
         hold.holdSeconds = PRONE_HOLD_SECONDS;
         context.bind(new InputBinding(KeySpec.raw("key.keyboard.c"),
                 new InputMappingDef(prone).trigger(hold)));
+        if (attack != null) {
+            context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
+        }
 
         // ⚠️ The mouse — the one binding the built-in controls deliberately leave out, because
         // adding it is a decision. `mouse.x` is what the mouse ASKED FOR, before anything turned
@@ -141,7 +169,8 @@ public final class InputExample {
     }
 
     /** One event node per action, each wired to what that action means. */
-    private static CompoundTag buildScript(String prone) {
+    private static CompoundTag buildScript(String prone, @Nullable String attack,
+                                           @Nullable String attackMontage) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -184,8 +213,138 @@ public final class InputExample {
         GraphAuthoring.wire(model, look, "triggered", turn, "trigger");
         // one wire: the action is Axis2D and the node takes one vector, so no break node between
         GraphAuthoring.wire(model, look, "value", turn, "look");
-
+        if (attack != null && attackMontage != null) {
+            attackGraph(model, attack, attackMontage);
+        }
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the attack (doc 24 §7) ----
+
+    /** The script variables the attack graph writes, so a test — or a Details pane — can read them. */
+    public static final String VAR_ATTACK_STARTED = "AttackStarted";
+    public static final String VAR_ATTACK_SERVED = "AttackServed";
+    public static final String VAR_ATTACK_REJECTED = "AttackRejected";
+    public static final String VAR_DAMAGE_WINDOW = "DamageWindow";
+    public static final String VAR_WINDOW_FX = "WindowFx";
+    /** The RPC names, as the graph declares them. */
+    public static final String RPC_ATTACK = "attack";
+    public static final String RPC_ATTACK_REJECTED = "attack_rejected";
+    private static final String KEY = "key";
+
+    /**
+     * Doc 24 §7, as nodes:
+     * <pre>
+     * Input Action(attack).Started ─► Play Montage(attack)            // predicted: the client's own key
+     *                              └► Call Server RPC "attack"{key}
+     * Server RPC "attack"{key} ─► Branch(Montage Is Playing?)
+     *        no  ─► Play Montage(attack, predictionKey = key)          // the server's instance carries the key
+     *        yes ─► Call Client RPC "attack_rejected"{key}
+     * Client RPC "attack_rejected" ─► Stop Montage(attack)
+     * On Montage Notify Begin ─► Switch Has Authority
+     *        authority ─► DamageWindow := name                          // where a hit is judged
+     *        remote    ─► WindowFx := name                              // where it is only shown
+     * </pre>
+     *
+     * <p>Two things §7 draws that are not here. The input side has no {@code Switch Has Authority}:
+     * an input event only ever fires on a client's tree, so its authority exit could never run —
+     * a single-player host is a client tree talking to its integrated server's tree like any other.
+     * And the rule the server applies is a real one rather than the constant §7 allowed a first
+     * version: <i>one attack at a time</i>, judged by the server's own montage player — which is
+     * also what makes the refusal reachable by a test that occupies the server's copy.
+     */
+    private static void attackGraph(CustomGraphModelImpl model, String attack, String montage) {
+        // 1. the press: predict locally, ask the server with the key
+        NodeModel pressed = event(model, attack, 1100);
+        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 320, 1100);
+        GraphAuthoring.wire(model, pressed, "started", predict, "trigger");
+        NodeModel keyTag = keyTag(model, predict, "key", 320, 1260);
+        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
+                new Vector2f(760, 1100));
+        GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
+        GraphAuthoring.wire(model, predict, "next", ask, "trigger");
+        GraphAuthoring.wire(model, keyTag, "out", ask, "args");
+        // 2. the server: one attack at a time, served under the client's key or refused
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
+                new Vector2f(0, 1450));
+        GraphAuthoring.setOption(request, "name", RPC_ATTACK);
+        NodeModel key = readKey(model, request, 240, 1600);
+        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, montage, 240, 1700);
+        NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1450));
+        GraphAuthoring.wire(model, request, "next", gate, "in");
+        GraphAuthoring.wire(model, busy, "playing", gate, "cond");
+        NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, 1450);
+        GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
+        GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
+        NodeModel served = setVar(model, VAR_ATTACK_SERVED, serve, "instanceId", 940, 1450);
+        GraphAuthoring.wire(model, serve, "next", served, "trigger");
+        NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class,
+                new Vector2f(620, 1620));
+        GraphAuthoring.setOption(refuse, "name", RPC_ATTACK_REJECTED);
+        GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
+        GraphAuthoring.wire(model, request, "args", refuse, "args");
+        NodeModel refused = setVar(model, VAR_ATTACK_REJECTED, key, "out", 940, 1620);
+        GraphAuthoring.wire(model, refuse, "next", refused, "trigger");
+        // 3. the refusal, back on the client: take the prediction back
+        NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class,
+                new Vector2f(0, 1850));
+        GraphAuthoring.setOption(rejection, "name", RPC_ATTACK_REJECTED);
+        NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, 1850);
+        GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
+        NodeModel rejectedKey = readKey(model, rejection, 320, 2000);
+        NodeModel rejected = setVar(model, VAR_ATTACK_REJECTED, rejectedKey, "out", 620, 1850);
+        GraphAuthoring.wire(model, stop, "next", rejected, "trigger");
+        // 4. what every copy hears: the start, and the window — judged on one side, shown on the other
+        NodeModel started = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageStarted.class,
+                new Vector2f(0, 2200));
+        NodeModel noteStart = setVar(model, VAR_ATTACK_STARTED, started, "montage", 320, 2200);
+        GraphAuthoring.wire(model, started, "next", noteStart, "trigger");
+        NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
+                new Vector2f(0, 2400));
+        NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
+                new Vector2f(320, 2400));
+        GraphAuthoring.wire(model, window, "next", side, "trigger");
+        NodeModel judged = setVar(model, VAR_DAMAGE_WINDOW, window, "name", 620, 2400);
+        GraphAuthoring.wire(model, side, "authority", judged, "trigger");
+        NodeModel shown = setVar(model, VAR_WINDOW_FX, window, "name", 620, 2560);
+        GraphAuthoring.wire(model, side, "remote", shown, "trigger");
+    }
+
+    private static NodeModel montageNode(CustomGraphModelImpl model,
+                                         Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
+                                         String montage, float x, float y) {
+        NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
+        GraphAuthoring.setOption(node, "montage", montage);
+        return node;
+    }
+
+    /** {@code {key: <from.port>}} — the one argument the attack RPCs carry. */
+    private static NodeModel keyTag(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
+        NodeModel create = GraphAuthoring.addNode(model, NbtCreateNode.class, new Vector2f(x, y));
+        NodeModel put = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(x + 200, y));
+        // ⚠️ the enum constant, not its name — a String here leaves the option at its default
+        GraphAuthoring.setOption(put, "valueType", NbtValueType.INT);
+        GraphAuthoring.setInputConstant(put, "key", KEY);
+        GraphAuthoring.wire(model, create, "out", put, "tag");
+        GraphAuthoring.wire(model, from, port, put, "value");
+        return put;
+    }
+
+    /** The key out of an RPC's arguments. */
+    private static NodeModel readKey(CustomGraphModelImpl model, NodeModel rpc, float x, float y) {
+        NodeModel get = GraphAuthoring.addNode(model, NbtGetNode.class, new Vector2f(x, y));
+        GraphAuthoring.setOption(get, "valueType", NbtValueType.INT);
+        GraphAuthoring.setInputConstant(get, "key", KEY);
+        GraphAuthoring.wire(model, rpc, "args", get, "tag");
+        return get;
+    }
+
+    private static NodeModel setVar(CustomGraphModelImpl model, String var, NodeModel from, String port,
+                                    float x, float y) {
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
+        GraphAuthoring.setOption(set, "varName", var);
+        GraphAuthoring.wire(model, from, port, set, "value");
+        return set;
     }
 
     /**
