@@ -117,11 +117,11 @@ public final class EsMpClient {
         }
     }
 
-    /** Holds shift and W together — the example's dodge chord. */
-    public static void holdSneakForward(TestContext ctx) {
+    /** Holds W and a raw key together — the example's roll is V tapped while walking. */
+    public static void holdForwardAnd(TestContext ctx, String inputConstantsName) {
         LocalPlayer player = ctx.mc().player;
         if (player != null) {
-            HeldKeys.sneakForward(player);
+            HeldKeys.forwardAnd(player, inputConstantsName);
         }
     }
 

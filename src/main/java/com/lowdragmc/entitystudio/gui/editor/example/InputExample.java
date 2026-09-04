@@ -120,7 +120,7 @@ public final class InputExample {
     /**
      * And with a dodge when {@code dodgeMontageRef} names the four-section montage
      * {@link CharacterExample#writeDodgeMontage} writes: one action on {@link #DODGE_KEY}, a
-     * <b>tap of shift while moving</b> — the roll of an action game, in whichever direction the
+     * <b>tap of V while moving</b> — the roll of an action game, in whichever direction the
      * player is already going — and {@code dodgeStarts} the montage's section starts, of which the
      * script plays the first: this character's body turns to face its movement on its own
      * ({@code bodyLookLeash}), so "forward" is always the way it is going. The other three sections
@@ -143,8 +143,13 @@ public final class InputExample {
         return new Built(context, script, attack);
     }
 
-    /** The key the dodge is on: shift, tapped while a direction is held. */
-    public static final String DODGE_KEY = "key.sneak";
+    /**
+     * The key the dodge is on: V, tapped while a direction is held. A raw key like the prone's C
+     * — the roll is this example's own verb, not one of the game's — and not shift, which is the
+     * built-in sneak: a tap on shift crouched for a tick and a hold went on sneaking, and a roll
+     * that also ducks is two things on one key.
+     */
+    public static final String DODGE_KEY = "key.keyboard.v";
 
     /**
      * The built-in bindings, plus this example's own key, plus the mouse.
@@ -175,15 +180,14 @@ public final class InputExample {
             context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
         }
         if (dodge != null) {
-            // A tap of shift while moving: shift PRESSED, chorded on the built-in Move — Unreal's
-            // Chord Action trigger next to a Pressed one. The chord is implicit (shift alone does
-            // nothing to this action) and the press is the explicit trigger that makes the key
-            // matter at all: an implicit on its own is satisfied by the chord alone, and this runtime
-            // evaluates every mapping every frame, so walking by itself would dodge. Shift still
-            // sneaks — the built-in binding stands — so a tap crouches for a tick, and a hold sneaks.
+            // A tap of V while moving: V PRESSED, chorded on the built-in Move — Unreal's Chord
+            // Action trigger next to a Pressed one. The chord is implicit (V alone does nothing to
+            // this action) and the press is the explicit trigger that makes the key matter at all:
+            // an implicit on its own is satisfied by the chord alone, and this runtime evaluates
+            // every mapping every frame, so walking by itself would dodge.
             ChordTrigger whileMoving = new ChordTrigger();
             whileMoving.chordAction = BuiltinInputs.MOVE;
-            context.bind(new InputBinding(KeySpec.vanilla(DODGE_KEY),
+            context.bind(new InputBinding(KeySpec.raw(DODGE_KEY),
                     new InputMappingDef(dodge).trigger(new PressedTrigger()).trigger(whileMoving)));
         }
 
@@ -359,8 +363,8 @@ public final class InputExample {
      * a body that turns to face its movement is a roll the way the player is going — and sends the
      * start up with the key, so a strafe-locked variant of this graph only has to choose another.
      * <pre>
-     * Input Action(dodge).Started ─► Play Montage(dodge, startAt = starts[0])   // predicted
-     *                             └► Call Server RPC "dodge"{key, start}
+     * Input Action(dodge).Triggered ─► Play Montage(dodge, startAt = starts[0])   // predicted
+     *                               └► Call Server RPC "dodge"{key, start}
      * Server RPC "dodge"{key, start} ─► Branch(Montage Is Playing(dodge)?)
      *        no  ─► Play Montage(dodge, startAt = start, predictionKey = key)
      *        yes ─► Call Client RPC "dodge_rejected"{key}
@@ -372,7 +376,12 @@ public final class InputExample {
         NodeModel pressed = event(model, dodge, y);
         NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 320, y);
         GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
-        GraphAuthoring.wire(model, pressed, "started", predict, "trigger");
+        // ⚠️ Triggered, not Started. Started means "this action began being evaluated", and for a
+        // chorded action that is the moment the chord is met: the player starts walking, the Dodge
+        // action goes None → Ongoing, and Started fires — so the first version of this graph rolled
+        // on W and did nothing on the tap, whose transition is Ongoing → Triggered. The attack above
+        // can listen to Started because it has no chord: its None → Triggered raises both.
+        GraphAuthoring.wire(model, pressed, "triggered", predict, "trigger");
         NodeModel keyTag = keyTag(model, predict, "key", 320, y + 160);
         NodeModel startTag = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(720, y + 160));
         GraphAuthoring.setOption(startTag, "valueType", NbtValueType.FLOAT);

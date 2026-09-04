@@ -38,7 +38,8 @@ import java.util.List;
  *       exit;</li>
  *   <li>a request the server refuses — here because its copy is already attacking — comes back as
  *       {@code attack_rejected}, and the driver's prediction is taken back;</li>
- *   <li>a tap of shift while walking rolls, by the same three-way agreement.</li>
+ *   <li>a tap of V while walking rolls, by the same three-way agreement — and walking alone does
+ *       not, which is the difference between an action's Started and its Triggered.</li>
  * </ol>
  *
  * <p>⚠️ The attack is a real 1.5 s clip and the roll one second, and a segment barrier costs real
@@ -227,13 +228,13 @@ public class MpAttackScenario implements MPScenario {
                     Integer.valueOf(served[0]).equals(variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_SERVED)));
         });
 
-        // 4. the roll: a tap of shift while walking — predicted, served under the key, and its root
+        // 4. the roll: a tap of V while walking — predicted, served under the key, and its root
         //    motion carried to the watcher as a layered move rather than a position
         s.serverWaitUntil("the server's copy is idle again", sc -> {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             return blueprint != null && blueprint.montages().instances().isEmpty();
         });
-        s.allClients("the driver walks and taps shift, and every copy rolls", b -> b
+        s.allClients("the driver walks and taps V, and every copy rolls", b -> b
                 .timeoutMs(10_000)
                 .waitUntil("idle on this copy too", ctx -> {
                     List<MontageInstance> instances = instancesOn(ctx);
@@ -245,10 +246,18 @@ public class MpAttackScenario implements MPScenario {
                     }
                 })
                 // walking first, then the tap: the dodge is chorded on Move, which is read a frame late
-                .settleMs(400)
-                .step("and taps shift", ctx -> {
+                .settleMs(600)
+                // a chorded action enters evaluation the moment its chord is met, and that is
+                // Started — a graph listening to Started rolls on W alone. This copy has watched
+                // the driver walk for 600 ms: nothing may have rolled yet.
+                .check("walking alone started no roll on this copy", ctx -> {
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    return instances != null && instances.stream()
+                            .noneMatch(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()));
+                })
+                .step("and taps V", ctx -> {
                     if (isDriver(ctx)) {
-                        EsMpClient.holdSneakForward(ctx);
+                        EsMpClient.holdForwardAnd(ctx, InputExample.DODGE_KEY);
                     }
                 })
                 .settleMs(150)

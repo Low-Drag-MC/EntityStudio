@@ -371,7 +371,7 @@ public class CharacterScenario implements UIScenario {
                             && serverVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null);
         });
 
-        s.group("a tap of shift while walking rolls: predicted here, served by the integrated server, and the body travels", g -> {
+        s.group("a tap of V while walking rolls: predicted here, served by the integrated server, and the body travels", g -> {
             g.timeoutMs(10_000).waitUntil("the attack is over", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 return blueprint != null && blueprint.montages().instances().isEmpty();
@@ -384,14 +384,24 @@ public class CharacterScenario implements UIScenario {
             });
             // ⚠️ Walking first, then the tap: the dodge is chorded on Move, and a chord reads the
             // other action's state from the previous frame. Pressing both at once is not a tap of
-            // shift while moving — it is two keys going down on a frame where nothing moved yet.
+            // V while moving — it is two keys going down on a frame where nothing moved yet.
             //
             // ⚠️⚠️ And the tap, the watching and the measuring all happen inside ONE wait, polled
             // every frame from the frame of the press. A roll is a second long and does most of its
             // travelling between 0.15 s and 0.45 s; the harness spends about 0.2 s between two steps,
             // so a "remember where I am" step after the tap lands past the burst and a check after
             // that measured the tail — four centimetres, on a roll that had moved the body two blocks.
-            g.settleMs(400).timeoutMs(6_000).waitUntil("tap shift, and watch the roll carry the body until it is over", ctx -> {
+            // ⚠️ The check that was missing when the roll fired on W: a chorded action ENTERS
+            // evaluation the moment its chord is met, and that transition is Started — so a graph
+            // listening to Started rolls as soon as the player walks. The walk has had 600 ms here.
+            g.settleMs(600).check("walking alone starts no roll", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                ctx.log("while walking, montages = " + instances);
+                return instances != null && instances.stream()
+                        .noneMatch(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()));
+            });
+            g.timeoutMs(6_000).waitUntil("tap V, and watch the roll carry the body until it is over", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player == null) {
                     return false;
@@ -404,7 +414,7 @@ public class CharacterScenario implements UIScenario {
                     ctx.put(ROLL_PREDICTED, false);
                     ctx.put(ROLL_MOVE_SEEN, false);
                     ctx.put(ROLL_TRAVEL, 0.0);
-                    HeldKeys.sneakForward(player);
+                    HeldKeys.forwardAnd(player, InputExample.DODGE_KEY);
                     return false;
                 }
                 var blueprint = EsUiTest.blueprintOf(player);

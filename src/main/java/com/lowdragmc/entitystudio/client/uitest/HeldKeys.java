@@ -84,9 +84,12 @@ public final class HeldKeys {
         press(player, new Held(0f, 0f, false, true), SNEAK);
     }
 
-    /** Holds shift and W together — the example's dodge chord, and also a crouched walk. */
-    public static void sneakForward(LocalPlayer player) {
-        press(player, new Held(1f, 0f, false, true), FORWARD, SNEAK);
+    /**
+     * Holds W and a raw key together — the example's roll is V tapped while walking. The raw key
+     * is held the way {@link #raw} holds it; the walk the way {@link #forward} does.
+     */
+    public static void forwardAnd(LocalPlayer player, String inputConstantsName) {
+        press(player, new Held(1f, 0f), FORWARD, KeySpec.raw(inputConstantsName));
     }
 
     /** A raw key, for an action bound outside the options screen — the example's prone, say. */
