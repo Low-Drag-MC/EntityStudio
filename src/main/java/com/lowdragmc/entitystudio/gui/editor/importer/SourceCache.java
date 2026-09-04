@@ -136,7 +136,11 @@ public final class SourceCache {
         }
         File dir = cacheDir(source.uuid());
         String sourceHash = hash(file);
-        int settingsHash = source.settings().hashCode();
+        // ⚠️ The importer's own version is part of the key: a cache is only "still valid" if the
+        // same importer would write the same files. Without it, a fix to what the importer lifts
+        // (the root motion joint, say) leaves every already-imported source silently on the old
+        // answer until somebody deletes its folder by hand.
+        int settingsHash = source.settings().hashCode() * 31 + GltfImporter.FORMAT_VERSION;
         if (!isValid(dir, sourceHash, settingsHash)) {
             deleteRecursively(dir);
             issues.addAll(parse(source, file, dir, sourceHash, settingsHash));

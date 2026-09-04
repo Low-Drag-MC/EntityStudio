@@ -117,6 +117,14 @@ public final class EsMpClient {
         }
     }
 
+    /** Holds shift and W together — the example's dodge chord. */
+    public static void holdSneakForward(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.sneakForward(player);
+        }
+    }
+
     /** Holds a raw key by its {@code InputConstants} name — {@code key.mouse.left} for the attack. */
     public static void hold(TestContext ctx, String inputConstantsName) {
         HeldKeys.raw(inputConstantsName);

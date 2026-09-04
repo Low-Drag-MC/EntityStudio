@@ -190,4 +190,223 @@ class GltfImporterTest {
         bind.getTranslation(1, childT);
         assertEquals(1f, childT.y, EPS);                 // non-root locals untouched
     }
+
+    /**
+     * A game rig: {@code IK} sits at the top level beside {@code Root}, carries no skin weight and
+     * is animated in every clip, as IK targets are. The character's travel is Root's.
+     *
+     * <p>⚠️ Under the rule this replaces, the IK target made the animated joints "not one
+     * hierarchy" and no clip of such a rig ever got its root motion — silently.
+     */
+    private Path writeIkRigGltf() throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(352).order(ByteOrder.LITTLE_ENDIAN);
+        // positions @0
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(1).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        // JOINTS_0 @36: every vertex on skin joint 2 (Child) — IK (0) and Root (1) carry nothing
+        buffer.put(new byte[]{2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0});
+        // WEIGHTS_0 @48
+        for (int v = 0; v < 3; v++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+        }
+        // indices @96 + padding
+        buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
+        // inverse bind @104: three identities
+        for (int j = 0; j < 3; j++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(1).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(1).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+        }
+        // animation input @296: 0, 1
+        buffer.putFloat(0).putFloat(1);
+        // Root translation @304: (0,0,0) -> (2,0,0)
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(2).putFloat(0).putFloat(0);
+        // IK translation @328: (0,0,0) -> (0,0,5) — a target that flies about, as they do
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(0).putFloat(5);
+
+        String b64 = Base64.getEncoder().encodeToString(buffer.array());
+        String json = """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0, 1, 3]}],
+                  "nodes": [
+                    {"name": "IK"},
+                    {"name": "Root", "children": [2]},
+                    {"name": "Child", "translation": [0, 1, 0]},
+                    {"name": "MeshNode", "mesh": 0, "skin": 0}
+                  ],
+                  "skins": [{"joints": [0, 1, 2], "inverseBindMatrices": 4}],
+                  "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
+                    "indices": 3
+                  }]}],
+                  "animations": [{
+                    "name": "lunge",
+                    "channels": [
+                      {"sampler": 0, "target": {"node": 1, "path": "translation"}},
+                      {"sampler": 1, "target": {"node": 0, "path": "translation"}}
+                    ],
+                    "samplers": [
+                      {"input": 5, "interpolation": "LINEAR", "output": 6},
+                      {"input": 5, "interpolation": "LINEAR", "output": 7}
+                    ]
+                  }],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 0, 0], "max": [1, 1, 0]},
+                    {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                    {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                    {"bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                    {"bufferView": 4, "componentType": 5126, "count": 3, "type": "MAT4"},
+                    {"bufferView": 5, "componentType": 5126, "count": 2, "type": "SCALAR",
+                     "min": [0], "max": [1]},
+                    {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+                    {"buffer": 0, "byteOffset": 96, "byteLength": 6},
+                    {"buffer": 0, "byteOffset": 104, "byteLength": 192},
+                    {"buffer": 0, "byteOffset": 296, "byteLength": 8},
+                    {"buffer": 0, "byteOffset": 304, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 328, "byteLength": 24}
+                  ],
+                  "buffers": [{"byteLength": 352, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """.replace("$B64$", b64);
+        Path file = tempDir.resolve("ik_rig.gltf");
+        Files.writeString(file, json);
+        return file;
+    }
+
+    @Test
+    void anIkTargetBesideTheRootDoesNotStopTheRootsTravelBeingExtracted() throws IOException {
+        ImportResult result = new GltfImporter().importModel(
+                writeIkRigGltf().toFile(), new ImportSettings(1f, false, true, false, true));
+        assertTrue(result.success(), "issues: " + result.issues());
+        assertEquals(1, result.clips().size());
+        var clip = result.clips().get(0);
+        assertNotNull(clip.rootMotion(), "the lunge has root motion");
+        assertEquals("Root", clip.rootMotion().jointName(), "from the joint that heads the weighted hierarchy, not the IK target");
+        Vector3f travel = clip.rootMotion().deltaBetween(0f, 1f, false, new Vector3f());
+        assertEquals(2f, travel.x, 1e-4f, "Root's two units, not the target's five");
+        assertEquals(0f, travel.z, 1e-4f);
+    }
+
+    /**
+     * A Blender export: the armature object is itself a joint above the real root, and one clip
+     * gives it a static rotation channel. It heads the whole weighted hierarchy, so a rule that
+     * looked only at that would pick it — and having no translation, lift nothing.
+     */
+    private Path writeArmatureRigGltf() throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(448).order(ByteOrder.LITTLE_ENDIAN);
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(1).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        // JOINTS_0 @36: every vertex on skin joint 3 (Child)
+        buffer.put(new byte[]{3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0});
+        for (int v = 0; v < 3; v++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+        }
+        buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
+        // inverse bind @104: four identities
+        for (int j = 0; j < 4; j++) {
+            buffer.putFloat(1).putFloat(0).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(1).putFloat(0).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(1).putFloat(0);
+            buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+        }
+        // input @360
+        buffer.putFloat(0).putFloat(1);
+        // Root translation @368: (0,0,0) -> (2,0,0)
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(2).putFloat(0).putFloat(0);
+        // IK translation @392
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(0).putFloat(5);
+        // Armature rotation @416: identity, identity — a channel that turns nothing
+        buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+        buffer.putFloat(0).putFloat(0).putFloat(0).putFloat(1);
+
+        String b64 = Base64.getEncoder().encodeToString(buffer.array());
+        String json = """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0, 4]}],
+                  "nodes": [
+                    {"name": "Armature", "children": [1, 2]},
+                    {"name": "IK"},
+                    {"name": "Root", "children": [3]},
+                    {"name": "Child", "translation": [0, 1, 0]},
+                    {"name": "MeshNode", "mesh": 0, "skin": 0}
+                  ],
+                  "skins": [{"joints": [0, 1, 2, 3], "inverseBindMatrices": 4}],
+                  "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2},
+                    "indices": 3
+                  }]}],
+                  "animations": [{
+                    "name": "lunge",
+                    "channels": [
+                      {"sampler": 0, "target": {"node": 2, "path": "translation"}},
+                      {"sampler": 1, "target": {"node": 1, "path": "translation"}},
+                      {"sampler": 2, "target": {"node": 0, "path": "rotation"}}
+                    ],
+                    "samplers": [
+                      {"input": 5, "interpolation": "LINEAR", "output": 6},
+                      {"input": 5, "interpolation": "LINEAR", "output": 7},
+                      {"input": 5, "interpolation": "LINEAR", "output": 8}
+                    ]
+                  }],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 0, 0], "max": [1, 1, 0]},
+                    {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                    {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                    {"bufferView": 3, "componentType": 5123, "count": 3, "type": "SCALAR"},
+                    {"bufferView": 4, "componentType": 5126, "count": 4, "type": "MAT4"},
+                    {"bufferView": 5, "componentType": 5126, "count": 2, "type": "SCALAR",
+                     "min": [0], "max": [1]},
+                    {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 7, "componentType": 5126, "count": 2, "type": "VEC3"},
+                    {"bufferView": 8, "componentType": 5126, "count": 2, "type": "VEC4"}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+                    {"buffer": 0, "byteOffset": 96, "byteLength": 6},
+                    {"buffer": 0, "byteOffset": 104, "byteLength": 256},
+                    {"buffer": 0, "byteOffset": 360, "byteLength": 8},
+                    {"buffer": 0, "byteOffset": 368, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 392, "byteLength": 24},
+                    {"buffer": 0, "byteOffset": 416, "byteLength": 32}
+                  ],
+                  "buffers": [{"byteLength": 448, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """.replace("$B64$", b64);
+        Path file = tempDir.resolve("armature_rig.gltf");
+        Files.writeString(file, json);
+        return file;
+    }
+
+    @Test
+    void anArmatureJointAboveTheRootWithOnlyARotationDoesNotTakeTheRootsPlace() throws IOException {
+        ImportResult result = new GltfImporter().importModel(
+                writeArmatureRigGltf().toFile(), new ImportSettings(1f, false, true, false, true));
+        assertTrue(result.success(), "issues: " + result.issues());
+        var clip = result.clips().get(0);
+        assertNotNull(clip.rootMotion(), "the lunge has root motion");
+        assertEquals("Root", clip.rootMotion().jointName(),
+                "from the joint the clip moves, not the armature it merely turns — which has no travel to lift");
+        assertEquals(2f, clip.rootMotion().deltaBetween(0f, 1f, false, new Vector3f()).x, 1e-4f);
+    }
 }

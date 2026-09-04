@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -48,6 +49,14 @@ public class CharacterScenario implements UIScenario {
     private static final String BUILT = "es.character_built";
     private static final String START_Z = "es.character_start_z";
     private static final String PLAYER_START = "es.character_player_start";
+    private static final String BEFORE_ATTACK = "es.character.before_attack";
+    private static final String ROLL_TAPPED = "es.character.roll.tapped";
+    private static final String ROLL_TAP_X = "es.character.roll.tap_x";
+    private static final String ROLL_TAP_Z = "es.character.roll.tap_z";
+    private static final String ROLL_SEEN = "es.character.roll.seen";
+    private static final String ROLL_PREDICTED = "es.character.roll.predicted";
+    private static final String ROLL_MOVE_SEEN = "es.character.roll.move_seen";
+    private static final String ROLL_TRAVEL = "es.character.roll.travel";
     private static final String PLAYER_START_Y = "es.character_player_start_y";
     private static final String SHAFT_AT = "es.character_shaft_at";
 
@@ -310,7 +319,25 @@ public class CharacterScenario implements UIScenario {
         });
 
         s.group("a left click attacks: predicted here, judged on the integrated server", g -> {
-            g.step("let go of the walk", ctx -> {
+            g.step("let go of the walk, and remember where it left the player", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                    ctx.put(BEFORE_ATTACK, player.position());
+                }
+            });
+            // ⚠️ The walk above ran until the body had covered three blocks, which leaves it wherever
+            // that happened to be — against the arena's edge, as it turned out. An attack lunges and
+            // a roll travels, and a body against a wall shows neither, with every velocity right.
+            // So: about face, and walk back over ground the walk has already proven open.
+            g.step("turn around and walk back into open ground", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    player.setYRot(player.getYRot() + 180f);
+                    HeldKeys.forward(player);
+                }
+            });
+            g.settleMs(1_200).step("and stop", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
                     HeldKeys.release(player);
@@ -331,7 +358,7 @@ public class CharacterScenario implements UIScenario {
                                 && instances.get(0).predictionKey() != 0;
                     });
             g.timeoutMs(10_000).waitUntil("this side's script heard it start", ctx ->
-                    (NAME + CharacterExample.ATTACK).equals(clientVariable(ctx, InputExample.VAR_ATTACK_STARTED)));
+                    (NAME + CharacterExample.ATTACK).equals(clientVariable(ctx, InputExample.VAR_MONTAGE_STARTED)));
             g.timeoutMs(10_000).waitUntil("the server served it", ctx ->
                     serverVariable(ctx, InputExample.VAR_ATTACK_SERVED) instanceof Integer id && id > 0);
             g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged",
@@ -342,6 +369,108 @@ public class CharacterScenario implements UIScenario {
             g.check("and nothing was refused", ctx ->
                     clientVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null
                             && serverVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null);
+        });
+
+        s.group("a tap of shift while walking rolls: predicted here, served by the integrated server, and the body travels", g -> {
+            g.timeoutMs(10_000).waitUntil("the attack is over", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                return blueprint != null && blueprint.montages().instances().isEmpty();
+            });
+            g.step("hold W", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.forward(player);
+                }
+            });
+            // ⚠️ Walking first, then the tap: the dodge is chorded on Move, and a chord reads the
+            // other action's state from the previous frame. Pressing both at once is not a tap of
+            // shift while moving — it is two keys going down on a frame where nothing moved yet.
+            //
+            // ⚠️⚠️ And the tap, the watching and the measuring all happen inside ONE wait, polled
+            // every frame from the frame of the press. A roll is a second long and does most of its
+            // travelling between 0.15 s and 0.45 s; the harness spends about 0.2 s between two steps,
+            // so a "remember where I am" step after the tap lands past the burst and a check after
+            // that measured the tail — four centimetres, on a roll that had moved the body two blocks.
+            g.settleMs(400).timeoutMs(6_000).waitUntil("tap shift, and watch the roll carry the body until it is over", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return false;
+                }
+                if (!Boolean.TRUE.equals(ctx.get(ROLL_TAPPED))) {
+                    ctx.put(ROLL_TAPPED, true);
+                    ctx.put(ROLL_TAP_X, player.getX());
+                    ctx.put(ROLL_TAP_Z, player.getZ());
+                    ctx.put(ROLL_SEEN, false);
+                    ctx.put(ROLL_PREDICTED, false);
+                    ctx.put(ROLL_MOVE_SEEN, false);
+                    ctx.put(ROLL_TRAVEL, 0.0);
+                    HeldKeys.sneakForward(player);
+                    return false;
+                }
+                var blueprint = EsUiTest.blueprintOf(player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                var rolling = instances == null ? null : instances.stream()
+                        .filter(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.isActive())
+                        .findFirst().orElse(null);
+                double dx = player.getX() - ctx.<Double>get(ROLL_TAP_X);
+                double dz = player.getZ() - ctx.<Double>get(ROLL_TAP_Z);
+                ctx.put(ROLL_TRAVEL, Math.max(ctx.<Double>get(ROLL_TRAVEL), Math.sqrt(dx * dx + dz * dz)));
+                var mover = playerMover(ctx);
+                if (mover != null && mover.state().layered.moves().stream()
+                        .anyMatch(move -> move instanceof MontageRootMotionMove)) {
+                    ctx.put(ROLL_MOVE_SEEN, true);
+                }
+                if (rolling != null) {
+                    ctx.put(ROLL_SEEN, true);
+                    // predicted: this copy's own key, and the forward section — the roll starts at 0
+                    if (rolling.predictionKey() != 0 && rolling.position() < 0.99f) {
+                        ctx.put(ROLL_PREDICTED, true);
+                    }
+                    return false;   // still rolling: keep watching
+                }
+                return Boolean.TRUE.equals(ctx.get(ROLL_SEEN));   // over, having been seen
+            });
+            g.step("let go of everything", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            g.check("the roll played here at once, predicted under this copy's key, from its forward section",
+                    ctx -> Boolean.TRUE.equals(ctx.get(ROLL_PREDICTED)));
+            g.check("its travel was a layered move in this player's own mover",
+                    ctx -> Boolean.TRUE.equals(ctx.get(ROLL_MOVE_SEEN)));
+            // ⚠️ The root motion is the clip's, lifted by the importer from a rig whose IK targets and
+            // armature sit beside and above the root — the cases that used to lose every clip's
+            // travel — and offered as movement by the copy the example writes. About two blocks in
+            // a second, through the mover, so the body really moves and is not merely posed.
+            g.check("and it carried the body more than a block and a half", ctx -> {
+                double travelled = ctx.<Double>get(ROLL_TRAVEL);
+                ctx.log("the roll carried the body " + travelled + " blocks");
+                return travelled > 1.5;
+            });
+            g.timeoutMs(10_000).waitUntil("the server served it", ctx ->
+                    serverVariable(ctx, InputExample.VAR_DODGE_SERVED) instanceof Integer id && id > 0);
+            g.check("nothing was refused", ctx ->
+                    clientVariable(ctx, InputExample.VAR_DODGE_REJECTED) == null
+                            && serverVariable(ctx, InputExample.VAR_DODGE_REJECTED) == null);
+            // The groups below were written for where and how the walk left the player: the flight
+            // needs the open air ahead of that spot, and the about-face, a lunge and a roll have
+            // moved the body some ten blocks back towards the NPC. So: back to that spot, facing
+            // the way the walk was going, and the rest of the scenario is none the wiser.
+            g.step("turn back the way the walk was going", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    player.setYRot(player.getYRot() + 180f);
+                }
+            });
+            g.server("and put the player back where the walk left them", sc -> {
+                var player = sc.player();
+                var at = (net.minecraft.world.phys.Vec3) sc.get(BEFORE_ATTACK);
+                if (at != null) {
+                    player.teleportTo(at.x, at.y, at.z);
+                }
+            });
         });
 
         s.group("the first-person hand stays fixed to the camera", g -> {
@@ -523,7 +652,12 @@ public class CharacterScenario implements UIScenario {
             });
             // and fast: creative flight is more than twice a sprint, which is what the far sample
             // of the flight blend space is laid out for
-            g.settleMs(1500).check("far faster than it walks", ctx -> {
+            // ⚠️ A wait, not a fixed settle and a check: how long the flight takes to reach speed
+            // depends on where it started from and what vanilla's own flight code was doing to the
+            // body on the frame it was switched on (each of which the mover absorbs as a push). A
+            // 1.5 s settle read 9.5 on one run of this scenario and 0.4 to 3.7 on others, for a
+            // flight that got there every time.
+            g.timeoutMs(8_000).waitUntil("far faster than it walks", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 float speed = graphFloatOf(blueprint, CharacterExample.SPEED);
                 ctx.log("flight speed " + speed);

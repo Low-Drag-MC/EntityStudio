@@ -84,6 +84,11 @@ public final class HeldKeys {
         press(player, new Held(0f, 0f, false, true), SNEAK);
     }
 
+    /** Holds shift and W together — the example's dodge chord, and also a crouched walk. */
+    public static void sneakForward(LocalPlayer player) {
+        press(player, new Held(1f, 0f, false, true), FORWARD, SNEAK);
+    }
+
     /** A raw key, for an action bound outside the options screen — the example's prone, say. */
     public static void raw(String inputConstantsName) {
         ClientKeys.hold(KeySpec.raw(inputConstantsName), 1f);

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -15,24 +17,38 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+
 /**
- * <b>The example character's attack, over a real connection</b> — doc 24 §0's acceptance
+ * <b>The example character's attack and roll, over a real connection</b> — doc 24 §0's acceptance
  * scenario, on the assets {@link CharacterExample} writes rather than a fixture:
  *
  * <ol>
- *   <li>the driver clicks; their copy plays the attack <b>at once</b>, under a prediction key, and
- *       asks the server with it;</li>
- *   <li>the server plays it under that key on its own tick, and the {@code DamageWindow} opens
- *       <b>there and only there</b> — the clients hear the same notify and take the other exit;</li>
- *   <li>the watcher plays it from the server's record, no further behind than the tick the record
- *       is old; the driver recognises their own play by the key and does not play a second one;</li>
+ *   <li>the driver clicks; their copy plays the attack <b>at once</b>, under a prediction key, asks
+ *       the server with it, and is confirmed rather than duplicated when the record comes back;</li>
+ *   <li>the watcher plays it from the server's record, with the attack's root motion arriving as a
+ *       layered move in the proxy's mover rather than as a position;</li>
+ *   <li>the server plays it under the driver's key on its own tick, and the {@code DamageWindow}
+ *       opens <b>there and only there</b> — the clients hear the same notify and take the other
+ *       exit;</li>
  *   <li>a request the server refuses — here because its copy is already attacking — comes back as
- *       {@code attack_rejected}, and the driver's prediction is taken back.</li>
+ *       {@code attack_rejected}, and the driver's prediction is taken back;</li>
+ *   <li>a tap of shift while walking rolls, by the same three-way agreement.</li>
  * </ol>
+ *
+ * <p>⚠️ The attack is a real 1.5 s clip and the roll one second, and a segment barrier costs real
+ * time — more than either has to spare. So the press and everyone's look at it share <b>one</b>
+ * segment, run on both clients at once: the driver's steps press and the watcher's are no-ops, and
+ * then both poll for the montage, the watcher already looking when the record lands. Everything
+ * that can wait is asserted afterwards through the script variables, which persist. The
+ * tick-precise "no further behind the server than its record is old" line is asserted by
+ * {@code es_mp_montage} on a three-second fixture, where there is time to fetch the server's
+ * playhead between two looks.
  *
  * <p>The refusal is staged the only way it can be without a second network: the server's copy is
  * given a montage <b>the clients are never told about</b> (played without an asset reference, which
@@ -45,7 +61,7 @@ public class MpAttackScenario implements MPScenario {
     private static final ResourceLocation CHARACTER = PrefabLoader.defaultId("character");
     private static final String MOUNT = "body";
     private static final String NAME = "Character";
-    private static final String SERVER_POSITION = "es.mp.attack.server_position";
+    private static final String PREDICTED = "es.mp.attack.predicted";
     private static final String MISSING =
             "this process has no " + CHARACTER + " — the example character comes from a .glb that is "
                     + "not in the repository. Build it once with `gradlew runClient -PldTest=es_character` "
@@ -71,101 +87,113 @@ public class MpAttackScenario implements MPScenario {
             EsMpStage.mount(sc, MOUNT, CHARACTER, "replace");
         });
         s.serverWaitUntil("the server builds its tree and has a mover", sc -> EsMpStage.driverMover(sc) != null);
-
-        // which instance the driver predicted, so a later look can tell "confirmed" from "replaced"
-        int[] predicted = {0};
-        Montage[] attack = new Montage[1];
-        int[] served = {0};
-
-        // 1. the click: predicted here, asked for with the key
-        s.client(EsMpStage.DRIVER, "the driver wears it and clicks", b -> b
+        s.client(EsMpStage.DRIVER, "the driver wears it", b -> b
                 .step("get behind the body", EsMpClient::thirdPerson)
                 .timeoutMs(25_000)
                 .waitUntil("the tree builds here and takes the controls", ctx -> EsMpClient.ownMover(ctx) != null)
-                .settleMs(1_000)
-                .step("click", ctx -> EsMpClient.hold(ctx, InputExample.ATTACK_KEY))
+                .settleMs(1_000));
+        s.client(EsMpStage.WATCHER, "the watcher can see it", b -> b
+                .timeoutMs(25_000)
+                .waitUntil("the driver's tree reached this copy", ctx -> montagesOn(ctx) != null));
+
+        // what the server had in hand the moment it served: captured inside the wait, because the
+        // step after the next barrier is a second too late for a 1.5 s clip
+        int[] served = {0};
+        int[] servedKey = {0};
+        int[] servedCount = {0};
+        Montage[] attack = new Montage[1];
+
+        // 1. the click, and everyone's look at it, in one segment
+        s.allClients("the driver clicks and every copy plays the attack", b -> b
+                .step("the driver clicks", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.hold(ctx, InputExample.ATTACK_KEY);
+                    }
+                })
                 .settleMs(150)
-                .step("and let go", EsMpClient::release)
+                .step("and lets go", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.release(ctx);
+                    }
+                })
                 .timeoutMs(10_000)
-                .waitUntil("the attack plays here at once, predicted, under a key (if this never happens, the "
-                        + "library's character predates the attack — see the first check's message)", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
-                    var instances = blueprint == null ? null : blueprint.montages().instances();
-                    if (instances == null || instances.size() != 1 || instances.get(0).predictionKey() == 0) {
+                .waitUntil("the attack plays on this copy — at once and under a key on the driver, from the record on the watcher "
+                        + "(if this never happens on the driver, the library's character predates the attack — see the first check)", ctx -> {
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    ctx.log((isDriver(ctx) ? "driver" : "watcher") + " instances " + instances);
+                    MontageInstance playing = instances == null ? null : instances.stream()
+                            .filter(i -> (NAME + CharacterExample.ATTACK).equals(i.montage().name()) && i.isActive())
+                            .findFirst().orElse(null);
+                    if (playing == null) {
                         return false;
                     }
-                    predicted[0] = instances.get(0).instanceId();
+                    if (!isDriver(ctx)) {
+                        return true;
+                    }
+                    if (playing.predictionKey() == 0) {
+                        return false;
+                    }
+                    ctx.put(PREDICTED, playing.instanceId());
                     return true;
                 })
-                .waitUntil("and this side's script heard it start", ctx ->
-                        (NAME + CharacterExample.ATTACK).equals(driverVariable(ctx, InputExample.VAR_ATTACK_STARTED))));
+                // ⚠️ A replication assertion on the watcher: the bridge that makes this move stands
+                // down on a simulated copy, so the only way one can be here is that the authority's
+                // move arrived in the replicated MoveState. On the driver it is the bridge's own.
+                .waitUntil("and this copy's mover carries the lunge as a layered move", ctx -> {
+                    var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                    return mover != null && mover.state().layered.moves().stream()
+                            .anyMatch(move -> move instanceof MontageRootMotionMove);
+                })
+                // ⚠️ Long enough for the server's record to have come back to the driver (it is sent
+                // the tick the server plays), short enough that the clip is still playing. A record
+                // that had NOT recognised the prediction would have played a second instance and
+                // blended the predicted one out, and the id would differ.
+                .settleMs(400)
+                .check("on the driver, the server's record confirmed the prediction rather than replacing it "
+                        + "(a watcher has nothing to confirm and passes)", ctx -> {
+                    if (!isDriver(ctx)) {
+                        return true;
+                    }
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    int predicted = ctx.<Integer>get(PREDICTED);
+                    ctx.log("driver instances = " + instances + ", predicted " + predicted);
+                    return instances != null && instances.size() == 1
+                            && instances.get(0).instanceId() == predicted && instances.get(0).isActive();
+                })
+                .waitUntil("this copy's script heard it start", ctx ->
+                        (NAME + CharacterExample.ATTACK).equals(driverVariable(ctx, InputExample.VAR_MONTAGE_STARTED))));
 
-        // 2. the server serves it under the driver's key, and judges the window there
-        s.serverWaitUntil("the server played it from the request", sc ->
-                variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_SERVED) instanceof Integer id && id > 0);
-        s.server("the server's copy carries the driver's key", sc -> {
+        // 2. the server: served under the driver's key, judged there and only there
+        s.serverWaitUntil("the server played it from the request", sc -> {
+            if (!(variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_SERVED) instanceof Integer id) || id <= 0) {
+                return false;
+            }
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             var instances = blueprint == null ? null : blueprint.montages().instances();
-            sc.check("one montage instance on the server", instances != null && instances.size() == 1);
-            sc.check("under the driver's prediction key, not one of its own",
-                    instances != null && !instances.isEmpty() && instances.get(0).predictionKey() != 0);
+            served[0] = id;
+            servedCount[0] = instances == null ? -1 : instances.size();
+            servedKey[0] = instances == null || instances.isEmpty() ? 0 : instances.get(0).predictionKey();
+            var instance = blueprint == null ? null : blueprint.montages().instance(id);
+            attack[0] = instance == null ? null : instance.montage();
+            return true;
+        });
+        s.server("the server's copy carried the driver's key", sc -> {
+            sc.check("one montage instance on the server when it served", servedCount[0] == 1);
+            sc.check("under the driver's prediction key, not one of its own", servedKey[0] != 0);
             sc.check("and nothing was refused",
                     variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_REJECTED) == null);
-            served[0] = (Integer) variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_SERVED);
-            // the montage itself, in hand for the refusal staged below
-            var instance = blueprint == null ? null : blueprint.montages().instance(served[0]);
-            attack[0] = instance == null ? null : instance.montage();
-            sc.check("the attack montage is in hand", attack[0] != null);
+            sc.check("the attack montage is in hand for the refusal below", attack[0] != null);
         });
-        s.fetch(SERVER_POSITION, "where the server's playhead is", Double.class, sc -> {
-            AnimationBlueprintComponent blueprint = serverBlueprint(sc);
-            var instances = blueprint == null ? null : blueprint.montages().instances();
-            return instances == null || instances.isEmpty() ? -1.0 : (double) instances.get(0).position();
-        });
-        // 3. while it still plays: the driver was confirmed, not duplicated; the watcher plays it
-        //    from the record. ⚠️ Before any wait on the window — the montage is short, and every
-        //    barrier between here and there is time it spends playing without anyone looking.
-        s.client(EsMpStage.DRIVER, "the driver's copy was confirmed, not duplicated", b -> b
-                .check("one instance, the one it predicted", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
-                    var instances = blueprint == null ? null : blueprint.montages().instances();
-                    ctx.log("driver instances = " + instances + ", predicted " + predicted[0]);
-                    return instances != null && instances.size() == 1 && instances.get(0).instanceId() == predicted[0];
-                }));
-        s.client(EsMpStage.WATCHER, "the watcher's copy plays it from the server's record", b -> b
-                .timeoutMs(20_000)
-                .waitUntil("the driver's tree reached this copy and the montage is playing here", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
-                    ctx.log("watcher has " + blueprint + ", instances "
-                            + (blueprint == null ? "none" : blueprint.montages().instances()));
-                    return blueprint != null && !blueprint.montages().instances().isEmpty();
-                })
-                .check("no further behind the server than the tick its record is old", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
-                    double server = ctx.get(SERVER_POSITION);
-                    float here = blueprint.montages().instances().get(0).position();
-                    ctx.log("server had " + server + " when asked, the watcher has " + here);
-                    return server >= 0 && here >= server - 0.05f;
-                })
-                .timeoutMs(10_000)
-                .waitUntil("its script heard the start", ctx ->
-                        (NAME + CharacterExample.ATTACK).equals(driverVariable(ctx, InputExample.VAR_ATTACK_STARTED))));
-
-        // 4. the window: judged on the server, only shown on the clients
         s.serverWaitUntil("the damage window opened on the server, where a hit is judged", sc ->
                 CharacterExample.DAMAGE_WINDOW.equals(variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_DAMAGE_WINDOW)));
-        s.client(EsMpStage.WATCHER, "the watcher saw the window's effects and never judged it", b -> b
+        s.allClients("each client saw the window's effects and never judged it", b -> b
                 .timeoutMs(10_000)
                 .waitUntil("its effects", ctx ->
                         CharacterExample.DAMAGE_WINDOW.equals(driverVariable(ctx, InputExample.VAR_WINDOW_FX)))
-                .check("never the judgement", ctx -> driverVariable(ctx, InputExample.VAR_DAMAGE_WINDOW) == null));
-        s.client(EsMpStage.DRIVER, "and so did the driver", b -> b
-                .timeoutMs(10_000)
-                .waitUntil("its effects", ctx ->
-                        CharacterExample.DAMAGE_WINDOW.equals(driverVariable(ctx, InputExample.VAR_WINDOW_FX)))
-                .check("never the judgement", ctx -> driverVariable(ctx, InputExample.VAR_DAMAGE_WINDOW) == null));
+                .check("never the judgement", ctx -> driverVariable(ctx, InputExample.VAR_DAMAGE_WINDOW) == null)
+                .check("and no refusal", ctx -> driverVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null));
 
-        // 5. a refusal: the server's copy is busy with something the clients cannot see
+        // 3. a refusal: the server's copy is busy with something the clients cannot see
         s.serverWaitUntil("the first attack is over on the server", sc -> {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             return blueprint != null && blueprint.montages().instances().isEmpty();
@@ -178,20 +206,19 @@ public class MpAttackScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "the driver clicks again and is refused", b -> b
                 .timeoutMs(10_000)
                 .waitUntil("the first attack is over here too", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
-                    return blueprint != null && blueprint.montages().instances().isEmpty();
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    return instances != null && instances.isEmpty();
                 })
                 .step("click", ctx -> EsMpClient.hold(ctx, InputExample.ATTACK_KEY))
                 .settleMs(150)
                 .step("and let go", EsMpClient::release)
                 .timeoutMs(10_000)
                 .waitUntil("the refusal arrived and the prediction was taken back", ctx -> {
-                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
+                    List<MontageInstance> instances = instancesOn(ctx);
                     Object rejected = driverVariable(ctx, InputExample.VAR_ATTACK_REJECTED);
-                    ctx.log("rejected = " + rejected + ", instances = "
-                            + (blueprint == null ? "none" : blueprint.montages().instances()));
+                    ctx.log("rejected = " + rejected + ", instances = " + instances);
                     return rejected instanceof Integer key && key != 0
-                            && blueprint != null && blueprint.montages().instances().stream().noneMatch(i -> i.isActive());
+                            && instances != null && instances.stream().noneMatch(MontageInstance::isActive);
                 }));
         s.server("the server never served the second one", sc -> {
             sc.check("the refusal was recorded there",
@@ -199,6 +226,58 @@ public class MpAttackScenario implements MPScenario {
             sc.check("and what it served is still the first attack",
                     Integer.valueOf(served[0]).equals(variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_ATTACK_SERVED)));
         });
+
+        // 4. the roll: a tap of shift while walking — predicted, served under the key, and its root
+        //    motion carried to the watcher as a layered move rather than a position
+        s.serverWaitUntil("the server's copy is idle again", sc -> {
+            AnimationBlueprintComponent blueprint = serverBlueprint(sc);
+            return blueprint != null && blueprint.montages().instances().isEmpty();
+        });
+        s.allClients("the driver walks and taps shift, and every copy rolls", b -> b
+                .timeoutMs(10_000)
+                .waitUntil("idle on this copy too", ctx -> {
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    return instances != null && instances.isEmpty();
+                })
+                .step("the driver holds W", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.holdForward(ctx);
+                    }
+                })
+                // walking first, then the tap: the dodge is chorded on Move, which is read a frame late
+                .settleMs(400)
+                .step("and taps shift", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.holdSneakForward(ctx);
+                    }
+                })
+                .settleMs(150)
+                .step("and lets go of everything", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.release(ctx);
+                    }
+                })
+                .timeoutMs(10_000)
+                .waitUntil("the roll plays on this copy, from its forward section — predicted and under a key on the driver", ctx -> {
+                    List<MontageInstance> instances = instancesOn(ctx);
+                    ctx.log((isDriver(ctx) ? "driver" : "watcher") + " instances " + instances);
+                    MontageInstance rolling = instances == null ? null : instances.stream()
+                            .filter(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.isActive())
+                            .findFirst().orElse(null);
+                    if (rolling == null || rolling.position() >= 0.99f) {
+                        return false;
+                    }
+                    return !isDriver(ctx) || rolling.predictionKey() != 0;
+                })
+                .waitUntil("and this copy's mover carries the roll as a layered move", ctx -> {
+                    var mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                    return mover != null && mover.state().layered.moves().stream()
+                            .anyMatch(move -> move instanceof MontageRootMotionMove);
+                }));
+        s.serverWaitUntil("the server served the roll", sc ->
+                variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_DODGE_SERVED) instanceof Integer id && id > 0);
+        s.server("and refused nothing", sc ->
+                sc.check("no roll was rejected", variableOn(sc.player(EsMpStage.DRIVER), InputExample.VAR_DODGE_REJECTED) == null));
 
         s.server("unmount", sc -> EsMpStage.unmount(sc, MOUNT));
         s.teardownAllClients("give the keyboard and the camera back", b -> b
@@ -210,11 +289,24 @@ public class MpAttackScenario implements MPScenario {
         });
     }
 
+    /** Whether this client is the one holding the keyboard. */
+    private static boolean isDriver(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player != null && EsMpStage.DRIVER_NAME.equals(player.getGameProfile().getName());
+    }
+
     /** The driver's animation component as this client has it — its own, or the proxy it draws. */
     @Nullable
     private static AnimationBlueprintComponent montagesOn(TestContext ctx) {
         var player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+    }
+
+    /** The driver's montage instances on this client, or null before the tree has arrived. */
+    @Nullable
+    private static List<MontageInstance> instancesOn(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = montagesOn(ctx);
+        return blueprint == null ? null : blueprint.montages().instances();
     }
 
     /** A variable of the driver's script as this client runs it. */

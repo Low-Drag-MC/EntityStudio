@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.DownTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import org.junit.jupiter.api.Test;
 
@@ -255,6 +257,46 @@ class ActionRuntimeTest {
                 "the first swizzle moved it to an axis this action does not have, so it is gone — "
                         + "the second cannot bring it back");
         assertEquals(TriggerState.NONE, instance.state());
+    }
+
+    /**
+     * A mapping whose only trigger is a chord fires whenever the chord is held — the key it is
+     * bound to does not enter into it. Unreal never meets this because it evaluates a mapping only
+     * on a frame its key produced an event; this runtime evaluates every mapping every frame, so an
+     * author who wants "shift while moving" and writes only the chord gets "moving".
+     */
+    @Test
+    void aChordAloneIsSatisfiedByTheChordAlone() {
+        ChordTrigger whileMoving = new ChordTrigger();
+        whileMoving.chordAction = "es_move";
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
+        Mapping shiftUp = new Mapping(List.of(whileMoving), List.of(), InputValue.of(0f));
+        assertEquals(TriggerState.TRIGGERED, tick(runtime, moving, shiftUp).state(),
+                "the key is up and the action fires anyway — the chord is the only trigger there is");
+    }
+
+    /** Pressed next to the chord is the tap: once, on the frame the key goes down, while moving. */
+    @Test
+    void pressedWithAChordFiresOnceOnThePressWhileTheChordHolds() {
+        ChordTrigger whileMoving = new ChordTrigger();
+        whileMoving.chordAction = "es_move";
+        PressedTrigger pressed = new PressedTrigger();
+        List<InputTrigger> tap = List.of(pressed, whileMoving);
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        TestContext still = new TestContext();
+        TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
+
+        assertEquals(TriggerState.NONE, tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(0f))).state());
+        assertEquals(TriggerState.NONE, tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(1f))).state(),
+                "a press while standing still: the chord blocks it");
+        tick(runtime, still, new Mapping(tap, List.of(), InputValue.of(0f)));
+        ActionInstance onPress = tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f)));
+        assertEquals(TriggerState.TRIGGERED, onPress.state(), "the press, while moving");
+        // held down: the chord is still satisfied, so the action is watched — Ongoing — but the
+        // press is over, so it does not fire again. Ongoing raises neither Started nor Triggered.
+        assertEquals(TriggerState.ONGOING, tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f))).state(),
+                "and holding it down does not fire again");
     }
 
     private static NegateModifier negate() {

@@ -92,6 +92,13 @@ public final class EsFixtures {
      * ahead of the fox's own Run — so the blend space bound to a clip authored for a different rig
      * and reported "joint not in skeleton" twenty-five times, about an asset this scenario never
      * asked for. {@code es_abp_full} was reddened by the same leftover, for the same reason.
+     *
+     * <p>⚠️ And scoped to the <b>fox's own source</b> within the cache, by its uuid. Clip names are
+     * not unique across sources: the day {@code mc_man_fist.glb} arrived with a {@code walk} and a
+     * {@code run} of its own, a case-insensitive scan handed this scenario the fox's Survey and
+     * another rig's walk and run, and three scenarios went red about a rig they never asked for.
+     * A library without a fox falls back to the unscoped scan, so the message is still "no clips"
+     * rather than a null.
      */
     public static List<String> locomotionClips() {
         var cache = EsUiTest.cacheProvider(ClipResource.INSTANCE);
@@ -99,15 +106,31 @@ public final class EsFixtures {
         if (cache == null) {
             return found;
         }
+        String fox = sourceUuid("fox");
+        String marker = fox == null ? null : "/" + fox + "/";
         for (String wanted : List.of("Survey", "Walk", "Run")) {
             for (var entry : cache) {
-                if (cache.getResourceName(entry.getKey()).equalsIgnoreCase(wanted)) {
-                    found.add(entry.getKey().getPathWithType());
+                String ref = entry.getKey().getPathWithType();
+                if (cache.getResourceName(entry.getKey()).equalsIgnoreCase(wanted)
+                        && (marker == null || ref.contains(marker))) {
+                    found.add(ref);
                     break;
                 }
             }
         }
         return found;
+    }
+
+    /** The uuid of the source model with this display name, or null when the library has none. */
+    @Nullable
+    private static String sourceUuid(String displayName) {
+        String[] found = {null};
+        AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, source) -> {
+            if (found[0] == null && name.equalsIgnoreCase(displayName)) {
+                found[0] = source.uuid();
+            }
+        });
+        return found[0];
     }
 
     public static float clipDuration(String ref) {

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import org.jetbrains.annotations.Nullable;
+import java.util.List;
 
 /**
  * <b>Which animation plays which part of a locomotion set</b>, by name, for one source model.
@@ -37,7 +38,12 @@ public record ClipSet(
         @Nullable String strafeLeft,
         @Nullable String strafeRight,
         @Nullable String crouchBack,
-        @Nullable String attack) {
+        @Nullable String attack,
+        @Nullable String dodgeForward,
+        @Nullable String dodgeBack,
+        @Nullable String dodgeLeft,
+        @Nullable String dodgeRight,
+        List<String> animationSources) {
 
     /**
      * <b>The default: a Minecraft character.</b> 472 triangles, 25 joints, 14 clips, and it is
@@ -85,7 +91,9 @@ public record ClipSet(
             "浮起水面", "浮起水面",
             "攀爬", "创造idle", "创造fly", null,
             null, null, null, null,
-            null);
+            "ATK_1",
+            "dodge_f", "dodge_b", "dodge_l", "dodge_r",
+            List.of("mc_man_fist"));
 
     /**
      * Quaternius <b>Universal Animation Library</b> (CC0), 46 clips on a 53-joint humanoid.
@@ -101,7 +109,9 @@ public record ClipSet(
             "Swim_Idle_Loop", "Swim_Fwd_Loop",
             null, null, null, null,
             null, null, null, null,
-            "Sword_Attack_RM");
+            "Sword_Attack_RM",
+            "Roll_RM", null, null, null,
+            List.of());
 
     /**
      * KayKit <b>Adventurers</b> + <b>Character Animations</b> (CC0), on the 41-joint KayKit rig.
@@ -117,9 +127,16 @@ public record ClipSet(
             null, null,
             null, null, null, null,
             "Walking_Backwards", "Running_Strafe_Left", "Running_Strafe_Right", null,
-            null);
+            null,
+            null, null, null, null,
+            List.of());
 
     /** Whether this set can describe moving in a direction other than the one it faces. */
+    /** Whether this set names a dodge for all four directions; the example only offers a dodge then. */
+    public boolean hasDodge() {
+        return dodgeForward != null && dodgeBack != null && dodgeLeft != null && dodgeRight != null;
+    }
+
     /** Whether this source has an attack animation; without one the example plays a stand-in. */
     public boolean hasAttack() {
         return attack != null;

@@ -178,6 +178,12 @@ public final class CharacterExample {
      * "the watcher looked" cannot outrun it; a one-second stand-in was over before the watcher saw it.
      */
     static final float MIN_ATTACK_SECONDS = 3f;
+    /** Suffix of the dodge montage's asset and name, and its four section names. */
+    public static final String DODGE = "Dodge";
+    public static final String DODGE_F = "F";
+    public static final String DODGE_B = "B";
+    public static final String DODGE_L = "L";
+    public static final String DODGE_R = "R";
 
     /**
      * The speeds the locomotion blend space is laid out over, in blocks per second.
@@ -223,7 +229,8 @@ public final class CharacterExample {
                             float bodyLookLeash,
                             List<String> missingClips,
                             InputExample.Built input,
-                            String attackMontageRef) {
+                            String attackMontageRef,
+                            @Nullable String dodgeMontageRef) {
     }
 
 
@@ -251,7 +258,20 @@ public final class CharacterExample {
                                     float bodyLookLeash) {
         SourceModel source = findSource(sourceName);
         String sourceRef = refOf(SourceModelResource.INSTANCE, sourceName);
-        Clips resolved = new Clips(source.uuid(), clips);
+        // the character's own clips first, then the ones its set borrows — mc_man's attack and
+        // dodges live in mc_man_fist, a second export of the same rig with the same skin
+        List<String> clipSources = new ArrayList<>();
+        clipSources.add(source.uuid());
+        for (String extra : clips.animationSources()) {
+            SourceModel borrowed = findSourceOrNull(extra);
+            if (borrowed == null) {
+                EntityStudio.LOGGER.warn("[es] the {} example borrows animations from '{}', which is not "
+                        + "imported — those roles fall back", name, extra);
+                continue;
+            }
+            clipSources.add(borrowed.uuid());
+        }
+        Clips resolved = new Clips(clipSources, clips);
 
         boolean twoDimensional = clips.hasStrafe() && resolved.hasAll(
                 clips.walkBack(), clips.strafeLeft(), clips.strafeRight());
@@ -275,7 +295,9 @@ public final class CharacterExample {
         // as ordinary assets for the same reason the blueprint is — an example nobody can open and
         // edit is a binary blob with a recipe next to it.
         String attackMontageRef = writeAttackMontage(name, resolved);
-        InputExample.Built input = InputExample.build(name, attackMontageRef);
+        float[] dodgeStarts = new float[4];
+        String dodgeMontageRef = writeDodgeMontage(name, resolved, dodgeStarts);
+        InputExample.Built input = InputExample.build(name, attackMontageRef, dodgeMontageRef, dodgeStarts);
 
         var prefabRef = writePrefab(name,
                 buildPrefab(name, source, blueprintRef, bodyLookLeash, input));
@@ -286,7 +308,7 @@ public final class CharacterExample {
         }
         return new Installed(prefabRef, blueprintRef, locomotionRef, crouchRef, swimRef, flyRef,
                 twoDimensional, climbState, glideState, bodyLookLeash,
-                List.copyOf(resolved.missing), input, attackMontageRef);
+                List.copyOf(resolved.missing), input, attackMontageRef, dodgeMontageRef);
     }
 
     /**
@@ -307,6 +329,9 @@ public final class CharacterExample {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
         float duration = clip == null || clip.duration() <= 0f ? 1f : clip.duration();
         boolean standIn = wanted == null || !clipRef.equals(clips.byName.get(wanted));
+        if (!standIn) {
+            clipRef = offeringRootMotion(name + ATTACK + "Clip", clipRef, clip);
+        }
         int laps = standIn ? Math.max(1, (int) Math.ceil(MIN_ATTACK_SECONDS / duration)) : 1;
         MontageSegment segment = new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps);
         float length = duration * laps;
@@ -319,6 +344,77 @@ public final class CharacterExample {
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
                 -1f, true, "", 0, new NotifyEvent[]{window});
         return writeAsset(MontageResource.INSTANCE, name + ATTACK, montage);
+    }
+
+    /**
+     * The dodge montage: <b>one montage, four sections</b> — F, B, L, R — each one direction's clip
+     * laid end to end on the default slot, and none linked to the next, so a play that starts at a
+     * section's start ends at that section's end. The script picks the direction by where it starts
+     * the montage ({@code startAt}), which is what {@code dodgeStarts} hands back: the four section
+     * starts in seconds, in that order.
+     *
+     * <p>Sections rather than four montages because the direction is the only thing that differs,
+     * and because it is the montage feature an author reaches for first — a combo is the same shape
+     * with links. Null when the set has no dodge for every direction, or the source lacks one of
+     * them: there is no half a dodge.
+     */
+    @Nullable
+    static String writeDodgeMontage(String name, Clips clips, float[] dodgeStarts) {
+        ClipSet set = clips.set;
+        if (!set.hasDodge()) {
+            return null;
+        }
+        String[] wanted = {set.dodgeForward(), set.dodgeBack(), set.dodgeLeft(), set.dodgeRight()};
+        String[] sections = {DODGE_F, DODGE_B, DODGE_L, DODGE_R};
+        List<MontageSegment> segments = new ArrayList<>();
+        List<MontageSection> starts = new ArrayList<>();
+        float at = 0f;
+        for (int i = 0; i < 4; i++) {
+            if (!clips.has(wanted[i])) {
+                return null;
+            }
+            String ref = clips.byName.get(wanted[i]);
+            Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+            float duration = clip == null || clip.duration() <= 0f ? 1f : clip.duration();
+            ref = offeringRootMotion(name + DODGE + sections[i], ref, clip);
+            segments.add(new MontageSegment(ref, at, duration));
+            starts.add(new MontageSection(sections[i], at));
+            dodgeStarts[i] = at;
+            at += duration;
+        }
+        Montage montage = new Montage(name + DODGE, Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
+                starts,
+                new MontageBlend(0.05f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, new NotifyEvent[0]);
+        return writeAsset(MontageResource.INSTANCE, name + DODGE, montage);
+    }
+
+    /**
+     * The clip as an editable asset that <b>offers its travel as movement</b> — what an author does
+     * by copying a clip out of the source's cache and ticking Root Motion in the clip editor.
+     *
+     * <p>Two things decide whether a montage moves the body, and the importer only answers one:
+     * it lifts the root's travel into a track, but a clip's {@link Clip#enableRootMotion()} is the
+     * author's call and starts off (Unreal's {@code bEnableRootMotion}, per sequence, same default).
+     * The cache is regenerated on every import, so the flag cannot live there; hence the copy. A clip
+     * with no travel, or one already offering it, is used where it is.
+     */
+    private static String offeringRootMotion(String assetName, String ref, @Nullable Clip clip) {
+        if (clip == null || clip.rootMotion() == null || clip.enableRootMotion()) {
+            return ref;
+        }
+        return writeAsset(ClipResource.INSTANCE, assetName, clip.withRootMotionEnabled(true));
+    }
+
+    @Nullable
+    private static SourceModel findSourceOrNull(String name) {
+        try {
+            return findSource(name);
+        } catch (IllegalStateException missing) {
+            return null;
+        }
     }
 
     // ---- clips ----
@@ -337,12 +433,19 @@ public final class CharacterExample {
         private final List<String> missing = new ArrayList<>();
         private final ClipSet set;
 
-        Clips(String sourceUuid, ClipSet set) {
+        /**
+         * @param sourceUuids the character's own source first, then any the set borrows animations
+         *                    from ({@link ClipSet#animationSources()}); a name found in several is
+         *                    taken from the first
+         */
+        Clips(List<String> sourceUuids, ClipSet set) {
             this.set = set;
-            String marker = "/" + sourceUuid + "/";
-            for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
-                if (entry.getKey().contains(marker)) {
-                    byName.putIfAbsent(entry.getValue(), entry.getKey());
+            for (String uuid : sourceUuids) {
+                String marker = "/" + uuid + "/";
+                for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                    if (entry.getKey().contains(marker)) {
+                        byName.putIfAbsent(entry.getValue(), entry.getKey());
+                    }
                 }
             }
         }
@@ -508,9 +611,12 @@ public final class CharacterExample {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
-        // See the class note: the default keeps a clip's travel in the pose, which for locomotion
-        // means the mesh walks away from the body the mover is moving.
-        blueprint.setRootMotionMode(RootMotionMode.IGNORE_ROOT_MOTION);
+        // Montages move the body (doc 24): the attack lunges and a dodge travels by their clips'
+        // own root motion, carried as layered moves through the mover. Under this mode the
+        // locomotion clips keep their travel in the pose, and can, because none of them has any:
+        // mc_man's walk and run cycles are authored in place — their root never leaves the origin
+        // horizontally — which is what makes Unreal's default the right one here too.
+        blueprint.setRootMotionMode(RootMotionMode.DEFAULT);
 
         declare(blueprint, VarType.FLOAT, SPEED);
         declare(blueprint, VarType.VECTOR, VELOCITY);

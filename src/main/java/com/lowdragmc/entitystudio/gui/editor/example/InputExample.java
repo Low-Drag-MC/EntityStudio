@@ -24,6 +24,8 @@ import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtSetNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -112,17 +114,37 @@ public final class InputExample {
      * server, is served or refused, and hears the damage window on whichever side it is on.
      */
     public static Built build(String name, @Nullable String attackMontageRef) {
+        return build(name, attackMontageRef, null, new float[4]);
+    }
+
+    /**
+     * And with a dodge when {@code dodgeMontageRef} names the four-section montage
+     * {@link CharacterExample#writeDodgeMontage} writes: one action on {@link #DODGE_KEY}, a
+     * <b>tap of shift while moving</b> — the roll of an action game, in whichever direction the
+     * player is already going — and {@code dodgeStarts} the montage's section starts, of which the
+     * script plays the first: this character's body turns to face its movement on its own
+     * ({@code bodyLookLeash}), so "forward" is always the way it is going. The other three sections
+     * are for a strafe-locked character, whose body does not turn.
+     */
+    public static Built build(String name, @Nullable String attackMontageRef,
+                              @Nullable String dodgeMontageRef, float[] dodgeStarts) {
         String prone = CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Prone",
                 new InputActionDef().valueType(InputValueType.BOOL));
         String attack = attackMontageRef == null ? null
                 : CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Attack",
                         new InputActionDef().valueType(InputValueType.BOOL));
+        String dodge = dodgeMontageRef == null ? null
+                : CharacterExample.writeAsset(InputActionResource.INSTANCE, name + "Dodge",
+                        new InputActionDef().valueType(InputValueType.BOOL));
         String context = CharacterExample.writeAsset(InputContextResource.INSTANCE,
-                name + "Controls", controls(prone, attack));
+                name + "Controls", controls(prone, attack, dodge));
         String script = CharacterExample.writeAsset(ScriptResource.INSTANCE, name + "Input",
-                buildScript(prone, attack, attackMontageRef));
+                buildScript(prone, attack, attackMontageRef, dodge, dodgeMontageRef, dodgeStarts));
         return new Built(context, script, attack);
     }
+
+    /** The key the dodge is on: shift, tapped while a direction is held. */
+    public static final String DODGE_KEY = "key.sneak";
 
     /**
      * The built-in bindings, plus this example's own key, plus the mouse.
@@ -140,7 +162,7 @@ public final class InputExample {
      * happily fire alongside anything else on that key. Every <i>built-in</i> binding is a
      * {@code vanilla:} mapping and has none of that problem — see {@link KeySpec}.
      */
-    private static InputContextDef controls(String prone, @Nullable String attack) {
+    private static InputContextDef controls(String prone, @Nullable String attack, @Nullable String dodge) {
         // a copy, because a built-in is shared and read-only — see BuiltinInputs
         InputContextDef context = InputCodecs.readContext(InputCodecs.writeContext(
                 BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
@@ -151,6 +173,18 @@ public final class InputExample {
                 new InputMappingDef(prone).trigger(hold)));
         if (attack != null) {
             context.bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)));
+        }
+        if (dodge != null) {
+            // A tap of shift while moving: shift PRESSED, chorded on the built-in Move — Unreal's
+            // Chord Action trigger next to a Pressed one. The chord is implicit (shift alone does
+            // nothing to this action) and the press is the explicit trigger that makes the key
+            // matter at all: an implicit on its own is satisfied by the chord alone, and this runtime
+            // evaluates every mapping every frame, so walking by itself would dodge. Shift still
+            // sneaks — the built-in binding stands — so a tap crouches for a tick, and a hold sneaks.
+            ChordTrigger whileMoving = new ChordTrigger();
+            whileMoving.chordAction = BuiltinInputs.MOVE;
+            context.bind(new InputBinding(KeySpec.vanilla(DODGE_KEY),
+                    new InputMappingDef(dodge).trigger(new PressedTrigger()).trigger(whileMoving)));
         }
 
         // ⚠️ The mouse — the one binding the built-in controls deliberately leave out, because
@@ -170,7 +204,8 @@ public final class InputExample {
 
     /** One event node per action, each wired to what that action means. */
     private static CompoundTag buildScript(String prone, @Nullable String attack,
-                                           @Nullable String attackMontage) {
+                                           @Nullable String attackMontage, @Nullable String dodge,
+                                           @Nullable String dodgeMontage, float[] dodgeStarts) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -216,13 +251,21 @@ public final class InputExample {
         if (attack != null && attackMontage != null) {
             attackGraph(model, attack, attackMontage);
         }
+        if (dodge != null && dodgeMontage != null) {
+            dodgeGraph(model, dodge, dodgeMontage, dodgeStarts);
+        }
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     // ---- the attack (doc 24 §7) ----
 
     /** The script variables the attack graph writes, so a test — or a Details pane — can read them. */
-    public static final String VAR_ATTACK_STARTED = "AttackStarted";
+    public static final String VAR_MONTAGE_STARTED = "MontageStarted";
+    public static final String VAR_DODGE_SERVED = "DodgeServed";
+    public static final String VAR_DODGE_REJECTED = "DodgeRejected";
+    public static final String RPC_DODGE = "dodge";
+    public static final String RPC_DODGE_REJECTED = "dodge_rejected";
+    private static final String START = "start";
     public static final String VAR_ATTACK_SERVED = "AttackServed";
     public static final String VAR_ATTACK_REJECTED = "AttackRejected";
     public static final String VAR_DAMAGE_WINDOW = "DamageWindow";
@@ -297,7 +340,7 @@ public final class InputExample {
         // 4. what every copy hears: the start, and the window — judged on one side, shown on the other
         NodeModel started = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageStarted.class,
                 new Vector2f(0, 2200));
-        NodeModel noteStart = setVar(model, VAR_ATTACK_STARTED, started, "montage", 320, 2200);
+        NodeModel noteStart = setVar(model, VAR_MONTAGE_STARTED, started, "montage", 320, 2200);
         GraphAuthoring.wire(model, started, "next", noteStart, "trigger");
         NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
                 new Vector2f(0, 2400));
@@ -308,6 +351,73 @@ public final class InputExample {
         GraphAuthoring.wire(model, side, "authority", judged, "trigger");
         NodeModel shown = setVar(model, VAR_WINDOW_FX, window, "name", 620, 2560);
         GraphAuthoring.wire(model, side, "remote", shown, "trigger");
+    }
+
+    /**
+     * The dodge: the attack's shape again, with the section carried as <b>where the montage is
+     * started</b>. This script always starts it at the first section — the roll forward, which for
+     * a body that turns to face its movement is a roll the way the player is going — and sends the
+     * start up with the key, so a strafe-locked variant of this graph only has to choose another.
+     * <pre>
+     * Input Action(dodge).Started ─► Play Montage(dodge, startAt = starts[0])   // predicted
+     *                             └► Call Server RPC "dodge"{key, start}
+     * Server RPC "dodge"{key, start} ─► Branch(Montage Is Playing(dodge)?)
+     *        no  ─► Play Montage(dodge, startAt = start, predictionKey = key)
+     *        yes ─► Call Client RPC "dodge_rejected"{key}
+     * Client RPC "dodge_rejected" ─► Stop Montage(dodge)
+     * </pre>
+     */
+    private static void dodgeGraph(CustomGraphModelImpl model, String dodge, String montage, float[] starts) {
+        float y = 2800;
+        NodeModel pressed = event(model, dodge, y);
+        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 320, y);
+        GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
+        GraphAuthoring.wire(model, pressed, "started", predict, "trigger");
+        NodeModel keyTag = keyTag(model, predict, "key", 320, y + 160);
+        NodeModel startTag = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(720, y + 160));
+        GraphAuthoring.setOption(startTag, "valueType", NbtValueType.FLOAT);
+        GraphAuthoring.setInputConstant(startTag, "key", START);
+        GraphAuthoring.setInputConstant(startTag, "value", starts[0]);
+        GraphAuthoring.wire(model, keyTag, "out", startTag, "tag");
+        NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
+                new Vector2f(960, y));
+        GraphAuthoring.setOption(ask, "name", RPC_DODGE);
+        GraphAuthoring.wire(model, predict, "next", ask, "trigger");
+        GraphAuthoring.wire(model, startTag, "out", ask, "args");
+        y += 300;
+        // the server: one dodge at a time, from the section the client asked for
+        NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y));
+        GraphAuthoring.setOption(request, "name", RPC_DODGE);
+        NodeModel key = readKey(model, request, 240, y + 150);
+        NodeModel start = GraphAuthoring.addNode(model, NbtGetNode.class, new Vector2f(240, y + 250));
+        GraphAuthoring.setOption(start, "valueType", NbtValueType.FLOAT);
+        GraphAuthoring.setInputConstant(start, "key", START);
+        GraphAuthoring.wire(model, request, "args", start, "tag");
+        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, montage, 240, y + 350);
+        NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, y));
+        GraphAuthoring.wire(model, request, "next", gate, "in");
+        GraphAuthoring.wire(model, busy, "playing", gate, "cond");
+        NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, y);
+        GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
+        GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
+        GraphAuthoring.wire(model, start, "out", serve, "startAt");
+        NodeModel served = setVar(model, VAR_DODGE_SERVED, serve, "instanceId", 940, y);
+        GraphAuthoring.wire(model, serve, "next", served, "trigger");
+        NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class, new Vector2f(620, y + 170));
+        GraphAuthoring.setOption(refuse, "name", RPC_DODGE_REJECTED);
+        GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
+        GraphAuthoring.wire(model, request, "args", refuse, "args");
+        NodeModel refused = setVar(model, VAR_DODGE_REJECTED, key, "out", 940, y + 170);
+        GraphAuthoring.wire(model, refuse, "next", refused, "trigger");
+        // the refusal, on the client
+        y += 450;
+        NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class, new Vector2f(0, y));
+        GraphAuthoring.setOption(rejection, "name", RPC_DODGE_REJECTED);
+        NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, y);
+        GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
+        NodeModel rejectedKey = readKey(model, rejection, 320, y + 150);
+        NodeModel rejected = setVar(model, VAR_DODGE_REJECTED, rejectedKey, "out", 620, y);
+        GraphAuthoring.wire(model, stop, "next", rejected, "trigger");
     }
 
     private static NodeModel montageNode(CustomGraphModelImpl model,

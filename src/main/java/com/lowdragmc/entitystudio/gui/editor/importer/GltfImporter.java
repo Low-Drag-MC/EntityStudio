@@ -51,6 +51,14 @@ import java.util.Set;
  * bakes (scale, facing) happen here once, and the runtime never sees glTF again.
  */
 public final class GltfImporter implements ModelImporter {
+
+    /**
+     * Bumped whenever this importer would write different files for the same source and settings,
+     * so that {@link SourceCache} re-parses what it already has. 2: the root motion joint is the
+     * translated joint heading the weighted hierarchy (IK targets and a Blender armature beside or
+     * above the root no longer hide it).
+     */
+    public static final int FORMAT_VERSION = 2;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -96,6 +104,13 @@ public final class GltfImporter implements ModelImporter {
         String[] jointNames = new String[0];
         boolean[] jointIsRoot = new boolean[0];
         Skeleton skeleton;
+        /**
+         * Topological indices of every joint some vertex is weighted to — the deform hierarchy.
+         * Filled by {@link #convertMeshes}, read by {@link #rootMotionJoint}: a rig's IK targets,
+         * aim helpers and pole vectors sit at the top level next to the real root and are animated
+         * in every clip, and they must not be allowed to decide where the character's travel is.
+         */
+        final java.util.Set<Integer> deformJoints = new java.util.HashSet<>();
 
         // bake: applied to roots and static vertices; identity when disabled
         final Quaternionf bakeRotation;
@@ -360,6 +375,7 @@ public final class GltfImporter implements ModelImporter {
                     int[] rawJoints = readInts4(attributes.get("JOINTS_0"), vertexCount);
                     weights = readFloats(attributes.get("WEIGHTS_0"), 4);
                     joints = new byte[vertexCount * 4];
+                    List<NodeModel> skinJoints = skin.getJoints();
                     for (int v = 0; v < vertexCount; v++) {
                         float sum = 0;
                         for (int c = 0; c < 4; c++) sum += weights[v * 4 + c];
@@ -371,6 +387,12 @@ public final class GltfImporter implements ModelImporter {
                         for (int c = 0; c < 4; c++) {
                             // raw skin-order indices — the mesh joint table IS the skin table
                             joints[v * 4 + c] = (byte) rawJoints[v * 4 + c];
+                            if (weights[v * 4 + c] > 0f && rawJoints[v * 4 + c] < skinJoints.size()) {
+                                Integer topo = topoIndexOf.get(skinJoints.get(rawJoints[v * 4 + c]));
+                                if (topo != null) {
+                                    deformJoints.add(topo);
+                                }
+                            }
                         }
                     }
                 }
@@ -516,6 +538,8 @@ public final class GltfImporter implements ModelImporter {
             // every joint this clip animates, in topological (root-first) order — the root motion
             // joint is picked from them afterwards
             java.util.Set<Integer> animatedJoints = new java.util.TreeSet<>();
+            // and the ones it moves, not merely turns: only those can be where the travel is
+            java.util.Set<Integer> translatedJoints = new java.util.HashSet<>();
             for (AnimationModel.Channel channel : animation.getChannels()) {
                 Integer topoIndex = topoIndexOf.get(channel.getNodeModel());
                 if (topoIndex == null) {
@@ -559,6 +583,9 @@ public final class GltfImporter implements ModelImporter {
                     bakeRootTrack(path, interp, values);
                 }
                 animatedJoints.add(topoIndex);
+                if (path == TrackPath.TRANSLATION) {
+                    translatedJoints.add(topoIndex);
+                }
                 tracks.add(new Track(jointNames[topoIndex], path, interp, times, values));
                 duration = Math.max(duration, times[times.length - 1]);
             }
@@ -570,43 +597,102 @@ public final class GltfImporter implements ModelImporter {
                 duration = 1f / 60f;   // single-pose clip
             }
             // after the bake, so the lifted curve and the pose it was lifted from share one frame
-            RootMotionTrack rootMotion = extractRootMotion(name, tracks, rootMotionJoint(animatedJoints), duration);
+            RootMotionTrack rootMotion = extractRootMotion(name, tracks,
+                    rootMotionJoint(animatedJoints, translatedJoints), duration);
             return new Clip(name, duration, settings.defaultLoop(), tracks.toArray(Track[]::new),
                     Clip.NO_NOTIFIES, rootMotion);
         }
 
         /**
          * The joint whose travel is the character's travel — design doc 05's "first animated node on
-         * the scene's root chain". Concretely: the topmost animated joint, provided every other
-         * animated joint hangs below it.
+         * the scene's root chain". Concretely: the topmost animated joint that heads the <b>deform</b>
+         * hierarchy — no ancestor of it carries skin weight, and every animated joint that does
+         * carry weight hangs below it.
          *
          * <p>Not simply "a parentless joint": a Mixamo rig's parentless joint is the Armature, which
          * carries the export's scale/orientation and is never animated, while the thing that walks is
-         * the Hips one level down. Requiring the candidate to be an ancestor of everything else is
-         * what keeps a partial-body clip (an arm-only take, say) from having its shoulder mistaken
-         * for the character root.
+         * the Hips one level down. Requiring the candidate to head the weighted hierarchy is what
+         * keeps a partial-body clip (an arm-only take, say) from having its shoulder mistaken for the
+         * character root: the shoulder has weighted ancestors.
          *
-         * @return the joint name, or null when the animated joints form no single hierarchy
+         * <p>⚠️ And only the <i>weighted</i> joints have to hang below it. A game rig keeps its IK
+         * targets, aim helpers and pole vectors at the top level next to the real root, and every
+         * exported clip animates them; the earlier rule — "every animated joint descends from the
+         * candidate" — took one look at {@code Leg_ik_L} sitting beside {@code Root} and returned
+         * null, so <b>no clip of such a rig ever had its root motion extracted</b>, silently, and a
+         * dodge that travels two blocks in its animation moved the body not at all. A rig with no
+         * skin at all (an animation-only file) still uses the strict rule, having nothing better.
+         *
+         * <p>⚠️ And it has to be a joint the clip <b>moves</b>. A Blender export carries the armature
+         * object as a joint above the real root and gives it a static rotation channel in some
+         * clips and not others; it heads the whole hierarchy, so without this it would be chosen
+         * for exactly those clips, and having no translation to lift, they would come out with no
+         * root motion at all while their siblings had it. A root that only turns has nothing to
+         * extract anyway.
+         *
+         * @param translatedJoints the animated joints with a translation channel
+         * @return the joint name, or null when no animated joint heads the deform hierarchy
          */
         @Nullable
-        String rootMotionJoint(java.util.Set<Integer> animatedJoints) {
+        String rootMotionJoint(java.util.Set<Integer> animatedJoints, java.util.Set<Integer> translatedJoints) {
             if (animatedJoints.isEmpty()) {
                 return null;
             }
-            int candidate = animatedJoints.iterator().next();   // TreeSet: lowest topo index = topmost
-            for (int joint : animatedJoints) {
-                boolean descends = false;
-                for (int walk = joint; walk >= 0; walk = skeleton.joint(walk).parent()) {
-                    if (walk == candidate) {
-                        descends = true;
+            if (deformJoints.isEmpty()) {
+                int candidate = animatedJoints.iterator().next();   // TreeSet: lowest topo index = topmost
+                for (int joint : animatedJoints) {
+                    if (!descends(joint, candidate)) {
+                        return null;
+                    }
+                }
+                return jointNames[candidate];
+            }
+            for (int candidate : animatedJoints) {   // topological: the topmost qualifying joint wins
+                // heads a weighted hierarchy: nothing weighted above it, something weighted below —
+                // an IK target has neither, and is animated in every clip
+                if (!translatedJoints.contains(candidate) || hasWeightedAncestor(candidate)
+                        || !headsSomethingWeighted(candidate)) {
+                    continue;
+                }
+                boolean headsThemAll = true;
+                for (int joint : animatedJoints) {
+                    if (joint != candidate && deformJoints.contains(joint) && !descends(joint, candidate)) {
+                        headsThemAll = false;
                         break;
                     }
                 }
-                if (!descends) {
-                    return null;
+                if (headsThemAll) {
+                    return jointNames[candidate];
                 }
             }
-            return jointNames[candidate];
+            return null;
+        }
+
+        private boolean descends(int joint, int ancestor) {
+            for (int walk = joint; walk >= 0; walk = skeleton.joint(walk).parent()) {
+                if (walk == ancestor) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean headsSomethingWeighted(int joint) {
+            for (int weighted : deformJoints) {
+                if (descends(weighted, joint)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean hasWeightedAncestor(int joint) {
+            for (int walk = skeleton.joint(joint).parent(); walk >= 0; walk = skeleton.joint(walk).parent()) {
+                if (deformJoints.contains(walk)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /**
