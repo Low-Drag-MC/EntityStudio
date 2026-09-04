@@ -162,7 +162,87 @@ public final class ScriptContextGameTest {
     // ---- an entity wearing the script ----
 
     /** A library holding one prefab — a mover and the script — and the script itself. */
-    private record Library(CompoundTag script) implements PrefabAssets.Resolver {
+    /**
+     * Exposed variables (design doc 24 §12.3 item 5). A script declares {@code speed} in the
+     * blackboard's Exposed scope with a default of 2 and a private {@code hidden}; the instance
+     * reads the default until the component is given its own value, which the running script
+     * sees on the next read. The value survives the component's NBT, and a component rebuilt from
+     * it starts its script with the value in place. The private variable cannot be set from
+     * outside.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExposedVariableIsTheInstancesToSet(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(exposedScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent component = scriptOf(helper, entity);
+        EsScriptRunner runner = component.runner();
+        assertEq(helper, "the script reads the declaration's default", 2f, ((Number) runner.variable("seen")).floatValue(), EPS);
+        assertTrue(helper, "nothing overridden yet", component.overriddenVariables().isEmpty());
+
+        component.setVariable("speed", 5f);
+        assertEq(helper, "the component remembers its value", 5f, ((Number) component.variableOverride("speed")).floatValue(), EPS);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and the running script reads it on the next tick", 5f, ((Number) runner.variable("seen")).floatValue(), EPS);
+
+        component.setVariable("hidden", 9f);
+        assertTrue(helper, "a private variable is refused: " + component.overriddenVariables(),
+                !component.overriddenVariables().contains("hidden"));
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and the script still reads its own", 1f, ((Number) runner.variable("hiddenSeen")).floatValue(), EPS);
+
+        CompoundTag saved = component.serialize();
+        ScriptComponent copy = new ScriptComponent();
+        copy.deserialize(saved);
+        assertEq(helper, "the value survives the component's NBT", 5f, ((Number) copy.variableOverride("speed")).floatValue(), EPS);
+
+        // a second body whose script component is rebuilt from that NBT starts with the value in place
+        StudioEntity rebuilt = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        PrefabAssets.installServer(new Library(exposedScript(), saved));
+        IESEntity.of(rebuilt).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(rebuilt);
+        ScriptComponent second = scriptOf(helper, rebuilt);
+        assertEq(helper, "a component rebuilt from the NBT starts its script with the value",
+                5f, ((Number) second.runner().variable("seen")).floatValue(), EPS);
+
+        component.setVariable("speed", null);
+        assertTrue(helper, "cleared, the instance has no value of its own again", component.overriddenVariables().isEmpty());
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "and the script is back on the default", 2f, ((Number) runner.variable("seen")).floatValue(), EPS);
+        helper.succeed();
+    }
+
+    /** Tick → seen = speed (exposed, default 2), hiddenSeen = hidden (private, default 1). */
+    private static CompoundTag exposedScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var speed = (VariableDeclarationModelBase) model.createVariable("speed", float.class, 2f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        speed.setScope(com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope.EXPOSED);
+        var hidden = (VariableDeclarationModelBase) model.createVariable("hidden", float.class, 1f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        var readSpeed = model.createVariableNode(speed, new Vector2f(200, 150), null, null);
+        NodeModel setSeen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(setSeen, "varName", "seen");
+        model.createWire(GraphAuthoring.port(setSeen, "value", true), readSpeed.getOutputPort());
+        GraphAuthoring.wire(model, tick, "next", setSeen, "trigger");
+        var readHidden = model.createVariableNode(hidden, new Vector2f(400, 150), null, null);
+        NodeModel setHiddenSeen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(setHiddenSeen, "varName", "hiddenSeen");
+        model.createWire(GraphAuthoring.port(setHiddenSeen, "value", true), readHidden.getOutputPort());
+        GraphAuthoring.wire(model, setSeen, "next", setHiddenSeen, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private record Library(CompoundTag script, @Nullable CompoundTag savedComponent) implements PrefabAssets.Resolver {
+
+        Library(CompoundTag script) {
+            this(script, null);
+        }
 
         @Nullable
         @Override
@@ -173,6 +253,9 @@ public final class ScriptContextGameTest {
             ESObject root = new ESObject("Root");
             root.addComponent(new CharacterMovementComponent());
             ScriptComponent component = new ScriptComponent();
+            if (savedComponent != null) {
+                component.deserialize(savedComponent);   // a saved prefab's component, values and all
+            }
             component.setScriptRef(SCRIPT_REF);
             root.addComponent(component);
             return root;

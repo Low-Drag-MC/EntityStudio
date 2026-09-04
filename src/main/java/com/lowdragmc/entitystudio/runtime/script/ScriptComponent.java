@@ -16,7 +16,20 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
+import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.Tag;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -72,6 +85,19 @@ public class ScriptComponent extends ESComponent
     @ESAssetRef(InspectorFields.AssetKind.SCRIPT)
     private AssetRef script = AssetRef.EMPTY;
 
+    /**
+     * This instance's values for the script's <b>exposed</b> variables (the blackboard's Exposed
+     * scope — Unreal's Instance Editable), by name, each as LDLib2 serialises a constant of the
+     * declared type. What the Details rows edit and what {@link #setVariable} writes; applied to
+     * the runner's variable store whenever a runner is built, so the graph reads them where an
+     * unset variable would read its declaration's default (design doc 24 §12.3 item 5).
+     *
+     * <p>Kept serialised rather than as values because the declared type — needed to serialise a
+     * value — lives in the script, and the script is not always resolvable when the component is
+     * saved (no tree, a library that has not loaded it yet).
+     */
+    private final java.util.Map<String, CompoundTag> variableOverrides = new java.util.LinkedHashMap<>();
+
     /** Rebuilt when the reference changes or the asset is saved over. */
     @Nullable
     private EsScriptRunner runner;
@@ -116,6 +142,156 @@ public class ScriptComponent extends ESComponent
 
     public void setScriptRef(String ref) {
         this.script = AssetRef.of(ref);
+    }
+
+    /** The Details row's setter: another script means other exposed variables, so the pane rebuilds. */
+    @ConfigSetter(field = "script")
+    public void setScript(AssetRef value) {
+        AssetRef next = value == null ? AssetRef.EMPTY : value;
+        if (next.equals(script)) {
+            return;
+        }
+        script = next;
+        InspectorRefresh.request();
+    }
+
+    // ---- exposed variables (design doc 24 §12.3 item 5) ----
+
+    /**
+     * Sets this instance's value of an exposed variable, or clears it back to the declaration's
+     * default with {@code null}. Takes effect at once on a running script — the next node that
+     * reads the variable sees it — and is saved with the component.
+     *
+     * <p>Needs the script resolvable, for the variable's declared type; a name the script does
+     * not declare as exposed is refused and said so once.
+     */
+    public void setVariable(String name, @Nullable Object value) {
+        EsScriptRunner active = runner();
+        VariableDeclarationModelBase declaration = active == null ? null : exposedVariable(active, name);
+        if (declaration == null) {
+            ESRpc.warnOnce("script-variable:" + script.ref() + ":" + name,
+                    "script {} declares no exposed variable '{}' — the value was not set", script.ref(), name);
+            return;
+        }
+        if (value == null) {
+            variableOverrides.remove(name);
+            active.setVariable(name, declaredDefault(declaration));
+            return;
+        }
+        TypeConstant constant = new TypeConstant();
+        constant.init(declaration.getDataTypeHandle());
+        constant.setValue(value);
+        variableOverrides.put(name, TypeConstant.serializeConstant(constant, ESRegistries.lookup()));
+        active.setVariable(name, constant.getValue());
+    }
+
+    /** This instance's value of an exposed variable, or null when it has none of its own. */
+    @Nullable
+    public Object variableOverride(String name) {
+        CompoundTag tag = variableOverrides.get(name);
+        if (tag == null) {
+            return null;
+        }
+        Constant constant = TypeConstant.deserializeConstant(tag, ESRegistries.lookup());
+        return constant == null ? null : constant.getValue();
+    }
+
+    /** The names this instance has values of its own for. */
+    public java.util.Set<String> overriddenVariables() {
+        return java.util.Collections.unmodifiableSet(variableOverrides.keySet());
+    }
+
+    private void applyOverrides(EsScriptRunner runner) {
+        for (var entry : variableOverrides.entrySet()) {
+            Constant constant = TypeConstant.deserializeConstant(entry.getValue(), ESRegistries.lookup());
+            if (constant != null) {
+                runner.setVariable(entry.getKey(), constant.getValue());
+            }
+        }
+    }
+
+    /** The script's exposed variables, in blackboard order. */
+    static List<VariableDeclarationModelBase> exposedVariables(EsScriptRunner runner) {
+        List<VariableDeclarationModelBase> exposed = new ArrayList<>();
+        for (VariableDeclarationModelBase declaration : runner.graph().graphModel.getGraphVariableModels()) {
+            if (declaration.getScope() == VariableScope.EXPOSED) {
+                exposed.add(declaration);
+            }
+        }
+        return exposed;
+    }
+
+    @Nullable
+    private static VariableDeclarationModelBase exposedVariable(EsScriptRunner runner, String name) {
+        for (VariableDeclarationModelBase declaration : exposedVariables(runner)) {
+            if (name.equals(declaration.getName())) {
+                return declaration;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static Object declaredDefault(VariableDeclarationModelBase declaration) {
+        Constant initial = declaration.getInitializationModel();
+        return initial == null ? null : initial.getValue();
+    }
+
+    /**
+     * The exposed variables as Details rows under the script row, each edited through the
+     * configurator LDLib2 keeps for the declared type — the same one the blackboard's own default
+     * value row uses, here with the variable's name on it.
+     */
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void buildConfigurator(ConfiguratorGroup father) {
+        super.buildConfigurator(father);
+        EsScriptRunner active = runner();
+        if (active == null) {
+            return;
+        }
+        for (VariableDeclarationModelBase declaration : exposedVariables(active)) {
+            String name = declaration.getName();
+            IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(declaration.getDataType());
+            if (accessor == null) {
+                continue;
+            }
+            Object fallback = declaredDefault(declaration);
+            Configurator row = accessor.create(name,
+                    () -> {
+                        Object own = variableOverride(name);
+                        return own == null ? fallback : own;
+                    },
+                    value -> setVariable(name, value), false, null, null);
+            father.addConfigurators(row);
+        }
+    }
+
+    // ---- persistence of the overrides (the @Persisted fields go the usual way) ----
+
+    @Override
+    public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
+        CompoundTag tag = new CompoundTag();
+        for (var entry : variableOverrides.entrySet()) {
+            tag.put(entry.getKey(), entry.getValue().copy());
+        }
+        return tag;
+    }
+
+    @Override
+    public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
+        variableOverrides.clear();
+        if (tag instanceof CompoundTag compound) {
+            for (String key : compound.getAllKeys()) {
+                if (compound.get(key) instanceof CompoundTag value) {
+                    variableOverrides.put(key, value.copy());
+                }
+            }
+        }
+        EsScriptRunner active = runner;
+        if (active != null) {
+            applyOverrides(active);
+        }
     }
 
     // ---- lifecycle ----
@@ -448,6 +624,9 @@ public class ScriptComponent extends ESComponent
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
             index(runner);
+            if (runner != null) {
+                applyOverrides(runner);
+            }
         }
         return runner;
     }

@@ -160,4 +160,12 @@ public final class EsScriptRunner {
     public Object variable(String name) {
         return environment.variables().get(name);
     }
+
+    /**
+     * Sets a graph variable — an instance's value over the declaration's default, which is what
+     * the executor falls back to when the store has nothing under the name (design doc 24 §12.3).
+     */
+    public void setVariable(String name, @Nullable Object value) {
+        environment.variables().put(name, value);
+    }
 }
