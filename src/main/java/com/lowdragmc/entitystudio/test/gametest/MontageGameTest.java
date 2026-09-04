@@ -2,29 +2,20 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -32,16 +23,19 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
 
-import java.util.List;
-
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * A montage on a real entity, driven the way the world drives it (doc 24 §4.9.2): the component
- * advances its montages on the frame before the graph runs, the Slot node poses the entity from
- * the snapshot, the frame's join delivers what the montage queued, and the owner moves by the
- * montage's root motion. Every {@code MontagePlayer} test in JUnit holds the player by hand; these
- * are the only ones that go through {@code AnimationBlueprintComponent}.
+ * A montage on a real entity, driven the way the world drives it (doc 24 §4.9.2): the Slot node
+ * poses the entity from the montage's snapshot, the dispatch delivers what the montage queued, and
+ * the owner moves by the montage's root motion. Every {@code MontagePlayer} test in JUnit holds the
+ * player by hand; these are the only ones that go through {@code AnimationBlueprintComponent}.
+ *
+ * <p>⚠️ <b>The pig here is a SERVER entity, so the tick is what advances its montages</b> (doc 24
+ * §4.5) — a frame is run beside each tick only so the graph has one to pose in. What these pin is
+ * therefore the <i>tick</i> half of §4.9.2. The frame half, where a client copy advances its
+ * montages on the frame and the frame's join delivers the notify, has no entity in a GameTest that
+ * runs a client frame clock; it is {@code es_mp_montage}'s, on the driver and watcher copies.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MontageGameTest {
@@ -53,25 +47,7 @@ public final class MontageGameTest {
 
     /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}, with a {@code Speed} variable. */
     private static AnimationBlueprint slotBlueprint() {
-        AnimGraph main = new AnimGraph(true);
-        var model = main.graphModel;
-        NodeModel output = null;
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof OutputPoseEditorNode) {
-                output = nodeModel;
-            }
-        }
-        NodeModel player = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600, 0));
-        setOption(player, "clip", "idle");
-        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(-300, 0));
-        setOption(slot, "slotName", MontageSlotTrack.DEFAULT_SLOT);
-        wire(model, player, "pose", slot, "source");
-        wire(model, slot, "pose", output, "result");
-
-        AnimationBlueprint blueprint = new AnimationBlueprint(main);
-        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
-        return blueprint;
+        return withFloatVariable(clipBlueprint("idle", MontageSlotTrack.DEFAULT_SLOT), "Speed");
     }
 
     /** {@code On Anim Notify(notify) → Set Speed = value} in the Event Graph. */
@@ -101,12 +77,7 @@ public final class MontageGameTest {
     }
 
     private static Montage montageOf(Clip clip, NotifyEvent... notifies) {
-        return new Montage(clip.name() + "_montage", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                -1f, false, "", 0, notifies);
+        return ESGameTestHelpers.montageOf(clip.name() + "_montage", clip, notifies);
     }
 
     private static float spineX(AnimGraphInstance instance) {
@@ -141,13 +112,20 @@ public final class MontageGameTest {
     private static net.minecraft.world.entity.Entity pigOf;
 
     /**
-     * The whole client-side chain, on one entity: play → the frame advances the montage before
-     * the graph → the Slot node poses from the snapshot → the join delivers the montage's own
-     * queued notify and its branching point into the Event Graph.
+     * The whole chain on a server entity: play → the tick advances the montage → the Slot node
+     * poses from the snapshot the next frame takes → the tick's own dispatch delivers the
+     * montage's queued notify, and its branching point fires inside the crossing tick.
+     *
+     * <p>⚠️ <b>The tick, not the frame's join</b>, and the name says so because it once did not.
+     * A GameTest pig is a server entity, so nothing here exercises the client path where the frame
+     * advances the montage and the frame's join delivers what it queued — that half is asserted on
+     * two real client copies by {@code es_mp_montage} ({@code MpMontageScenario}), where the driver
+     * and the watcher each hear the montage's notify through their own frame clock. Both halves
+     * exist because they are different code, and a green suite here says nothing about the other.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aMontagePlayedOnAnEntityPosesItThroughTheSlotAndItsNotifiesArriveOnTheJoin(GameTestHelper helper) {
+    public static void aMontagePlayedOnAServerEntityPosesItThroughTheSlotAndItsNotifiesArriveOnTheTick(GameTestHelper helper) {
         AnimationBlueprint blueprint = slotBlueprint();
         onNotifySetSpeed(blueprint, "queued_hit", 42f);
         onNotifySetSpeed(blueprint, "branch_hit", 7f);

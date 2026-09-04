@@ -218,15 +218,22 @@ public class ClipNotifyDispatchTest {
     /**
      * A runner that only derives variables is still a complete runner — {@code onNotify} defaults to
      * doing nothing, and the interface stays functional so a lambda is still a runner.
+     *
+     * <p>⚠️ And the delivery still <b>happens</b>: a notify nobody handles is not a notify nobody
+     * dispatched, or an editor's timeline would stop lighting the moment an author's blueprint had
+     * no {@code On Anim Notify} for it.
      */
     @Test
     void aRunnerThatIgnoresNotifiesIsStillValid() {
         AnimGraphInstance inst = instanceWith(footsteps());
         int[] runs = {0};
+        List<String> seen = new ArrayList<>();
+        inst.addNotifyListener(fire -> seen.add(fire.name()));
         inst.setEventGraph((instance, dt) -> runs[0]++);
 
         assertDoesNotThrow(() -> frame(inst, 0.5f));
         assertEquals(1, runs[0]);
+        assertEquals(List.of("footstep_l"), seen, "the crossing was dispatched, just not handled");
     }
 
     // ---- states, through the instance --------------------------------------------------------
@@ -322,12 +329,24 @@ public class ClipNotifyDispatchTest {
         assertSame(host, recorder.lastHost, "and the handler was told what it is playing on");
     }
 
-    /** A handler that throws is disabled for the instance and does not take the frame down. */
+    /**
+     * A handler that throws is disabled and does not take the frame down — with three parts that
+     * each used to be invisible:
+     *
+     * <ul>
+     *   <li>⚠️ <b>It is called exactly once.</b> The old shape counted the calls on the handler and
+     *       never looked at the number, so a mute that did not mute — a handler throwing on every
+     *       crossing for every entity, which is what the latch exists to stop — passed.</li>
+     *   <li>⚠️ <b>Per handler KIND, not per instance.</b> A footstep that throws must not take the
+     *       damage window's handler down with it.</li>
+     *   <li>⚠️ <b>An END still reaches the muted kind</b>, so a window that opened before the
+     *       failure is closed rather than left open for good.</li>
+     * </ul>
+     */
     @Test
-    void aThrowingHandlerIsDisabledNotFatal() {
+    void aThrowingHandlerIsMutedPerKindOnceAndStillHearsAnEnd() {
+        List<String> bombCalls = new ArrayList<>();
         NotifyHandler bomb = new NotifyHandler() {
-            int calls;
-
             @Override
             public NotifyHandlerType<?> type() {
                 return NotifyHandlers.register("es_test:bomb", () -> this);
@@ -335,8 +354,23 @@ public class ClipNotifyDispatchTest {
 
             @Override
             public void notify(NotifyContext ctx) {
-                calls++;
-                throw new IllegalStateException("boom " + calls);
+                bombCalls.add("POINT:" + ctx.name());
+                throw new IllegalStateException("boom");
+            }
+
+            @Override
+            public void begin(NotifyContext ctx) {
+                bombCalls.add("BEGIN:" + ctx.name());
+            }
+
+            @Override
+            public void tick(NotifyContext ctx) {
+                bombCalls.add("TICK:" + ctx.name());
+            }
+
+            @Override
+            public void end(NotifyContext ctx) {
+                bombCalls.add("END:" + ctx.name() + ":" + ctx.reachedEnd());
             }
 
             @Override
@@ -348,14 +382,33 @@ public class ClipNotifyDispatchTest {
             public void load(CompoundTag tag) {
             }
         };
-        Clip clip = withNotifies("walk", "spine", 1f, true, NotifyEvent.point(0.25f, "a").withHandler(bomb),
-                NotifyEvent.point(0.75f, "b").withHandler(bomb));
+        Recorder calm = new Recorder();   // a different kind entirely — es_test:junit_recorder
+        Clip clip = withNotifies("walk", "spine", 1f, true,
+                NotifyEvent.state(0.1f, 0.3f, "w").withHandler(bomb),
+                NotifyEvent.point(0.2f, "boom").withHandler(bomb),
+                NotifyEvent.point(0.6f, "again").withHandler(bomb),
+                NotifyEvent.state(0.75f, 0.15f, "cw").withHandler(calm),
+                NotifyEvent.point(0.8f, "calm").withHandler(calm));
         AnimGraphInstance inst = instanceWith(clip);
         List<String> seen = new ArrayList<>();
-        inst.addNotifyListener(fire -> seen.add(fire.name()));
+        inst.addNotifyListener(fire -> seen.add(fire.name() + ":" + fire.phase()));
 
-        assertDoesNotThrow(() -> frame(inst, 1f));
-        assertEquals(List.of("a", "b"), seen, "both deliveries still reached the listener");
+        assertDoesNotThrow(() -> {
+            frame(inst, 0.15f);   // 0.15: w begins and ticks
+            frame(inst, 0.15f);   // 0.30: "boom" throws — that kind is muted from here
+            frame(inst, 0.2f);    // 0.50: w still queued, but its tick is muted
+            frame(inst, 0.2f);    // 0.70: w's window is behind the playhead, and "again" is crossed
+            frame(inst, 0.2f);    // 0.90: cw begins, "calm" fires
+            frame(inst, 0.05f);   // 0.95: cw's window is behind the playhead
+        });
+
+        assertEquals(List.of("BEGIN:w", "TICK:w", "POINT:boom", "END:w:true"), bombCalls,
+                "one throw, nothing after it except the end of the window it had already opened");
+        assertEquals(List.of("POINT:calm", "BEGIN:cw", "END:cw:true"), calm.calls,
+                "and a handler of another kind is untouched by it");
+        assertTrue(seen.contains("again:POINT"),
+                "the delivery the muted handler did not run still happened: " + seen);
+        assertTrue(seen.contains("w:END"), "and so did the end: " + seen);
     }
 
     /** The editor preview honours a handler's "not in the editor"; a named notify ignores the flag. */

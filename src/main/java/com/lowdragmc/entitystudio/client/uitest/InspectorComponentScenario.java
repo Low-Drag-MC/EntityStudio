@@ -60,6 +60,12 @@ public class InspectorComponentScenario implements UIScenario {
     private static final String PRODUCER = "player_input";
     /** What {@link #PRODUCER} brings along. */
     private static final String COMPANION = "input_context";
+    /** The live speed row, its raw text and the override before typing — see the loop that types into it. */
+    private static final String SPEED_ROW = "es.inspector.speed_row";
+    private static final String SPEED_TEXT = "es.inspector.speed_text";
+    private static final String SPEED_OVERRIDE = "es.inspector.speed_override";
+    /** The name this scenario writes its script asset under — removed again in teardown. */
+    private static final String VARS_ASSET = "UiTestVars";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -253,77 +259,131 @@ public class InspectorComponentScenario implements UIScenario {
         });
 
         // ---- a script's exposed variables are Details rows on its component (doc 24 §12.3 item 5) ----
-        s.group("a script's exposed variable is a row on the script component", g -> g
-                .step("give the subject a script declaring an exposed 'speed' of 2", ctx -> {
-                    String ref = writeVarsScript(false);
-                    var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
-                    script.setScriptRef(ref);
-                    subject(ctx).addComponent(script);
-                    EsUiTest.editor(ctx).onObjectSelected(subject(ctx));
-                })
-                .settleMs(600)
-                // the groups come up folded and build their rows when unfolded; the bar is the fold
-                // control, so a click on its title is what a user does to open it
-                .step("unfold the Script group", ctx -> {
-                    var script = scriptGroup(ctx);
-                    ctx.require("the Script group is in the Inspector", script != null);
-                    ctx.require("and folded to begin with", script.isCollapse());
-                    var title = script.label;
-                    float x = title.getPositionX() + title.getSizeWidth() / 2f;
-                    float y = title.getPositionY() + title.getSizeHeight() / 2f;
-                    ctx.input().mouseDown(x, y, 0);
-                    ctx.input().mouseUp(x, y, 0);
-                })
-                .settleMs(400)
-                .waitUntil("the 'speed' row came up under the script component", ctx -> numberRow(ctx, "speed") != null)
-                .check("and the private 'hidden' one did not", ctx -> numberRow(ctx, "hidden") == null)
-                .check("an exposed Object variable is the Hierarchy-drop reference row, not a number", ctx ->
-                        numberRow(ctx, "weapon") == null
-                                && labelledRow(ctx, "weapon") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator)
-                .check("it shows the declaration's default, exactly 2", ctx -> {
-                    String text = numberRow(ctx, "speed").textField.getText();
-                    ctx.log("speed row shows '" + text + "'");
-                    return Float.parseFloat(text) == 2f;
-                })
-                .step("type 5 into it", ctx -> {
-                    var field = numberRow(ctx, "speed").textField;
-                    float x = field.getPositionX() + field.getSizeWidth() / 2f;
-                    float y = field.getPositionY() + field.getSizeHeight() / 2f;
-                    ctx.input().mouseDown(x, y, 0);
-                    ctx.input().mouseUp(x, y, 0);
-                    for (int i = 0; i < 8; i++) {
-                        ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
-                        ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
-                    }
-                    ctx.input().charTyped('5', 0);
-                    ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
-                    ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
-                })
-                .settleMs(400)
-                .check("the component took it as this instance's value, a Float", ctx -> {
-                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
-                    Object own = script.variableOverride("speed");
-                    ctx.log("override = " + own);
-                    return own instanceof Float f && Math.abs(f - 5f) < 1e-4f;
-                })
-                // the editor runs no script, so this is the store the graph would read, as a Float;
-                // that a running script reads it is ScriptContextGameTest's claim
-                .check("and the runner's store holds it, typed as the declaration is", ctx -> {
-                    var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
-                    Object seen = script.runner() == null ? null : script.runner().variable("speed");
-                    return seen instanceof Float f && Math.abs(f - 5f) < 1e-4f;
-                })
-                // every asset kind is a variable type (doc 24 §12.9): the row is that kind's picker
-                .check("an exposed montage variable is the montage picker row, empty to begin with", ctx -> {
-                    var row = labelledRow(ctx, "attack");
-                    ctx.log("attack row = " + (row == null ? null : row.getClass().getSimpleName()));
-                    // the picker's value is the library path, "" for none — not null
-                    return row instanceof com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?> picker
-                            && (picker.getValue() == null || picker.getValue().isEmpty());
-                })
-                .check("an exposed ESComponent variable is the component-drop reference row", ctx ->
-                        labelledRow(ctx, "brainScript") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator)
-                .screenshot("81_inspector_script_variable"));
+        s.group("a script's exposed variable is a row on the script component", g -> {
+            g.step("give the subject a script declaring an exposed 'speed' of 2", ctx -> {
+                        String ref = writeVarsScript(false);
+                        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                        script.setScriptRef(ref);
+                        subject(ctx).addComponent(script);
+                        EsUiTest.editor(ctx).onObjectSelected(subject(ctx));
+                    })
+                    .settleMs(600)
+                    // the groups come up folded and build their rows when unfolded; the bar is the fold
+                    // control, so a click on its title is what a user does to open it
+                    .step("unfold the Script group", ctx -> {
+                        var script = scriptGroup(ctx);
+                        ctx.require("the Script group is in the Inspector", script != null);
+                        ctx.require("and folded to begin with", script.isCollapse());
+                        var title = script.label;
+                        float x = title.getPositionX() + title.getSizeWidth() / 2f;
+                        float y = title.getPositionY() + title.getSizeHeight() / 2f;
+                        ctx.input().mouseDown(x, y, 0);
+                        ctx.input().mouseUp(x, y, 0);
+                    })
+                    .settleMs(400)
+                    .waitUntil("the 'speed' row came up under the script component", ctx -> numberRow(ctx, "speed") != null)
+                    .check("and the private 'hidden' one did not", ctx -> numberRow(ctx, "hidden") == null)
+                    .check("an exposed Object variable is the Hierarchy-drop reference row, not a number", ctx ->
+                            numberRow(ctx, "weapon") == null
+                                    && labelledRow(ctx, "weapon") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator)
+                    .check("it shows the declaration's default, exactly 2", ctx -> {
+                        String text = numberRow(ctx, "speed").textField.getText();
+                        ctx.log("speed row shows '" + text + "'");
+                        return Float.parseFloat(text) == 2f;
+                    })
+                    .step("click into the speed row", ctx -> {
+                        var row = numberRow(ctx, "speed");
+                        ctx.put(SPEED_ROW, row);
+                        ctx.put(SPEED_TEXT, row.textField.getRawText());
+                        var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                        ctx.put(SPEED_OVERRIDE, String.valueOf(script.variableOverride("speed")));
+                        var field = row.textField;
+                        float x = field.getPositionX() + field.getSizeWidth() / 2f;
+                        float y = field.getPositionY() + field.getSizeHeight() / 2f;
+                        ctx.input().mouseDown(x, y, 0);
+                        ctx.input().mouseUp(x, y, 0);
+                    })
+                    // the text half of this is the reading taken one step earlier, so what it
+                    // actually says is "the click focused this row and did not replace it"
+                    .check("it took the keyboard without replacing the row",
+                            ctx -> speedRowReads(ctx, ctx.get(SPEED_TEXT)));
+            // ⚠️ One keystroke per step, checking after each. Written as a single step — click, eight
+            // backspaces, a '5', Enter — the only assertion was the document at the end, and that is
+            // blind to the exact failure this pane is prone to: the Inspector rebuilds its groups
+            // whenever the document changes, and a row rebuilt under the cursor takes the keyboard
+            // with it, so every keystroke after the first goes nowhere while the end state can still
+            // look right. The identity check below is what says the row survived.
+            //
+            // ⚠️ getRawText(), not getText(): a number field keeps the last text that PARSED in
+            // getText(), so mid-deletion getText() still reads the old value and cannot tell a
+            // keystroke that landed from one that did not.
+            for (int i = 0; i < 8; i++) {
+                int index = i;
+                g.step("backspace " + (index + 1), ctx -> {
+                            ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                            ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+                        })
+                        // ⚠️ The declaration's default is a single character, so only the first of
+                    // these has anything to delete; the rest say "an extra backspace on an empty
+                    // field changes nothing and does not cost the row its keyboard", which is a
+                    // smaller claim but not a vacuous one — a field that re-read its supplier on
+                    // an empty commit would refill itself here.
+                    .check(index == 0 ? "the row is still the same live row, one character shorter"
+                                    : "and a further backspace leaves the empty field alone", ctx -> {
+                            String start = ctx.get(SPEED_TEXT);
+                            String want = start.length() > index
+                                    ? start.substring(0, start.length() - index - 1) : "";
+                            return speedRowReads(ctx, want);
+                        });
+            }
+            // ⚠️ And the deletion never reached the component: an empty field is not a number, so
+            // nothing is committed on the way past. A row that wrote a 0 there would have been
+            // invisible to the single check this replaced, which only ever looked once everything
+            // had been typed — and would have left the instance overriding a variable the author
+            // never meant to touch.
+            g.check("emptying the field wrote nothing: the instance's override is where it was", ctx -> {
+                        var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                        ctx.log("override while empty = " + script.variableOverride("speed")
+                                + ", was " + ctx.<String>get(SPEED_OVERRIDE));
+                        return String.valueOf(script.variableOverride("speed")).equals(ctx.get(SPEED_OVERRIDE));
+                    })
+                    .step("type '5'", ctx -> ctx.input().charTyped('5', 0))
+                    .check("the field reads 5 and the component took it", ctx -> {
+                        var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                        ctx.log("override = " + script.variableOverride("speed"));
+                        return speedRowReads(ctx, "5")
+                                && script.variableOverride("speed") instanceof Float f && Math.abs(f - 5f) < 1e-4f;
+                    })
+                    .step("commit with Enter", ctx -> {
+                        ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                        ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                    })
+                    .settleMs(400)
+                    .check("the component took it as this instance's value, a Float", ctx -> {
+                        var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                        Object own = script.variableOverride("speed");
+                        ctx.log("override = " + own);
+                        return own instanceof Float f && Math.abs(f - 5f) < 1e-4f;
+                    })
+                    // the editor runs no script, so this is the store the graph would read, as a Float;
+                    // that a running script reads it is ScriptContextGameTest's claim
+                    .check("and the runner's store holds it, typed as the declaration is", ctx -> {
+                        var script = (com.lowdragmc.entitystudio.runtime.script.ScriptComponent) component(ctx, "script");
+                        Object seen = script.runner() == null ? null : script.runner().variable("speed");
+                        return seen instanceof Float f && Math.abs(f - 5f) < 1e-4f;
+                    })
+                    // every asset kind is a variable type (doc 24 §12.9): the row is that kind's picker
+                    .check("an exposed montage variable is the montage picker row, empty to begin with", ctx -> {
+                        var row = labelledRow(ctx, "attack");
+                        ctx.log("attack row = " + (row == null ? null : row.getClass().getSimpleName()));
+                        // the picker's value is the library path, "" for none — not null
+                        return row instanceof com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?> picker
+                                && (picker.getValue() == null || picker.getValue().isEmpty());
+                    })
+                    .check("an exposed ESComponent variable is the component-drop reference row", ctx ->
+                            labelledRow(ctx, "brainScript") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator)
+                    .screenshot("81_inspector_script_variable");
+        });
 
         // ---- a component reference is set by dragging a component's bar onto the row (doc 24 §12.9) ----
         // the source is the Script group's own bar: pressing it must not fold the group, or the row
@@ -377,6 +437,48 @@ public class InspectorComponentScenario implements UIScenario {
 
         s.settleMs(300).screenshot("82_inspector_after");
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        // ⚠️⚠️ <b>Take the script asset back out of the library.</b> This scenario writes
+        // UiTestVars (twice — the save-over group writes it again) and the library survives between
+        // runs, so without this every run leaves one more behind for the script picker to list.
+        // The same leak once grew InputAssetScenario's contexts list to four times its panel's
+        // height and pushed the cell it clicks off the bottom of the screen, failing several steps
+        // from the cause; removing it is not weakening anything, because everything asserted about
+        // this asset has already run by the time teardown does.
+        s.teardown("take the script this scenario wrote back out of the library", ctx -> {
+            var provider = EsUiTest.fileProvider(
+                    com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource.INSTANCE);
+            if (provider == null) {
+                ctx.log("no writable script provider to clean");
+                return;
+            }
+            List<com.lowdragmc.lowdraglib2.editor.resource.IResourcePath> doomed = new java.util.ArrayList<>();
+            for (var entry : provider) {
+                if (VARS_ASSET.equals(provider.getResourceName(entry.getKey()))) {
+                    doomed.add(entry.getKey());
+                }
+            }
+            ctx.log("removing " + doomed.size() + " leftover " + VARS_ASSET);
+            doomed.forEach(provider::removeResource);
+        });
+    }
+
+    /**
+     * The speed row is still the one clicked, still focused, and reads {@code want}.
+     *
+     * <p>The identity is the load-bearing half: the Inspector rebuilds its groups when the document
+     * changes, and a row rebuilt under the cursor takes the keyboard with it — after which every
+     * remaining keystroke goes nowhere while the field left on screen still shows the one that did
+     * land.
+     */
+    private static boolean speedRowReads(TestContext ctx, String want) {
+        var row = numberRow(ctx, "speed");
+        if (row == null || row != ctx.<Object>get(SPEED_ROW)) {
+            ctx.log("the speed row was replaced mid-typing: " + row);
+            return false;
+        }
+        String reads = row.textField.getRawText();
+        ctx.log("speed field '" + reads + "', wanted '" + want + "', focused " + row.textField.isFocused());
+        return reads.equals(want) && row.textField.isFocused();
     }
 
     private static final String UNFOLDED = "es.inspector.unfolded_groups";

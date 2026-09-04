@@ -108,6 +108,37 @@ class NotifyCodecTest {
         assertEquals(0.5f, back.time(), 1e-6f);
     }
 
+    /**
+     * ⚠️ <b>The clamps in {@code read} are the whole reason a corrupt file is openable at all.</b>
+     * {@link NotifyEvent}'s compact constructor <i>throws</i> on a negative duration, a negative
+     * track and a chance outside {@code [0, 1]} — and it is right to; a notify cannot mean those
+     * things. So a file carrying any of them arrives here and either loads as something playable
+     * or takes the whole clip down with it, and nothing said which.
+     */
+    @Test
+    void aCorruptFileReadsAsSomethingPlayable() {
+        CompoundTag tag = NotifyCodec.write(NotifyEvent.point(0.5f, "hit"));
+        tag.putFloat("duration", -1f);
+        tag.putInt("track", -3);
+        tag.putFloat("chance", 7f);
+        tag.putString("tickType", "SOMETHING_ELSE");
+
+        NotifyEvent back = NotifyCodec.read(tag);
+
+        assertEquals(0f, back.duration(), 0f, "a negative duration is a point, not an exception");
+        assertFalse(back.isState());
+        assertEquals(0, back.track(), "and a negative lane is the first one");
+        assertEquals(1f, back.triggerChance(), 0f, "a chance above one is certainty");
+        assertEquals(NotifyTickType.QUEUED, back.tickType(),
+                "and a tick type this build does not have is the safe reading");
+        assertEquals("hit", back.name(), "everything else about it survived");
+        assertEquals(0.5f, back.time(), 1e-6f);
+
+        // the other end of the chance range, which a `max` on its own would let straight through
+        tag.putFloat("chance", -2f);
+        assertEquals(0f, NotifyCodec.read(tag).triggerChance(), 0f);
+    }
+
     /** The clip codec writes the new list and still reads the old one. */
     @Test
     void anOldClipsEventsListReadsAsPoints() {

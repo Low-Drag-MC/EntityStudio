@@ -51,6 +51,31 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * runtime's rpc slots. The message is fed back through the receive paths on the same process, so
  * the codec and the addressing are exercised; the other two copies — the client that owns the
  * entity and the one that only watches — are {@code es_mp_script_rpc}'s.
+ *
+ * <h2>⚠️ Two things here provably cannot be, and are not silently skipped</h2>
+ *
+ * <ol>
+ *   <li><b>The multicast's fan-out is never delivered.</b> {@code ESRpc.call} ends a multicast with
+ *       {@code for (ServerPlayer watcher : ESStateSync.recipients(level, host)) sendToPlayer(..)},
+ *       and neither half of that can run here. A GameTest level has no players, so the list is
+ *       empty; and the only players one can make, {@code helper.makeMockServerPlayerInLevel},
+ *       carry a connection that has negotiated no channels, so the first {@code sendToPlayer}
+ *       would throw {@code Payload entitystudio:rpc may not be sent to the client!}
+ *       ({@code NetworkRegistry.checkPacket} → {@code ServerCommonPacketListenerImpl.send}). The
+ *       same fact is why {@code VanillaMovementGameTest} and {@code OrientationGameTest} both say
+ *       a mock player cannot carry a prefab. What is asserted below is therefore everything up to
+ *       the send — that the call runs here, that it reports itself sent, and that its message
+ *       decodes back into the same call on a receiver. That the copies really get it is
+ *       {@code es_mp_script_rpc}'s, on two real connections.</li>
+ *   <li><b>The accepting side of the owner gate cannot be reached.</b> {@code receiveOnServer}
+ *       accepts only when the entity the message names <i>is</i> the sender, which needs an rpc
+ *       component on a tree mounted on a {@code ServerPlayer} — and mounting is a replicated data
+ *       attachment, whose sync throws on a mock player's connection for the reason above. So the
+ *       {@code CONTROL}-mount rule behind that gate has no negative test here either. Both are
+ *       exercised by {@code es_mp_script_rpc}, where a real client's Server RPC is accepted and
+ *       run. What this file pins is the two ways the gate <b>rejects</b>, which is what a mutation
+ *       removing it would break.</li>
+ * </ol>
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class RpcGameTest {
@@ -71,6 +96,8 @@ public final class RpcGameTest {
 
         int lastInt;
         boolean allow = true;
+        /** Makes the multicast's own handler blow up, without touching its validator. */
+        boolean shoutThrows;
 
         @Override
         public String type() {
@@ -86,9 +113,16 @@ public final class RpcGameTest {
                     }, (self, args, call) -> self.allow)
                     .client("pong", RpcArgs.of(RpcArgType.STRING),
                             (self, args, call) -> CALLS.add("pong:" + args[0]))
-                    .multicast("shout", RpcArgs.of(RpcArgType.STRING, RpcArgType.VEC3), (self, args, call) ->
-                            CALLS.add("shout:" + args[0] + ":" + ((Vector3f) args[1]).x
-                                    + ":" + (call.local() ? "local" : "remote")));
+                    // ⚠️ The switch makes the handler itself blow up, which is a different outcome
+                    // from a validator saying no: one leaves the server having decided the event
+                    // happened, the other leaves it having decided nothing.
+                    .multicast("shout", RpcArgs.of(RpcArgType.STRING, RpcArgType.VEC3), (self, args, call) -> {
+                        if (self.shoutThrows) {
+                            throw new IllegalStateException("the shout handler blew up");
+                        }
+                        CALLS.add("shout:" + args[0] + ":" + ((Vector3f) args[1]).x
+                                + ":" + (call.local() ? "local" : "remote"));
+                    });
         }
     }
 
@@ -195,40 +229,118 @@ public final class RpcGameTest {
         helper.succeed();
     }
 
-    /** A multicast runs on the server, and its message decodes back to the same call on a receiver. */
+    /**
+     * A multicast runs on the server first, and reports itself sent — <b>including when its own
+     * handler threw</b>.
+     *
+     * <p>Unreal's rule and doc 24 §6's: once the server's handler has been called the event has
+     * happened, and the copies' handlers are not the one that failed, so they are still told. The
+     * return value is the whole observable here (see the class note on why the send itself cannot
+     * be), and it is not a formality: it is exactly what a {@code ran != Outcome.RAN} in place of
+     * {@code ran == Outcome.REFUSED} would turn from true into false, silently swallowing the
+     * broadcast for every copy whenever one server-side handler had a bad day.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aMulticastRunsLocallyAndItsMessageDecodesToTheSameCall(GameTestHelper helper) {
+    public static void aMulticastRunsHereFirstAndIsStillSentWhenItsOwnHandlerThrows(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
         assertTrue(helper, "the multicast ran", ping.rpc("shout", "hi", new Vector3f(1, 2, 3)));
         assertEq(helper, "locally, first", List.of("shout:hi:1.0:local"), PingComponent.CALLS);
 
+        ping.shoutThrows = true;
+        PingComponent.CALLS.clear();
+        assertTrue(helper, "a handler that threw is still a broadcast: the server has decided the "
+                + "event happened", ping.rpc("shout", "again", new Vector3f(1, 2, 3)));
+        assertTrue(helper, "and nothing was recorded here, because it is this handler that failed: "
+                + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+
+        // The contrast, so "true" above is not simply what this method always returns. ⚠️ It is
+        // drawn on the SERVER kind, because it cannot be drawn on this one: ESRpcSchema.Builder
+        // offers no validator overload for multicast, so no multicast in the mod has one and the
+        // `ran == REFUSED` arm of the multicast case has nothing anywhere that can reach it. That
+        // arm is therefore uncovered — a mutation deleting it would let a refused multicast fan
+        // out — and it is uncovered because there is no way to declare the validator it guards.
+        ping.shoutThrows = false;
+        ping.allow = false;
+        assertTrue(helper, "while a server call the validator refused reports itself not sent",
+                !ping.rpc("ping", 1));
+        helper.succeed();
+    }
+
+    /** A multicast's message decodes back into the same call, with the same arguments, on a receiver. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMulticastsMessageDecodesToTheSameCallOnAReceiver(GameTestHelper helper) {
+        StudioEntity entity = mounted(helper, null);
+        PingComponent ping = pingOf(helper, entity);
         byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("shout"), new Object[]{"hi", new Vector3f(1, 2, 3)});
         assertTrue(helper, "the call encodes", message != null);
+        assertTrue(helper, "and encoding it ran nothing: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
         ESRpc.receiveOnClient(message, helper.getLevel());
-        assertEq(helper, "and a receiver runs the same handler with the same arguments, as remote",
-                List.of("shout:hi:1.0:local", "shout:hi:1.0:remote"), PingComponent.CALLS);
+        assertEq(helper, "a receiver runs the same handler with the same arguments, as remote",
+                List.of("shout:hi:1.0:remote"), PingComponent.CALLS);
         helper.succeed();
     }
 
     /**
-     * A server call is accepted only from the player the entity <b>is</b>. A mock player is not this
-     * entity, so the message is dropped before any handler sees it.
+     * A server call is accepted only from the player the entity the message names <b>is</b>. Two
+     * senders, two different reasons the gate says no, and they are two tests in one method because
+     * one of them alone does not pin the rule.
+     *
+     * <ol>
+     *   <li>the message names <b>this pig-shaped entity</b>, which is not a player at all;</li>
+     *   <li>the message names <b>another player</b>, so the drop is not merely "the named entity
+     *       is not a player".</li>
+     * </ol>
+     *
+     * <p>⚠️ Case 2 is weaker than it looks and is written down as such. A GameTest cannot give a
+     * mock player a tree (see the class note), so a message naming one resolves to no component
+     * either way: with the gate, it is dropped at the gate; without it, {@code resolve} finds
+     * nothing and the call is <b>held</b> for a tree that will never come. Both leave the handler
+     * unrun, so this pins the outcome an author cares about — one player's call on another's body
+     * runs nothing — and not the line that produces it. The line itself is covered where the
+     * accepting side exists, in {@code es_mp_script_rpc}.
+     *
+     * <p>The accepting side is not here and cannot be — see the class note: a tree cannot be
+     * mounted on a mock player, so no message a GameTest can build ever names its own sender's
+     * body. {@code es_mp_script_rpc} accepts one, from a real client.
      */
     @GameTest(template = "empty", batch = "esMockPlayer")
     @PrefixGameTestTemplate(false)
-    public static void aServerCallFromAnotherPlayerIsRejected(GameTestHelper helper) {
+    public static void aServerCallForAnEntityTheSenderIsNotIsDropped(GameTestHelper helper) {
         StudioEntity entity = mounted(helper, null);
         PingComponent ping = pingOf(helper, entity);
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[]{3});
         var stranger = helper.makeMockServerPlayerInLevel();
+        var victim = helper.makeMockServerPlayerInLevel();
         try {
             ESRpc.receiveOnServer(message, stranger);
-            assertTrue(helper, "nothing ran: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+            assertTrue(helper, "a call for an entity that is not the sender ran nothing: "
+                    + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
             assertEq(helper, "and the argument never landed", 0, ping.lastInt);
+
+            // the same call, re-addressed to a second player: still not the sender, still refused,
+            // and this time the named entity IS a player
+            ESStateBytes out = new ESStateBytes();
+            out.varInt(victim.getId());
+            out.i16(runtime.rpcShapeHash());
+            out.varInt(runtime.rpcSlotOf(ping));
+            out.varInt(ping.rpcSchema().indexOf("ping"));
+            ping.rpcSchema().byName("ping").args().write(out, new Object[]{5});
+            ESRpc.receiveOnServer(out.toByteArray(), stranger);
+            assertTrue(helper, "nor did one player's call on ANOTHER player's body: " + PingComponent.CALLS,
+                    PingComponent.CALLS.isEmpty());
+            assertEq(helper, "and that argument never landed either", 0, ping.lastInt);
         } finally {
+            // ⚠️ …and the held call with them. A message for an entity with no tree is parked in
+            // ESRpc's static pending map, keyed by entity id, and these two entities are about to
+            // stop existing — leaving it there would hand the next test in this batch a call
+            // waiting on an id the level may hand out again.
+            ESRpc.clearPending(false);
             helper.getLevel().getServer().getPlayerList().remove(stranger);
+            helper.getLevel().getServer().getPlayerList().remove(victim);
         }
         helper.succeed();
     }

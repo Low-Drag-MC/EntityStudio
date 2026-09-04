@@ -260,7 +260,13 @@ public class PrefabAssetScenario implements UIScenario {
                             sc.player().createCommandSourceStack().withPermission(4)
                                     .withSuppressedOutput(),
                             "es mount @s " + MOUNT + " " + sc.get(PREFAB) + " additive"));
+            // ⚠️ The wait is what the check is waiting FOR — the mount has to cross to this client
+            // and its tick has to build a tree from it — so it hangs off a step of its own.
+            // settleMs binds to the NEXT step and waits AFTER that step's body, so as
+            // `.settleMs(1500).check(..)` the check ran on the default sixty milliseconds and the
+            // second and a half were spent once it had already passed or failed.
             g.settleMs(1500)
+                    .step("let the mount reach this client and its tick build a tree", ctx -> {})
                     .check("the client built the tree and the game is still running", ctx -> {
                         var instance = com.lowdragmc.entitystudio.runtime.entity.IESEntity
                                 .of(ctx.mc().player).esInstance(MOUNT);

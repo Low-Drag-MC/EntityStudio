@@ -67,6 +67,8 @@ public class MpAttackScenario implements MPScenario {
     private static final String MOUNT = "body";
     private static final String NAME = "Character";
     private static final String PREDICTED = "es.mp.attack.predicted";
+    /** The dodge instances this copy could already see when the walk ended — none, if all is well. */
+    private static final String ROLLS_BEFORE_TAP = "es.mp.attack.rolls_before_tap";
     private static final String MISSING =
             "this process has no " + CHARACTER + " — the example character comes from a .glb that is "
                     + "not in the repository. Build it once with `gradlew runClient -PldTest=es_character` "
@@ -94,25 +96,37 @@ public class MpAttackScenario implements MPScenario {
         s.serverWaitUntil("the server builds its tree and has a mover", sc -> EsMpStage.driverMover(sc) != null);
 
         // what the server's montage player reports opening: written on the server thread by its
-        // listener, read by later server steps
+        // listener, read by later server steps.
+        // ⚠️ Kept in a local so teardown can take it off again. It is the one global registration
+        // this suite makes with no inverse, and {@code addListener} dedupes by identity — so a
+        // second run in the same session would stack a second listener, feeding a {@code
+        // serverWindows} nobody reads. Unmounting does carry the player away with the tree, which
+        // is what has kept this harmless rather than what makes it right.
         List<String> serverWindows = new CopyOnWriteArrayList<>();
+        MontageListener[] windowListener = new MontageListener[1];
         s.server("listen on the server for the damage window", sc -> {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             sc.check("the server's copy has its animation component", blueprint != null);
             if (blueprint != null) {
-                blueprint.montages().addListener(new MontageListener() {
+                windowListener[0] = new MontageListener() {
                     @Override
                     public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
                         serverWindows.add(notifyName);
                     }
-                });
+                };
+                blueprint.montages().addListener(windowListener[0]);
             }
         });
         s.client(EsMpStage.DRIVER, "the driver wears it", b -> b
                 .step("get behind the body", EsMpClient::thirdPerson)
                 .timeoutMs(25_000)
                 .waitUntil("the tree builds here and takes the controls", ctx -> EsMpClient.ownMover(ctx) != null)
-                .settleMs(1_000));
+                // ⚠️ With a step to hang it off. settleMs binds to the NEXT step and waits after
+                // that step's body, so the trailing `.settleMs(1_000)` this replaced was never
+                // consumed by anything: the block ended, the builder went with it, and the second
+                // the author wanted between taking the controls and the first click never passed.
+                .settleMs(1_000)
+                .step("let the controls settle before anything is pressed", ctx -> {}));
         s.client(EsMpStage.WATCHER, "the watcher can see it", b -> b
                 .timeoutMs(25_000)
                 .waitUntil("the driver's tree reached this copy", ctx -> montagesOn(ctx) != null));
@@ -130,7 +144,10 @@ public class MpAttackScenario implements MPScenario {
                         EsMpClient.hold(ctx, InputExample.ATTACK_KEY);
                     }
                 })
+                // ⚠️ settleMs binds to the NEXT step and waits after its body, so the hold needs a
+                // step of its own to be held for — on the release step it was held for ~60 ms
                 .settleMs(150)
+                .step("holds it", ctx -> {})
                 .step("and lets go", ctx -> {
                     if (isDriver(ctx)) {
                         EsMpClient.release(ctx);
@@ -168,7 +185,14 @@ public class MpAttackScenario implements MPScenario {
                 // the tick the server plays), short enough that the clip is still playing. A record
                 // that had NOT recognised the prediction would have played a second instance and
                 // blended the predicted one out, and the id would differ.
+                //
+                // ⚠️⚠️ The 400 ms are the substance, so they get a step to hang off. settleMs binds
+                // to the NEXT step and waits AFTER that step's body — so as `.settleMs(400).check(..)`
+                // the check ran on the default sixty milliseconds, quite possibly before the
+                // server's record had been sent at all, and "confirmed rather than replaced" was
+                // being asked of a copy that had only ever seen its own prediction.
                 .settleMs(400)
+                .step("let the server's record make the round trip", ctx -> {})
                 .check("on the driver, the server's record confirmed the prediction rather than replacing it "
                         + "(a watcher has nothing to confirm and passes)", ctx -> {
                     if (!isDriver(ctx)) {
@@ -277,12 +301,26 @@ public class MpAttackScenario implements MPScenario {
                     }
                 })
                 // walking first, then the tap: the dodge is chorded on Move, which is read a frame late
+                //
+                // ⚠️ The 600 ms are the substance of the check below, so they hang off a step of
+                // their own. settleMs binds to the NEXT step and waits AFTER its body, so
+                // `.settleMs(600).check(..)` asked "has walking started a roll?" after the default
+                // sixty milliseconds — three frames — and then waited 600 ms with nobody looking.
                 .settleMs(600)
+                .step("watch the driver walk, touching nothing else", ctx -> {})
                 // a chorded action enters evaluation the moment its chord is met, and that is
                 // Started — a graph listening to Started rolls on W alone. This copy has watched
                 // the driver walk for 600 ms: nothing may have rolled yet.
                 .check("walking alone started no roll on this copy", ctx -> {
                     List<MontageInstance> instances = instancesOn(ctx);
+                    ctx.log("after the walk: " + instances);
+                    // ⚠️ Remembered as well as asserted, so the wait below cannot be satisfied by a
+                    // roll that started during the walk — a check records a failure and lets the
+                    // scenario carry on, and the next thing that happens is a wait for exactly the
+                    // instance that should not exist yet
+                    ctx.put(ROLLS_BEFORE_TAP, instances == null ? List.of() : instances.stream()
+                            .filter(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()))
+                            .map(MontageInstance::instanceId).toList());
                     return instances != null && instances.stream()
                             .noneMatch(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()));
                 })
@@ -292,6 +330,7 @@ public class MpAttackScenario implements MPScenario {
                     }
                 })
                 .settleMs(150)
+                .step("holds it", ctx -> {})
                 .step("and lets go of everything", ctx -> {
                     if (isDriver(ctx)) {
                         EsMpClient.release(ctx);
@@ -301,8 +340,13 @@ public class MpAttackScenario implements MPScenario {
                 .waitUntil("the roll plays on this copy, from its forward section — predicted and under a key on the driver", ctx -> {
                     List<MontageInstance> instances = instancesOn(ctx);
                     ctx.log((isDriver(ctx) ? "driver" : "watcher") + " instances " + instances);
+                    List<Integer> before = ctx.get(ROLLS_BEFORE_TAP);
                     MontageInstance rolling = instances == null ? null : instances.stream()
                             .filter(i -> (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.isActive())
+                            // ⚠️ Not one that was already there when the walk ended: this wait is
+                            // the other half of "walking alone started no roll", and without the
+                            // filter a roll the walk had wrongly started would satisfy it
+                            .filter(i -> !before.contains(i.instanceId()))
                             .findFirst().orElse(null);
                     if (rolling == null || rolling.position() >= 0.99f) {
                         return false;
@@ -326,6 +370,12 @@ public class MpAttackScenario implements MPScenario {
                 .step("release", EsMpClient::release)
                 .step("first person", EsMpClient::firstPerson));
         s.teardownServer("hand the driver back to vanilla", sc -> {
+            // the listener first, and guarded: teardown runs after success, failure AND abort, so
+            // the tree it was attached to may already be gone
+            AnimationBlueprintComponent blueprint = serverBlueprint(sc);
+            if (blueprint != null && windowListener[0] != null) {
+                blueprint.montages().removeListener(windowListener[0]);
+            }
             EsMpStage.unmount(sc, MOUNT);
             EsMpStage.creative(sc);
         });

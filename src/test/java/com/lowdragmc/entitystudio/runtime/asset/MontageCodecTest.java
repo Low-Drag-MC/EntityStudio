@@ -104,7 +104,34 @@ class MontageCodecTest {
         Montage back = MontageCodec.read(tag);
         assertEquals(0.5f, back.blendIn().time(), 0f);
         assertEquals(AlphaBlendOption.DEFAULT, back.blendIn().option());
-        assertEquals(0, back.sectionCount());
         assertEquals(0, back.slotTrackCount());
+    }
+
+    /**
+     * ⚠️ A file that lists <b>no</b> sections — hand-written, or written before the editor insisted
+     * on one — is given the default section rather than read as having none. A montage with no
+     * section at 0 has no section under its playhead either, which the sub-stepper reads as
+     * {@code INVALID_SECTION} and answers by blending straight out: the montage would play for
+     * exactly zero sub-steps with nothing saying why. Unreal's {@code EnsureStartingSection} is the
+     * same rule in the same place.
+     */
+    @Test
+    void aFileThatListsNoSectionsIsGivenTheDefaultOne() {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", "m");
+        Montage back = MontageCodec.read(tag);
+
+        assertEquals(1, back.sectionCount());
+        assertEquals(Montage.DEFAULT_SECTION, back.sectionName(0));
+        assertEquals(0f, back.section(0).time(), 0f);
+        assertFalse(back.section(0).hasNext(), "one section going nowhere: it ends where the montage does");
+
+        // and a file that lists its own keeps them, rather than being given one on top
+        Montage listed = MontageCodec.read(MontageCodec.write(new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 2f)))),
+                List.of(new MontageSection("Start", 0f, "End"), new MontageSection("End", 1f)),
+                MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0, Clip.NO_NOTIFIES)));
+        assertEquals(2, listed.sectionCount());
+        assertEquals("Start", listed.sectionName(0));
     }
 }

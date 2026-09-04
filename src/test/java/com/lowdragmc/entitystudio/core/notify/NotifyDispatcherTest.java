@@ -31,6 +31,15 @@ class NotifyDispatcherTest {
         return queue;
     }
 
+    /** The same crossings, attributed to montage play {@code instanceId} rather than to a clip player. */
+    private static NotifyQueue queueFrom(int instanceId, NotifyEvent... events) {
+        NotifyQueue queue = new NotifyQueue();
+        for (NotifyEvent event : events) {
+            queue.add(event, CLIP, 1f, 0f, false, true, instanceId);
+        }
+        return queue;
+    }
+
     private static List<String> fired(NotifyDispatcher dispatcher, NotifyQueue queue, float dt) {
         List<String> out = new ArrayList<>();
         dispatcher.dispatch(queue, dt, fire -> out.add(fire.name() + ":" + fire.phase()
@@ -181,6 +190,87 @@ class NotifyDispatcherTest {
         assertEquals(1, out.stream().filter(s -> s.startsWith("b:")).count(), "b ended once: " + out);
         assertEquals(List.of("c:END(all)"), out.stream().filter(s -> s.startsWith("c:")).toList(),
                 "c was ended by the stop, and not ticked afterwards: " + out);
+    }
+
+    /**
+     * ⚠️ One window, two plays of the montage that carries it — two states, not one. Two slots, or
+     * a group that does not stop its previous, put the same montage on the character twice, and a
+     * handler counting "how many of me are open" has to see two. What tells them apart is the
+     * montage instance id on the reference; the window itself is identical.
+     */
+    @Test
+    void oneWindowFromTwoMontagePlaysIsTwoStates() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
+        NotifyQueue queue = queueFrom(1, w);
+        queue.add(w, CLIP, 1f, 0f, false, true, 2);
+
+        assertEquals(List.of("w:BEGIN", "w:BEGIN", "w:TICK", "w:TICK"), fired(dispatcher, queue, 0.1f));
+        assertEquals(2, dispatcher.activeCount());
+
+        // the second play stops mentioning it; the first keeps running
+        assertEquals(List.of("w:ENDx", "w:TICK"), fired(dispatcher, queueFrom(1, w), 0.1f));
+        assertEquals(1, dispatcher.activeCount());
+    }
+
+    /**
+     * {@code endWhere} ends the windows a predicate picks out and leaves the rest running — what
+     * happens when a montage moves from the frame's clock to the tick's and the dispatcher it is
+     * leaving will never hear of those windows again. The clip's own must survive: they are still
+     * being crossed by a player this dispatcher is still serving.
+     */
+    @Test
+    void endWhereEndsWhatItPicksOutAndLeavesTheRestRunning() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        NotifyEvent hit = NotifyEvent.state(0.1f, 0.5f, "hit");
+        NotifyEvent guard = NotifyEvent.state(0.2f, 0.5f, "guard");
+        NotifyEvent footstep = NotifyEvent.state(0.1f, 0.5f, "footstep");
+        NotifyQueue queue = queueFrom(1, hit);
+        queue.add(guard, CLIP, 1f, 0f, false, true, 2);
+        queue.add(footstep, CLIP, 1f, 0f, false, true, 0);
+        fired(dispatcher, queue, 0.1f);
+        assertEquals(3, dispatcher.activeCount());
+
+        List<String> out = new ArrayList<>();
+        dispatcher.endWhere(ref -> ref.montageInstanceId() != 0,
+                fire -> out.add(fire.name() + ":" + fire.phase() + (fire.reachedEnd() ? "!" : "x")));
+
+        assertEquals(List.of("guard:ENDx", "hit:ENDx"), out.stream().sorted().toList(),
+                "both montage-sourced windows ended, as cut short");
+        assertEquals(1, dispatcher.activeCount());
+        assertTrue(dispatcher.isActive(footstep), "and the clip's window was left alone");
+        assertEquals(List.of("footstep:TICK"), fired(dispatcher, queueOf(footstep), 0.1f),
+                "still open, still ticking — which is why this is not endAll");
+    }
+
+    /**
+     * ⚠️ The other half of "a sink may stop the animation": {@code endAll} from the first
+     * <b>TICK</b>, with nothing vanishing this dispatch. The END-driven case above never reaches
+     * the tick loop at all, so the guard that skips a state the sink has just ended
+     * ({@code active.contains(state)}) is only ever executed here — remove it and only this test
+     * goes red.
+     */
+    @Test
+    void aSinkThatEndsEverythingFromTheFirstTickIsSurvived() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        NotifyEvent a = NotifyEvent.state(0.1f, 0.5f, "a");
+        NotifyEvent b = NotifyEvent.state(0.1f, 0.5f, "b");
+        NotifyEvent c = NotifyEvent.state(0.1f, 0.5f, "c");
+        fired(dispatcher, queueOf(a, b, c), 0.1f);
+
+        List<String> out = new ArrayList<>();
+        dispatcher.dispatch(queueOf(a, b, c), 0.1f, fire -> {
+            out.add(fire.name() + ":" + fire.phase());
+            if (fire.phase() == NotifyPhase.TICK && out.size() == 1) {
+                dispatcher.endAll(f -> out.add(f.name() + ":" + f.phase() + "(all)"));
+            }
+        });
+
+        assertEquals(0, dispatcher.activeCount());
+        assertEquals(1, out.stream().filter(s -> s.endsWith(":TICK")).count(),
+                "the two the stop ended were not ticked afterwards: " + out);
+        assertEquals(3, out.stream().filter(s -> s.endsWith("(all)")).count(),
+                "and all three ended exactly once: " + out);
     }
 
     /** The queue is drained by the dispatch, so nothing is delivered twice. */

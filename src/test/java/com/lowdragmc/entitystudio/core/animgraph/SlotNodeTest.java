@@ -28,6 +28,7 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.GB;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.compileOk;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.constX;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.linearX;
+import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.linearXTrack;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.opts;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.resolver;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.skeleton3;
@@ -69,6 +70,21 @@ class SlotNodeTest {
         return new Montage("m", Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
                 Montage.defaultSections(), in, out, -1f, true, "", 0, notifies);
+    }
+
+    /** One montage of its own name and group, one clip on {@code slot}, blending in over {@code blendIn}. */
+    static Montage named(String name, String group, String slot, Clip clip, float blendIn) {
+        return new Montage(name, group,
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""), INSTANT,
+                -1f, false, "", 0, Clip.NO_NOTIFIES);
+    }
+
+    /** A clip holding the spine at {@code x} for a second, carrying one flat named curve. */
+    static Clip spineAndCurve(String name, float x, String curve, float value) {
+        return new Clip(name, 1f, false, new Track[]{linearXTrack("spine", x, x, 1f)}, Clip.NO_NOTIFIES,
+                new ClipCurve[]{new ClipCurve(curve, Interpolation.LINEAR, new float[]{0f, 1f},
+                        new float[]{value, value})}, null);
     }
 
     static MontagePlayer attach(AnimGraphInstance instance, Clip... montageClips) {
@@ -114,6 +130,81 @@ class SlotNodeTest {
 
         frame(player, instance, 0.25f);                     // weight 1, position 0.5 → x 5
         assertEquals(5f, spineX(instance), EPS);
+    }
+
+    /**
+     * ⚠️ The node samples the <b>segment's</b> clip at the <b>clip's</b> time, not the montage at
+     * the montage's. Every other montage fixture in this file is one segment starting at 0 with
+     * {@code animStart 0}, rate 1 and one lap — where {@code animPositionAt} is the identity and
+     * handing the raw track position to {@code Clip.sample} is indistinguishable from doing it
+     * right. Here the second segment starts at 0.5 of the track, opens the clip at 0.25 and runs
+     * it at double speed, so the two answers are 4.5 and 6.
+     */
+    @Test
+    void theSegmentUnderThePlayheadIsSampledInItsOwnClipTime() {
+        Clip early = constX("early", "spine", -3f, 0.5f, false);
+        Clip late = linearX("late", "spine", 0f, 10f, 1f, false);   // x == 10 × clip seconds
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, early, late);
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(
+                        new MontageSegment("early", 0f, 0.5f),
+                        new MontageSegment("late", 0.5f, 0.25f, 0.75f, 2f, 1)))),
+                Montage.defaultSections(), INSTANT, INSTANT, -1f, false, "", 0, Clip.NO_NOTIFIES);
+
+        player.play(montage);
+        frame(player, instance, 0.25f);                     // track 0.25: the first segment
+        assertEquals(-3f, spineX(instance), EPS);
+
+        frame(player, instance, 0.35f);                     // track 0.6: 0.1 into a segment played at ×2
+        assertEquals(4.5f, spineX(instance), EPS, "clip time 0.25 + 0.1 × 2, not the track's 0.6");
+    }
+
+    /**
+     * ⚠️ Two montages on <b>one</b> slot. Each is folded in at its share of what has been
+     * accumulated so far ({@code w / (accumulated + w)}), which is the only way an N-way blend
+     * arrives at each pose's own weight; blending each one over the last at its own weight gives
+     * the first ones too little. With one montage the two are identical, which is what every other
+     * test here has.
+     */
+    @Test
+    void twoMontagesOnOneSlotBlendByTheirShareOfWhatHasAccumulated() {
+        Clip first = constX("first", "spine", 10f, 1f, false);
+        Clip second = constX("second", "spine", -2f, 1f, false);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, first, second);
+        // separate groups, or the second play would stop the first — but the same SLOT
+        player.play(named("first_m", "GroupA", "DefaultSlot", first, 1f));
+        player.play(named("second_m", "GroupB", "DefaultSlot", second, 1f));
+        assertEquals(2, player.instances().size());
+
+        frame(player, instance, 0.25f);                     // a quarter of a one-second blend each
+
+        // source keeps 1 − 0.5; then 0.25/(0.5+0.25) and 0.25/(0.75+0.25)
+        assertEquals(0.5f * 1f + 0.25f * 10f + 0.25f * -2f, spineX(instance), EPS);
+    }
+
+    /**
+     * ⚠️ And when the two together want more than the whole pose, the slot renormalises instead of
+     * overshooting: the poses divide the slot between them in proportion, and the curve
+     * contributions are scaled by {@code 1/total} so a curve does not come out at 1.6× its value.
+     */
+    @Test
+    void twoMontagesWantingMoreThanTheWholePoseShareItInProportion() {
+        Clip first = spineAndCurve("first", 10f, "Speed", 2f);
+        Clip second = spineAndCurve("second", -2f, "Speed", 6f);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, first, second);
+        // 0.25 s into a 0.3125 s linear blend is a weight of 0.8 — 1.6 between them
+        player.play(named("first_m", "GroupA", "DefaultSlot", first, 0.3125f));
+        player.play(named("second_m", "GroupB", "DefaultSlot", second, 0.3125f));
+
+        frame(player, instance, 0.25f);
+
+        assertEquals(0.5f * 10f + 0.5f * -2f, spineX(instance), EPS,
+                "the idle is gone entirely, and the two split what is left evenly");
+        assertEquals(0.5f * 2f + 0.5f * 6f, instance.curveValue("Speed"), EPS,
+                "and the curves are scaled by 1/total rather than summed at 0.8 each");
     }
 
     @Test

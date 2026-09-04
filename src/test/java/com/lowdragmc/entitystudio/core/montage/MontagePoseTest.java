@@ -38,9 +38,32 @@ class MontagePoseTest {
 
     /** A 1 s clip holding the spine at x = 2. */
     private static Clip spineAt2(String name) {
+        return spineHeldAt(name, 2f, 1f);
+    }
+
+    /** A clip of {@code duration} holding the spine at {@code x}. */
+    private static Clip spineHeldAt(String name, float x, float duration) {
         Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{2f, 0f, 0f, 2f, 0f, 0f});
+                new float[]{0f, duration}, new float[]{x, 0f, 0f, x, 0f, 0f});
+        return new Clip(name, duration, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
+    }
+
+    /** A 1 s clip whose spine x is ten times the clip second — so where the spine is says when it is. */
+    private static Clip spineClock(String name) {
+        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 10f, 0f, 0f});
         return new Clip(name, 1f, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
+    }
+
+    /** One montage of its own name and group over one clip, blending in linearly, no auto blend-out. */
+    private static Montage named(String name, String group, Clip clip, float blendIn) {
+        return new Montage(name, group,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(),
+                new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f, false, "", 0, new NotifyEvent[0]);
     }
 
     /** A 1 s montage over one clip, blending in over {@code blendIn} seconds, linear. */
@@ -93,6 +116,81 @@ class MontagePoseTest {
         player.advance(0.5f);
         MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, cache);
         assertEquals(2f, spineX(out), 1e-4f, "and all the way once the blend-in is over");
+    }
+
+    /**
+     * ⚠️ The segment under the playhead is sampled at the <b>clip's</b> time, not the montage's.
+     * Every other fixture here is one segment starting at 0 with {@code animStart 0}, rate 1 and
+     * one lap, where {@code animPositionAt} is the identity — so handing the raw track position to
+     * {@code Clip.sample} would pass all of them. Here the second segment opens its clip at 0.25
+     * and runs it at double speed: 4.5 if the conversion happens, 6 if it does not.
+     */
+    @Test
+    void theSegmentUnderThePlayheadIsSampledInItsOwnClipTime() {
+        Clip early = spineHeldAt("early", -3f, 0.5f);
+        Clip late = spineClock("late");
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(early, late), new MontagePlayerTest.Recorder());
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(
+                        new MontageSegment("early", 0f, 0.5f),
+                        new MontageSegment("late", 0.5f, 0.25f, 0.75f, 2f, 1)))),
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f, false, "", 0, new NotifyEvent[0]);
+        player.play(montage, 1f, 0f, true);
+        LocalPose out = new LocalPose(3);
+        MontagePose.Cache cache = new MontagePose.Cache();
+
+        player.advance(0.25f);                     // track 0.25: inside the first segment
+        MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, cache);
+        assertEquals(-3f, spineX(out), 1e-4f);
+
+        player.advance(0.35f);                     // track 0.6: 0.1 into a segment played at ×2
+        MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, cache);
+        assertEquals(4.5f, spineX(out), 1e-4f, "clip time 0.25 + 0.1 × 2, not the track's 0.6");
+    }
+
+    /**
+     * ⚠️ Two montages at once, which no other test here has. Each is folded in at its share of
+     * what has accumulated so far ({@code w / (accumulated + w)}) rather than laid over the last
+     * at its own weight — with one montage those are the same number, so the whole
+     * renormalisation is invisible until there are two.
+     */
+    @Test
+    void twoMontagesBlendByTheirShareOfWhatHasAccumulated() {
+        Clip near = spineAt2("near");
+        Clip far = spineHeldAt("far", 10f, 1f);
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(near, far), new MontagePlayerTest.Recorder());
+        // separate groups, or the second play would stop the first
+        player.play(named("near_m", "GroupA", near, 1f), 1f, 0f, true);
+        player.play(named("far_m", "GroupB", far, 1f), 1f, 0f, true);
+        player.advance(0.25f);                     // a quarter of a one-second blend each
+
+        LocalPose out = new LocalPose(3);
+        assertTrue(MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, new MontagePose.Cache()));
+        // the bind pose stands in for the graph at 1 − 0.5; then 0.25/(0.5+0.25) and 0.25/(0.75+0.25)
+        assertEquals(0.25f * 2f + 0.25f * 10f, spineX(out), 1e-4f);
+    }
+
+    /** And when they want more than the whole pose between them, they share it in proportion. */
+    @Test
+    void twoMontagesWantingMoreThanTheWholePoseShareItInProportion() {
+        Clip near = spineAt2("near");
+        Clip far = spineHeldAt("far", 10f, 1f);
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(near, far), new MontagePlayerTest.Recorder());
+        // 0.25 s into a 0.3125 s linear blend is a weight of 0.8 — 1.6 between them
+        player.play(named("near_m", "GroupA", near, 0.3125f), 1f, 0f, true);
+        player.play(named("far_m", "GroupB", far, 0.3125f), 1f, 0f, true);
+        player.advance(0.25f);
+
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, skeleton(), RootMotionMode.DEFAULT, out, new MontagePose.Cache());
+        assertEquals(0.5f * 2f + 0.5f * 10f, spineX(out), 1e-4f,
+                "the bind pose is gone entirely, and the two split what is left evenly");
     }
 
     /**

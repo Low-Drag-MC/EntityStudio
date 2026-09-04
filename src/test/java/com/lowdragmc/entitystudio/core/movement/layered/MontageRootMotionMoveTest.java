@@ -11,12 +11,19 @@ import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
+import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
+import com.lowdragmc.entitystudio.core.movement.modes.FallingMode;
+import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -179,6 +186,12 @@ class MontageRootMotionMoveTest {
         LayeredMoveGroup group = new LayeredMoveGroup();
         MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0.25f, 1.5f, 2f, 0.75f);
         move.elapsed = 0.15f;
+        // ⚠️ The shared half of the frame used to be asserted against the constructor's own
+        // defaults: duration and priority were never read back at all, and the finish settings were
+        // the constructor's stop(), which is three zeros — a read that skipped the vector entirely
+        // would have produced the same three zeros from readBase's maintain().
+        move.priority = 3;
+        move.finish.settleAt(0.5f, -1f, 2f);
         group.add(move);
         ESStateBytes bytes = new ESStateBytes(64);
         group.write(bytes);
@@ -192,8 +205,85 @@ class MontageRootMotionMoveTest {
         assertEquals(1.5f, back.playRate, EPS);
         assertEquals(0.75f, back.modelScale, EPS, "the scale too: a proxy rebuilds the move from these bytes alone");
         assertEquals(0.15f, back.elapsed, EPS, "elapsed too — a move that forgets its progress restarts on every correction");
+        assertEquals((2f - 0.25f) / 1.5f, back.duration, EPS, "and how long it has left, which is what expires it");
+        assertEquals(3, back.priority);
         assertSame(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY, back.mixMode);
         assertSame(FinishVelocity.Mode.SET, back.finish.mode);
-        assertEquals(0f, back.finish.velocity.length(), EPS);
+        assertEquals(0.5f, back.finish.velocity.x, EPS);
+        assertEquals(-1f, back.finish.velocity.y, EPS);
+        assertEquals(2f, back.finish.velocity.z, EPS);
+    }
+
+    /**
+     * ⚠️ The presence bit the other way round. This move's constructor calls {@code finish.stop()},
+     * so a freshly decoded one is {@code SET} before a byte has been read — {@code readBase} has to
+     * clear it first, or a sender that dropped its finish settings would find them still standing
+     * on the other side.
+     */
+    @Test
+    void aMoveThatLeftItsFinishSettingsBehindArrivesWithoutThem() {
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        MontageRootMotionMove move = MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f);
+        move.finish.maintain();
+        group.add(move);
+        ESStateBytes bytes = new ESStateBytes(64);
+        group.write(bytes);
+        LayeredMoveGroup decoded = new LayeredMoveGroup();
+        decoded.read(ESStateBytes.reading(bytes.toByteArray()));
+        MontageRootMotionMove back = (MontageRootMotionMove) decoded.moves().getFirst();
+        assertSame(FinishVelocity.Mode.MAINTAIN, back.finish.mode);
+        assertEquals(0f, back.finish.velocity.length(), 0f);
+    }
+
+    /** Nothing in the way: whatever the solver asks for is what happens. */
+    private static final class OpenAir implements MoveExecutor {
+        @Override
+        public void sweep(Vector3f delta, SweepResult out) {
+            out.reset();
+            out.moved.set(delta);
+        }
+    }
+
+    /**
+     * ⚠️ The mix mode through the <b>real solver with the real move</b>. {@code MoveSolverTest}
+     * proves {@code OVERRIDE_EXCEPT_VERTICAL_VELOCITY} with a hand-built {@code LinearVelocityMove}
+     * and everything else in this file proves this move's arithmetic with no solver anywhere — so
+     * nothing joined the two, and a montage move that overrode the vertical after all would pass
+     * in both files.
+     *
+     * <p>Measured against a control body with no layered move rather than against a threshold:
+     * {@code y < -1} would hold just as well for a fall that had been damaged as for one that had
+     * not.
+     */
+    @Test
+    void inTheSolverItOwnsTheHorizontalAndLeavesTheFallExactlyAsTheModeComputedIt() {
+        Clip lunge = lunge("lunge", 4f, true);
+        env.assets = library(montage(lunge), lunge);
+        ModeTable modes = new ModeTable()
+                .put(new WalkingMode())
+                .put(new FallingMode())
+                .starting(MovementModes.WALKING);
+
+        MoveState carried = new MoveState();
+        carried.modeId = MovementModes.FALLING;    // stepped off the ledge
+        carried.yaw = 180f;                        // facing −z: the model's +x is the world's +x
+        carried.layered.add(MontageRootMotionMove.of("lib:m", 0f, 1f, 1f, 1f));
+
+        MoveState bare = new MoveState();          // the same body, off the same ledge, no montage
+        bare.modeId = MovementModes.FALLING;
+        bare.yaw = 180f;
+
+        MoveSolver.Scratch carriedScratch = new MoveSolver.Scratch();
+        MoveSolver.Scratch bareScratch = new MoveSolver.Scratch();
+        for (int tick = 0; tick < 4; tick++) {
+            MoveSolver.step(carried, new MoveInput(), env, settings, modes, new OpenAir(), carriedScratch);
+            MoveSolver.step(bare, new MoveInput(), new MoveEnv(), settings, modes, new OpenAir(), bareScratch);
+        }
+
+        assertEquals(4f, carried.velocity.x, EPS, "the montage owns the horizontal");
+        assertEquals(0f, bare.velocity.x, EPS);
+        assertEquals(bare.velocity.y, carried.velocity.y, 0f,
+                "and the mode's gravity came through untouched, to the last bit");
+        assertTrue(carried.velocity.y < 0f, "which is a fall and not a zero: " + carried.velocity.y);
     }
 }

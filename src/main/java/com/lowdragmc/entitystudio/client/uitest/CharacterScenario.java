@@ -52,6 +52,10 @@ public class CharacterScenario implements UIScenario {
     private static final String PLAYER_START = "es.character_player_start";
     private static final String BEFORE_ATTACK = "es.character.before_attack";
     private static final String ATTACK_PREDICTED = "es.character.attack.predicted";
+    /** The prediction key this copy played the attack under — what the server's record must carry. */
+    private static final String ATTACK_KEY = "es.character.attack.key";
+    /** The same for the roll, captured the first frame this copy sees one. */
+    private static final String ROLL_KEY = "es.character.roll.key";
     private static final String ROLL_TAPPED = "es.character.roll.tapped";
     private static final String ROLL_TAP_X = "es.character.roll.tap_x";
     private static final String ROLL_TAP_Z = "es.character.roll.tap_z";
@@ -380,12 +384,21 @@ public class CharacterScenario implements UIScenario {
                             return false;
                         }
                         ctx.put(ATTACK_PREDICTED, instances.get(0).instanceId());
+                        ctx.put(ATTACK_KEY, instances.get(0).predictionKey());
                         return true;
                     });
+            // ⚠️ THAT key, captured above, not merely "some key". This used to ask only for
+            // {@code predictionKey() != 0}, which is true of any key the server invented for
+            // itself — the exact thing the sentence claims did not happen. The whole point of the
+            // prediction key is that the two copies name the same play, so the comparison has to
+            // be against the number this copy sent up.
             g.timeoutMs(10_000).waitUntil("the server played it under that key, not one of its own", ctx -> {
                 var blueprint = serverBlueprint(ctx);
                 var instances = blueprint == null ? null : blueprint.montages().instances();
-                return instances != null && instances.stream().anyMatch(i -> i.predictionKey() != 0 && i.isActive());
+                int key = ctx.get(ATTACK_KEY);
+                ctx.log("server instances = " + instances + ", the key this copy predicted under = " + key);
+                return instances != null && instances.stream()
+                        .anyMatch(i -> i.predictionKey() == key && i.isActive());
             });
             g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged", ctx ->
                     serverWindow.contains(CharacterExample.DAMAGE_WINDOW));
@@ -424,7 +437,13 @@ public class CharacterScenario implements UIScenario {
             // ⚠️ The check that was missing when the roll fired on W: a chorded action ENTERS
             // evaluation the moment its chord is met, and that transition is Started — so a graph
             // listening to Started rolls as soon as the player walks. The walk has had 600 ms here.
-            g.settleMs(600).check("walking alone starts no roll", ctx -> {
+            //
+            // ⚠️⚠️ And those 600 ms need a step of their own to hang off. {@code settleMs} binds to
+            // the NEXT step and waits AFTER its body, so {@code g.settleMs(600).check(..)} ran the
+            // check on the default sixty milliseconds — three frames of walking, which a roll on
+            // Started may not even have reached yet — and then waited 600 ms with nobody looking.
+            g.settleMs(600).step("walk for a while, touching nothing else", ctx -> {});
+            g.check("walking alone starts no roll", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 var instances = blueprint == null ? null : blueprint.montages().instances();
                 ctx.log("while walking, montages = " + instances);
@@ -445,6 +464,7 @@ public class CharacterScenario implements UIScenario {
                     ctx.put(ROLL_MOVE_SEEN, false);
                     ctx.put(ROLL_SERVED, false);
                     ctx.put(ROLL_TRAVEL, 0.0);
+                    ctx.put(ROLL_KEY, 0);
                     HeldKeys.forwardAnd(player, InputExample.DODGE_KEY);
                     return false;
                 }
@@ -461,18 +481,26 @@ public class CharacterScenario implements UIScenario {
                         .anyMatch(move -> move instanceof MontageRootMotionMove)) {
                     ctx.put(ROLL_MOVE_SEEN, true);
                 }
-                var serverBlueprint = serverBlueprint(ctx);
-                var serverInstances = serverBlueprint == null ? null : serverBlueprint.montages().instances();
-                if (serverInstances != null && serverInstances.stream().anyMatch(i ->
-                        (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.predictionKey() != 0)) {
-                    ctx.put(ROLL_SERVED, true);
-                }
                 if (rolling != null) {
                     ctx.put(ROLL_SEEN, true);
                     // predicted: this copy's own key, and the forward section — the roll starts at 0
                     if (rolling.predictionKey() != 0 && rolling.position() < 0.99f) {
                         ctx.put(ROLL_PREDICTED, true);
+                        ctx.put(ROLL_KEY, rolling.predictionKey());
                     }
+                }
+                // ⚠️ THAT key, not merely a non-zero one. Read after the block above so the key this
+                // copy predicted under is already in hand: asking only for {@code != 0} would be
+                // satisfied by a key the server made up for itself, which is precisely what "under
+                // this copy's key" says did not happen.
+                var serverBlueprint = serverBlueprint(ctx);
+                var serverInstances = serverBlueprint == null ? null : serverBlueprint.montages().instances();
+                int rollKey = ctx.get(ROLL_KEY);
+                if (rollKey != 0 && serverInstances != null && serverInstances.stream().anyMatch(i ->
+                        (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.predictionKey() == rollKey)) {
+                    ctx.put(ROLL_SERVED, true);
+                }
+                if (rolling != null) {
                     return false;   // still rolling: keep watching
                 }
                 return Boolean.TRUE.equals(ctx.get(ROLL_SEEN));   // over, having been seen

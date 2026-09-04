@@ -12,10 +12,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -622,22 +619,7 @@ public final class AnimNotifyGameTest {
 
     /** A blueprint that plays {@code walk} and declares the one variable these tests observe. */
     private static AnimationBlueprint playerBlueprint() {
-        AnimGraph main = new AnimGraph(true);
-        var model = main.graphModel;
-        NodeModel output = null;
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof OutputPoseEditorNode) {
-                output = nodeModel;
-            }
-        }
-        NodeModel player = addNode(model, SequencePlayerEditorNode.class);
-        setOption(player, "clip", "walk");
-        wire(model, player, "pose", output, "result");
-
-        AnimationBlueprint blueprint = new AnimationBlueprint(main);
-        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
-        return blueprint;
+        return withFloatVariable(clipBlueprint("walk"), "Speed");
     }
 
     /** An {@code On Anim Notify} listening for one name. */

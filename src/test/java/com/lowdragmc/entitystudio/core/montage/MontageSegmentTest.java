@@ -32,6 +32,25 @@ class MontageSegmentTest {
         assertEquals(2f, segment.length(), EPS);
     }
 
+    /**
+     * ⚠️ The bare-field form the editor's own segment asks every frame is the <b>same</b>
+     * arithmetic as the record's, near-zero rate and all. Two copies of a formula that are only
+     * nearly the same is how a timeline draws a segment one length and plays it another.
+     */
+    @Test
+    void theStaticLengthIsTheSameArithmeticAsTheRecords() {
+        float[][] cases = {
+                {0f, 2f, 1f, 1}, {0f, 2f, 2f, 1}, {0f, 2f, -2f, 1}, {0f, 2f, 1f, 3},
+                {0.5f, 2f, 1f, 1}, {0f, 2f, 0f, 1}, {0.25f, 1.75f, -0.5f, 4},
+        };
+        for (float[] c : cases) {
+            MontageSegment segment = new MontageSegment("c", 0f, c[0], c[1], c[2], (int) c[3]);
+            assertEquals(segment.length(), MontageSegment.lengthOf(c[0], c[1], c[2], (int) c[3]), EPS,
+                    "animStart " + c[0] + " animEnd " + c[1] + " rate " + c[2] + " laps " + (int) c[3]);
+        }
+        assertEquals(2f, MontageSegment.lengthOf(0f, 2f, 0f, 1), EPS, "and a rate of zero reads as one here too");
+    }
+
     @Test
     void trackPositionConvertsToClipTimeForwardBackwardAndAcrossLaps() {
         MontageSegment forward = new MontageSegment("c", 1f, 0.5f, 1.5f, 1f, 1);

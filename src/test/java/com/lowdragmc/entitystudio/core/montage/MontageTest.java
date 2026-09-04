@@ -102,6 +102,12 @@ class MontageTest {
         assertTrue(montage.isValidSectionName("A"));
     }
 
+    /**
+     * ⚠️ A <b>state</b> past the end is pulled back far enough for the whole window to fit, not
+     * pinned to the end with its duration cut to nothing. A window of no duration is a point: it
+     * fires BEGIN and never END, so an author's damage window would silently become one that never
+     * closes — worse than one that moved. A point has no span and simply lands on the end.
+     */
     @Test
     void notifiesAreClampedToTheLengthAndSortedByTimeThenTrack() {
         Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
@@ -109,12 +115,23 @@ class MontageTest {
                 NotifyEvent.state(0.8f, 0.6f, "window"),
                 NotifyEvent.point(0.5f, "early").withTrack(0),
                 NotifyEvent.point(3f, "beyond"));
-        assertEquals("early", montage.notify(0).name());
-        assertEquals("late", montage.notify(1).name());
-        assertEquals("window", montage.notify(2).name());
-        assertEquals(0.2f, montage.notify(2).duration(), EPS);
+        assertEquals("window", montage.notify(0).name());
+        assertEquals(0.4f, montage.notify(0).time(), EPS, "0.8 → 1 − 0.6: the whole span still fits");
+        assertEquals(0.6f, montage.notify(0).duration(), EPS, "and it is still a window");
+        assertEquals("early", montage.notify(1).name());
+        assertEquals("late", montage.notify(2).name(), "same time, higher track: second");
         assertEquals("beyond", montage.notify(3).name());
-        assertEquals(1f, montage.notify(3).time(), 0f);
+        assertEquals(1f, montage.notify(3).time(), 0f, "a point has no span to make room for");
+        assertEquals(0f, montage.notify(3).duration(), 0f);
+    }
+
+    /** A window longer than the montage is all of it, from 0 — there is nowhere further back to go. */
+    @Test
+    void aWindowLongerThanTheMontageBecomesTheWholeMontage() {
+        Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
+                NotifyEvent.state(0.8f, 5f, "window"));
+        assertEquals(0f, montage.notify(0).time(), 0f);
+        assertEquals(1f, montage.notify(0).duration(), EPS);
     }
 
     @Test

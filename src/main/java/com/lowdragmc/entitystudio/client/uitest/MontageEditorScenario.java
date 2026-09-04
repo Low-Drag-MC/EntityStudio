@@ -8,13 +8,13 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageFiles;
-import com.lowdragmc.entitystudio.gui.editor.montage.SectionTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -50,9 +50,19 @@ public class MontageEditorScenario implements UIScenario {
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
     private static final String RENAMED_FROM = "renamed_from";
+    private static final String LOOP_TARGET = "loop_target";
+    private static final String NAME_ROW = "name_row";
+    private static final String LOOP_ROW = "loop_row";
     private static final String ADDED_SLOT_KEY = "added_slot_key";
     /** Typed one character at a time into the section's name row. */
     private static final String RENAMED_TO = "Recover";
+    /**
+     * What {@code MontageDocument.addSection} calls the section added below — {@code "Section"} and
+     * the count. Written out because the backspace loop that deletes it is unrolled at
+     * {@code define()} time and needs its length; a {@code require} in the step that reads the real
+     * name keeps the two honest.
+     */
+    private static final String ADDED_SECTION_NAME = "Section2";
     private static final float EPS = 1e-3f;
 
     @Override
@@ -161,22 +171,81 @@ public class MontageEditorScenario implements UIScenario {
                 .screenshot("62_montage_reordered");
 
         // ---- 4. sections: add one at the second segment, link it back into a loop
-        s.step("add a section where the second clip starts", ctx -> {
-                    ClipTrack row = row(ctx, "sections:0");
-                    float at = segments(ctx).get(1).startPos();
-                    SectionTrackEditor.INSTANCE.addAt(view(ctx).timeline(), row, view(ctx).timeline().stateForTest(row), at);
-                })
-                .settleMs(300)
+        // ⚠️ Through the section lane's own right-click menu and the Details pane's Next Section
+        // combo, not through SectionTrackEditor.addAt and MontageDocument.setSectionNext. Calling
+        // the document is a test of the document; the two things an author actually touches — the
+        // menu leaf that carries addAt, and the selector whose candidate list is built from the
+        // sections — were the parts nothing pressed, and a leaf wired to nothing or a combo built
+        // with the wrong candidates looked exactly like this scenario passing.
+        s.step("park the playhead where the second clip starts, so the click has something to snap to",
+                        ctx -> view(ctx).timeline().setPlayhead(segments(ctx).get(1).startPos()))
+                .settleMs(200);
+        EsUiTest.rightClickPoint(s, "right-click the section lane there",
+                ctx -> sectionLanePoint(ctx, segments(ctx).get(1).startPos()));
+        s.settleMs(400)
+                .step("let the menu come up", ctx -> {})
+                .check("the lane offers exactly one entry, and it is the one that adds a section", ctx -> {
+                    List<String> said = menuEntries(ctx);
+                    ctx.log("menu says " + said);
+                    return said.size() == 1 && said.get(0).contains("New Montage Section at");
+                });
+        clickMenuLeaf(s, "pick New Montage Section", "New Montage Section");
+        s.settleMs(400)
+                .step("let the section land and the Details pane follow it", ctx -> {})
                 .check("two sections, the first auto-linked to the new one", ctx -> {
                     List<MontageDocument.Section> sections = doc(ctx).sections();
-                    ctx.log("sections = " + sections.stream().map(x -> x.name() + "@" + x.time() + ">" + x.next()).toList());
+                    // the menu adds at the SNAPPED click time; the playhead is a snap candidate and
+                    // the click was on its pixel, so this is a couple of pixels' worth of tolerance
+                    // rather than the document's own EPS
+                    float tolerance = Math.max(EPS, 2f / view(ctx).timeline().scale());
+                    ctx.log("sections = " + sections.stream().map(x -> x.name() + "@" + x.time() + ">" + x.next()).toList()
+                            + ", wanted " + segments(ctx).get(1).startPos() + " ±" + tolerance);
                     return sections.size() == 2 && sections.get(0).time() == 0f
                             && sections.get(0).next().equals(sections.get(1).name())
-                            && Math.abs(sections.get(1).time() - segments(ctx).get(1).startPos()) < EPS;
+                            && Math.abs(sections.get(1).time() - segments(ctx).get(1).startPos()) < tolerance;
                 })
                 .check("and the new section is what the Details pane shows", ctx -> view(ctx).details().pushedConfigurable() != null)
-                .step("link the second section back to the first, making a loop",
-                        ctx -> doc(ctx).setSectionNext(doc(ctx).sections().get(1), doc(ctx).sections().get(0).name()))
+                .check("its Next Section combo offers None and every section, the new one included",
+                        ctx -> {
+                            List<String> candidates = nextSectionCandidates(ctx);
+                            ctx.log("Next Section offers " + candidates);
+                            return candidates.size() == doc(ctx).sections().size() + 1
+                                    && candidates.contains("")
+                                    && candidates.contains(doc(ctx).sections().get(0).name())
+                                    && candidates.contains(doc(ctx).sections().get(1).name());
+                        })
+                .step("remember what the first section is called", ctx ->
+                        ctx.put(LOOP_TARGET, doc(ctx).sections().get(0).name()))
+                .step("open the Next Section combo", ctx -> {
+                    UIElement selector = nextSectionRow(ctx).selector;
+                    float x = selector.getPositionX() + selector.getSizeWidth() / 2f;
+                    float y = selector.getPositionY() + selector.getSizeHeight() / 2f;
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                })
+                .settleMs(300)
+                .step("let the dropdown lay itself out", ctx -> {})
+                .check("the dropdown is up", ctx -> nextSectionRow(ctx).selector.isOpen())
+                .step("pick the first section, making a loop", ctx -> {
+                    UIElement item = candidateLabelled(ctx, ctx.get(LOOP_TARGET));
+                    ctx.require("the dropdown offers " + ctx.<String>get(LOOP_TARGET), item != null);
+                    float x = item.getPositionX() + item.getSizeWidth() / 2f;
+                    float y = item.getPositionY() + item.getSizeHeight() / 2f;
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                })
+                .settleMs(300)
+                .check("the pick went into the document: the second section now leads back to the first",
+                        ctx -> {
+                            List<MontageDocument.Section> sections = doc(ctx).sections();
+                            ctx.log("links = " + sections.stream().map(x -> x.name() + ">" + x.next()).toList());
+                            return sections.get(1).next().equals(ctx.<String>get(LOOP_TARGET));
+                        })
+                .step("put the playhead back to 0, where the preview steps below start from",
+                        ctx -> view(ctx).timeline().setPlayhead(0f))
+                .settleMs(200)
                 .screenshot("63_montage_sections");
 
         // ---- 5. the preview plays it through the links, and a notify lights on the way
@@ -293,7 +362,7 @@ public class MontageEditorScenario implements UIScenario {
         // before this the End Time field kept the typed value across a reset until the block was
         // clicked again — the document was right and the pane said otherwise.
         // typed, as the author does — the symptom was the field keeping the typed text after a reset
-        s.step("type 0.3 into the End Time row", ctx -> {
+        s.step("click into the End Time row", ctx -> {
                     ctx.put(PUSHED, view(ctx).details().pushedConfigurable());
                     UIElement field = numberRows(ctx).get(1).textField;
                     float x = field.getPositionX() + field.getSizeWidth() - 3f;
@@ -301,6 +370,32 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.input().moveTo(x, y);
                     ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
                     ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                })
+                .check("it took the keyboard, and shows the window the segment actually has", ctx -> {
+                    NumberConfigurator row = numberRows(ctx).get(1);
+                    float shown = Float.parseFloat(row.textField.getText());
+                    ctx.log("End Time reads '" + row.textField.getRawText() + "', segment ends at "
+                            + segments(ctx).get(0).animEnd());
+                    // ⚠️ Against the document, not merely "not empty": a row wired to the wrong
+                    // supplier would show a plausible number and everything below would agree with it
+                    return row.textField.isFocused()
+                            && Math.abs(shown - segments(ctx).get(0).animEnd()) < 1e-2f;
+                });
+        // ⚠️⚠️ <b>All of this is ONE step, and it has to be.</b> Every other typing sequence in
+        // this scenario is driven a character at a time, which is what catches a row rebuilt under
+        // the cursor — but a segment's rows cannot be driven that way, by design.
+        // {@code SlotTrackEditor.segmentEdit} rebuilds the Details pane whenever a keystroke leaves
+        // the document unchanged ("the row shows what was typed until told otherwise"), and typing
+        // 0.3 produces two such keystrokes on the way: a bare 0 is refused (an end at the start is
+        // not a window) and so is "0.", which parses to the same number. Spread over frames the row
+        // is therefore replaced under the caret after the first character and the rest go nowhere.
+        // That is a real limit on what an author can type into this row rather than something to
+        // route around in a test, and it is worth its own look; in one step every keystroke lands
+        // before the rebuild does, which is also what a paste or a held key does.
+        //
+        // The character-by-character coverage this row cannot have is carried by the loop-count row
+        // below and the section-name row further down, whose edit paths do not rebuild on a no-op.
+        s.step("clear it and type 0.3, as an author would", ctx -> {
                     for (int i = 0; i < 8; i++) {
                         ctx.input().keyDown(GLFW.GLFW_KEY_BACKSPACE, 0);
                         ctx.input().keyUp(GLFW.GLFW_KEY_BACKSPACE, 0);
@@ -469,16 +564,30 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.put(BLOCK_WIDTH, blockWidth(ctx, 1));
                     return rows.size() == 4 && segments(ctx).get(1).loopCount() == 1;
                 })
-                .step("type 2 into the loop count", ctx -> {
-                    UIElement field = numberRows(ctx).get(3).textField;
+                .step("click into the loop count", ctx -> {
+                    NumberConfigurator row = numberRows(ctx).get(3);
+                    ctx.put(LOOP_ROW, row);
+                    UIElement field = row.textField;
                     float x = field.getPositionX() + field.getSizeWidth() - 3f;
                     float y = field.getPositionY() + field.getSizeHeight() / 2f;
                     ctx.input().moveTo(x, y);
                     ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
                     ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                })
+                .check("it took the keyboard, reading the one loop it has", ctx ->
+                        loopRowReads(ctx, "1"))
+                // one keystroke per step: an empty field is not a number, so the deletion must NOT
+                // reach the document — a row that committed a 0 here would collapse the segment
+                .step("backspace", ctx -> {
                     ctx.input().keyDown(GLFW.GLFW_KEY_BACKSPACE, 0);
                     ctx.input().keyUp(GLFW.GLFW_KEY_BACKSPACE, 0);
-                    ctx.input().charTyped('2', 0);
+                })
+                .check("the field is empty and the segment still loops once", ctx ->
+                        loopRowReads(ctx, "") && segments(ctx).get(1).loopCount() == 1)
+                .step("type '2'", ctx -> ctx.input().charTyped('2', 0))
+                .check("the field reads 2 and so does the segment", ctx ->
+                        loopRowReads(ctx, "2") && segments(ctx).get(1).loopCount() == 2)
+                .step("commit with Enter", ctx -> {
                     ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
                     ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
                 })
@@ -508,31 +617,55 @@ public class MontageEditorScenario implements UIScenario {
                     List<StringConfigurator> names = stringRows(ctx);
                     ctx.log("string rows = " + names.size());
                     ctx.put(RENAMED_FROM, doc(ctx).sections().get(1).name());
+                    // ⚠️ Required, not assumed: the loop below is written out at define() time and
+                    // its length is this name's, so a change to what AddAnimCompositeSection calls a
+                    // new section has to fail here rather than halfway through a truncation.
+                    ctx.require("the added section came up with the name the document gives it: "
+                            + ctx.<String>get(RENAMED_FROM), ADDED_SECTION_NAME.equals(ctx.get(RENAMED_FROM)));
                     ctx.require("the first section leads to the second",
                             doc(ctx).sections().get(0).next().equals(ctx.<String>get(RENAMED_FROM)));
                     return names.size() == 1 && names.get(0).textField.getText().equals(ctx.get(RENAMED_FROM));
                 })
-                .step("click into the name field and clear it", ctx -> {
+                .step("click into the name field", ctx -> {
                     StringConfigurator row = stringRows(ctx).get(0);
+                    ctx.put(NAME_ROW, row);
                     UIElement field = row.textField;
                     float x = field.getPositionX() + field.getSizeWidth() - 3f;
                     float y = field.getPositionY() + field.getSizeHeight() / 2f;
                     ctx.input().moveTo(x, y);
                     ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
                     ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
-                    // Backspaces, not Ctrl+A then one: select-all does not reach an LDLib2 TextField
-                    for (int i = 0; i < ctx.<String>get(RENAMED_FROM).length(); i++) {
+                })
+                .check("it took the keyboard", ctx -> nameRowReads(ctx, ctx.get(RENAMED_FROM)));
+        // ⚠️ One backspace per step, asserting the DOCUMENT after each — because this row commits
+        // on every keystroke and {@code renameSection} refuses only the empty string. So these
+        // backspaces do not "clear the field and leave the section alone": they rename the live
+        // section eight times, to "Section", "Sectio", … , "S", relinking the section that points
+        // at it each time; and the last one, which would make the name empty, is the only one the
+        // document refuses. The check this replaced said "the field is empty and the section kept
+        // its name", which was true of a document that had quietly been truncated to "S" and would
+        // have been just as true of one truncated to anything else.
+        //
+        // Backspaces, not Ctrl+A then one: select-all does not reach an LDLib2 TextField.
+        for (int i = 0; i < ADDED_SECTION_NAME.length(); i++) {
+            int index = i;
+            String onScreen = ADDED_SECTION_NAME.substring(0, ADDED_SECTION_NAME.length() - index - 1);
+            // the last accepted rename: every non-empty prefix, and then "S" for good, because the
+            // empty one is refused and the section keeps what it had
+            String inDocument = onScreen.isEmpty() ? ADDED_SECTION_NAME.substring(0, 1) : onScreen;
+            s.step("backspace " + (index + 1), ctx -> {
                         ctx.input().keyDown(GLFW.GLFW_KEY_BACKSPACE, 0);
                         ctx.input().keyUp(GLFW.GLFW_KEY_BACKSPACE, 0);
-                    }
-                })
-                .check("the field is empty and the section kept its name", ctx -> {
-                    // an empty name is refused by the document, so the section is still findable
-                    ctx.log("field = " + stringRows(ctx).get(0).textField.getText() + ", section = "
-                            + doc(ctx).sections().get(1).name());
-                    return stringRows(ctx).get(0).textField.getText().isEmpty()
-                            && !doc(ctx).sections().get(1).name().isEmpty();
-                });
+                    })
+                    .check("the field reads '" + onScreen + "' and the section is '" + inDocument
+                            + "', with its link following", ctx -> {
+                        var sections = doc(ctx).sections();
+                        ctx.log("links " + sections.stream().map(x -> x.name() + ">" + x.next()).toList());
+                        return nameRowReads(ctx, onScreen)
+                                && sections.get(1).name().equals(inDocument)
+                                && sections.get(0).next().equals(inDocument);
+                    });
+        }
         // A character at a time, asserting after each one. Asserting only the final value is blind
         // to a row that is destroyed and rebuilt under the cursor: the field would lose focus after
         // the first keystroke, every later character would go nowhere, and the one assertion at the
@@ -542,15 +675,9 @@ public class MontageEditorScenario implements UIScenario {
             char typed = RENAMED_TO.charAt(i);
             s.step("type " + typed, ctx -> ctx.input().charTyped(typed, 0))
                     .check("the field reads " + prefix + ", and the section and its link followed", ctx -> {
-                        List<StringConfigurator> rows = stringRows(ctx);
-                        if (rows.size() != 1) {
-                            ctx.log("the name row went away mid-typing: " + rows.size() + " string rows");
-                            return false;
-                        }
                         var sections = doc(ctx).sections();
-                        ctx.log("field " + rows.get(0).textField.getText() + ", links "
-                                + sections.stream().map(x -> x.name() + ">" + x.next()).toList());
-                        return rows.get(0).textField.getText().equals(prefix)
+                        ctx.log("links " + sections.stream().map(x -> x.name() + ">" + x.next()).toList());
+                        return nameRowReads(ctx, prefix)
                                 && sections.get(1).name().equals(prefix)
                                 && sections.get(0).next().equals(prefix);
                     });
@@ -568,6 +695,38 @@ public class MontageEditorScenario implements UIScenario {
                             && sections.get(1).next().equals(sections.get(0).name());
                 })
                 .screenshot("68_montage_renamed_section");
+        // ⚠️ <b>And it is undoable.</b> The section rows only went through History today, so until
+        // now a rename was the one edit in this editor the History panel could not take back — which
+        // is the only way in, since LDLib2 wires no undo shortcut here, so these call what that
+        // panel's own rows call rather than pressing a key nothing listens for. The link is
+        // the half worth pinning: renameSection rewrites every {@code next} that named the old
+        // name, so an undo that restored the name alone would leave the first section pointing at
+        // a section that no longer exists — a montage that stops dead where it used to loop, and
+        // nothing on screen to say why.
+        //
+        // One step back, not the whole rename: the row commits per keystroke, so each character is
+        // its own History entry. That is what makes this a sharp test rather than a vague one —
+        // "Recove" is a name nothing but the undo could have produced.
+        s.step("undo the last keystroke of the rename", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .waitUntil("the section and the link that pointed at it both came back", ctx -> {
+                    var sections = doc(ctx).sections();
+                    String back = RENAMED_TO.substring(0, RENAMED_TO.length() - 1);
+                    ctx.log("after undo: " + sections.stream().map(x -> x.name() + ">" + x.next()).toList()
+                            + ", wanted " + back);
+                    return sections.size() == 2 && sections.get(1).name().equals(back)
+                            && sections.get(0).next().equals(back)
+                            && sections.get(1).next().equals(sections.get(0).name());
+                })
+                .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .settleMs(300)
+                .waitUntil("and redo put the name and the link back together", ctx -> {
+                    var sections = doc(ctx).sections();
+                    ctx.log("after redo: " + sections.stream().map(x -> x.name() + ">" + x.next()).toList());
+                    return sections.size() == 2 && sections.get(1).name().equals(RENAMED_TO)
+                            && sections.get(0).next().equals(RENAMED_TO)
+                            && sections.get(1).next().equals(sections.get(0).name());
+                });
 
         // ---- 6. save, and read the file back
         EsUiTest.clickPoint(s, "press Save", EsUiTest.at("#es_montage_save"));
@@ -591,6 +750,26 @@ public class MontageEditorScenario implements UIScenario {
                 .step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
+
+        // ⚠️⚠️ <b>Take the montage back out of the library.</b> This scenario writes one and the
+        // library survives between runs, so without this every run leaves another UiTestMontage
+        // behind — and this is not hypothetical bookkeeping: {@code InputAssetScenario} found its
+        // own copies growing the contexts list to four times the height of its panel until the
+        // cell it double-clicks went off the bottom of the screen, and failed several steps away
+        // from the cause. Deleting is not weakening anything either: everything worth asserting
+        // about this file has been asserted by the time this runs, including reading it back off
+        // disk.
+        s.teardown("close whatever is open", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the montage this scenario wrote back out of the library", ctx -> {
+            var provider = EsUiTest.fileProvider(MontageResource.INSTANCE);
+            IResourcePath path = ctx.get(PATH, null);
+            if (provider == null || path == null) {
+                ctx.log("nothing to remove: provider " + provider + ", path " + path);
+                return;
+            }
+            ctx.log("removing " + path);
+            provider.removeResource(path);
+        });
     }
 
     // ---- helpers ----
@@ -708,6 +887,96 @@ public class MontageEditorScenario implements UIScenario {
         MontageDocument.Segment segment = segments(ctx).get(index);
         return view(ctx).timeline().timeToScreenX(segment.endPos())
                 - view(ctx).timeline().timeToScreenX(segment.startPos());
+    }
+
+    /**
+     * The section's name row is still the row that was clicked, still focused, and reads {@code want}.
+     *
+     * <p>The identity is the load-bearing half: a row rebuilt between keystrokes takes the keyboard
+     * with it, and every character after that goes nowhere while the field left on screen still
+     * shows the one that landed — which is the whole reason these are typed one at a time.
+     */
+    private static boolean nameRowReads(TestContext ctx, String want) {
+        List<StringConfigurator> rows = stringRows(ctx);
+        if (rows.size() != 1 || rows.get(0) != ctx.<Object>get(NAME_ROW)) {
+            ctx.log("the name row was replaced mid-typing: " + rows.size() + " string rows");
+            return false;
+        }
+        String reads = rows.get(0).textField.getText();
+        ctx.log("name field '" + reads + "', wanted '" + want + "', focused " + rows.get(0).textField.isFocused());
+        return reads.equals(want) && rows.get(0).textField.isFocused();
+    }
+
+    /** The loop-count row is still the one clicked, still focused, and reads {@code want}. */
+    private static boolean loopRowReads(TestContext ctx, String want) {
+        List<NumberConfigurator> rows = numberRows(ctx);
+        if (rows.size() < 4 || rows.get(3) != ctx.<Object>get(LOOP_ROW)) {
+            ctx.log("the loop-count row was replaced mid-typing: " + rows.size() + " rows");
+            return false;
+        }
+        String reads = rows.get(3).textField.getRawText();
+        ctx.log("loop field '" + reads + "', wanted '" + want + "', loops " + segments(ctx).get(1).loopCount());
+        return reads.equals(want) && rows.get(3).textField.isFocused();
+    }
+
+    /** A point on the section lane at {@code time} — where a right-click offers to add one. */
+    private static float[] sectionLanePoint(TestContext ctx, float time) {
+        UIElement lane = lane(ctx, "es_montage_lane_section");
+        return new float[]{view(ctx).timeline().timeToScreenX(time),
+                lane.getPositionY() + lane.getSizeHeight() / 2f};
+    }
+
+    /** What the open menu's entries say — by their whole subtree's text, as {@link #clickMenuLeaf}. */
+    private static List<String> menuEntries(TestContext ctx) {
+        List<String> said = new java.util.ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+            said.add(textOf(ref.element()));
+        }
+        return said;
+    }
+
+    /**
+     * The Details pane's Next Section row.
+     *
+     * <p>A section pushes exactly one selector row, so this both finds it and says, by there being
+     * one, that the pane is showing a section and not something else.
+     */
+    private static SelectorConfigurator<?> nextSectionRow(TestContext ctx) {
+        List<SelectorConfigurator> found = new java.util.ArrayList<>();
+        collectRows(view(ctx).details(), SelectorConfigurator.class, found);
+        ctx.require("the Details pane shows exactly one selector row, the section's Next Section: "
+                + found.size(), found.size() == 1);
+        return found.get(0);
+    }
+
+    /** What that combo offers, as the raw values — {@code ""} being the "None" entry. */
+    private static List<String> nextSectionCandidates(TestContext ctx) {
+        List<String> out = new java.util.ArrayList<>();
+        for (Object candidate : nextSectionRow(ctx).selector.getCandidates()) {
+            out.add(String.valueOf(candidate));
+        }
+        return out;
+    }
+
+    /**
+     * The open dropdown's item whose label reads {@code text}.
+     *
+     * <p>⚠️ The clickable thing is an absolutely-positioned, text-less Button laid over the label
+     * at the item's full size, so its own bounds are the label's — aiming at the label's centre
+     * hits it. The dialog itself lives on the UI root rather than under the selector, which is why
+     * this searches from the dialog and not from the Details pane.
+     */
+    @org.jetbrains.annotations.Nullable
+    private static UIElement candidateLabelled(TestContext ctx, String text) {
+        List<TextElement> labels = new java.util.ArrayList<>();
+        collectRows(nextSectionRow(ctx).selector.dialog, TextElement.class, labels);
+        for (TextElement label : labels) {
+            if (label.getText().getString().equals(text)) {
+                return label;
+            }
+        }
+        ctx.log("the dropdown says " + labels.stream().map(l -> l.getText().getString()).toList());
+        return null;
     }
 
     /** The section marker at {@code index}, on the section row. */

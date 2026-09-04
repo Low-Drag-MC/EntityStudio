@@ -6,10 +6,7 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -18,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
@@ -26,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.NetRole;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
@@ -34,7 +31,6 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.core.BlockPos;
@@ -438,9 +434,31 @@ public final class ScriptContextGameTest {
         assertEq(helper, "a wrong path finds nothing", false, runner.variable("wrongOk"));
         assertEq(helper, "Get ESObjects with no name lists every object below the root", 2f,
                 ((Number) runner.variable("allBelow")).floatValue(), EPS);
+        // ⚠️ From itself counts when it carries the name asked for — the rule Get ESObject already
+        // had (findByName answers the root first) and which Get ESObjects was silently missing, so
+        // a search for the object you are standing on came back empty. The empty name above still
+        // means "what is below me", and the root is not in that answer; these two are the pair.
+        assertEq(helper, "Get ESObjects named after the root itself finds it, and only it", 1f,
+                ((Number) runner.variable("rootCount")).floatValue(), EPS);
+        assertTrue(helper, "and the root is the object it hands back, first: " + runner.variable("rootNamed"),
+                runner.variable("rootNamed") instanceof java.util.List<?> named
+                        && !named.isEmpty() && named.getFirst() == root.owner());
+        assertEq(helper, "while a name nothing carries finds nothing — From is counted for its name, "
+                        + "not for being From", 0f,
+                ((Number) runner.variable("noneCount")).floatValue(), EPS);
         assertEq(helper, "Get ESComponent index 1 is the brain's second script component",
                 brain.components().stream().filter(c -> c instanceof ScriptComponent).toList().get(1),
                 runner.variable("secondScript"));
+        // ⚠️ An empty type means "any kind", so the index counts EVERY component rather than every
+        // component of one type. The root carries the mover first and this script second, so index
+        // 1 with no type is the script — and the same index with the script's type would be
+        // nothing. A tree whose components were all one kind could not tell those apart.
+        assertEq(helper, "Get ESComponent with an empty type counts every kind: index 1 on the root "
+                        + "is the script sitting behind the mover — " + root.owner().components(),
+                root, runner.variable("anySecond"));
+        assertEq(helper, "and the SAME index with the script's type finds nothing, because the root "
+                        + "has only one of those: the type really is a filter",
+                false, runner.variable("typedSecondOk"));
         assertEq(helper, "Get ESComponents counts both", 2f, ((Number) runner.variable("scriptCount")).floatValue(), EPS);
         assertEq(helper, "index 2 is nothing", false, runner.variable("thirdOk"));
         assertEq(helper, "Is ESComponent Enabled reads the switch", true, runner.variable("firstEnabled"));
@@ -464,6 +482,23 @@ public final class ScriptContextGameTest {
         NodeModel wrong = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 350));
         GraphAuthoring.setInputConstant(wrong, "path", "hand/brain");
         NodeModel all = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 450));
+        // the same node asked for the name the root itself carries: From counts when it matches
+        NodeModel rootNamed = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 480));
+        GraphAuthoring.setInputConstant(rootNamed, "name", "Root");
+        // ⚠️ …and asked for one nothing in the tree carries, so "From itself counts" cannot be read
+        // as "From itself always counts": without the name test that rule would answer this one too
+        NodeModel noneNamed = GraphAuthoring.addNode(model, EsScriptNodes.GetObjects.class, new Vector2f(0, 500));
+        GraphAuthoring.setInputConstant(noneNamed, "name", "NoSuchObject");
+        // and one Get ESComponent left with NO type, which means any kind — so its index counts the
+        // mover as well as the script, and index 1 on the root is the script behind it
+        NodeModel anySecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 480));
+        GraphAuthoring.setInputConstant(anySecond, "index", 1);
+        // ⚠️ …and the same index WITH the script's type, which must find nothing: the root carries
+        // one script and one mover, so this is the reading that says the type is a filter at all.
+        // Without it, a componentsOf that ignored its type argument would answer every check here.
+        NodeModel typedSecond = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 500));
+        GraphAuthoring.setOption(typedSecond, EsScriptNodes.TYPE_OPTION, ScriptComponent.TYPE);
+        GraphAuthoring.setInputConstant(typedSecond, "index", 1);
         NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 550));
         GraphAuthoring.setInputConstant(brain, "path", "brain");
         NodeModel second = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(300, 550));
@@ -493,6 +528,11 @@ public final class ScriptContextGameTest {
                 setFrom(model, "bareOk", bare, "ok", 500, 0),
                 setFrom(model, "wrongOk", wrong, "ok", 700, 0),
                 setFrom(model, "allBelow", all, "count", 900, 0),
+                setFrom(model, "rootCount", rootNamed, "count", 950, 0),
+                setFrom(model, "rootNamed", rootNamed, "objects", 1000, 0),
+                setFrom(model, "noneCount", noneNamed, "count", 1020, 0),
+                setFrom(model, "anySecond", anySecond, "component", 1050, 0),
+                setFrom(model, "typedSecondOk", typedSecond, "ok", 1070, 0),
                 setFrom(model, "secondScript", second, "component", 1100, 0),
                 setFrom(model, "scriptCount", scripts, "count", 1300, 0),
                 setFrom(model, "thirdOk", third, "ok", 1500, 0),
@@ -884,19 +924,39 @@ public final class ScriptContextGameTest {
     }
 
     /**
-     * {@code NetRole} and {@code MovementRole} are two spellings of one fact, kept apart because a
-     * script can exist without a mover and a mover without a script (doc 24 §5.2). This pins that
-     * they agree on the server; the multi-client scenario pins the client copies.
+     * The whole of {@code NetRole.of} — all three branches — which is the rule {@code NetRole} and
+     * {@code MovementRole} are two spellings of (doc 24 §5.2).
+     *
+     * <p>⚠️ This used to read {@code assertEq("same answer from both", mover.role().name(),
+     * context.role().name())} on a hand-built context, and that comparison could not fail: on a
+     * server both sides are {@code AUTHORITY} by construction — {@code of} does not so much as look
+     * at its second argument when the level is not client-side — so it put one constant beside
+     * another. The two <i>client</i> roles, the only place the two spellings could disagree, were
+     * never reached, and cannot be from a GameTest at all, which has no client level. So this
+     * asserts the rule directly; that a real connection's two copies each report the branch this
+     * table gives them is {@code es_mp_script_role}'s.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theScriptsNetRoleAgreesWithTheMovers(GameTestHelper helper) {
+    public static void netRoleIsTheServersAuthorityAndTheClientsTwoRoles(GameTestHelper helper) {
+        assertEq(helper, "the server is the authority whoever is steering",
+                NetRole.AUTHORITY, NetRole.of(false, true));
+        assertEq(helper, "and over a body nobody is steering",
+                NetRole.AUTHORITY, NetRole.of(false, false));
+        assertEq(helper, "the client driving the entity is autonomous",
+                NetRole.AUTONOMOUS, NetRole.of(true, true));
+        assertEq(helper, "every other client's copy is simulated",
+                NetRole.SIMULATED, NetRole.of(true, false));
+        assertTrue(helper, "and only the authority has authority",
+                NetRole.AUTHORITY.hasAuthority() && !NetRole.AUTONOMOUS.hasAuthority()
+                        && !NetRole.SIMULATED.hasAuthority());
+
+        // and a script's context on this server reads that same table, plus what else a server is
         StudioEntity entity = scripted(helper);
         ScriptComponent component = scriptOf(helper, entity);
-        MovementComponent mover = ESEntityRuntime.find(entity, MovementComponent.class);
-        assertTrue(helper, "the tree has a mover", mover != null);
         ScriptContext context = ScriptContext.of(component.owner(), component, 0f, null);
-        assertEq(helper, "same answer from both", mover.role().name(), context.role().name());
+        assertEq(helper, "which is what a script running on the server is handed",
+                NetRole.AUTHORITY, context.role());
         assertTrue(helper, "and the server is locally controlling its own mob", context.isLocallyControlled());
         assertTrue(helper, "on a game test server, which is not dedicated", !context.isDedicatedServer());
         helper.succeed();
@@ -957,20 +1017,9 @@ public final class ScriptContextGameTest {
         return new Clip("walk", 1f, true, new Track[]{track}, notifies, null);
     }
 
+    /** {@code SequencePlayer(walk) → Output}: enough graph to carry a clip's notifies. */
     private static AnimationBlueprint playerBlueprint() {
-        AnimGraph main = new AnimGraph(true);
-        var model = main.graphModel;
-        NodeModel output = null;
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof OutputPoseEditorNode) {
-                output = nodeModel;
-            }
-        }
-        NodeModel player = ESGameTestHelpers.addNode(model, SequencePlayerEditorNode.class);
-        ESGameTestHelpers.setOption(player, "clip", "walk");
-        ESGameTestHelpers.wire(model, player, "pose", output, "result");
-        return ESGameTestHelpers.blueprint(main);
+        return ESGameTestHelpers.clipBlueprint("walk");
     }
 
     /**

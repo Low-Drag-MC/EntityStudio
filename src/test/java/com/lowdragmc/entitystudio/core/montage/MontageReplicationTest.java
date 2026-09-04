@@ -201,6 +201,32 @@ class MontageReplicationTest {
         assertTrue(copy.notifyQueue().isEmpty(), "and nothing fired on the way back");
     }
 
+    /**
+     * ⚠️ The rate branch of {@code apply} — {@code if (record.playRate() != local.playRate())} — is
+     * reached by nothing else here: every other test plays at 1 on both sides, where the comparison
+     * is false and deleting the branch changes nothing. The rate is the one thing a copy cannot
+     * infer from the position it is corrected to, because it is what decides where the copy goes
+     * <i>between</i> two records.
+     */
+    @Test
+    void theAuthoritysPlayRateReachesTheCopyOnTheFirstRecordAndOnAChange() {
+        authority.play(montage, REF, 2f, 0f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        assertEquals(2f, local.playRate(), EPS, "a play this copy has never seen starts at the authority's rate");
+        copy.advance(0.1f);
+        assertEquals(0.2f, local.position(), 1e-3f, "and runs at it");
+
+        // and now on an instance the copy already has — the branch itself
+        authority.advance(0.1f);
+        authority.setPlayRate(0.5f, montage);
+        replicate();
+        assertEquals(0.5f, local.playRate(), EPS);
+        float before = local.position();
+        copy.advance(0.1f);
+        assertEquals(before + 0.05f, local.position(), 1e-3f, "at the new rate, not the old one");
+    }
+
     @Test
     void aStoppedRecordDoesNotBlendTheMontageBackInOnItsWayToStoppingIt() {
         // ⚠️ Writing a section link calls onPositionChanged, which blends a stopping montage back

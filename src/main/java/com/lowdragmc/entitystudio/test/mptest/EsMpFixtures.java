@@ -84,13 +84,45 @@ public final class EsMpFixtures {
     /**
      * How long the attack lasts.
      *
-     * <p>⚠️ Three seconds, not one, and that is a property of the harness rather than of montages:
-     * a scenario's segments are barriers, so the driver, the server and the watcher each look at
-     * this montage <b>in turn</b>. A one-second montage is over before the third of them arrives,
-     * and every check downstream then reads "nothing is playing", which is indistinguishable from
-     * the failures they exist to catch.
+     * <p>⚠️ Not one second, and that is a property of the harness rather than of montages: a
+     * scenario's segments are barriers, so the driver, the server and the watcher each look at this
+     * montage <b>in turn</b>. A one-second montage is over before the third of them arrives, and
+     * every check downstream then reads "nothing is playing", which is indistinguishable from the
+     * failures they exist to catch.
+     *
+     * <p>⚠️⚠️ <b>Six, and the three is still there:</b> played straight through, this montage is
+     * over at {@link #SECTION_C_AT} — three seconds, exactly what it was before
+     * {@link #UNREACHABLE_SECTION} existed — because {@code B} has no next and blends out where
+     * {@code C} begins. The extra three seconds are {@code C}'s, and they are time nothing spends
+     * unless the server puts it there. So the barrier budget before the jump is unchanged, and the
+     * copies then have three whole seconds to be seen in {@code C}, which is what makes that
+     * observation robust rather than a race.
+     *
+     * <p>⚠️ It also keeps {@code MpMontageScenario}'s travel bound honest. The clip carries
+     * {@link #LUNGE_DISTANCE} over the whole length, so a longer montage is a slower lunge — two
+     * thirds of a block per second here — and root motion only accrues over montage time actually
+     * <i>advanced</i>: a section hand-over that skips time carries the body nowhere. The hand-over
+     * out of {@code A} is deliberately contiguous ({@code A} ends exactly where {@code B} begins)
+     * so nothing is skipped, and the sum comes to {@code 0.667 × (seconds before the jump + 3)},
+     * which lands inside the same window the old three-second fixture did.
      */
-    public static final float ATTACK_SECONDS = 3f;
+    public static final float ATTACK_SECONDS = 6f;
+    /** Where {@code A} hands over to {@code B} — contiguously, so the hand-over skips no time. */
+    private static final float SECTION_B_AT = 1.5f;
+    /** Where {@code B} blends out, and so where {@link #UNREACHABLE_SECTION} begins. */
+    private static final float SECTION_C_AT = 3f;
+    /**
+     * A section <b>nothing links to</b>, which is the point of it.
+     *
+     * <p>{@code A} names {@code B} as its next and {@code B} names nothing, so playback goes
+     * {@code A → B → end} at 3.0 and never enters {@code C} however long it runs. That makes "this
+     * copy is in C" a fact only the server can have caused — which is what {@code MpMontageScenario}
+     * needs and what section {@code B} could not give it: {@code currentSection()} is a function of
+     * the playhead alone, so a copy predicting the attack for itself walks into {@code B} on its
+     * own at the halfway mark, and the check that it "followed the server into B" was satisfied by
+     * a client that had been told nothing at all.
+     */
+    public static final String UNREACHABLE_SECTION = "C";
     private static final String GLOBAL = "ldlib2/resources/global/";
 
     private static java.io.File asset(String name) {
@@ -111,8 +143,35 @@ public final class EsMpFixtures {
     }
 
     /**
-     * The attack: sections A@0 → B (half way), B has no next so it blends out over its last
-     * quarter second, and a {@code DamageWindow} in the first half a script hears begin and end.
+     * The attack. Three sections and a hit window:
+     *
+     * <pre>
+     *   A @ 0.0  → B      the DamageWindow opens at 0.6 and closes at 1.2, both inside A
+     *   B @ 1.5  → none   A hands over here, and B blends out where C begins
+     *   C @ 3.0  → none   {@link #UNREACHABLE_SECTION}: nothing names it, so nothing reaches it
+     * </pre>
+     *
+     * <p>Played straight through that is {@code A} for 1.5 s, {@code B} for 1.5 s and an end at
+     * 3.0 — {@code C}'s three seconds are time no copy spends unless somebody jumps it there, and a
+     * copy jumped there plays all three and blends out at the end of them.
+     *
+     * <p>⚠️ {@code A → B} is contiguous on purpose. A hand-over that skipped time — {@code A}
+     * ending at 1.4 and {@code B} beginning at 2.6, say — would carry the body over none of the
+     * gap, because root motion accrues per sub-step advanced and a section hop advances nothing.
+     * The travel {@code MpMontageScenario} measures would then quietly lose more than a block.
+     *
+     * <p>⚠️⚠️ <b>{@code C} names nothing, and that is not a detail.</b> The obvious alternative —
+     * pointing {@code C} at {@code B}, so a jump into it carries on rather than ending — is broken
+     * by the replication rule it would run into: {@code MontageReplication} skips a section jump
+     * when the local copy has already moved on to the section the record's own link table says
+     * comes next ({@code movedOnAsTheRecordExpects}, Unreal's "the client hasn't already jumped to
+     * another section"). Every copy is in {@code B} from 1.5 s onward, so a record naming
+     * {@code C → B} would have been discarded by exactly the copies the scenario is asking about,
+     * and the jump would silently never arrive. With no link the guard cannot fire.
+     *
+     * <p>⚠️ And the window sits inside {@code A}, before the hand-over, so it opens exactly once
+     * however the sections are jumped about afterwards — which is what makes counting the times a
+     * script hears it a meaningful thing to do.
      */
     private static com.lowdragmc.entitystudio.core.montage.Montage attackMontage(String clipRef) {
         var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(0.6f, 0.6f, "DamageWindow")
@@ -124,7 +183,9 @@ public final class EsMpFixtures {
                         java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment(
                                 clipRef, 0f, ATTACK_SECONDS)))),
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("A", 0f, "B"),
-                        new com.lowdragmc.entitystudio.core.montage.MontageSection("B", ATTACK_SECONDS / 2f)),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("B", SECTION_B_AT),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection(
+                                UNREACHABLE_SECTION, SECTION_C_AT)),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
                         com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
                 new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.25f,
@@ -181,12 +242,19 @@ public final class EsMpFixtures {
      *   true → Play Montage(attack) → Nbt Set("key", key) → Call Server RPC "attack" → sent = sent
      * Server RPC "attack" → Nbt Get("key") → Play Montage(attack, that key) → served = instanceId
      * On Montage Started      → started = montage
-     * On Montage Notify Begin → window  = name
+     * On Montage Notify Begin → window  = name  → windows = windows + 1
      * On Montage Ended        → ended   = "yes"
      * </pre>
      *
      * <p>Only the copy that owns the entity takes the true exit, so the server does not predict and
      * the watcher does not either: what reaches the watcher is the server's replicated record.
+     *
+     * <p>⚠️ <b>{@code windows} counts, {@code window} only remembers.</b> Every other variable here
+     * is a LAST value, which is the right shape for "which montage started" and the wrong one for
+     * "did the window open". A notify that fired four times leaves {@code window} reading
+     * {@code "DamageWindow"} exactly as one that fired once does — so a dispatch that ran the queue
+     * twice a tick, or a prediction and a record that both delivered it, would have been invisible.
+     * The counter is the {@code AddNode} idiom {@link #rpcScript} already counts its calls with.
      */
     private static net.minecraft.nbt.CompoundTag montageScript(String montageRef) {
         var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
@@ -252,6 +320,19 @@ public final class EsMpFixtures {
                 new org.joml.Vector2f(0, 850));
         var setWindow = setVar(model, "window", window, "name", 300, 850);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, window, "next", setWindow, "trigger");
+        // …and count them, so "it opened" and "it opened four times" are different answers
+        var windows = (com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase)
+                model.createVariable("windows", float.class, 0f,
+                        com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var readWindows = model.createVariableNode(windows, new org.joml.Vector2f(300, 950), null, null);
+        var addWindow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode.class, new org.joml.Vector2f(500, 950));
+        model.createWire(com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port(addWindow,
+                com.lowdragmc.kilagraph.graph.core.PortIds.in(1), true), readWindows.getOutputPort());
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(addWindow,
+                com.lowdragmc.kilagraph.graph.core.PortIds.in(2), 1f);
+        var setWindows = setVar(model, "windows", addWindow, "out", 700, 850);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, setWindow, "next", setWindows, "trigger");
         var ended = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.OnMontageEnded.class,
                 new org.joml.Vector2f(0, 1000));

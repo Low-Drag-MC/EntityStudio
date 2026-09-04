@@ -6,42 +6,28 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageBlend;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.joml.Vector2f;
-
-import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setOption;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 
 /**
  * A montage's root motion on an entity that has a mover (doc 24 §4.4): the travel becomes a
@@ -54,23 +40,9 @@ public class MontageMoverGameTest {
 
     private static final String MONTAGE_REF = "lunge_m";
 
+    /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}: the shape a montage needs. */
     private static AnimationBlueprint slotBlueprint() {
-        AnimGraph main = new AnimGraph(true);
-        var model = main.graphModel;
-        NodeModel output = null;
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof OutputPoseEditorNode) {
-                output = nodeModel;
-            }
-        }
-        NodeModel player = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600, 0));
-        setOption(player, "clip", "idle");
-        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(-300, 0));
-        setOption(slot, "slotName", MontageSlotTrack.DEFAULT_SLOT);
-        wire(model, player, "pose", slot, "source");
-        wire(model, slot, "pose", output, "result");
-        return new AnimationBlueprint(main);
+        return clipBlueprint("idle", MontageSlotTrack.DEFAULT_SLOT);
     }
 
     /** A 1 s clip whose root travels four blocks along the model's +x. */
@@ -82,12 +54,7 @@ public class MontageMoverGameTest {
     }
 
     private static Montage montageOf(Clip clip) {
-        return new Montage("lunge_montage", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
-                Montage.defaultSections(),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                -1f, false, "", 0, Clip.NO_NOTIFIES);
+        return ESGameTestHelpers.montageOf("lunge_montage", clip);
     }
 
     private static net.minecraft.world.entity.Entity pigOf;

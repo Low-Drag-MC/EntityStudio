@@ -49,6 +49,25 @@ class RpcArgsTest {
         assertTrue(back[4] instanceof CompoundTag t && t.isEmpty());
     }
 
+    /**
+     * ⚠️ A compound that does not decode reads as an empty one rather than throwing — this runs
+     * inside the packet handler, where every other refusal on the path is a log line and a dropped
+     * call, not an exception on the network thread. Nothing else reaches that arm: the "slip" test
+     * above exercises the <b>write</b>-side fallback, where the bad value never gets as far as NBT.
+     */
+    @Test
+    void aCompoundThatDoesNotDecodeReadsAsEmptyAndDoesNotEatTheRestOfTheFrame() {
+        RpcArgs args = RpcArgs.of(RpcArgType.NBT, RpcArgType.STRING);
+        ESStateBytes out = new ESStateBytes();
+        out.bytes(new byte[]{9, 9, 9, 9}, 0, 4);   // a length-prefixed blob that is not NBT
+        out.utf("after");
+
+        Object[] back = args.read(ESStateBytes.reading(out.toByteArray()));
+
+        assertTrue(back[0] instanceof CompoundTag t && t.isEmpty());
+        assertEquals("after", back[1], "and the argument behind it still decoded: the frame is intact");
+    }
+
     @Test
     void noArgumentsWriteNothing() {
         ESStateBytes out = new ESStateBytes();

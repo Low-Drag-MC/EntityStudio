@@ -10,8 +10,6 @@ import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -52,14 +50,10 @@ public class MontageServerGameTest {
 
     /** A 1 s montage over the lunge with a hit window at 0.2–0.4 s on its own track, sections A@0 → B@0.5. */
     private static Montage montageOf(Clip clip) {
-        NotifyEvent window = NotifyEvent.state(0.2f, 0.2f, "DamageWindow")
-                .withHandler(new MontageNotifyWindowHandler());
-        return new Montage("lunge_montage", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+        return ESGameTestHelpers.montageOf("lunge_montage", clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[]{window});
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                NotifyEvent.state(0.2f, 0.2f, "DamageWindow").withHandler(new MontageNotifyWindowHandler()));
     }
 
     /** A pig whose body carries a graph-less animation component: the server's shape. */
@@ -88,15 +82,26 @@ public class MontageServerGameTest {
         var owner = component.owner();
         var pig = owner.tree().host();
         List<String> heard = new ArrayList<>();
+        // ⚠️ The position each notify fired at is collected as a NUMBER, beside the record, rather
+        // than printed into the record's strings. It used to be spliced in — {@code
+        // "begin:DamageWindow@" + position(montage)} — and compared against the literal
+        // {@code "begin:DamageWindow@0.2"}, which asserted the same float this test has already
+        // asserted a line earlier and asserted it as an exact decimal rendering of a value
+        // accumulated four ticks at a time. Two claims, one of them redundant and the other one
+        // ulp away from red; below they are one claim about the name and one about the position,
+        // and the position gets the tolerance a float that was summed deserves.
+        List<Float> firedAt = new ArrayList<>();
         component.montages().addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
             @Override
             public void onMontageNotifyBegin(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-                heard.add("begin:" + notifyName + "@" + component.montages().position(montage));
+                heard.add("begin:" + notifyName);
+                firedAt.add(component.montages().position(montage));
             }
 
             @Override
             public void onMontageNotifyEnd(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-                heard.add("end:" + notifyName + "@" + component.montages().position(montage));
+                heard.add("end:" + notifyName);
+                firedAt.add(component.montages().position(montage));
             }
 
             @Override
@@ -118,12 +123,16 @@ public class MontageServerGameTest {
         }
         assertEq(helper, "four ticks: a fifth of a second", 0.2f, component.montages().position(montage), 1e-4f);
         assertEq(helper, "the window opened on the tick that reached it, through its handler, with no graph anywhere",
-                List.of("begin:DamageWindow@0.2"), heard);
+                List.of("begin:DamageWindow"), heard);
+        assertEq(helper, "and it opened where the notify is authored, not on some later tick: " + firedAt,
+                0.2f, firedAt.getFirst(), 1e-4f);
         for (int i = 0; i < 4; i++) {
             tick(pig);
         }
         assertEq(helper, "and closed on the tick that reached its end",
-                List.of("begin:DamageWindow@0.2", "end:DamageWindow@0.4"), heard);
+                List.of("begin:DamageWindow", "end:DamageWindow"), heard);
+        assertEq(helper, "at the far side of the 0.2 s window it was authored with: " + firedAt,
+                0.4f, firedAt.get(1), 1e-4f);
         assertEq(helper, "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
                 1.6f, owner.transform().localPosition().x - x0, 0.05f);
         for (int i = 0; i < 12; i++) {

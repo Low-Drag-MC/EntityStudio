@@ -128,9 +128,26 @@ class PrefabAssetsGuardTest {
             assertEquals(expected, asked,
                     "every string-keyed lookup must reach the resolver as itself");
 
+            // ⚠️ And the blank guard over EVERY lookup, driven by the same reflection. It used to
+            // be checked for `script` alone, so the other eight could have been handing "" straight
+            // to the installed resolver — a library lookup for the empty string from every
+            // component with an unfilled slot, every frame, which is the thing the guard is for.
             recorder.asked.clear();
-            guarded.script("");
-            assertTrue(recorder.asked.isEmpty(), "and a blank reference is not a lookup");
+            for (Method declared : PrefabAssets.Resolver.class.getDeclaredMethods()) {
+                if (declared.isSynthetic() || Modifier.isStatic(declared.getModifiers())
+                        || DERIVED.contains(declared.getName())
+                        || declared.getParameterCount() != 1
+                        || declared.getParameterTypes()[0] != String.class) {
+                    continue;
+                }
+                try {
+                    declared.invoke(guarded, "");
+                } catch (Exception e) {
+                    throw new AssertionError("guarded." + declared.getName() + "(\"\") threw", e);
+                }
+            }
+            assertTrue(recorder.asked.isEmpty(),
+                    "a blank reference is not a lookup, and these were passed on anyway: " + recorder.asked);
         } finally {
             PrefabAssets.installServer(original);
         }

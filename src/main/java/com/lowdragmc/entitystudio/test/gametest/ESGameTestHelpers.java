@@ -138,6 +138,93 @@ public final class ESGameTestHelpers {
         return new AnimationBlueprint(mainGraph);
     }
 
+    /** {@code SequencePlayer(clipRef) → Output}: the smallest graph that poses anything. */
+    public static AnimationBlueprint clipBlueprint(String clipRef) {
+        return clipBlueprint(clipRef, null);
+    }
+
+    /**
+     * {@code SequencePlayer(clipRef) → Slot(slotName) → Output} — the shape every montage suite
+     * needs, because a montage reaches a pose only through a Slot node.
+     *
+     * <p>Five suites had a copy of this, differing only in the clip, whether there was a Slot at
+     * all and whether the Slot was named; the identical four fifths was the hunt for the Output
+     * node, which {@link #findCustom} already does.
+     *
+     * @param slotName {@code null} for no Slot node at all, {@code ""} for one left at its default
+     *                 slot, otherwise the slot to name
+     */
+    public static AnimationBlueprint clipBlueprint(String clipRef, @org.jetbrains.annotations.Nullable String slotName) {
+        AnimGraph main = new AnimGraph(true);
+        CustomGraphModelImpl model = main.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel player = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600, 0));
+        setOption(player, "clip", clipRef);
+        if (slotName == null) {
+            wire(model, player, "pose", output, "result");
+        } else {
+            NodeModel slot = addNode(model,
+                    com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode.class,
+                    new Vector2f(-300, 0));
+            if (!slotName.isEmpty()) {
+                setOption(slot, "slotName", slotName);
+            }
+            wire(model, player, "pose", slot, "source");
+            wire(model, slot, "pose", output, "result");
+        }
+        return blueprint(main);
+    }
+
+    /** Declares one float variable and hands the blueprint back — the Event Graph's observable. */
+    public static AnimationBlueprint withFloatVariable(AnimationBlueprint blueprint, String name) {
+        blueprint.renameVariable(blueprint.addVariable(
+                com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT), name);
+        return blueprint;
+    }
+
+    /**
+     * One segment of {@code clipRef}, {@code length} long, on the default slot.
+     *
+     * <p>The four montage suites each wrote this constructor out; what actually differed between
+     * them was the name, the sections, the blend out and the notifies, so those stay arguments and
+     * the eleven-argument call does not have to be read four times to see that.
+     */
+    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
+            String name, String clipRef, float length,
+            java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections,
+            com.lowdragmc.entitystudio.core.montage.MontageBlend blendOut, boolean autoBlendOut,
+            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
+        return new com.lowdragmc.entitystudio.core.montage.Montage(name,
+                com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(
+                        com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT,
+                        java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSegment(
+                                clipRef, 0f, length)))),
+                sections, noBlend(), blendOut, -1f, autoBlendOut, "", 0, notifies);
+    }
+
+    /** {@link #montageOf(String, String, float, java.util.List, com.lowdragmc.entitystudio.core.montage.MontageBlend, boolean, com.lowdragmc.entitystudio.core.notify.NotifyEvent...)} over a whole clip. */
+    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
+            String name, Clip clip,
+            java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections,
+            com.lowdragmc.entitystudio.core.montage.MontageBlend blendOut, boolean autoBlendOut,
+            com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
+        return montageOf(name, clip.name(), clip.duration(), sections, blendOut, autoBlendOut, notifies);
+    }
+
+    /** The plainest one: the whole clip, one section, no blending and no automatic blend out. */
+    public static com.lowdragmc.entitystudio.core.montage.Montage montageOf(
+            String name, Clip clip, com.lowdragmc.entitystudio.core.notify.NotifyEvent... notifies) {
+        return montageOf(name, clip, com.lowdragmc.entitystudio.core.montage.Montage.defaultSections(),
+                noBlend(), false, notifies);
+    }
+
+    /** An instant blend: what a test that is not measuring blending wants at both ends. */
+    public static com.lowdragmc.entitystudio.core.montage.MontageBlend noBlend() {
+        return new com.lowdragmc.entitystudio.core.montage.MontageBlend(0f,
+                com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, "");
+    }
+
     /** Front-end translate + core compile; fails the test on compiler errors. */
     public static CompiledAnimGraph compile(GameTestHelper helper, AnimationBlueprint blueprint, String label) {
         CompileResult result = AnimGraphCompiler.compile(AnimGraphFrontend.translate(blueprint));
@@ -167,8 +254,16 @@ public final class ESGameTestHelpers {
         }
     }
 
+    /**
+     * ⚠️ <b>Negated, rather than {@code if (Math.abs(...) > epsilon) fail}.</b> Every comparison
+     * against NaN is false, so the straightforward form <i>passes</i> on a NaN — the one value a
+     * measurement most needs to be caught producing, and one this suite can really produce (a
+     * joint nothing posed, a rate divided by a zero delta, a pose read off an instance that has
+     * none). Asking for {@code <= epsilon} and failing when that is not true rejects NaN along
+     * with everything else that is not close enough.
+     */
     public static void assertEq(GameTestHelper helper, String label, float expected, float actual, float epsilon) {
-        if (Math.abs(expected - actual) > epsilon) {
+        if (!(Math.abs(expected - actual) <= epsilon)) {
             helper.fail(label + ": expected " + expected + " (±" + epsilon + "), got " + actual);
         }
     }

@@ -6,14 +6,8 @@ import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
-import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -26,7 +20,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -118,32 +111,15 @@ public final class MontageScriptGameTest {
 
     /** A 1 s montage: sections A@0 → B@0.5 (B has no next, so it blends out over its last 0.25 s). */
     private static Montage attack() {
-        return new Montage("attack", Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
-                        List.of(new MontageSegment("swing", 0f, 1f)))),
+        return ESGameTestHelpers.montageOf("attack", "swing", 1f,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
-                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""), new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0,
-                new NotifyEvent[]{NotifyEvent.state(0.2f, 0.2f, "DamageWindow")
-                        .withHandler(new MontageNotifyWindowHandler())});
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
+                NotifyEvent.state(0.2f, 0.2f, "DamageWindow").withHandler(new MontageNotifyWindowHandler()));
     }
 
+    /** {@code SequencePlayer(idle) → Slot → Output}, the Slot left at its default slot name. */
     private static AnimationBlueprint slotBlueprint() {
-        AnimGraph main = new AnimGraph(true);
-        var model = main.graphModel;
-        NodeModel output = null;
-        for (var node : model.getNodeModels()) {
-            if (node instanceof NodeModel nodeModel && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof OutputPoseEditorNode) {
-                output = nodeModel;
-            }
-        }
-        NodeModel player = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600, 0));
-        setOption(player, "clip", "idle");
-        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(-300, 0));
-        wire(model, player, "pose", slot, "source");
-        wire(model, slot, "pose", output, "result");
-        return blueprint(main);
+        return clipBlueprint("idle", "");
     }
 
     private static int frames;
@@ -525,7 +501,22 @@ public final class MontageScriptGameTest {
                 && runner.variable("interruptedB") != null, 6);
         assertEq(helper, "each with its own id", runner.variable("playedA"), runner.variable("interruptedA"));
         assertEq(helper, "each with its own id (B)", runner.variable("playedB"), runner.variable("interruptedB"));
-        until(helper, pig, "a few ticks more", () -> frames >= 12, 12);
+        // ⚠️ Waited on the player, not on the frame counter. This used to read
+        // `until(..., () -> frames >= 12, 12)`, whose condition IS the loop's own limit: it could
+        // not fail, ran no matter what the montages did, and would have been just as green with
+        // the stop removed. What makes "neither reported Completed" mean anything is that both
+        // instances are gone — after which no callback of any kind can still arrive.
+        // ⚠️ frames + 12, not 12: `until`'s limit is the absolute frame counter this test has been
+        // sharing since it started, and the wait above has already spent six of them. A bare 12
+        // would read as a budget of twelve and be a budget of six.
+        until(helper, pig, "the stopped montages left the player", () ->
+                component.montages().instances().isEmpty(), frames + 12);
+        // two frames more: an end is queued and dispatched on the next one, so a Completed that
+        // was going to fire has had its chance by the time the assertion below reads the runner
+        for (int i = 0; i < 2; i++) {
+            frameThenTick(pig);
+            frames++;
+        }
         assertTrue(helper, "and neither on On Completed", runner.variable("completedA") == null
                 && runner.variable("completedB") == null);
         helper.succeed();

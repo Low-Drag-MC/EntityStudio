@@ -24,18 +24,34 @@ import org.jetbrains.annotations.Nullable;
  *       opens <b>there</b> — which is the whole point, because that is where a hit is judged;</li>
  *   <li>the server's record reaches the watcher, who plays it, and the driver, who recognises its
  *       own play by the key and does <b>not</b> play a second one;</li>
+ *   <li>a section jump made on the server reaches both copies, and both keep being advanced once
+ *       they are there;</li>
  *   <li>the root motion is a layered move in the mover's state, so the body travels on the server
  *       and the watcher's proxy carries the same move rather than being told a position;</li>
  *   <li>every copy hears it end.</li>
  * </ol>
  *
  * <p>Each side is asked what <i>it</i> knows — the scripts report through their own variables and
- * the players through their own instances. The only thing fetched across processes is where the
- * server had the driver before the attack, so the travel can be measured against it.
+ * the players through their own instances. What crosses processes is fetched: where the server had
+ * the driver before the attack, so the travel can be measured against it, and the prediction key
+ * the server is playing under, so the driver can check it against the one it sent up rather than
+ * merely against zero.
+ *
+ * <p>⚠️ <b>The section the server jumps to is one nothing links to</b>
+ * ({@link EsMpFixtures#UNREACHABLE_SECTION}). {@code currentSection()} is a function of the
+ * playhead, so any section the montage plays through is somewhere a copy arrives on its own — and
+ * this scenario used to jump to a section beginning half way through, which the driver's own
+ * prediction walked into unaided. See the note on that constant.
  */
 @LDLRegister(name = "es_mp_montage", group = "entitystudio", registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpMontageScenario implements MPScenario {
+
+    /** The prediction key the driver played under, and the one the server's record carries. */
+    private static final String DRIVER_KEY = "es.mp.montage.driver_key";
+    private static final String SERVER_KEY = "es.mp.montage.server_key";
+    /** Where a copy's montage was, so a later look can say it has moved on. */
+    private static final String POSITION_SEEN = "es.mp.montage.position_seen";
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -82,6 +98,11 @@ public class MpMontageScenario implements MPScenario {
                         ctx -> EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "sent") != null)
                 .check("its Call Server RPC was sent", ctx ->
                         Boolean.TRUE.equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "sent")))
+                // ⚠️ Seeded before the check that fills it in. A failed check is RECORDED and the
+                // scenario carries on, so a copy that never predicted would leave DRIVER_KEY unset
+                // and the driver step below would unbox a null — an error where there should be a
+                // plain red check saying the prediction never happened.
+                .step("start with no key of our own", ctx -> ctx.put(DRIVER_KEY, 0))
                 .check("and the montage is already playing here, predicted, under a key", ctx -> {
                     AnimationBlueprintComponent blueprint = montagesOn(ctx);
                     var instances = blueprint == null ? null : blueprint.montages().instances();
@@ -90,6 +111,9 @@ public class MpMontageScenario implements MPScenario {
                         return false;
                     }
                     predicted[0] = instances.get(0).instanceId();
+                    // the number itself, so the server's record can be checked against THIS key
+                    // rather than merely against zero
+                    ctx.put(DRIVER_KEY, instances.get(0).predictionKey());
                     return true;
                 }));
 
@@ -103,13 +127,37 @@ public class MpMontageScenario implements MPScenario {
             sc.log("server: component " + blueprint + ", instances " + instances
                     + ", served " + variableOn(driver, "served") + ", sent " + variableOn(driver, "sent"));
             sc.check("one montage instance on the server", instances != null && instances.size() == 1);
-            sc.check("under the driver's prediction key, not one of its own",
+            sc.check("under a client's prediction key, not one of its own",
                     instances != null && !instances.isEmpty() && instances.get(0).predictionKey() != 0);
             sc.check("and the server never predicted: Begin Play took the other exit here",
                     variableOn(driver, "sent") == null);
         });
+        // ⚠️ And it is the driver's OWN key, not merely a non-zero one — which is the whole claim
+        // and was not being made. The server's value is fetched to the clients and the driver
+        // compares it with what it captured at play time; a key the server invented for itself
+        // would pass "!= 0" and fail this.
+        s.fetch(SERVER_KEY, "the prediction key the server's copy is playing under", Double.class, sc -> {
+            var blueprint = ESEntityRuntime.find(sc.player(EsMpStage.DRIVER), AnimationBlueprintComponent.class);
+            var instances = blueprint == null ? null : blueprint.montages().instances();
+            return instances == null || instances.isEmpty() ? -1d : (double) instances.get(0).predictionKey();
+        });
+        s.client(EsMpStage.DRIVER, "and it is this copy's key the server is playing under", b -> b
+                .check("the server's record names the very play this copy predicted", ctx -> {
+                    double server = ctx.get(SERVER_KEY);
+                    int here = ctx.get(DRIVER_KEY);
+                    ctx.log("server key " + server + ", the key this copy sent up " + here);
+                    return here != 0 && (int) server == here;
+                }));
         s.serverWaitUntil("the damage window opened on the server, on the tick, through its handler", sc ->
                 "DamageWindow".equals(variableOn(sc.player(EsMpStage.DRIVER), "window")));
+        s.server("and it opened exactly once there", sc -> {
+            Object count = variableOn(sc.player(EsMpStage.DRIVER), "windows");
+            // ⚠️ Counted, not remembered. The name alone reads the same after one fire and after
+            // four, so a window delivered twice — by a dispatch that drained its queue twice, or by
+            // a prediction and a record that each ran it — looked exactly like a healthy one.
+            sc.check("the DamageWindow was heard once, not once-or-more: " + count,
+                    count instanceof Number n && Math.abs(n.floatValue() - 1f) < 1e-4f);
+        });
 
         // 3. the watcher plays what the record says; the driver does not play it twice
         s.client(EsMpStage.WATCHER, "the watcher's copy plays it from the server's record", b -> b
@@ -138,25 +186,65 @@ public class MpMontageScenario implements MPScenario {
                     return mover != null && mover.state().layered.moves().stream()
                             .anyMatch(move -> move instanceof MontageRootMotionMove);
                 }));
-        // ⚠️ Something only the server can have decided, so the driver's checks below cannot be
-        // satisfied by its own prediction alone. Without this, every assertion on the driver is
-        // about the montage IT started — and re-adding GAS's "if locally controlled, ignore the
-        // record" (which §4.5 deliberately rejected) would not fail a single one of them.
-        s.server("the server jumps its copy to the second section", sc -> {
+        // ⚠️⚠️ Something only the server can have decided — and it has to be {@code C}, not {@code
+        // B}. {@code currentSection()} is a function of the playhead alone
+        // ({@code montage.sectionIndexFromPosition(position)}), so a copy running the attack for
+        // itself walks into {@code B} at the hand-over without being told anything at all: "it
+        // followed the server into section B, which nothing here asked for" was satisfied by the
+        // driver's own prediction, on a fixture where B began half way through. Nothing links to
+        // {@link EsMpFixtures#UNREACHABLE_SECTION}, so no playhead reaches it on its own, and the
+        // driver being in it is a fact that can only have come down the wire. Without this, GAS's
+        // "if locally controlled, ignore the record" — which §4.5 deliberately rejected — would not
+        // fail a single check on the driver.
+        s.server("the server jumps its copy to the section nothing links to", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
             AnimationBlueprintComponent blueprint = ESEntityRuntime.find(driver, AnimationBlueprintComponent.class);
             sc.check("the server still has it to jump", blueprint != null && !blueprint.montages().instances().isEmpty());
+            if (blueprint == null || blueprint.montages().instances().isEmpty()) {
+                return;   // a red check, not a step error on the line below
+            }
             var instance = blueprint.montages().instances().get(0);
-            sc.check("and the jump took", blueprint.montages().jumpToSection("B", instance.montage()));
+            sc.check("it was NOT already there — nothing gets there on its own",
+                    !EsMpFixtures.UNREACHABLE_SECTION.equals(instance.currentSection()));
+            sc.check("and the jump took", blueprint.montages()
+                    .jumpToSection(EsMpFixtures.UNREACHABLE_SECTION, instance.montage()));
         });
-        s.client(EsMpStage.DRIVER, "the driver's copy was confirmed, not duplicated", b -> b
+        // both copies at once, so each has the whole of C to see it in rather than one after the
+        // other across a barrier
+        s.allClients("every copy followed the server into it, and keeps running inside it", b -> b
                 .timeoutMs(15_000)
-                .waitUntil("it followed the server into section B, which nothing here asked for", ctx -> {
+                .waitUntil("this copy is in the section nothing links to", ctx -> {
                     AnimationBlueprintComponent blueprint = montagesOn(ctx);
                     var instances = blueprint == null ? null : blueprint.montages().instances();
+                    ctx.log("sections here = " + (instances == null ? "none" : instances.stream()
+                            .map(i -> i.currentSection() + "@" + i.position()).toList()));
                     return instances != null && instances.size() == 1
-                            && "B".equals(instances.get(0).currentSection());
+                            && EsMpFixtures.UNREACHABLE_SECTION.equals(instances.get(0).currentSection());
                 })
+                .step("note where in the montage this copy is", ctx ->
+                        ctx.put(POSITION_SEEN, positionOn(ctx)))
+                // ⚠️ Two readings a third of a second apart, not one: "it is in C" says the jump
+                // arrived, and says nothing at all about whether the copy is still being advanced.
+                // A montage frozen at the position the record put it at would satisfy every other
+                // check in this scenario, and would look, on screen, like a body stuck mid-lunge.
+                // ⚠️ What this proves is that the playhead moves on — by this copy's own advance or
+                // by a correction from the next record, which arrive about a second apart. Telling
+                // those two apart is not something a scenario at this level can do; that a
+                // simulated copy advances its own montages is MontageGameTest's.
+                .settleMs(300)
+                .step("let it run", ctx -> {})
+                .check("and it moved on inside that same section", ctx -> {
+                    float wasAt = ctx.get(POSITION_SEEN);
+                    AnimationBlueprintComponent blueprint = montagesOn(ctx);
+                    var instances = blueprint == null ? null : blueprint.montages().instances();
+                    float now = positionOn(ctx);
+                    ctx.log("position " + wasAt + " -> " + now + ", section "
+                            + (instances == null || instances.isEmpty() ? "none" : instances.get(0).currentSection()));
+                    return instances != null && instances.size() == 1
+                            && now > wasAt + 0.05f
+                            && EsMpFixtures.UNREACHABLE_SECTION.equals(instances.get(0).currentSection());
+                }));
+        s.client(EsMpStage.DRIVER, "the driver's copy was confirmed, not duplicated", b -> b
                 .check("still the one instance this copy predicted, mid-play", ctx -> {
                     AnimationBlueprintComponent blueprint = montagesOn(ctx);
                     var instances = blueprint == null ? null : blueprint.montages().instances();
@@ -170,21 +258,46 @@ public class MpMontageScenario implements MPScenario {
                 })
                 .check("and this copy is hearing it: started, and its window", ctx ->
                         "MpAttack".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "started"))
-                                && "DamageWindow".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "window"))));
+                                && "DamageWindow".equals(EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "window")))
+                // ⚠️ Once here too, and this copy is where a double would come from: it played the
+                // attack itself and was then handed the server's record for the same play. A merge
+                // that ran the record's notifies as well as the prediction's would leave `window`
+                // reading exactly the same and this count reading two.
+                .check("and heard the window open once, not once per copy of the play", ctx -> {
+                    Object count = EsMpClient.scriptVariable(ctx, EsMpStage.DRIVER_NAME, "windows");
+                    ctx.log("windows heard on the driver = " + count);
+                    return count instanceof Number n && Math.abs(n.floatValue() - 1f) < 1e-4f;
+                }));
 
         // 4. the body travelled, on the server
         s.serverWaitUntil("the montage ended on the server", sc ->
                 "yes".equals(variableOn(sc.player(EsMpStage.DRIVER), "ended")));
+        // ⚠️ <b>What this number is made of</b>, since the section layout decides it. The clip
+        // carries LUNGE_DISTANCE over the whole of ATTACK_SECONDS — 4 blocks over 6 s, two thirds of
+        // a block per second of montage <i>advanced</i> — and a section jump is a setPosition, which
+        // advances nothing and so carries the body nowhere. A→B is contiguous, so the only skipped
+        // time is none: the total advanced is whatever elapsed before the jump plus C's three
+        // seconds after it, and the travel is 0.667 × that. For a jump landing anywhere between one
+        // second in and the natural end at three, that is 2.7 to 4.0 blocks before friction —
+        // inside the window below at both ends, and narrower than the old fixture, which relied on
+        // friction to stay under the ceiling. If it ever does go red it will be the LOWER bound, and
+        // the honest fix is a longer C, not a smaller number: this is about the body having moved.
         s.server("the lunge carried the driver's body through its mover", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
             double dx = driver.getX() - before[0];
             double dz = driver.getZ() - before[1];
             double travelled = Math.sqrt(dx * dx + dz * dz);
-            sc.check("a four-block lunge, less what friction and the ground took: " + travelled
+            sc.check("the lunge carried the body, less what friction and the ground took: " + travelled
                     + " (dx " + dx + ", dz " + dz + ")", travelled > 2.0 && travelled < 4.5);
             AnimationBlueprintComponent blueprint = ESEntityRuntime.find(driver, AnimationBlueprintComponent.class);
             sc.check("and the server's instance is gone",
                     blueprint != null && blueprint.montages().instances().isEmpty());
+            // ⚠️ Read again now the whole montage has run, not only at the moment it opened: the
+            // check further up caught a window delivered twice on one tick, and this one catches a
+            // second opening anywhere later — a section jumped back over it, a record replayed.
+            Object count = variableOn(driver, "windows");
+            sc.check("and over the whole play the window opened exactly once: " + count,
+                    count instanceof Number n && Math.abs(n.floatValue() - 1f) < 1e-4f);
         });
 
         // 5. every copy heard it end
@@ -215,6 +328,13 @@ public class MpMontageScenario implements MPScenario {
     private static AnimationBlueprintComponent montagesOn(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
         var player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
         return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+    }
+
+    /** How far into the montage this client's copy of the driver is, or -1 with nothing playing. */
+    private static float positionOn(com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+        AnimationBlueprintComponent blueprint = montagesOn(ctx);
+        var instances = blueprint == null ? null : blueprint.montages().instances();
+        return instances == null || instances.isEmpty() ? -1f : instances.get(0).position();
     }
 
     @Nullable

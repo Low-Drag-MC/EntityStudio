@@ -102,6 +102,45 @@ class NotifyQueueTest {
         assertEquals(3, a.size(), "the window once, the point twice");
     }
 
+    /**
+     * ⚠️ "The same state" is the same window <b>from the same montage play</b>. Two plays of one
+     * montage — two slot tracks, or a group that does not stop its previous — each open their own
+     * window, which is what the instance id travels for; two clip players on one clip are both
+     * id 0 and do share one, as {@code AddUnique} has it.
+     */
+    @Test
+    void aWindowFromTwoMontagePlaysIsTwoAndFromTwoClipPlayersIsOne() {
+        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
+        NotifyQueue montages = new NotifyQueue();
+        montages.add(w, CLIP, 1f, 0.2f, false, true, 1);
+        montages.add(w, CLIP, 1f, 0.2f, false, true, 2);
+        assertEquals(2, montages.size(), "two plays, two windows");
+        montages.add(w, CLIP, 1f, 0.3f, false, true, 1);
+        assertEquals(2, montages.size(), "and one play crossing it twice in a step is still one");
+
+        NotifyQueue clips = new NotifyQueue();
+        clips.add(w, CLIP, 1f, 0.2f, false, true, 0);
+        clips.add(w, CLIP, 1f, 0.2f, false, true, 0);
+        assertEquals(1, clips.size(), "two clip players on one clip share it");
+    }
+
+    /** {@link NotifyQueue#addAll} tells the plays apart by the same rule {@code add} uses. */
+    @Test
+    void addAllTellsTwoMontagePlaysApartToo() {
+        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
+        NotifyQueue first = new NotifyQueue();
+        first.add(w, CLIP, 1f, 0.2f, false, true, 1);
+        NotifyQueue second = new NotifyQueue();
+        second.add(w, CLIP, 1f, 0.2f, false, true, 2);
+        NotifyQueue sameAgain = new NotifyQueue();
+        sameAgain.add(w, CLIP, 1f, 0.4f, false, true, 1);
+
+        first.addAll(second);
+        assertEquals(2, first.size(), "another play's window is not this one's");
+        first.addAll(sameAgain);
+        assertEquals(2, first.size(), "but this play's own is");
+    }
+
     @Test
     void resetForgetsEverything() {
         NotifyQueue queue = add(new NotifyQueue(), NotifyEvent.point(0.1f, "p"), 1f, true);

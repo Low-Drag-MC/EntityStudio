@@ -772,4 +772,143 @@ class MontagePlayerTest {
         advance(player, 2);
         assertEquals(0.25f, instance.position(), EPS);       // time still passes
     }
+
+    // ---- play rates other than ±1 --------------------------------------------------------------
+
+    /** A four-second montage on one slot, one section, nothing that blends out on its own. */
+    private static Montage plain(Clip clip) {
+        return montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
+    }
+
+    /**
+     * ⚠️ The rate scales three separate things in the sub-stepper — how far one step moves
+     * ({@code deltaMove = timeRemaining × subPlayRate}), what that distance costs in wall clock
+     * ({@code timeStep = deltaMove / subPlayRate}), and therefore what is banked. Every other test
+     * in this file plays at ±1, where all three are the identity: dropping {@code |playRate|} and
+     * moving by the sign alone leaves the whole file green.
+     */
+    @Test
+    void thePlayheadMovesAtThePlayRateRatherThanAtOneMontageSecondPerSecond() {
+        Clip clip = clip("long", 4f);
+        Montage montage = plain(clip);
+
+        MontagePlayer fast = player(new Library().with(clip), new Recorder());
+        MontageInstance doubled = fast.instance(fast.play(montage, 2f, 0f, true));
+        advance(fast, 1);                                    // 0.125 s of wall clock
+        assertEquals(0.25f, doubled.position(), EPS);
+        advance(fast, 3);                                    // 0.5 s of wall clock in all
+        assertEquals(1f, doubled.position(), EPS);
+        assertEquals(0f, doubled.timeRemaining(), EPS,
+                "and the step was charged what it cost at the rate, so nothing is left banked");
+
+        MontagePlayer slow = player(new Library().with(clip), new Recorder());
+        MontageInstance halved = slow.instance(slow.play(montage, 0.5f, 0f, true));
+        advance(slow, 4);                                    // the same 0.5 s
+        assertEquals(0.25f, halved.position(), EPS);
+        assertEquals(0f, halved.timeRemaining(), EPS);
+    }
+
+    /**
+     * ⚠️ Which wall-clock frame a boundary lands on is what an author hears: at double speed the
+     * chain into the next section happens after half as much real time, not after the same amount.
+     */
+    @Test
+    void aSectionBoundaryIsCrossedAtTheWallClockInstantTheRatePutsItAt() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(clip, List.of(
+                new MontageSection("A", 0f, "B"),
+                new MontageSection("B", 0.5f, "A")));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage, 2f, 0f, true));
+
+        advance(player, 1);                                  // 0.125 s → 0.25 in: not there yet
+        assertEquals(0.25f, instance.position(), EPS);
+        assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m"), recorder.events);
+
+        advance(player, 1);                                  // 0.25 s → B's start, exactly
+        assertEquals(0.5f, instance.position(), EPS);
+        assertEquals("section:B:false", recorder.events.get(2));
+        assertEquals("B", instance.currentSection());
+    }
+
+    /**
+     * ⚠️ {@code GetRemainingPlayTimeToSectionEnd} divides by the rate, so the trigger is "a
+     * blend-out of <b>wall clock</b> left", not "a blend-out of montage left". At double speed a
+     * montage with half of itself to go is already out of time.
+     */
+    @Test
+    void theAutoBlendOutTriggerCountsPlaySecondsNotMontageSeconds() {
+        Clip clip = clip("swing", 1f);
+        Montage montage = simple(clip, Montage.defaultSections());   // 0.25 s blend out, default trigger
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage, 2f, 0f, true));
+
+        advance(player, 1);                                  // 0.25 in: 0.375 s of play left
+        assertFalse(instance.isStopped());
+
+        advance(player, 1);                                  // 0.5 in: exactly a blend-out of play left
+        assertTrue(instance.isStopped(), "half the montage is still to come, but only 0.25 s of it");
+        assertEquals(0.25f, instance.blend().blendTime(), EPS);
+
+        advance(player, 2);                                  // 0.5 s: the montage ran out and the blend with it
+        assertEquals(List.of("started:swing_m", "blendedIn:swing_m", "blendOut:swing_m:false", "ended:swing_m:false"),
+                recorder.events);
+        assertFalse(instance.isValid());
+    }
+
+    /** A rate set on a playing instance is the rate the very next frame steps at. */
+    @Test
+    void changingThePlayRateMidPlayTakesEffectOnTheNextFrame() {
+        Clip clip = clip("long", 4f);
+        Montage montage = plain(clip);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        MontageInstance instance = player.instance(player.play(montage));
+        advance(player, 1);
+        assertEquals(0.125f, instance.position(), EPS);
+
+        assertTrue(player.setPlayRate(2f, montage));
+        assertEquals(2f, instance.playRate(), 0f);
+        advance(player, 1);
+        assertEquals(0.375f, instance.position(), EPS, "the same frame now covers twice as much montage");
+
+        assertTrue(player.setPlayRate(-1f, montage));
+        advance(player, 1);
+        assertEquals(0.25f, instance.position(), EPS, "and backwards from wherever it had got to");
+    }
+
+    /**
+     * ⚠️ Everything that changes what a replicated record would say bumps the version — that is
+     * what the component replicating montages asks instead of diffing records every tick. A rate,
+     * a pause and a wholesale terminate are all such changes and none of them used to say so.
+     */
+    @Test
+    void aRateAPauseAndATerminateAreAllPublishedAsChanges() {
+        Clip clip = clip("long", 4f);
+        Montage montage = plain(clip);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+
+        MontagePlayer idle = player(new Library().with(clip), new Recorder());
+        int quiet = idle.version();
+        assertFalse(idle.setPlayRate(2f, null), "nothing is playing");
+        idle.setPaused(true, null);
+        idle.terminateAll();
+        assertEquals(quiet, idle.version(), "and none of the three invented a change");
+
+        player.play(montage);
+        int version = player.version();
+        assertTrue(player.setPlayRate(2f, montage));
+        assertTrue(player.version() > version, "a rate: the record carries it");
+
+        version = player.version();
+        player.setPaused(true, montage);
+        assertTrue(player.version() > version, "a pause");
+
+        version = player.version();
+        player.terminateAll();
+        assertTrue(player.version() > version, "and the copies must hear that everything ended");
+        assertTrue(player.instances().isEmpty());
+    }
 }

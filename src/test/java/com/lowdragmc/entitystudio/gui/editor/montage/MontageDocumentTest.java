@@ -161,6 +161,10 @@ class MontageDocumentTest {
      * ⚠️ Clamped when the length changes, not on the way to disk. The asset's constructor clamps
      * too — it must — but that is only reached by Save, so a montage whose segments got shorter
      * showed a section past its own end and then silently rewrote it the moment it was saved.
+     *
+     * <p>⚠️ And a <b>state</b> is pulled back <b>whole</b> rather than pinned to the end with its
+     * duration cut to nothing: a window with no duration is a point, which fires BEGIN and never
+     * END, so the author's damage window would silently become one that never closes.
      */
     @Test
     void shorteningTheMontagePullsSectionsAndNotifiesBackWithIt() {
@@ -174,11 +178,18 @@ class MontageDocumentTest {
         doc.setSegmentRange(segment, 0f, 1f);                    // the montage is now 1 s long
         assertEquals(1f, doc.duration(), EPS);
         assertEquals(1f, late.time(), EPS);
-        assertEquals(1f, notify.time(), EPS);
-        assertEquals(0f, notify.duration(), EPS);
+        assertEquals(0.8f, notify.time(), EPS, "back far enough for the whole window to fit");
+        assertEquals(0.2f, notify.duration(), EPS, "and it is still a window");
         // and what the asset says is what the document showed
         assertEquals(1f, doc.toAsset().section(1).time(), EPS);
-        assertEquals(1f, doc.toAsset().notify(0).time(), EPS);
+        assertEquals(0.8f, doc.toAsset().notify(0).time(), EPS);
+        assertEquals(0.2f, doc.toAsset().notify(0).duration(), EPS);
+
+        // a window longer than the whole montage is all that is left of it, from 0
+        doc.setNotifyDuration(notify, 5f);
+        doc.setSegmentRange(segment, 0f, 0.5f);
+        assertEquals(0f, notify.time(), EPS);
+        assertEquals(0.5f, notify.duration(), EPS);
     }
 
     /**
@@ -252,6 +263,11 @@ class MontageDocumentTest {
         doc.setName("Attack");
         doc.setGroup("Combat");
         doc.setBlendIn(new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, ""));
+        // ⚠️ These three used to be left at their defaults, and the asset's constructor takes them
+        // as three of eleven positional arguments — a default asserted against a default says
+        // nothing about which parameter the value went into, or whether it went in at all
+        doc.setBlendOut(new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "UpperBodyProfile"));
+        doc.setSyncGroup("Combo");
         doc.setBlendOutTriggerTime(0.3f);
         doc.setAutoBlendOut(false);
         doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
@@ -261,7 +277,14 @@ class MontageDocumentTest {
         assertSame(once, doc.toAsset());
         assertEquals("Attack", once.name());
         assertEquals("Combat", once.group());
+        assertEquals(0.1f, once.blendIn().time(), 0f);
         assertEquals(AlphaBlendOption.EXP_OUT, once.blendIn().option());
+        assertEquals(0.4f, once.blendOut().time(), 0f);
+        assertEquals(AlphaBlendOption.CUBIC, once.blendOut().option());
+        assertEquals("UpperBodyProfile", once.blendOut().blendProfile());
+        assertEquals("Combo", once.syncGroup());
+        // syncSlotIndex has no setter of its own; it is carried by fromAsset/toAsset and asserted
+        // by anAssetRoundTripsThroughTheDocument
         assertEquals(0.3f, once.blendOutTriggerTime(), 0f);
         assertFalse(once.enableAutoBlendOut());
         assertEquals(1f, once.length(), EPS);
@@ -273,24 +296,60 @@ class MontageDocumentTest {
         assertNotSame(once, doc.toAsset());
     }
 
+    /**
+     * ⚠️ {@code restore} assigns twelve fields one by one, and a snapshot goes out through the file
+     * tag and back — so a field the codec drops, or one {@code restore} forgets, is an undo that
+     * quietly loses a setting. Every one is set to something that is <b>not</b> its default before
+     * the snapshot and to something else afterwards: a field left at its default is "restored"
+     * correctly by an assignment that never happens.
+     */
     @Test
     void aSnapshotRestoresInPlaceAndTheFileTagCarriesTheEditorSegment() {
-        MontageDocument doc = MontageDocument.empty("m");
+        // opened from an asset, because syncSlotIndex has no setter and this is the only way an
+        // author's document arrives carrying one
+        MontageDocument doc = MontageDocument.fromAsset(new Montage("Attack", "Combat",
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
+                Montage.defaultSections(),
+                new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "InProfile"),
+                new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "OutProfile"),
+                0.3f, false, "Combo", 2,
+                new NotifyEvent[]{NotifyEvent.point(0.2f, "hit")}));
         doc.setPreviewMeshRef("mesh");
         doc.setPreviewSkeletonRef("rig");
-        doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
         doc.addNotifyLane();
         doc.addNotifyLane();
         doc.setPreviewSlot("DefaultSlot");
         CompoundTag snapshot = doc.snapshot();
         int version = doc.version();
 
+        // every field moved off what the snapshot holds — through a restore of its own for the
+        // ones the panels have no setter for, which is what an undo past this point would do
+        doc.restore(MontageDocument.empty("Something Else").snapshot());
         doc.addSection("B", 0.5f);
-        doc.removeSegment(doc.slots().get(0).segments().get(0));
+        assertEquals("Something Else", doc.name());
+        assertEquals(MontageBlend.DEFAULT, doc.blendOut());
+        assertEquals("", doc.syncGroup());
+        assertEquals(0, doc.syncSlotIndex());
+        assertEquals(0, doc.notifies().size());
         assertEquals(2, doc.sections().size());
+
         doc.restore(snapshot);
+
         assertEquals(1, doc.sections().size());
         assertEquals(1, doc.slots().get(0).segments().size());
+        assertEquals("Attack", doc.name());
+        assertEquals("Combat", doc.group());
+        assertEquals(new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "InProfile"), doc.blendIn());
+        assertEquals(new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "OutProfile"), doc.blendOut());
+        assertEquals(0.3f, doc.blendOutTriggerTime(), 0f);
+        assertFalse(doc.autoBlendOut());
+        assertEquals("Combo", doc.syncGroup());
+        assertEquals(2, doc.syncSlotIndex());
+        assertEquals(1, doc.notifies().size());
+        assertEquals("hit", doc.notifies().get(0).name());
+        assertEquals("mesh", doc.previewMeshRef());
+        assertEquals("rig", doc.previewSkeletonRef());
+        assertEquals("DefaultSlot", doc.previewSlot());
         assertNotEquals(version, doc.version());
 
         MontageDocument reopened = MontageDocument.fromFileTag(doc.toFileTag());
@@ -303,11 +362,14 @@ class MontageDocumentTest {
 
     @Test
     void anAssetRoundTripsThroughTheDocument() {
+        // ⚠️ blendOut, syncGroup and syncSlotIndex non-default on the way in: at their defaults the
+        // document could drop them entirely and this would still be green
         Montage montage = new Montage("m", "G",
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 0.2f, 1f, -1f, 2))),
                         new MontageSlotTrack("Face")),
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 1f, "B")),
-                new MontageBlend(0.5f), MontageBlend.DEFAULT, -1f, true, "", 0,
+                new MontageBlend(0.5f), new MontageBlend(0.75f, AlphaBlendOption.EXP_IN, "Profile"),
+                0.2f, false, "Combo", 3,
                 new NotifyEvent[]{NotifyEvent.state(0.1f, 0.3f, "w")});
         MontageDocument doc = MontageDocument.fromAsset(montage);
         Montage back = doc.toAsset();
@@ -316,6 +378,11 @@ class MontageDocumentTest {
         assertEquals(montage.slotTrack(1), back.slotTrack(1));
         assertEquals(montage.section(1), back.section(1));
         assertEquals(0.5f, back.blendIn().time(), 0f);
+        assertEquals(montage.blendOut(), back.blendOut());
+        assertEquals(0.2f, back.blendOutTriggerTime(), 0f);
+        assertFalse(back.enableAutoBlendOut());
+        assertEquals("Combo", back.syncGroup());
+        assertEquals(3, back.syncSlotIndex());
         assertEquals("w", back.notify(0).name());
         assertEquals(0.3f, back.notify(0).duration(), EPS);
     }
@@ -329,6 +396,11 @@ class MontageDocumentTest {
         assertEquals("mesh", doc.previewMeshRef());
         doc.setPreviewRigIfUnset("other", "other");
         assertEquals("mesh", doc.previewMeshRef());                       // only when unset
-        assertEquals(Clip.NO_NOTIFIES.length, doc.notifies().size());
+        // a fresh document has no notify track of its own; the two below are what "none" is not
+        assertEquals(0, doc.notifies().size());
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        doc.addNotify(0.2f, "hit", null, 0);
+        doc.addNotify(1.2f, "recover", null, 0);
+        assertEquals(2, doc.notifies().size());
     }
 }

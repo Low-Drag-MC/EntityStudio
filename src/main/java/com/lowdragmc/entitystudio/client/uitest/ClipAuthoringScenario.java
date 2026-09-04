@@ -460,7 +460,16 @@ public class ClipAuthoringScenario implements UIScenario {
         }).screenshot("95b_clip_notify_window_lit")
                 // longer than a point's whole flash (FLASH_TICKS = 6 ticks = 300 ms): a bar that
                 // were merely flashing would be dark again by now
+                //
+                // ⚠️ The wait is the whole substance of this check, so it gets a step of its own to
+                // hang off. {@code settleMs} binds to the NEXT step and waits AFTER that step's
+                // body — so written as {@code .settleMs(400).check(..)} the check ran on the
+                // default sixty milliseconds and the four hundred were spent after it, on the way
+                // to the step below. "STILL lit" was then a question asked a twentieth of a second
+                // after the window opened, which a point notify's flash would have passed just as
+                // well, and the whole point-versus-window distinction went untested.
                 .settleMs(400)
+                .step("let the preview run past a point notify's whole flash", ctx -> {})
                 .check("and it is STILL lit while the playhead is inside it", ctx -> {
                     var notify = view(ctx).state().document.notifies().get(0);
                     // the ruler's playhead: normalised, so a looping clip reads as a time IN the

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.testsupport.AssetsDir;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
@@ -66,15 +67,40 @@ class ScriptFileTest {
         assertNull(ScriptFile.read(broken));
     }
 
-    /** Only a {@code file(./ldlib2/assets/…)} reference names a file; everything else is null. */
+    /**
+     * Only a {@code file(./ldlib2/assets/…)} reference names a file; everything else is null.
+     *
+     * <p>⚠️ Now with a reference that <b>does</b> resolve. Seven assertions that a reference is not
+     * a file and none that any reference is, is a shape {@code return null;} satisfies completely —
+     * and "this asset is not here" is a state the design tolerates quietly, so a {@code fileFor}
+     * that had stopped working would look exactly like a server with no scripts saved.
+     */
     @Test
-    void onlyAFileReferenceUnderTheAssetsFolderNamesAFile() {
-        assertNull(ScriptFile.fileFor(null));
-        assertNull(ScriptFile.fileFor(""));
-        assertNull(ScriptFile.fileFor("CharacterInput"));
-        assertNull(ScriptFile.fileFor("estest:player_script"));
-        assertNull(ScriptFile.fileFor("file(./somewhere/else/X.es_script.nbt)"));
-        assertNull(ScriptFile.fileFor("file(./ldlib2/assets/../secrets.nbt)"), "no climbing out");
-        assertNull(ScriptFile.fileFor("file(./ldlib2/assets/)"));
+    void onlyAFileReferenceUnderTheAssetsFolderNamesAFile(@TempDir Path assets) {
+        AssetsDir.pointAt(assets);
+        try {
+            String ref = "file(./ldlib2/assets/es/Attack" + ScriptFile.EXTENSION + ")";
+            File named = ScriptFile.fileFor(ref);
+            assertNotNull(named, "a well-formed reference names a file");
+            assertEquals(assets.resolve("es").resolve("Attack" + ScriptFile.EXTENSION).toFile().getAbsolutePath(),
+                    named.getAbsolutePath());
+            // and it is the file the graph actually goes to — which is what "names" has to mean
+            assertTrue(ScriptFile.write(named, graph()));
+            assertEquals(graph(), ScriptFile.read(named));
+            assertEquals(ref, ScriptFile.refFor(named), "and refFor is its inverse");
+
+            assertNull(ScriptFile.fileFor(null));
+            assertNull(ScriptFile.fileFor(""));
+            assertNull(ScriptFile.fileFor("CharacterInput"));
+            assertNull(ScriptFile.fileFor("estest:player_script"));
+            assertNull(ScriptFile.fileFor("file(./somewhere/else/X.es_script.nbt)"));
+            assertNull(ScriptFile.fileFor("file(./ldlib2/assets/../secrets.nbt)"), "no climbing out");
+            assertNull(ScriptFile.fileFor("file(./ldlib2/assets/)"));
+            assertNull(ScriptFile.refFor(assets.getParent().resolve("outside.nbt").toFile()),
+                    "and a file outside the assets folder has no reference");
+        } finally {
+            AssetsDir.restore();
+        }
     }
+
 }

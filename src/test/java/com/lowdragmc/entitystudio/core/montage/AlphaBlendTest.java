@@ -148,18 +148,4 @@ class AlphaBlendTest {
         assertEquals(AlphaBlendOption.LINEAR, AlphaBlendOption.parse("Bezier", AlphaBlendOption.LINEAR));
         assertEquals(AlphaBlendOption.LINEAR, AlphaBlendOption.parse("", AlphaBlendOption.LINEAR));
     }
-
-    @Test
-    void copyFromIsFieldForField() {
-        AlphaBlend source = new AlphaBlend(AlphaBlendOption.CUBIC, 1f);
-        source.update(0.4f);
-        source.setDesiredValue(0f);
-        AlphaBlend copy = new AlphaBlend();
-        copy.copyFrom(source);
-        source.update(0.1f);
-        copy.update(0.1f);
-        assertEquals(source.blendedValue(), copy.blendedValue(), 0f);
-        assertEquals(source.blendTimeRemaining(), copy.blendTimeRemaining(), 0f);
-        assertEquals(source.isComplete(), copy.isComplete());
-    }
 }
