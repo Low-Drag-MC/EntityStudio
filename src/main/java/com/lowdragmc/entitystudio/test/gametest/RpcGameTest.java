@@ -398,6 +398,18 @@ public final class RpcGameTest {
                 !script.callRpc("shout", RpcKind.SERVER, args));
         assertTrue(helper, "as is a name the script does not declare",
                 !script.callRpc("nope", RpcKind.SERVER, args));
+
+        // a switched-off script keeps its slot (the table is the graph's) but its entries are silent
+        script.setEnabled(false);
+        CompoundTag later = new CompoundTag();
+        later.putString("who", "nobody home");
+        script.callRpc("shout", RpcKind.MULTICAST, later);
+        assertTrue(helper, "a switched-off script's entry did not run",
+                runner.variable("shouted") instanceof CompoundTag t && "test".equals(t.getString("who")));
+        script.setEnabled(true);
+        script.callRpc("shout", RpcKind.MULTICAST, later);
+        assertTrue(helper, "switched back on, it runs again",
+                runner.variable("shouted") instanceof CompoundTag t && "nobody home".equals(t.getString("who")));
         helper.succeed();
     }
 }

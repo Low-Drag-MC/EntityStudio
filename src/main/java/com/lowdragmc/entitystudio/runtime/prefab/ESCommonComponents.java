@@ -114,10 +114,14 @@ public final class ESCommonComponents {
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).
+        // Several per object, like Unity's MonoBehaviours: one script per concern, each with its own
+        // enable switch on the component bar. Every dispatcher — input, montage events, rpc — already
+        // addresses the components one by one, so nothing merges them.
         shipped(ESComponentType.of(
                         com.lowdragmc.entitystudio.runtime.script.ScriptComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)
-                .category(ESComponentType.CONTROL));
+                .category(ESComponentType.CONTROL)
+                .allowMultiple());
         // Describes how the camera behaves while you are looking through this prefab. Registered on
         // both dists for the reason every component here is: a type a dedicated server does not know
         // is discarded on load, and it would take the whole object under it with it. It does no work

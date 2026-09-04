@@ -990,9 +990,92 @@ public final class PlayerScriptGameTest {
     }
 
     /** A library holding one prefab and one script — everything this test references. */
-    private record ScriptResolver(CompoundTag script) implements PrefabAssets.Resolver {
+    /**
+     * Several scripts on one object (design doc 24 §12.3 item 4): one turns Move into movement, the
+     * other turns Jump into the jump flag, and both hear their input on the same tick. Switch the
+     * jump one off and it goes deaf while the other keeps steering; switch it back on and it hears
+     * again. The switch is the component's own enable — there is no second list of scripts.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void twoScriptsOnOneObjectBothHearInputAndASwitchedOffOneDoesNot(GameTestHelper helper) {
+        installSource();
+        try {
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+            PrefabAssets.installServer(new ScriptResolver(moveOnlyScript(), jumpOnlyScript()));
+            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            MovementComponent mover = ESEntityRuntime.mover(entity);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            if (mover == null || input == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            var scripts = input.owner().getComponentsInChildren(
+                    com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class, new java.util.ArrayList<>());
+            assertEq(helper, "both script components are on the object", 2, scripts.size());
+            var jumper = scripts.stream().filter(s -> ScriptResolver.SECOND_REF.equals(s.scriptRef())).findFirst().orElse(null);
+            assertTrue(helper, "one of them is the jump script", jumper != null);
+
+            say(MOVE, InputValue.of(1f, 0f), true);
+            say(JUMP, InputValue.of(true), true);
+            ESGameTestHelpers.frameThenTick(entity);
+            assertTrue(helper, "the move script heard Move: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+            assertTrue(helper, "and the jump script heard Jump on the same tick, flags="
+                    + Integer.toBinaryString(mover.consumedInput().flags),
+                    MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
+
+            jumper.setEnabled(false);
+            ESGameTestHelpers.frameThenTick(entity);
+            assertTrue(helper, "switched off, the jump script hears nothing, flags="
+                    + Integer.toBinaryString(mover.consumedInput().flags),
+                    !MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
+            assertTrue(helper, "while the move script still steers: " + mover.horizontalSpeed(), mover.horizontalSpeed() > 0.5f);
+
+            jumper.setEnabled(true);
+            ESGameTestHelpers.frameThenTick(entity);
+            ESGameTestHelpers.frameThenTick(entity);
+            assertTrue(helper, "switched back on, it hears again, flags="
+                    + Integer.toBinaryString(mover.consumedInput().flags),
+                    MoveFlags.has(mover.consumedInput().flags, MoveFlags.JUMP));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** Move → Set Move Input, nothing else. */
+    private static CompoundTag moveOnlyScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel moveEvent = event(model, MOVE, 0);
+        NodeModel setMove = GraphAuthoring.addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(320, 0));
+        GraphAuthoring.wire(model, moveEvent, "triggered", setMove, "trigger");
+        GraphAuthoring.wire(model, moveEvent, "value", setMove, "move");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** Jump → Set Flag(JUMP), nothing else. */
+    private static CompoundTag jumpOnlyScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel jumpEvent = event(model, JUMP, 0);
+        NodeModel setJump = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class, new Vector2f(320, 0));
+        GraphAuthoring.setOption(setJump, "flag", "JUMP");
+        GraphAuthoring.wire(model, jumpEvent, "triggered", setJump, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private record ScriptResolver(CompoundTag script, @Nullable CompoundTag second) implements PrefabAssets.Resolver {
 
         private static final String SCRIPT_REF = "estest:player_script";
+        /** A second script component on the same root, when {@code second} is given. */
+        static final String SECOND_REF = "estest:player_script_2";
+
+        ScriptResolver(CompoundTag script) {
+            this(script, null);
+        }
 
         @Nullable
         @Override
@@ -1006,6 +1089,11 @@ public final class PlayerScriptGameTest {
             var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
             script.setScriptRef(SCRIPT_REF);
             root.addComponent(script);
+            if (second != null) {
+                var other = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                other.setScriptRef(SECOND_REF);
+                root.addComponent(other);
+            }
             // A camera too, at its defaults — which are vanilla's, so every test that does not
             // touch it is unaffected. It is here so that the one that DOES touch it
             // (aCamerasPitchLimitStopsTheTurn) has something to configure without a second prefab.
@@ -1016,7 +1104,7 @@ public final class PlayerScriptGameTest {
         @Nullable
         @Override
         public CompoundTag script(String ref) {
-            return SCRIPT_REF.equals(ref) ? script : null;
+            return SCRIPT_REF.equals(ref) ? script : SECOND_REF.equals(ref) ? second : null;
         }
 
         @Nullable

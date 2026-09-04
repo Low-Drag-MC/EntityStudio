@@ -308,7 +308,9 @@ public class ScriptComponent extends ESComponent
      */
     public boolean runInput(ScriptInputHost host, float deltaSeconds) {
         EsScriptRunner active = runner();
-        if (active == null || input.isEmpty()) {
+        // a switched-off script hears nothing: the input component fans out to every script on the
+        // tree, so the gate is here, beside the one on the tick and on the montage events
+        if (active == null || input.isEmpty() || !isActive()) {
             return false;
         }
         live.clear();
@@ -370,8 +372,8 @@ public class ScriptComponent extends ESComponent
     /** Runs one rpc entry with the decoded call — what every definition in {@link #rpcSchema} does. */
     private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
         EsScriptRunner active = runner;
-        if (active == null) {
-            return;
+        if (active == null || !isActive()) {
+            return;   // a switched-off script's entries are as silent as the rest of it
         }
         CompoundTag tag = args.length > 0 && args[0] instanceof CompoundTag t ? t : new CompoundTag();
         Entity sender = invocation.sender() instanceof Entity e ? e : null;
