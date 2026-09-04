@@ -200,13 +200,27 @@ public class MontageEditorScenario implements UIScenario {
         // ⚠️ Before anything has been played. The preview used to have no montage instance until
         // the first press of Play, so a scrub moved the number and nothing else; Persona keeps a
         // preview instance alive from the moment the editor opens, and so does this now.
-        s.step("scrub to 0.25 s before anything has been played", ctx -> view(ctx).timeline().setPlayhead(0.25f))
+        s.step("remember the rig's pose at 0", ctx -> ctx.put(POSE_AT_ZERO, poseSnapshot(ctx)))
+                .step("scrub to 0.25 s before anything has been played", ctx -> view(ctx).timeline().setPlayhead(0.25f))
                 .settleMs(300)
                 .check("a paused instance is already there and followed it", ctx -> {
                     var montages = view(ctx).preview().montages();
                     float at = montages == null ? -1f : montages.position(null);
                     ctx.log("instance position before any Play = " + at);
                     return montages != null && !view(ctx).state().isPlaying() && Math.abs(at - 0.25f) < 0.02f;
+                })
+                // the number moving is not the point; the rig must move with it, or a scrub while
+                // paused is exactly the "nothing happens" this fixed
+                .check("and the rig is posed differently than at 0", ctx -> {
+                    float[] before = ctx.get(POSE_AT_ZERO);
+                    float[] now = poseSnapshot(ctx);
+                    var driver = view(ctx).preview().driver();
+                    ctx.log("pose delta = " + poseDelta(before, now) + ", joints " + (now == null ? -1 : now.length / 16)
+                            + ", driver poseVersion " + (driver == null ? -1 : driver.poseVersion())
+                            + ", instance " + (driver == null ? null : driver.instance())
+                            + ", rendered source " + EsUiTest.renderedPoseSource(view(ctx).preview().previewRoot())
+                            + ", driver == source " + (driver == EsUiTest.renderedPoseSource(view(ctx).preview().previewRoot())));
+                    return before != null && now != null && poseDelta(before, now) > 1e-4f;
                 })
                 .step("and back to 0, so the play below starts where it always did", ctx -> view(ctx).timeline().setPlayhead(0f))
                 .settleMs(200);
@@ -250,9 +264,13 @@ public class MontageEditorScenario implements UIScenario {
                 .check("stopped: playhead at 0, not playing, and the pose is frame 0", ctx -> {
                     var montages = view(ctx).preview().montages();
                     float at = montages == null ? -1f : montages.position(null);
-                    ctx.log("after stop: playhead " + view(ctx).state().playhead() + ", instance at " + at);
+                    float[] zero = ctx.get(POSE_AT_ZERO);
+                    float[] now = poseSnapshot(ctx);
+                    ctx.log("after stop: playhead " + view(ctx).state().playhead() + ", instance at " + at
+                            + ", pose delta to frame 0 = " + poseDelta(zero, now));
                     return view(ctx).state().playhead() == 0f && !view(ctx).state().isPlaying()
-                            && montages != null && Math.abs(at) < 0.02f;
+                            && montages != null && Math.abs(at) < 0.02f
+                            && zero != null && now != null && poseDelta(zero, now) < 1e-4f;
                 });
 
         // ---- 5b. the three kinds of row each push their own Details, and a click is what does it
@@ -274,11 +292,31 @@ public class MontageEditorScenario implements UIScenario {
         // Reset to Clip rebuilds the rows. A value row only re-reads its supplier when told to, so
         // before this the End Time field kept the typed value across a reset until the block was
         // clicked again — the document was right and the pane said otherwise.
-        s.step("shorten the segment's window, as typing an End Time would", ctx -> {
-                    doc(ctx).setSegmentRange(segments(ctx).get(0), 0f, 0.3f);
+        // typed, as the author does — the symptom was the field keeping the typed text after a reset
+        s.step("type 0.3 into the End Time row", ctx -> {
                     ctx.put(PUSHED, view(ctx).details().pushedConfigurable());
+                    UIElement field = numberRows(ctx).get(1).textField;
+                    float x = field.getPositionX() + field.getSizeWidth() - 3f;
+                    float y = field.getPositionY() + field.getSizeHeight() / 2f;
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+                    for (int i = 0; i < 8; i++) {
+                        ctx.input().keyDown(GLFW.GLFW_KEY_BACKSPACE, 0);
+                        ctx.input().keyUp(GLFW.GLFW_KEY_BACKSPACE, 0);
+                    }
+                    for (char c : "0.3".toCharArray()) {
+                        ctx.input().charTyped(c, 0);
+                    }
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
                 })
-                .settleMs(200);
+                .settleMs(300)
+                .check("the segment's window ends at 0.3 now", ctx -> {
+                    var segment = segments(ctx).get(0);
+                    ctx.log("typed: " + segment.animStart() + " .. " + segment.animEnd());
+                    return Math.abs(segment.animEnd() - 0.3f) < EPS;
+                });
         EsUiTest.clickPoint(s, "press Reset to Clip in the Details pane", EsUiTest.at("#es_montage_segment_reset"));
         s.settleMs(300)
                 .check("the window is the whole clip again", ctx -> {
@@ -287,6 +325,13 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("after reset: " + segment.animStart() + " .. " + segment.animEnd()
                             + " of " + (clip == null ? "?" : clip.duration()));
                     return clip != null && segment.animStart() == 0f && Math.abs(segment.animEnd() - clip.duration()) < EPS;
+                })
+                .check("and the End Time row shows the clip's length, not the 0.3 that was typed", ctx -> {
+                    var segment = segments(ctx).get(0);
+                    Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
+                    String text = numberRows(ctx).get(1).textField.getText();
+                    ctx.log("End Time row shows '" + text + "'");
+                    return clip != null && Math.abs(Float.parseFloat(text) - clip.duration()) < 1e-3f;
                 })
                 .check("and the pane was rebuilt to show it, not left holding the old value",
                         ctx -> view(ctx).details().pushedConfigurable() != null
@@ -686,6 +731,42 @@ public class MontageEditorScenario implements UIScenario {
      * finds it and says, by its count, that the pane is showing a section and nothing else.
      */
     /** Every number row in the Details pane, in the order the panel added them. */
+    private static final String POSE_AT_ZERO = "pose_at_zero";
+
+    /**
+     * Every joint's model matrix of the preview rig, flattened — what a scrub has to change. Read
+     * the way the renderer reads it ({@link EsUiTest#renderedPose}), not off the driver: the two
+     * can differ, and the screen is what the author sees.
+     */
+    private static float[] poseSnapshot(TestContext ctx) {
+        var pose = EsUiTest.renderedPose(view(ctx).preview().previewRoot());
+        if (pose == null) {
+            var driver = view(ctx).preview().driver();
+            pose = driver == null ? null : driver.modelPose();
+        }
+        if (pose == null) {
+            return null;
+        }
+        float[] out = new float[pose.size() * 16];
+        float[] cell = new float[16];
+        for (int joint = 0; joint < pose.size(); joint++) {
+            pose.matrix(joint).get(cell);
+            System.arraycopy(cell, 0, out, joint * 16, 16);
+        }
+        return out;
+    }
+
+    private static float poseDelta(float[] a, float[] b) {
+        if (a == null || b == null || a.length != b.length) {
+            return Float.NaN;
+        }
+        float max = 0f;
+        for (int i = 0; i < a.length; i++) {
+            max = Math.max(max, Math.abs(a[i] - b[i]));
+        }
+        return max;
+    }
+
     private static List<NumberConfigurator> numberRows(TestContext ctx) {
         List<NumberConfigurator> found = new java.util.ArrayList<>();
         collectRows(view(ctx).details(), NumberConfigurator.class, found);

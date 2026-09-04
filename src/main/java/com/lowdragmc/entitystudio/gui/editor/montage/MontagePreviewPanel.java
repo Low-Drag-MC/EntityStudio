@@ -195,6 +195,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
             montages.play(asset, 1f, Math.min(position, asset.length()), true);
             montages.setPaused(paused, null);
+            if (paused && !montages.instances().isEmpty()) {
+                // ⚠️ A paused instance never blends in — its weight only climbs as it advances —
+                // so a preview scrubbed before Play showed the number moving and the rig standing
+                // in the source pose, exactly the symptom this instance exists to cure. Persona
+                // shows the scrubbed frame at full weight; so does this.
+                montages.instances().get(0).blend().setAlpha(1f);
+            }
             playingAsset = asset;
         } else {
             playingAsset = null;
