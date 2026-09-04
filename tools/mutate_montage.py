@@ -267,6 +267,68 @@ GAMETEST_MUTATIONS = [
      "                }\n"
      "                any = true;\n",
      ""),
+
+    # ---- script targets and variables (doc 24 §12) ----
+    ("a target wired to nothing falls back to the owner",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptTargets.java",
+     "        if (!wired(ctx.getNode())) {\n"
+     "            return context == null ? null : context.owner();\n"
+     "        }\n"
+     "        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);\n"
+     "    }\n"
+     "\n"
+     "    @Nullable\n"
+     "    public static ESObject of(EvalContext ctx",
+     "        if (!wired(ctx.getNode()) || ctx.getInput(PORT, ESObject.class, null) == null) {\n"
+     "            return context == null ? null : context.owner();\n"
+     "        }\n"
+     "        return wiredValue(ctx.getInput(PORT, ESObject.class, null), node);\n"
+     "    }\n"
+     "\n"
+     "    @Nullable\n"
+     "    public static ESObject of(EvalContext ctx"),
+
+    ("a wired target is never noticed",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptTargets.java",
+     "                return !port.getConnectedWires().isEmpty();\n",
+     "                return false;\n"),
+
+    ("a switched-off script still hears input",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        if (active == null || input.isEmpty() || !isActive()) {\n",
+     "        if (active == null || input.isEmpty()) {\n"),
+
+    ("a switched-off script still answers rpc",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        if (active == null || !isActive()) {\n"
+     "            return;   // a switched-off script's entries are as silent as the rest of it\n"
+     "        }\n",
+     "        if (active == null) {\n"
+     "            return;\n"
+     "        }\n"),
+
+    ("the instance values are never applied to a rebuilt runner",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "            index(runner);\n"
+     "            if (runner != null) {\n"
+     "                applyOverrides(runner);\n"
+     "            }\n",
+     "            index(runner);\n"),
+
+    ("a reference variable does not follow the prefab's uuid remap",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                ESObjectRef ref = ESObjectRef.deserialize(tag.getString(REFERENCE_KEY));\n"
+     "                ref.remap(oldToNew);\n"
+     "                tag.put(REFERENCE_KEY, ref.serialize());\n",
+     ""),
+
+    ("only one script component fits on an object",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESCommonComponents.java",
+     "                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)\n"
+     "                .category(ESComponentType.CONTROL)\n"
+     "                .allowMultiple());\n",
+     "                        com.lowdragmc.entitystudio.runtime.script.ScriptComponent::new)\n"
+     "                .category(ESComponentType.CONTROL));\n"),
 ]
 
 
