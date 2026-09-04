@@ -52,6 +52,14 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
     private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<Clip> clips =
             new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_animation",
                     com.lowdragmc.entitystudio.runtime.asset.ClipCodec::read);
+    /**
+     * And a skeleton, for the one server-side pose there is: a montage laid over the bind pose
+     * while it plays ({@link ServerPoseEvaluation#WHILE_MONTAGE_PLAYING}), so that an object bound
+     * to a joint has a real matrix for a hit test. Joints and bind pose only — no mesh.
+     */
+    private final com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<Skeleton> skeletons =
+            new com.lowdragmc.entitystudio.runtime.asset.AssetFile.Cache<>("es_skeleton",
+                    com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec::read);
 
     /**
      * The template tree of a prefab.
@@ -83,6 +91,7 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         scripts.clear();
         montages.clear();
         clips.clear();
+        skeletons.clear();
     }
 
     /** A montage, read from its file: the server plays them (doc 24 §4.5). */
@@ -127,10 +136,11 @@ public final class ServerPrefabAssets implements PrefabAssets.Resolver {
         return clips.get(ref);
     }
 
+    /** A skeleton, read from its file: what the server poses a montage on (doc 24 §4.6). */
     @Nullable
     @Override
     public Skeleton skeleton(String ref) {
-        return null;
+        return skeletons.get(ref);
     }
 
     @Nullable

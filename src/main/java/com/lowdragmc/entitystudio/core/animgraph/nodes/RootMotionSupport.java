@@ -16,7 +16,7 @@ import org.joml.Vector3f;
  * character moves inside the component exactly as authored. A player that implements neither looks
  * fine in isolation and then silently refuses to move the moment the mode says it should.
  */
-final class RootMotionSupport {
+public final class RootMotionSupport {
 
     private RootMotionSupport() {
     }
@@ -25,7 +25,7 @@ final class RootMotionSupport {
      * Writes model-space horizontal travel back onto the root joint, keeping whatever vertical the
      * pose itself supplies (the curve holds horizontal only — the bob stays in the animation).
      */
-    static void applyTravelToPose(ClipBinding binding, LocalPose out, Vector3f modelTravel) {
+    public static void applyTravelToPose(ClipBinding binding, LocalPose out, Vector3f modelTravel) {
         int joint = binding.rootJoint();
         if (joint < 0) {
             return;

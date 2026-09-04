@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.gametest.framework.GameTest;
@@ -132,6 +133,63 @@ public class MontageServerGameTest {
                 heard.contains("section:B") && heard.getLast().equals("ended:false"));
         assertTrue(helper, "and it is gone", component.montages().instances().isEmpty());
         assertEq(helper, "the whole lunge", 4f, owner.transform().localPosition().x - x0, 0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Server pose evaluation</b> (doc 24 §4.6): with the switch on, the server lays the playing
+     * montage over the bind pose each tick and an object bound to a joint gets a real matrix from
+     * it — Unreal's {@code OnlyTickMontagesAndRefreshBonesWhenPlayingMontages}. Off, or once the
+     * montage is over, the bones are handed back to their own transforms.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void withThePoseSwitchOnTheServerPosesAMontageOverTheBindPoseWhileItPlays(GameTestHelper helper) {
+        // a 1 s clip holding the spine at x = 2: where the spine is, is whether the server posed it
+        Clip swing = ESGameTestHelpers.constX("swing", "spine", 2f, 1f, false);
+        Montage montage = montageOf(swing);
+        var component = onAServerPig(helper, swing, montage);
+        var owner = component.owner();
+        var pig = owner.tree().host();
+        component.setSkeletonRef("rig");   // the test library answers every skeleton reference
+        ESObject hand = new ESObject("hand");
+        owner.addChild(hand);
+        component.setBones(new ESObject[]{null, hand, null});   // joint 1 is the spine
+        float restX = hand.transform().worldPosition().x - owner.transform().worldPosition().x;
+
+        // the default: montages advance, nothing is posed
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        for (int i = 0; i < 4; i++) {
+            tick(pig);
+        }
+        assertTrue(helper, "Never: the server advanced the montage but posed nothing",
+                component.modelPose() == null && component.serverPoseJointCount() == -1);
+        assertEq(helper, "and the hand is where its own transform puts it",
+                restX, hand.transform().worldPosition().x - owner.transform().worldPosition().x, 1e-4f);
+
+        // the switch: from the next tick on, the montage's pose is real on the server
+        component.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
+        tick(pig);
+        assertEq(helper, "While Montage Playing: a pose over the test rig's three joints",
+                3, component.serverPoseJointCount());
+        var pose = component.modelPose();
+        assertTrue(helper, "the model pose is there", pose != null);
+        assertEq(helper, "and the spine is where the clip holds it, in model space",
+                2f, pose.matrix(1).getTranslation(new org.joml.Vector3f()).x, 1e-4f);
+        assertTrue(helper, "so the hand bound to it moved with it: "
+                        + (hand.transform().worldPosition().x - owner.transform().worldPosition().x),
+                hand.transform().worldPosition().x - owner.transform().worldPosition().x > restX + 0.5f);
+
+        // over: the bones are handed back
+        for (int i = 0; i < 30; i++) {
+            tick(pig);
+        }
+        assertTrue(helper, "the montage is gone", component.montages().instances().isEmpty());
+        assertTrue(helper, "and with it the pose",
+                component.modelPose() == null && component.serverPoseJointCount() == -1);
+        assertEq(helper, "the hand is back on its own transform",
+                restX, hand.transform().worldPosition().x - owner.transform().worldPosition().x, 1e-4f);
         helper.succeed();
     }
 }

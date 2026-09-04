@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageEvalState;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -232,12 +233,7 @@ public final class SlotNode extends AnimNode {
      * nudged below the end so its own wrap cannot fold the last frame back to the first.
      */
     private static float sampleTime(Clip clip, float animPosition) {
-        float d = clip.duration();
-        float t = Math.max(0f, Math.min(animPosition, d));
-        if (clip.loop() && t >= d) {
-            t = d - Math.min(1e-5f, d * 0.5f);
-        }
-        return t;
+        return MontagePose.sampleTime(clip, animPosition);
     }
 
     /**

@@ -122,6 +122,8 @@
   "animation_blueprint": "Animation Blueprint",
   "entitystudio.view.abp": "Animation Blueprint",
   "es.abp.update_rate": "Update Rate Optimization",
+  "es.abp.server_pose": "Server Pose Evaluation",
+  "es.abp.server_pose.tip": "Whether the server poses this entity while a montage plays. Never (the default) advances montages, fires their notifies and applies their root motion without a pose. While Montage Playing lays the montage over the bind pose on the server, so an object bound to a joint has a real matrix for a hit test; the graph underneath is not run, so the blend in and out differ from the client and the middle matches.",
   "es.abp.parallel_pose": "Pose Graph on Worker",
   "es.abp.parallel_event": "Event Graph on Worker",
   "es.abp.blueprint": "Blueprint",

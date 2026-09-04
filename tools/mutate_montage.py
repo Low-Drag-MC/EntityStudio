@@ -143,6 +143,18 @@ MUTATIONS = [
      "        if (position >= length) {\n            return start <= position && end >= position;\n        }\n",
      ""),
 
+    ("*MontagePoseTest*",
+     "the server pose ignores the montage's weight",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java",
+     "            out.blendWith(sample, w / (accumulated + w));\n",
+     "            out.blendWith(sample, 1f);\n"),
+
+    ("*MontagePoseTest*",
+     "the server pose puts the travel back on a clip the owner is moved by",
+     "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePose.java",
+     "            if (motion != null && !taken) {\n",
+     "            if (motion != null) {\n"),
+
     ("*MoveSolverTest*",
      "an override deletes the mode's vertical velocity as well",
      "src/main/java/com/lowdragmc/entitystudio/core/movement/MoveSolver.java",
@@ -210,6 +222,16 @@ MUTATIONS = [
 
 # GameTest-only: (label, path, old, new). Each entry is one full runGameTestServer.
 GAMETEST_MUTATIONS = [
+    ("the server never poses a montage",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "        advanceMontagesAlone(montageStep(deltaSeconds));\n        evaluateServerPose();\n",
+     "        advanceMontagesAlone(montageStep(deltaSeconds));\n"),
+
+    ("the server keeps posing a montage that is over",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "        if (montages.instances().isEmpty()) {\n            serverPoseValid = false;\n            return;\n        }\n",
+     "        if (montages.instances().isEmpty()) {\n            return;\n        }\n"),
+
     ("the script subscribes to the montages only after Begin Play",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
      "        EsScriptRunner active = runner();\n        listenForMontages();\n        beginIfDue();\n",

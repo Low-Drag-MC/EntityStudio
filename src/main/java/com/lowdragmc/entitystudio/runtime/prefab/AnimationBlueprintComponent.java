@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.montage.MontagePose;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.state.*;
@@ -66,6 +68,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     private List<AssetRef> layers = new ArrayList<>();
     @Configurable(name = "speed")
     private float speed = 1f;
+
+    /**
+     * Whether the <b>server</b> poses this entity while a montage plays — see
+     * {@link ServerPoseEvaluation}. Off by default: a server needs no pose to advance a montage,
+     * fire its notifies or move the body by its root motion. On, a joint-bound object has a real
+     * matrix on the server for as long as a montage is playing, which is what a hit test against
+     * a hand or a weapon reads.
+     */
+    @Configurable(name = "es.abp.server_pose", tips = "es.abp.server_pose.tip")
+    private ServerPoseEvaluation serverPoseEvaluation = ServerPoseEvaluation.NEVER;
 
     /**
      * Whether this blueprint may be evaluated less often when it is small on screen — Unreal's
@@ -147,6 +159,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     public void setUpdateRateOptimization(boolean enabled) {
         this.updateRateOptimization = enabled;
+    }
+
+    public ServerPoseEvaluation serverPoseEvaluation() {
+        return serverPoseEvaluation;
+    }
+
+    /** Takes effect on the next server tick; turning it off hands the bones back at once. */
+    public void setServerPoseEvaluation(ServerPoseEvaluation value) {
+        this.serverPoseEvaluation = value;
     }
 
     public boolean isParallelPoseGraph() {
@@ -259,6 +280,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
         claimMontageClock(true);
         advanceMontagesAlone(montageStep(deltaSeconds));
+        evaluateServerPose();
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
             montageKeyframe = 0;
@@ -293,6 +315,75 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     /** Whether a frame advanced the montages since the last tick — see {@link #tickMontages}. */
     private transient boolean frameAdvancedMontages;
+
+    // ---- the server's pose: a montage over the bind pose, while one plays (doc 24 §4.6) ----
+
+    @Nullable
+    private transient Skeleton serverRig;
+    private transient String serverRigKey = "";
+    @Nullable
+    private transient LocalPose serverLocalPose;
+    @Nullable
+    private transient ModelPose serverModelPose;
+    /** Whether {@link #serverModelPose} describes the current tick; false hands the bones back. */
+    private transient boolean serverPoseValid;
+    private final transient MontagePose.Cache serverPoseCache = new MontagePose.Cache();
+
+    /** What the server posed last tick, for tests and the inspector; -1 when it posed nothing. */
+    public int serverPoseJointCount() {
+        return serverPoseValid && serverRig != null ? serverRig.jointCount() : -1;
+    }
+
+    /**
+     * Unreal's {@code OnlyTickMontagesAndRefreshBonesWhenPlayingMontages}, on the tick that just
+     * advanced the montages. Nothing playing → the bones are handed back to their own transforms
+     * (the reference pose), as Unreal stops refreshing them; a missing skeleton → the same, with
+     * the failure logged once by the library.
+     */
+    private void evaluateServerPose() {
+        if (serverPoseEvaluation == ServerPoseEvaluation.NEVER || animator != null) {
+            dropServerPose();
+            return;
+        }
+        if (montages.instances().isEmpty()) {
+            serverPoseValid = false;
+            return;
+        }
+        Skeleton rig = serverRig;
+        if (rig == null || !skeleton.ref().equals(serverRigKey)) {
+            rig = assets().skeleton(skeleton.ref());
+            if (rig == null) {
+                dropServerPose();
+                return;
+            }
+            serverRig = rig;
+            serverRigKey = skeleton.ref();
+            serverLocalPose = new LocalPose(rig.jointCount());
+            serverModelPose = new ModelPose(rig.jointCount());
+            serverPoseCache.clear();
+            bindBones();
+        }
+        LocalPose local = serverLocalPose;
+        ModelPose model = serverModelPose;
+        if (local == null || model == null) {
+            return;
+        }
+        MontagePose.evaluate(montages, rig, rootMotionMode(), local, serverPoseCache);
+        model.computeFrom(rig, local);
+        serverPoseValid = true;
+    }
+
+    private void dropServerPose() {
+        if (serverRig != null) {
+            releaseBones();
+        }
+        serverRig = null;
+        serverRigKey = "";
+        serverLocalPose = null;
+        serverModelPose = null;
+        serverPoseValid = false;
+        serverPoseCache.clear();
+    }
     /** Which clock last advanced the montages, so a change of hands can close what it left open. */
     private transient boolean montagesWereOnTheTick;
     private transient boolean montageClockKnown;
@@ -554,13 +645,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Nullable
     @Override
     public Skeleton poseSkeleton() {
-        return animator == null ? null : animator.skeleton();
+        if (animator != null) {
+            return animator.skeleton();
+        }
+        return serverPoseValid ? serverRig : null;
     }
 
     @Nullable
     @Override
     public ModelPose modelPose() {
-        return animator == null ? null : animator.modelPose();
+        if (animator != null) {
+            return animator.modelPose();
+        }
+        return serverPoseValid ? serverModelPose : null;
     }
 
     /** @see #timelineEpoch */
