@@ -105,7 +105,8 @@ MUTATIONS = [
 
     ("*ClipDocumentTest*",
      "removing a lane leaves the gap (later notifies keep their index)",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/ClipDocument.java",
+     # re-anchored 2026-09-05: the lanes moved into their own list; ClipDocument delegates to it
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyLaneList.java",
      "            if (notify.track > lane) {\n                notify.track--;\n            }",
      "            if (false) {\n                notify.track--;\n            }"),
 
@@ -200,27 +201,55 @@ def sweep(table, run, label_of):
         print("  -", label)
 
 
-def main_gametest():
+def argv_value(flag):
+    """The argument after ``flag``, or None when the flag is absent or last on the line."""
+    import sys
+    if flag not in sys.argv:
+        return None
+    value = sys.argv.index(flag) + 1
+    return sys.argv[value] if value < len(sys.argv) else None
+
+
+def select(table, only, label_index):
+    """--only a,b,c: the entries whose label (at ``label_index`` — the JUnit tables name a suite
+    first) contains one of the comma-separated pieces; None takes the whole table. Shared by the
+    sweeps that borrow this module's runners."""
+    if only is None:
+        return list(table)
+    pieces = only.split(",")
+    return [entry for entry in table if any(p in entry[label_index] for p in pieces)]
+
+
+def main_gametest(only=None):
+    table = select(GAMETEST_MUTATIONS, only, 0)
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
     fails = run_gametests()
     if fails:
         print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(GAMETEST_MUTATIONS, lambda entry: run_gametests(), lambda entry: entry)
+    sweep(table, lambda entry: run_gametests(), lambda entry: entry)
 
 
-def main():
+def main(only=None):
     # ⚠️ The unmutated suites first. A harness whose runs fail for a reason of their own
     # reports every mutation as "killed" — which is what an earlier sweep did for a whole outing.
-    every = sorted({p for suites, *_ in MUTATIONS for p in (suites if isinstance(suites, list) else [suites])})
+    table = select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table for p in (suites if isinstance(suites, list) else [suites])})
     fails = run_tests(every)
     if fails:
         print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(MUTATIONS, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
+    sweep(table, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
 
 
 if __name__ == "__main__":
     import sys
-    main_gametest() if "--gametest" in sys.argv else main()
+    only = argv_value("--only")
+    main_gametest(only) if "--gametest" in sys.argv else main(only)

@@ -21,6 +21,7 @@ Each entry there is one full runMpTest of `es_mp_montage` (~70 s).
 """
 import pathlib
 import subprocess
+import sys
 
 INSTANCE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageInstance.java"
 PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
@@ -131,7 +132,8 @@ MUTATIONS = [
     ("*SlotNodeTest*",
      "the join never merges the montages' queue",
      "src/main/java/com/lowdragmc/entitystudio/core/animgraph/AnimGraphInstance.java",
-     "        if (montages != null && !montages.notifyQueue().isEmpty()) {\n"
+     # re-anchored 2026-09-05: only the root instance drains the queue now (syncHost == null)
+     "        if (syncHost == null && montages != null && !montages.notifyQueue().isEmpty()) {\n"
      "            notifyQueue.addAll(montages.notifyQueue());\n"
      "            montages.notifyQueue().reset();\n"
      "        }\n",
@@ -405,8 +407,9 @@ GAMETEST_MUTATIONS = [
 
     ("an interrupted blend-out calls back On Blend Out",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "                    resumePlay(instance.instanceId(), interrupted ? \"onInterrupted\" : \"onBlendOut\", \"\", false);\n",
-     "                    resumePlay(instance.instanceId(), \"onBlendOut\", \"\", false);\n"),
+     # re-anchored 2026-09-05: resumePlay is told which player it heard from
+     "                resumePlay(player, instance.instanceId(), interrupted ? \"onInterrupted\" : \"onBlendOut\", \"\", false);\n",
+     "                resumePlay(player, instance.instanceId(), \"onBlendOut\", \"\", false);\n"),
 
     ("Starting Section is ignored",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
@@ -420,8 +423,9 @@ GAMETEST_MUTATIONS = [
 
     ("a script listens to the whole tree's first blueprint, not its owner's",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "                EsMontageNodes.playerOn(owner);\n",
-     "                EsMontageNodes.playerOn(owner == null ? null : owner.root());\n"),
+     # re-anchored 2026-09-05: the lookup only happens when an entry wants to hear
+     "        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner);\n",
+     "        MontagePlayer player = montageEntries.isEmpty() ? null : EsMontageNodes.playerOn(owner == null ? null : owner.root());\n"),
 
     # ---- the object and component kit, the variable kinds (doc 24 §12.9) ----
     # ⚠️ the replacement has to be text the source does not already contain — "return
@@ -465,7 +469,8 @@ MP_MUTATIONS = [
     # predicted montage freezes — which every single-process suite reports as green.
     ("a copy nothing draws never advances its montages",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
-     "            if (montages.instances().isEmpty() || drawnRecently()) {\n",
+     # re-anchored 2026-09-05: the tick fallback also stands down when a frame already advanced them
+     "            if (montages.instances().isEmpty() || drawnRecently() || frameAdvancedMontages) {\n",
      "            if (true) {\n"),
 
     ("the record's prediction key is ignored, so a predicted play is played again",
@@ -504,7 +509,8 @@ def run_mp():
     # ⚠️ No -q. The verdict line ("LDLib2 MP test: n/n scenarios passed") is written through
     # Gradle's own lifecycle logger, which -q silences — and a runner that cannot see the verdict
     # reads every run as a failure, which reads as "every mutation was killed".
-    proc = subprocess.run(launcher() + ["runMpTest", "-PldMpTest=es_mp_montage", "--console=plain"],
+    # headless, as every MP run is: two real client windows are not something a sweep should open
+    proc = subprocess.run(launcher() + ["runMpTest", "-PldMpTest=es_mp_montage", "-PldTestHeadless", "--console=plain"],
                           capture_output=True, text=True, timeout=1800)
     text = proc.stdout + proc.stderr
     if compile_failed(text):
@@ -563,11 +569,27 @@ def sweep(table, run, label_of):
         print("  -", label)
 
 
+def argv_value(flag):
+    """The argument that follows ``flag``, or None when the flag is absent — or is last, with
+    nothing after it to read (``--only`` at the end of the line used to raise IndexError)."""
+    if flag not in sys.argv:
+        return None
+    value = sys.argv.index(flag) + 1
+    return sys.argv[value] if value < len(sys.argv) else None
+
+
+def select(table, only, label_index):
+    """--only a,b,c: the entries whose label — at ``label_index``, since the tables differ in
+    whether a suite is named first — contains one of the comma-separated pieces. None takes all."""
+    if only is None:
+        return list(table)
+    pieces = only.split(",")
+    return [entry for entry in table if any(p in entry[label_index] for p in pieces)]
+
+
 def main_gametest(only=None):
-    # --only a,b,c: just the entries whose label contains one of the pieces — a change that added a
-    # few entries reruns those, not the whole table at a full GameTest run each
-    pieces = None if only is None else only.split(",")
-    table = [m for m in GAMETEST_MUTATIONS if pieces is None or any(p in m[0] for p in pieces)]
+    # a change that added a few entries reruns those, not the whole table at a full GameTest run each
+    table = select(GAMETEST_MUTATIONS, only, 0)
     if not table:
         print("no GameTest mutation label contains", repr(only))
         return
@@ -579,19 +601,22 @@ def main_gametest(only=None):
     sweep(table, lambda entry: run_gametests(), lambda entry: entry)
 
 
-def main_mp():
+def main_mp(only=None):
+    table = select(MP_MUTATIONS, only, 0)
+    if not table:
+        print("no MP mutation label contains", repr(only))
+        return
     fails = run_mp()
     if fails:
         print("ABORTED: the multi-process scenario does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(MP_MUTATIONS, lambda entry: run_mp(), lambda entry: entry)
+    sweep(table, lambda entry: run_mp(), lambda entry: entry)
 
 
 def main(only=None):
-    # --only a,b,c: just the entries whose label contains one of the pieces — the ones a change just added
-    pieces = None if only is None else only.split(",")
-    table = [m for m in MUTATIONS if pieces is None or any(p in m[1] for p in pieces)]
+    # --only a,b,c reruns just the ones a change just added
+    table = select(MUTATIONS, only, 1)
     if not table:
         print("no mutation label contains", repr(only))
         return
@@ -605,11 +630,10 @@ def main(only=None):
 
 
 if __name__ == "__main__":
-    import sys
-    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    only = argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
     elif "--mp" in sys.argv:
-        main_mp()
+        main_mp(only)
     else:
         main(only)

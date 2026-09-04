@@ -27,13 +27,16 @@ MUTATIONS = [
 
     ("*ScriptFileTest*",
      "the server reads any nbt file as a script, whatever its type",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptFile.java",
-     "            if (nbt == null || !TYPE.equals(nbt.getString(\"type\"))) {",
+     # re-anchored 2026-09-05: the {type, data} layout moved into the shared AssetFile, where the
+     # type is a parameter; ScriptFile.read delegates, so *ScriptFileTest* still judges it
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/AssetFile.java",
+     "            if (nbt == null || !type.equals(nbt.getString(\"type\"))) {",
      "            if (nbt == null) {"),
 
     ("*ScriptFileTest*",
      "a reference outside the assets folder is followed",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptFile.java",
+     # re-anchored 2026-09-05: the reference shape moved into the shared AssetFile
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/AssetFile.java",
      "        if (relative.isEmpty() || relative.contains(\"..\")) {",
      "        if (relative.isEmpty()) {"),
 ]
@@ -52,7 +55,8 @@ GAMETEST_MUTATIONS = [
 
     ("End Play never runs",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "            if (active != null && !endPlay.isEmpty()) {",
+     # re-anchored 2026-09-05: the retiring runner is called outgoing now
+     "            if (outgoing != null && !endPlay.isEmpty()) {",
      "            if (false) {"),
 
     ("Tick never runs",
@@ -87,24 +91,33 @@ GAMETEST_MUTATIONS = [
 ]
 
 
-def main():
-    every = sorted({p for suites, *_ in MUTATIONS for p in (suites if isinstance(suites, list) else [suites])})
+def main(only=None):
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table for p in (suites if isinstance(suites, list) else [suites])})
     fails = _mod.run_tests(every)
     if fails:
         print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    _mod.sweep(MUTATIONS, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
 
 
-def main_gametest():
+def main_gametest(only=None):
+    table = _mod.select(GAMETEST_MUTATIONS, only, 0)
+    if not table:
+        print("no GameTest mutation label contains", repr(only))
+        return
     fails = _mod.run_gametests()
     if fails:
         print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    _mod.sweep(GAMETEST_MUTATIONS, lambda entry: _mod.run_gametests(), lambda entry: entry)
+    _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
 
 
 if __name__ == "__main__":
-    main_gametest() if "--gametest" in sys.argv else main()
+    only = _mod.argv_value("--only")
+    main_gametest(only) if "--gametest" in sys.argv else main(only)

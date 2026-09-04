@@ -38,10 +38,17 @@ MUTATIONS = [
      "        if (weightsVersion == document.version()) {"),
 
     # ---- a blueprint can be pointed at a rig -------------------------------------------------
+    # re-anchored 2026-09-05: the dropdown's own copy of the resolution is gone, it asks AbpRig
+    # now -- so this is the same branch as "the skeleton pane resolves the preview model's rig"
+    # below, and the two entries only differ in which check is supposed to notice.
     (UITEST, "the blend profile dropdown ignores the Target Skeleton",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/BlendProfileOptions.java",
-     "        if (!blueprint.targetSkeleton().isEmpty()) {",
-     "        if (false) {"),
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AbpRig.java",
+     "        if (!blueprint.targetSkeleton().isEmpty()) {\n"
+     "            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());\n"
+     "        }",
+     "        if (false) {\n"
+     "            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());\n"
+     "        }"),
 
     (UITEST, "the preview keeps the model's own rig even when one is named",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AnimPreviewPanel.java",
@@ -158,15 +165,21 @@ MUTATIONS = [
      "        if (rig == null) {\n            problems.add(new Problem(null, Component.empty()));\n"
      "            return problems;\n        }"),
 
+    # re-anchored 2026-09-05: RigDrop is not told the node any more (the node-wide drop is gone,
+    # and a GameTest cannot reach the row that now decides the mode). What survives of this claim
+    # is the bone target refusing a table -- the same mistake, minus the mode.
     (GAMETEST, "a node in blend mask mode still takes a dropped bone",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigDrop.java",
-     "            if (node.usesBlendMasks()) {\n                return false;   // this node reads a table, not bones\n            }",
-     "            if (false) {\n                return false;\n            }"),
+     "        return dragged instanceof DraggedRigItem item && item.isBone() ? item.name() : null;",
+     "        return dragged instanceof DraggedRigItem item ? item.name() : null;"),
 
     (GAMETEST, "a mask layer takes a transition profile",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigDrop.java",
-     "        if (!node.usesBlendMasks() || !item.isProfileFor(BlendProfileMode.BLEND_MASK)) {",
-     "        if (!node.usesBlendMasks()) {"),
+     # re-anchored 2026-09-05: the rule is maskOf's own, and it asks what kind was dragged
+     "        return dragged instanceof DraggedRigItem item && item.isProfileFor(BlendProfileMode.BLEND_MASK)\n"
+     "                ? item.name() : null;",
+     "        return dragged instanceof DraggedRigItem item && item.kind() == DraggedRigItem.Kind.PROFILE\n"
+     "                ? item.name() : null;"),
 
     (UITEST, "the graph never runs the rig check",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/AnimGraph.java",
