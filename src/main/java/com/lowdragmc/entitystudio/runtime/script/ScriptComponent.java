@@ -171,8 +171,10 @@ public class ScriptComponent extends ESComponent
     // ---- montage events (doc 24 §4.9.3): the component is the listener, its entries the handlers ----
 
     /**
-     * Subscribes to the montages of the first animation blueprint component on the tree, once
-     * there is one and the script has an entry that wants to hear. Retried every tick until then:
+     * Subscribes to the montages of the owner's animation blueprint component (its own, else the
+     * first below it — {@link EsMontageNodes#playerOn}), once there is one and the script has an
+     * entry that wants to hear. The events a script hears are its own object's, the same object
+     * its unwired montage nodes act on. Retried every tick until then:
      * the blueprint component may resolve after this one, or be added later.
      */
     private void listenForMontages() {
@@ -180,7 +182,7 @@ public class ScriptComponent extends ESComponent
             return;
         }
         com.lowdragmc.entitystudio.core.montage.MontagePlayer player =
-                EsMontageNodes.playerOf(context(0f, null));
+                EsMontageNodes.playerOn(owner);
         if (player == montagesListenedTo) {
             return;
         }

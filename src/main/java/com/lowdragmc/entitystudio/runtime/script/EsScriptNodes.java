@@ -4,6 +4,14 @@ import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -137,6 +145,106 @@ public final class EsScriptNodes {
             Entity host = context == null ? null : context.hostEntity();
             ctx.setOutput("entity", host);
             ctx.setOutput("ok", host != null);
+        }
+    }
+
+    /**
+     * Unreal's {@code Self}: the object the script component sits on. What every {@code target}
+     * pin means when left unwired; wire this when the same object is wanted explicitly.
+     */
+    @NodeAttribute(name = "es_get_owner", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetOwner extends AnnotatedNode {
+
+        @OutputPort
+        public ESObject object;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ctx.setOutput("object", context == null ? null : context.owner());
+        }
+    }
+
+    /**
+     * An object of the tree by name, searched from {@code from} down (unwired: from the owner).
+     * The first match in hierarchy order; {@code ok} is false and {@code object} null when there is
+     * none — feed that into a target pin and the node it reaches does nothing, by design.
+     */
+    @NodeAttribute(name = "es_get_object", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetObject extends AnnotatedNode {
+
+        @InputPort
+        public ESObject from;
+        @InputPort
+        public String name = "";
+        @OutputPort
+        public ESObject object;
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ESObject root = ScriptTargets.wired(ctx.getNode(), "from")
+                    ? ctx.getInput("from", ESObject.class, null)
+                    : context == null ? null : context.owner();
+            String name = ctx.getInput("name", String.class, "");
+            ESObject found = root == null || name == null || name.isEmpty() ? null : root.findByName(name);
+            ctx.setOutput("object", found);
+            ctx.setOutput("ok", found != null);
+        }
+    }
+
+    /**
+     * Unreal's {@code Get Component By Class}: the component of the chosen type on an object
+     * (unwired: the owner). The object's own only — a component on a child is another object's.
+     */
+    @NodeAttribute(name = "es_get_component", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetComponent extends AnnotatedNode {
+
+        public static final String TYPE_OPTION = "type";
+
+        @InputPort
+        public ESObject target;
+        @OutputPort
+        public ESComponent component;
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(TYPE_OPTION, TypeHandles.STRING)
+                    .withDisplayName(net.minecraft.network.chat.Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        java.util.List<String> ids = new java.util.ArrayList<>();
+                        for (ESComponentType candidate : ESComponents.all()) {
+                            ids.add(candidate.id());
+                        }
+                        java.util.Collections.sort(ids);
+                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.component_type",
+                                () -> value.getValue() instanceof String id ? id : "",
+                                value::setValue, "", false, ids, java.util.function.Function.identity()));
+                    }))
+                    .build();
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = contextOf(ctx);
+            ESObject object = ScriptTargets.of(ctx, context, "Get Component");
+            String id = ctx.getOption(TYPE_OPTION, String.class, "");
+            ESComponent found = null;
+            if (object != null && id != null && !id.isEmpty()) {
+                for (ESComponent candidate : object.components()) {
+                    if (id.equals(candidate.type())) {
+                        found = candidate;
+                        break;
+                    }
+                }
+            }
+            ctx.setOutput("component", found);
+            ctx.setOutput("ok", found != null);
         }
     }
 

@@ -3,6 +3,10 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.RandomIntNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -95,6 +99,48 @@ public final class ScriptGraphWiringGameTest {
         assertAccepts(helper, model, GraphAuthoring.port(scale, "scale", true),
                 GraphAuthoring.port(counter, "out", false), "a number into a float pin");
         helper.succeed();
+    }
+
+    /**
+     * The target pins (design doc 24 §10): typed {@code Object}, fed by Get Owner / Get Object, and
+     * closed to an entity or a component — the two things a script also has in hand and must not
+     * be able to aim a montage at by accident.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anObjectGoesIntoATargetPinAndNothingElseDoes(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel owner = GraphAuthoring.addNode(model, EsScriptNodes.GetOwner.class, new Vector2f(0, 0));
+        NodeModel object = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 120));
+        NodeModel component = GraphAuthoring.addNode(model, EsScriptNodes.GetComponent.class, new Vector2f(0, 240));
+        NodeModel host = GraphAuthoring.addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(0, 360));
+        NodeModel play = GraphAuthoring.addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        PortModel target = GraphAuthoring.port(play, ScriptTargets.PORT, true);
+        if (!EsScriptTypeHandles.OBJECT.equals(target.getDataTypeHandle())) {
+            helper.fail("the target pin is not typed Object but " + target.getDataTypeHandle());
+        }
+        if (!EsScriptTypeHandles.COMPONENT.equals(GraphAuthoring.port(component, "component", false).getDataTypeHandle())) {
+            helper.fail("Get Component's output is not typed Component");
+        }
+        assertAccepts(helper, model, target, GraphAuthoring.port(owner, "object", false), "Get Owner into a target pin");
+        assertAccepts(helper, model, target, GraphAuthoring.port(object, "object", false), "Get Object into a target pin");
+        assertAccepts(helper, model, GraphAuthoring.port(object, "from", true),
+                GraphAuthoring.port(owner, "object", false), "Get Owner into Get Object's From");
+        assertAccepts(helper, model, GraphAuthoring.port(component, ScriptTargets.PORT, true),
+                GraphAuthoring.port(object, "object", false), "Get Object into Get Component's target");
+        assertRefuses(helper, model, target, GraphAuthoring.port(host, "entity", false), "an entity into a target pin");
+        assertRefuses(helper, model, target, GraphAuthoring.port(component, "component", false), "a component into a target pin");
+        GraphAuthoring.wire(model, owner, "object", play, ScriptTargets.PORT);
+        helper.succeed();
+    }
+
+    private static void assertRefuses(GameTestHelper helper, CustomGraphModelImpl model,
+                                      PortModel destination, PortModel source, String what) {
+        if (model.canAssignTo(destination, source)) {
+            helper.fail(what + " was accepted (" + source.getDataTypeHandle() + " -> "
+                    + destination.getDataTypeHandle() + ")");
+        }
     }
 
     private static void assertAccepts(GameTestHelper helper, CustomGraphModelImpl model,

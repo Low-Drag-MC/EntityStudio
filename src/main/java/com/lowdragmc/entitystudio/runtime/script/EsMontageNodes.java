@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -81,15 +82,35 @@ public final class EsMontageNodes {
         return env == null ? null : env.context();
     }
 
-    /** The montages of the first animation blueprint component on the script's tree, or null. */
+    /**
+     * The montages of an object: its own animation blueprint component's, else the first one's
+     * below it (a script on the character, the mesh and its blueprint on a child). Null when
+     * there is none anywhere under it.
+     */
     @Nullable
-    public static MontagePlayer playerOf(@Nullable ScriptContext context) {
-        if (context == null || context.tree() == null) {
+    public static MontagePlayer playerOn(@Nullable ESObject object) {
+        if (object == null) {
             return null;
         }
-        List<AnimationBlueprintComponent> found = context.tree().root()
-                .getComponentsInChildren(AnimationBlueprintComponent.class, new ArrayList<>());
-        return found.isEmpty() ? null : found.get(0).montages();
+        AnimationBlueprintComponent component = object.getComponent(AnimationBlueprintComponent.class);
+        if (component == null) {
+            component = object.getComponentInChildren(AnimationBlueprintComponent.class);
+        }
+        return component == null ? null : component.montages();
+    }
+
+    /**
+     * The montages a node acts on: those of its {@code target} pin, which unwired is the script's
+     * owner ({@link ScriptTargets}). Null when the target is null or has no blueprint under it.
+     */
+    @Nullable
+    static MontagePlayer playerFor(ExecContext ctx, @Nullable ScriptContext context, String node) {
+        return playerOn(ScriptTargets.of(ctx, context, node));
+    }
+
+    @Nullable
+    static MontagePlayer playerFor(EvalContext ctx, @Nullable ScriptContext context, String node) {
+        return playerOn(ScriptTargets.of(ctx, context, node));
     }
 
     /** The montage a reference names through the tree's library, or null (an empty ref too). */
@@ -182,6 +203,9 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
         @InputPort
         public float playRate = 1f;
         @InputPort
@@ -207,7 +231,7 @@ public final class EsMontageNodes {
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
             String ref = ctx.getOption("montage", String.class, "");
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Play Montage");
             Montage montage = montageOf(context, ref);
             int id = -1;
             float length = 0f;
@@ -254,13 +278,16 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
         @InputPort
         public float blendOut = -1f;
 
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Stop Montage");
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""), "Stop Montage");
             if (player != null && target.valid()) {
                 Float time = ctx.getInput("blendOut", Float.class, -1f);
@@ -282,6 +309,9 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
         @InputPort
         public String section = "";
         @OutputPort
@@ -290,7 +320,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Montage Jump To Section");
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
@@ -313,6 +343,9 @@ public final class EsMontageNodes {
         public ExecutionFlow trigger;
         @ExecOutputPort
         public ExecutionFlow next;
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
         @InputPort
         public String from = "";
         @InputPort
@@ -323,7 +356,7 @@ public final class EsMontageNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Montage Set Next Section");
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Set Next Section");
             String from = ctx.getInput("from", String.class, "");
@@ -347,6 +380,9 @@ public final class EsMontageNodes {
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineMontageOption(ctx);
         }
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
 
         @OutputPort
         public boolean playing;
@@ -354,7 +390,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Montage Is Playing");
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Montage Is Playing");
             ctx.setOutput("playing", player != null && target.valid() && player.isPlaying(target.montage()));
@@ -368,6 +404,9 @@ public final class EsMontageNodes {
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineMontageOption(ctx);
         }
+        /** What to act on: an object of the tree; unwired, the script's owner. See {@link ScriptTargets}. */
+        @InputPort
+        public ESObject target;
 
         @OutputPort
         public float position;
@@ -377,7 +416,7 @@ public final class EsMontageNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             ScriptContext context = contextOf(ctx);
-            MontagePlayer player = playerOf(context);
+            MontagePlayer player = playerFor(ctx, context, "Get Montage Position");
             Target target = targetOf(context, ctx.getOption("montage", String.class, ""),
                     "Get Montage Position");
             boolean answerable = player != null && target.valid();

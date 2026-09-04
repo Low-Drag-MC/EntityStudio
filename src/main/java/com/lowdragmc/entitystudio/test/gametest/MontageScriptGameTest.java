@@ -215,6 +215,100 @@ public final class MontageScriptGameTest {
         helper.succeed();
     }
 
+    /**
+     * The target pin (design doc 24 §10). A script on the character aims Play Montage at a child
+     * object with its own animation blueprint — a weapon — and the montage plays there and not on
+     * the character. A target wired to nothing plays nowhere, rather than falling back to the
+     * character. And the script's montage events are its own object's: the weapon's play is not
+     * heard by an On Montage Started on the character.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageAimedAtAnotherObjectPlaysThereAndNotOnTheOwner(GameTestHelper helper) {
+        CompoundTag script = aimedScript();
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var component = giveBlueprint(pig, slotBlueprint(),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                        ref -> SCRIPT_REF.equals(ref) ? script : null,
+                        ref -> MONTAGE_REF.equals(ref) ? montage : null),
+                root -> {
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(SCRIPT_REF);
+                    root.addComponent(scripted);
+                    var weapon = new com.lowdragmc.entitystudio.runtime.prefab.ESObject("weapon");
+                    var fresh = new com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent();
+                    fresh.setSkeletonRef("s");
+                    weapon.addComponent(fresh);
+                    root.addChild(weapon);
+                });
+        component.setUpdateRateOptimization(false);
+        // ⚠️ the live one, not the one built above: giveBody instantiates the tree from what the
+        // supplier returned, so the objects in it are copies — the helper fetches its own the same way
+        var weaponBlueprint = component.owner().findByName("weapon")
+                .getComponent(com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class);
+        // the weapon's blueprint resolves the same way the character's did in giveBlueprint; an
+        // unresolved one has no slot to play into and its montage is over the moment it starts
+        AnimationBlueprint weaponGraph = slotBlueprint();
+        CompoundTag weaponIr = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(weaponGraph));
+        CompoundTag weaponEvents = weaponGraph.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
+        weaponBlueprint.setLiveIr(() -> weaponIr);
+        weaponBlueprint.setLiveEventGraph(() -> weaponEvents);
+        weaponBlueprint.resolveNow();
+        weaponBlueprint.setUpdateRateOptimization(false);
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play ran", () -> runner(scripted) != null
+                && runner(scripted).variable("missing") != null, 3);
+        EsScriptRunner runner = runner(scripted);
+        assertTrue(helper, "the play aimed at the weapon happened: " + runner.variable("played"),
+                runner.variable("played") instanceof Integer id && id > 0);
+        assertTrue(helper, "on the weapon's blueprint (weapon instances " + weaponBlueprint.montages().instances().size()
+                        + ", character playing " + component.montages().isPlaying(montage)
+                        + ", missing " + runner.variable("missing") + ", found " + runner.variable("found") + ")",
+                weaponBlueprint.montages().isPlaying(montage));
+        assertTrue(helper, "and not on the character's", !component.montages().isPlaying(montage));
+        assertEq(helper, "a target wired to a missing object played nothing", -1, runner.variable("missing"));
+        assertTrue(helper, "Get Object said so", Boolean.FALSE.equals(runner.variable("found")));
+        until(helper, pig, "a few frames went by", () -> frames >= 3, 3);
+        assertTrue(helper, "the character's On Montage Started did not hear the weapon's play",
+                runner.variable("started") == null);
+        helper.succeed();
+    }
+
+    /**
+     * Begin Play → Play Montage aimed at Get Object("weapon"), then at Get Object("nobody");
+     * an On Montage Started entry beside them.
+     */
+    private static CompoundTag aimedScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel weapon = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        setInputConstant(weapon, "name", "weapon");
+        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        setOption(play, "montage", MONTAGE_REF);
+        wire(model, weapon, "object", play, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        wire(model, begin, "next", play, "trigger");
+        NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 600, 0);
+        wire(model, play, "next", setPlayed, "trigger");
+        NodeModel nobody = addNode(model, EsScriptNodes.GetObject.class, new Vector2f(600, 150));
+        setInputConstant(nobody, "name", "nobody");
+        NodeModel miss = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
+        setOption(miss, "montage", MONTAGE_REF);
+        wire(model, nobody, "object", miss, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        wire(model, setPlayed, "next", miss, "trigger");
+        NodeModel setFound = setFrom(model, "found", nobody, "ok", 1200, 150);
+        wire(model, miss, "next", setFound, "trigger");
+        NodeModel setMissing = setFrom(model, "missing", miss, "instanceId", 1500, 0);
+        wire(model, setFound, "next", setMissing, "trigger");
+        NodeModel started = addNode(model, EsMontageNodes.OnMontageStarted.class, new Vector2f(0, 400));
+        wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 400), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     private static EsScriptRunner runner(ScriptComponent component) {
         return component.runner();
     }

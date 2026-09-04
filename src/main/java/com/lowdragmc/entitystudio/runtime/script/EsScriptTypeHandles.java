@@ -1,0 +1,34 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+
+/**
+ * The two reference types a script graph passes around: an object of a prefab tree and one of its
+ * components. Unreal's {@code Actor} and {@code ActorComponent} pins.
+ *
+ * <p>These are what a {@code target} pin is typed as. A node acting on something — playing a montage,
+ * pushing a flag — takes the object it acts on through such a pin; left unwired, the pin means the
+ * script's own owner ({@code self}), see {@link ScriptTargets}. Made with {@code fromType}, the same
+ * way KilaGraph makes its {@code Entity} handle, so a node declaring a field of the class gets this
+ * handle without naming it.
+ */
+public final class EsScriptTypeHandles {
+
+    public static final TypeHandle OBJECT = TypeHandleHelpers.fromType(ESObject.class, "Object");
+    public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "Component");
+
+    static {
+        TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
+        TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
+    }
+
+    /** Forces the class to load, so the colours are set before the first graph is drawn. */
+    public static void init() {
+    }
+
+    private EsScriptTypeHandles() {
+    }
+}
