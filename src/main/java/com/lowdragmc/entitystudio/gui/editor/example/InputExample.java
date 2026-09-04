@@ -17,7 +17,8 @@ import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.TrimNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtCreateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtSetNode;
@@ -261,140 +262,140 @@ public final class InputExample {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    // ---- the attack (doc 24 §7) ----
+    // ---- the attack and the roll (doc 24 §7) ----
 
-    /** The script variables the attack graph writes, so a test — or a Details pane — can read them. */
-    public static final String VAR_MONTAGE_STARTED = "MontageStarted";
-    public static final String VAR_DODGE_SERVED = "DodgeServed";
-    public static final String VAR_DODGE_REJECTED = "DodgeRejected";
-    public static final String RPC_DODGE = "dodge";
-    public static final String RPC_DODGE_REJECTED = "dodge_rejected";
-    private static final String START = "start";
-    public static final String VAR_ATTACK_SERVED = "AttackServed";
-    public static final String VAR_ATTACK_REJECTED = "AttackRejected";
-    public static final String VAR_DAMAGE_WINDOW = "DamageWindow";
-    public static final String VAR_WINDOW_FX = "WindowFx";
     /** The RPC names, as the graph declares them. */
     public static final String RPC_ATTACK = "attack";
     public static final String RPC_ATTACK_REJECTED = "attack_rejected";
+    public static final String RPC_DODGE = "dodge";
+    public static final String RPC_DODGE_REJECTED = "dodge_rejected";
     private static final String KEY = "key";
+    private static final String START = "start";
 
     /**
      * Doc 24 §7, as nodes:
      * <pre>
-     * Input Action(attack).Started ─► Play Montage(attack)            // predicted: the client's own key
-     *                              └► Call Server RPC "attack"{key}
+     * Input Action(attack).Started ─► Branch(Montage Is Playing?)
+     *        no  ─► Play Montage(attack)                                 // predicted: the client's own key
+     *               └► Call Server RPC "attack"{key}
      * Server RPC "attack"{key} ─► Branch(Montage Is Playing?)
-     *        no  ─► Play Montage(attack, predictionKey = key)          // the server's instance carries the key
+     *        no  ─► Play Montage(attack, predictionKey = key)            // the server's instance carries the key
      *        yes ─► Call Client RPC "attack_rejected"{key}
      * Client RPC "attack_rejected" ─► Stop Montage(attack)
      * On Montage Notify Begin ─► Switch Has Authority
-     *        authority ─► DamageWindow := name                          // where a hit is judged
-     *        remote    ─► WindowFx := name                              // where it is only shown
+     *        authority ─► Print("DamageWindow …")                        // where a hit is judged: put it here
      * </pre>
+     *
+     * <p><b>The same gate on both sides.</b> "Not while a montage is playing" — any montage, so an
+     * attack does not cut a roll short and a roll does not cut an attack — is asked on the client
+     * before it predicts and on the server before it serves. Unreal's montage has no
+     * "uninterruptible" flag either: {@code Montage_Play} always replaces what is on the slot, and
+     * whether it may is the caller's rule (an ability's blocking tags, or exactly this check). A
+     * client that only predicted and left the rule to the server would see its second press
+     * replace the first locally and then be refused — which looks like an interruption.
      *
      * <p>Two things §7 draws that are not here. The input side has no {@code Switch Has Authority}:
      * an input event only ever fires on a client's tree, so its authority exit could never run —
      * a single-player host is a client tree talking to its integrated server's tree like any other.
-     * And the rule the server applies is a real one rather than the constant §7 allowed a first
-     * version: <i>one attack at a time</i>, judged by the server's own montage player — which is
-     * also what makes the refusal reachable by a test that occupies the server's copy.
+     * And the damage window's authority exit prints rather than judges: judging a hit needs a
+     * target, and the script has no way to name one yet.
      */
     private static void attackGraph(CustomGraphModelImpl model, String attack, String montage) {
-        // 1. the press: predict locally, ask the server with the key
+        // 1. the press: unless something is already playing, predict locally and ask the server
         NodeModel pressed = event(model, attack, 1100);
-        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 320, 1100);
-        GraphAuthoring.wire(model, pressed, "started", predict, "trigger");
-        NodeModel keyTag = keyTag(model, predict, "key", 320, 1260);
+        NodeModel busyHere = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 160, 1260);
+        NodeModel gateHere = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1100));
+        GraphAuthoring.wire(model, pressed, "started", gateHere, "in");
+        GraphAuthoring.wire(model, busyHere, "playing", gateHere, "cond");
+        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, 1100);
+        GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
+        NodeModel keyTag = keyTag(model, predict, "key", 560, 1260);
         NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
-                new Vector2f(760, 1100));
+                new Vector2f(1000, 1100));
         GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, keyTag, "out", ask, "args");
-        // 2. the server: one attack at a time, served under the client's key or refused
+        // 2. the server: the same rule, then served under the client's key or refused
         NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
                 new Vector2f(0, 1450));
         GraphAuthoring.setOption(request, "name", RPC_ATTACK);
         NodeModel key = readKey(model, request, 240, 1600);
-        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, montage, 240, 1700);
+        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 240, 1700);
         NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1450));
         GraphAuthoring.wire(model, request, "next", gate, "in");
         GraphAuthoring.wire(model, busy, "playing", gate, "cond");
         NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, 1450);
         GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
         GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
-        NodeModel served = setVar(model, VAR_ATTACK_SERVED, serve, "instanceId", 940, 1450);
-        GraphAuthoring.wire(model, serve, "next", served, "trigger");
         NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class,
                 new Vector2f(620, 1620));
         GraphAuthoring.setOption(refuse, "name", RPC_ATTACK_REJECTED);
         GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
         GraphAuthoring.wire(model, request, "args", refuse, "args");
-        NodeModel refused = setVar(model, VAR_ATTACK_REJECTED, key, "out", 940, 1620);
-        GraphAuthoring.wire(model, refuse, "next", refused, "trigger");
         // 3. the refusal, back on the client: take the prediction back
         NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class,
                 new Vector2f(0, 1850));
         GraphAuthoring.setOption(rejection, "name", RPC_ATTACK_REJECTED);
         NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, 1850);
         GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
-        NodeModel rejectedKey = readKey(model, rejection, 320, 2000);
-        NodeModel rejected = setVar(model, VAR_ATTACK_REJECTED, rejectedKey, "out", 620, 1850);
-        GraphAuthoring.wire(model, stop, "next", rejected, "trigger");
-        // 4. what every copy hears: the start, and the window — judged on one side, shown on the other
-        NodeModel started = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageStarted.class,
-                new Vector2f(0, 2200));
-        NodeModel noteStart = setVar(model, VAR_MONTAGE_STARTED, started, "montage", 320, 2200);
-        GraphAuthoring.wire(model, started, "next", noteStart, "trigger");
+        // 4. the window: every copy hears it; the server is where a hit would be judged
         NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
-                new Vector2f(0, 2400));
+                new Vector2f(0, 2200));
         NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
-                new Vector2f(320, 2400));
+                new Vector2f(320, 2200));
         GraphAuthoring.wire(model, window, "next", side, "trigger");
-        NodeModel judged = setVar(model, VAR_DAMAGE_WINDOW, window, "name", 620, 2400);
-        GraphAuthoring.wire(model, side, "authority", judged, "trigger");
-        NodeModel shown = setVar(model, VAR_WINDOW_FX, window, "name", 620, 2560);
-        GraphAuthoring.wire(model, side, "remote", shown, "trigger");
+        NodeModel judge = GraphAuthoring.addNode(model, PrintNode.class, new Vector2f(620, 2200));
+        // Print's value pin is dynamic and carries no constant of its own, so the text arrives on a
+        // wire — a Trim with a constant input is the string literal KilaGraph has
+        NodeModel text = GraphAuthoring.addNode(model, TrimNode.class, new Vector2f(320, 2360));
+        GraphAuthoring.setInputConstant(text, "in", "DamageWindow is open on the server: judge the hit here");
+        GraphAuthoring.wire(model, text, "out", judge, "value");
+        GraphAuthoring.wire(model, side, "authority", judge, "trigger");
     }
 
     /**
-     * The dodge: the attack's shape again, with the section carried as <b>where the montage is
+     * The roll: the attack's shape again, with the section carried as <b>where the montage is
      * started</b>. This script always starts it at the first section — the roll forward, which for
      * a body that turns to face its movement is a roll the way the player is going — and sends the
      * start up with the key, so a strafe-locked variant of this graph only has to choose another.
      * <pre>
-     * Input Action(dodge).Triggered ─► Play Montage(dodge, startAt = starts[0])   // predicted
-     *                               └► Call Server RPC "dodge"{key, start}
-     * Server RPC "dodge"{key, start} ─► Branch(Montage Is Playing(dodge)?)
+     * Input Action(dodge).Triggered ─► Branch(Montage Is Playing?)
+     *        no  ─► Play Montage(dodge, startAt = starts[0])   // predicted
+     *               └► Call Server RPC "dodge"{key, start}
+     * Server RPC "dodge"{key, start} ─► Branch(Montage Is Playing?)
      *        no  ─► Play Montage(dodge, startAt = start, predictionKey = key)
      *        yes ─► Call Client RPC "dodge_rejected"{key}
      * Client RPC "dodge_rejected" ─► Stop Montage(dodge)
      * </pre>
      */
     private static void dodgeGraph(CustomGraphModelImpl model, String dodge, String montage, float[] starts) {
-        float y = 2800;
+        float y = 2600;
         NodeModel pressed = event(model, dodge, y);
-        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 320, y);
-        GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
+        NodeModel busyHere = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 160, y + 160);
+        NodeModel gateHere = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, y));
         // ⚠️ Triggered, not Started. Started means "this action began being evaluated", and for a
         // chorded action that is the moment the chord is met: the player starts walking, the Dodge
         // action goes None → Ongoing, and Started fires — so the first version of this graph rolled
         // on W and did nothing on the tap, whose transition is Ongoing → Triggered. The attack above
         // can listen to Started because it has no chord: its None → Triggered raises both.
-        GraphAuthoring.wire(model, pressed, "triggered", predict, "trigger");
-        NodeModel keyTag = keyTag(model, predict, "key", 320, y + 160);
-        NodeModel startTag = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(720, y + 160));
+        GraphAuthoring.wire(model, pressed, "triggered", gateHere, "in");
+        GraphAuthoring.wire(model, busyHere, "playing", gateHere, "cond");
+        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, y);
+        GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
+        GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
+        NodeModel keyTag = keyTag(model, predict, "key", 560, y + 160);
+        NodeModel startTag = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(960, y + 160));
         GraphAuthoring.setOption(startTag, "valueType", NbtValueType.FLOAT);
         GraphAuthoring.setInputConstant(startTag, "key", START);
         GraphAuthoring.setInputConstant(startTag, "value", starts[0]);
         GraphAuthoring.wire(model, keyTag, "out", startTag, "tag");
         NodeModel ask = GraphAuthoring.addNode(model, EsScriptNodes.CallServerRpc.class,
-                new Vector2f(960, y));
+                new Vector2f(1200, y));
         GraphAuthoring.setOption(ask, "name", RPC_DODGE);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, startTag, "out", ask, "args");
-        y += 300;
-        // the server: one dodge at a time, from the section the client asked for
+        y += 350;
+        // the server: the same rule, from the section the client asked for
         NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y));
         GraphAuthoring.setOption(request, "name", RPC_DODGE);
         NodeModel key = readKey(model, request, 240, y + 150);
@@ -402,7 +403,7 @@ public final class InputExample {
         GraphAuthoring.setOption(start, "valueType", NbtValueType.FLOAT);
         GraphAuthoring.setInputConstant(start, "key", START);
         GraphAuthoring.wire(model, request, "args", start, "tag");
-        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, montage, 240, y + 350);
+        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 240, y + 350);
         NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, y));
         GraphAuthoring.wire(model, request, "next", gate, "in");
         GraphAuthoring.wire(model, busy, "playing", gate, "cond");
@@ -410,25 +411,19 @@ public final class InputExample {
         GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
         GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
         GraphAuthoring.wire(model, start, "out", serve, "startAt");
-        NodeModel served = setVar(model, VAR_DODGE_SERVED, serve, "instanceId", 940, y);
-        GraphAuthoring.wire(model, serve, "next", served, "trigger");
         NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class, new Vector2f(620, y + 170));
         GraphAuthoring.setOption(refuse, "name", RPC_DODGE_REJECTED);
         GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
         GraphAuthoring.wire(model, request, "args", refuse, "args");
-        NodeModel refused = setVar(model, VAR_DODGE_REJECTED, key, "out", 940, y + 170);
-        GraphAuthoring.wire(model, refuse, "next", refused, "trigger");
         // the refusal, on the client
         y += 450;
         NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class, new Vector2f(0, y));
         GraphAuthoring.setOption(rejection, "name", RPC_DODGE_REJECTED);
         NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, y);
         GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
-        NodeModel rejectedKey = readKey(model, rejection, 320, y + 150);
-        NodeModel rejected = setVar(model, VAR_DODGE_REJECTED, rejectedKey, "out", 620, y);
-        GraphAuthoring.wire(model, stop, "next", rejected, "trigger");
     }
 
+    /** A montage node with its montage option set; an empty option means "any montage". */
     private static NodeModel montageNode(CustomGraphModelImpl model,
                                          Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
                                          String montage, float x, float y) {
@@ -456,14 +451,6 @@ public final class InputExample {
         GraphAuthoring.setInputConstant(get, "key", KEY);
         GraphAuthoring.wire(model, rpc, "args", get, "tag");
         return get;
-    }
-
-    private static NodeModel setVar(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                    float x, float y) {
-        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
-        GraphAuthoring.setOption(set, "varName", var);
-        GraphAuthoring.wire(model, from, port, set, "value");
-        return set;
     }
 
     /**

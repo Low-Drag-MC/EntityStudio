@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.example.InputExample;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
@@ -50,12 +51,14 @@ public class CharacterScenario implements UIScenario {
     private static final String START_Z = "es.character_start_z";
     private static final String PLAYER_START = "es.character_player_start";
     private static final String BEFORE_ATTACK = "es.character.before_attack";
+    private static final String ATTACK_PREDICTED = "es.character.attack.predicted";
     private static final String ROLL_TAPPED = "es.character.roll.tapped";
     private static final String ROLL_TAP_X = "es.character.roll.tap_x";
     private static final String ROLL_TAP_Z = "es.character.roll.tap_z";
     private static final String ROLL_SEEN = "es.character.roll.seen";
     private static final String ROLL_PREDICTED = "es.character.roll.predicted";
     private static final String ROLL_MOVE_SEEN = "es.character.roll.move_seen";
+    private static final String ROLL_SERVED = "es.character.roll.served";
     private static final String ROLL_TRAVEL = "es.character.roll.travel";
     private static final String PLAYER_START_Y = "es.character_player_start_y";
     private static final String SHAFT_AT = "es.character_shaft_at";
@@ -68,6 +71,8 @@ public class CharacterScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // what the server's montage player reports opening, written by its listener and read here
+        String[] serverWindow = {""};
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
@@ -318,7 +323,7 @@ public class CharacterScenario implements UIScenario {
             g.screenshot("65_character_worn");
         });
 
-        s.group("a left click attacks: predicted here, judged on the integrated server", g -> {
+        s.group("a left click attacks: predicted here, served by the integrated server under the same key", g -> {
             g.step("let go of the walk, and remember where it left the player", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
@@ -343,6 +348,21 @@ public class CharacterScenario implements UIScenario {
                     HeldKeys.release(player);
                 }
             });
+            // What the server's copy is told, heard through the framework rather than through a
+            // variable the script would have had to write for this test's benefit: its montage
+            // player says which notify windows open there.
+            g.step("listen on the server for the damage window", ctx -> {
+                serverWindow[0] = "";
+                var blueprint = serverBlueprint(ctx);
+                if (blueprint != null) {
+                    blueprint.montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
+                            serverWindow[0] = notifyName;
+                        }
+                    });
+                }
+            });
             g.settleMs(500).step("click", ctx -> HeldKeys.raw(InputExample.ATTACK_KEY));
             g.settleMs(150).step("and let go", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -354,21 +374,29 @@ public class CharacterScenario implements UIScenario {
                     ctx -> {
                         var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                         var instances = blueprint == null ? null : blueprint.montages().instances();
-                        return instances != null && !instances.isEmpty()
-                                && instances.get(0).predictionKey() != 0;
+                        if (instances == null || instances.isEmpty() || instances.get(0).predictionKey() == 0) {
+                            return false;
+                        }
+                        ctx.put(ATTACK_PREDICTED, instances.get(0).instanceId());
+                        return true;
                     });
-            g.timeoutMs(10_000).waitUntil("this side's script heard it start", ctx ->
-                    (NAME + CharacterExample.ATTACK).equals(clientVariable(ctx, InputExample.VAR_MONTAGE_STARTED)));
-            g.timeoutMs(10_000).waitUntil("the server served it", ctx ->
-                    serverVariable(ctx, InputExample.VAR_ATTACK_SERVED) instanceof Integer id && id > 0);
-            g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged",
-                    ctx -> CharacterExample.DAMAGE_WINDOW.equals(serverVariable(ctx, InputExample.VAR_DAMAGE_WINDOW)));
-            g.timeoutMs(10_000).waitUntil("and this side saw its effects", ctx ->
-                    CharacterExample.DAMAGE_WINDOW.equals(clientVariable(ctx, InputExample.VAR_WINDOW_FX)));
-            g.check("never the judgement", ctx -> clientVariable(ctx, InputExample.VAR_DAMAGE_WINDOW) == null);
-            g.check("and nothing was refused", ctx ->
-                    clientVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null
-                            && serverVariable(ctx, InputExample.VAR_ATTACK_REJECTED) == null);
+            g.timeoutMs(10_000).waitUntil("the server played it under that key, not one of its own", ctx -> {
+                var blueprint = serverBlueprint(ctx);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                return instances != null && instances.stream().anyMatch(i -> i.predictionKey() != 0 && i.isActive());
+            });
+            g.timeoutMs(10_000).waitUntil("the damage window opened on the server, where a hit is judged", ctx ->
+                    CharacterExample.DAMAGE_WINDOW.equals(serverWindow[0]));
+            // the record came back and recognised the prediction: had it not, the server's play would
+            // have arrived as a second instance and blended the predicted one out
+            g.check("and the prediction was confirmed rather than replaced", ctx -> {
+                var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
+                var instances = blueprint == null ? null : blueprint.montages().instances();
+                int predicted = ctx.<Integer>get(ATTACK_PREDICTED);
+                ctx.log("instances " + instances + ", predicted " + predicted);
+                return instances != null && instances.size() == 1
+                        && instances.get(0).instanceId() == predicted && instances.get(0).isActive();
+            });
         });
 
         s.group("a tap of V while walking rolls: predicted here, served by the integrated server, and the body travels", g -> {
@@ -413,6 +441,7 @@ public class CharacterScenario implements UIScenario {
                     ctx.put(ROLL_SEEN, false);
                     ctx.put(ROLL_PREDICTED, false);
                     ctx.put(ROLL_MOVE_SEEN, false);
+                    ctx.put(ROLL_SERVED, false);
                     ctx.put(ROLL_TRAVEL, 0.0);
                     HeldKeys.forwardAnd(player, InputExample.DODGE_KEY);
                     return false;
@@ -429,6 +458,12 @@ public class CharacterScenario implements UIScenario {
                 if (mover != null && mover.state().layered.moves().stream()
                         .anyMatch(move -> move instanceof MontageRootMotionMove)) {
                     ctx.put(ROLL_MOVE_SEEN, true);
+                }
+                var serverBlueprint = serverBlueprint(ctx);
+                var serverInstances = serverBlueprint == null ? null : serverBlueprint.montages().instances();
+                if (serverInstances != null && serverInstances.stream().anyMatch(i ->
+                        (NAME + CharacterExample.DODGE).equals(i.montage().name()) && i.predictionKey() != 0)) {
+                    ctx.put(ROLL_SERVED, true);
                 }
                 if (rolling != null) {
                     ctx.put(ROLL_SEEN, true);
@@ -459,11 +494,8 @@ public class CharacterScenario implements UIScenario {
                 ctx.log("the roll carried the body " + travelled + " blocks");
                 return travelled > 1.5;
             });
-            g.timeoutMs(10_000).waitUntil("the server served it", ctx ->
-                    serverVariable(ctx, InputExample.VAR_DODGE_SERVED) instanceof Integer id && id > 0);
-            g.check("nothing was refused", ctx ->
-                    clientVariable(ctx, InputExample.VAR_DODGE_REJECTED) == null
-                            && serverVariable(ctx, InputExample.VAR_DODGE_REJECTED) == null);
+            g.check("the server played it too, under this copy's key",
+                    ctx -> Boolean.TRUE.equals(ctx.get(ROLL_SERVED)));
             // The groups below were written for where and how the walk left the player: the flight
             // needs the open air ahead of that spot, and the about-face, a lunge and a roll have
             // moved the body some ten blocks back towards the NPC. So: back to that spot, facing
@@ -792,23 +824,12 @@ public class CharacterScenario implements UIScenario {
         });
     }
 
-    /** A variable of the local player's own copy of the script — the client's side of the attack. */
+    /** The integrated server's copy of the player's animation component — the other side of the attack. */
     @Nullable
-    private static Object clientVariable(TestContext ctx, String name) {
-        LocalPlayer player = ctx.mc().player;
-        var script = player == null ? null : ESEntityRuntime.find(player, ScriptComponent.class);
-        var runner = script == null ? null : script.runner();
-        return runner == null ? null : runner.variable(name);
-    }
-
-    /** The same variable on the integrated server's copy — where the attack is served and judged. */
-    @Nullable
-    private static Object serverVariable(TestContext ctx, String name) {
+    private static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
         var server = ctx.mc().getSingleplayerServer();
         LocalPlayer local = ctx.mc().player;
         var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
-        var script = player == null ? null : ESEntityRuntime.find(player, ScriptComponent.class);
-        var runner = script == null ? null : script.runner();
-        return runner == null ? null : runner.variable(name);
+        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
     }
 }
