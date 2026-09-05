@@ -200,6 +200,13 @@ GAMETEST_MUTATIONS = [
      "                if (captured.constant() != null) {\n                    setConstant(entry.getKey(), input, captured.constant());\n                }\n",
      ""),
 
+    # the second crash of that session: a call whose script option named its own script sent the reader
+    # of that script's declarations round in circles (load -> define caller -> read declarations -> load ...)
+    ("reading a script's declarations from inside the read of that same script goes round in circles",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptAssets.java",
+     "        if (!reading.add(ref)) {\n            return Map.of();\n        }\n",
+     "        reading.add(ref);\n"),
+
     # the crash a real session hit on 2026-09-05: the node list keeps a null hole where a deleted
     # node was, and List.copyOf refuses nulls — the first undo snapshot after a delete went through here
     ("saving after a node was deleted trips over the hole it left in the node list",

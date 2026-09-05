@@ -10,8 +10,10 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -98,6 +100,15 @@ public final class ScriptAssets {
         if (cached != null && cached.tag == tag) {
             return cached.events;
         }
+        // ⚠️⚠️ Re-entrancy. Loading the graph defines its nodes, and a Call Custom Event in it whose
+        // script option names THIS script — or another that names this one back — asks here again
+        // for the very read that is under way, before the cache has anything: a real session
+        // overflowed the stack on the first save after an author pointed a call at its own script.
+        // The inner ask answers nothing, and that caller falls back to the declaration it mirrors.
+        Set<String> reading = READING.get();
+        if (!reading.add(ref)) {
+            return Map.of();
+        }
         Map<String, List<EventParams.Param>> events;
         try {
             EsScriptGraph graph = new EsScriptGraph();
@@ -106,10 +117,15 @@ public final class ScriptAssets {
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[es] the script {} could not be read for its custom events", ref, e);
             events = Map.of();
+        } finally {
+            reading.remove(ref);
         }
         EVENTS.put(ref, new ParsedEvents(tag, events));
         return events;
     }
+
+    /** The references being read on this thread — see the note in {@link #customEvents}. */
+    private static final ThreadLocal<Set<String>> READING = ThreadLocal.withInitial(HashSet::new);
 
     /** The saved script, from whichever side has it — the editor's bridge first, then the installed resolver. */
     @Nullable

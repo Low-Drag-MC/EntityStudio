@@ -800,6 +800,42 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * A caller whose script option names the script it is in — an author pointing a call at its
+     * own asset, which is a legal way to say "this script's event" — must not send the reader of
+     * that script's declarations round in circles: reading the declarations loads the graph,
+     * loading the graph defines the caller, and the caller asks for the declarations of the script
+     * being read. A real session overflowed the stack on the first save after exactly this, and
+     * the server went down the same way a tick later resolving the script.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallAimedAtItsOwnScriptReadsItsDeclarationsWithoutGoingRoundInCircles(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("x", TypeHandles.FLOAT))));
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.SCRIPT_OPTION, SCRIPT_REF);
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
+        PrefabAssets.installServer(new Library(saved));
+
+        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(SCRIPT_REF);
+        assertTrue(helper, "the script's declarations are read, once: " + declared,
+                declared.containsKey("hit") && declared.get("hit").size() == 1);
+        EsScriptRunner runner = EsScriptRunner.of(saved);
+        assertTrue(helper, "and the script loads for a runner", runner != null);
+        NodeModel loadedCall = runner.graph().entriesOf(com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class).get(0);
+        assertTrue(helper, "with the caller's pin mirrored from its own script: " + loadedCall.getInputsById().keySet(),
+                loadedCall.getInputsById().containsKey("p0"));
+        assertTrue(helper, "and saving it again is still fine", !model.serializeNBT(Platform.getFrozenRegistry()).isEmpty());
+        helper.succeed();
+    }
+
+    /**
      * Deleting the event out from under its callers — the graph model keeps a null hole in its
      * node list where the deleted node was — neither crashes the next save (the first undo
      * snapshot after a delete serialises the graph, which is where a real session crashed) nor

@@ -88,6 +88,37 @@ public class ScriptEventParamsScenario implements UIScenario {
         }).settleMs(500)
                 .step("where the controls are", ctx -> logControls(ctx, "#es_param_add"));
 
+        // ⚠️ Reported from a real session: the montage pin on the montage nodes drew a plain text
+        // box, where a blackboard variable of the same type gets the library picker with its
+        // dialog and drop target. The pin's type handle registers that picker; whether the pin
+        // actually gets it is a question only the drawn control can answer.
+        s.group("the montage pin offers the library picker, as a variable of that type does", g -> g
+                .step("select the Play Montage node", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    view.clearAllSelected();
+                    view.addSelected(nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class));
+                })
+                .settleMs(400)
+                // ⚠️ The pin's own editor on the node body (a PortConstantEditorElement), not an option
+                // row: options are drawn by a different path and prove nothing about pins.
+                .check("its montage pin is drawn with the asset picker, on the node", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    List<com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator<?>> pickers = new ArrayList<>();
+                    collect(view, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class, pickers);
+                    List<com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator> texts = new ArrayList<>();
+                    collect(view, com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator.class, texts);
+                    long pickerPins = pickers.stream().filter(p -> onAPin(ctx, p)).count();
+                    long textPins = texts.stream().filter(t -> onAPin(ctx, t)).count();
+                    ctx.log("pins of the selected node: " + pickerPins + " with the asset picker, " + textPins + " with a text box");
+                    return pickerPins >= 1;
+                })
+                .step("select the event node again", ctx -> {
+                    GraphView view = scriptView(ctx).getCurrentView();
+                    view.clearAllSelected();
+                    view.addSelected(eventModel(ctx));
+                })
+                .settleMs(400));
+
         s.group("before anything is declared", g -> g
                 .check("the event declares nothing", ctx -> event(ctx).params().isEmpty())
                 .check("and the caller lists it in its event dropdown", ctx -> {
@@ -200,6 +231,14 @@ public class ScriptEventParamsScenario implements UIScenario {
         ESGameTestHelpers.setOption(call, EsLatentNodes.CallCustomEvent.EVENT_OPTION, EVENT);
         ESGameTestHelpers.wire(model, event, "next", call, "trigger");
         call.setPosition(new Vector2f(700, 0));
+        // a Play Montage, for the montage pin's control — see the group that selects it
+        NodeModel play = ESGameTestHelpers.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+        // ⚠️ With a montage chosen, as every saved node in the field has: a constant that has been
+        // through a save carries its Java type, and that is what decided the control — a fresh pin
+        // drew the picker and a loaded one a text box
+        ESGameTestHelpers.setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
+                "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)");
+        play.setPosition(new Vector2f(0, 500));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -286,6 +325,19 @@ public class ScriptEventParamsScenario implements UIScenario {
         GraphView view = scriptView(ctx).getCurrentView();
         for (UIElement up = element; up != null; up = up.getParent()) {
             if (up == view.inspector) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code element} is a pin's own constant editor on a node's body — LDLib2 draws those in a {@code PortConstantEditorElement}. */
+    private static boolean onAPin(TestContext ctx, UIElement element) {
+        if (inInspector(ctx, element)) {
+            return false;
+        }
+        for (UIElement up = element.getParent(); up != null; up = up.getParent()) {
+            if ("PortConstantEditorElement".equals(up.getClass().getSimpleName())) {
                 return true;
             }
         }
