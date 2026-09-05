@@ -589,6 +589,170 @@ public final class ScriptContextGameTest {
         helper.succeed();
     }
 
+    /**
+     * A timer set by event runs the script's Custom Event on the tree's clock, its handle steers
+     * it from the Java side and from the handle nodes, a Custom Event is called from the graph,
+     * and Get Time Since Creation counts the tree's ticks (design doc 24 §14.3).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTimerByEventRunsACustomEventAndItsHandleSteersIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(timerScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // tick 1: Begin Play sets the looping timer and calls the event
+        ScriptComponent root = scriptOf(helper, entity);
+        EsScriptRunner runner = root.runner();
+        assertTrue(helper, "Call Custom Event ran the entry in the same tick", "yes".equals(runner.variable("greeted")));
+        assertEq(helper, "and said it found the event", true, runner.variable("greetOk"));
+        assertEq(helper, "calling an event no script declares says so", false, runner.variable("unknownOk"));
+        assertTrue(helper, "the timer's handle is a real one: " + runner.variable("handle"),
+                runner.variable("handle") instanceof com.lowdragmc.entitystudio.runtime.prefab.ESTimers.Handle h && h.isSet());
+        assertTrue(helper, "the script declares the two events", root.customEventNames().containsAll(java.util.Set.of("pulse", "greet")));
+        for (int i = 2; i <= 20; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        // set at tick 1 with a rate of 0.1 s, so due on ticks 3, 5, 7, …, 19: nine firings by tick 20
+        assertEq(helper, "a looping timer by event fired its Custom Event once per rate",
+                9f, ((Number) runner.variable("pulses")).floatValue(), EPS);
+        assertEq(helper, "Is Timer Active reads it as active", true, runner.variable("active"));
+        float remaining = ((Number) runner.variable("remaining")).floatValue();
+        assertTrue(helper, "Get Timer Remaining is within one rate: " + remaining, remaining > 0f && remaining <= 0.1f + EPS);
+        assertEq(helper, "Get Time Since Creation counts the tree's ticks", 20 * 0.05f,
+                ((Number) runner.variable("since")).floatValue(), 1e-3f);
+
+        // the same handle from Java: pause, unpause, clear — the nodes are shells over these
+        var timers = root.owner().tree().timers();
+        var handle = (com.lowdragmc.entitystudio.runtime.prefab.ESTimers.Handle) runner.variable("handle");
+        timers.pause(handle);
+        for (int i = 0; i < 4; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "paused, it fired no more", 9f, ((Number) runner.variable("pulses")).floatValue(), EPS);
+        assertEq(helper, "and Is Timer Active says so", false, runner.variable("active"));
+        timers.unpause(handle);
+        for (int i = 0; i < 2; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "unpaused, it went on from where it stopped", 10f, ((Number) runner.variable("pulses")).floatValue(), EPS);
+        timers.clear(handle);
+        for (int i = 0; i < 10; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertEq(helper, "cleared, it is over", 10f, ((Number) runner.variable("pulses")).floatValue(), EPS);
+        assertEq(helper, "and Get Timer Remaining answers -1 for it", -1f, ((Number) runner.variable("remaining")).floatValue(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Begin Play → Set Timer by Event("pulse", 0.1, looping) → handle; → Call Custom Event("greet")
+     * → greetOk; → Call Custom Event("nobody") → unknownOk. Custom Event "pulse" → pulses += 1;
+     * Custom Event "greet" → greeted = "yes". Tick → active = Is Timer Active(handle), remaining =
+     * Get Timer Remaining(handle), since = Get Time Since Creation.
+     */
+    private static CompoundTag timerScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var handleVar = (VariableDeclarationModelBase) model.createVariable("handle",
+                com.lowdragmc.entitystudio.runtime.prefab.ESTimers.Handle.class, null,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var pulses = (VariableDeclarationModelBase) model.createVariable("pulses", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel setTimer = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(setTimer, "event", "pulse");
+        GraphAuthoring.setInputConstant(setTimer, "time", 0.1f);
+        GraphAuthoring.setInputConstant(setTimer, "looping", true);
+        GraphAuthoring.wire(model, begin, "next", setTimer, "trigger");
+        NodeModel keepHandle = setFrom(model, "handle", setTimer, "handle", 400, 0);
+        GraphAuthoring.wire(model, setTimer, "next", keepHandle, "trigger");
+        NodeModel greet = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(600, 0));
+        GraphAuthoring.setOption(greet, "event", "greet");
+        GraphAuthoring.wire(model, keepHandle, "next", greet, "trigger");
+        NodeModel greetOk = setFrom(model, "greetOk", greet, "ok", 800, 0);
+        GraphAuthoring.wire(model, greet, "next", greetOk, "trigger");
+        NodeModel nobody = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(1000, 0));
+        GraphAuthoring.setOption(nobody, "event", "nobody");
+        GraphAuthoring.wire(model, greetOk, "next", nobody, "trigger");
+        GraphAuthoring.wire(model, nobody, "next", setFrom(model, "unknownOk", nobody, "ok", 1200, 0), "trigger");
+
+        NodeModel pulse = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(pulse, "name", "pulse");
+        var readPulses = model.createVariableNode(pulses, new Vector2f(100, 400), null, null);
+        NodeModel addPulse = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 400));
+        model.createWire(GraphAuthoring.port(addPulse, PortIds.in(1), true), readPulses.getOutputPort());
+        GraphAuthoring.setInputConstant(addPulse, PortIds.in(2), 1f);
+        GraphAuthoring.wire(model, pulse, "next", setFrom(model, "pulses", addPulse, "out", 300, 300), "trigger");
+
+        NodeModel greetEntry = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 500));
+        GraphAuthoring.setOption(greetEntry, "name", "greet");
+        GraphAuthoring.wire(model, greetEntry, "next", setConstant(model, "greeted", "yes", 200, 500), "trigger");
+
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 700));
+        var readHandle = model.createVariableNode(handleVar, new Vector2f(100, 800), null, null);
+        NodeModel isActive = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.IsTimerActive.class, new Vector2f(200, 800));
+        model.createWire(GraphAuthoring.port(isActive, "handle", true), readHandle.getOutputPort());
+        NodeModel setActive = setFrom(model, "active", isActive, "active", 300, 700);
+        GraphAuthoring.wire(model, tick, "next", setActive, "trigger");
+        var readHandleAgain = model.createVariableNode(handleVar, new Vector2f(400, 800), null, null);
+        NodeModel remaining = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.GetTimerRemaining.class, new Vector2f(500, 800));
+        model.createWire(GraphAuthoring.port(remaining, "handle", true), readHandleAgain.getOutputPort());
+        NodeModel setRemaining = setFrom(model, "remaining", remaining, "remaining", 600, 700);
+        GraphAuthoring.wire(model, setActive, "next", setRemaining, "trigger");
+        NodeModel since = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.GetTimeSinceCreation.class, new Vector2f(800, 800));
+        GraphAuthoring.wire(model, setRemaining, "next", setFrom(model, "since", since, "seconds", 900, 700), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * A stateful flow node from the blueprint library keeps its state per running script, across
+     * ticks: {@code Do Once} fed from Tick passes once. What proves the executor's "entered pin"
+     * and the node's state reach a script the way they reach any graph.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDoOnceInAScriptPassesOnceAcrossTicks(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(doOnceScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        for (int i = 0; i < 5; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        EsScriptRunner runner = scriptOf(helper, entity).runner();
+        assertEq(helper, "five Ticks through a Do Once passed exactly once", 1f,
+                ((Number) runner.variable("passes")).floatValue(), EPS);
+        helper.succeed();
+    }
+
+    /** Tick → Do Once → passes += 1. */
+    private static CompoundTag doOnceScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var passes = (VariableDeclarationModelBase) model.createVariable("passes", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel once = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class,
+                new Vector2f(200, 0));
+        GraphAuthoring.wire(model, tick, "next", once, "in");
+        var read = model.createVariableNode(passes, new Vector2f(300, 100), null, null);
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 100));
+        model.createWire(GraphAuthoring.port(add, PortIds.in(1), true), read.getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        GraphAuthoring.wire(model, once, "out", setFrom(model, "passes", add, "out", 500, 0), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     /** Tick → the kit's readings into variables. */
     private static CompoundTag kitScript() {
         EsScriptGraph graph = new EsScriptGraph();

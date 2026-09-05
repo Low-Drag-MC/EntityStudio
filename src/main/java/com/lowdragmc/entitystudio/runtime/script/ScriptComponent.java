@@ -138,6 +138,8 @@ public class ScriptComponent extends ESComponent
     private List<InputEntry> input = List.of();
     /** The montage entries by the event they wait on; empty until a script with any resolves. */
     private Map<EsMontageNodes.Kind, List<NodeModel>> montageEntries = Map.of();
+    /** The script's {@code Custom Event} entries by name — what {@link #callEvent} and a timer set by event run. */
+    private Map<String, List<NodeModel>> customEvents = Map.of();
     /** The player this component listens to, once it found one on its tree. */
     @Nullable
     private MontagePlayer montagesListenedTo;
@@ -794,6 +796,32 @@ public class ScriptComponent extends ESComponent
         }
     }
 
+    /**
+     * Runs the script's {@code Custom Event} entries named {@code name} — Unreal's custom event
+     * called from Java, from {@code Call Custom Event}, or from a timer set by event. Queued when
+     * a run is under way, dropped while the component is switched off.
+     *
+     * @return whether the script declares such an event, whatever became of the run
+     */
+    @Override
+    public boolean callEvent(String name, CompoundTag args) {
+        List<NodeModel> entries = customEvents.get(name);
+        if (entries == null || entries.isEmpty()) {
+            return false;
+        }
+        EsScriptRunner active = runner;
+        if (active != null && isActive() && runsHere()) {
+            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? new CompoundTag() : args)),
+                    entries);
+        }
+        return true;
+    }
+
+    /** The names of the script's {@code Custom Event} entries — what a caller may ask for. */
+    public Set<String> customEventNames() {
+        return Collections.unmodifiableSet(customEvents.keySet());
+    }
+
     /** The graph is going: whatever its latent nodes were waiting for is off. */
     private void forgetLatentTimers() {
         ESTimers timers = timers();
@@ -1044,6 +1072,7 @@ public class ScriptComponent extends ESComponent
             tick = List.of();
             input = List.of();
             montageEntries = Map.of();
+            customEvents = Map.of();
             rpcSchema = ESRpcSchema.empty();
             noteRpcTableChanged(hadRpcs);
             return;
@@ -1054,6 +1083,15 @@ public class ScriptComponent extends ESComponent
         beginPlay = graph.entriesOf(EsScriptNodes.BeginPlay.class);
         endPlay = graph.entriesOf(EsScriptNodes.EndPlay.class);
         tick = graph.entriesOf(EsScriptNodes.Tick.class);
+        Map<String, List<NodeModel>> events = new HashMap<>();
+        for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomEvent.class)) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomEvent event
+                    && !event.eventName().isEmpty()) {
+                events.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
+            }
+        }
+        customEvents = events.isEmpty() ? Map.of() : events;
         Map<EsMontageNodes.Kind, List<NodeModel>> montage = new EnumMap<>(EsMontageNodes.Kind.class);
         putEntries(montage, graph, EsMontageNodes.Kind.STARTED, EsMontageNodes.OnMontageStarted.class);
         putEntries(montage, graph, EsMontageNodes.Kind.BLENDING_OUT, EsMontageNodes.OnMontageBlendingOut.class);

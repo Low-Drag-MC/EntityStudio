@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 
@@ -23,10 +24,13 @@ public final class EsScriptTypeHandles {
 
     public static final TypeHandle OBJECT = TypeHandleHelpers.fromType(ESObject.class, "ESObject");
     public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "ESComponent");
+    /** A timer on the tree, by handle — what {@code Set Timer by Event} returns and {@code Clear Timer} takes. */
+    public static final TypeHandle TIMER = TypeHandleHelpers.fromType(ESTimers.Handle.class, "Timer Handle");
 
     static {
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
+        TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
     }
 
     /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */

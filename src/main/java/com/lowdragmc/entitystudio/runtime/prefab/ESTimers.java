@@ -214,6 +214,16 @@ public final class ESTimers {
         return timers.size();
     }
 
+    /**
+     * Seconds this clock has ticked — the tree's age in game time, Unreal's
+     * {@code GetGameTimeSinceCreation}. Zero in the editor, where nothing ticks.
+     */
+    public float now() {
+        return now;
+    }
+
+    private float now;
+
     // ---- the clock ----
 
     /**
@@ -222,6 +232,7 @@ public final class ESTimers {
      * Timers set during the pass wait for the next one.
      */
     public void tick(float deltaSeconds) {
+        now += deltaSeconds;
         if (timers.isEmpty()) {
             return;
         }

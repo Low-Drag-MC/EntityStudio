@@ -127,6 +127,21 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
      "        if (resume != null && resume.node() == node) {\n",
      "        if (false) {\n"),
+
+    ("Set Timer by Event never loops",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
+     "                set = timers.set(host.timerOwner(), ctx.getFloat(\"time\", 1f), ctx.getBool(\"looping\", false),\n",
+     "                set = timers.set(host.timerOwner(), ctx.getFloat(\"time\", 1f), false,\n"),
+
+    ("a Custom Event is declared but never run",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        if (active != null && isActive() && runsHere()) {\n            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? new CompoundTag() : args)),\n                    entries);\n        }\n        return true;\n",
+     "        return true;\n"),
+
+    ("the tree's clock stands still",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESTimers.java",
+     "        now += deltaSeconds;\n",
+     ""),
 ]
 
 

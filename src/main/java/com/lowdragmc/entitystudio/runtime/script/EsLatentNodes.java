@@ -1,12 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.Option;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import net.minecraft.nbt.CompoundTag;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -43,6 +49,259 @@ public final class EsLatentNodes {
      * named here and fires {@code completed} instead of waiting again.
      */
     public record LatentResume(NodeModel node) {
+    }
+
+    /** The run's extra when a {@code Custom Event} entry is entered: which event, with what. */
+    public record EventCall(String name, CompoundTag args) {
+    }
+
+    /** What every {@code Custom Event} entry node answers, so a component can index them by name. */
+    public interface CustomEventEntry {
+        String eventName();
+    }
+
+    // ---- custom events (Unreal's Custom Event / Call Function on a script) ----
+
+    /**
+     * An entry the script itself names — Unreal's {@code Custom Event}: entered by {@code Call
+     * Custom Event}, by a timer set by event, or from Java through
+     * {@code ScriptComponent.callEvent}. {@code args} is whatever the caller sent.
+     */
+    @NodeAttribute(name = "es_custom_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CustomEvent extends AnnotatedNode implements CustomEventEntry {
+
+        @Option
+        public String name = "";
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public CompoundTag args = new CompoundTag();
+
+        @Override
+        public String eventName() {
+            return optionValue("name", String.class, "");
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            EventCall call = context == null ? null : context.extra(EventCall.class);
+            ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * Runs the {@code Custom Event} named {@code event} on the scripts of the target object
+     * (unwired: this script's own owner) — Unreal's call of a custom event on an actor
+     * reference. The event runs now, or is queued when this is inside a run of the same script.
+     */
+    @NodeAttribute(name = "es_call_custom_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CallCustomEvent extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public ESObject target;
+        @Option
+        public String event = "";
+        @InputPort
+        public CompoundTag args = new CompoundTag();
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public boolean ok;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ESObject object = ScriptTargets.of(ctx, context, "Call Custom Event");
+            String name = ctx.getOption("event", String.class, "");
+            CompoundTag sent = ctx.getInput("args", CompoundTag.class, null);
+            boolean any = false;
+            if (object != null && !name.isEmpty()) {
+                for (ESComponent component : object.components()) {
+                    if (component instanceof ScriptComponent script) {
+                        any |= script.callEvent(name, sent == null ? new CompoundTag() : sent.copy());
+                    }
+                }
+            }
+            ctx.setOutput("ok", any);
+            ctx.flow("next");
+        }
+    }
+
+    // ---- timers by handle (Unreal's Set Timer by Event and the handle nodes) ----
+
+    /**
+     * Sets a timer on the tree that runs the script's {@code Custom Event} named {@code event}
+     * when it fires — Unreal's {@code Set Timer by Event}. {@code handle} is what the other timer
+     * nodes take; a time that is not above zero sets nothing and answers no handle.
+     */
+    @NodeAttribute(name = "es_set_timer_by_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class SetTimerByEvent extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @Option
+        public String event = "";
+        @InputPort
+        public float time = 1f;
+        @InputPort
+        public boolean looping = false;
+        @InputPort
+        public float firstDelay = -1f;
+        @InputPort
+        public CompoundTag args = new CompoundTag();
+        @ExecOutputPort
+        public ExecutionFlow next;
+        @OutputPort
+        public ESTimers.Handle handle;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            LatentHost host = context == null ? null : context.latent();
+            ESTimers timers = host == null ? null : host.timers();
+            ESTimers.Handle set = ESTimers.Handle.NONE;
+            String name = ctx.getOption("event", String.class, "");
+            if (timers == null) {
+                WarnOnce.warn("latent-no-host:Set Timer by Event:" + (context == null ? "?" : context.owner()),
+                        "Set Timer by Event needs a script component to run on; it does nothing here");
+            } else if (!name.isEmpty()) {
+                CompoundTag sent = ctx.getInput("args", CompoundTag.class, null);
+                CompoundTag captured = sent == null ? new CompoundTag() : sent.copy();
+                set = timers.set(host.timerOwner(), ctx.getFloat("time", 1f), ctx.getBool("looping", false),
+                        ctx.getFloat("firstDelay", -1f), () -> host.callEvent(name, captured));
+            }
+            ctx.setOutput("handle", set);
+            ctx.flow("next");
+        }
+    }
+
+    /** Unreal's {@code Clear and Invalidate Timer by Handle}: the timer stops; nothing for no such timer. */
+    @NodeAttribute(name = "es_clear_timer", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class ClearTimer extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public ESTimers.Handle handle;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            if (timers != null) {
+                timers.clear(ctx.getInput("handle", ESTimers.Handle.class, null));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** Unreal's {@code Pause Timer by Handle}: it stops counting until unpaused. */
+    @NodeAttribute(name = "es_pause_timer", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class PauseTimer extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public ESTimers.Handle handle;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            if (timers != null) {
+                timers.pause(ctx.getInput("handle", ESTimers.Handle.class, null));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** Unreal's {@code Unpause Timer by Handle}: it goes on from where it was paused. */
+    @NodeAttribute(name = "es_unpause_timer", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class UnpauseTimer extends AnnotatedNode {
+
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort
+        public ESTimers.Handle handle;
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            if (timers != null) {
+                timers.unpause(ctx.getInput("handle", ESTimers.Handle.class, null));
+            }
+            ctx.flow("next");
+        }
+    }
+
+    /** Unreal's {@code Is Timer Active by Handle}: set and not paused. */
+    @NodeAttribute(name = "es_is_timer_active", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class IsTimerActive extends AnnotatedNode {
+
+        @InputPort
+        public ESTimers.Handle handle;
+        @OutputPort
+        public boolean active;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            ctx.setOutput("active", timers != null && timers.isActive(ctx.getInput("handle", ESTimers.Handle.class, null)));
+        }
+    }
+
+    /** Unreal's {@code Get Timer Remaining Time by Handle}: seconds until it next fires, -1 for none. */
+    @NodeAttribute(name = "es_get_timer_remaining", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetTimerRemaining extends AnnotatedNode {
+
+        @InputPort
+        public ESTimers.Handle handle;
+        @OutputPort
+        public float remaining;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            ctx.setOutput("remaining", timers == null ? -1f : timers.remaining(ctx.getInput("handle", ESTimers.Handle.class, null)));
+        }
+    }
+
+    /**
+     * Seconds the tree has been ticking — Unreal's {@code Get Game Time Since Creation} for the
+     * prefab; 0 in the editor. World time in ticks is the blueprint library's own level node.
+     */
+    @NodeAttribute(name = "es_get_time_since_creation", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class GetTimeSinceCreation extends AnnotatedNode {
+
+        @OutputPort
+        public float seconds;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ESTimers timers = treeTimers(ctx);
+            ctx.setOutput("seconds", timers == null ? 0f : timers.now());
+        }
+    }
+
+    /** The tree's timers from a run's context, or null off any tree. */
+    @Nullable
+    private static ESTimers treeTimers(ExecContext ctx) {
+        ScriptContext context = EsMontageNodes.contextOf(ctx);
+        return context == null || context.tree() == null ? null : context.tree().timers();
+    }
+
+    @Nullable
+    private static ESTimers treeTimers(EvalContext ctx) {
+        ScriptContext context = EsMontageNodes.contextOf(ctx);
+        return context == null || context.tree() == null ? null : context.tree().timers();
     }
 
     /** What a second trigger does to a wait that is still pending. */
