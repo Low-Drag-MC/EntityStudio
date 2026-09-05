@@ -12,13 +12,31 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import net.minecraft.network.chat.Component;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The <b>latent</b> nodes — Unreal's {@code Delay}, {@code Retriggerable Delay} and
@@ -51,13 +69,33 @@ public final class EsLatentNodes {
     public record LatentResume(NodeModel node) {
     }
 
-    /** The run's extra when a {@code Custom Event} entry is entered: which event, with what. */
-    public record EventCall(String name, CompoundTag args) {
+    /**
+     * The run's extra when a {@code Custom Event} entry is entered: which event, with what — the
+     * arguments by parameter name ({@link EventParams}).
+     */
+    public record EventCall(String name, Map<String, Object> args) {
     }
 
-    /** What every {@code Custom Event} entry node answers, so a component can index them by name. */
+    /** What every {@code Custom Event} entry node answers, so a component can index them by name and mirror their pins. */
     public interface CustomEventEntry {
         String eventName();
+
+        /** The parameters it declares, in pin order. */
+        List<EventParams.Param> params();
+    }
+
+    /**
+     * What every node that names an event to call answers — so a changed declaration can find its
+     * callers, and so they can write down what they mirror ({@link EventParams#mirrorCallers}).
+     */
+    public interface CustomEventCaller {
+        String eventName();
+
+        /** The script asset the event is looked up in; empty for this graph's own. */
+        String scriptRef();
+
+        /** The declaration this caller last wrote down, packed — what it falls back to when the event cannot be found. */
+        String mirror();
     }
 
     // ---- custom events (Unreal's Custom Event / Call Function on a script) ----
@@ -74,8 +112,6 @@ public final class EsLatentNodes {
         public String name = "";
         @ExecOutputPort
         public ExecutionFlow next;
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
 
         @Override
         public String eventName() {
@@ -83,10 +119,55 @@ public final class EsLatentNodes {
         }
 
         @Override
+        public List<EventParams.Param> params() {
+            return EventParams.parse(optionValue(EventParams.OPTION, String.class, ""));
+        }
+
+        /**
+         * The parameter list, Unreal's Inputs in the event's Details: a row per parameter, its
+         * name and type. Every edit goes through {@link EventParams#redeclare}, which re-defines
+         * this node and every caller naming this event, carrying the wires with the parameters.
+         */
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            EventParams.rows(this::params,
+                                    after -> EventParams.redeclare(graphOf(this),
+                                            getNodeModel() instanceof NodeModel self ? self : null,
+                                            eventName(), params(), after),
+                                    this::parameterTypes))))
+                    .build();
+        }
+
+        /** One output per parameter, by position, labelled with its name — see {@link EventParams#portId}. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            List<EventParams.Param> params = params();
+            for (int i = 0; i < params.size(); i++) {
+                EventParams.Param param = params.get(i);
+                ctx.addOutputPort(EventParams.portId(i), param.type())
+                        .withDisplayName(Component.literal(param.name()))
+                        .build();
+            }
+        }
+
+        /** What a parameter may be: whatever the script's blackboard lets a variable be. */
+        private Collection<TypeHandle> parameterTypes() {
+            return graphOf(this) instanceof CustomGraphModelImpl model ? model.getVariableSupportTypes() : List.of();
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsMontageNodes.contextOf(ctx);
             EventCall call = context == null ? null : context.extra(EventCall.class);
-            ctx.setOutput("args", call == null ? new CompoundTag() : call.args());
+            Map<String, Object> args = call == null ? null : call.args();
+            List<EventParams.Param> params = params();
+            for (int i = 0; i < params.size(); i++) {
+                ctx.setOutput(EventParams.portId(i), EventParams.valueFor(params.get(i), args));
+            }
             ctx.flow("next");
         }
     }
@@ -97,38 +178,157 @@ public final class EsLatentNodes {
      * reference. The event runs now, or is queued when this is inside a run of the same script.
      */
     @NodeAttribute(name = "es_call_custom_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class CallCustomEvent extends AnnotatedNode {
+    public static class CallCustomEvent extends AnnotatedNode implements CustomEventCaller {
+
+        /**
+         * The script asset whose event this calls — what the event dropdown lists and what the
+         * parameter pins mirror. Empty, the common case: this graph's own declaration, for a call
+         * on the owner or on another object running the same script.
+         */
+        public static final String SCRIPT_OPTION = "script";
+        public static final String EVENT_OPTION = "event";
+        /** Hidden: the declaration this caller mirrors, written before a save — see {@link EventParams#mirrorCallers}. */
+        public static final String MIRROR_OPTION = "mirror";
 
         @ExecInputPort
         public ExecutionFlow trigger;
         @InputPort
         public ESObject target;
-        @Option
-        public String event = "";
-        @InputPort
-        public CompoundTag args = new CompoundTag();
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public boolean ok;
 
         @Override
+        public String eventName() {
+            return optionValue(EVENT_OPTION, String.class, "");
+        }
+
+        @Override
+        public String scriptRef() {
+            return optionValue(SCRIPT_OPTION, String.class, "");
+        }
+
+        @Override
+        public String mirror() {
+            return optionValue(MIRROR_OPTION, String.class, "");
+        }
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineEventOptions(ctx, this::scriptRef, () -> graphOf(this));
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineParameterInputs(ctx, paramsFor(scriptRef(), graphOf(this), eventName(), mirror()));
+        }
+
+        @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsMontageNodes.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Call Custom Event");
-            String name = ctx.getOption("event", String.class, "");
-            CompoundTag sent = ctx.getInput("args", CompoundTag.class, null);
+            String name = ctx.getOption(EVENT_OPTION, String.class, "");
+            Map<String, Object> args = readParameterInputs(ctx, paramsFor(ctx.getOption(SCRIPT_OPTION, String.class, ""),
+                    graphOf(this), name, ctx.getOption(MIRROR_OPTION, String.class, "")));
             boolean any = false;
             if (object != null && !name.isEmpty()) {
                 for (ESComponent component : object.components()) {
                     if (component instanceof ScriptComponent script) {
-                        any |= script.callEvent(name, sent == null ? new CompoundTag() : sent.copy());
+                        any |= script.callEvent(name, args);
                     }
                 }
             }
             ctx.setOutput("ok", any);
             ctx.flow("next");
         }
+    }
+
+    // ---- what the callers share: the event option and the mirrored parameter pins ----
+
+    @Nullable
+    static GraphModel graphOf(AnnotatedNode node) {
+        return node.getNodeModel() == null ? null : node.getNodeModel().getGraphModel();
+    }
+
+    /**
+     * The {@code event} option — a dropdown of the events the named script (given a
+     * {@code scriptRef}) or this graph declares, a text field while it declares none — and, when
+     * {@code scriptRef} is given, the script asset option before it. A name the declaration no
+     * longer has stays visible in the dropdown rather than being switched out from under the author.
+     */
+    static void defineEventOptions(IOptionDefinitionContext ctx, @Nullable Supplier<String> scriptRef,
+                                   Supplier<GraphModel> graph) {
+        if (scriptRef != null) {
+            ctx.addOption(CallCustomEvent.SCRIPT_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.empty())
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(InspectorFields.assetRef("es.node.option.script",
+                                    ESAssetKinds.SCRIPT,
+                                    () -> value.getValue() instanceof String ref ? ref : "",
+                                    value::setValue))))
+                    .build();
+        }
+        ctx.addOption(CallCustomEvent.EVENT_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                    List<String> names = new ArrayList<>(
+                            declaredEvents(scriptRef == null ? "" : scriptRef.get(), graph.get()).keySet());
+                    Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+                    if (names.isEmpty()) {
+                        group.addConfigurator(new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
+                    } else {
+                        if (!current.get().isEmpty() && !names.contains(current.get())) {
+                            names.add(current.get());
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>("es.node.option.event", current, value::setValue,
+                                "", false, names, Function.identity()));
+                    }
+                }))
+                .build();
+        // storage only, never shown: what the caller mirrors, for a load that cannot yet find the event
+        ctx.addOption(CallCustomEvent.MIRROR_OPTION, TypeHandles.STRING)
+                .withDisplayName(Component.empty())
+                .withDefaultValue("")
+                .withoutConfigurator()
+                .build();
+    }
+
+    /**
+     * The parameters a caller's pins mirror: the event's declaration where it can be found — in
+     * this graph, or in the named script — and otherwise what the caller last wrote down
+     * ({@link CustomEventCaller#mirror}), so a graph loading in an order that builds the caller
+     * first, or a script that cannot be read yet, costs no pins and nothing wired to them.
+     */
+    static List<EventParams.Param> paramsFor(String scriptRef, @Nullable GraphModel graph, String event, String mirror) {
+        List<EventParams.Param> declared = declaredEvents(scriptRef, graph).get(event);
+        return declared != null ? declared : EventParams.parse(mirror);
+    }
+
+    /** The events a caller may name, with their parameters: the named script's, or — no script — this graph's own. */
+    static Map<String, List<EventParams.Param>> declaredEvents(String scriptRef, @Nullable GraphModel graph) {
+        return scriptRef.isEmpty() ? EventParams.declaredIn(graph) : ScriptAssets.customEvents(scriptRef);
+    }
+
+    /** One input per parameter, by position, labelled with its name — the mirror of the event's outputs. */
+    static void defineParameterInputs(IPortDefinitionContext ctx, List<EventParams.Param> params) {
+        for (int i = 0; i < params.size(); i++) {
+            EventParams.Param param = params.get(i);
+            ctx.addInputPort(EventParams.portId(i), param.type())
+                    .withDisplayName(Component.literal(param.name()))
+                    .build();
+        }
+    }
+
+    /** The call's arguments by name, read off the mirrored pins. */
+    static Map<String, Object> readParameterInputs(ExecContext ctx, List<EventParams.Param> params) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        for (int i = 0; i < params.size(); i++) {
+            args.put(params.get(i).name(), ctx.getInputRaw(EventParams.portId(i)));
+        }
+        return args;
     }
 
     // ---- timers by handle (Unreal's Set Timer by Event and the handle nodes) ----
@@ -139,24 +339,47 @@ public final class EsLatentNodes {
      * nodes take; a time that is not above zero sets nothing and answers no handle.
      */
     @NodeAttribute(name = "es_set_timer_by_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetTimerByEvent extends AnnotatedNode {
+    public static class SetTimerByEvent extends AnnotatedNode implements CustomEventCaller {
 
         @ExecInputPort
         public ExecutionFlow trigger;
-        @Option
-        public String event = "";
         @InputPort
         public float time = 1f;
         @InputPort
         public boolean looping = false;
         @InputPort
         public float firstDelay = -1f;
-        @InputPort
-        public CompoundTag args = new CompoundTag();
         @ExecOutputPort
         public ExecutionFlow next;
         @OutputPort
         public ESTimers.Handle handle;
+
+        @Override
+        public String eventName() {
+            return optionValue(CallCustomEvent.EVENT_OPTION, String.class, "");
+        }
+
+        /** Always this script's own. */
+        @Override
+        public String scriptRef() {
+            return "";
+        }
+
+        @Override
+        public String mirror() {
+            return optionValue(CallCustomEvent.MIRROR_OPTION, String.class, "");
+        }
+
+        /** This script's events only — Unreal's takes a delegate of the blueprint it is in. */
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            defineEventOptions(ctx, null, () -> graphOf(this));
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            defineParameterInputs(ctx, paramsFor("", graphOf(this), eventName(), mirror()));
+        }
 
         @Override
         public void execute(ExecContext ctx) {
@@ -164,13 +387,14 @@ public final class EsLatentNodes {
             LatentHost host = context == null ? null : context.latent();
             ESTimers timers = host == null ? null : host.timers();
             ESTimers.Handle set = ESTimers.Handle.NONE;
-            String name = ctx.getOption("event", String.class, "");
+            String name = ctx.getOption(CallCustomEvent.EVENT_OPTION, String.class, "");
             if (timers == null) {
                 WarnOnce.warn("latent-no-host:Set Timer by Event:" + (context == null ? "?" : context.owner()),
                         "Set Timer by Event needs a script component to run on; it does nothing here");
             } else if (!name.isEmpty()) {
-                CompoundTag sent = ctx.getInput("args", CompoundTag.class, null);
-                CompoundTag captured = sent == null ? new CompoundTag() : sent.copy();
+                // read now, handed over on every firing: what the pins said when the timer was set
+                Map<String, Object> captured = readParameterInputs(ctx,
+                        paramsFor("", graphOf(this), name, ctx.getOption(CallCustomEvent.MIRROR_OPTION, String.class, "")));
                 set = timers.set(host.timerOwner(), ctx.getFloat("time", 1f), ctx.getBool("looping", false),
                         ctx.getFloat("firstDelay", -1f), () -> host.callEvent(name, captured));
             }

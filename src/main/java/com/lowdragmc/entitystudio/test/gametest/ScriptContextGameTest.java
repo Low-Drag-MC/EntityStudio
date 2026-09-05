@@ -28,6 +28,10 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import java.util.List;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -555,7 +559,7 @@ public final class ScriptContextGameTest {
         ESLevelRuntime.tick(entity);
         ESLevelRuntime.tick(entity);
         root.callEvent("ping", ESGameTestHelpers.argsOf(2));   // the delay is pending so the trigger is ignored, but the entry published again
-        root.callEvent("peek", new CompoundTag());
+        root.callEvent("peek");
         assertEq(helper, "while the delay is pending, another chain reads the entry's latest arguments",
                 2, ESGameTestHelpers.argN(runner.variable("peeked")));
         runner.clearVariable("peeked");
@@ -566,30 +570,340 @@ public final class ScriptContextGameTest {
                 2, ESGameTestHelpers.argN(runner.variable("seen")));
         assertEq(helper, "with nothing pending any more the publication was released at once, not at the next run",
                 0, runner.retainedExecOutputs());
-        root.callEvent("peek", new CompoundTag());
+        root.callEvent("peek");
         assertEq(helper, "so the same pin reads nothing now: " + runner.variable("peeked"),
                 -1, ESGameTestHelpers.argN(runner.variable("peeked")));
         helper.succeed();
     }
 
-    /** ping(args) → Delay(0.3) → seen = ping.args;  peek → peeked = ping.args. */
+    /** ping(n) → Delay(0.3) → seen = ping.n;  peek → peeked = ping.n. */
     private static CompoundTag retentionScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel ping = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(ping, "name", "ping");
+        ESGameTestHelpers.declareIntParam(ping);
         NodeModel delay = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class, new Vector2f(200, 0));
         GraphAuthoring.setInputConstant(delay, "duration", 0.3f);
         GraphAuthoring.wire(model, ping, "next", delay, "trigger");
-        GraphAuthoring.wire(model, delay, "completed", setFrom(model, "seen", ping, "args", 400, 0), "trigger");
+        GraphAuthoring.wire(model, delay, "completed", setFrom(model, "seen", ping, "p0", 400, 0), "trigger");
 
         NodeModel peek = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(peek, "name", "peek");
-        GraphAuthoring.wire(model, peek, "next", setFrom(model, "peeked", ping, "args", 200, 300), "trigger");
+        GraphAuthoring.wire(model, peek, "next", setFrom(model, "peeked", ping, "p0", 200, 300), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * A Custom Event declares typed parameters — Unreal's user-defined pins — and everything that
+     * enters it passes them by name: Call Custom Event and Set Timer by Event through pins that
+     * mirror the declaration, Java by map or in declaration order; a parameter nobody passed reads
+     * its type's default. The declaration is readable from Java and is what a caller's dropdown
+     * lists (design doc 24 §14.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCustomEventDeclaresTypedParametersAndItsCallersPassThemByName(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(typedEventScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // tick 1: Begin Play calls hit(3, "x") and sets the 0.1 s timer for hit(7, "t")
+        ScriptComponent root = scriptOf(helper, entity);
+        EsScriptRunner runner = root.runner();
+        assertEq(helper, "Call Custom Event passed damage through the mirrored pin", 3f, floatOf(runner.variable("dmg")), EPS);
+        assertEq(helper, "and the label", "x", runner.variable("lbl"));
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);   // tick 3: 0.1 s
+        assertEq(helper, "the timer by event fired with the values its pins had when it was set", 7f, floatOf(runner.variable("dmg")), EPS);
+        assertEq(helper, "label included", "t", runner.variable("lbl"));
+
+        // the Java side: by name, in declaration order, and with nothing
+        root.callEvent("hit", java.util.Map.of("damage", 5f, "label", "j"));
+        assertEq(helper, "called from Java by name", 5f, floatOf(runner.variable("dmg")), EPS);
+        assertEq(helper, "with its label", "j", runner.variable("lbl"));
+        root.callEvent("hit", 9f, "k");
+        assertEq(helper, "called from Java in declaration order", 9f, floatOf(runner.variable("dmg")), EPS);
+        assertEq(helper, "with its label", "k", runner.variable("lbl"));
+        root.callEvent("hit");
+        assertEq(helper, "a parameter nobody passed reads its type's default", 0f, floatOf(runner.variable("dmg")), EPS);
+        assertTrue(helper, "the label too: " + runner.variable("lbl"), !"k".equals(runner.variable("lbl")));
+
+        // the declaration, as Java and a caller's dropdown read it
+        List<EventParams.Param> params = root.customEventParams("hit");
+        assertEq(helper, "two parameters declared", 2, params.size());
+        assertEq(helper, "the first is damage", "damage", params.get(0).name());
+        assertTrue(helper, "a float: " + params.get(0).type(), TypeHandles.FLOAT.equals(params.get(0).type()));
+        assertEq(helper, "the second is label", "label", params.get(1).name());
+        assertTrue(helper, "a string: " + params.get(1).type(), TypeHandles.STRING.equals(params.get(1).type()));
+        assertTrue(helper, "an undeclared event has none", root.customEventParams("nobody").isEmpty());
+        var declared = EventParams.declaredIn(runner.graph().graphModel);
+        assertTrue(helper, "the graph's declarations list hit with its two parameters: " + declared,
+                declared.containsKey("hit") && declared.get("hit").size() == 2);
+        assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        helper.succeed();
+    }
+
+    private static float floatOf(@Nullable Object value) {
+        return value instanceof Number number ? number.floatValue() : Float.NaN;
+    }
+
+    /**
+     * hit(damage: float, label: string) → dmg = damage, lbl = label. Begin Play → Call Custom
+     * Event hit(3, "x") → Set Timer by Event hit(7, "t") after 0.1 s.
+     */
+    private static CompoundTag typedEventScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("damage", TypeHandles.FLOAT), new EventParams.Param("label", TypeHandles.STRING))));
+        NodeModel setDmg = setFrom(model, "dmg", hit, "p0", 200, 300);
+        GraphAuthoring.wire(model, hit, "next", setDmg, "trigger");
+        GraphAuthoring.wire(model, setDmg, "next", setFrom(model, "lbl", hit, "p1", 400, 300), "trigger");
+
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setInputConstant(call, "p0", 3f);
+        GraphAuthoring.setInputConstant(call, "p1", "x");
+        GraphAuthoring.wire(model, begin, "next", call, "trigger");
+        NodeModel timer = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(400, 0));
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setInputConstant(timer, "time", 0.1f);
+        GraphAuthoring.setInputConstant(timer, "p0", 7f);
+        GraphAuthoring.setInputConstant(timer, "p1", "t");
+        GraphAuthoring.wire(model, call, "next", timer, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * Parameter pins are addressed by position and labelled by name, so renaming a parameter keeps
+     * the wires on the event's output and on a caller's input alike; adding one grows both; a
+     * caller follows the declaration when it is re-defined for it — what the event's parameter
+     * list does after every edit (design doc 24 §14.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void renamingAParameterKeepsItsWiresAndCallersFollowTheDeclaration(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.FLOAT))));
+        NodeModel reader = setFrom(model, "dmg", hit, "p0", 200, 0);
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        NodeModel source = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 300));
+        GraphAuthoring.wire(model, source, "out", call, "p0");
+        int wires = model.getWireModels().size();
+        assertEq(helper, "the event's pin is labelled by the parameter", "damage", hit.getOutputsById().get("p0").getDisplayName().getString());
+        assertEq(helper, "and so is the caller's", "damage", call.getInputsById().get("p0").getDisplayName().getString());
+
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("dmg", TypeHandles.FLOAT))));
+        EventParams.refreshCallers(model, "hit");
+        assertEq(helper, "renamed, the event still has its pin, relabelled", "dmg", hit.getOutputsById().get("p0").getDisplayName().getString());
+        assertEq(helper, "the caller's too", "dmg", call.getInputsById().get("p0").getDisplayName().getString());
+        assertEq(helper, "and no wire was lost", wires, model.getWireModels().size());
+        assertTrue(helper, "the reader is still wired to the event's pin",
+                model.getWireModels().stream().anyMatch(w -> w.getToPort() == reader.getInputsById().get("value")
+                        && w.getFromPort() == hit.getOutputsById().get("p0")));
+
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("dmg", TypeHandles.FLOAT), new EventParams.Param("from", TypeHandles.STRING))));
+        EventParams.refreshCallers(model, "hit");
+        assertTrue(helper, "a second parameter grew a second pin on the event", hit.getOutputsById().containsKey("p1"));
+        assertTrue(helper, "and on the caller", call.getInputsById().containsKey("p1"));
+        assertTrue(helper, "of the declared type: " + call.getInputsById().get("p1").getDataTypeHandle(),
+                TypeHandles.STRING.equals(call.getInputsById().get("p1").getDataTypeHandle()));
+        assertEq(helper, "the wires before it are untouched", wires, model.getWireModels().size());
+        helper.succeed();
+    }
+
+    /**
+     * Changing a declaration under wires — Unreal's ReconstructNode on the event and on its
+     * callers: removing the middle parameter of three takes its wires with it and moves the third's
+     * down onto the pin it now occupies, on the event's outputs and on a caller's inputs alike, an
+     * embedded constant included; re-ordering carries them the same way; a rename in place leaves
+     * them where they are (design doc 24 §14.6). This is what the parameter list on the node calls.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void removingOrReorderingAParameterCarriesTheWiresWithTheParameters(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        EventParams.Param a = new EventParams.Param("a", TypeHandles.FLOAT);
+        EventParams.Param b = new EventParams.Param("b", TypeHandles.STRING);
+        EventParams.Param c = new EventParams.Param("c", TypeHandles.FLOAT);
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(a, b, c)));
+        NodeModel readA = setFrom(model, "a", hit, "p0", 200, 0);
+        NodeModel readB = setFrom(model, "b", hit, "p1", 200, 100);
+        NodeModel readC = setFrom(model, "c", hit, "p2", 200, 200);
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 400));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        NodeModel srcA = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 400));
+        GraphAuthoring.wire(model, srcA, "out", call, "p0");
+        GraphAuthoring.setInputConstant(call, "p1", "x");
+        GraphAuthoring.setInputConstant(call, "p2", 7f);
+
+        // b goes: its wires with it, c's onto the pins c now has
+        EventParams.redeclare(model, hit, "hit", List.of(a, b, c), List.of(a, c));
+        assertTrue(helper, "the event lost its third pin", !hit.getOutputsById().containsKey("p2"));
+        assertTrue(helper, "a's reader is still on p0", wired(model, hit, "p0", readA, "value"));
+        assertTrue(helper, "c's reader moved down to p1", wired(model, hit, "p1", readC, "value"));
+        assertTrue(helper, "b's reader is wired to nothing any more",
+                model.getWireModels().stream().noneMatch(w -> w != null && w.getToPort() == readB.getInputsById().get("value")));
+        assertTrue(helper, "the caller lost its third pin too", !call.getInputsById().containsKey("p2"));
+        assertTrue(helper, "its a is still wired", wired(model, srcA, "out", call, "p0"));
+        assertEq(helper, "and c's constant came down with c", 7f, floatOf(constantOf(call, "p1")), EPS);
+
+        // c before a: everything follows
+        EventParams.redeclare(model, hit, "hit", List.of(a, c), List.of(c, a));
+        assertTrue(helper, "re-ordered, c's reader is on p0", wired(model, hit, "p0", readC, "value"));
+        assertTrue(helper, "and a's on p1", wired(model, hit, "p1", readA, "value"));
+        assertTrue(helper, "the caller's a moved to p1", wired(model, srcA, "out", call, "p1"));
+        assertEq(helper, "and c's constant to p0", 7f, floatOf(constantOf(call, "p0")), EPS);
+        assertEq(helper, "the pins say who they are", "c", hit.getOutputsById().get("p0").getDisplayName().getString());
+
+        // a renamed in place stays where it is
+        EventParams.redeclare(model, hit, "hit", List.of(c, a), List.of(c, new EventParams.Param("dmg", TypeHandles.FLOAT)));
+        assertTrue(helper, "renamed, a's reader is still on p1", wired(model, hit, "p1", readA, "value"));
+        assertTrue(helper, "and the caller's a too", wired(model, srcA, "out", call, "p1"));
+        assertEq(helper, "under its new name", "dmg", call.getInputsById().get("p1").getDisplayName().getString());
+        helper.succeed();
+    }
+
+    private static boolean wired(CustomGraphModelImpl model, NodeModel from, String out, NodeModel to, String in) {
+        // ⚠️ null-safe: the wire list keeps a hole where a deleted wire was
+        return model.getWireModels().stream().anyMatch(w -> w != null && w.getFromPort() == from.getOutputsById().get(out)
+                && w.getToPort() == to.getInputsById().get(in));
+    }
+
+    @Nullable
+    private static Object constantOf(NodeModel node, String inputId) {
+        var port = node.getInputsById().get(inputId);
+        var constant = port == null ? null : node.getInputConstantsById().get(port.getUniqueName());
+        return constant == null ? null : constant.getValue();
+    }
+
+    /**
+     * A caller saved BEFORE the event it names — the order nodes were added in — still has the
+     * mirrored pins, their constants and their wires after the graph is loaded again. The pins
+     * follow a declaration that lives on another node, and nothing guarantees which node a load
+     * builds first; a caller whose pins only existed once the event was around would lose every
+     * wire into them on every load (design doc 24 §14.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallerSavedBeforeItsEventKeepsItsPinsWiresAndConstantsThroughALoad(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        // the caller first, then the timer, then the event they name
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 0));
+        NodeModel timer = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(0, 200));
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 400));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("damage", TypeHandles.FLOAT), new EventParams.Param("label", TypeHandles.STRING))));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        NodeModel source = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(-200, 0));
+        GraphAuthoring.wire(model, source, "out", call, "p0");
+        GraphAuthoring.setInputConstant(call, "p1", "x");
+        GraphAuthoring.wire(model, source, "out", timer, "p0");
+        GraphAuthoring.setInputConstant(timer, "p1", "t");
+        int wires = model.getWireModels().size();
+        CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
+
+        EsScriptGraph loaded = new EsScriptGraph();
+        loaded.graphModel.deserializeNBT(Platform.getFrozenRegistry(), saved);
+        NodeModel callAgain = null;
+        NodeModel timerAgain = null;
+        for (var node : loaded.graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && node instanceof NodeModel nodeModel) {
+                if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent) {
+                    callAgain = nodeModel;
+                } else if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent) {
+                    timerAgain = nodeModel;
+                }
+            }
+        }
+        assertTrue(helper, "both callers loaded", callAgain != null && timerAgain != null);
+        assertTrue(helper, "the call's pins are back: " + callAgain.getInputsById().keySet(),
+                callAgain.getInputsById().containsKey("p0") && callAgain.getInputsById().containsKey("p1"));
+        assertTrue(helper, "the timer's pins are back: " + timerAgain.getInputsById().keySet(),
+                timerAgain.getInputsById().containsKey("p0") && timerAgain.getInputsById().containsKey("p1"));
+        assertEq(helper, "no wire was lost on the way", wires, loaded.graphModel.getWireModels().size());
+        Object callLabel = callAgain.getInputsById().get("p1").getEmbeddedValue() == null ? null
+                : callAgain.getInputsById().get("p1").getEmbeddedValue().getValue();
+        Object timerLabel = timerAgain.getInputsById().get("p1").getEmbeddedValue() == null ? null
+                : timerAgain.getInputsById().get("p1").getEmbeddedValue().getValue();
+        assertEq(helper, "the call's constant is back", "x", callLabel);
+        assertEq(helper, "the timer's constant is back", "t", timerLabel);
+        helper.succeed();
+    }
+
+    /**
+     * A call aimed at another script: with the script asset chosen, the event dropdown lists that
+     * script's events and the parameter pins mirror its declaration — Unreal's call on a typed
+     * actor reference — and the value arrives on the other object's event (design doc 24 §14.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallAimedAtAnotherScriptMirrorsThatScriptsDeclaration(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        CompoundTag brainTag = brainScript();
+        PrefabAssets.installServer(new Library(new CompoundTag(), null, null, brainTag));
+        var declared = com.lowdragmc.entitystudio.runtime.script.ScriptAssets.customEvents(Library.BRAIN_REF);
+        assertTrue(helper, "the brain's script declares poke(x): " + declared,
+                declared.containsKey("poke") && declared.get("poke").size() == 1 && "x".equals(declared.get("poke").get(0).name()));
+
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        // on Tick, not Begin Play: the root ticks before the brain has resolved its own script
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel brain = GraphAuthoring.addNode(model, EsScriptNodes.GetObject.class, new Vector2f(0, 150));
+        GraphAuthoring.setInputConstant(brain, "path", "brain");
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(200, 0));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.SCRIPT_OPTION, Library.BRAIN_REF);
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "poke");
+        assertTrue(helper, "the caller mirrored the other script's parameter", call.getInputsById().containsKey("p0"));
+        assertTrue(helper, "with its type: " + call.getInputsById().get("p0").getDataTypeHandle(),
+                TypeHandles.FLOAT.equals(call.getInputsById().get("p0").getDataTypeHandle()));
+        assertEq(helper, "labelled by its name", "x", call.getInputsById().get("p0").getDisplayName().getString());
+        GraphAuthoring.setInputConstant(call, "p0", 4f);
+        GraphAuthoring.wire(model, brain, "object", call, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, begin, "next", call, "trigger");
+        GraphAuthoring.wire(model, call, "next", setFrom(model, "pokeOk", call, "ok", 400, 0), "trigger");
+        PrefabAssets.installServer(new Library(model.serializeNBT(Platform.getFrozenRegistry()), null, null, brainTag));
+
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        ScriptComponent brainScript = root.owner().findByName("brain").getComponent(ScriptComponent.class);
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "the call found the brain's event", true, root.runner().variable("pokeOk"));
+        assertEq(helper, "and the brain's poke read x through its own pin", 4f, floatOf(brainScript.runner().variable("poked")), EPS);
+        helper.succeed();
     }
 
     @GameTest(template = "empty")
@@ -967,7 +1281,7 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** The brain: exposed speed (2), private hidden (1); Tick → seen = speed, hiddenSeen = hidden, ticks + 1. */
+    /** The brain: exposed speed (2), private hidden (1); Tick → seen = speed, hiddenSeen = hidden, ticks + 1; poke(x) → poked = x. */
     private static CompoundTag brainScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -997,6 +1311,12 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
         NodeModel setTicks = setFrom(model, "ticks", add, "out", 1000, 0);
         GraphAuthoring.wire(model, setHiddenSeen, "next", setTicks, "trigger");
+        // poke(x: float) → poked = x, for the caller aimed at this script from another object
+        NodeModel poke = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 600));
+        GraphAuthoring.setOption(poke, "name", "poke");
+        GraphAuthoring.setOption(poke, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("x", TypeHandles.FLOAT))));
+        GraphAuthoring.wire(model, poke, "next", setFrom(model, "poked", poke, "p0", 200, 600), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

@@ -1,0 +1,468 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>A Custom Event's parameter list, pressed and typed into on the node</b> — Unreal's Inputs in
+ * the event's Details (design doc 24 §14.6).
+ *
+ * <p>The game tests prove what a declaration does to the pins, the wires and the calls; not one of
+ * them touches a control. What only a gesture can show is that the list's buttons exist and are
+ * wired, that a row's name can be typed into one character at a time without the field being
+ * rebuilt under the cursor (every keystroke writes the option, and writing an option re-defines
+ * the node), that the caller across the graph follows each edit through the same path an author
+ * takes, and that the type search on a row offers the script's types.
+ *
+ * <p>⚠️ The controls are drawn twice: on the node's own body, and again in the graph's floating
+ * Inspector while the node is selected. Every selector here therefore matches two elements, and
+ * every gesture and count is aimed at the body's copy — the one outside {@code GraphView.inspector}
+ * — with {@code #es_param_name} picking a row by index among those.
+ */
+@LDLRegisterClient(name = "es_script_events", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ScriptEventParamsScenario implements UIScenario {
+
+    /** The name this scenario writes its script under — removed again in teardown. */
+    private static final String ASSET = "UiTestEvents";
+    private static final String EVENT = "hit";
+    /** How many wires the graph had once the event's pin was wired to the caller's. */
+    private static final String WIRES = "es.events.wires";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "script").guiScale(2).scenarioTimeoutMs(120_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(600)
+                .step("create and open a script holding an event and a call to it", ctx ->
+                        EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
+                .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null
+                        && eventModel(ctx) != null && callModel(ctx) != null);
+        EsUiTest.collapseScene(s, ScriptEventParamsScenario::scriptView);
+
+        // ⚠️ Into the visible canvas FIRST — a node at the graph's origin is drawn nowhere while its
+        // controls still have bounds, and a click at those bounds lands on whatever is under them.
+        // ⚠️ Clear of the Blackboard panel in the canvas's top-left corner and of the floating
+        // Inspector in its top-right: a node under either is drawn under it, and its controls
+        // still have bounds that a click resolves to — the panel takes the click.
+        s.step("bring the event node into the visible canvas and select it", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            var container = view.getContentViewContainer();
+            eventModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 360f)));
+            callModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + view.getSizeWidth() - 720f, view.getPositionY() + 640f)));
+            view.clearAllSelected();
+            view.addSelected(eventModel(ctx));
+        }).settleMs(500)
+                .step("where the controls are", ctx -> logControls(ctx, "#es_param_add"));
+
+        s.group("before anything is declared", g -> g
+                .check("the event declares nothing", ctx -> event(ctx).params().isEmpty())
+                .check("and the caller lists it in its event dropdown", ctx -> {
+                    List<?> names = eventCandidates(ctx);
+                    ctx.log("event candidates = " + names);
+                    return names.contains(EVENT);
+                })
+                // ⚠️ On the node's BODY. The same controls are drawn a second time in the graph's
+                // floating Inspector while the node is selected, so "exactly one" is asked of the
+                // body's copies, and every gesture below is aimed at those.
+                .check("the list's + button is on the node's body", ctx -> bodyCount(ctx, "#es_param_add") == 1));
+
+        clickControl(s, "press + on the parameter list", "#es_param_add");
+        s.settleMs(500)
+                .group("a parameter arrived, and both nodes grew its pin", g -> g
+                        .check("the event declares one, a float called 'param'", ctx -> {
+                            List<EventParams.Param> params = event(ctx).params();
+                            ctx.log("params = " + params + " rows=" + bodyCount(ctx, "#es_param_name"));
+                            return params.size() == 1 && EventParams.NEW_PARAM.equals(params.get(0).name())
+                                    && TypeHandles.FLOAT.equals(params.get(0).type());
+                        })
+                        // ⚠️ The pin, not just the option — and on the CALLER, which nothing re-defines
+                        // unless the list does it: this is the path an author's edit takes.
+                        .check("the event has an output p0", ctx -> eventModel(ctx).getOutputsById().containsKey("p0"))
+                        .check("and the caller across the graph an input p0", ctx -> callModel(ctx).getInputsById().containsKey("p0"))
+                        .check("and a row to type in", ctx -> bodyCount(ctx, "#es_param_name") == 1));
+
+        s.step("wire the event's pin to the caller's, to see it survive a rename", ctx -> {
+            ESGameTestHelpers.wire(graphModel(ctx), eventModel(ctx), "p0", callModel(ctx), "p0");
+            ctx.put(WIRES, graphModel(ctx).getWireModels().size());
+        });
+
+        clickControl(s, "click into the parameter's name", "#es_param_name");
+        s.settleMs(200)
+                .check("the field took the keyboard", ctx -> bodyFocused(ctx, "#es_param_name"))
+                // ⚠️ Between characters: asserting only the final value passes on a field replaced
+                // six times.
+                .step("type a name one character at a time", ctx ->
+                        clearAndType(ctx, "damage", c -> ctx.require(
+                                "the field still has the keyboard after '" + c + "'",
+                                bodyFocused(ctx, "#es_param_name"))))
+                // the field commits on Enter, as the Inspector's rows do
+                .step("commit with Enter", ctx -> {
+                    ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, 0);
+                })
+                .settleMs(300)
+                .group("the name went to the declaration and to both pins, and the wire stayed", g -> g
+                        .check("the event's parameter is called damage", ctx -> {
+                            List<EventParams.Param> params = event(ctx).params();
+                            ctx.log("params = " + params);
+                            return params.size() == 1 && "damage".equals(params.get(0).name());
+                        })
+                        .check("its pin is labelled so", ctx ->
+                                "damage".equals(eventModel(ctx).getOutputsById().get("p0").getDisplayName().getString()))
+                        .check("the caller's pin too", ctx ->
+                                "damage".equals(callModel(ctx).getInputsById().get("p0").getDisplayName().getString()))
+                        // the wire itself, by its ends — the list keeps a hole where a deleted wire was
+                        .check("and the wire between them is still there", ctx -> {
+                            var from = eventModel(ctx).getOutputsById().get("p0");
+                            var to = callModel(ctx).getInputsById().get("p0");
+                            boolean there = graphModel(ctx).getWireModels().stream()
+                                    .anyMatch(w -> w != null && w.getFromPort() == from && w.getToPort() == to);
+                            ctx.log("wires " + ctx.<Integer>get(WIRES) + " -> " + graphModel(ctx).getWireModels().size()
+                                    + ", p0->p0 " + there);
+                            return there;
+                        }));
+
+        s.group("the row's type search offers the script's types", g -> g
+                .check("a string", ctx -> typeSearch(ctx, "string").contains(TypeHandles.STRING))
+                .check("and an object of the tree", ctx -> typeSearch(ctx, "esobject").contains(EsScriptTypeHandles.OBJECT)))
+                .screenshot("60_script_event_params");
+
+        // the − button exists while a row is selected, and the click into the name selected it
+        s.check("the − button is there for the selected row", ctx -> bodyCount(ctx, "#es_param_remove") == 1);
+        clickControl(s, "press − to remove the parameter", "#es_param_remove");
+        s.settleMs(500)
+                .group("the parameter is gone from the declaration and from both nodes", g -> g
+                        .check("the event declares nothing again", ctx -> event(ctx).params().isEmpty())
+                        .check("its pin went", ctx -> !eventModel(ctx).getOutputsById().containsKey("p0"))
+                        .check("and the caller's with it", ctx -> !callModel(ctx).getInputsById().containsKey("p0")));
+
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the script this scenario wrote back out of the library", ctx -> {
+            var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
+            if (provider == null) {
+                ctx.log("no writable script provider to clean");
+                return;
+            }
+            List<com.lowdragmc.lowdraglib2.editor.resource.IResourcePath> doomed = new ArrayList<>();
+            for (var entry : provider) {
+                if (ASSET.equals(provider.getResourceName(entry.getKey()))) {
+                    doomed.add(entry.getKey());
+                }
+            }
+            ctx.log("removing " + doomed.size() + " leftover " + ASSET);
+            doomed.forEach(provider::removeResource);
+        });
+    }
+
+    // ---- the fixture ----
+
+    /** {@code hit} with no parameters yet, and a {@code Call Custom Event} naming it, wired after it. */
+    private static CompoundTag fixture() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel event = ESGameTestHelpers.addNode(model, EsLatentNodes.CustomEvent.class);
+        ESGameTestHelpers.setOption(event, "name", EVENT);
+        NodeModel call = ESGameTestHelpers.addNode(model, EsLatentNodes.CallCustomEvent.class);
+        ESGameTestHelpers.setOption(call, EsLatentNodes.CallCustomEvent.EVENT_OPTION, EVENT);
+        ESGameTestHelpers.wire(model, event, "next", call, "trigger");
+        call.setPosition(new Vector2f(700, 0));
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    // ---- the live graph ----
+
+    /** LDLib2's stock graph editor, open on a script — the only graph editor a script gets. */
+    @Nullable
+    private static GraphEditorView scriptView(TestContext ctx) {
+        for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof GraphEditorView graph && graph.getGraph() instanceof EsScriptGraph) {
+                return graph;
+            }
+        }
+        return null;
+    }
+
+    private static CustomGraphModelImpl graphModel(TestContext ctx) {
+        GraphEditorView view = scriptView(ctx);
+        ctx.require("the script's graph editor is open", view != null);
+        return (CustomGraphModelImpl) view.getCurrentView().getGraph().graphModel;
+    }
+
+    @Nullable
+    private static NodeModel nodeOf(TestContext ctx, Class<?> type) {
+        GraphEditorView view = scriptView(ctx);
+        if (view == null) {
+            return null;
+        }
+        for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && type.isInstance(custom.getNode())
+                    && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
+    }
+
+    private static NodeModel eventModel(TestContext ctx) {
+        return nodeOf(ctx, EsLatentNodes.CustomEvent.class);
+    }
+
+    private static NodeModel callModel(TestContext ctx) {
+        return nodeOf(ctx, EsLatentNodes.CallCustomEvent.class);
+    }
+
+    private static EsLatentNodes.CustomEvent event(TestContext ctx) {
+        NodeModel model = eventModel(ctx);
+        ctx.require("the event node is still there", model != null);
+        return (EsLatentNodes.CustomEvent) ((ICustomNodeModel) model).getNode();
+    }
+
+    /** What the caller's event dropdown offers — the selector whose candidates are event names. */
+    private static List<?> eventCandidates(TestContext ctx) {
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(scriptView(ctx), SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> selector : found) {
+            List<?> candidates = selector.selector.getCandidates();
+            if (candidates.contains(EVENT)) {
+                return candidates;
+            }
+        }
+        return List.of();
+    }
+
+    /** What the row's type search answers for a word. */
+    @SuppressWarnings("unchecked")
+    private static List<TypeHandle> typeSearch(TestContext ctx, String word) {
+        List<TypeHandle> hits = new ArrayList<>();
+        UIElement element = ctx.query("#es_param_type").nth(bodyIndex(ctx, "#es_param_type")).one().element();
+        if (element instanceof SearchComponentConfigurator<?> search) {
+            ((SearchComponentConfigurator<TypeHandle>) search).search(word, hits::add);
+        }
+        ctx.log("type search '" + word + "' = " + hits);
+        return hits;
+    }
+
+    // ---- the body's copy of a control, not the floating Inspector's ----
+
+    /**
+     * Whether {@code element} sits in the graph's floating Inspector. A selected node's options
+     * are drawn there as well as on the node's body, so every selector here matches twice.
+     */
+    private static boolean inInspector(TestContext ctx, UIElement element) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        for (UIElement up = element; up != null; up = up.getParent()) {
+            if (up == view.inspector) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** How many matches of {@code selector} are on a node's body. */
+    private static int bodyCount(TestContext ctx, String selector) {
+        int body = 0;
+        for (int i = 0, n = ctx.count(selector); i < n; i++) {
+            if (!inInspector(ctx, ctx.query(selector).nth(i).one().element())) {
+                body++;
+            }
+        }
+        return body;
+    }
+
+    /** The index, among every match of {@code selector}, of the first one on a node's body. */
+    private static int bodyIndex(TestContext ctx, String selector) {
+        for (int i = 0, n = ctx.count(selector); i < n; i++) {
+            if (!inInspector(ctx, ctx.query(selector).nth(i).one().element())) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("no " + selector + " on a node's body");
+    }
+
+    private static boolean bodyFocused(TestContext ctx, String selector) {
+        return ctx.query(selector).nth(bodyIndex(ctx, selector)).one().isFocused();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void collect(@Nullable UIElement element, Class<?> type, List<T> into) {
+        if (element == null) {
+            return;
+        }
+        for (UIElement child : element.getChildren()) {
+            if (type.isInstance(child)) {
+                into.add((T) child);
+            }
+            collect(child, type, into);
+        }
+    }
+
+    // ---- gestures on a control of the event node ----
+
+    /**
+     * Clicks a control on the event node, having first slid the node so the control is on screen
+     * and then checked that it is — a control outside the canvas still has bounds, and a click at
+     * them presses whatever is drawn there.
+     */
+    private static void clickControl(ScenarioBuilder s, String label, String selector) {
+        float[] at = new float[2];
+        s.step(label + " :reveal", ctx -> revealOnCanvas(ctx, selector, bodyIndex(ctx, selector)))
+                .settleMs(250)
+                .waitUntil(label + " :scrolled into view", ctx -> scrollIntoPanel(ctx, selector, bodyIndex(ctx, selector)))
+                .settleMs(150)
+                .check(label + " :is on the canvas", ctx -> onCanvas(ctx, selector, bodyIndex(ctx, selector)))
+                .step(label + " :hover", ctx -> {
+                    var bounds = ctx.query(selector).nth(bodyIndex(ctx, selector)).one().bounds();
+                    at[0] = bounds.centerX();
+                    at[1] = bounds.centerY();
+                    ctx.input().moveTo(at[0], at[1]);
+                })
+                .settleMs(150)
+                .check(label + " :the cursor reached it", ctx ->
+                        ctx.query(selector).nth(bodyIndex(ctx, selector)).one().isHovered())
+                .step(label, ctx -> {
+                    ctx.input().mouseDown(at[0], at[1], 0);
+                    ctx.input().mouseUp(at[0], at[1], 0);
+                });
+    }
+
+    /** Every match of {@code selector}, with its bounds and whether it sits in the inspector — the useful half of a missed click. */
+    private static void logControls(TestContext ctx, String selector) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        int n = ctx.count(selector);
+        StringBuilder log = new StringBuilder(selector + " x" + n + " canvas "
+                + view.getPositionX() + "," + view.getPositionY() + " " + view.getSizeWidth() + "x" + view.getSizeHeight()
+                + " inspector " + view.inspector.getPositionX() + "," + view.inspector.getPositionY()
+                + " " + view.inspector.getSizeWidth() + "x" + view.inspector.getSizeHeight()
+                + " selected=" + view.isSelected(eventModel(ctx)));
+        for (int i = 0; i < n; i++) {
+            var match = ctx.query(selector).nth(i).one();
+            boolean inInspector = false;
+            for (UIElement up = match.element(); up != null; up = up.getParent()) {
+                if (up == view.inspector) {
+                    inInspector = true;
+                    break;
+                }
+            }
+            log.append(" | [").append(i).append("] ").append(match.bounds().centerX()).append(",")
+                    .append(match.bounds().centerY()).append(inInspector ? " inspector" : " body");
+        }
+        ctx.log(log.toString());
+    }
+
+    /** Slides the event node until the nth match of {@code selector} is inside the canvas. */
+    private static void revealOnCanvas(TestContext ctx, String selector, int index) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        NodeModel node = eventModel(ctx);
+        ctx.require("the event node is still there", node != null);
+        var bounds = ctx.query(selector).nth(index).one().bounds();
+        float minX = view.getPositionX() + 24f;
+        float maxX = view.getPositionX() + view.getSizeWidth() - 24f;
+        float minY = view.getPositionY() + 40f;
+        float maxY = view.getPositionY() + view.getSizeHeight() - 40f;
+        float dx = bounds.centerX() < minX ? minX - bounds.centerX()
+                : bounds.centerX() > maxX ? maxX - bounds.centerX() : 0f;
+        float dy = bounds.centerY() < minY ? minY - bounds.centerY()
+                : bounds.centerY() > maxY ? maxY - bounds.centerY() : 0f;
+        if (dx == 0f && dy == 0f) {
+            return;
+        }
+        var container = view.getContentViewContainer();
+        var origin = container.worldToLocalLayoutOffset(new Vector2f(0f, 0f));
+        var moved = container.worldToLocalLayoutOffset(new Vector2f(dx, dy));
+        var position = node.getPosition();
+        node.setPosition(new Vector2f(position.x + moved.x - origin.x, position.y + moved.y - origin.y));
+    }
+
+    private static boolean scrollIntoPanel(TestContext ctx, String selector, int index) {
+        UIElement control = ctx.query(selector).nth(index).one().element();
+        UIElement clip = null;
+        for (UIElement up = control.getParent(); up != null; up = up.getParent()) {
+            if (!up.getStyle().overflowVisible()) {
+                clip = up;
+                break;
+            }
+        }
+        if (clip == null || clip == scriptView(ctx).getCurrentView()
+                || clip == scriptView(ctx).getCurrentView().getContentViewContainer()) {
+            // on the node's body: the canvas clips it, and a wheel there zooms rather than scrolls
+            return true;
+        }
+        float top = control.getPositionY();
+        float bottom = top + control.getSizeHeight();
+        float viewTop = clip.getContentY();
+        float viewBottom = viewTop + clip.getContentHeight();
+        if (top >= viewTop && bottom <= viewBottom) {
+            return true;
+        }
+        ctx.input().scroll(clip.getContentX() + clip.getContentWidth() / 2f,
+                clip.getContentY() + clip.getContentHeight() / 2f,
+                bottom > viewBottom ? -1 : 1);
+        return false;
+    }
+
+    private static boolean onCanvas(TestContext ctx, String selector, int index) {
+        GraphView view = scriptView(ctx).getCurrentView();
+        var bounds = ctx.query(selector).nth(index).one().bounds();
+        ctx.log(selector + "[" + index + "] at " + bounds.centerX() + "," + bounds.centerY()
+                + " canvas " + view.getPositionX() + ".." + (view.getPositionX() + view.getSizeWidth())
+                + " / " + view.getPositionY() + ".." + (view.getPositionY() + view.getSizeHeight()));
+        return bounds.centerX() > view.getPositionX()
+                && bounds.centerX() < view.getPositionX() + view.getSizeWidth()
+                && bounds.centerY() > view.getPositionY()
+                && bounds.centerY() < view.getPositionY() + view.getSizeHeight();
+    }
+
+    private static void clearAndType(TestContext ctx, String text, java.util.function.Consumer<Character> afterEach) {
+        // ⚠️ The click put the caret wherever in the text it landed, and Backspace only eats what
+        // is before it: on "param" clicked in the middle, twelve of them left "am" and the name
+        // came out "damageam". End first, and Delete for whatever an End that is not handled leaves.
+        ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_END, 0);
+        ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_END, 0);
+        for (int i = 0; i < 12; i++) {   // longer than the default name
+            ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+            ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE, 0);
+        }
+        for (int i = 0; i < 12; i++) {
+            ctx.input().keyDown(org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE, 0);
+            ctx.input().keyUp(org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE, 0);
+        }
+        for (char c : text.toCharArray()) {
+            ctx.input().charTyped(c, 0);
+            afterEach.accept(c);
+        }
+    }
+}

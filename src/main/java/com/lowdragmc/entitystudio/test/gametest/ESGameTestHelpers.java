@@ -679,15 +679,22 @@ public final class ESGameTestHelpers {
 
     // ---- a script event's arguments ----
 
-    /** Arguments carrying one int {@code n} — what the event tests send and read back. */
-    public static CompoundTag argsOf(int n) {
-        CompoundTag args = new CompoundTag();
-        args.putInt("n", n);
-        return args;
+    /** Arguments carrying one int parameter {@code n} — what the event tests send and read back. */
+    public static java.util.Map<String, Object> argsOf(int n) {
+        return java.util.Map.of("n", n);
     }
 
-    /** The {@code n} an event's arguments carry, or -1 for none — a null and an empty tag alike. */
-    public static int argN(@Nullable Object args) {
-        return args instanceof CompoundTag tag && tag.contains("n") ? tag.getInt("n") : -1;
+    /** What an event's {@code n} pin published, or -1 for nothing — a null and a non-number alike. */
+    public static int argN(@Nullable Object published) {
+        return published instanceof Number number ? number.intValue() : -1;
+    }
+
+    /** A Custom Event node declaring one int parameter {@code n} — its pin is {@code p0}. */
+    public static void declareIntParam(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel event) {
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(event,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.write(java.util.List.of(
+                        new com.lowdragmc.entitystudio.runtime.script.EventParams.Param("n",
+                                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.INT))));
     }
 }

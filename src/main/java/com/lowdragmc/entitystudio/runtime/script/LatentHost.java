@@ -43,8 +43,9 @@ public interface LatentHost {
     void rememberLatent(UUID node, ESTimers.Handle handle);
 
     /**
-     * Runs the script's {@code Custom Event} entries named {@code name} with {@code args} on their
-     * pin — what a timer set by event fires. False when the script declares no such event.
+     * Runs the script's {@code Custom Event} entries named {@code name} with {@code args} — the
+     * arguments by parameter name — on their pins; what a timer set by event fires. False when the
+     * script declares no such event.
      */
-    boolean callEvent(String name, net.minecraft.nbt.CompoundTag args);
+    boolean callEvent(String name, java.util.Map<String, Object> args);
 }

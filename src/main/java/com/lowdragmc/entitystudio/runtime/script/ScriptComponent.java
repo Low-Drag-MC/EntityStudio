@@ -801,29 +801,51 @@ public class ScriptComponent extends ESComponent
     }
 
     /**
-     * Runs the script's {@code Custom Event} entries named {@code name} — Unreal's custom event
-     * called from Java, from {@code Call Custom Event}, or from a timer set by event. Queued when
-     * a run is under way, dropped while the component is switched off.
+     * Runs the script's {@code Custom Event} entries named {@code name} with {@code args} by
+     * parameter name — Unreal's custom event called from Java, from {@code Call Custom Event}, or
+     * from a timer set by event. A parameter not in {@code args} reads its type's default. Queued
+     * when a run is under way, dropped while the component is switched off.
      *
      * @return whether the script declares such an event, whatever became of the run
      */
     @Override
-    public boolean callEvent(String name, CompoundTag args) {
+    public boolean callEvent(String name, @Nullable Map<String, Object> args) {
         List<NodeModel> entries = customEvents.get(name);
         if (entries == null || entries.isEmpty()) {
             return false;
         }
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
-            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? new CompoundTag() : args)),
-                    entries);
+            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? Map.of() : args)), entries);
         }
         return true;
+    }
+
+    /**
+     * {@link #callEvent(String, Map)} with the values in the order the event declares its
+     * parameters — {@code callEvent("hit", 3f, attacker)}; none for an event without any.
+     */
+    public boolean callEvent(String name, Object... values) {
+        return callEvent(name, EventParams.byPosition(customEventParams(name), values));
     }
 
     /** The names of the script's {@code Custom Event} entries — what a caller may ask for. */
     public Set<String> customEventNames() {
         return Collections.unmodifiableSet(customEvents.keySet());
+    }
+
+    /**
+     * The parameters the script's {@code Custom Event} {@code name} declares, in pin order —
+     * what {@link #callEvent(String, Object...)} matches values to. Empty for an event the script
+     * does not declare, or declares without parameters.
+     */
+    public List<EventParams.Param> customEventParams(String name) {
+        List<NodeModel> entries = customEvents.get(name);
+        if (entries == null || entries.isEmpty()) {
+            return List.of();
+        }
+        return entries.get(0) instanceof ICustomNodeModel custom
+                && custom.getNode() instanceof EsLatentNodes.CustomEventEntry event ? event.params() : List.of();
     }
 
     /** The graph is going: whatever its latent nodes were waiting for is off. */

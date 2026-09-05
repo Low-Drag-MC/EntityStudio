@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -42,20 +44,18 @@ public final class ScriptAssets {
     private record Parsed(CompoundTag tag, List<Exposed> exposed) {
     }
 
+    private record ParsedEvents(CompoundTag tag, Map<String, List<EventParams.Param>> events) {
+    }
+
     private static final Map<String, Parsed> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, ParsedEvents> EVENTS = new ConcurrentHashMap<>();
 
     private ScriptAssets() {
     }
 
     /** The script's exposed variables, in blackboard order; empty when no side can resolve the reference. */
     public static List<Exposed> exposedVariables(@Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
-            return List.of();
-        }
-        CompoundTag tag = PrefabAssets.client().script(ref);
-        if (tag == null) {
-            tag = PrefabAssets.server().script(ref);
-        }
+        CompoundTag tag = resolve(ref);
         if (tag == null) {
             return List.of();
         }
@@ -80,6 +80,45 @@ public final class ScriptAssets {
             }
         }
         return null;
+    }
+
+    /**
+     * The script's {@code Custom Event}s with their parameters, by name in graph order — what a
+     * {@code Call Custom Event} aimed at that script lists and mirrors ({@link EventParams}).
+     * Empty when no side can resolve the reference or the graph cannot be read. Read by loading
+     * the graph, since a declaration is a node option rather than a blackboard entry; cached by
+     * the tag's identity like the variables, so an edit is seen on the next ask.
+     */
+    public static Map<String, List<EventParams.Param>> customEvents(@Nullable String ref) {
+        CompoundTag tag = resolve(ref);
+        if (tag == null) {
+            return Map.of();
+        }
+        ParsedEvents cached = EVENTS.get(ref);
+        if (cached != null && cached.tag == tag) {
+            return cached.events;
+        }
+        Map<String, List<EventParams.Param>> events;
+        try {
+            EsScriptGraph graph = new EsScriptGraph();
+            graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), tag);
+            events = EventParams.declaredIn(graph.graphModel);
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("[es] the script {} could not be read for its custom events", ref, e);
+            events = Map.of();
+        }
+        EVENTS.put(ref, new ParsedEvents(tag, events));
+        return events;
+    }
+
+    /** The saved script, from whichever side has it — the editor's bridge first, then the installed resolver. */
+    @Nullable
+    private static CompoundTag resolve(@Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        CompoundTag tag = PrefabAssets.client().script(ref);
+        return tag != null ? tag : PrefabAssets.server().script(ref);
     }
 
     private static List<Exposed> read(CompoundTag graph) {

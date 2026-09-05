@@ -139,6 +139,67 @@ GAMETEST_MUTATIONS = [
      "        executor.retainExecOutputs(retain);\n        if (!retain) {\n            executor.clearCache();\n        }\n",
      "        executor.retainExecOutputs(retain);\n"),
 
+    # ---- Custom Event parameters (doc 24 §14.6) ----
+    ("an event's parameter ignores what the caller passed and always reads its default",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "        if (args != null && args.containsKey(param.name())) {\n            return args.get(param.name());\n        }\n",
+     ""),
+
+    ("the positional Java call matches no value to any parameter",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "            args.put(params.get(i).name(), values[i]);\n",
+     ""),
+
+    ("a caller's mirrored pins are never read",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
+     "            args.put(params.get(i).name(), ctx.getInputRaw(EventParams.portId(i)));\n",
+     ""),
+
+    ("a changed declaration never reaches its callers",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "                nodeModel.defineNode();\n",
+     ""),
+
+    ("a graph's declared events are listed without their parameters",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "                    events.putIfAbsent(name, event.params());\n",
+     "                    events.putIfAbsent(name, List.of());\n"),
+
+    ("a script's cached custom events answer nothing on the second ask",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptAssets.java",
+     "        if (cached != null && cached.tag == tag) {\n            return cached.events;\n        }\n",
+     "        if (cached != null && cached.tag == tag) {\n            return Map.of();\n        }\n"),
+
+    ("a parameter's declared type is lost on the way back from the option",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "            out.add(new Param(name, typeId.isEmpty() ? TypeHandles.UNKNOWN : TypeHandle.create(typeId)));\n",
+     "            out.add(new Param(name, TypeHandles.UNKNOWN));\n"),
+
+    ("a caller built before its event, or before its script can be read, has no parameter pins",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
+     "        return declared != null ? declared : EventParams.parse(mirror);\n",
+     "        return declared != null ? declared : List.of();\n"),
+
+    ("the callers never write down the declaration they mirror before a save",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptGraph.java",
+     "                EventParams.mirrorCallers(this);\n",
+     ""),
+
+    ("removing a parameter leaves the later ones' wires on the pins they used to be",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "            int to = moved[i];\n",
+     "            int to = i < after.size() ? i : -1;\n"),
+
+    ("a removed parameter's wires stay on a placeholder pin of the event",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "            disconnect(model, event.getOutputsById().get(portId(i)));\n",
+     ""),
+
+    ("a caller's constant is not carried with its parameter",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "                if (captured.constant() != null) {\n                    setConstant(entry.getKey(), input, captured.constant());\n                }\n",
+     ""),
+
     ("a resumed latent node waits again instead of completing",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
      "        if (resume != null && resume.node() == node) {\n",
@@ -149,9 +210,10 @@ GAMETEST_MUTATIONS = [
      "                set = timers.set(host.timerOwner(), ctx.getFloat(\"time\", 1f), ctx.getBool(\"looping\", false),\n",
      "                set = timers.set(host.timerOwner(), ctx.getFloat(\"time\", 1f), false,\n"),
 
+    # re-anchored 2026-09-06 when the event's arguments became a map by parameter name (doc 24 §14.6)
     ("a Custom Event is declared but never run",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "        if (active != null && isActive() && runsHere()) {\n            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? new CompoundTag() : args)),\n                    entries);\n        }\n        return true;\n",
+     "        if (active != null && isActive() && runsHere()) {\n            active.execute(context(0f, new EsLatentNodes.EventCall(name, args == null ? Map.of() : args)), entries);\n        }\n        return true;\n",
      "        return true;\n"),
 
     ("the tree's clock stands still",

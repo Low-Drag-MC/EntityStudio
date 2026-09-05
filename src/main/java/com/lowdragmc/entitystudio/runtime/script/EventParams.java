@@ -1,0 +1,415 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.kilagraph.graph.util.KGSearchConfigurators;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * <b>The parameters a {@code Custom Event} declares — Unreal's user-defined pins on a
+ * {@code UK2Node_CustomEvent}</b> (design doc 24 §14.6).
+ *
+ * <p>A declaration is a list of (name, type). It lives in one option on the event node, packed
+ * as {@code name=typeId;name=typeId}, so a saved script carries it and a caller can read it from
+ * the script it names ({@link ScriptAssets#customEvents}). The event publishes one output per
+ * parameter and a caller offers one input per parameter, <b>addressed by position</b>
+ * ({@link #portId}: {@code p0, p1, …}) with the name as the pin's label. Renaming a parameter
+ * therefore changes what its pin says, not which pin it is, and the wires into it stay — Unreal
+ * keeps them through {@code ReconstructNode} by matching old pins to new; positional ids need no
+ * matching. Removing or reordering parameters moves pins, as it does there.
+ *
+ * <p>Values travel by name, as a {@code Map<String, Object>}: what Java hands to
+ * {@code ScriptComponent.callEvent}, what {@code Call Custom Event} builds from its pins, what a
+ * timer set by event captured. A parameter the caller did not name reads its type's default.
+ */
+public final class EventParams {
+
+    /** One parameter: its name, as the pin is labelled, and the type the pin takes. */
+    public record Param(String name, TypeHandle type) {
+
+        public Param {
+            name = sanitizeName(name);
+            type = type == null ? TypeHandles.UNKNOWN : type;
+        }
+
+        public Param withName(String newName) {
+            return new Param(newName, type);
+        }
+
+        public Param withType(TypeHandle newType) {
+            return new Param(name, newType);
+        }
+    }
+
+    /** The option the declaration is stored in, on a {@code Custom Event} node. */
+    public static final String OPTION = "params";
+    /** What a freshly added parameter is called until the author renames it. */
+    public static final String NEW_PARAM = "param";
+
+    private EventParams() {
+    }
+
+    /** The pin of the parameter at {@code index}, on the event's outputs and on a caller's inputs alike. */
+    public static String portId(int index) {
+        return "p" + index;
+    }
+
+    /** A name the packing can carry: without its separators, trimmed. Empty stays empty — a row being typed into. */
+    public static String sanitizeName(@Nullable String name) {
+        return name == null ? "" : name.replace(";", "").replace("=", "").trim();
+    }
+
+    public static List<Param> parse(@Nullable String packed) {
+        if (packed == null || packed.isEmpty()) {
+            return List.of();
+        }
+        List<Param> out = new ArrayList<>();
+        for (String row : packed.split(";", -1)) {
+            int eq = row.indexOf('=');
+            String name = eq < 0 ? row : row.substring(0, eq);
+            String typeId = eq < 0 ? "" : row.substring(eq + 1);
+            out.add(new Param(name, typeId.isEmpty() ? TypeHandles.UNKNOWN : TypeHandle.create(typeId)));
+        }
+        return List.copyOf(out);
+    }
+
+    public static String write(List<Param> params) {
+        StringBuilder packed = new StringBuilder();
+        for (Param param : params) {
+            if (!packed.isEmpty()) {
+                packed.append(';');
+            }
+            packed.append(param.name()).append('=').append(param.type().getIdentification());
+        }
+        return packed.toString();
+    }
+
+    /**
+     * Every {@code Custom Event} a graph declares, by name, in graph order — what a caller's
+     * dropdown offers and what its pins mirror. A name declared twice keeps its first
+     * declaration's parameters; Unreal refuses the second, we run both and mirror the first.
+     */
+    public static Map<String, List<Param>> declaredIn(@Nullable GraphModel model) {
+        if (model == null) {
+            return Map.of();
+        }
+        Map<String, List<Param>> events = new LinkedHashMap<>();
+        for (var node : model.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomEventEntry event) {
+                String name = event.eventName();
+                if (!name.isEmpty()) {
+                    events.putIfAbsent(name, event.params());
+                }
+            }
+        }
+        return Collections.unmodifiableMap(events);
+    }
+
+    /** The value {@code param} takes on a call with {@code args}: the one named, else the type's default. */
+    @Nullable
+    public static Object valueFor(Param param, @Nullable Map<String, Object> args) {
+        if (args != null && args.containsKey(param.name())) {
+            return args.get(param.name());
+        }
+        return param.type().getDefaultValue();
+    }
+
+    /**
+     * Arguments by name from values in declaration order — the Java caller's positional form,
+     * {@code callEvent("hit", 3f, target)}. Values past the declaration are ignored; parameters
+     * past the values read their defaults.
+     */
+    public static Map<String, Object> byPosition(List<Param> params, Object... values) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        for (int i = 0; i < params.size() && i < values.length; i++) {
+            args.put(params.get(i).name(), values[i]);
+        }
+        return args;
+    }
+
+    /**
+     * Re-defines every caller of {@code eventName} in {@code model}, so their pins follow a
+     * changed declaration — Unreal reconstructing the call nodes when the event's pins change.
+     * The event node itself needs nothing: LDLib2 re-defines a node whenever one of its options
+     * changes.
+     */
+    public static void refreshCallers(@Nullable GraphModel model, String eventName) {
+        if (model == null || eventName.isEmpty()) {
+            return;
+        }
+        for (var node : List.copyOf(model.getNodeModels())) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
+                    && eventName.equals(caller.eventName())
+                    && node instanceof NodeModel nodeModel) {
+                nodeModel.defineNode();
+            }
+        }
+    }
+
+    /**
+     * <b>Writes onto every caller in {@code model} the declaration it mirrors</b>, so that a load
+     * which builds the caller before its event — the order nodes come back in is not promised —
+     * or before the other script it names can be read, still gives it its parameter pins, and the
+     * wires and constants on them survive the round trip. Unreal's call node saves its own pins
+     * for the same reason. Called before a script graph is written out
+     * ({@code EsScriptGraph}); a caller whose event cannot be found keeps what it last wrote.
+     *
+     * <p>Writing the option re-defines the caller (LDLib2 does that for any option change), which
+     * is harmless here: the declaration it then reads is the one it already mirrors.
+     */
+    public static void mirrorCallers(@Nullable GraphModel model) {
+        if (model == null) {
+            return;
+        }
+        for (var node : List.copyOf(model.getNodeModels())) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
+                    && node instanceof NodeModel nodeModel) {
+                List<Param> declared = EsLatentNodes.declaredEvents(caller.scriptRef(), model).get(caller.eventName());
+                if (declared == null) {
+                    continue;
+                }
+                String packed = write(declared);
+                if (!packed.equals(caller.mirror())) {
+                    GraphAuthoring.setOption(nodeModel, EsLatentNodes.CallCustomEvent.MIRROR_OPTION, packed);
+                }
+            }
+        }
+    }
+
+    // ---- changing a declaration under wires ----
+
+    /**
+     * <b>Replaces the declaration on {@code event} with {@code after}, moving the wires and
+     * constants on its pins and on every caller's with the parameters they belong to</b> —
+     * Unreal's {@code ReconstructNode}, which keeps a wire on the pin of the same name; here the
+     * pins are positional, so what a rename leaves alone, a removal or a re-order has to carry.
+     *
+     * <p>Each parameter of {@code before} is looked for in {@code after} (same name and type; a
+     * parameter changed in place keeps its index), which says where its pin went. Every wire and
+     * embedded constant on the old pins is taken off first — a pin that vanishes under a wire is
+     * kept by the graph model as a <i>missing port</i> placeholder rather than deleted — then the
+     * option is written, the event and its callers are re-defined, and what was captured is put
+     * back on the pins the parameters now occupy. A parameter that is gone takes its wires with
+     * it, as in Unreal.
+     */
+    public static void redeclare(@Nullable GraphModel model, @Nullable NodeModel event, String eventName,
+                                 List<Param> before, List<Param> after) {
+        if (event == null) {
+            return;
+        }
+        int[] moved = mapIndices(before, after);
+        boolean structural = before.size() != after.size();
+        for (int i = 0; !structural && i < moved.length; i++) {
+            structural = moved[i] != i;
+        }
+        if (!structural) {
+            // a rename or a retype in place: no pin moves, so no wire is touched — re-defining
+            // re-uses a port by id, and tearing every wire down to build it back on each commit
+            // is churn the graph would show
+            GraphAuthoring.setOption(event, OPTION, write(after));
+            refreshCallers(model, eventName);
+            return;
+        }
+        List<NodeModel> callers = callersOf(model, eventName);
+        List<List<PortModel>> outputs = new ArrayList<>();
+        for (int i = 0; i < before.size(); i++) {
+            outputs.add(targetsOf(model, event.getOutputsById().get(portId(i))));
+            disconnect(model, event.getOutputsById().get(portId(i)));
+        }
+        Map<NodeModel, Captured[]> inputs = new LinkedHashMap<>();
+        for (NodeModel caller : callers) {
+            Captured[] captured = new Captured[before.size()];
+            for (int i = 0; i < before.size(); i++) {
+                PortModel port = caller.getInputsById().get(portId(i));
+                captured[i] = new Captured(sourceOf(model, port), constantOf(caller, port));
+                disconnect(model, port);
+            }
+            inputs.put(caller, captured);
+        }
+
+        GraphAuthoring.setOption(event, OPTION, write(after));   // re-defines the event
+        refreshCallers(model, eventName);
+
+        for (int i = 0; i < before.size(); i++) {
+            int to = moved[i];
+            if (to < 0) {
+                continue;   // removed: its wires go with it
+            }
+            PortModel output = event.getOutputsById().get(portId(to));
+            for (PortModel target : outputs.get(i)) {
+                connect(model, target, output);
+            }
+            for (var entry : inputs.entrySet()) {
+                PortModel input = entry.getKey().getInputsById().get(portId(to));
+                Captured captured = entry.getValue()[i];
+                connect(model, input, captured.source());
+                if (captured.constant() != null) {
+                    setConstant(entry.getKey(), input, captured.constant());
+                }
+            }
+        }
+    }
+
+    /** What an input pin was holding: the output wired into it, and its embedded constant. */
+    private record Captured(@Nullable PortModel source, @Nullable Object constant) {
+    }
+
+    /**
+     * Where each parameter of {@code before} is in {@code after}, or -1 for gone. Matched by
+     * equality, each new slot used once; a parameter no longer equal to anything — renamed, or
+     * retyped — is taken to be the one still at its index, when that slot is free.
+     */
+    static int[] mapIndices(List<Param> before, List<Param> after) {
+        int[] moved = new int[before.size()];
+        boolean[] used = new boolean[after.size()];
+        java.util.Arrays.fill(moved, -1);
+        for (int i = 0; i < before.size(); i++) {
+            for (int j = 0; j < after.size(); j++) {
+                if (!used[j] && after.get(j).equals(before.get(i))) {
+                    moved[i] = j;
+                    used[j] = true;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < before.size(); i++) {
+            if (moved[i] < 0 && i < after.size() && !used[i]) {
+                moved[i] = i;
+                used[i] = true;
+            }
+        }
+        return moved;
+    }
+
+    private static List<NodeModel> callersOf(@Nullable GraphModel model, String eventName) {
+        List<NodeModel> callers = new ArrayList<>();
+        if (model == null || eventName.isEmpty()) {
+            return callers;
+        }
+        for (var node : model.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
+                    && eventName.equals(caller.eventName())
+                    && node instanceof NodeModel nodeModel) {
+                callers.add(nodeModel);
+            }
+        }
+        return callers;
+    }
+
+    private static List<PortModel> targetsOf(@Nullable GraphModel model, @Nullable PortModel output) {
+        List<PortModel> targets = new ArrayList<>();
+        if (model == null || output == null) {
+            return targets;
+        }
+        for (WireModel wire : model.getWiresForPort(output)) {
+            if (wire.getFromPort() == output) {
+                targets.add(wire.getToPort());
+            }
+        }
+        return targets;
+    }
+
+    @Nullable
+    private static PortModel sourceOf(@Nullable GraphModel model, @Nullable PortModel input) {
+        if (model == null || input == null) {
+            return null;
+        }
+        for (WireModel wire : model.getWiresForPort(input)) {
+            if (wire.getToPort() == input) {
+                return wire.getFromPort();
+            }
+        }
+        return null;
+    }
+
+    private static void disconnect(@Nullable GraphModel model, @Nullable PortModel port) {
+        if (model != null && port != null) {
+            model.deleteWires(new ArrayList<>(model.getWiresForPort(port)));
+        }
+    }
+
+    private static void connect(@Nullable GraphModel model, @Nullable PortModel input, @Nullable PortModel output) {
+        if (model != null && input != null && output != null) {
+            model.createWire(input, output);
+        }
+    }
+
+    @Nullable
+    private static Object constantOf(NodeModel node, @Nullable PortModel port) {
+        if (port == null) {
+            return null;
+        }
+        var constant = node.getInputConstantsById().get(port.getUniqueName());
+        return constant == null ? null : constant.getValue();
+    }
+
+    private static void setConstant(NodeModel node, @Nullable PortModel port, Object value) {
+        if (port == null) {
+            return;
+        }
+        var constant = node.getInputConstantsById().get(port.getUniqueName());
+        if (constant != null) {
+            constant.trySetValue(value);   // a parameter retyped under a constant of the old type keeps its default
+        }
+    }
+
+    // ---- the rows an author edits ----
+
+    /**
+     * The list on the event node: a row per parameter with its name and type, add / remove /
+     * reorder — Unreal's Inputs list in the event's Details. Reads the declaration every time and
+     * hands every change to {@code commit} whole, which is {@link #redeclare} on the node.
+     */
+    public static Configurator rows(Supplier<List<Param>> current, Consumer<List<Param>> commit,
+                                    Supplier<Collection<TypeHandle>> types) {
+        ArrayConfiguratorGroup<Param> group = new ArrayConfiguratorGroup<>("es.node.option.params", false, current,
+                (get, set) -> row(get, set, types), true);
+        group.setAddDefault(() -> new Param(NEW_PARAM, TypeHandles.FLOAT));
+        group.setCanAdd(true);
+        group.setCanRemove(true);
+        group.setCanReorder(true);
+        group.setOnUpdate(params -> commit.accept(List.copyOf(params)));
+        group.addButton.setId("es_param_add");
+        group.removeButton.setId("es_param_remove");
+        return group;
+    }
+
+    private static Configurator row(Supplier<Param> get, Consumer<Param> set, Supplier<Collection<TypeHandle>> types) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.setCanCollapse(false);
+        StringConfigurator name = new StringConfigurator("es.node.option.param_name",
+                () -> get.get().name(), value -> set.accept(get.get().withName(value)), "", false);
+        SearchComponentConfigurator<TypeHandle> type = new SearchComponentConfigurator<>("es.node.option.param_type",
+                () -> get.get().type(), picked -> set.accept(get.get().withType(picked)),
+                KGSearchConfigurators.typeHandleSearch(types), false);
+        // repeated once per row, so a test picks a row with query("#es_param_name").nth(i)
+        name.textField.setId("es_param_name");
+        type.setId("es_param_type");
+        row.addConfigurator(name);
+        row.addConfigurator(type);
+        return row;
+    }
+}

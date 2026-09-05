@@ -592,7 +592,7 @@ public final class MontageScriptGameTest {
 
     /**
      * Begin Play → Play Montage → played; each callback pin into its own variable; Custom Event
-     * {@code tag} → nothing, and On Completed → completedArgs = tag.args.
+     * {@code tag}(n) → nothing, and On Completed → completedArgs = tag.n.
      */
     private static CompoundTag callbackScript() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -614,7 +614,8 @@ public final class MontageScriptGameTest {
         NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class,
                 new Vector2f(0, 900));
         setOption(tag, "name", "tag");
-        wire(model, completed, "next", setFrom(model, "completedArgs", tag, "args", 900, 600), "trigger");
+        declareIntParam(tag);
+        wire(model, completed, "next", setFrom(model, "completedArgs", tag, "p0", 900, 600), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

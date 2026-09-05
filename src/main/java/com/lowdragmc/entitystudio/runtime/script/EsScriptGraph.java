@@ -14,6 +14,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -115,6 +117,19 @@ public class EsScriptGraph extends BlueprintGraph {
                 if (!types.contains(handle)) {
                     types.add(handle);
                 }
+            }
+
+            /**
+             * Before the graph is written out, every caller of a {@code Custom Event} writes down
+             * the declaration it mirrors, so a load that builds the caller before its event — or
+             * before the other script it names can be read — still gives it its parameter pins,
+             * and the wires and constants on them survive the round trip. See
+             * {@link EventParams#mirrorCallers}.
+             */
+            @Override
+            public CompoundTag serializeNBT(HolderLookup.Provider provider) {
+                EventParams.mirrorCallers(this);
+                return super.serializeNBT(provider);
             }
         };
     }
