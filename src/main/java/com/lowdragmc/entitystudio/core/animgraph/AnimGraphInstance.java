@@ -302,6 +302,36 @@ public final class AnimGraphInstance {
         return found[0] == null ? "" : found[0].activeStateName(this);
     }
 
+    /**
+     * The state every state machine <b>that ran this frame</b> is in, in tree order — for the graph
+     * that genuinely has two (a sheathed and an armed locomotion picked by a blend), where
+     * {@link #activeStateName()} answers for the first alone.
+     *
+     * <p>⚠️ Only the machines the blend reached. A machine on the side a blend is not showing is
+     * not updated, and still holds a state — the one it was frozen in — so listing every machine
+     * would say "armed" of a sheathed body for ever. What an assertion about two sets wants to know
+     * is which set is <i>playing</i>. Empty before the first frame, and when there is none.
+     */
+    public java.util.List<String> activeStateNames() {
+        java.util.List<String> names = new ArrayList<>();
+        for (AnimNode graphRoot : binding.graph().roots()) {
+            graphRoot.visitSubtree(node -> {
+                if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine
+                        && machine.updatedThisFrame(this)) {
+                    names.add(machine.activeStateName(this));
+                }
+            });
+        }
+        return names;
+    }
+
+    /** Frames begun so far — what "this frame" means to anything that stamps itself with it. */
+    public int frame() {
+        return frame;
+    }
+
+    private int frame;
+
     // ---- sync groups (design doc 06 §7)
 
     private static int countSyncGroups(CompiledAnimGraph graph) {
@@ -619,6 +649,7 @@ public final class AnimGraphInstance {
      * roots run, and Main is not one of them.
      */
     private void beginFrame(float dt) {
+        frame++;
         if (eventGraphRanAhead) {
             eventGraphRanAhead = false;   // this step's Event Graph already ran — see runEventGraphs
         } else {

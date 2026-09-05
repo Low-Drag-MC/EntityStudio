@@ -53,6 +53,17 @@ public final class StateMachineNode extends AnimNode {
          * transitions are all plain crossfades never allocates it at all.
          */
         float[] boneAlphas;
+        /** The instance frame this machine was last updated in — see {@link #updatedThisFrame}. */
+        int updatedFrame = -1;
+    }
+
+    /**
+     * Whether this machine ran in the instance's current frame — the side of a blend that is
+     * showing did, the side that is not was skipped and still holds the state it was frozen in.
+     * What a tool or a test that lists the machines' states has to ask before believing one.
+     */
+    public boolean updatedThisFrame(AnimGraphInstance instance) {
+        return state(instance).updatedFrame == instance.frame();
     }
 
     @Override
@@ -127,6 +138,7 @@ public final class StateMachineNode extends AnimNode {
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
+        s.updatedFrame = instance.frame();
         if (s.inTransition) {
             s.elapsed += dt;
             float alpha = transitionAlpha(s);
