@@ -201,6 +201,45 @@ public class ScriptEventParamsScenario implements UIScenario {
                         .check("its pin went", ctx -> !eventModel(ctx).getOutputsById().containsKey("p0"))
                         .check("and the caller's with it", ctx -> !callModel(ctx).getInputsById().containsKey("p0")));
 
+        // ⚠️ Reported from a real session as "still a text box": the montage pin's control has to be
+        // USED, not merely identified — clicked on the node body, and a selector dialog has to come up.
+        s.step("bring the Play Montage node into the canvas and select it", ctx -> {
+            GraphView view = scriptView(ctx).getCurrentView();
+            NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+            play.setPosition(view.getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 560f)));
+            view.clearAllSelected();
+            view.addSelected(play);
+        }).settleMs(400);
+        float[] pickAt = new float[2];
+        s.step("slide the montage pin's picker box into the canvas", ctx ->
+                        revealOnCanvas(ctx, "#es_asset_pick", pinIndex(ctx, "#es_asset_pick"),
+                                nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class)))
+                .settleMs(250)
+                .check("it is on the canvas", ctx -> onCanvas(ctx, "#es_asset_pick", pinIndex(ctx, "#es_asset_pick")))
+                .step("hover it", ctx -> {
+                    var bounds = ctx.query("#es_asset_pick").nth(pinIndex(ctx, "#es_asset_pick")).one().bounds();
+                    pickAt[0] = bounds.centerX();
+                    pickAt[1] = bounds.centerY();
+                    ctx.input().moveTo(pickAt[0], pickAt[1]);
+                })
+                .settleMs(150)
+                .check("the cursor reached it", ctx ->
+                        ctx.query("#es_asset_pick").nth(pinIndex(ctx, "#es_asset_pick")).one().isHovered())
+                .check("no selector dialog is open yet", ctx -> dialogs(ctx).isEmpty())
+                .step("click the montage pin's picker box", ctx -> {
+                    ctx.input().mouseDown(pickAt[0], pickAt[1], 0);
+                    ctx.input().mouseUp(pickAt[0], pickAt[1], 0);
+                })
+                .settleMs(400)
+                .check("the montage selector dialog opened", ctx -> {
+                    var open = dialogs(ctx);
+                    ctx.log("dialogs open after the click: " + open.size());
+                    return !open.isEmpty();
+                })
+                .screenshot("61_montage_pin_picker")
+                .step("close it", ctx -> dialogs(ctx).forEach(com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog::close));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script this scenario wrote back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -369,6 +408,27 @@ public class ScriptEventParamsScenario implements UIScenario {
         return ctx.query(selector).nth(bodyIndex(ctx, selector)).one().isFocused();
     }
 
+    /** The index, among every match of {@code selector}, of the first one that is a pin's own editor on a node's body. */
+    private static int pinIndex(TestContext ctx, String selector) {
+        for (int i = 0, n = ctx.count(selector); i < n; i++) {
+            if (onAPin(ctx, ctx.query(selector).nth(i).one().element())) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("no " + selector + " on a pin of a node's body");
+    }
+
+    /** Every dialog currently open in the editor's UI. */
+    private static List<com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog> dialogs(TestContext ctx) {
+        List<com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog> open = new ArrayList<>();
+        for (UIElement element : ctx.requireUI().getAllElements()) {
+            if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog dialog) {
+                open.add(dialog);
+            }
+        }
+        return open;
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> void collect(@Nullable UIElement element, Class<?> type, List<T> into) {
         if (element == null) {
@@ -390,8 +450,14 @@ public class ScriptEventParamsScenario implements UIScenario {
      * them presses whatever is drawn there.
      */
     private static void clickControl(ScenarioBuilder s, String label, String selector) {
+        clickControl(s, label, selector, ScriptEventParamsScenario::eventModel);
+    }
+
+    /** As above, for a control on the body of {@code node} — the node slid into view is that one. */
+    private static void clickControl(ScenarioBuilder s, String label, String selector,
+                                     java.util.function.Function<TestContext, NodeModel> node) {
         float[] at = new float[2];
-        s.step(label + " :reveal", ctx -> revealOnCanvas(ctx, selector, bodyIndex(ctx, selector)))
+        s.step(label + " :reveal", ctx -> revealOnCanvas(ctx, selector, bodyIndex(ctx, selector), node.apply(ctx)))
                 .settleMs(250)
                 .waitUntil(label + " :scrolled into view", ctx -> scrollIntoPanel(ctx, selector, bodyIndex(ctx, selector)))
                 .settleMs(150)
@@ -435,11 +501,10 @@ public class ScriptEventParamsScenario implements UIScenario {
         ctx.log(log.toString());
     }
 
-    /** Slides the event node until the nth match of {@code selector} is inside the canvas. */
-    private static void revealOnCanvas(TestContext ctx, String selector, int index) {
+    /** Slides {@code node} until the nth match of {@code selector} is inside the canvas. */
+    private static void revealOnCanvas(TestContext ctx, String selector, int index, NodeModel node) {
         GraphView view = scriptView(ctx).getCurrentView();
-        NodeModel node = eventModel(ctx);
-        ctx.require("the event node is still there", node != null);
+        ctx.require("the node is still there", node != null);
         var bounds = ctx.query(selector).nth(index).one().bounds();
         float minX = view.getPositionX() + 24f;
         float maxX = view.getPositionX() + view.getSizeWidth() - 24f;

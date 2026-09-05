@@ -102,6 +102,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             layout.setPipelineState(StyleOrigin.INLINE);
         }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
         preview.addEventListener(UIEvents.MOUSE_DOWN, this::showSelectorDialog);
+        // repeated once per reference row, so a test picks one with query("#es_asset_pick").nth(i)
+        preview.setId("es_asset_pick");
         inlineContainer.addChildren(preview);
 
         // besides raw asset values: graph panels drag a DraggingGraph, Source Model drawer
