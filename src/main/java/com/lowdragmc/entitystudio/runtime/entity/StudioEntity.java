@@ -246,20 +246,20 @@ public class StudioEntity extends Entity implements IESEntity {
     /**
      * Sets a variable the animation graph reads by name — "is rolling", "charge".
      *
-     * <p>Straight onto the blueprint component's context, which is what replicates it. Unlike the
-     * blueprint reference there is nothing to defer to: by the time anything sets one of these the
-     * entity has been in the world for at least a tick.
+     * <p>Straight onto the blueprint component's context, which is what replicates it — the
+     * component's own, so a server that never builds a pose graph still carries and sends the
+     * value. Unlike the blueprint reference there is nothing to defer to: by the time anything sets
+     * one of these the entity has been in the world for at least a tick.
      *
-     * @return false when this entity is not playing a graph, so a command can say so
+     * @return false when this entity has no animation blueprint component, so a command can say so
      */
     public boolean setAnimVar(java.util.function.Consumer<AnimContext> edit) {
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(
                 this, AnimationBlueprintComponent.class);
-        AnimContext context = blueprint == null ? null : blueprint.animContext();
-        if (context == null) {
+        if (blueprint == null) {
             return false;
         }
-        edit.accept(context);
+        edit.accept(blueprint.animContext());
         return true;
     }
 }

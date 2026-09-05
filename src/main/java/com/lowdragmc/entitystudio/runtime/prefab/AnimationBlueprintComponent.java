@@ -197,6 +197,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Nullable
     private EntityAnimator animator;
     /**
+     * The values gameplay feeds the graph, <b>owned here and not by the animator</b>.
+     *
+     * <p>The animator is a client's pose evaluator: it exists once the assets resolve on a copy
+     * that draws, and a server never builds one. The variables are state — replicated with this
+     * component, saved with it, written by a script on whichever side decides them — and state has
+     * to exist before and without the thing that displays it. When they lived on the animator, a
+     * server's {@code Set Anim Variable} wrote into nothing, so no variable ever reached a proxy,
+     * and a client rebuilding its animator on a re-saved asset lost every value it had been given.
+     */
+    private final AnimContext vars = new AnimContext();
+    /**
      * The montages this component plays — Unreal's montage instances on the anim instance
      * (doc 24 §4.2). Lives here rather than on the animator because it survives a graph rebuild
      * and, on the server, exists without any graph at all. Advanced on the render thread before
@@ -700,10 +711,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         return poseVersion;
     }
 
-    /** The values gameplay feeds the graph — the one seam between the world and animation. */
-    @Nullable
+    /**
+     * The values gameplay feeds the graph — the one seam between the world and animation. Always
+     * there: a value set before the graph resolves, or on a server that never resolves one, is kept
+     * and replicated all the same (see {@link #vars}).
+     */
     public AnimContext animContext() {
-        return animator == null ? null : animator.context();
+        return vars;
     }
 
     // ---- playback API (preview transport) ----
@@ -787,6 +801,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         if (next.equals(blueprint)) {
             return;   // replicated state re-arrives every frame; rebuilding on it would reset
         }             // every playhead and state machine 60 times a second
+        if (!blueprint.isEmpty()) {
+            // another blueprint is another set of variables — Unreal's new AnimInstance starts
+            // blank. Only on a genuine switch: the first assignment (a load, a replicated tree
+            // arriving) must not throw away values that were read in the same breath. On the
+            // server the clear bumps the version and travels with the new reference.
+            vars.clear();
+        }
         blueprint = next;
         invalidate();
         InspectorRefresh.request();
@@ -1288,7 +1309,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
         lastFailureSignature = null;
         dropAnimator();
-        animator = new EntityAnimator(binding);
+        animator = new EntityAnimator(binding, vars);
         animator.instance().setMontagePlayer(montages);
         montages.setNotifySink(animator.instance()::deliverNotify);
         installEventGraph(binding);
@@ -1753,47 +1774,33 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         setLayerRefs(refs);
     }
 
-    /** The context version last published, so a variable change is one integer comparison. */
+    /** The context version last declared, so a variable change is one integer comparison. */
     private int publishedVars = -1;
 
     /**
-     * Variables that arrived before this side had a graph to put them in.
-     *
-     * <p>The table is additive, so keeping the bytes and merging them later is exactly equivalent to
-     * having applied them on arrival. Without it they would be dropped: a graph resolves when its
-     * asset does, and a variable set in the same breath as the blueprint that reads it would be
-     * silently gone — which the whole-state channel hid, because it re-sent everything anyway.
+     * Writes only. ⚠️ This is also the writer for a full snapshot (a player starting to track) and
+     * for a save, neither of which is a declaration — so the version is advanced where the change
+     * is declared, in {@link #updateTick}, not here. Advancing it here let a snapshot taken between
+     * a script's write and the next tick swallow the declaration: the value reached the newcomer
+     * and every existing watcher waited for the audit. {@link #writeMontages} has the same note.
      */
-    @Nullable
-    private byte[] pendingVariables;
-
     private void writeVariables(ESStateOut out) {
-        AnimContext context = animContext();
-        if (context == null) {
-            out.bytes(pendingVariables == null ? new byte[]{0} : pendingVariables, 0,
-                    pendingVariables == null ? 1 : pendingVariables.length);
-            return;
-        }
-        publishedVars = context.version();
         var payload = new ESStateBytes(32);
-        context.write(payload);
+        vars.write(payload);
         byte[] raw = payload.toByteArray();
         out.bytes(raw, 0, raw.length);
     }
 
+    /**
+     * Additive, so a value that arrives before the graph resolves is simply there when it does —
+     * the context is this component's, not the animator's, and the animator is built over it.
+     */
     private void readVariables(ESStateIn in) {
-        byte[] raw = in.bytes();
-        AnimContext context = animContext();
-        if (context == null) {
-            pendingVariables = raw;
-            return;
-        }
-        context.read(ESStateBytes.reading(raw));
+        vars.read(ESStateBytes.reading(in.bytes()));
     }
 
     /**
-     * Notices a variable somebody set through {@link #animContext()}, and applies any that arrived
-     * before there was anywhere to put them.
+     * Notices a variable somebody set through {@link #animContext()}.
      *
      * <p>The context is handed out mutable — gameplay writes into it by name — so there is nothing
      * to hook. It counts its own writes instead, and this compares the count.
@@ -1812,12 +1819,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     @Override
     public void updateTick(float deltaSeconds) {
         tickMontages(deltaSeconds);
-        AnimContext context = animContext();
-        if (context != null && pendingVariables != null) {
-            context.read(ESStateBytes.reading(pendingVariables));
-            pendingVariables = null;
-        }
-        if (context != null && context.version() != publishedVars) {
+        int version = vars.version();
+        if (version != publishedVars) {
+            publishedVars = version;
             markStateDirty();
         }
     }

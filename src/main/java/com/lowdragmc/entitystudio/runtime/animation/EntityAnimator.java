@@ -25,7 +25,7 @@ public final class EntityAnimator {
     private final AnimGraphInstance instance;
     private final LocalPose localPose;
     private final ModelPose modelPose;
-    private final AnimContext context = new AnimContext();
+    private final AnimContext context;
     private final AnimContext.ParameterSink sink;
 
     /**
@@ -42,7 +42,18 @@ public final class EntityAnimator {
     private LocalPose targetPose;
 
     public EntityAnimator(AnimGraphBinding binding) {
+        this(binding, new AnimContext());
+    }
+
+    /**
+     * @param context the variables to feed the graph from — <b>the caller's</b>, so that they
+     *                outlive this animator. A component owns its variables and builds animators
+     *                as its assets come and go; a server never builds one at all and still has
+     *                to carry the values it replicates.
+     */
+    public EntityAnimator(AnimGraphBinding binding, AnimContext context) {
         this.binding = binding;
+        this.context = context;
         this.instance = binding.newInstance();
         int joints = binding.skeleton().jointCount();
         this.localPose = new LocalPose(joints);
