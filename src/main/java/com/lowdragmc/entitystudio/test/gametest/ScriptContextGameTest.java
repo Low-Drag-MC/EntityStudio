@@ -800,6 +800,61 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * A script saved by an older build — the example's, taken from a real library, written when
+     * the montage pin was a plain string — comes back with its montage pins' constants typed as
+     * the asset reference the pin is today, values kept. Reported from a real session: every
+     * montage pin on the old graph drew a text box while a freshly added node drew the picker,
+     * because the pin was re-typed to the declaration on load but the constant on it was rebuilt
+     * from the file with its saved type, and the pin's control is drawn from the constant's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOldSaveComesBackWithItsMontagePinsTypedAsTheyAreDeclaredToday(GameTestHelper helper) throws java.io.IOException {
+        CompoundTag saved;
+        try (var in = ScriptContextGameTest.class.getResourceAsStream(
+                "/assets/entitystudio/testdata/character_input_saved_by_the_2026-09-04_build.es_script.nbt")) {
+            assertTrue(helper, "the old save is on the classpath", in != null);
+            saved = net.minecraft.nbt.NbtIo.read(new java.io.DataInputStream(new java.io.BufferedInputStream(in)));
+        }
+        // a library file wraps the graph under "data" — the same unwrapping AssetFile does
+        CompoundTag graphTag = saved.contains("data", net.minecraft.nbt.Tag.TAG_COMPOUND) ? saved.getCompound("data") : saved;
+        EsScriptGraph graph = new EsScriptGraph();
+        graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
+        assertTrue(helper, "the old save loaded its nodes: " + graph.graphModel.getNodeModels().size(),
+                graph.graphModel.getNodeModels().size() > 10);
+        var montageHandle = com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles.of(
+                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE);
+        int pins = 0;
+        for (var node : graph.graphModel.getNodeModels()) {
+            if (!(node instanceof ICustomNodeModel custom && node instanceof NodeModel model)) {
+                continue;
+            }
+            boolean montageNode = custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage
+                    || custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.StopMontage
+                    || custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MontageIsPlaying;
+            if (!montageNode) {
+                continue;
+            }
+            var port = model.getInputsById().get(com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN);
+            assertTrue(helper, "the montage pin is there on " + custom.getNode().getClass().getSimpleName(), port != null);
+            var constant = model.getInputConstantsById().get(port.getUniqueName());
+            assertTrue(helper, "and has its constant", constant != null);
+            assertTrue(helper, "the pin itself is typed as the montage reference: " + port.getDataTypeHandle(),
+                    montageHandle.equals(port.getDataTypeHandle()));
+            assertTrue(helper, "and so is the constant the control is drawn from: " + constant.getTypeHandle(),
+                    montageHandle.equals(constant.getTypeHandle()));
+            Object value = constant.getValue();
+            if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage) {
+                assertTrue(helper, "with the montage the file named still on it: " + value,
+                        value instanceof String ref && ref.contains("es_montage"));
+            }
+            pins++;
+        }
+        assertTrue(helper, "the old save holds the example's nine montage pins, found " + pins, pins >= 9);
+        helper.succeed();
+    }
+
+    /**
      * A caller whose script option names the script it is in — an author pointing a call at its
      * own asset, which is a legal way to say "this script's event" — must not send the reader of
      * that script's declarations round in circles: reading the declarations loads the graph,
