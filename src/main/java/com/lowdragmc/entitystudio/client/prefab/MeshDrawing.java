@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
+import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
 import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -20,6 +21,11 @@ import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Submits a mesh renderer's geometry — everything the two drawers have in common.
@@ -51,6 +57,32 @@ public final class MeshDrawing {
     }
 
     /**
+     * Which texture each material's submeshes have drawn with since recording was switched on, by
+     * material name, in first-use order; null while nothing records. A scenario's only window into
+     * which texture a material actually resolved to at the draw — a screenshot shows a colour, not a
+     * binding — and <i>which</i> material got it: a skin on the blade and the blade's texture on the
+     * body would pass a flat set of textures.
+     */
+    @Nullable
+    private static Map<String, ResourceLocation> recording;
+
+    /** Starts recording afresh, or stops. Off outside a scenario: it is a map write per submesh per frame. */
+    public static void recordTextures(boolean on) {
+        recording = on ? new LinkedHashMap<>() : null;
+    }
+
+    /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
+    public static Set<ResourceLocation> recordedTextures() {
+        return recording == null ? Set.of()
+                : java.util.Collections.unmodifiableSet(new LinkedHashSet<>(recording.values()));
+    }
+
+    /** The same, by the name of the material that drew with it ({@code ""} for an unassigned slot); empty when off. */
+    public static Map<String, ResourceLocation> recordedTexturesByMaterial() {
+        return recording == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(recording));
+    }
+
+    /**
      * Draws every submesh at {@code matrix}, deforming by {@code palette} when there is one.
      *
      * @param palette null for rigid geometry; otherwise the bone matrices for this mesh, already
@@ -74,7 +106,11 @@ public final class MeshDrawing {
             float r = 1, g = 1, b = 1, a = 1;
             boolean translucent = false;
             if (material != null) {
-                if (!material.baseColorTex().isEmpty()) {
+                if (material.usesPlayerSkin()) {
+                    // whose skin depends on who is wearing the mesh, so it is asked per draw and
+                    // never cached by name
+                    texture = PlayerSkinTexture.resolve(renderer.hostEntity());
+                } else if (!material.baseColorTex().isEmpty()) {
                     texture = ESTextureCache.get(material.baseColorTex());
                 }
                 float[] baseColor = material.baseColor();
@@ -83,6 +119,10 @@ public final class MeshDrawing {
                 b = baseColor[2];
                 a = baseColor[3];
                 translucent = material.alphaMode() == AlphaMode.BLEND;
+            }
+
+            if (recording != null) {
+                recording.put(material == null ? "" : material.name(), texture);
             }
 
             boolean skinned = palette != null && submesh.isSkinned();

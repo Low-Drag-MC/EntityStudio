@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -124,6 +125,20 @@ public abstract class MeshRendererBase extends ESComponent {
     @Nullable
     public MaterialData materialForSlot(int slot) {
         return slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
+    }
+
+    /**
+     * The entity this renderer's tree runs on, or null — the editor previews a tree with no entity,
+     * and so does a tree that is built and not yet adopted.
+     *
+     * <p>For the drawer, and for one reason: a material may name the wearer's own skin
+     * ({@link MaterialData#PLAYER_SKIN}), and which texture that is depends on who is wearing the
+     * mesh. Nothing else about drawing needs the entity, so nothing else is exposed.
+     */
+    @Nullable
+    public Entity hostEntity() {
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.host();
     }
 
     /** Drops the resolved mesh/material references; the next update re-resolves. */
