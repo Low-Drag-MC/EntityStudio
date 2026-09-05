@@ -34,6 +34,19 @@ class GltfImporterTest {
     Path tempDir;
 
     private Path writeTestGltf() throws IOException {
+        return writeTestGltf(json -> json);
+    }
+
+    /** A replacement that has to land: a fixture edit that silently matches nothing tests nothing. */
+    private static String mustReplace(String json, String from, String to) {
+        if (!json.contains(from)) {
+            throw new IllegalStateException("fixture edit found nothing to replace: " + from);
+        }
+        return json.replace(from, to);
+    }
+
+    /** The same file after {@code edit} has rewritten its JSON — for a variant of the scene. */
+    private Path writeTestGltf(java.util.function.UnaryOperator<String> edit) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(272).order(ByteOrder.LITTLE_ENDIAN);
         // positions @0: (0,0,0) (1,0,0) (0,1,0)
         buffer.putFloat(0).putFloat(0).putFloat(0);
@@ -108,8 +121,45 @@ class GltfImporterTest {
                 }
                 """.replace("$B64$", b64);
         Path file = tempDir.resolve("test.gltf");
-        Files.writeString(file, json);
+        Files.writeString(file, edit.apply(json));
         return file;
+    }
+
+    /**
+     * The scene as an animator leaves it: the character, a floor beside the armature, a mesh on a
+     * joint node itself and a reference cube parented under that joint (rigid attachments — a
+     * helmet's shape). The floor is the animator's, the other two are the character's.
+     *
+     * <p>⚠️ Before this rule every mesh in the file came in, and a character imported from a Blender
+     * scene arrived standing on its own 15×15 floor.
+     */
+    @Test
+    void aSkeletalImportLeavesSceneOutButKeepsWhatHangsUnderAJoint() throws IOException {
+        Path file = writeTestGltf(json -> mustReplace(mustReplace(mustReplace(mustReplace(json,
+                "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 3]}]"),
+                "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+                // the joint carries a mesh of its own as well as a child that carries one
+                "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"mesh\": 1, \"children\": [4]},"),
+                "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0}",
+                "{\"name\": \"MeshNode\", \"mesh\": 0, \"skin\": 0},\n"
+                        + "{\"name\": \"Floor\", \"mesh\": 1},\n"
+                        + "{\"name\": \"Helmet\", \"mesh\": 1}"),
+                "}]}],\n  \"animations\"",
+                "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\""));
+        ImportResult result = new GltfImporter().importModel(file.toFile(),
+                new ImportSettings(1f, false, true, true, false));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        var names = result.meshes().stream().map(Mesh::name).toList();
+        assertTrue(names.stream().anyMatch(n -> n.startsWith("MeshNode") || n.startsWith("mesh_")),
+                "the skinned body is imported: " + names);
+        assertEquals(3, result.meshes().size(), "the body, the joint's own mesh and the helmet, not the floor: " + names);
+        assertEquals(1, result.meshes().stream().filter(Mesh::isSkinned).count(), "the skinned body");
+        assertEquals(2, result.meshes().stream().filter(m -> !m.isSkinned()).count(),
+                "and exactly two rigid meshes — on the joint and under it");
+        assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("scene_prop_skipped")
+                        && issue.message().contains("Floor")),
+                "and the floor is reported, not silently dropped: " + result.issues());
     }
 
     @Test

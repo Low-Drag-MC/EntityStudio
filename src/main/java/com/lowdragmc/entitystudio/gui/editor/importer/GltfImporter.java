@@ -56,9 +56,10 @@ public final class GltfImporter implements ModelImporter {
      * Bumped whenever this importer would write different files for the same source and settings,
      * so that {@link SourceCache} re-parses what it already has. 2: the root motion joint is the
      * translated joint heading the weighted hierarchy (IK targets and a Blender armature beside or
-     * above the root no longer hide it).
+     * above the root no longer hide it). 3: a mesh that is neither skinned nor under a joint is a
+     * scene prop and is left out of a skeletal import.
      */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -257,6 +258,19 @@ public final class GltfImporter implements ModelImporter {
                         issues.add(ImportIssue.warning("skin_skipped",
                                 "Mesh node references a skin but no skeleton was imported."));
                     }
+                    // ⚠️ A skeletal file's unskinned meshes are of two kinds, and the difference is
+                    // where they hang. One parented under a joint is a rigid attachment — a helmet on
+                    // the head bone — and rides with the character. One beside the armature is the
+                    // scene the animator worked in: the floor, a reference cube, a camera target.
+                    // Blender exports the whole scene, and a character imported with a 15×15 floor
+                    // under its feet is not what anybody asked for. Unreal's skeletal import leaves
+                    // such geometry out; so does this, and says so.
+                    if (skeleton != null && !skinned && !underJoint(node)) {
+                        issues.add(ImportIssue.info("scene_prop_skipped", "'"
+                                + nameOf(meshModel, nameOf(node, "mesh")) + "' is neither skinned nor "
+                                + "under a joint — a scene prop, left out of the skeletal import."));
+                        continue;
+                    }
                     List<SubMesh> submeshes = new ArrayList<>();
                     for (MeshPrimitiveModel primitive : meshModel.getMeshPrimitiveModels()) {
                         SubMesh submesh = convertPrimitive(node, primitive, skinned);
@@ -282,6 +296,20 @@ public final class GltfImporter implements ModelImporter {
                     }
                 }
             }
+        }
+
+        /**
+         * Whether the node is a skeleton joint or hangs anywhere below one — the armature node
+         * included. A joint may carry a mesh itself (glTF allows it; rigid-part rigs do it), and
+         * that mesh is the character's as much as one parented under the joint.
+         */
+        boolean underJoint(NodeModel node) {
+            for (NodeModel walk = node; walk != null; walk = parentOf.get(walk)) {
+                if (topoIndexOf.containsKey(walk)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         Matrix4f[] readInverseBind(int jointCount) {
