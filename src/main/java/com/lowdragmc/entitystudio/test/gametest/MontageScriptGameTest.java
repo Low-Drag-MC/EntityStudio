@@ -449,12 +449,18 @@ public final class MontageScriptGameTest {
         assertEq(helper, "with this play's id on Instance Id", played, runner.variable("windowId"));
         assertTrue(helper, "nothing else fired yet", runner.variable("blendOut") == null
                 && runner.variable("completed") == null && runner.variable("interrupted") == null);
+        // while the play is pending, what an entry publishes is kept for the pins' chains (doc 24 §14.4)
+        scripted.callEvent("tag", argsOf(7));
+        assertTrue(helper, "a pending play keeps the entry's publication", runner.retainedExecOutputs() > 0);
         until(helper, pig, "and closed", () -> "DamageWindow".equals(runner.variable("notifyEnd")), 8);
         until(helper, pig, "On Blend Out fired when the montage reached its blend-out",
                 () -> runner.variable("blendOut") != null, 40);
         assertEq(helper, "for this play", played, runner.variable("blendOut"));
         until(helper, pig, "and On Completed once it was over", () -> runner.variable("completed") != null, 40);
         assertEq(helper, "for this play too", played, runner.variable("completed"));
+        assertEq(helper, "and its chain read the arguments the Custom Event published while the play was pending",
+                7, argN(runner.variable("completedArgs")));
+        assertEq(helper, "which were released once the play was over", 0, runner.retainedExecOutputs());
         assertTrue(helper, "On Interrupted never fired for a montage that played through",
                 runner.variable("interrupted") == null);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -584,7 +590,10 @@ public final class MontageScriptGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** Begin Play → Play Montage → played; each callback pin into its own variable. */
+    /**
+     * Begin Play → Play Montage → played; each callback pin into its own variable; Custom Event
+     * {@code tag} → nothing, and On Completed → completedArgs = tag.args.
+     */
     private static CompoundTag callbackScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -598,8 +607,14 @@ public final class MontageScriptGameTest {
         wire(model, notifyBegin, "next", setFrom(model, "windowId", play, "instanceId", 900, 150), "trigger");
         wire(model, play, "onNotifyEnd", setFrom(model, "notifyEnd", play, "notifyName", 600, 300), "trigger");
         wire(model, play, "onBlendOut", setFrom(model, "blendOut", play, "instanceId", 600, 450), "trigger");
-        wire(model, play, "onCompleted", setFrom(model, "completed", play, "instanceId", 600, 600), "trigger");
+        NodeModel completed = setFrom(model, "completed", play, "instanceId", 600, 600);
+        wire(model, play, "onCompleted", completed, "trigger");
         wire(model, play, "onInterrupted", setFrom(model, "interrupted", play, "instanceId", 600, 750), "trigger");
+        // a Custom Event that only publishes its arguments; On Completed reads them long after
+        NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class,
+                new Vector2f(0, 900));
+        setOption(tag, "name", "tag");
+        wire(model, completed, "next", setFrom(model, "completedArgs", tag, "args", 900, 600), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

@@ -725,12 +725,16 @@ public class ScriptComponent extends ESComponent
         if (node == null) {
             return;
         }
+        if (over) {
+            // before the run, not after: the run's end asks whether anything is still pending to
+            // decide whether to keep what the entries published, and this play no longer is
+            latentPlays.remove(key);
+        }
         if (pin != null && active != null && isActive()) {
             active.execute(context(0f, new EsMontageNodes.MontageCallback(node, pin, instanceId, notifyName)),
                     List.of(node));
         }
         if (over) {
-            latentPlays.remove(key);
             forgetIdleLatentPlayers();
         }
     }
@@ -1044,6 +1048,8 @@ public class ScriptComponent extends ESComponent
             runnerEpoch++;
             index(runner);
             if (runner != null) {
+                // the chains a Delay or a montage pin will resume read their entry's outputs
+                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty());
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {
                     Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);

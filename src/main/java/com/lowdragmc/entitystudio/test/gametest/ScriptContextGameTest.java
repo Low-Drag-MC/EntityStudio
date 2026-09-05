@@ -530,6 +530,68 @@ public final class ScriptContextGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /**
+     * What an entry published stays readable to the chain a {@code Delay} resumes — Unreal's
+     * ubergraph frame, kept only while something is pending (design doc 24 §14.4). {@code ping}
+     * publishes its arguments and waits 0.3 s; while it waits it is called again with other
+     * arguments, and the chain that comes back reads the latest, as Unreal's would. Once nothing
+     * is pending the memo is released: a {@code peek} that reads the same pin afterwards gets
+     * nothing, where during the wait it read the latest arguments too.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aChainADelayResumesReadsWhatItsEntryPublishedLast(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(retentionScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = scriptOf(helper, entity);
+        EsScriptRunner runner = root.runner();
+
+        root.callEvent("ping", ESGameTestHelpers.argsOf(1));   // publishes its arguments and arms the 0.3 s delay
+        assertTrue(helper, "nothing came back in the same run", runner.variable("seen") == null);
+        assertTrue(helper, "and the entry's publication is being kept for the wait", runner.retainedExecOutputs() > 0);
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        root.callEvent("ping", ESGameTestHelpers.argsOf(2));   // the delay is pending so the trigger is ignored, but the entry published again
+        root.callEvent("peek", new CompoundTag());
+        assertEq(helper, "while the delay is pending, another chain reads the entry's latest arguments",
+                2, ESGameTestHelpers.argN(runner.variable("peeked")));
+        runner.clearVariable("peeked");
+        for (int i = 3; i <= 8; i++) {
+            ESLevelRuntime.tick(entity);   // past 0.30 s since the first call: the delay came back
+        }
+        assertEq(helper, "the resumed chain read the arguments its entry published last, not none",
+                2, ESGameTestHelpers.argN(runner.variable("seen")));
+        assertEq(helper, "with nothing pending any more the publication was released at once, not at the next run",
+                0, runner.retainedExecOutputs());
+        root.callEvent("peek", new CompoundTag());
+        assertEq(helper, "so the same pin reads nothing now: " + runner.variable("peeked"),
+                -1, ESGameTestHelpers.argN(runner.variable("peeked")));
+        helper.succeed();
+    }
+
+    /** ping(args) → Delay(0.3) → seen = ping.args;  peek → peeked = ping.args. */
+    private static CompoundTag retentionScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel ping = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(ping, "name", "ping");
+        NodeModel delay = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class, new Vector2f(200, 0));
+        GraphAuthoring.setInputConstant(delay, "duration", 0.3f);
+        GraphAuthoring.wire(model, ping, "next", delay, "trigger");
+        GraphAuthoring.wire(model, delay, "completed", setFrom(model, "seen", ping, "args", 400, 0), "trigger");
+
+        NodeModel peek = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(peek, "name", "peek");
+        GraphAuthoring.wire(model, peek, "next", setFrom(model, "peeked", ping, "args", 200, 300), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theObjectAndComponentKitReachesEverythingInTheTree(GameTestHelper helper) {

@@ -123,6 +123,22 @@ GAMETEST_MUTATIONS = [
      "        forgetLatentPlays();\n        forgetLatentTimers();\n",
      "        forgetLatentPlays();\n"),
 
+    # ---- what an entry published stays readable to a resumed chain (doc 24 §14.4) ----
+    ("a chain a Delay resumes reads nothing from its entry (publications are never retained)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty());\n",
+     "                runner.retainExecOutputsWhile(() -> false);\n"),
+
+    ("a montage pin's chain reads nothing from its entry (a pending play does not retain)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty());\n",
+     "                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty());\n"),
+
+    ("with nothing pending the publications are kept until the next run instead of released at once",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptRunner.java",
+     "        executor.retainExecOutputs(retain);\n        if (!retain) {\n            executor.clearCache();\n        }\n",
+     "        executor.retainExecOutputs(retain);\n"),
+
     ("a resumed latent node waits again instead of completing",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
      "        if (resume != null && resume.node() == node) {\n",

@@ -8,6 +8,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /**
  * One script: a KilaGraph executor over a deserialised graph, run once per call.
@@ -43,6 +44,9 @@ public final class EsScriptRunner {
      */
     private boolean running;
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
+
+    /** @see #retainExecOutputsWhile */
+    private BooleanSupplier retainExecOutputs = () -> false;
 
     private EsScriptRunner(EsScriptGraph graph) {
         this.graph = graph;
@@ -115,6 +119,32 @@ public final class EsScriptRunner {
         } finally {
             running = false;
             deferred.clear();
+            settleExecOutputs();
+        }
+    }
+
+    /**
+     * <b>While {@code pending} answers true, what the entries published stays readable to a run
+     * that resumes the graph mid-chain</b> — Unreal's ubergraph frame, for exactly as long as it is
+     * needed (design doc 24 §14.4).
+     *
+     * <p>Asked at the end of every run. A {@code Delay} coming back on a later tick, or a
+     * {@code Play Montage} pin firing when the montage ends, re-enters the graph at that node as
+     * a run of its own, and the nodes after it pull the entry's outputs — the notify's name, the
+     * event's arguments — from an entry that does not run again. Retained, they read what it
+     * published, the latest time it ran. Once nothing is pending the memo is released at once,
+     * references included, rather than at the next run: a script that fires rarely would
+     * otherwise hold what it last saw for as long as it stays quiet.</p>
+     */
+    public void retainExecOutputsWhile(BooleanSupplier pending) {
+        this.retainExecOutputs = pending == null ? () -> false : pending;
+    }
+
+    private void settleExecOutputs() {
+        boolean retain = retainExecOutputs.getAsBoolean();
+        executor.retainExecOutputs(retain);
+        if (!retain) {
+            executor.clearCache();
         }
     }
 
@@ -141,6 +171,11 @@ public final class EsScriptRunner {
     /** {@link #execute(ScriptContext, List)} with nothing behind the run but the host — for tests. */
     public void execute(@Nullable Object host, float deltaSeconds, List<NodeModel> entries) {
         execute(ScriptContext.standalone(host, deltaSeconds), entries);
+    }
+
+    /** How many entry publications are being kept for a pending resume — zero once nothing is. For tests. */
+    public int retainedExecOutputs() {
+        return executor.retainedExecOutputs();
     }
 
     /** Whether this runner has given up. Useful to a test that wants to prove it did not. */

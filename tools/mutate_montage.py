@@ -311,14 +311,11 @@ GAMETEST_MUTATIONS = [
      "            return;\n"
      "        }\n"),
 
+    # re-anchored 2026-09-06 when the runner was told to keep entry publications for a pending resume (doc 24 §14.4)
     ("the instance values are never applied to a rebuilt runner",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
-     "            index(runner);\n"
-     "            if (runner != null) {\n"
      "                applyOverrides(runner);\n"
      "                if (!pendingVariables.isEmpty()) {\n",
-     "            index(runner);\n"
-     "            if (runner != null) {\n"
      "                if (!pendingVariables.isEmpty()) {\n"),
 
     # re-anchored 2026-09-05 when the variable kinds became a registry (doc 24 §12.9)

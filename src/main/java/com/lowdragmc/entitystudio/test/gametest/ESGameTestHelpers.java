@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
@@ -674,5 +675,19 @@ public final class ESGameTestHelpers {
         var ruleImpl = (CustomGraphModelImpl) ruleModel;
         rule.accept(ruleImpl, findCustom(ruleImpl, RuleResultEditorNode.class));
         return smNode;
+    }
+
+    // ---- a script event's arguments ----
+
+    /** Arguments carrying one int {@code n} — what the event tests send and read back. */
+    public static CompoundTag argsOf(int n) {
+        CompoundTag args = new CompoundTag();
+        args.putInt("n", n);
+        return args;
+    }
+
+    /** The {@code n} an event's arguments carry, or -1 for none — a null and an empty tag alike. */
+    public static int argN(@Nullable Object args) {
+        return args instanceof CompoundTag tag && tag.contains("n") ? tag.getInt("n") : -1;
     }
 }
