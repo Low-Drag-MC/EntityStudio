@@ -209,7 +209,11 @@ tasks.matching { it.name == 'runClient2' }.configureEach {
 // invocation. A Copy task is up-to-date when nothing changed, and a missing source is simply an
 // empty input rather than an error — which is what makes the "no library on this machine" case fall
 // out for free instead of needing a guard.
-def mpAssetSource = project.file('runs/client/ldlib2')
+// ⚠️ The dev client's library is whatever the person at the machine last left it as — including an
+// example prefab they have been editing. A scenario written against the example's shipped shape
+// (es_mp_attack against InputExample's graph) needs the seed to BE that shape: -PldMpSeedFrom points
+// it at a library where the example was just regenerated (a uiTestShard after es_character ran).
+def mpAssetSource = project.file((project.findProperty('ldMpSeedFrom') ?: 'runs/client/ldlib2').toString())
 def mpAssetSeeds = ['mpServer', 'mpClientA', 'mpClientB'].collect { run ->
     tasks.register("syncMpAssets${run.capitalize()}", Copy) {
         group = 'entitystudio'

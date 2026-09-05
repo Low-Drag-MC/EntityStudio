@@ -36,8 +36,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *       layered move in the proxy's mover rather than as a position;</li>
  *   <li>the server plays it under the driver's key on its own tick, and its montage player opens
  *       the {@code DamageWindow} there — the tick-accurate place a hit is judged;</li>
- *   <li>a request the server refuses — here because its copy is already attacking — comes back as
- *       {@code attack_rejected}, and the driver's prediction is taken back within the round trip;</li>
+ *   <li>the server mirrors the driver: a press while the server's copy is busy with something the
+ *       clients cannot see is still served under the driver's key, and the driver's prediction
+ *       stands — nothing takes an unconfirmed prediction back on its own (the example used to
+ *       carry an {@code attack_rejected} RPC for exactly this case; it was noise, see
+ *       {@code InputExample.attackGraph});</li>
  *   <li>a tap of V while walking rolls, by the same three-way agreement — and walking alone does
  *       not, which is the difference between an action's Started and its Triggered.</li>
  * </ol>
@@ -45,7 +48,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Every observation is of the framework's own state — montage instances and their prediction
  * keys, the mover's layered moves, what a montage player's listener is told — and none of a
  * variable the script would have had to write for this scenario's benefit. Where the script's
- * <i>choice</i> is what matters (the refusal), the effect it has on those is asserted instead.
+ * <i>choice</i> is what matters (serving rather than refusing), the effect it has on those is
+ * asserted instead.
  *
  * <p>⚠️ The attack is a real 1.5 s clip and the roll one second, and a segment barrier costs real
  * time — more than either has to spare. So the press and everyone's look at it share <b>one</b>
@@ -55,9 +59,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@code es_mp_montage} on a three-second fixture, where there is time to fetch the server's
  * playhead between two looks.
  *
- * <p>The refusal is staged the only way it can be without a second network: the server's copy is
- * given a montage <b>the clients are never told about</b> (played without an asset reference, which
- * the replication skips), so the driver's next click is sound on the driver and busy on the server.
+ * <p>The disagreement is staged the only way it can be without a second network: the server's copy
+ * is given a montage <b>the clients are never told about</b> (played without an asset reference,
+ * which the replication skips), so the driver's next click is sound on the driver and lands on a
+ * busy server — which serves it anyway, {@code Stop All Montages} replacing what it was doing.
  */
 @LDLRegister(name = "es_mp_attack", group = "entitystudio", registry = MPScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -227,7 +232,10 @@ public class MpAttackScenario implements MPScenario {
         s.serverWaitUntil("the damage window opened on the server, where a hit is judged", sc ->
                 serverWindows.contains(CharacterExample.DAMAGE_WINDOW));
 
-        // 3. a refusal: the server's copy is busy with something the clients cannot see
+        // 3. the server mirrors the client. Busy with something the clients cannot see, it still
+        //    serves the next press under the driver's key, and what the driver predicted stands:
+        //    the press is the driver's decision, and nothing takes an unconfirmed prediction back
+        //    on its own (doc 24 §7 — there is no rejection RPC in the example any more).
         s.serverWaitUntil("the first attack is over on the server", sc -> {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             return blueprint != null && blueprint.montages().instances().isEmpty();
@@ -237,7 +245,7 @@ public class MpAttackScenario implements MPScenario {
             int id = blueprint == null || attack[0] == null ? -1 : blueprint.montages().play(attack[0], 1f, 0f, true);
             sc.check("it plays there", id > 0);
         });
-        s.client(EsMpStage.DRIVER, "the driver clicks again and is refused", b -> b
+        s.client(EsMpStage.DRIVER, "the driver clicks again and is served, not refused", b -> b
                 .timeoutMs(10_000)
                 .waitUntil("the first attack is over here too", ctx -> {
                     List<MontageInstance> instances = instancesOn(ctx);
@@ -262,25 +270,30 @@ public class MpAttackScenario implements MPScenario {
                     // shape that has held every time.
                     List<MontageInstance> instances = instancesOn(ctx);
                     ctx.log("second click +" + since / 1_000_000 + "ms: " + instances);
-                    return instances != null && instances.stream()
-                            .anyMatch(i -> i.predictionKey() != 0 && i.isActive());
+                    MontageInstance predicted = instances == null ? null : instances.stream()
+                            .filter(i -> i.predictionKey() != 0 && i.isActive()).findFirst().orElse(null);
+                    if (predicted != null) {
+                        ctx.put("es.mp.attack.second_id", predicted.instanceId());
+                    }
+                    return predicted != null;
                 })
-                // ⚠️ One second: a refusal comes back within the round trip and stops the montage;
-                // left alone it would play for 1.5 s and blend out over 0.2 more. A wait that
-                // outlasted the clip would be satisfied by the clip simply ending.
-                .timeoutMs(1_000)
-                .waitUntil("and the refusal took it back within the round trip", ctx -> {
+                // ⚠️ Long enough for a refusal to have come back had there been one — the graph
+                // that had one took the prediction back within a round trip — and well short of
+                // the clip's own 1.5 s, so "still playing" cannot be the clip merely not being over.
+                .settleMs(600).step("give a refusal the round trip it would have needed", ctx -> {})
+                .check("and the prediction stands: nothing took it back", ctx -> {
                     List<MontageInstance> instances = instancesOn(ctx);
-                    ctx.log("after the refusal: " + instances);
-                    return instances != null && instances.stream().noneMatch(MontageInstance::isActive);
+                    int second = ctx.get("es.mp.attack.second_id");
+                    ctx.log("600 ms after the second click: " + instances);
+                    return instances != null && instances.stream()
+                            .anyMatch(i -> i.instanceId() == second && i.isActive());
                 }));
-        s.server("the server never served the second one", sc -> {
+        s.serverWaitUntil("the server served the second one under the driver's key, in place of what it was busy with", sc -> {
             AnimationBlueprintComponent blueprint = serverBlueprint(sc);
             var instances = blueprint == null ? null : blueprint.montages().instances();
-            sc.check("nothing under a client's key is playing there",
-                    instances != null && instances.stream().noneMatch(i -> i.predictionKey() != 0));
-            sc.check("and the montage it was busy with still is",
-                    instances != null && instances.stream().anyMatch(i -> i.predictionKey() == 0 && i.isActive()));
+            return instances != null
+                    && instances.stream().anyMatch(i -> i.predictionKey() != 0 && i.isActive())
+                    && instances.stream().noneMatch(i -> i.predictionKey() == 0 && i.isActive());
         });
 
         // 4. the roll: a tap of V while walking — predicted, served under the key, and its root

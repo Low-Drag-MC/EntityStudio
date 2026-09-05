@@ -266,9 +266,7 @@ public final class InputExample {
 
     /** The RPC names, as the graph declares them. */
     public static final String RPC_ATTACK = "attack";
-    public static final String RPC_ATTACK_REJECTED = "attack_rejected";
     public static final String RPC_DODGE = "dodge";
-    public static final String RPC_DODGE_REJECTED = "dodge_rejected";
     private static final String KEY = "key";
     private static final String START = "start";
 
@@ -278,21 +276,28 @@ public final class InputExample {
      * Input Action(attack).Started ─► Branch(Montage Is Playing?)
      *        no  ─► Play Montage(attack)                                 // predicted: the client's own key
      *               └► Call Server RPC "attack"{key}
-     * Server RPC "attack"{key} ─► Branch(Montage Is Playing?)
-     *        no  ─► Play Montage(attack, predictionKey = key)            // the server's instance carries the key
-     *        yes ─► Call Client RPC "attack_rejected"{key}
-     * Client RPC "attack_rejected" ─► Stop Montage(attack)
+     * Server RPC "attack"{key} ─► Play Montage(attack, predictionKey = key)   // the server's instance carries the key
      * On Montage Notify Begin ─► Switch Has Authority
      *        authority ─► Print("DamageWindow …")                        // where a hit is judged: put it here
      * </pre>
      *
-     * <p><b>The same gate on both sides.</b> "Not while a montage is playing" — any montage, so an
-     * attack does not cut a roll short and a roll does not cut an attack — is asked on the client
-     * before it predicts and on the server before it serves. Unreal's montage has no
+     * <p><b>One gate, on the client, and the server mirrors what the client decided.</b> "Not while
+     * a montage is playing" — any montage, so an attack does not cut a roll short and a roll does
+     * not cut an attack — is asked where the press happens. Unreal's montage has no
      * "uninterruptible" flag either: {@code Montage_Play} always replaces what is on the slot, and
-     * whether it may is the caller's rule (an ability's blocking tags, or exactly this check). A
-     * client that only predicted and left the rule to the server would see its second press
-     * replace the first locally and then be refused — which looks like an interruption.
+     * whether it may is the caller's rule. The server plays what it is told, under the client's
+     * key, which is how a plain {@code ACharacter} with a Server RPC does it; the replication layer
+     * confirms the client's prediction by that key and never takes an unconfirmed one back on its
+     * own ({@code MontageReplication}).
+     *
+     * <p>⚠️ There used to be a second gate on the server with an {@code attack_rejected} Client RPC
+     * behind it that stopped the client's prediction. It could only ever fire when the two copies
+     * disagreed — the server's copy still in the tail of the previous montage when the client's had
+     * ended, or a server-only montage the client was never told about — and what it did then was
+     * yank a legitimate press back a round trip later. That is GAS's rollback, which GAS needs
+     * because an ability can be refused for reasons the client cannot see; this example has none,
+     * so it was noise. A server-authoritative interruption (a stun) is its own montage, replicated
+     * down, and {@code Stop All Montages} ends the attack on every copy without any of this.
      *
      * <p>Two things §7 draws that are not here. The input side has no {@code Switch Has Authority}:
      * an input event only ever fires on a client's tree, so its authority exit could never run —
@@ -315,30 +320,15 @@ public final class InputExample {
         GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, keyTag, "out", ask, "args");
-        // 2. the server: the same rule, then served under the client's key or refused
+        // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc
         NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class,
                 new Vector2f(0, 1450));
         GraphAuthoring.setOption(request, "name", RPC_ATTACK);
         NodeModel key = readKey(model, request, 240, 1600);
-        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 240, 1700);
-        NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1450));
-        GraphAuthoring.wire(model, request, "next", gate, "in");
-        GraphAuthoring.wire(model, busy, "playing", gate, "cond");
         NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, 1450);
-        GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
+        GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
-        NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class,
-                new Vector2f(620, 1620));
-        GraphAuthoring.setOption(refuse, "name", RPC_ATTACK_REJECTED);
-        GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
-        GraphAuthoring.wire(model, request, "args", refuse, "args");
-        // 3. the refusal, back on the client: take the prediction back
-        NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class,
-                new Vector2f(0, 1850));
-        GraphAuthoring.setOption(rejection, "name", RPC_ATTACK_REJECTED);
-        NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, 1850);
-        GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
-        // 4. the window: every copy hears it; the server is where a hit would be judged
+        // 3. the window: every copy hears it; the server is where a hit would be judged
         NodeModel window = GraphAuthoring.addNode(model, EsMontageNodes.OnMontageNotifyBegin.class,
                 new Vector2f(0, 2200));
         NodeModel side = GraphAuthoring.addNode(model, EsScriptNodes.SwitchHasAuthority.class,
@@ -362,10 +352,7 @@ public final class InputExample {
      * Input Action(dodge).Triggered ─► Branch(Montage Is Playing?)
      *        no  ─► Play Montage(dodge, startAt = starts[0])   // predicted
      *               └► Call Server RPC "dodge"{key, start}
-     * Server RPC "dodge"{key, start} ─► Branch(Montage Is Playing?)
-     *        no  ─► Play Montage(dodge, startAt = start, predictionKey = key)
-     *        yes ─► Call Client RPC "dodge_rejected"{key}
-     * Client RPC "dodge_rejected" ─► Stop Montage(dodge)
+     * Server RPC "dodge"{key, start} ─► Play Montage(dodge, startAt = start, predictionKey = key)
      * </pre>
      */
     private static void dodgeGraph(CustomGraphModelImpl model, String dodge, String montage, float[] starts) {
@@ -395,7 +382,7 @@ public final class InputExample {
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
         GraphAuthoring.wire(model, startTag, "out", ask, "args");
         y += 350;
-        // the server: the same rule, from the section the client asked for
+        // the server: serves it under the client's key, from the section the client asked for
         NodeModel request = GraphAuthoring.addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, y));
         GraphAuthoring.setOption(request, "name", RPC_DODGE);
         NodeModel key = readKey(model, request, 240, y + 150);
@@ -403,24 +390,10 @@ public final class InputExample {
         GraphAuthoring.setOption(start, "valueType", NbtValueType.FLOAT);
         GraphAuthoring.setInputConstant(start, "key", START);
         GraphAuthoring.wire(model, request, "args", start, "tag");
-        NodeModel busy = montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", 240, y + 350);
-        NodeModel gate = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, y));
-        GraphAuthoring.wire(model, request, "next", gate, "in");
-        GraphAuthoring.wire(model, busy, "playing", gate, "cond");
         NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, y);
-        GraphAuthoring.wire(model, gate, "falseExec", serve, "trigger");
+        GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, key, "out", serve, "predictionKey");
         GraphAuthoring.wire(model, start, "out", serve, "startAt");
-        NodeModel refuse = GraphAuthoring.addNode(model, EsScriptNodes.CallClientRpc.class, new Vector2f(620, y + 170));
-        GraphAuthoring.setOption(refuse, "name", RPC_DODGE_REJECTED);
-        GraphAuthoring.wire(model, gate, "trueExec", refuse, "trigger");
-        GraphAuthoring.wire(model, request, "args", refuse, "args");
-        // the refusal, on the client
-        y += 450;
-        NodeModel rejection = GraphAuthoring.addNode(model, EsScriptNodes.ClientRpc.class, new Vector2f(0, y));
-        GraphAuthoring.setOption(rejection, "name", RPC_DODGE_REJECTED);
-        NodeModel stop = montageNode(model, EsMontageNodes.StopMontage.class, montage, 320, y);
-        GraphAuthoring.wire(model, rejection, "next", stop, "trigger");
     }
 
     /** A montage node with its montage pin's constant set; an empty one means "any montage". */
