@@ -1,0 +1,117 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>Which animation plays which part of a sword character</b>, by name, for one source model —
+ * {@link ClipSet}'s counterpart for a character that carries a weapon, and the whole of what
+ * changes when {@link SwordCharacterExample} is rebuilt on another export.
+ *
+ * <p>Two locomotion sets, because the body stands differently with the blade out: a sheathed one
+ * and an armed one, and the two clips that carry the body from one to the other. Attacks are a
+ * <b>light chain</b> — each stage a clip that starts from the pose the previous stage has at its
+ * cancel point, which is the timing {@link #comboWindows} records — plus a heavy and, optionally, a
+ * finisher out of the first light stage. Dodges are forward and back.
+ *
+ * <p>The numbers are measured, not tuned: a combo window is the moment the previous stage's pose
+ * matches the next stage's first frame, a hit is the moment the blade moves fastest. Both were read
+ * off the file and they belong to it, so they live next to its clip names.
+ *
+ * @param bodyMesh       the mesh the player's skin goes on — the one whose UVs are the 64×64 skin layout
+ * @param comboWindows   per light stage, seconds into the stage from which the next stage may start;
+ *                       unused on a stage nothing follows
+ * @param lightHits      per light stage, seconds into the stage at which the blade is fastest
+ * @param finisherWindow seconds into the <b>first</b> light stage from which the finisher may start
+ * @param rootLift       clips whose root joint the exporter left below the floor, and by how many
+ *                       blocks to lift it — see {@link SwordCharacterExample.Clips#require}
+ */
+public record SwordSet(
+        String bodyMesh,
+        String sheathedIdle,
+        String sheathedWalk,
+        String armedIdle,
+        String armedWalk,
+        String armedRun,
+        String draw,
+        String sheathe,
+        @Nullable String jumpUp,
+        @Nullable String jumpDown,
+        List<String> lightCombo,
+        List<Float> comboWindows,
+        List<Float> lightHits,
+        @Nullable String heavy,
+        float heavyHit,
+        @Nullable String finisher,
+        float finisherWindow,
+        float finisherHit,
+        String dodgeForward,
+        String dodgeBack,
+        Map<String, Float> rootLift) {
+
+    public SwordSet {
+        if (lightCombo.isEmpty()) {
+            throw new IllegalArgumentException("a sword set needs at least one light attack");
+        }
+        if (comboWindows.size() != lightCombo.size() || lightHits.size() != lightCombo.size()) {
+            throw new IllegalArgumentException("one combo window and one hit time per light stage");
+        }
+    }
+
+    /**
+     * <b>hf_man</b>: a Minecraft-shaped body (472 triangles on the 64×64 skin layout, 1 unit = 1
+     * block) with a katana skinned to the tool joints — the scabbard on {@code Tool_L}, the blade
+     * on {@code Tool_R} — so drawing and sheathing are pure bone animation and the whole weapon is
+     * one mesh with two materials. 38 joints, 104 clips, of which these are used.
+     *
+     * <p>What the file does not have, and what is done about it:
+     * <ul>
+     *   <li><b>No sheathed run.</b> The sheathed set walks, and the walk's play rate follows the
+     *       speed ({@link SwordCharacterExample#WALK_RATE}); a clip played faster is a jog, a clip
+     *       replaced by the armed run would put the blade in the hand.</li>
+     *   <li><b>No jump without the blade.</b> Sheathed, the body keeps its locomotion pose in the
+     *       air, which is what a vanilla player does.</li>
+     *   <li><b>No crouch, swim, climb or flight</b>, so no such states — a state fed a stand-in is
+     *       worse than none (see {@link ClipSet#MC_MAN}).</li>
+     *   <li>⚠️ <b>The three locomotion loops were exported with their root joint 5 blocks below
+     *       the floor</b> — {@code 收刀走路}, {@code 持刀走路}, {@code 持刀跑步(无切换待机)} (and
+     *       {@code RT收刀}, unused). The example writes lifted copies; the fix belongs in the
+     *       Blender file.</li>
+     * </ul>
+     *
+     * <p>Windows and hits, in seconds into each stage, read off the file: the light stages hand
+     * over at 0.383 / 0.433 / 0.367 (pose distance 0.60 / 0.00 / 0.84 to the next stage's first
+     * frame) and the blade peaks at 0.35 / 0.30 / 0.20 / 0.70; the heavy peaks at 0.90, the finisher
+     * — {@code XY拆}, the back half of {@code XY} from the first stage's cancel point, an exact
+     * match at 0.500 — at 0.85. The {@code .001} variants are different takes, not duplicates.
+     */
+    public static final SwordSet HF_MAN = new SwordSet(
+            "Cube",
+            "收刀待机", "收刀走路",
+            "持刀待机", "持刀走路", "持刀跑步(无切换待机)",
+            "待机过渡持刀", "收刀待机过渡",
+            "跳持刀上40", "跳持刀下40",
+            List.of("X", "XX", "XXX", "XXXX"),
+            List.of(0.383f, 0.433f, 0.367f, 0f),
+            List.of(0.35f, 0.30f, 0.20f, 0.70f),
+            "Y", 0.90f,
+            "XY拆", 0.50f, 0.85f,
+            "闪避前", "闪避",
+            Map.of("收刀走路", 5f, "持刀走路", 5f, "持刀跑步(无切换待机)", 5f));
+
+    /** Whether the armed set can leave the ground with its own clips. */
+    public boolean hasJump() {
+        return jumpUp != null && jumpDown != null;
+    }
+
+    public boolean hasHeavy() {
+        return heavy != null;
+    }
+
+    /** A finisher needs the heavy montage to live in. */
+    public boolean hasFinisher() {
+        return heavy != null && finisher != null;
+    }
+}

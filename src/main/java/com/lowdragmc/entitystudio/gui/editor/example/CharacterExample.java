@@ -191,9 +191,9 @@ public final class CharacterExample {
      * already past it — a blend space whose samples straddle the speed a character actually travels
      * at spends its whole life cross-fading two clips at half weight, which looks like neither.
      */
-    private static final float WALK_SPEED = 1.6f;
-    private static final float RUN_SPEED = 4.317f;
-    private static final float SPRINT_SPEED = 5.6f;
+    static final float WALK_SPEED = 1.6f;
+    static final float RUN_SPEED = 4.317f;
+    static final float SPRINT_SPEED = 5.6f;
     private static final float CROUCH_SPEED = 1.3f;
     private static final float SWIM_SPEED = 3.0f;
 
@@ -404,7 +404,7 @@ public final class CharacterExample {
      * The cache is regenerated on every import, so the flag cannot live there; hence the copy. A clip
      * with no travel, or one already offering it, is used where it is.
      */
-    private static String offeringRootMotion(String assetName, String ref, @Nullable Clip clip) {
+    static String offeringRootMotion(String assetName, String ref, @Nullable Clip clip) {
         if (clip == null || clip.rootMotion() == null || clip.enableRootMotion()) {
             return ref;
         }
@@ -412,7 +412,7 @@ public final class CharacterExample {
     }
 
     @Nullable
-    private static SourceModel findSourceOrNull(String name) {
+    static SourceModel findSourceOrNull(String name) {
         try {
             return findSource(name);
         } catch (IllegalStateException missing) {
@@ -740,14 +740,14 @@ public final class CharacterExample {
     }
 
     /** A {@code Set Variable} fed by a movement reader, appended to the execution chain. */
-    private static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, NodeModel mover,
+    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, NodeModel mover,
                                      Class<? extends com.lowdragmc.kilagraph.graph.core.AnnotatedNode> reader,
                                      String variable, float x, float y) {
         NodeModel node = read(event, mover, reader, x, y);
         return set(event, previous, "next", variable, node, "out", x + 280, y);
     }
 
-    private static NodeModel read(CustomGraphModelImpl event, NodeModel mover,
+    static NodeModel read(CustomGraphModelImpl event, NodeModel mover,
                                   Class<? extends com.lowdragmc.kilagraph.graph.core.AnnotatedNode> reader,
                                   float x, float y) {
         NodeModel node = addNode(event, reader, new Vector2f(x, y));
@@ -755,7 +755,7 @@ public final class CharacterExample {
         return node;
     }
 
-    private static NodeModel set(CustomGraphModelImpl event, NodeModel previous, String previousPort,
+    static NodeModel set(CustomGraphModelImpl event, NodeModel previous, String previousPort,
                                  String variable, NodeModel value, String valuePort,
                                  float x, float y) {
         NodeModel node = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, y));
@@ -765,7 +765,7 @@ public final class CharacterExample {
         return node;
     }
 
-    private static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable declare(
+    static com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariable declare(
             AnimationBlueprint blueprint, VarType type, String name) {
         var variable = blueprint.addVariable(type);
         blueprint.renameVariable(variable, name);
@@ -910,7 +910,7 @@ public final class CharacterExample {
     }
 
     /** A state whose body plays a blend space driven by {@code Speed} (and {@code Direction}). */
-    private static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
+    static NodeModel blendSpaceState(AnimStateMachineGraphModel sm, String name, String ref,
                                              boolean twoDimensional, float x, float y) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
@@ -935,8 +935,8 @@ public final class CharacterExample {
     }
 
     /** A state whose body plays one clip. */
-    private static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
-                                       boolean loop, float x, float y) {
+    static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
+                               boolean loop, float x, float y) {
         return clipState(sm, name, clipRef, loop, x, y, null);
     }
 
@@ -948,8 +948,8 @@ public final class CharacterExample {
      * express that — it interpolates <i>poses</i>, and what is wanted here is the same pose sequence
      * at a different speed and sign.
      */
-    private static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
-                                       boolean loop, float x, float y, @Nullable String rateVar) {
+    static NodeModel clipState(AnimStateMachineGraphModel sm, String name, String clipRef,
+                               boolean loop, float x, float y, @Nullable String rateVar) {
         AnimGraph body = new AnimGraph(true);
         sm.addLocalSubgraph(body.graphModel);
         NodeModel state = sm.createNodeWithType(StateNodeModel.class, name, new Vector2f(x, y), null,
@@ -975,8 +975,8 @@ public final class CharacterExample {
     // ---- transitions ----
 
     /** {@code from → to} when {@code variable} is {@code wanted}. */
-    private static void boolRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                                 String variable, boolean wanted, float duration) {
+    static void boolRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                         String variable, boolean wanted, float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         wire(rule, readBool(rule, variable, wanted, -260, 0), "out", result, "in");
@@ -984,9 +984,9 @@ public final class CharacterExample {
     }
 
     /** {@code from → to} when two booleans both say so. */
-    private static void boolPair(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                                 String first, boolean wantedFirst,
-                                 String second, boolean wantedSecond, float duration) {
+    static void boolPair(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                         String first, boolean wantedFirst,
+                         String second, boolean wantedSecond, float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel and = addNode(rule, ExprEditorNodes.And.class, new Vector2f(-160, 40));
@@ -997,9 +997,9 @@ public final class CharacterExample {
     }
 
     /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number > above}. */
-    private static void boolBranch(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                                   String variable, boolean wanted, String number, float above,
-                                   float duration) {
+    static void boolBranch(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                           String variable, boolean wanted, String number, float above,
+                           float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         NodeModel value = addNode(rule, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 120));
@@ -1022,8 +1022,8 @@ public final class CharacterExample {
      * have to be re-tuned every time the clip's length changes, and would be silently wrong until
      * somebody noticed the take-off pose cutting off.
      */
-    private static void exitTimeRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
-                                     float fraction, float duration) {
+    static void exitTimeRule(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                             float fraction, float duration) {
         CustomGraphModelImpl rule = ruleFor(sm, from, to);
         NodeModel result = require(rule, RuleResultEditorNode.class);
         setInputConstant(result, "in", true);
@@ -1032,8 +1032,8 @@ public final class CharacterExample {
         setOption(result, "duration", duration);
     }
 
-    private static NodeModel readBool(CustomGraphModelImpl rule, String variable, boolean wanted,
-                                      float x, float y) {
+    static NodeModel readBool(CustomGraphModelImpl rule, String variable, boolean wanted,
+                              float x, float y) {
         NodeModel get = addNode(rule, GetVariableEditorNodes.GetBool.class, new Vector2f(x, y));
         setOption(get, "var", variable);
         if (wanted) {
@@ -1045,8 +1045,8 @@ public final class CharacterExample {
     }
 
     /** Creates the transition and hands back its rule graph, which the wire creates eagerly. */
-    private static CustomGraphModelImpl ruleFor(AnimStateMachineGraphModel sm, NodeModel from,
-                                                NodeModel to) {
+    static CustomGraphModelImpl ruleFor(AnimStateMachineGraphModel sm, NodeModel from,
+                                        NodeModel to) {
         var wire = connect(sm, from, "out", to, "in");
         var rule = sm.ruleGraphFor(wire.getUid());
         if (rule == null) {
@@ -1110,7 +1110,7 @@ public final class CharacterExample {
 
     // ---- writing into the project ----
 
-    private static SourceModel findSource(String name) {
+    static SourceModel findSource(String name) {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
             if (entry.getValue().equalsIgnoreCase(name)) {
                 SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
@@ -1122,7 +1122,7 @@ public final class CharacterExample {
         throw new IllegalStateException("no source model called '" + name + "' — import one first");
     }
 
-    private static String refOf(Resource<?> resource, String name) {
+    static String refOf(Resource<?> resource, String name) {
         for (var entry : AssetLookup.listRefs(resource)) {
             if (entry.getValue().equalsIgnoreCase(name)) {
                 return entry.getKey();
@@ -1131,7 +1131,7 @@ public final class CharacterExample {
         return "";
     }
 
-    private static String writeBlendSpace(BlendSpace space, String name) {
+    static String writeBlendSpace(BlendSpace space, String name) {
         return writeAsset(BlendSpaceResource.INSTANCE, name, space);
     }
 
@@ -1155,7 +1155,7 @@ public final class CharacterExample {
      * failure is "the server cannot read prefabs".
      */
     /** Straight to the file the id names — see {@code PrefabLoader}. */
-    private static ResourceLocation writePrefab(String name, ESObject root) {
+    static ResourceLocation writePrefab(String name, ESObject root) {
         String path = PrefabLoader.nameFrom(name);
         if (path == null) {
             throw new IllegalStateException("'" + name + "' cannot name a prefab — "

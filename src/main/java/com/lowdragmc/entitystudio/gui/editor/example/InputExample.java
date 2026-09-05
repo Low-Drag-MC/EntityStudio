@@ -397,7 +397,7 @@ public final class InputExample {
     }
 
     /** A montage node with its montage pin's constant set; an empty one means "any montage". */
-    private static NodeModel montageNode(CustomGraphModelImpl model,
+    static NodeModel montageNode(CustomGraphModelImpl model,
                                          Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
                                          String montage, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
@@ -406,7 +406,7 @@ public final class InputExample {
     }
 
     /** {@code {key: <from.port>}} — the one argument the attack RPCs carry. */
-    private static NodeModel keyTag(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
+    static NodeModel keyTag(CustomGraphModelImpl model, NodeModel from, String port, float x, float y) {
         NodeModel create = GraphAuthoring.addNode(model, NbtCreateNode.class, new Vector2f(x, y));
         NodeModel put = GraphAuthoring.addNode(model, NbtSetNode.class, new Vector2f(x + 200, y));
         // ⚠️ the enum constant, not its name — a String here leaves the option at its default
@@ -418,7 +418,7 @@ public final class InputExample {
     }
 
     /** The key out of an RPC's arguments. */
-    private static NodeModel readKey(CustomGraphModelImpl model, NodeModel rpc, float x, float y) {
+    static NodeModel readKey(CustomGraphModelImpl model, NodeModel rpc, float x, float y) {
         NodeModel get = GraphAuthoring.addNode(model, NbtGetNode.class, new Vector2f(x, y));
         GraphAuthoring.setOption(get, "valueType", NbtValueType.INT);
         GraphAuthoring.setInputConstant(get, "key", KEY);
@@ -431,21 +431,21 @@ public final class InputExample {
      * swizzle is how the second one gets there. The same shape the four movement keys use to feed
      * one 2D Move.
      */
-    private static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier
+    static com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier
             swizzleForLook() {
         var swizzle = new com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier();
         swizzle.order = com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier.Order.YXZ;
         return swizzle;
     }
 
-    private static NodeModel event(CustomGraphModelImpl model, String action, float y) {
+    static NodeModel event(CustomGraphModelImpl model, String action, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.InputActionEvent.class,
                 new Vector2f(0, y));
         GraphAuthoring.setOption(node, EsInputNodes.ACTION_OPTION, action);
         return node;
     }
 
-    private static NodeModel flagNode(CustomGraphModelImpl model, String flag, float x, float y) {
+    static NodeModel flagNode(CustomGraphModelImpl model, String flag, float x, float y) {
         NodeModel node = GraphAuthoring.addNode(model, EsInputNodes.SetFlag.class,
                 new Vector2f(x, y));
         GraphAuthoring.setOption(node, "flag", flag);
@@ -453,7 +453,7 @@ public final class InputExample {
     }
 
     /** "While this action is triggering, this flag is set." The whole of three of the five. */
-    private static void flagEvent(CustomGraphModelImpl model, String action, String flag, float y) {
+    static void flagEvent(CustomGraphModelImpl model, String action, String flag, float y) {
         NodeModel node = event(model, action, y);
         GraphAuthoring.wire(model, node, "triggered", flagNode(model, flag, 320, y), "trigger");
     }

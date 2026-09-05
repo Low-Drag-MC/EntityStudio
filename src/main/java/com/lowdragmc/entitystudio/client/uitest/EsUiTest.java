@@ -124,7 +124,7 @@ public final class EsUiTest {
      * <p>Getting it wrong is quiet — the character simply faces backwards, which reads as a bug in
      * the renderer or the mover rather than as an import setting.
      */
-    private static final Set<String> AUTHORED_FACING_FORWARD = Set.of("mc_man.glb", "mc_man_fist.glb");
+    private static final Set<String> AUTHORED_FACING_FORWARD = Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb");
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not
