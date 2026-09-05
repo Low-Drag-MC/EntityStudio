@@ -59,6 +59,9 @@ public class CharacterScenario implements UIScenario {
     private static final String ROLL_TAPPED = "es.character.roll.tapped";
     private static final String ROLL_TAP_X = "es.character.roll.tap_x";
     private static final String ROLL_TAP_Z = "es.character.roll.tap_z";
+    /** Where the roll left the player, for the walk that has to work again afterwards. */
+    private static final String AFTER_ROLL_X = "es.character.roll.after_x";
+    private static final String AFTER_ROLL_Z = "es.character.roll.after_z";
     private static final String ROLL_SEEN = "es.character.roll.seen";
     private static final String ROLL_PREDICTED = "es.character.roll.predicted";
     private static final String ROLL_MOVE_SEEN = "es.character.roll.move_seen";
@@ -506,6 +509,46 @@ public class CharacterScenario implements UIScenario {
                 return Boolean.TRUE.equals(ctx.get(ROLL_SEEN));   // over, having been seen
             });
             g.step("let go of everything", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            // ⚠️⚠️ Reported from a real session: after the roll the body "walked back, then left,
+            // then right on its own" and only then answered the keys. The montage is four unlinked
+            // one-second sections (F, B, L, R); its root-motion move was being left to expire on
+            // the ASSET's length, so a forward roll ended after a second while its move played the
+            // other three sections' travel into a body nobody was steering. The move has to go
+            // when the montage does — asked here, the moment the roll is over.
+            g.settleMs(200).step("a moment after the roll", ctx -> {});
+            g.check("the roll took its root-motion move with it", ctx -> {
+                var mover = playerMover(ctx);
+                var moves = mover == null ? null : mover.state().layered.moves();
+                ctx.log("layered moves after the roll = " + moves);
+                return moves != null && moves.stream().noneMatch(move -> move instanceof MontageRootMotionMove);
+            });
+            // and the plain walk the first group measured works again, right away
+            g.settleMs(200).step("stand still for a moment", ctx -> {});
+            g.step("remember where the roll left the player", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(AFTER_ROLL_X, player == null ? Double.NaN : player.getX());
+                ctx.put(AFTER_ROLL_Z, player == null ? Double.NaN : player.getZ());
+            });
+            g.settleMs(1500).step("hold W again, after the roll", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.forward(player);
+                }
+            });
+            g.check("and the body walks again, as it did before the roll", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double dx = player == null ? 0 : player.getX() - ctx.<Double>get(AFTER_ROLL_X);
+                double dz = player == null ? 0 : player.getZ() - ctx.<Double>get(AFTER_ROLL_Z);
+                double moved = Math.sqrt(dx * dx + dz * dz);
+                ctx.log("after the roll, holding W for 1.5 s moved the body " + moved);
+                return moved > 1.0;
+            });
+            g.step("let go again", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
                     HeldKeys.release(player);

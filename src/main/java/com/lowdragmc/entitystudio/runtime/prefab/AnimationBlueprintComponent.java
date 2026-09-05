@@ -534,11 +534,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 return;
             }
             carried = -1;
-            // ⚠️ Only an interrupted montage takes its move with it. One that ran its length is
-            // left to finish on its own duration: this component ticks after the mover, so the
-            // tick the montage ends on has not been solved yet, and cancelling here would drop
-            // that last tick's travel every time — the body a step short of where the animation went.
-            var mover = interrupted ? hostMover() : null;
+            // ⚠️⚠️ Every end takes the move with it, interrupted or not. A review once changed this
+            // to let a montage that "ran its length" expire on the move's own duration, to save the
+            // last tick of travel — but that duration is the ASSET's remaining length, and a montage
+            // ends where its section chain ends: the example's dodge is four one-second sections
+            // (F, B, L, R) with no links, so a forward roll ended after a second while its move
+            // ran three seconds more, playing the backward, left and right rolls' travel into a
+            // body whose author had let go of every key. The last tick's travel was never at
+            // stake: this component ticks after the mover, so the tick the montage ends on is
+            // already solved when this runs.
+            var mover = hostMover();
             if (mover != null) {
                 mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             }

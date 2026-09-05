@@ -138,6 +138,59 @@ public class MontageMoverGameTest {
         helper.succeed();
     }
 
+    /**
+     * A montage ends where its section chain ends, not where its asset does — and its move has to
+     * go with it. Four unlinked one-second sections over four lunges, the example's dodge in
+     * miniature: the first plays out at a second and the montage ends, while the move's own
+     * duration — the asset's four seconds — has three to run. Left to expire on that, it played the
+     * other sections' travel into a body nobody was steering: a player's forward roll was followed
+     * by a backward, a left and a right one on their own (reported from a real session).
+     *
+     * <p>The driver advances the montage a sixtieth per call and the move a twentieth, so the
+     * move's clock runs three times faster than the montage's: at the montage's end the move has
+     * used about three of its four seconds — still running, which is what makes the leftover
+     * observable here at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageEndingBeforeItsAssetTakesItsMoveWithIt(GameTestHelper helper) {
+        Clip lunge = lunge();
+        java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments = new java.util.ArrayList<>();
+        java.util.List<com.lowdragmc.entitystudio.core.montage.MontageSection> sections = new java.util.ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            segments.add(new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), i, 1f));
+            sections.add(new com.lowdragmc.entitystudio.core.montage.MontageSection("S" + i, i));
+        }
+        Montage montage = new Montage("four_lunges", Montage.DEFAULT_GROUP,
+                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
+                ESGameTestHelpers.noBlend(),
+                new com.lowdragmc.entitystudio.core.montage.MontageBlend(0.1f,
+                        com.lowdragmc.entitystudio.core.montage.AlphaBlendOption.LINEAR, ""),
+                -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        assertTrue(helper, "and queued its move", mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove));
+        int calls = 0;
+        while (!component.montages().instances().isEmpty() && calls < 120) {
+            frameThenTick(pigOf);
+            calls++;
+        }
+        assertTrue(helper, "the first section ran out and the montage ended on its own, after " + calls + " calls", calls < 120);
+        assertTrue(helper, "the move went with it rather than living on the asset's length: " + mover.state().layered.moves(),
+                mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove));
+        double whenItEnded = pigOf.getX() - x0;
+        for (int i = 0; i < 30; i++) {
+            frameThenTick(pigOf);
+        }
+        assertEq(helper, "and the body stayed where the first section left it: the other sections' travel was not played into it",
+                (float) whenItEnded, (float) (pigOf.getX() - x0), 0.3f);
+        helper.succeed();
+    }
+
     /** Stopping the montage early takes the move with it — the body does not keep lunging. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

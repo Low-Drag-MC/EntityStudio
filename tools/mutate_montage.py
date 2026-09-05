@@ -318,6 +318,17 @@ GAMETEST_MUTATIONS = [
      "                if (!pendingVariables.isEmpty()) {\n",
      "                if (!pendingVariables.isEmpty()) {\n"),
 
+    # the regression a review round shipped on 2026-09-05: a montage that ended on its own left its
+    # root-motion move to expire on the ASSET's length, playing the unplayed sections' travel into the body
+    ("a montage that ran its length leaves its root-motion move to expire on the asset's length",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "            var mover = hostMover();\n"
+     "            if (mover != null) {\n"
+     "                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);\n",
+     "            var mover = interrupted ? hostMover() : null;\n"
+     "            if (mover != null) {\n"
+     "                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);\n"),
+
     # re-anchored 2026-09-05 when the variable kinds became a registry (doc 24 §12.9)
     ("a reference variable does not follow the prefab's uuid remap",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
