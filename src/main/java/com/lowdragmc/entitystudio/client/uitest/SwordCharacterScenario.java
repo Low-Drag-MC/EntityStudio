@@ -1,0 +1,739 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SwordSet;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * <b>The sword character, end to end</b>: built from {@code hf_man.glb} by
+ * {@link SwordCharacterExample}, spawned as an NPC, then worn — and every key of
+ * {@link SwordInputExample} pressed, with the server's copy watched alongside.
+ *
+ * <p>What this proves that {@code es_character} does not:
+ * <ul>
+ *   <li>the body draws with the wearer's <b>skin</b> and the blade with its own texture — asked of
+ *       the drawer ({@link MeshDrawing#recordedTextures()}), not of a screenshot;</li>
+ *   <li>a state the script decides ({@code Armed}) reaches the pose graph here and on the server,
+ *       and the two locomotion sets switch on it;</li>
+ *   <li>a combo <b>continues</b> inside its window as a jump within one montage instance, on both
+ *       copies, and does not outside it;</li>
+ *   <li>the heavy, the standing and the moving dodge, and the sheathe, each predicted here and
+ *       served under this copy's key;</li>
+ *   <li>a combat key on a sheathed body draws first.</li>
+ * </ul>
+ *
+ * <p>Everything it writes stays, as {@code es_character}'s does: the assets are the point.
+ */
+@LDLRegisterClient(name = "es_sword", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class SwordCharacterScenario implements UIScenario {
+
+    private static final String SOURCE = "hf_man";
+    private static final String NAME = "HfMan";
+    private static final String MOUNT = "body";
+
+    private static final String BUILT = "es.sword.built";
+    private static final String START_Z = "es.sword.start_z";
+    private static final String PLAYER_START = "es.sword.player_start";
+    private static final String DRAW_KEY = "es.sword.draw.key";
+    private static final String LIGHT_KEY = "es.sword.light.key";
+    private static final String LIGHT_ID = "es.sword.light.id";
+    private static final String LIGHT_FROM = "es.sword.light.from";
+    private static final String HEAVY_KEY = "es.sword.heavy.key";
+    private static final String DODGE_TAPPED = "es.sword.dodge.tapped";
+    private static final String DODGE_X = "es.sword.dodge.x";
+    private static final String DODGE_Z = "es.sword.dodge.z";
+    private static final String DODGE_TRAVEL = "es.sword.dodge.travel";
+    private static final String DODGE_SEEN = "es.sword.dodge.seen";
+    private static final String DODGE_SECTION = "es.sword.dodge.section";
+    private static final String DODGE_MOVE_SEEN = "es.sword.dodge.move_seen";
+    private static final String DODGE_SERVED = "es.sword.dodge.served";
+    private static final String DODGE_KEY = "es.sword.dodge.key";
+    private static final String SHEATHE_KEY = "es.sword.sheathe.key";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "movement", "animation", "montage")
+                .guiScale(2).scenarioTimeoutMs(600_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        List<String> serverWindows = new CopyOnWriteArrayList<>();
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        s.settleMs(1500).step("build the sword character", ctx -> {
+            SwordCharacterExample.Installed built =
+                    SwordCharacterExample.install(SOURCE, SwordSet.HF_MAN, NAME, 180f);
+            ctx.put(BUILT, built);
+            ctx.log("prefab " + built.prefabRef() + ", blueprint " + built.blueprintRef());
+            ctx.log("skin material " + built.skinMaterialRef());
+            ctx.log("montages: " + built.drawMontageRef() + ", " + built.sheatheMontageRef() + ", "
+                    + built.lightMontageRef() + ", " + built.heavyMontageRef() + ", " + built.dodgeMontageRef());
+            ctx.log("lifted clips " + built.liftedClips() + ", missing " + built.missingClips());
+        });
+
+        s.group("it built what it says it built", g -> g
+                .check("a prefab and a blueprint", ctx -> built(ctx).prefabRef() != null
+                        && !built(ctx).blueprintRef().isEmpty())
+                .check("a skin material for the body", ctx -> !built(ctx).skinMaterialRef().isEmpty())
+                .check("the five montages", ctx -> !built(ctx).drawMontageRef().isEmpty()
+                        && !built(ctx).sheatheMontageRef().isEmpty() && !built(ctx).lightMontageRef().isEmpty()
+                        && built(ctx).heavyMontageRef() != null && !built(ctx).dodgeMontageRef().isEmpty())
+                .check("the armed jump states and the finisher, which this file has",
+                        ctx -> built(ctx).jumpStates() && built(ctx).finisher())
+                // the three loops the exporter left underground, and nothing this set names is missing
+                .check("the three lifted loops, and no missing clip", ctx -> {
+                    ctx.log("lifted " + built(ctx).liftedClips() + " as " + built(ctx).liftedClipRefs());
+                    return built(ctx).liftedClips().size() == 3 && built(ctx).liftedClipRefs().size() == 3
+                            && built(ctx).missingClips().isEmpty();
+                })
+                // and lifted means lifted: the copy's root stands on the floor where the source's
+                // was five blocks under it. Asked of the asset, since a copy that was never raised
+                // would still be counted
+                .check("and a lifted loop's root really stands above the floor", ctx -> {
+                    for (String ref : built(ctx).liftedClipRefs()) {
+                        var clip = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
+                        String root = clip == null || clip.rootMotion() == null ? null : clip.rootMotion().jointName();
+                        float y = Float.NaN;
+                        for (int i = 0; clip != null && i < clip.trackCount(); i++) {
+                            var track = clip.track(i);
+                            if (track.jointName().equals(root)
+                                    && track.path() == com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION) {
+                                y = track.copyValues()[1];
+                            }
+                        }
+                        ctx.log(ref + ": root Y at its first key = " + y);
+                        if (!(y > 0.3f)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+
+        // ---- as an NPC ----
+
+        // ⚠️ Scenarios build where the player stands and not all of them take it down: in a shard
+        // this one followed the push scenario and its subject spawned into a bubble column, where a
+        // walk goes nowhere. Open ground is a long way from wherever the previous scenario was.
+        s.server("walk out to open ground", sc -> {
+            var player = sc.player();
+            double x = player.getX() + 120, z = player.getZ() + 120;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            // ⚠️ Load the chunk first. The heightmap of a chunk that is not loaded yet answers the
+            // world's floor, and under a parallel run the destination is not loaded: the player was
+            // teleported into the void, the subject spawned falling beside them, and the walk that
+            // "went nowhere" was a body dropping through bedrock.
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(x, y, z, 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.SPECTATOR)
+                .server("spawn it", sc -> {
+                    var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + built(sc).prefabRef());
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        frameSubject(s);
+
+        s.group("sheathed and standing: the skin on the body, the blade's own texture on the blade", g -> {
+            g.timeoutMs(15_000).waitUntil("the graph resolves", ctx -> instance(ctx) != null);
+            g.check("it idles in the sheathed set, and the armed bit is off", ctx -> {
+                ctx.log("states " + states(ctx) + ", armed " + paramOf(EsUiTest.studioBlueprint(ctx), SwordCharacterExample.ARMED));
+                return states(ctx).contains(SwordCharacterExample.SHEATHED_IDLE)
+                        && !states(ctx).contains(SwordCharacterExample.ARMED_GROUND)
+                        && away(paramOf(EsUiTest.studioBlueprint(ctx), SwordCharacterExample.ARMED));
+            });
+            g.step("watch what the drawer binds", ctx -> MeshDrawing.recordTextures(true));
+            // an NPC has no profile, so it gets the default skin its UUID picks — exactly what vanilla
+            // does for a player it knows nothing about
+            // by material, not as a flat set: the skin on the blade and the blade's texture on the
+            // body would pass a set
+            g.timeoutMs(10_000).waitUntil("the skin material drew with the default skin and the blade's materials with hf_murasama", ctx -> {
+                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                Map<String, ResourceLocation> drawn = MeshDrawing.recordedTexturesByMaterial();
+                ctx.log("bound " + drawn);
+                return entity != null && skinAndBlade(drawn, DefaultPlayerSkin.get(entity.getUUID()).texture());
+            });
+            g.check("and nothing fell back to the CPU", ctx -> MeshDrawing.cpuSkinFallbackCount() == 0);
+            g.step("stop watching", ctx -> MeshDrawing.recordTextures(false));
+            g.screenshot("70_sword_sheathed_idle");
+        });
+
+        s.server("give it something to steer it", sc -> {
+            MovementComponent found = mover(sc);
+            if (found.owner() == null) {
+                throw new IllegalStateException("the mover is not on a tree");
+            }
+            found.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        });
+        s.group("the sheathed walk, sped up to the body's speed", g -> {
+            g.step("remember where it stands", ctx -> ctx.put(START_Z, (double) EsUiTest.studioEntity(ctx).getZ()));
+            EsUiTest.esCommand(g, "walk 4");
+            g.timeoutMs(15_000).waitUntil("it walks in the sheathed set", ctx -> {
+                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                var mover = entity == null ? null : entity.esMovement();
+                ctx.log("walk poll: states " + states(ctx) + ", speed "
+                        + paramOf(EsUiTest.studioBlueprint(ctx), CharacterExample.SPEED)
+                        + ", mover " + (mover == null ? "none" : mover.horizontalSpeed())
+                        + ", at " + (entity == null ? "?" : entity.position()));
+                return states(ctx).contains(SwordCharacterExample.SHEATHED_WALK)
+                        && paramOf(EsUiTest.studioBlueprint(ctx), CharacterExample.SPEED) > 1.5f;
+            });
+            g.check("the walk plays faster than the clip, because the body is faster than the clip", ctx -> {
+                float rate = paramOf(EsUiTest.studioBlueprint(ctx), SwordCharacterExample.WALK_RATE);
+                ctx.log("walk rate " + rate);
+                return rate > 1.5f && rate <= 3f;
+            });
+            g.timeoutMs(15_000).waitUntil("and it has gone somewhere", ctx -> {
+                StudioEntity entity = EsUiTest.studioEntity(ctx);
+                return entity != null && Math.abs(entity.getZ() - ctx.<Double>get(START_Z)) > 3.0;
+            });
+        });
+        frameSubject(s);
+        s.screenshot("71_sword_sheathed_walk");
+        EsUiTest.esCommand(s, "walk 0");
+        s.server("clear the NPC", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es clear"));
+
+        // ---- worn ----
+
+        s.setGameMode(GameType.SURVIVAL)
+                .server("stand the player up facing +Z", sc -> {
+                    var player = sc.player();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                    player.setDeltaMovement(0, 0, 0);
+                })
+                .server("wear the character", sc -> sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s " + MOUNT + " " + built(sc).prefabRef() + " replace"));
+        s.step("look at the character", ctx ->
+                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+
+        s.group("worn: the same prefab walks the player, wearing the player's own skin", g -> {
+            g.timeoutMs(20_000).waitUntil("the client takes the controls", ctx ->
+                    playerMover(ctx) != null && playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+            g.timeoutMs(15_000).waitUntil("their own copy of the graph resolves", ctx -> {
+                var blueprint = playerBlueprint(ctx);
+                return blueprint != null && blueprint.instance() != null;
+            });
+            g.step("remember where the player was", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(PLAYER_START, player == null ? Double.NaN : player.getZ());
+            });
+            g.step("watch what the drawer binds", ctx -> MeshDrawing.recordTextures(true));
+            g.settleMs(2000).step("hold W", ctx -> hold(ctx));
+            g.check("the player walked", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double moved = player == null ? 0 : Math.abs(player.getZ() - ctx.<Double>get(PLAYER_START));
+                ctx.log("player travelled " + moved);
+                return moved > 3.0;
+            });
+            g.check("in the sheathed walk", ctx -> {
+                var blueprint = playerBlueprint(ctx);
+                ctx.log("player states " + statesOf(blueprint) + ", speed " + paramOf(blueprint, CharacterExample.SPEED));
+                return statesOf(blueprint).contains(SwordCharacterExample.SHEATHED_WALK)
+                        && paramOf(blueprint, CharacterExample.SPEED) > 1.5f;
+            });
+            g.check("and the skin material drew with THIS player's skin, the blade's with hf_murasama", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                Map<String, ResourceLocation> drawn = MeshDrawing.recordedTexturesByMaterial();
+                ctx.log("bound " + drawn + "; the player's skin is " + (player == null ? null : player.getSkin().texture()));
+                return player != null && skinAndBlade(drawn, player.getSkin().texture());
+            });
+            g.step("stop watching, and let go", ctx -> {
+                MeshDrawing.recordTextures(false);
+                release(ctx);
+            });
+            g.screenshot("72_sword_worn");
+        });
+
+        s.group("R draws the blade: predicted here, served under the same key, and the armed set takes over", g -> {
+            // ⚠️ Each window is recorded WITH the section it opened in ("DamageWindow@2"). Stage 2's
+            // window opens 0.2 s after the jump — sooner than the harness gets through the steps
+            // between seeing the jump and any "clear the list" step — so only a tag taken at fire
+            // time can tell stage 2's window from stage 1's.
+            g.step("listen on the server for every window", ctx -> {
+                serverWindows.clear();
+                var blueprint = serverBlueprint(ctx);
+                if (blueprint != null) {
+                    blueprint.montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
+                            serverWindows.add(notifyName + "@" + sectionOf(blueprint, instanceId));
+                        }
+                    });
+                }
+            });
+            g.settleMs(300).step("press R", ctx -> HeldKeys.raw(SwordInputExample.DRAW_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the draw plays here at once, under a prediction key", ctx -> {
+                MontageInstance draw = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DRAW);
+                if (draw == null || draw.predictionKey() == 0) {
+                    return false;
+                }
+                ctx.put(DRAW_KEY, draw.predictionKey());
+                return true;
+            });
+            g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
+                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.DRAW, ctx.get(DRAW_KEY)));
+            g.timeoutMs(10_000).waitUntil("and both copies now say the blade is out", ctx -> {
+                float here = paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED);
+                float there = serverArmed(ctx);
+                ctx.log("armed here " + here + ", on the server " + there);
+                return here > 0.5f && there > 0.5f;
+            });
+            g.timeoutMs(10_000).waitUntil("the draw is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+            // the armed set is the one running now, and the sheathed one is no longer updated at
+            // all: a blend that never switched would still list both
+            g.timeoutMs(5_000).waitUntil("and the pose graph runs the armed set alone, still armed", ctx -> {
+                var blueprint = playerBlueprint(ctx);
+                List<String> states = statesOf(blueprint);
+                ctx.log("player states " + states + ", armed " + paramOf(blueprint, SwordCharacterExample.ARMED));
+                return states.contains(SwordCharacterExample.ARMED_GROUND)
+                        && !states.contains(SwordCharacterExample.SHEATHED_IDLE)
+                        && !states.contains(SwordCharacterExample.SHEATHED_WALK)
+                        && paramOf(blueprint, SwordCharacterExample.ARMED) > 0.5f;
+            });
+            g.screenshot("73_sword_armed_idle");
+        });
+
+        s.group("a left click attacks, and a second click inside the window continues the chain", g -> {
+            g.step("remember where the player stands", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(LIGHT_FROM, player == null ? null : player.position());
+                serverWindows.clear();
+            });
+            g.settleMs(200).step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the first stage plays here, under a prediction key", ctx -> {
+                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                if (light == null || light.predictionKey() == 0) {
+                    return false;
+                }
+                ctx.log("light section " + light.currentSection() + ", key " + light.predictionKey());
+                ctx.put(LIGHT_KEY, light.predictionKey());
+                ctx.put(LIGHT_ID, light.instanceId());
+                return "1".equals(light.currentSection());
+            });
+            g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
+                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT, ctx.get(LIGHT_KEY)));
+            // the window opens 0.38 s into the stage; the server's copy says when, and it is the one
+            // that has to accept the continuation
+            g.timeoutMs(10_000).waitUntil("stage 1's combo window opened on the server", ctx ->
+                    serverWindows.contains(SwordCharacterExample.COMBO_WINDOW + "@1"));
+            g.step("click again, inside the window", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the SAME instance jumped to stage 2 here", ctx -> {
+                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                ctx.log("light " + (light == null ? null : light.currentSection() + " id " + light.instanceId()
+                        + " (first was " + ctx.get(LIGHT_ID) + ")"));
+                return light != null && "2".equals(light.currentSection())
+                        && light.instanceId() == ctx.<Integer>get(LIGHT_ID);
+            });
+            g.timeoutMs(10_000).waitUntil("and the server's copy is in stage 2 too", ctx -> {
+                MontageInstance light = active(serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                return light != null && "2".equals(light.currentSection()) && light.predictionKey() == ctx.<Integer>get(LIGHT_KEY);
+            });
+            // stage 1's own damage window opened before the second click; stage 2's is the one tagged @2
+            g.timeoutMs(10_000).waitUntil("stage 2's damage window opened on the server, where a hit is judged", ctx -> {
+                ctx.log("server windows " + serverWindows);
+                return serverWindows.contains(CharacterExample.DAMAGE_WINDOW + "@2");
+            });
+            g.timeoutMs(10_000).waitUntil("the chain is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+            g.check("two stages lunged the body forward by their root motion", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var from = (net.minecraft.world.phys.Vec3) ctx.get(LIGHT_FROM);
+                double moved = player == null || from == null ? 0 : player.position().subtract(from).horizontalDistance();
+                ctx.log("the two stages carried the body " + moved);
+                return moved > 1.0;
+            });
+            g.check("and the blade is still out", ctx -> paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED) > 0.5f);
+        });
+
+        s.group("a right click is the heavy", g -> {
+            g.settleMs(200).step("click", ctx -> HeldKeys.raw(SwordInputExample.HEAVY_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the heavy plays here, from its own section, under a key", ctx -> {
+                MontageInstance heavy = active(playerBlueprint(ctx), NAME + SwordCharacterExample.HEAVY);
+                if (heavy == null || heavy.predictionKey() == 0) {
+                    return false;
+                }
+                ctx.put(HEAVY_KEY, heavy.predictionKey());
+                return SwordCharacterExample.HEAVY_SECTION.equals(heavy.currentSection());
+            });
+            g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
+                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.HEAVY, ctx.get(HEAVY_KEY)));
+            // ⚠️ Empty, not "no active instance": a montage blending out is still listed and still
+            // counts as playing to the script's gate, so a key pressed in that tail is dropped —
+            // which is what the first run of this scenario did to the dodge below.
+            g.timeoutMs(10_000).waitUntil("and it is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+        });
+
+        s.group("V standing still is the back-flip, and it carries the body", g -> {
+            g.timeoutMs(8_000).waitUntil("tap V and watch the dodge until it is over", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return false;
+                }
+                if (!Boolean.TRUE.equals(ctx.get(DODGE_TAPPED))) {
+                    ctx.put(DODGE_TAPPED, true);
+                    ctx.put(DODGE_X, player.getX());
+                    ctx.put(DODGE_Z, player.getZ());
+                    ctx.put(DODGE_TRAVEL, 0.0);
+                    ctx.put(DODGE_SEEN, false);
+                    ctx.put(DODGE_MOVE_SEEN, false);
+                    ctx.put(DODGE_SERVED, false);
+                    ctx.put(DODGE_SECTION, "");
+                    ctx.put(DODGE_KEY, 0);
+                    HeldKeys.raw(SwordInputExample.DODGE_KEY);
+                    return false;
+                }
+                return watchDodge(ctx, player);
+            });
+            g.step("let go", ctx -> release(ctx));
+            g.check("it played from the back section, predicted under this copy's key", ctx -> {
+                ctx.log("dodge section " + ctx.get(DODGE_SECTION) + ", key " + ctx.get(DODGE_KEY));
+                return SwordCharacterExample.DODGE_B.equals(ctx.get(DODGE_SECTION)) && ctx.<Integer>get(DODGE_KEY) != 0;
+            });
+            g.check("its travel was a layered move in the player's own mover", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_MOVE_SEEN)));
+            g.check("and it carried the body more than a block and a half", ctx -> {
+                ctx.log("the dodge carried the body " + ctx.get(DODGE_TRAVEL));
+                return ctx.<Double>get(DODGE_TRAVEL) > 1.5;
+            });
+            g.check("the server played it too, under this copy's key", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_SERVED)));
+            g.settleMs(300).step("a moment after", ctx -> {});
+            g.check("and the dodge took its root-motion move with it", ctx -> {
+                var mover = playerMover(ctx);
+                return mover != null && mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove);
+            });
+        });
+
+        s.group("V while moving is the forward dodge", g -> {
+            g.timeoutMs(10_000).waitUntil("the back-flip is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+            g.step("turn around, so the run-up is over ground already walked", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    player.setYRot(player.getYRot() + 180f);
+                }
+                ctx.put(DODGE_TAPPED, false);
+            });
+            g.settleMs(600).step("hold W", ctx -> hold(ctx));
+            g.timeoutMs(8_000).waitUntil("tap V while walking and watch the dodge until it is over", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player == null) {
+                    return false;
+                }
+                if (!Boolean.TRUE.equals(ctx.get(DODGE_TAPPED))) {
+                    ctx.put(DODGE_TAPPED, true);
+                    ctx.put(DODGE_X, player.getX());
+                    ctx.put(DODGE_Z, player.getZ());
+                    ctx.put(DODGE_TRAVEL, 0.0);
+                    ctx.put(DODGE_SEEN, false);
+                    ctx.put(DODGE_MOVE_SEEN, false);
+                    ctx.put(DODGE_SERVED, false);
+                    ctx.put(DODGE_SECTION, "");
+                    ctx.put(DODGE_KEY, 0);
+                    HeldKeys.forwardAnd(player, SwordInputExample.DODGE_KEY);
+                    return false;
+                }
+                return watchDodge(ctx, player);
+            });
+            g.step("let go of everything", ctx -> release(ctx));
+            g.check("it played from the forward section", ctx -> {
+                ctx.log("dodge section " + ctx.get(DODGE_SECTION));
+                return SwordCharacterExample.DODGE_F.equals(ctx.get(DODGE_SECTION));
+            });
+            // the walk alone would cover that distance: what makes it a dodge is the layered move
+            g.check("as a layered move, not merely by walking", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_MOVE_SEEN)));
+            g.check("and carried the body", ctx -> ctx.<Double>get(DODGE_TRAVEL) > 1.5);
+            g.check("served under this copy's key", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_SERVED)));
+        });
+
+        s.group("R again sheathes, and the sheathed set takes over", g -> {
+            g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+            g.settleMs(400).step("press R", ctx -> HeldKeys.raw(SwordInputExample.DRAW_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the sheathe plays here, under a key", ctx -> {
+                MontageInstance sheathe = active(playerBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE);
+                if (sheathe == null || sheathe.predictionKey() == 0) {
+                    return false;
+                }
+                ctx.put(SHEATHE_KEY, sheathe.predictionKey());
+                return true;
+            });
+            g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
+                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE, ctx.get(SHEATHE_KEY)));
+            // ⚠️ "away" is 0, not "anything under a half": both readers answer −1 for a copy that
+            // has no blueprint at all, and a tree that was lost would otherwise pass as sheathed
+            g.timeoutMs(10_000).waitUntil("both copies say the blade is away", ctx ->
+                    away(paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED)) && away(serverArmed(ctx)));
+            g.timeoutMs(10_000).waitUntil("the sheathe is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
+            g.timeoutMs(5_000).waitUntil("and the pose graph runs the sheathed set alone again", ctx -> {
+                List<String> states = statesOf(playerBlueprint(ctx));
+                ctx.log("player states " + states);
+                return states.contains(SwordCharacterExample.SHEATHED_IDLE)
+                        && !states.contains(SwordCharacterExample.ARMED_GROUND);
+            });
+            g.screenshot("74_sword_sheathed_again");
+        });
+
+        s.group("a combat key on a sheathed body draws first", g -> {
+            g.settleMs(300).step("click", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
+            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("the draw plays, not an attack", ctx -> {
+                var blueprint = playerBlueprint(ctx);
+                return active(blueprint, NAME + SwordCharacterExample.DRAW) != null
+                        && active(blueprint, NAME + SwordCharacterExample.LIGHT) == null;
+            });
+            g.timeoutMs(10_000).waitUntil("and the blade is out again on both copies", ctx ->
+                    paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED) > 0.5f
+                            && serverArmed(ctx) > 0.5f);
+        });
+
+        s.teardown("back to first person", ctx ->
+                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        s.teardown("give the keyboard back", ctx -> release(ctx));
+        s.teardownServer("take the character off and clean up", sc -> {
+            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
+            sc.server().getCommands().performPrefixedCommand(source, "es clear");
+            sc.player().setGameMode(GameType.CREATIVE);
+        });
+    }
+
+    // ---- watching a dodge ----
+
+    /** One poll of the dodge: travel, the layered move, the section, the server — false while it plays. */
+    private static boolean watchDodge(TestContext ctx, LocalPlayer player) {
+        var blueprint = playerBlueprint(ctx);
+        MontageInstance dodge = active(blueprint, NAME + SwordCharacterExample.DODGE);
+        var script = ESEntityRuntime.find(player, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+        ctx.log("dodge poll: instances " + (blueprint == null ? null : blueprint.montages().instances())
+                + ", script " + (script == null ? "none" : script.runner() == null ? "no runner"
+                : script.runner().hasFailed() ? "FAILED" : "ok"));
+        double dx = player.getX() - ctx.<Double>get(DODGE_X);
+        double dz = player.getZ() - ctx.<Double>get(DODGE_Z);
+        ctx.put(DODGE_TRAVEL, Math.max(ctx.<Double>get(DODGE_TRAVEL), Math.sqrt(dx * dx + dz * dz)));
+        var mover = playerMover(ctx);
+        if (mover != null && mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove)) {
+            ctx.put(DODGE_MOVE_SEEN, true);
+        }
+        if (dodge != null) {
+            ctx.put(DODGE_SEEN, true);
+            if (dodge.predictionKey() != 0) {
+                ctx.put(DODGE_KEY, dodge.predictionKey());
+                ctx.put(DODGE_SECTION, dodge.currentSection());
+            }
+        }
+        int key = ctx.get(DODGE_KEY);
+        if (key != 0 && servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE, key)) {
+            ctx.put(DODGE_SERVED, true);
+        }
+        if (dodge != null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(ctx.get(DODGE_SEEN));
+    }
+
+    // ---- reading the subject ----
+
+    private static SwordCharacterExample.Installed built(TestContext ctx) {
+        return ctx.get(BUILT);
+    }
+
+    private static SwordCharacterExample.Installed built(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        return sc.get(BUILT);
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance instance(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
+        return blueprint == null ? null : blueprint.instance();
+    }
+
+    private static List<String> states(TestContext ctx) {
+        return statesOf(EsUiTest.studioBlueprint(ctx));
+    }
+
+    private static List<String> statesOf(@Nullable AnimationBlueprintComponent blueprint) {
+        var instance = blueprint == null ? null : blueprint.instance();
+        return instance == null ? List.of() : instance.activeStateNames();
+    }
+
+    private static float paramOf(@Nullable AnimationBlueprintComponent blueprint, String variable) {
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null) {
+            return -1f;
+        }
+        int slot = instance.paramIndex(variable);
+        return slot < 0 ? -1f : instance.getParam(slot);
+    }
+
+    /**
+     * The skin material drew with {@code skin} and every other material — the blade's two — with the
+     * blade's own texture. Asked per material, so the two cannot be swapped and still pass.
+     */
+    private static boolean skinAndBlade(Map<String, ResourceLocation> drawn, ResourceLocation skin) {
+        ResourceLocation body = drawn.get(NAME + SwordCharacterExample.SKIN);
+        if (body == null || !body.equals(skin)) {
+            return false;
+        }
+        boolean blade = false;
+        for (var entry : drawn.entrySet()) {
+            if (entry.getKey().equals(NAME + SwordCharacterExample.SKIN)) {
+                continue;
+            }
+            if (!entry.getValue().getPath().contains("hf_murasama")) {
+                return false;
+            }
+            blade = true;
+        }
+        return blade;
+    }
+
+    /** A bool parameter read as false — and read at all: the readers answer −1 when there is nothing to read. */
+    private static boolean away(float value) {
+        return value >= 0f && value < 0.5f;
+    }
+
+    /** Nothing listed at all — not even a montage blending out, which the script's gate still counts as playing. */
+    private static boolean idle(@Nullable AnimationBlueprintComponent blueprint) {
+        return blueprint != null && blueprint.montages().instances().isEmpty();
+    }
+
+    /** The section the instance is in at the moment of asking — from a montage listener, the section a notify fired in. */
+    private static String sectionOf(AnimationBlueprintComponent blueprint, int instanceId) {
+        MontageInstance instance = blueprint.montages().instance(instanceId);
+        return instance == null ? "?" : instance.currentSection();
+    }
+
+    /** The active instance of the named montage on a blueprint, or null. */
+    @Nullable
+    private static MontageInstance active(@Nullable AnimationBlueprintComponent blueprint, String montageName) {
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isActive() && montageName.equals(instance.montage().name())) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the blueprint plays (or played) the montage under exactly {@code key} — this copy's key, not one of its own. */
+    private static boolean servedUnder(@Nullable AnimationBlueprintComponent blueprint, String montageName, int key) {
+        if (blueprint == null || key == 0) {
+            return false;
+        }
+        return blueprint.montages().instances().stream()
+                .anyMatch(i -> montageName.equals(i.montage().name()) && i.predictionKey() == key);
+    }
+
+    @Nullable
+    private static AnimationBlueprintComponent playerBlueprint(TestContext ctx) {
+        return EsUiTest.blueprintOf(ctx.mc().player);
+    }
+
+    /**
+     * What the server's copy says about the blade, as {@code 1} or {@code 0} — read from its variable
+     * context, because a server evaluates no pose graph and so has no parameter to read; the context
+     * is what it replicates, and what its script's {@code Set Anim Variable} wrote into. {@code -1}
+     * while there is no component at all.
+     */
+    private static float serverArmed(TestContext ctx) {
+        var blueprint = serverBlueprint(ctx);
+        if (blueprint == null) {
+            return -1f;
+        }
+        return blueprint.animContext().getBool(SwordCharacterExample.ARMED, false) ? 1f : 0f;
+    }
+
+    /** The integrated server's copy of the player's animation component — the other side of every key. */
+    @Nullable
+    private static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
+        var server = ctx.mc().getSingleplayerServer();
+        LocalPlayer local = ctx.mc().player;
+        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
+        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+    }
+
+    @Nullable
+    private static MovementComponent playerMover(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
+    }
+
+    private static MovementComponent mover(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        for (var entity : sc.level().getEntities().getAll()) {
+            if (entity instanceof StudioEntity) {
+                MovementComponent found = ESEntityRuntime.mover(entity);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        throw new IllegalStateException("no studio_entity with a mover on the server");
+    }
+
+    private static void hold(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.forward(player);
+        }
+    }
+
+    private static void release(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.release(player);
+        }
+    }
+
+    /** Puts the camera in front of the subject, close — again before every shot, see {@code CharacterScenario}. */
+    private static void frameSubject(ScenarioBuilder s) {
+        s.server("frame the subject", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof StudioEntity studio) {
+                    sc.player().connection.teleport(studio.getX() + 2.2, studio.getY() + 1.7,
+                            studio.getZ() + 2.2, 135f, 12f);
+                    return;
+                }
+            }
+        });
+    }
+}
