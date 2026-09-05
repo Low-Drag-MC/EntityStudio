@@ -489,6 +489,27 @@ public final class ESGameTestHelpers {
             net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
             com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
             java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
+        return giveBlueprint(entity, blueprint, assets, decorate, true);
+    }
+
+    /**
+     * {@link #giveBlueprint} without resolving the graph — the shape a <b>server</b> has: the
+     * component, its montages and its variables, and no animator ever. A test on what the component
+     * does before or without a graph (a script writing a variable it has to carry to the wire) wants
+     * this one; a test on the pose wants the other.
+     */
+    public static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprintUnresolved(
+            net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate) {
+        return giveBlueprint(entity, blueprint, assets, decorate, false);
+    }
+
+    private static com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent giveBlueprint(
+            net.minecraft.world.entity.Entity entity, AnimationBlueprint blueprint,
+            com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver assets,
+            java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.prefab.ESObject> decorate,
+            boolean resolve) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 AnimGraphFrontend.translate(blueprint));
         CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(
@@ -507,7 +528,9 @@ public final class ESGameTestHelpers {
                 .host(entity).controlledBy(() -> true).adopt(instance.root());
         component.setLiveIr(() -> ir);
         component.setLiveEventGraph(() -> eventTag);
-        component.resolveNow();
+        if (resolve) {
+            component.resolveNow();
+        }
         return component;
     }
 
