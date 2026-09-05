@@ -131,6 +131,51 @@ class MontageReplicationTest {
         assertFalse(mine.isStopped());
     }
 
+    /**
+     * A combo: the owning client jumps to the next stage the frame it is pressed and sends the
+     * request. Records the authority wrote before it served the request still name the stage the
+     * jump left — and this montage's sections are <b>not</b> linked, so the guard for a copy that
+     * followed an authored link does not apply. Without the prediction mark, the copy was pulled
+     * back to the start of the stage it had just left, and jumped forward again a record later.
+     */
+    @Test
+    void aSectionThisCopyJumpedToAheadOfTheAuthorityIsNotPulledBackByAnOlderRecord() {
+        Montage unlinked = simple(clip, List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
+                NotifyEvent.point(0.3f, "Hit"));
+        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? unlinked : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(unlinked, REF, 1f, 0f, true, key);
+        authority.play(unlinked, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+        assertEquals("A", mine.currentSection(), "confirmed, in the first stage on both");
+
+        // the press: this copy continues ahead of the authority
+        assertTrue(copy.jumpToSection("B", unlinked, true));
+        assertTrue(mine.isSectionPredicted());
+        assertEquals("B", mine.currentSection());
+        // a record written before the request was served
+        authority.advance(0.1f);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        assertEquals("B", mine.currentSection(), "not dragged back to the stage the jump left");
+        assertTrue(mine.position() >= 0.5f, "nor rewound to its start: " + mine.position());
+        assertTrue(mine.isSectionPredicted(), "and still waiting for the authority to get there");
+
+        // the authority serves the request; its next record names B and the copy is under its rule again
+        assertTrue(authority.jumpToSection("B", unlinked));
+        authority.advance(0.1f);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        assertFalse(mine.isSectionPredicted(), "confirmed");
+        assertEquals("B", mine.currentSection());
+        // ⚠️ and the authority ending it is still heard while the jump is unconfirmed: a stopped
+        // record is a stop, whatever section it names
+        assertTrue(copy.jumpToSection("A", unlinked, true));
+        authority.stop(0f, null);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
+        assertTrue(mine.isStopped(), "the authority's stop reached a copy mid-prediction");
+    }
+
     @Test
     void driftWithinTheThresholdIsToleratedAndBeyondItIsCorrectedThroughTheNotifies() {
         authority.play(montage, REF, 1f, 0f, true);

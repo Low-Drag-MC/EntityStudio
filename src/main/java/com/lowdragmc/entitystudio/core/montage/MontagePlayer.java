@@ -311,10 +311,22 @@ public final class MontagePlayer {
 
     /** {@code Montage_JumpToSection}: to its start, or to its end when playing backwards. */
     public boolean jumpToSection(String section, @Nullable Montage montage) {
+        return jumpToSection(section, montage, false);
+    }
+
+    /**
+     * The same, {@code predicted} when this copy is jumping ahead of the authority it is about to
+     * ask: the jump is then held against the authority's older records until one arrives at the
+     * same section — see {@link MontageInstance#isSectionPredicted()}.
+     */
+    public boolean jumpToSection(String section, @Nullable Montage montage, boolean predicted) {
         MontageInstance instance = target(montage);
         boolean jumped = instance != null && instance.jumpToSection(section, instance.playRate() < 0f);
         if (jumped) {
             version++;
+            if (predicted) {
+                instance.markSectionPredicted();
+            }
         }
         return jumped;
     }

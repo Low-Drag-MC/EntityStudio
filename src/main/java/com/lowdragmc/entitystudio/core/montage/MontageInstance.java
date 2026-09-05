@@ -65,6 +65,8 @@ public final class MontageInstance {
     private float playRate = 1f;
     private final AlphaBlend blend = new AlphaBlend();
     private boolean interrupted;
+    /** See {@link #isSectionPredicted()}. */
+    private boolean sectionPredicted;
     private float previousWeight;
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
@@ -216,6 +218,24 @@ public final class MontageInstance {
 
     public boolean isInterrupted() {
         return interrupted;
+    }
+
+    /**
+     * Whether this copy jumped to its current section ahead of the authority and is waiting for
+     * the authority's record to arrive there — GAS's {@code bClientHasJumpedToSection}. While it
+     * is, a record still naming the section the jump left is a record written before the request
+     * was served, not a correction. See {@code MontageReplication.apply}.
+     */
+    public boolean isSectionPredicted() {
+        return sectionPredicted;
+    }
+
+    void markSectionPredicted() {
+        sectionPredicted = true;
+    }
+
+    void confirmSection() {
+        sectionPredicted = false;
     }
 
     public boolean hasRootMotion() {

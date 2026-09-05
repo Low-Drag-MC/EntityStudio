@@ -148,6 +148,19 @@ public final class MontageReplication {
             }
             applyLinks(player, local, record);
             int here = local.currentSectionIndex();
+            if (local.isSectionPredicted()) {
+                // ⚠️ This copy jumped ahead of the authority — a combo continued the frame it was
+                // pressed, with the request still on its way. A record naming the section the
+                // jump left was written before the request was served; snapping back to it played
+                // the stage from its start again and then jumped forward when the next record
+                // came. Records are held off until one arrives at the section this copy chose
+                // (GAS: bClientHasJumpedToSection, ASC_Abilities.cpp:3407); the authority ending
+                // the montage instead is still heard, above.
+                if (record.section() != here) {
+                    continue;
+                }
+                local.confirmSection();
+            }
             if (record.section() != here) {
                 // ⚠️ …unless this copy has moved on to the section the record itself says comes
                 // next. A record is written one round trip ago: near a boundary it names the

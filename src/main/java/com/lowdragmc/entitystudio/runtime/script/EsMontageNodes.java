@@ -388,8 +388,12 @@ public final class EsMontageNodes {
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Jump To Section"));
             Selection which = selectionOf(context, montageRef(ctx), "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
+            // the owning client jumps ahead of the server it is about to ask, exactly as it plays
+            // ahead of it: the jump is a prediction, and the authority's older records must not
+            // pull it back to the section it left (MontageReplication)
+            boolean predicted = context != null && context.isClient() && context.isLocallyControlled();
             boolean ok = player != null && which.valid() && section != null && !section.isEmpty()
-                    && player.jumpToSection(section, which.montage());
+                    && player.jumpToSection(section, which.montage(), predicted);
             ctx.setOutput("ok", ok);
             ctx.flow("next");
         }
