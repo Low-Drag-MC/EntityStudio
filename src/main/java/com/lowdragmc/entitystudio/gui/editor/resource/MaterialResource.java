@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -10,7 +11,6 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -44,27 +44,27 @@ public class MaterialResource extends Resource<MaterialData> {
         return MaterialData.defaultMaterial("material");
     }
 
-    /** Tiles show the base color texture (tinted by the base color), or a flat swatch when untextured. */
+    /**
+     * Tiles show the base color texture (tinted by the base color), or a flat swatch when untextured;
+     * {@code +} creates a material and a double-click edits one — see {@link MaterialAssetContainer}.
+     */
     @Override
     public ResourceProviderContainer<MaterialData> createResourceProviderContainer(IResourceProvider<MaterialData> provider) {
-        var container = super.createResourceProviderContainer(provider);
-        // drag a material tile onto a renderer's material slot (AssetRefConfigurator) to assign it
-        container.setOnDragProvider(provider::getResource);
-        container.setUiSupplier(path -> new UIElement().layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                }).style(style -> style.backgroundTexture(previewTexture(provider.getResource(path)))));
-        return container;
+        return new MaterialAssetContainer(provider);
     }
 
     /** The stale-texture case self-heals: a reimport rewrites the cache files and the tile is rebuilt. */
-    private static IGuiTexture previewTexture(@Nullable MaterialData material) {
+    static IGuiTexture previewTexture(@Nullable MaterialData material) {
         if (material == null) {
             return Icons.MATERIAL;
         }
         int tint = colorARGB(material.baseColor());
         if (material.baseColorTex().isEmpty()) {
             return new ColorRectTexture(tint);
+        }
+        if (material.usesPlayerSkin()) {
+            // a tile has no wearer: the local player's skin, which is what the preview shows too
+            return SpriteTexture.of(PlayerSkinTexture.resolve(null)).setColor(tint);
         }
         return SpriteTexture.of(ESTextureCache.get(material.baseColorTex())).setColor(tint);
     }
