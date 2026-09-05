@@ -154,16 +154,8 @@ public final class EventParams {
      * changes.
      */
     public static void refreshCallers(@Nullable GraphModel model, String eventName) {
-        if (model == null || eventName.isEmpty()) {
-            return;
-        }
-        for (var node : List.copyOf(model.getNodeModels())) {
-            if (node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
-                    && eventName.equals(caller.eventName())
-                    && node instanceof NodeModel nodeModel) {
-                nodeModel.defineNode();
-            }
+        for (NodeModel caller : callersOf(model, eventName)) {
+            caller.defineNode();
         }
     }
 
@@ -182,7 +174,9 @@ public final class EventParams {
         if (model == null) {
             return;
         }
-        for (var node : List.copyOf(model.getNodeModels())) {
+        // ⚠️ a plain copy, not List.copyOf: the node list keeps a null hole where a deleted node
+        // was, and the first undo snapshot after deleting a node serialises the graph through here
+        for (var node : new ArrayList<>(model.getNodeModels())) {
             if (node instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller
                     && node instanceof NodeModel nodeModel) {

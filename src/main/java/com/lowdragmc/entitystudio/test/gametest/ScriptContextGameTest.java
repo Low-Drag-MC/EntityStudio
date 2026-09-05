@@ -800,6 +800,39 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * Deleting the event out from under its callers — the graph model keeps a null hole in its
+     * node list where the deleted node was — neither crashes the next save (the first undo
+     * snapshot after a delete serialises the graph, which is where a real session crashed) nor
+     * strips the callers of the pins they mirrored: they keep what they last wrote down, as
+     * Unreal's call nodes keep their pins when the event is gone.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void deletingTheEventLeavesItsCallersStandingAndTheNextSaveIntact(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel hit = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(hit, EventParams.OPTION, EventParams.write(List.of(new EventParams.Param("damage", TypeHandles.FLOAT))));
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.class, new Vector2f(0, 300));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomEvent.EVENT_OPTION, "hit");
+        model.serializeNBT(Platform.getFrozenRegistry());   // the callers write down what they mirror
+        assertTrue(helper, "the caller mirrored the parameter", call.getInputsById().containsKey("p0"));
+
+        model.deleteElements(List.of(hit));
+        assertTrue(helper, "the event is gone from the declarations: " + EventParams.declaredIn(model).keySet(),
+                !EventParams.declaredIn(model).containsKey("hit"));
+        CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());   // crashed here in a real session
+        assertTrue(helper, "the graph still saves", saved != null && !saved.isEmpty());
+        EventParams.refreshCallers(model, "hit");
+        assertTrue(helper, "the caller keeps the pin it mirrored", call.getInputsById().containsKey("p0"));
+        assertEq(helper, "labelled as before", "damage", call.getInputsById().get("p0").getDisplayName().getString());
+        helper.succeed();
+    }
+
+    /**
      * A caller saved BEFORE the event it names — the order nodes were added in — still has the
      * mirrored pins, their constants and their wires after the graph is loaded again. The pins
      * follow a declaration that lives on another node, and nothing guarantees which node a load

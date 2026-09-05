@@ -157,7 +157,7 @@ GAMETEST_MUTATIONS = [
 
     ("a changed declaration never reaches its callers",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
-     "                nodeModel.defineNode();\n",
+     "            caller.defineNode();\n",
      ""),
 
     ("a graph's declared events are listed without their parameters",
@@ -199,6 +199,13 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
      "                if (captured.constant() != null) {\n                    setConstant(entry.getKey(), input, captured.constant());\n                }\n",
      ""),
+
+    # the crash a real session hit on 2026-09-05: the node list keeps a null hole where a deleted
+    # node was, and List.copyOf refuses nulls — the first undo snapshot after a delete went through here
+    ("saving after a node was deleted trips over the hole it left in the node list",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EventParams.java",
+     "        for (var node : new ArrayList<>(model.getNodeModels())) {\n            if (node instanceof ICustomNodeModel custom\n                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller\n                    && node instanceof NodeModel nodeModel) {\n                List<Param> declared",
+     "        for (var node : List.copyOf(model.getNodeModels())) {\n            if (node instanceof ICustomNodeModel custom\n                    && custom.getNode() instanceof EsLatentNodes.CustomEventCaller caller\n                    && node instanceof NodeModel nodeModel) {\n                List<Param> declared"),
 
     ("a resumed latent node waits again instead of completing",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
