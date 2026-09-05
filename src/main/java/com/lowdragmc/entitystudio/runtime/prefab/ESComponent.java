@@ -385,6 +385,24 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         }
         destroyed = true;
         onDestroy();
+        // after onDestroy, which may still want to clear or read its own: what it left behind goes
+        // with it, as Unreal clears a destroyed object's timers
+        ESTimers timers = timers();
+        if (timers != null) {
+            timers.clearAll(this);
+        }
+    }
+
+    /**
+     * The tree's timers — Unreal's world timer manager, one per prefab tree ({@link ESTimers}) —
+     * or null while this component is on no tree. Set under {@code this} as the owner, so they
+     * are cleared when the component is destroyed:
+     * <pre>{@code timers().set(this, 1.5f, this::explode);}</pre>
+     */
+    @Nullable
+    public final ESTimers timers() {
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.timers();
     }
 
     /**

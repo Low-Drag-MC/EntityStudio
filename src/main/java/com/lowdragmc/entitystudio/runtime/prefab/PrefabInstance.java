@@ -364,6 +364,16 @@ public final class PrefabInstance {
     private final ESUpdateList framing = new ESUpdateList(ESUpdateList.Phase.FRAME);
 
     /**
+     * This tree's timers — Unreal's timer manager, one per tree as Unreal keeps one per world.
+     * Advanced by whoever ticks the tree, before its components; see {@link ESTimers}.
+     */
+    private final ESTimers timers = new ESTimers();
+
+    public ESTimers timers() {
+        return timers;
+    }
+
+    /**
      * Advances every component of <b>this tree alone</b> by one tick. Both sides run this.
      *
      * <p>The frame counterpart is {@link #updateFrame(float, boolean)}, which only a client calls.
@@ -384,6 +394,7 @@ public final class PrefabInstance {
                     + " and is ticked by its ESEntityRuntime, across every mount at once — "
                     + "ticking it here would run every component of it twice this tick");
         }
+        timers.tick(ESUpdateList.TICK_SECONDS);   // before the components, as Unreal's timer manager is
         return ensure(ticking).runTick();
     }
 
@@ -455,6 +466,7 @@ public final class PrefabInstance {
         destroyed = true;
         entity = null;
         ticking.clear();
+        timers.clear();   // nothing set on a tree that is going away fires
         // detach first, which is what delivers onDisable — a component releases while it can still
         // reach what it is holding
         root.attachToTree(null);

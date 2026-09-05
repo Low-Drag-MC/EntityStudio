@@ -411,6 +411,125 @@ public final class ScriptContextGameTest {
      * from a component to its object. The tree: root (this script) → brain (two script components)
      * → hand.
      */
+    /**
+     * The latent nodes (design doc 24 §14) on the tree's timers, on the tick clock, before the
+     * components: {@code Delay} completes once its seconds have passed and ignores a trigger while
+     * pending; {@code Retriggerable Delay} fed every tick never completes; {@code Delay Until Next
+     * Tick} completes on the next tick, before that tick's components. The whole thing on an
+     * entity, through the runtime's tick, with nothing hand-fired.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theLatentNodesWaitOnTheTreesTimersAndComeBackOnATick(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        PrefabAssets.installServer(new Library(latentScript()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);   // tick 1: Begin Play arms the 0.3 s delay and the next-tick one
+        ScriptComponent root = scriptOf(helper, entity);
+        EsScriptRunner runner = root.runner();
+        assertTrue(helper, "Begin Play ran", "yes".equals(runner.variable("begun")));
+        assertTrue(helper, "and nothing latent completed in the same run: " + runner.variable("delayed"),
+                runner.variable("delayed") == null && runner.variable("nextTickAt") == null);
+        // the two Begin Play waits, and the two the first Tick armed
+        assertEq(helper, "the tree holds the four timers the first tick set", 4, root.owner().tree().timers().size());
+        ESLevelRuntime.tick(entity);   // tick 2: the timers run first, then the components
+        assertEq(helper, "Delay Until Next Tick came back on tick 2, before that tick's Tick ran (ticks was still 1)",
+                1f, ((Number) runner.variable("nextTickAt")).floatValue(), EPS);
+        for (int i = 3; i <= 6; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        assertTrue(helper, "0.25 s in, the 0.3 s delay has not completed", runner.variable("delayed") == null);
+        ESLevelRuntime.tick(entity);   // tick 7: 0.30 s of timer time since it was set
+        assertTrue(helper, "0.30 s in, it has", "yes".equals(runner.variable("delayed")));
+        for (int i = 8; i <= 20; i++) {
+            ESLevelRuntime.tick(entity);
+        }
+        // Tick arms a 0.2 s Delay every tick; while one is pending the trigger is ignored, so it
+        // completes once per 0.2 s and re-arms on the Tick that follows: ticks 5, 9, 13, 17
+        assertEq(helper, "a Delay triggered every tick completes once per wait, not once per trigger",
+                4f, ((Number) runner.variable("delayCount")).floatValue(), EPS);
+        assertTrue(helper, "a Retriggerable Delay triggered every tick never completes: " + runner.variable("retriggered"),
+                runner.variable("retriggered") == null);
+
+        // the Java API the nodes are shells over, on the same tree and the same clock
+        Object owner = new Object();
+        int[] hits = new int[1];
+        com.lowdragmc.entitystudio.runtime.prefab.ESTimers timers = root.owner().tree().timers();
+        timers.set(owner, 0.1f, () -> hits[0]++);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "not yet", 0, hits[0]);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "a Java timer on the tree fires on the runtime's tick", 1, hits[0]);
+
+        // switching the script off retires its graph, and what it was waiting for with it
+        int pending = timers.size();
+        root.setEnabled(false);
+        ESLevelRuntime.tick(entity);
+        assertTrue(helper, "the retired graph's timers were cleared (" + pending + " -> " + timers.size() + ")",
+                timers.size() < pending);
+        helper.succeed();
+    }
+
+    /**
+     * Begin Play → begun = "yes" → Delay(0.3) → delayed = "yes"; a second Begin Play → Delay Until
+     * Next Tick → nextTickAt = ticks; Tick → ticks += 1 → Delay(0.2) → delayCount += 1;
+     * Tick → Retriggerable Delay(0.2) → retriggered = "yes".
+     */
+    private static CompoundTag latentScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var ticks = (VariableDeclarationModelBase) model.createVariable("ticks", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+        var delayCount = (VariableDeclarationModelBase) model.createVariable("delayCount", float.class, 0f,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
+
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel begun = setConstant(model, "begun", "yes", 200, 0);
+        GraphAuthoring.wire(model, begin, "next", begun, "trigger");
+        NodeModel delay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
+                new Vector2f(400, 0));
+        GraphAuthoring.setInputConstant(delay, "duration", 0.3f);
+        GraphAuthoring.wire(model, begun, "next", delay, "trigger");
+        GraphAuthoring.wire(model, delay, "completed", setConstant(model, "delayed", "yes", 600, 0), "trigger");
+
+        NodeModel beginAgain = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 150));
+        NodeModel nextTick = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.DelayUntilNextTick.class, new Vector2f(200, 150));
+        GraphAuthoring.wire(model, beginAgain, "next", nextTick, "trigger");
+        var readTicksThen = model.createVariableNode(ticks, new Vector2f(400, 250), null, null);
+        NodeModel setNextTickAt = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 150));
+        GraphAuthoring.setOption(setNextTickAt, "varName", "nextTickAt");
+        model.createWire(GraphAuthoring.port(setNextTickAt, "value", true), readTicksThen.getOutputPort());
+        GraphAuthoring.wire(model, nextTick, "completed", setNextTickAt, "trigger");
+
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 400));
+        var readTicks = model.createVariableNode(ticks, new Vector2f(100, 500), null, null);
+        NodeModel addTick = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 500));
+        model.createWire(GraphAuthoring.port(addTick, PortIds.in(1), true), readTicks.getOutputPort());
+        GraphAuthoring.setInputConstant(addTick, PortIds.in(2), 1f);
+        NodeModel setTicks = setFrom(model, "ticks", addTick, "out", 300, 400);
+        GraphAuthoring.wire(model, tick, "next", setTicks, "trigger");
+        NodeModel tickDelay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
+                new Vector2f(500, 400));
+        GraphAuthoring.setInputConstant(tickDelay, "duration", 0.2f);
+        GraphAuthoring.wire(model, setTicks, "next", tickDelay, "trigger");
+        var readCount = model.createVariableNode(delayCount, new Vector2f(600, 500), null, null);
+        NodeModel addCount = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(700, 500));
+        model.createWire(GraphAuthoring.port(addCount, PortIds.in(1), true), readCount.getOutputPort());
+        GraphAuthoring.setInputConstant(addCount, PortIds.in(2), 1f);
+        NodeModel setCount = setFrom(model, "delayCount", addCount, "out", 800, 400);
+        GraphAuthoring.wire(model, tickDelay, "completed", setCount, "trigger");
+
+        NodeModel tickAgain = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 700));
+        NodeModel retrig = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.RetriggerableDelay.class, new Vector2f(200, 700));
+        GraphAuthoring.setInputConstant(retrig, "duration", 0.2f);
+        GraphAuthoring.wire(model, tickAgain, "next", retrig, "trigger");
+        GraphAuthoring.wire(model, retrig, "completed", setConstant(model, "retriggered", "yes", 400, 700), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theObjectAndComponentKitReachesEverythingInTheTree(GameTestHelper helper) {

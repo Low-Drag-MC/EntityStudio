@@ -174,6 +174,15 @@ public final class ScriptContext {
         return type.isInstance(extra) ? type.cast(extra) : null;
     }
 
+    /**
+     * The host a latent node waits on and comes back through — the script component this run
+     * belongs to — or null for a run nothing can resume (a notify script, a standalone run).
+     */
+    @Nullable
+    public LatentHost latent() {
+        return component instanceof LatentHost host ? host : null;
+    }
+
     @Override
     public String toString() {
         return "ScriptContext{owner=" + (owner == null ? "none" : owner.name())

@@ -19,6 +19,24 @@ _notify.loader.exec_module(_mod)
 
 # (suites, label, path, old, new)
 MUTATIONS = [
+    ("*ESTimersTest*",
+     "a paused timer keeps counting",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESTimers.java",
+     "            if (timer.paused) {\n                continue;\n            }\n",
+     ""),
+
+    ("*ESTimersTest*",
+     "a looping timer re-arms from now rather than from when it was due",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESTimers.java",
+     "                timer.remaining += timer.rate;\n",
+     "                timer.remaining = timer.rate;\n"),
+
+    ("*ESTimersTest*",
+     "clearAll takes every owner's timers",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/ESTimers.java",
+     "            if (timer.owner == owner) {\n",
+     "            if (true) {\n"),
+
     ("*NetRoleTest*",
      "a client's roles are swapped",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/NetRole.java",
@@ -88,6 +106,27 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsScriptNodes.java",
      "            Entity host = context == null ? null : context.hostEntity();\n            ctx.setOutput(\"entity\", host);\n            ctx.setOutput(\"ok\", host != null);",
      "            Entity host = null;\n            ctx.setOutput(\"entity\", host);\n            ctx.setOutput(\"ok\", host != null);"),
+
+    # ---- timers and the latent nodes (doc 24 §14) ----
+    ("a Delay triggered while pending starts over (it is a Retriggerable Delay)",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
+     "            if (onRetrigger == Retrigger.IGNORE) {\n                return;\n            }\n",
+     ""),
+
+    ("a mounted tree's timers are never ticked",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/entity/ESEntityRuntime.java",
+     "        for (PrefabInstance tree : instances.values()) {\n            tree.timers().tick(ESUpdateList.TICK_SECONDS);\n        }\n",
+     ""),
+
+    ("a retired graph keeps the timers its latent nodes set",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",
+     "        forgetLatentPlays();\n        forgetLatentTimers();\n",
+     "        forgetLatentPlays();\n"),
+
+    ("a resumed latent node waits again instead of completing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsLatentNodes.java",
+     "        if (resume != null && resume.node() == node) {\n",
+     "        if (false) {\n"),
 ]
 
 

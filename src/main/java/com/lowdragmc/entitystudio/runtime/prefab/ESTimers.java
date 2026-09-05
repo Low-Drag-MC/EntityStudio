@@ -1,0 +1,283 @@
+package com.lowdragmc.entitystudio.runtime.prefab;
+
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * <b>The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps
+ * one per world</b> (design doc 24 §14.3).
+ *
+ * <p>This is the Java API; the {@code Delay}, {@code Set Timer by Event} and {@code Clear Timer}
+ * script nodes are thin shells over it, so a component written in Java schedules exactly what a
+ * blueprint does, in one line:
+ * <pre>{@code
+ * timers().set(this, 1.5f, this::explode);                 // once, in a second and a half
+ * handle = timers().set(this, 0.25f, true, -1f, this::pulse); // every quarter second
+ * timers().clear(handle);
+ * }</pre>
+ *
+ * <p><b>The tick clock, both sides, before the components.</b> Timers advance by {@link #tick}
+ * once per simulation tick — on the server and on every client alike, the way {@code Begin Play}
+ * and {@code Tick} run on both — and they are advanced before the tree's components tick, where
+ * Unreal advances its timer manager at the top of {@code UWorld::Tick}. An editor tree is never
+ * ticked, so its timers never fire: nothing runs in the editor.
+ *
+ * <p><b>Owned.</b> Every timer names an owner — the component or object it belongs to — and
+ * {@link #clearAll} takes the owner's timers away when it goes ({@code ESComponent.destroy}
+ * does this for a component; a script forgets its latent timers when its graph is retired).
+ * Unreal's {@code ClearAllTimersForObject}.
+ *
+ * <p><b>Safe from inside a callback.</b> The timers due this tick are collected first and run
+ * afterwards, so a callback may set, clear or pause timers — its own included — without
+ * disturbing the pass. A timer set from a callback is not run in the same pass. A callback that
+ * throws is logged once and its timer cleared, rather than taking the tick with it.
+ */
+public final class ESTimers {
+
+    /**
+     * A timer, by number. Numbers are never reused within one tree, so a handle kept past its
+     * timer's end answers {@link #exists} false rather than naming a newer timer.
+     * {@link #NONE} is "no timer", which every query answers false / -1 to.
+     */
+    public record Handle(int id) {
+        public static final Handle NONE = new Handle(0);
+
+        public boolean isSet() {
+            return id != 0;
+        }
+    }
+
+    private static final class Timer {
+        final int id;
+        final Object owner;
+        final Runnable callback;
+        final float rate;
+        final boolean looping;
+        float remaining;
+        float elapsed;
+        boolean paused;
+        boolean cleared;
+
+        Timer(int id, Object owner, Runnable callback, float rate, boolean looping, float firstDelay) {
+            this.id = id;
+            this.owner = owner;
+            this.callback = callback;
+            this.rate = rate;
+            this.looping = looping;
+            this.remaining = firstDelay;
+        }
+    }
+
+    private final List<Timer> timers = new ArrayList<>();
+    private final List<Timer> due = new ArrayList<>();
+    private int nextId = 1;
+
+    /**
+     * ⚠️ Due within a tenth of a millisecond, not at exactly zero: the clock is 1/20 s in float,
+     * and five of those do not sum to 0.25 f exactly — a 0.25 s timer would otherwise fire on the
+     * sixth tick, and "a quarter second is five ticks" is what every author will count on.
+     */
+    private static final float DUE_EPSILON = 1e-4f;
+
+    // ---- setting ----
+
+    /**
+     * Unreal's {@code SetTimer}: {@code callback} after {@code rate} seconds, and — looping —
+     * every {@code rate} seconds after that. {@code firstDelay} below zero means "the rate";
+     * given, it is how long the first firing waits instead (a looping timer that should start at
+     * once is {@code firstDelay = 0}).
+     *
+     * @return the handle, or {@link Handle#NONE} for a rate that is not above zero — as Unreal
+     *         clears rather than sets such a timer; a timer for the very next tick is
+     *         {@link #setForNextTick}
+     */
+    public Handle set(Object owner, float rate, boolean looping, float firstDelay, Runnable callback) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(callback, "callback");
+        if (!(rate > 0f)) {
+            return Handle.NONE;
+        }
+        Timer timer = new Timer(nextId++, owner, callback, rate, looping, firstDelay >= 0f ? firstDelay : rate);
+        timers.add(timer);
+        return new Handle(timer.id);
+    }
+
+    /** {@code callback} once, {@code seconds} from now. */
+    public Handle set(Object owner, float seconds, Runnable callback) {
+        return set(owner, seconds, false, -1f, callback);
+    }
+
+    /**
+     * Unreal's {@code SetTimerForNextTick}: {@code callback} on the next tick, before the
+     * components — the one-tick deferral {@code Delay Until Next Tick} is.
+     */
+    public Handle setForNextTick(Object owner, Runnable callback) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(callback, "callback");
+        Timer timer = new Timer(nextId++, owner, callback, 0f, false, 0f);
+        timers.add(timer);
+        return new Handle(timer.id);
+    }
+
+    // ---- steering ----
+
+    /** Stops the timer; false when there was none by that handle. */
+    public boolean clear(Handle handle) {
+        Timer timer = find(handle);
+        if (timer == null) {
+            return false;
+        }
+        timer.cleared = true;
+        timers.remove(timer);
+        return true;
+    }
+
+    /** Unreal's {@code ClearAllTimersForObject}: every timer {@code owner} set. */
+    public void clearAll(Object owner) {
+        for (int i = timers.size() - 1; i >= 0; i--) {
+            Timer timer = timers.get(i);
+            if (timer.owner == owner) {
+                timer.cleared = true;
+                timers.remove(i);
+            }
+        }
+    }
+
+    /** Every timer of every owner — the tree is going away. */
+    public void clear() {
+        for (Timer timer : timers) {
+            timer.cleared = true;
+        }
+        timers.clear();
+    }
+
+    public boolean pause(Handle handle) {
+        Timer timer = find(handle);
+        if (timer == null) {
+            return false;
+        }
+        timer.paused = true;
+        return true;
+    }
+
+    public boolean unpause(Handle handle) {
+        Timer timer = find(handle);
+        if (timer == null) {
+            return false;
+        }
+        timer.paused = false;
+        return true;
+    }
+
+    // ---- asking ----
+
+    /** Whether a timer by that handle is still set — paused or not. */
+    public boolean exists(Handle handle) {
+        return find(handle) != null;
+    }
+
+    /** Unreal's {@code IsTimerActive}: set and not paused. */
+    public boolean isActive(Handle handle) {
+        Timer timer = find(handle);
+        return timer != null && !timer.paused;
+    }
+
+    public boolean isPaused(Handle handle) {
+        Timer timer = find(handle);
+        return timer != null && timer.paused;
+    }
+
+    /** Seconds until it next fires, or -1 for no such timer (Unreal's convention). */
+    public float remaining(Handle handle) {
+        Timer timer = find(handle);
+        return timer == null ? -1f : Math.max(0f, timer.remaining);
+    }
+
+    /** Seconds since it was set or last fired, or -1 for no such timer. */
+    public float elapsed(Handle handle) {
+        Timer timer = find(handle);
+        return timer == null ? -1f : timer.elapsed;
+    }
+
+    /** The interval a looping timer fires at (a one-shot's delay), or -1 for no such timer. */
+    public float rate(Handle handle) {
+        Timer timer = find(handle);
+        return timer == null ? -1f : timer.rate;
+    }
+
+    /** How many timers are set, for tests and diagnostics. */
+    public int size() {
+        return timers.size();
+    }
+
+    // ---- the clock ----
+
+    /**
+     * One simulation tick. Collects what came due, then runs it, in the order the timers were
+     * set; a looping timer re-arms by its rate from the moment it was due, so it does not drift.
+     * Timers set during the pass wait for the next one.
+     */
+    public void tick(float deltaSeconds) {
+        if (timers.isEmpty()) {
+            return;
+        }
+        // the callbacks run only after this loop, so a timer one of them sets is never counted in
+        // the pass that set it — no snapshot of the size needed
+        for (int i = 0; i < timers.size(); i++) {
+            Timer timer = timers.get(i);
+            if (timer.paused) {
+                continue;
+            }
+            timer.remaining -= deltaSeconds;
+            timer.elapsed += deltaSeconds;
+            if (timer.remaining <= DUE_EPSILON) {
+                due.add(timer);
+            }
+        }
+        if (due.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < due.size(); i++) {
+            Timer timer = due.get(i);
+            if (timer.cleared) {
+                continue;   // a callback earlier in this pass cleared it
+            }
+            if (timer.looping) {
+                timer.remaining += timer.rate;
+                timer.elapsed = 0f;
+            } else {
+                timer.cleared = true;
+                timers.remove(timer);
+            }
+            try {
+                timer.callback.run();
+            } catch (RuntimeException e) {
+                WarnOnce.warn("timer-threw:" + timer.owner.getClass().getName(),
+                        "a timer of {} threw and was cleared: {}", timer.owner, e.toString());
+                if (!timer.cleared) {
+                    timer.cleared = true;
+                    timers.remove(timer);
+                }
+            }
+        }
+        due.clear();
+    }
+
+    @Nullable
+    private Timer find(Handle handle) {
+        if (handle == null || !handle.isSet()) {
+            return null;
+        }
+        for (int i = 0; i < timers.size(); i++) {
+            Timer timer = timers.get(i);
+            if (timer.id == handle.id) {
+                return timer;
+            }
+        }
+        return null;
+    }
+}

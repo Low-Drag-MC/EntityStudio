@@ -1,0 +1,44 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+/**
+ * What a <b>latent</b> node needs from whoever started the run — {@code Delay}, {@code Set Timer
+ * by Event}: a clock to wait on, an owner to set timers under, and a way back into the graph
+ * once the wait is over (design doc 24 §14.3).
+ *
+ * <p>The way back is Unreal's: the node that started the wait is executed again with a
+ * {@link EsLatentNodes.LatentResume} as the run's extra, sees it is being resumed rather than
+ * asked to wait, and fires its {@code completed} pin — the same road the {@code Play Montage}
+ * callbacks travel. KilaGraph has no "continue from this pin" and does not need one for that.
+ *
+ * <p>Implemented by {@link ScriptComponent}. A context with no latent host — a notify script, a
+ * test's stub — makes every latent node say so once and do nothing, as Unreal refuses a latent
+ * node in a function graph.
+ */
+public interface LatentHost {
+
+    /** The tree's timers, or null while the host is on no tree. */
+    @Nullable
+    ESTimers timers();
+
+    /** What the host's timers are set under — what goes away with it. */
+    Object timerOwner();
+
+    /**
+     * Runs {@code node} again with {@code extra} as the run's extra — queued if a run is under way,
+     * dropped if the host no longer runs scripts.
+     */
+    void resume(NodeModel node, Object extra);
+
+    /** The timer a latent node last set, by the node, or null — what tells a re-trigger apart. */
+    @Nullable
+    ESTimers.Handle latentHandle(UUID node);
+
+    /** Remembers (or, with {@link ESTimers.Handle#NONE}, forgets) the timer a latent node set. */
+    void rememberLatent(UUID node, ESTimers.Handle handle);
+}

@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -87,7 +88,7 @@ import java.util.List;
  * lighting a notify up is what that preview is for.
  */
 public class ScriptComponent extends ESComponent
-        implements MontageListener {
+        implements MontageListener, LatentHost {
 
     public static final String TYPE = "script";
 
@@ -523,6 +524,7 @@ public class ScriptComponent extends ESComponent
      */
     private void retireRunner() {
         forgetLatentPlays();
+        forgetLatentTimers();
         if (begun) {
             begun = false;
             EsScriptRunner outgoing = runner;
@@ -751,6 +753,56 @@ public class ScriptComponent extends ESComponent
         latentPlays.clear();
         latentListened.forEach(MontagePlayer::removeListener);
         latentListened.clear();
+    }
+
+    // ---- the latent nodes' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
+
+    /** The timer each latent node has pending, by node — what tells a re-trigger apart. */
+    private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
+
+    @Override
+    public Object timerOwner() {
+        return this;
+    }
+
+    /**
+     * Back into the graph at {@code node} with {@code extra} — the road the montage callbacks
+     * take too. Nothing when the component has stopped running scripts: a timer that fires after
+     * the graph was retired was cleared with it, and one that fires on a disabled component is
+     * dropped rather than run on a graph that was told it stopped.
+     */
+    @Override
+    public void resume(NodeModel node, Object extra) {
+        EsScriptRunner active = runner;
+        if (active != null && isActive() && runsHere()) {
+            active.execute(context(0f, extra), List.of(node));
+        }
+    }
+
+    @Override
+    @Nullable
+    public ESTimers.Handle latentHandle(UUID node) {
+        return latentTimers.get(node);
+    }
+
+    @Override
+    public void rememberLatent(UUID node, ESTimers.Handle handle) {
+        if (handle == null || !handle.isSet()) {
+            latentTimers.remove(node);
+        } else {
+            latentTimers.put(node, handle);
+        }
+    }
+
+    /** The graph is going: whatever its latent nodes were waiting for is off. */
+    private void forgetLatentTimers() {
+        ESTimers timers = timers();
+        if (timers != null) {
+            for (ESTimers.Handle handle : latentTimers.values()) {
+                timers.clear(handle);
+            }
+        }
+        latentTimers.clear();
     }
 
     private static String montageNameOf(NotifyFire fire) {

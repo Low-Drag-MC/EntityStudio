@@ -320,6 +320,11 @@ public final class ESEntityRuntime {
         if (ticking.isStale(shape)) {
             rebuildTicking(mounts, shape);
         }
+        // each tree's timers before any component, as Unreal advances its timer manager at the
+        // top of the world tick — a timer's callback then sees the world as the components will
+        for (PrefabInstance tree : instances.values()) {
+            tree.timers().tick(ESUpdateList.TICK_SECONDS);
+        }
         int componentTicks = ticking.runTick();
 
         // AFTER the pump, and that is the whole point: a nested prefab expands inside
