@@ -50,15 +50,17 @@ MUTATIONS = [
      "            return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());\n"
      "        }"),
 
+    # re-anchored 2026-09-06: the rig choice moved out of the panel into the shared PreviewRig,
+    # which every animation editor builds its subject through
     (UITEST, "the preview keeps the model's own rig even when one is named",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AnimPreviewPanel.java",
-     "        String skeletonRef = override.isEmpty() ? (clip == null ? \"\" : clip.skeletonRef()) : override;",
-     "        String skeletonRef = clip == null ? \"\" : clip.skeletonRef();"),
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/preview/PreviewRig.java",
+     "        return new Built(tree, root, modelRoot, poseSource, override.isEmpty() ? own : override, own);",
+     "        return new Built(tree, root, modelRoot, poseSource, own, own);"),
 
     (UITEST, "the preview does not rebuild when the Target Skeleton changes",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AnimPreviewPanel.java",
-     "        String subject = blueprint.previewSource() + '\\n' + blueprint.targetSkeleton();",
-     "        String subject = blueprint.previewSource();"),
+     "        String subject = blueprint.previewSubject() + \"\\n\" + blueprint.targetSkeleton();",
+     "        String subject = String.valueOf(blueprint.previewSubject());"),
 
     (GAMETEST, "the Target Skeleton is never written",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/resource/AnimationBlueprintResource.java",

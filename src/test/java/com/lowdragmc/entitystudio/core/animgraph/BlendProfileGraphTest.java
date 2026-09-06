@@ -53,7 +53,7 @@ class BlendProfileGraphTest {
             byName.put(profile.name(), profile);
         }
         Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        return new Skeleton(joints, new LocalPose(3), byName, "");
+        return new Skeleton(joints, new LocalPose(3), byName);
     }
 
     private static AnimGraphBinding bind(IRGraph ir, Skeleton rig, Clip... clips) {

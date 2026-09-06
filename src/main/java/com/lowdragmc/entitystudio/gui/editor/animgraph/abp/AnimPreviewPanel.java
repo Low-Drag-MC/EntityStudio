@@ -33,13 +33,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 
 
 /**
  * The blueprint's own preview viewport — Unreal Persona's Preview Scene, one per open document.
  *
- * <p>It owns everything: its own {@link ESObject} tree (instantiated from the blueprint's
- * {@code previewSource} Source Model via {@link PrefabBuilder}), its own
+ * <p>It owns everything: its own {@link ESObject} tree (built from the blueprint's
+ * {@code previewSubject} — a Source Model or a Prefab — via {@link PreviewRig}), its own
  * {@link AnimationBlueprintComponent} driving that tree from the <b>live, unsaved</b> document,
  * and its own transport. It reads nothing from the currently open prefab.
  *
@@ -181,7 +184,7 @@ public class AnimPreviewPanel extends UIElement {
 
         Label subject = new Label();
         subject.bindDataSource(SupplierDataSource.of(() -> Component.literal(
-                previewTree == null ? "-" : AssetLookup.displayName(blueprint.previewSource()))));
+                previewTree == null ? "-" : PreviewSubjects.displayName(blueprint.previewSubject()))));
         subject.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         subject.layout(l -> l.flex(1));
         row.addChildren(play, stop, inPlace, subject);
@@ -191,10 +194,10 @@ public class AnimPreviewPanel extends UIElement {
     // ---- the private preview world
 
     private void tick() {
-        String subject = blueprint.previewSource() + '\n' + blueprint.targetSkeleton();
+        String subject = blueprint.previewSubject() + "\n" + blueprint.targetSkeleton();
         if (!subject.equals(builtFrom)) {
             builtFrom = subject;
-            rebuildPreview(blueprint.previewSource());
+            rebuildPreview(blueprint.previewSubject());
         }
         ESObject root = previewTree == null ? null : previewTree.root();
         if (root != null) {
@@ -233,7 +236,7 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     private java.util.function.Consumer<AnimationBlueprintComponent> onDriverBuilt;
 
-    private void rebuildPreview(String sourceRef) {
+    private void rebuildPreview(PreviewSubject subject) {
         // ⚠️ Told, not dropped. This used to assign null over the old tree, which frees nothing a
         // component can notice: no onDisable, no onDestroy, and a PoseSourceComponent that never
         // hands its bones back — so every time the preview source was changed, the previous rig was
@@ -245,57 +248,27 @@ public class AnimPreviewPanel extends UIElement {
         }
         previewTree = null;
         driver = null;
-        if (sourceRef.isEmpty()) {
+        // The subject whole — every mesh a source imported, or the prefab as assembled — on its own
+        // rig, or the Target Skeleton when the blueprint names one: that is what the field is for,
+        // and blank falls back to the subject's own rig, which is what every blueprint did before
+        // the field existed and what almost every one still wants. One builder for every animation
+        // editor: see PreviewRig.
+        PreviewRig.Built built = PreviewRig.build(subject, blueprint.targetSkeleton(), () -> true);
+        if (built == null) {
             return;
         }
-        SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
-        if (source == null) {
-            return;
-        }
-        ESObject root = new ESObject("Preview");
-        // its own owner: this viewport has its own transport, so it must not follow the Scene's
-        // play state, and it wants the editor's bone objects for camera framing and selection.
-        // Adopted BEFORE the model is built into it — a child inherits the tree from its parent, so
-        // objects added to an unowned root would resolve nothing until something re-adopted them
-        PrefabInstance tree = PrefabInstance.forEditor(() -> true).adopt(root);
-        // the same instantiation the Hierarchy uses when you drag a Source Model in: one object per
-        // cached mesh, one per joint, and the components already wired to each other
-        ESObject modelRoot = PrefabBuilder.instantiate(root, source);
-        if (modelRoot == null) {
-            return;
-        }
-        // An import brings its own single-clip Animation component so that a freshly imported model
-        // already moves. In THIS viewport that component is a rival: the blueprint is the subject,
-        // and one object may carry only one pose source (ESObject.addComponent enforces it), so the
-        // driver below would simply be refused. Before the driver moved onto modelRoot the failure
-        // was quieter and worse — the clip component sat nearer the meshes than the driver did, so
-        // renderers resolved to it and the preview played the source's first clip forever, whatever
-        // the graph did.
-        // The import leaves a single-clip component driving this rig. The blueprint under edit is
-        // the subject here, so it takes that component's place — and its rig with it, rather than
-        // going looking for one.
-        AnimationComponent clip = modelRoot.getComponent(AnimationComponent.class);
-        // The blueprint's Target Skeleton wins when it names one — that is what the field is for.
-        // Blank falls back to the model's own imported rig, which is what every blueprint did before
-        // the field existed and what almost every one still wants.
-        String override = blueprint.targetSkeleton();
-        String skeletonRef = override.isEmpty() ? (clip == null ? "" : clip.skeletonRef()) : override;
-        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
-        component.setSkeletonRef(skeletonRef);
-        if (clip != null) {
-            component.copyRigFrom(clip);
-            modelRoot.removeComponent(clip);
-        }
-        modelRoot.addComponent(component);
-        if (!override.isEmpty() && clip != null && !override.equals(clip.skeletonRef())) {
-            // ⚠️ The array copyRigFrom just took is indexed by the MODEL's joints. An override that
-            // names a different rig — a different joint order, or a different character entirely —
-            // would drive every bone from the wrong index and produce a silently scrambled preview.
-            // Re-derived by name, which is the only thing the two rigs share.
-            component.rebindByName(AssetLookup.findByRef(
-                    com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource.INSTANCE,
-                    override));
-        }
+        // The subject brings its own pose source — an import's single-clip component, a prefab's
+        // blueprint component — and in THIS viewport that component is a rival: the blueprint under
+        // edit is the subject, and one object may carry only one pose source (ESObject.addComponent
+        // enforces it), so a driver simply added beside it would be refused. Before the driver moved
+        // onto the model root the failure was quieter and worse: the clip component sat nearer the
+        // meshes than the driver did, so renderers resolved to it and the preview played the
+        // source's first clip forever, whatever the graph did. So the driver TAKES ITS PLACE, and
+        // its rig with it — re-bound by name when the Target Skeleton is another rig, because the
+        // bones array is indexed by the subject's joints and a different order would drive every
+        // bone from the wrong index.
+        AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
+        PrefabInstance tree = built.tree();
         component.setPreviewInPlace(previewInPlace);   // before the first compile: the mode is baked in
         component.setLiveIr(this::translateLive);
         // the Event Graph is not in the IR — without this the preview would follow pose-graph

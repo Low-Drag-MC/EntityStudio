@@ -51,7 +51,7 @@ public class BlendSpaceRootMotionTest {
     /** Two samples on a Speed axis: slow travels 1/cycle, fast travels 4/cycle. */
     private static BlendSpace space() {
         return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
-                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)), "");
+                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
     }
 
     private static AnimGraphInstance instance(RootMotionMode mode, Clip... clips) {

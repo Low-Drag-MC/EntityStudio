@@ -176,6 +176,33 @@ public final class PreviewRig {
         return driver;
     }
 
+    /**
+     * The rig a subject brings, without building it: the Source Model's imported skeleton, or the
+     * first pose source in the Prefab's template. {@code ""} for nothing, or a subject that does not
+     * resolve. ⚠️ A source's answer is a directory listing — cache the result, as {@code AbpRig} does.
+     */
+    public static String skeletonRefOf(PreviewSubject subject) {
+        switch (subject.kind()) {
+            case SOURCE_MODEL -> {
+                SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, subject.ref());
+                String ref = source == null ? null : PrefabBuilder.skeletonRefOf(source);
+                return ref == null ? "" : ref;
+            }
+            case PREFAB -> {
+                ResourceLocation id = ResourceLocation.tryParse(subject.ref());
+                ESObject template = id == null ? null : PREFABS.template(id);
+                if (template == null) {
+                    return "";
+                }
+                List<PoseSourceComponent> sources = template.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
+                return sources.isEmpty() ? "" : skeletonRefOf(sources.get(0));
+            }
+            default -> {
+                return "";
+            }
+        }
+    }
+
     private static String skeletonRefOf(@Nullable PoseSourceComponent source) {
         if (source instanceof AnimationComponent clip) {
             return clip.skeletonRef();

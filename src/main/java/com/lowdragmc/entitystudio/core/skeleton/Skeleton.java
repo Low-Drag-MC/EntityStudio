@@ -39,21 +39,16 @@ public final class Skeleton {
     private final Map<String, Integer> byName;
     /** Name → per-bone table. Insertion-ordered, because the editor lists them. */
     private final Map<String, BlendProfile> profiles;
-    /**
-     * The source model the editor shows this rig on. <b>Not read at runtime</b> — a rig is posed by
-     * whatever prefab instantiated it, and this only answers "whose bones am I looking at" when a
-     * skeleton is opened on its own. Stored rather than inferred because a rig copied out of
-     * {@code cache/} has no source folder left to infer it from, and {@code BlendSpace} carries the
-     * same field for the same reason.
-     */
-    private final String previewSource;
+    // The model the editor shows this rig on is NOT here. It used to be — a Source Model reference
+    // the runtime never read, kept because a rig copied out of cache/ has no source folder left to
+    // infer it from — and it now lives in the library's editor sidecar (EditorMeta), where a prefab
+    // can be the subject too. The asset carries nothing it does not read.
 
     public Skeleton(Joint[] joints, LocalPose bindPose) {
-        this(joints, bindPose, Map.of(), "");
+        this(joints, bindPose, Map.of());
     }
 
-    public Skeleton(Joint[] joints, LocalPose bindPose, Map<String, BlendProfile> profiles,
-                    String previewSource) {
+    public Skeleton(Joint[] joints, LocalPose bindPose, Map<String, BlendProfile> profiles) {
         if (joints.length == 0) throw new IllegalArgumentException("skeleton must have at least one joint");
         if (bindPose.size() != joints.length) {
             throw new IllegalArgumentException("bind pose size " + bindPose.size() + " != joint count " + joints.length);
@@ -73,12 +68,6 @@ public final class Skeleton {
         this.bindPose = new LocalPose(joints.length);
         this.bindPose.copyFrom(bindPose);
         this.profiles = Collections.unmodifiableMap(new LinkedHashMap<>(profiles));
-        this.previewSource = previewSource == null ? "" : previewSource;
-    }
-
-    /** @see #previewSource */
-    public String previewSource() {
-        return previewSource;
     }
 
     /** The per-bone table of that name, or {@code null} — a graph names one and this answers. */
@@ -92,8 +81,8 @@ public final class Skeleton {
     }
 
     /** The same joints and pose with different tables — how the editor saves one. */
-    public Skeleton withProfiles(Map<String, BlendProfile> replacement, String source) {
-        return new Skeleton(joints, bindPose, replacement, source);
+    public Skeleton withProfiles(Map<String, BlendProfile> replacement) {
+        return new Skeleton(joints, bindPose, replacement);
     }
 
     public int jointCount() {

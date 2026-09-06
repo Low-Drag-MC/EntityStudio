@@ -226,7 +226,7 @@ public final class SwordCharacterExample {
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
         Clips clips = new Clips(source.uuid(), set);
 
-        String armedSpaceRef = CharacterExample.writeBlendSpace(armedSpace(name, clips, sourceRef), name + "Armed");
+        String armedSpaceRef = CharacterExample.writeBlendSpace(armedSpace(name, clips), name + "Armed");
         // the built-in, not an asset this example writes: whoever wears the body is drawn in their
         // own skin, and a mob or a preview in the skin of the person looking
         String skinRef = MaterialData.PLAYER;
@@ -329,7 +329,7 @@ public final class SwordCharacterExample {
     // ---- blend space, material ----
 
     /** Idle → walk → run over speed, the run again at sprint speed — the 1D shape of {@code CharacterExample}'s. */
-    private static BlendSpace armedSpace(String name, Clips clips, String previewSource) {
+    private static BlendSpace armedSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, 0.15f);
         String idle = clips.require(clips.set.armedIdle(), "ArmedIdle");
         String walk = clips.require(clips.set.armedWalk(), "ArmedWalk");
@@ -338,7 +338,7 @@ public final class SwordCharacterExample {
                 new BlendSpace.Sample(idle, 0f, 0f),
                 new BlendSpace.Sample(walk, WALK_SPEED, 0f),
                 new BlendSpace.Sample(run, RUN_SPEED, 0f),
-                new BlendSpace.Sample(run, SPRINT_SPEED, 0f)), previewSource);
+                new BlendSpace.Sample(run, SPRINT_SPEED, 0f)));
     }
 
     // ---- montages ----

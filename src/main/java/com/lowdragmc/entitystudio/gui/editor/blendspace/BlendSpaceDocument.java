@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.blendspace;
 
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +27,12 @@ public class BlendSpaceDocument {
     }
 
     private String name;
-    private String previewSource;
+    /**
+     * What the editor previews this space on. <b>Not part of the asset</b>: a view setting the
+     * library's editor sidecar keeps ({@code EditorMeta}), filled on open and written through on
+     * change — so choosing it does not dirty the document.
+     */
+    private PreviewSubject previewSubject = PreviewSubject.NONE;
     private boolean twoDimensional;
     private String axisXName = "X", axisYName = "Y";
     private float xMin, xMax = 1f, xSmoothing;
@@ -37,12 +43,10 @@ public class BlendSpaceDocument {
 
     public BlendSpaceDocument(String name) {
         this.name = name;
-        this.previewSource = "";
     }
 
     public static BlendSpaceDocument fromAsset(BlendSpace space) {
         BlendSpaceDocument document = new BlendSpaceDocument(space.name());
-        document.previewSource = space.previewSource();
         document.twoDimensional = space.isTwoDimensional();
         document.axisXName = space.axisX().name();
         document.xMin = space.axisX().min();
@@ -76,7 +80,7 @@ public class BlendSpaceDocument {
         BlendSpace.Axis y = twoDimensional
                 ? new BlendSpace.Axis(axisYName, yMin, Math.max(yMax, yMin + 1e-3f),
                         ySmoothing, yDivisions, ySnap) : null;
-        return new BlendSpace(name, x, y, assetSamples, previewSource);
+        return new BlendSpace(name, x, y, assetSamples);
     }
 
     public String name() {
@@ -87,12 +91,21 @@ public class BlendSpaceDocument {
         this.name = name;
     }
 
-    public String previewSource() {
-        return previewSource;
+    public PreviewSubject previewSubject() {
+        return previewSubject;
     }
 
-    public void setPreviewSource(String previewSource) {
-        this.previewSource = previewSource == null ? "" : previewSource;
+    public void setPreviewSubject(PreviewSubject subject) {
+        this.previewSubject = subject == null ? PreviewSubject.NONE : subject;
+    }
+
+    /** Every sample's clip reference, in order — what the preview subject is inferred from. */
+    public List<String> clipRefs() {
+        List<String> refs = new ArrayList<>(samples.size());
+        for (Sample sample : samples) {
+            refs.add(sample.clipRef);
+        }
+        return refs;
     }
 
     public boolean isTwoDimensional() {

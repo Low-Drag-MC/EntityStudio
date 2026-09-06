@@ -69,38 +69,20 @@ public final class BlendSpace {
     private final Axis axisX;
     private final Axis axisY;      // null on a 1D space
     private final Sample[] samples;
-    private final String previewSource;
 
+    // What the editor previews this space on is NOT here. It used to be — a Source Model reference
+    // the runtime never read — and it now lives in the library's editor sidecar (EditorMeta), where
+    // a prefab can be the subject too. The asset carries nothing it does not read.
     public BlendSpace(String name, Axis axisX, Axis axisY, List<Sample> samples) {
-        this(name, axisX, axisY, samples, "");
-    }
-
-    public BlendSpace(String name, Axis axisX, Axis axisY, List<Sample> samples, String previewSource) {
         this.name = name;
         this.axisX = axisX;
         this.axisY = axisY;
         this.twoDimensional = axisY != null;
         this.samples = samples.toArray(new Sample[0]);
-        this.previewSource = previewSource == null ? "" : previewSource;
     }
 
     public String name() {
         return name;
-    }
-
-    /**
-     * The Source Model the editor previews this blend space on, as a serialized resource path.
-     * Authoring metadata carried on the asset — the runtime never reads it — for the same reason
-     * Unreal's blend spaces carry a preview mesh: the editor must not depend on what else happens
-     * to be open.
-     */
-    public String previewSource() {
-        return previewSource;
-    }
-
-    /** Same space with a different preview subject (the asset is otherwise immutable). */
-    public BlendSpace withPreviewSource(String source) {
-        return new BlendSpace(name, axisX, axisY, List.of(samples), source);
     }
 
     public boolean isTwoDimensional() {

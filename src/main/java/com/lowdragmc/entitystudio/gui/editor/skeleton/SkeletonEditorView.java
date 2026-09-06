@@ -32,8 +32,9 @@ import java.util.function.Predicate;
  * <p>The document is a {@link com.lowdragmc.entitystudio.core.skeleton.Skeleton} and nothing else.
  * Its joints are import products and are shown but never edited; what is editable is what
  * {@code USkeleton} owns and this project's {@code Skeleton} now owns too — the per-bone tables
- * ({@code Skeleton.profiles}, Unreal's {@code USkeleton::BlendProfiles}) and which model to look at
- * them on ({@code Skeleton.previewSource}, Unreal's {@code PreviewSkeletalMesh}).
+ * ({@code Skeleton.profiles}, Unreal's {@code USkeleton::BlendProfiles}). Which model to look at
+ * them on (Unreal's {@code PreviewSkeletalMesh}) is a view setting the library's editor sidecar
+ * keeps, not part of the rig — see {@code SkeletonDocument.previewSubject}.
  *
  * <pre>
  * ┌──────────────┬────────────────────────────┬──────────────┐
@@ -90,7 +91,7 @@ public class SkeletonEditorView extends View {
         this.boneTree = new BoneWeightTreePanel(state);
         this.details = new SkeletonDetailsPanel(state, preview);
         boneTree.setEditor(this::edit).setOnBonePicked(details::refresh).setEditorHost(this::getEditor);
-        details.setEditor(this::edit);
+        details.setEditor(this::edit).setAssetPath(this::assetPath);
 
         addChild(buildToolbar());
 

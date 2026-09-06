@@ -46,9 +46,8 @@ public final class SkeletonCodec {
             joints.add(jointTag);
         }
         tag.put("joints", joints);
-        if (!skeleton.previewSource().isEmpty()) {
-            tag.putString("previewSource", skeleton.previewSource());
-        }
+        // no "previewSource": a file from before the editor sidecar carries one, and the editor
+        // reads it once for migration (PreviewSubjects.legacySourceOf); the runtime never did
         writeProfiles(skeleton, tag);
         return tag;
     }
@@ -135,6 +134,6 @@ public final class SkeletonCodec {
             bind.setRotation(i, r[0], r[1], r[2], r[3]);
             bind.setScale(i, s[0], s[1], s[2]);
         }
-        return new Skeleton(joints, bind, readProfiles(tag), tag.getString("previewSource"));
+        return new Skeleton(joints, bind, readProfiles(tag));
     }
 }

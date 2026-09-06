@@ -273,14 +273,14 @@ public final class CharacterExample {
 
         boolean twoDimensional = clips.hasStrafe() && resolved.hasAll(
                 clips.walkBack(), clips.strafeLeft(), clips.strafeRight());
-        String locomotionRef = writeBlendSpace(locomotionSpace(name, resolved, twoDimensional,
-                sourceRef), name + "Locomotion");
-        String crouchRef = writeBlendSpace(crouchSpace(name, resolved, sourceRef),
-                name + "Crouch");
+        // no preview model on the spaces: the editor infers it from their clips (PreviewSubjects)
+        String locomotionRef = writeBlendSpace(locomotionSpace(name, resolved, twoDimensional),
+                name + "Locomotion");
+        String crouchRef = writeBlendSpace(crouchSpace(name, resolved), name + "Crouch");
         String swimRef = resolved.hasAll(clips.swimIdle(), clips.swimForward())
-                ? writeBlendSpace(swimSpace(name, resolved, sourceRef), name + "Swim") : null;
+                ? writeBlendSpace(swimSpace(name, resolved), name + "Swim") : null;
         String flyRef = clips.hasFlight() && resolved.hasAll(clips.flyIdle(), clips.flyForward())
-                ? writeBlendSpace(flySpace(name, resolved, sourceRef), name + "Fly") : null;
+                ? writeBlendSpace(flySpace(name, resolved), name + "Fly") : null;
         boolean climbState = clips.hasClimb() && resolved.has(clips.climb());
         boolean glideState = clips.hasGlide() && resolved.has(clips.glide());
 
@@ -518,8 +518,7 @@ public final class CharacterExample {
      * always faces where it is going — which is honest, and is what {@code ClipSet.hasStrafe} exists
      * to make visible rather than silently approximate.
      */
-    private static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional,
-                                              String previewSource) {
+    private static BlendSpace locomotionSpace(String name, Clips clips, boolean twoDimensional) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SPRINT_SPEED, 0.15f);
         String idle = clips.idle();
         String walk = clips.or(clips.set.walk(), clips.set.idle());
@@ -530,7 +529,7 @@ public final class CharacterExample {
                     new BlendSpace.Sample(idle, 0f, 0f),
                     new BlendSpace.Sample(walk, WALK_SPEED, 0f),
                     new BlendSpace.Sample(run, RUN_SPEED, 0f),
-                    new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)), previewSource);
+                    new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
         }
         String back = clips.or(clips.set.walkBack(), clips.set.walk());
         String left = clips.or(clips.set.strafeLeft(), clips.set.walk());
@@ -558,17 +557,17 @@ public final class CharacterExample {
                 new BlendSpace.Sample(right, RUN_SPEED, 90f),
                 new BlendSpace.Sample(back, RUN_SPEED, 180f),
 
-                new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)), previewSource);
+                new BlendSpace.Sample(sprint, SPRINT_SPEED, 0f)));
     }
 
-    private static BlendSpace crouchSpace(String name, Clips clips, String previewSource) {
+    private static BlendSpace crouchSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, CROUCH_SPEED, 0.15f);
         String crouchIdle = clips.or(clips.set.crouchIdle(), clips.set.idle());
         String crouchWalk = clips.or(clips.set.crouchWalk(), clips.set.walk());
         if (clips.set.crouchBack() == null) {
             return new BlendSpace(name + "Crouch", speed, null, List.of(
                     new BlendSpace.Sample(crouchIdle, 0f, 0f),
-                    new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f)), previewSource);
+                    new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f)));
         }
         var direction = new BlendSpace.Axis(DIRECTION, -180f, 180f, 0.15f);
         String crouchBack = clips.or(clips.set.crouchBack(), clips.set.crouchWalk());
@@ -578,15 +577,15 @@ public final class CharacterExample {
                 new BlendSpace.Sample(crouchIdle, 0f, 180f),
                 new BlendSpace.Sample(crouchBack, CROUCH_SPEED, -180f),
                 new BlendSpace.Sample(crouchWalk, CROUCH_SPEED, 0f),
-                new BlendSpace.Sample(crouchBack, CROUCH_SPEED, 180f)), previewSource);
+                new BlendSpace.Sample(crouchBack, CROUCH_SPEED, 180f)));
     }
 
-    private static BlendSpace swimSpace(String name, Clips clips, String previewSource) {
+    private static BlendSpace swimSpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, SWIM_SPEED, 0.15f);
         return new BlendSpace(name + "Swim", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.swimIdle(), clips.set.idle()), 0f, 0f),
                 new BlendSpace.Sample(clips.or(clips.set.swimForward(), clips.set.walk()),
-                        SWIM_SPEED, 0f)), previewSource);
+                        SWIM_SPEED, 0f)));
     }
 
     /**
@@ -596,12 +595,12 @@ public final class CharacterExample {
      * poses, one for standing still in the air and one for moving through it, and the whole of the
      * animation is the cross-fade between them.
      */
-    private static BlendSpace flySpace(String name, Clips clips, String previewSource) {
+    private static BlendSpace flySpace(String name, Clips clips) {
         var speed = new BlendSpace.Axis(SPEED, 0f, FLY_SPEED, 0.15f);
         return new BlendSpace(name + "Fly", speed, null, List.of(
                 new BlendSpace.Sample(clips.or(clips.set.flyIdle(), clips.set.idle()), 0f, 0f),
                 new BlendSpace.Sample(clips.or(clips.set.flyForward(), clips.set.idle()),
-                        FLY_SPEED, 0f)), previewSource);
+                        FLY_SPEED, 0f)));
     }
 
     // ---- the blueprint ----

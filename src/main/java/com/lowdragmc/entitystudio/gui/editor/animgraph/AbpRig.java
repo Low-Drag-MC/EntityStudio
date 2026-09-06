@@ -2,10 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -19,8 +19,9 @@ import org.jetbrains.annotations.Nullable;
  *       {@code UAnimBlueprint::TargetSkeleton}, and the only way to reach a rig that per-bone tables
  *       have been added to, since a Source Model always imports the untouchable {@code cache/}
  *       original;</li>
- *   <li>otherwise the rig the <b>Preview Model</b> imported, which is what every blueprint used
- *       before that field existed;</li>
+ *   <li>otherwise the rig the <b>preview subject</b> brings — the one the Preview Model imported, or
+ *       the one the Preview Prefab's own blueprint component names — which is what every blueprint
+ *       used before that field existed;</li>
  *   <li>otherwise <b>nothing</b>. A blueprint with neither is perfectly legal — it just cannot be
  *       checked against a skeleton, and nothing that depends on one should appear.</li>
  * </ol>
@@ -56,7 +57,7 @@ public final class AbpRig {
         if (blueprint == null) {
             return null;
         }
-        String key = blueprint.targetSkeleton() + " -> " + blueprint.previewSource();
+        String key = blueprint.targetSkeleton() + " -> " + blueprint.previewSubject();
         if (key.equals(cachedKey)) {
             return cachedRig;
         }
@@ -80,20 +81,12 @@ public final class AbpRig {
         if (!blueprint.targetSkeleton().isEmpty()) {
             return AssetLookup.findByRef(SkeletonResource.INSTANCE, blueprint.targetSkeleton());
         }
-        if (blueprint.previewSource().isEmpty()) {
-            return null;
-        }
-        var source = AssetLookup.findByRef(SourceModelResource.INSTANCE, blueprint.previewSource());
-        if (source == null) {
-            return null;
-        }
-        String ref = PrefabBuilder.skeletonRefOf(source);
-        return ref == null || ref.isEmpty() ? null
-                : AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
+        String ref = PreviewRig.skeletonRefOf(blueprint.previewSubject());
+        return ref.isEmpty() ? null : AssetLookup.findByRef(SkeletonResource.INSTANCE, ref);
     }
 
     /**
-     * What to call the rig on screen: the Target Skeleton's name, or the Preview Model's, or
+     * What to call the rig on screen: the Target Skeleton's name, or the preview subject's, or
      * {@code ""} when neither resolves.
      */
     public static String nameOf(@Nullable AnimationBlueprint blueprint) {
@@ -103,7 +96,6 @@ public final class AbpRig {
         if (!blueprint.targetSkeleton().isEmpty()) {
             return AssetLookup.displayName(blueprint.targetSkeleton());
         }
-        return blueprint.previewSource().isEmpty() ? ""
-                : AssetLookup.displayName(blueprint.previewSource());
+        return PreviewSubjects.displayName(blueprint.previewSubject());
     }
 }

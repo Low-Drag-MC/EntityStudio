@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -136,10 +137,10 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
 
     private void open(Editor editor, IResourcePath path, Skeleton skeleton) {
         SkeletonDocument document = new SkeletonDocument(skeleton);
-        // ⚠️ IfUnset, and quietly: a rig that already names its model keeps it, and one that does
-        // not is not marked unsaved for a guess. An imported rig never names one — the answer is
-        // derivable from where it lives, and for a copy, from whose bones it has.
-        document.setPreviewSourceIfUnset(SkeletonPreviewSource.infer(path, skeleton));
+        // The subject is not in the asset: the sidecar's record, a pre-sidecar file's own, or —
+        // an imported rig never named one — derived from where it lives, and for a copy, from
+        // whose bones it has. Quietly: not an edit.
+        document.setPreviewSubjectIfUnset(PreviewSubjects.inferForSkeleton(path, skeleton));
         SkeletonEditorState state = new SkeletonEditorState(
                 document, providerFor(path).canEdit(path));
 

@@ -17,7 +17,8 @@ public final class BlendSpaceCodec {
     public static CompoundTag write(BlendSpace space) {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", space.name());
-        tag.putString("previewSource", space.previewSource());
+        // no "previewSource": a file from before the editor sidecar carries one, and the editor
+        // reads it once for migration (PreviewSubjects.legacySourceOf); the runtime never did
         tag.put("axisX", writeAxis(space.axisX()));
         if (space.axisY() != null) {
             // absent = a 1D blend space; there is no separate dimension flag to fall out of sync
@@ -48,7 +49,7 @@ public final class BlendSpaceCodec {
             samples.add(new BlendSpace.Sample(sampleTag.getString("clip"),
                     sampleTag.getFloat("x"), sampleTag.getFloat("y")));
         }
-        return new BlendSpace(tag.getString("name"), axisX, axisY, samples, tag.getString("previewSource"));
+        return new BlendSpace(tag.getString("name"), axisX, axisY, samples);
     }
 
     private static CompoundTag writeAxis(BlendSpace.Axis axis) {

@@ -173,8 +173,7 @@ class BlendProfileTest {
         for (BlendProfile profile : all) {
             byName.put(profile.name(), profile);
         }
-        return new Skeleton(humanoidJoints(), new LocalPose(humanoidJoints().length), byName,
-                "file(./model.glb)");
+        return new Skeleton(humanoidJoints(), new LocalPose(humanoidJoints().length), byName);
     }
 
     @Test
@@ -184,7 +183,6 @@ class BlendProfileTest {
                         new BlendProfile.Entry("hand_l", 0.25f, false),
                         new BlendProfile.Entry("arm_l", 0.5f, false)));
         Skeleton after = roundTrip(carrying(before));
-        assertEquals("file(./model.glb)", after.previewSource());
         BlendProfile read = after.profile("Upper Body");
         assertTrue(read != null, "the table came back");
         assertEquals(before.mode(), read.mode());
@@ -209,8 +207,25 @@ class BlendProfileTest {
         Skeleton bare = new Skeleton(humanoidJoints(), new LocalPose(humanoidJoints().length));
         Skeleton after = roundTrip(bare);
         assertTrue(after.profiles().isEmpty());
-        assertEquals("", after.previewSource());
         assertEquals(bare.jointCount(), after.jointCount());
+    }
+
+    /**
+     * The preview model left the rig for the editor's sidecar. The codec writes no trace of it, and
+     * a file from before — which carries one — still opens with its tables; the editor reads that
+     * key once for migration ({@code PreviewSubjects.legacySourceOf}), not this codec.
+     */
+    @Test
+    void thePreviewModelIsNoLongerPartOfTheRigAndAnOldFileStillOpens() {
+        Skeleton rig = carrying(BlendProfile.empty("Mask", BlendProfileMode.BLEND_MASK));
+        var written = SkeletonCodec.write(rig);
+        assertTrue(!written.contains("previewSource"), "nothing editor-only is written");
+
+        written.putString("previewSource", "file(./model.glb)");
+        Skeleton after = SkeletonCodec.read(written);
+        assertEquals(rig.jointCount(), after.jointCount());
+        assertTrue(after.profile("Mask") != null, "the tables beside the old key still read");
+        assertTrue(!SkeletonCodec.write(after).contains("previewSource"), "and it is not carried forward");
     }
 
     @Test

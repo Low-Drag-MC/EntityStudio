@@ -38,6 +38,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
@@ -213,7 +216,7 @@ public class BlendSpaceEditorView extends View {
         AnimEditorNode.writeOption(node, "blendSpace", LIVE_REF);
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
-        blueprint.setPreviewSource(document.previewSource());
+        blueprint.setPreviewSubject(document.previewSubject());
         AbpVariable x = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(x, "X");
         AbpVariable y = blueprint.addVariable(VarType.FLOAT);
@@ -337,17 +340,27 @@ public class BlendSpaceEditorView extends View {
      * and the axis range they are relative to at the same time, which is exactly the comparison
      * placing a sample requires.
      */
+    /**
+     * A view setting, not an edit: the subject goes to the library sidecar at once and never into
+     * the asset, so choosing one does not dirty the document — see {@code BlendSpaceDocument.previewSubject}.
+     */
+    private void choosePreview(PreviewSubject subject) {
+        document.setPreviewSubject(subject);
+        previewBlueprint.setPreviewSubject(subject);   // the panel polls this
+        EditorMeta.setPreview(assetPath, subject, "");
+    }
+
     public void rebuildDetails() {
         details.clear();
         details.inspect(IConfigurable.create(father -> {
+            // one subject, two ways to name it — a Source Model whole, or a Prefab as assembled
             father.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
-                    document::previewSource,
-                    source -> {
-                        document.setPreviewSource(source);
-                        previewBlueprint.setPreviewSource(source);   // the panel polls this
-                        markDirty();
-                    },
+                    () -> document.previewSubject().sourceRef(),
+                    source -> choosePreview(PreviewSubject.source(source)),
                     SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
+            father.addConfigurator(PreviewRows.prefabRow("es.abp.preview_prefab",
+                    () -> document.previewSubject().prefabId(),
+                    id -> choosePreview(PreviewSubject.prefab(id))));
             father.addConfigurator(ConfiguratorLayouts.shrinkLabel(new BooleanConfigurator(
                     "es.blendspace.two_dimensional",
                     document::isTwoDimensional,

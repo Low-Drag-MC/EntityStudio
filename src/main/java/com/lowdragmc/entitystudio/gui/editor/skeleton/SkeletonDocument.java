@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -73,13 +75,17 @@ public class SkeletonDocument {
     private final Skeleton base;
     /** Name → table, insertion-ordered because the editor lists them and a graph names them. */
     private final Map<String, Profile> profiles = new LinkedHashMap<>();
-    private String previewSource;
+    /**
+     * What the editor shows this rig on. <b>Not part of the asset</b> and not part of undo: a view
+     * setting the library's editor sidecar keeps ({@code EditorMeta}), filled on open and written
+     * through on change — so choosing it does not dirty the document.
+     */
+    private PreviewSubject previewSubject = PreviewSubject.NONE;
     /** Bumped by every mutation; the editor's dirty flag and undo both compare it. */
     private int version;
 
     public SkeletonDocument(Skeleton base) {
         this.base = base;
-        this.previewSource = base.previewSource();
         for (var entry : base.profiles().entrySet()) {
             Profile profile = new Profile(entry.getValue().mode());
             for (BlendProfile.Entry boneEntry : entry.getValue().entries()) {
@@ -101,7 +107,7 @@ public class SkeletonDocument {
         for (var entry : profiles.entrySet()) {
             assetProfiles.put(entry.getKey(), entry.getValue().toAsset(entry.getKey()));
         }
-        return base.withProfiles(assetProfiles, previewSource);
+        return base.withProfiles(assetProfiles);
     }
 
     /** One table in its asset form, without rebuilding the rig around it. */
@@ -128,7 +134,6 @@ public class SkeletonDocument {
 
     public void restore(CompoundTag snapshot) {
         Skeleton restored = SkeletonCodec.read(snapshot);
-        previewSource = restored.previewSource();
         profiles.clear();
         for (var entry : restored.profiles().entrySet()) {
             Profile profile = new Profile(entry.getValue().mode());
@@ -147,27 +152,20 @@ public class SkeletonDocument {
 
     // ------------------------------------------------------------------ preview model
 
-    public String previewSource() {
-        return previewSource;
+    public PreviewSubject previewSubject() {
+        return previewSubject;
     }
 
-    /**
-     * Fills the preview model in only when the rig does not already name one, and <b>quietly</b> —
-     * no version bump, so a freshly opened document is not marked unsaved for a guess it never asked
-     * for. The clip editor's {@code setPreviewRigIfUnset} for the same reason.
-     */
-    public void setPreviewSourceIfUnset(String value) {
-        if (previewSource.isEmpty() && value != null && !value.isEmpty()) {
-            previewSource = value;
+    /** Fills the preview subject in only when none is set yet — opening a tab; see {@link #previewSubject}. */
+    public void setPreviewSubjectIfUnset(@Nullable PreviewSubject subject) {
+        if (previewSubject.isEmpty() && subject != null) {
+            previewSubject = subject;
         }
     }
 
-    public void setPreviewSource(@Nullable String value) {
-        String next = value == null ? "" : value;
-        if (!next.equals(previewSource)) {
-            previewSource = next;
-            changed();
-        }
+    /** No version bump: the subject is a view setting the sidecar keeps, not something Save writes. */
+    public void setPreviewSubject(@Nullable PreviewSubject subject) {
+        previewSubject = subject == null ? PreviewSubject.NONE : subject;
     }
 
     // ------------------------------------------------------------------ the tables

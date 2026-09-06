@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
@@ -86,7 +87,7 @@ public class SkeletonPreviewPanel extends UIElement {
 
         this.previewBlueprint = new AnimationBlueprint(
                 new com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph(true));
-        this.previewBlueprint.setPreviewSource(state.document.previewSource());
+        this.previewBlueprint.setPreviewSubject(state.document.previewSubject());
 
         // headless guard: the GameTest server constructs views with no client
         if (net.minecraft.client.Minecraft.getInstance() == null) {
@@ -100,11 +101,11 @@ public class SkeletonPreviewPanel extends UIElement {
         addEventListener(UIEvents.TICK, e -> tick());
     }
 
-    /** Keeps the preview pointed at whatever source the document names. One string compare a tick. */
+    /** Keeps the preview pointed at whatever subject the document names. One compare a tick. */
     private void tick() {
-        String source = state.document.previewSource();
-        if (!source.equals(previewBlueprint.previewSource())) {
-            previewBlueprint.setPreviewSource(source);   // AnimPreviewPanel polls this
+        PreviewSubject subject = state.document.previewSubject();
+        if (!subject.equals(previewBlueprint.previewSubject())) {
+            previewBlueprint.setPreviewSubject(subject);   // AnimPreviewPanel polls this
         }
     }
 

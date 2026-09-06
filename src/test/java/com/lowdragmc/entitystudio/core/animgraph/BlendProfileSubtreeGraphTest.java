@@ -69,7 +69,7 @@ class BlendProfileSubtreeGraphTest {
         for (BlendProfile profile : all) {
             byName.put(profile.name(), profile);
         }
-        return new Skeleton(joints, new LocalPose(joints.length), byName, "");
+        return new Skeleton(joints, new LocalPose(joints.length), byName);
     }
 
     /** One clip putting the same translation-x on <b>every</b> bone, so any of them can be read. */

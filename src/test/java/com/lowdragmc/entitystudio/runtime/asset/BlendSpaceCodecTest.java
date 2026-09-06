@@ -23,13 +23,11 @@ class BlendSpaceCodecTest {
                 new BlendSpace.Axis("Direction", -180f, 180f, 0.1f, 8, false),
                 List.of(new BlendSpace.Sample("idle", 0f, 0f),
                         new BlendSpace.Sample("walk_fwd", 150f, 0f),
-                        new BlendSpace.Sample("run_left", 600f, -90f)),
-                "models/amy.es_source");
+                        new BlendSpace.Sample("run_left", 600f, -90f)));
 
         BlendSpace back = BlendSpaceCodec.read(BlendSpaceCodec.write(space));
 
         assertEquals("Locomotion", back.name());
-        assertEquals("models/amy.es_source", back.previewSource());
         assertTrue(back.isTwoDimensional());
         assertEquals("Speed", back.axisX().name());
         assertEquals(600f, back.axisX().max(), EPS);
@@ -50,7 +48,7 @@ class BlendSpaceCodecTest {
     void oneDimensionalKeepsMissingYAxis() {
         BlendSpace space = new BlendSpace("Speed1D",
                 new BlendSpace.Axis("Speed", 0f, 600f, 0f), null,
-                List.of(new BlendSpace.Sample("walk", 150f, 0f)), "");
+                List.of(new BlendSpace.Sample("walk", 150f, 0f)));
 
         BlendSpace back = BlendSpaceCodec.read(BlendSpaceCodec.write(space));
 
@@ -58,6 +56,23 @@ class BlendSpaceCodecTest {
         assertNull(back.axisY());
         assertFalse(back.isTwoDimensional());
         assertEquals(1, back.sampleCount());
+    }
+
+    /**
+     * The preview model left the asset for the editor's sidecar. The codec writes no trace of it,
+     * and a file from before — which carries one — still opens; the editor reads that key once for
+     * migration ({@code PreviewSubjects.legacySourceOf}), not this codec.
+     */
+    @Test
+    void thePreviewModelIsNoLongerPartOfTheAssetAndAnOldFileStillOpens() {
+        CompoundTag written = BlendSpaceCodec.write(BlendSpace.empty("Fresh"));
+        assertFalse(written.contains("previewSource"), "nothing editor-only is written");
+
+        CompoundTag old = BlendSpaceCodec.write(BlendSpace.empty("Old"));
+        old.putString("previewSource", "models/amy.es_source");
+        BlendSpace back = BlendSpaceCodec.read(old);
+        assertEquals("Old", back.name());
+        assertFalse(BlendSpaceCodec.write(back).contains("previewSource"), "and it is not carried forward");
     }
 
     @Test

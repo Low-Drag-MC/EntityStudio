@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -35,6 +37,8 @@ public class AnimationBlueprint {
     public static final String VARIABLES_TAG = "variables";
     public static final String MAIN_TAG = "main";
     public static final String PREVIEW_SOURCE_TAG = "previewSource";
+    /** Written only when the subject is a prefab; a Source Model subject keeps the pre-record byte layout. */
+    public static final String PREVIEW_PREFAB_TAG = "previewPrefab";
     public static final String TARGET_SKELETON_TAG = "targetSkeleton";
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = "event";
@@ -61,11 +65,12 @@ public class AnimationBlueprint {
     @Nullable
     private String lastTranslationFailure;
     /**
-     * The Source Model the editor's preview viewport instantiates, as a serialized resource path.
-     * This is the blueprint's OWN preview subject — the analog of Unreal's Preview Mesh, stored on
-     * the asset — so the preview no longer depends on whatever prefab happens to be open.
+     * What the editor's preview viewport instantiates — a Source Model whole, or a Prefab (see
+     * {@link PreviewSubject}). This is the blueprint's OWN preview subject — the analog of Unreal's
+     * Preview Mesh, stored on the asset — so the preview no longer depends on whatever prefab
+     * happens to be open.
      */
-    private String previewSource = "";
+    private PreviewSubject previewSubject = PreviewSubject.NONE;
     /**
      * The rig this blueprint is authored against — Unreal's {@code UAnimBlueprint::TargetSkeleton}
      * ({@code AnimBlueprint.h:91}), which it keeps beside the preview mesh for exactly this reason.
@@ -109,12 +114,22 @@ public class AnimationBlueprint {
         return eventGraph;
     }
 
-    public String previewSource() {
-        return previewSource;
+    public PreviewSubject previewSubject() {
+        return previewSubject;
     }
 
+    public void setPreviewSubject(@Nullable PreviewSubject subject) {
+        this.previewSubject = subject == null ? PreviewSubject.NONE : subject;
+    }
+
+    /** The Source Model subject's reference, or {@code ""} when the subject is a prefab or nothing. */
+    public String previewSource() {
+        return previewSubject.sourceRef();
+    }
+
+    /** Names a Source Model as the subject — the pre-record API, still what an import or example sets. */
     public void setPreviewSource(String previewSource) {
-        this.previewSource = previewSource == null ? "" : previewSource;
+        this.previewSubject = PreviewSubject.source(previewSource);
     }
 
     /** @see #targetSkeleton */

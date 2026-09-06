@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -48,7 +49,11 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         }
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        var view = new BlendSpaceEditorView(BlendSpaceDocument.fromAsset(space), saved -> {
+        BlendSpaceDocument document = BlendSpaceDocument.fromAsset(space);
+        // the subject is not in the asset: the sidecar's record, a pre-sidecar file's own, or what
+        // the first sample's clip would preview on
+        document.setPreviewSubject(PreviewSubjects.inferForSamples(path, document.clipRefs()));
+        var view = new BlendSpaceEditorView(document, saved -> {
             var opened = openedViews.get(uuid);
             var realPath = opened == null ? pathCache.get() : opened.getA();
             resourceProvider.addResource(realPath, saved);

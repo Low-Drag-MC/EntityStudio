@@ -7,7 +7,11 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -89,6 +93,8 @@ public class SkeletonDetailsPanel extends UIElement {
     private final Inspector inspector = new Inspector();
     /** Wraps a mutation as one undo step; set by the view. */
     private java.util.function.BiConsumer<String, Runnable> editor = (key, mutation) -> mutation.run();
+    /** Where the rig lives — the key the sidecar records its preview subject under. */
+    private java.util.function.Supplier<IResourcePath> assetPath = () -> null;
 
     /**
      * What the pane was last built out of; see {@link #signature()}. {@code null} until the first
@@ -125,6 +131,11 @@ public class SkeletonDetailsPanel extends UIElement {
 
     public SkeletonDetailsPanel setEditor(java.util.function.BiConsumer<String, Runnable> editor) {
         this.editor = editor;
+        return this;
+    }
+
+    public SkeletonDetailsPanel setAssetPath(java.util.function.Supplier<IResourcePath> assetPath) {
+        this.assetPath = assetPath;
         return this;
     }
 
@@ -168,7 +179,7 @@ public class SkeletonDetailsPanel extends UIElement {
      */
     private String signature() {
         StringBuilder out = new StringBuilder();
-        out.append(state.document.previewSource()).append('|')
+        out.append(state.document.previewSubject()).append('|')
                 .append(preview.previewOnlyBones().size()).append('|')
                 .append(state.writable).append('|');
         String selected = state.selectedProfile();
@@ -203,6 +214,12 @@ public class SkeletonDetailsPanel extends UIElement {
                 .toString();
     }
 
+    /** A view setting, not an edit: recorded in the library sidecar at once, never in the rig. */
+    private void choosePreview(PreviewSubject subject) {
+        state.document.setPreviewSubject(subject);
+        EditorMeta.setPreview(assetPath.get(), subject, "");
+    }
+
     private void rebuild() {
         builtSignature = signature();
         inspector.clear();
@@ -211,11 +228,15 @@ public class SkeletonDetailsPanel extends UIElement {
             // tree, every weight and everything saved come from the skeleton asset itself. Unreal
             // keeps the same field on its Skeleton for the same purpose
             // (USkeleton::PreviewSkeletalMesh, Skeleton.h:578, editor-only).
+            // One subject, two ways to name it — a Source Model whole, or a Prefab as assembled.
+            // Not through the undo bracket: a view setting the sidecar keeps, not an edit to the rig.
             father.addConfigurator(new AssetRefConfigurator<>("es.skeleton.preview_source",
-                    state.document::previewSource,
-                    source -> editor.accept("es.skeleton.edit.preview_source",
-                            () -> state.document.setPreviewSource(source)),
+                    () -> state.document.previewSubject().sourceRef(),
+                    source -> choosePreview(PreviewSubject.source(source)),
                     SourceModelResource.INSTANCE, SourceModel.class, name -> Icons.MESH));
+            father.addConfigurator(PreviewRows.prefabRow("es.skeleton.preview_prefab",
+                    () -> state.document.previewSubject().prefabId(),
+                    id -> choosePreview(PreviewSubject.prefab(id))));
             var foreign = preview.previewOnlyBones();
             if (!foreign.isEmpty()) {
                 father.addConfigurator(previewMismatchGroup(foreign));

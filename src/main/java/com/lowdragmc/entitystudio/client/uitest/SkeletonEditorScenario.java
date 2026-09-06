@@ -465,9 +465,10 @@ public class SkeletonEditorScenario implements UIScenario {
                 .step("point the preview at a different character entirely", ctx -> {
                     String other = EsUiTest.firstRef(SourceModelResource.INSTANCE, OTHER_MODEL);
                     ctx.require("the project has a second model to swap to", other != null);
-                    ctx.put(SOURCE_BEFORE, view(ctx).state().document.previewSource());
+                    ctx.put(SOURCE_BEFORE, view(ctx).state().document.previewSubject());
                     ctx.put(SHOWN_BEFORE, view(ctx).preview().previewedSkeleton());
-                    view(ctx).state().document.setPreviewSource(other);
+                    view(ctx).state().document.setPreviewSubject(
+                            com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject.source(other));
                 })
                 // ⚠️ Waited on the rig OBJECT changing, not on the foreign-bone count going up. The
                 // count is what the check below asserts, and a wait on the same call would make the
@@ -497,7 +498,7 @@ public class SkeletonEditorScenario implements UIScenario {
                 })
                 .screenshot("52b_skel_wrong_model")
                 .step("put the right model back", ctx ->
-                        view(ctx).state().document.setPreviewSource(ctx.get(SOURCE_BEFORE)))
+                        view(ctx).state().document.setPreviewSubject(ctx.get(SOURCE_BEFORE)))
                 .waitUntil("the fox is back", ctx -> {
                     Skeleton shown = view(ctx).preview().previewedSkeleton();
                     return shown != null && shown.indexOf(ctx.<String>get(BONE)) >= 0;

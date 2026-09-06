@@ -221,7 +221,7 @@ public final class AnimGraphGameTest {
                 new BlendSpace.Axis("Speed", 0f, 600f, 0.25f, 6, true),
                 new BlendSpace.Axis("Direction", -180f, 180f, 0.1f, 8, false),
                 List.of(new BlendSpace.Sample("idle", 0f, 0f),
-                        new BlendSpace.Sample("run", 600f, 90f)), "models/fox.es_source");
+                        new BlendSpace.Sample("run", 600f, 90f)));
 
         var resource = com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource.INSTANCE;
         var registries = Platform.getFrozenRegistry();
@@ -229,7 +229,6 @@ public final class AnimGraphGameTest {
                 resource.serializeResource(original, registries), registries);
 
         assertEq(helper, "name survived", "locomotion", loaded.name());
-        assertEq(helper, "preview source survived", "models/fox.es_source", loaded.previewSource());
         assertTrue(helper, "still two dimensional", loaded.isTwoDimensional());
         assertEq(helper, "grid divisions survived", 6, loaded.axisX().gridDivisions());
         assertTrue(helper, "snap survived", loaded.axisX().snapToGrid());
@@ -477,7 +476,7 @@ public final class AnimGraphGameTest {
     /** Two samples one axis apart, so a weight shows up directly as the spine's x. */
     private static BlendSpace locomotion() {
         return new BlendSpace("locomotion", new BlendSpace.Axis("Speed", 0f, 100f, 0f), null,
-                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)), "");
+                List.of(new BlendSpace.Sample("slow", 0f, 0f), new BlendSpace.Sample("fast", 100f, 0f)));
     }
 
     private static com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance bindWithSpace(

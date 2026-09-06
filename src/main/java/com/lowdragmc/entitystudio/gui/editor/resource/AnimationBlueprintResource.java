@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
@@ -82,7 +84,12 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     public CompoundTag serializeBlueprint(AnimationBlueprint blueprint) {
         CompoundTag root = new CompoundTag();
         root.put(AnimationBlueprint.VARIABLES_TAG, blueprint.serializeVariables());
+        // the source reference always (blank when the subject is not one), so a blueprint previewing
+        // on a Source Model keeps the byte layout it had before a prefab could be the subject
         root.putString(AnimationBlueprint.PREVIEW_SOURCE_TAG, blueprint.previewSource());
+        if (blueprint.previewSubject().isPrefab()) {
+            root.putString(AnimationBlueprint.PREVIEW_PREFAB_TAG, blueprint.previewSubject().prefabId());
+        }
         if (!blueprint.targetSkeleton().isEmpty()) {
             // written only when set, so every blueprint that leaves it blank keeps a byte-identical
             // asset tag — which is what the dirty poll compares
@@ -160,7 +167,10 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         // the graphs above were rebuilt before this table existed, so every variable node typed its
         // pins against nothing; now that the types are known, let them define themselves properly
         blueprint.refreshVariableTypedNodes();
-        blueprint.setPreviewSource(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
+        String previewPrefab = tag.getString(AnimationBlueprint.PREVIEW_PREFAB_TAG);
+        blueprint.setPreviewSubject(previewPrefab.isEmpty()
+                ? PreviewSubject.source(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG))
+                : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
         blueprint.setRootMotionMode(com.lowdragmc.entitystudio.core.animgraph.RootMotionMode
                 .parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));

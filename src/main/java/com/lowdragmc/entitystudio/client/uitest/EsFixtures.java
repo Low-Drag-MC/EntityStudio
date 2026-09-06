@@ -1278,8 +1278,7 @@ public final class EsFixtures {
         String survey = clips.get(0);
         String walk = clips.get(1);
         String run = clips.get(2);
-        String source = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
-        String preview = source == null ? "" : source;
+        // no preview model on the space: the editor infers the fox from the clips it is made of
 
         var speed = new BlendSpace.Axis("Speed", 0f, 600f, 0.1f);
         BlendSpace space;
@@ -1289,12 +1288,12 @@ public final class EsFixtures {
                     new BlendSpace.Sample(survey, 0f, 0f),
                     new BlendSpace.Sample(walk, 300f, -90f),
                     new BlendSpace.Sample(walk, 300f, 90f),
-                    new BlendSpace.Sample(run, 600f, 0f)), preview);
+                    new BlendSpace.Sample(run, 600f, 0f)));
         } else {
             space = new BlendSpace("Locomotion", speed, null, List.of(
                     new BlendSpace.Sample(survey, 0f, 0f),
                     new BlendSpace.Sample(walk, 300f, 0f),
-                    new BlendSpace.Sample(run, 600f, 0f)), preview);
+                    new BlendSpace.Sample(run, 600f, 0f)));
         }
         EsUiTest.addAndOpen(ctx, BlendSpaceResource.INSTANCE,
                 twoDimensional ? "AutoTestBS2D" : "AutoTestBS", space);

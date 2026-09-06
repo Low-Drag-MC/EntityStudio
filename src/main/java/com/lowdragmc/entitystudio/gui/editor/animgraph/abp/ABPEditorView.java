@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -490,11 +492,16 @@ public class ABPEditorView extends View {
      */
     public void inspectBasicSettings() {
         inspectDocument(IConfigurable.create(group -> {
+            // one subject, two ways to name it — a Source Model whole, or a Prefab as assembled —
+            // and each row clears the other
             group.addConfigurator(new AssetRefConfigurator<>("es.abp.preview_source",
                     blueprint::previewSource,
                     blueprint::setPreviewSource,
                     SourceModelResource.INSTANCE, SourceModel.class,
                     name -> Icons.MESH));
+            group.addConfigurator(PreviewRows.prefabRow("es.abp.preview_prefab",
+                    () -> blueprint.previewSubject().prefabId(),
+                    id -> blueprint.setPreviewSubject(PreviewSubject.prefab(id))));
             // ⚠️ Not a duplicate of the row above. A Source Model's own rig lives in cache/ and
             // cannot be written, so per-bone tables are authored on a COPY of it — and until this
             // row existed there was no way to tell a blueprint about the copy: masks added to it

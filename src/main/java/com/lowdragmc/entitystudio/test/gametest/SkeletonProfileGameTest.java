@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBone
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -72,7 +73,7 @@ public final class SkeletonProfileGameTest {
         for (BlendProfile profile : profiles) {
             tables.put(profile.name(), profile);
         }
-        return new Skeleton(joints, new LocalPose(3), tables, "");
+        return new Skeleton(joints, new LocalPose(3), tables);
     }
 
     // ---- the asset itself
@@ -153,6 +154,38 @@ public final class SkeletonProfileGameTest {
         assertEq(helper, "the preview model survived", "models/fox.es_source", loaded.previewSource());
         assertEq(helper, "and so did the rig it is authored against",
                 "es_skeleton(AutoTestRig)", loaded.targetSkeleton());
+        helper.succeed();
+    }
+
+    /**
+     * The preview subject can be a prefab as well as a Source Model. A prefab subject is written
+     * under its own tag and read back as one; a Source Model subject — every blueprint written
+     * before the prefab kind existed — keeps the byte layout it had, so none of them opens dirty.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlueprintsPreviewPrefabSurvivesTheResourceRoundTrip(GameTestHelper helper) {
+        var resource = com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource.INSTANCE;
+
+        AnimationBlueprint onSource = new AnimationBlueprint(new AnimGraph(true));
+        onSource.setPreviewSource("models/fox.es_source");
+        var sourceTag = resource.serializeBlueprint(onSource);
+        assertTrue(helper, "a Source Model subject writes no prefab tag",
+                !sourceTag.contains(AnimationBlueprint.PREVIEW_PREFAB_TAG));
+        assertEq(helper, "and the source tag as before", "models/fox.es_source",
+                sourceTag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
+        assertEq(helper, "which reads back as the same subject",
+                PreviewSubject.source("models/fox.es_source"), resource.deserializeBlueprint(sourceTag).previewSubject());
+
+        AnimationBlueprint onPrefab = new AnimationBlueprint(new AnimGraph(true));
+        onPrefab.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
+        var prefabTag = resource.serializeBlueprint(onPrefab);
+        assertEq(helper, "a prefab subject leaves the source blank", "",
+                prefabTag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG));
+        AnimationBlueprint loaded = resource.deserializeBlueprint(prefabTag);
+        assertEq(helper, "and comes back as the prefab",
+                PreviewSubject.prefab("entitystudio:hfman"), loaded.previewSubject());
+        assertEq(helper, "so the source view of it is empty", "", loaded.previewSource());
         helper.succeed();
     }
 
