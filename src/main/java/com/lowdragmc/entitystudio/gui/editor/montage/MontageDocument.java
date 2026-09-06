@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -144,10 +146,13 @@ public final class MontageDocument implements NotifyLanes {
     /** The montage's own notify track — the edits live on {@link NotifyLaneList}, shared with the clip document. */
     private final NotifyLaneList notifyLanes = new NotifyLaneList(this::touch);
 
-    // editor-only, saved in the esEditor segment
-    private String previewMeshRef = "";
+    // editor-only, saved in the esEditor segment: the subject (a Source Model or a Prefab), the
+    // skeleton the montage is authored for when that is not the subject's own, and the slot
+    private PreviewSubject previewSubject = PreviewSubject.NONE;
     private String previewSkeletonRef = "";
     private String previewSlot = "";
+    /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
+    private String legacyPreviewMeshRef = "";
 
     /** Bumped by every mutation; {@link #toAsset()} rebuilds only when it moved. */
     private int version;
@@ -321,12 +326,15 @@ public final class MontageDocument implements NotifyLanes {
 
     // ------------------------------------------------------------------ preview (editor-only)
 
-    public String previewMeshRef() { return previewMeshRef; }
+    public PreviewSubject previewSubject() { return previewSubject; }
 
-    public void setPreviewMeshRef(@Nullable String ref) {
-        String next = ref == null ? "" : ref;
-        if (next.equals(previewMeshRef)) return;
-        previewMeshRef = next;
+    /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
+    public String legacyPreviewMeshRef() { return legacyPreviewMeshRef; }
+
+    public void setPreviewSubject(@Nullable PreviewSubject subject) {
+        PreviewSubject next = subject == null ? PreviewSubject.NONE : subject;
+        if (next.equals(previewSubject)) return;
+        previewSubject = next;
         touch();
     }
 
@@ -339,10 +347,12 @@ public final class MontageDocument implements NotifyLanes {
         touch();
     }
 
-    /** Both, only if the montage carried none — opening a tab is not an edit. Does not touch. */
-    public void setPreviewRigIfUnset(@Nullable String meshRef, @Nullable String skeletonRef) {
-        if (previewMeshRef.isEmpty() && previewSkeletonRef.isEmpty()) {
-            previewMeshRef = meshRef == null ? "" : meshRef;
+    /** What the montage did not carry — opening a tab is not an edit. Does not touch. */
+    public void setPreviewIfUnset(@Nullable PreviewSubject subject, @Nullable String skeletonRef) {
+        if (previewSubject.isEmpty() && subject != null) {
+            previewSubject = subject;
+        }
+        if (previewSkeletonRef.isEmpty()) {
             previewSkeletonRef = skeletonRef == null ? "" : skeletonRef;
         }
     }
@@ -825,18 +835,16 @@ public final class MontageDocument implements NotifyLanes {
         syncGroup = other.syncGroup;
         syncSlotIndex = other.syncSlotIndex;
         notifyLanes.copyFrom(other.notifyLanes);
-        previewMeshRef = other.previewMeshRef;
+        previewSubject = other.previewSubject;
         previewSkeletonRef = other.previewSkeletonRef;
         previewSlot = other.previewSlot;
         touch();
     }
 
-    /** What the runtime never reads: the preview rig and slot, and an empty notify lane the author added. */
+    /** What the runtime never reads: the preview subject, rig and slot, and an empty notify lane the author added. */
     private CompoundTag editorSegment() {
         CompoundTag tag = new CompoundTag();
-        if (!previewMeshRef.isEmpty()) {
-            tag.putString("previewMesh", previewMeshRef);
-        }
+        previewSubject.write(tag);
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
@@ -848,7 +856,10 @@ public final class MontageDocument implements NotifyLanes {
     }
 
     private void applyEditorSegment(@Nullable CompoundTag tag) {
-        previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
+        previewSubject = PreviewSubject.read(tag);
+        // a pre-subject file's bare mesh: kept for whoever opens the tab to turn into the source it
+        // came from (that takes the library), never written back
+        legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         previewSlot = tag == null ? "" : tag.getString("previewSlot");
         notifyLanes.readExtraLanes(tag, "notifyLanes");

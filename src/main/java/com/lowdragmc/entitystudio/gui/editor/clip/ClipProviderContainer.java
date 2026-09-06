@@ -4,6 +4,9 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -123,9 +126,20 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
         ClipEditorState state = new ClipEditorState(document, isWritable(path));
-        // ⚠️ IfUnset, and quietly: a clip that already recorded a preview rig keeps it, and one
-        // that did not is not marked unsaved for a guess it never asked for.
-        state.setPreviewRigIfUnset(ClipPreviewSource.infer(path, clip));
+        // ⚠️ IfUnset, and quietly: a clip that already recorded a preview subject keeps it, and one
+        // that did not is not marked unsaved for a guess it never asked for. A file from before the
+        // subject existed named a bare mesh: the source that mesh came out of is what its author
+        // was looking at. Otherwise the inference chain.
+        PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
+        if (subject.isEmpty()) {
+            subject = PreviewSubjects.infer(path, clip, null, "");
+        }
+        state.setPreviewIfUnset(subject, EditorMeta.previewSkeleton(path));
+        if (!isWritable(path)) {
+            // an import product cannot carry the choice in its own file — the next import rewrites
+            // it. The library sidecar does, so reopening finds what was picked instead of re-guessing.
+            state.addListener(EditorMeta.follow(path, state::previewSubject, state::previewSkeletonRef));
+        }
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);

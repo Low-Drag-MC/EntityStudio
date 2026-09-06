@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.gui.editor.clip.ClipPreviewSource;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -48,7 +48,7 @@ public final class SkeletonPreviewSource {
      *         can fill in beats a confident wrong model.
      */
     public static String infer(@Nullable IResourcePath path, @Nullable Skeleton skeleton) {
-        String fromPath = sourceForUuid(ClipPreviewSource.cacheUuidOf(path));
+        String fromPath = sourceForUuid(PreviewSubjects.cacheUuidOf(path));
         if (!fromPath.isEmpty()) {
             return fromPath;
         }

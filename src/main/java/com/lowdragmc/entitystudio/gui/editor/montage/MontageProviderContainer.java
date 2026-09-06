@@ -4,7 +4,8 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
-import com.lowdragmc.entitystudio.gui.editor.clip.ClipPreviewSource;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
@@ -72,7 +73,8 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         MontageEditorState state = new MontageEditorState(document, isWritable(path));
         // a montage with no preview rig recorded borrows the guess its first segment's clip would
         // get — quietly, without dirtying the tab
-        state.setPreviewRigIfUnset(inferredMesh(document), inferredSkeleton(document));
+        PreviewSubject subject = PreviewSubjects.forLegacyMesh(document.legacyPreviewMeshRef());
+        state.setPreviewIfUnset(subject.isEmpty() ? inferredSubject(document) : subject, "");
 
         UUID uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
@@ -95,31 +97,18 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         bringToFront(view);
     }
 
-    /** The rig the first clip on the first slot was imported with, or nothing. */
-    @Nullable
-    private static ClipPreviewSource.Rig inferredRig(MontageDocument document) {
+    /** What the first clip on the first slot previews on, or nothing — the montage borrows its guess. */
+    private static PreviewSubject inferredSubject(MontageDocument document) {
         for (MontageDocument.Slot slot : document.slots()) {
             for (MontageDocument.Segment segment : slot.segments()) {
                 var clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipRef());
                 var path = ClipResource.INSTANCE.getResourceInstance().findResourcePath(clip);
                 if (clip != null && path != null) {
-                    return ClipPreviewSource.infer(path, clip);
+                    return PreviewSubjects.infer(path, clip, null, "");
                 }
             }
         }
-        return null;
-    }
-
-    @Nullable
-    private static String inferredMesh(MontageDocument document) {
-        ClipPreviewSource.Rig rig = inferredRig(document);
-        return rig == null ? null : rig.meshRef();
-    }
-
-    @Nullable
-    private static String inferredSkeleton(MontageDocument document) {
-        ClipPreviewSource.Rig rig = inferredRig(document);
-        return rig == null ? null : rig.skeletonRef();
+        return PreviewSubject.NONE;
     }
 
     private static void bringToFront(MontageEditorView view) {

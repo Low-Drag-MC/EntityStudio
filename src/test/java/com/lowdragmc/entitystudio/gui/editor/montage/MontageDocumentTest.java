@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
@@ -314,7 +315,7 @@ class MontageDocumentTest {
                 new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "OutProfile"),
                 0.3f, false, "Combo", 2,
                 new NotifyEvent[]{NotifyEvent.point(0.2f, "hit")}));
-        doc.setPreviewMeshRef("mesh");
+        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
         doc.setPreviewSkeletonRef("rig");
         doc.addNotifyLane();
         doc.addNotifyLane();
@@ -347,13 +348,13 @@ class MontageDocumentTest {
         assertEquals(2, doc.syncSlotIndex());
         assertEquals(1, doc.notifies().size());
         assertEquals("hit", doc.notifies().get(0).name());
-        assertEquals("mesh", doc.previewMeshRef());
+        assertEquals(PreviewSubject.prefab("entitystudio:hfman"), doc.previewSubject());
         assertEquals("rig", doc.previewSkeletonRef());
         assertEquals("DefaultSlot", doc.previewSlot());
         assertNotEquals(version, doc.version());
 
         MontageDocument reopened = MontageDocument.fromFileTag(doc.toFileTag());
-        assertEquals("mesh", reopened.previewMeshRef());
+        assertEquals(PreviewSubject.prefab("entitystudio:hfman"), reopened.previewSubject());
         assertEquals("rig", reopened.previewSkeletonRef());
         assertEquals(3, reopened.notifyLaneCount());
         assertEquals("DefaultSlot", reopened.previewSlot());
@@ -391,11 +392,13 @@ class MontageDocumentTest {
     void openingWithoutARigGuessesQuietly() {
         MontageDocument doc = MontageDocument.empty("m");
         int version = doc.version();
-        doc.setPreviewRigIfUnset("mesh", "rig");
+        doc.setPreviewIfUnset(PreviewSubject.source("model"), "rig");
         assertEquals(version, doc.version());                            // not an edit
-        assertEquals("mesh", doc.previewMeshRef());
-        doc.setPreviewRigIfUnset("other", "other");
-        assertEquals("mesh", doc.previewMeshRef());                       // only when unset
+        assertEquals(PreviewSubject.source("model"), doc.previewSubject());
+        assertEquals("rig", doc.previewSkeletonRef());
+        doc.setPreviewIfUnset(PreviewSubject.source("other"), "other");
+        assertEquals(PreviewSubject.source("model"), doc.previewSubject());   // only when unset
+        assertEquals("rig", doc.previewSkeletonRef());
         // a fresh document has no notify track of its own; the two below are what "none" is not
         assertEquals(0, doc.notifies().size());
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);

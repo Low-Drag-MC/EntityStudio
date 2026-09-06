@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import com.lowdragmc.entitystudio.gui.editor.clip.ClipPreviewSource;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
@@ -254,10 +255,11 @@ public class MontageEditorScenario implements UIScenario {
                     Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
                     IResourcePath path = IResourcePath.parse(ref);
                     ctx.require("the clip resolves", clip != null && path != null);
-                    ClipPreviewSource.Rig rig = ClipPreviewSource.infer(path, clip);
-                    ctx.log("rig = " + rig.meshRef() + " / " + rig.skeletonRef());
-                    view(ctx).state().setPreviewMeshRef(rig.meshRef());
-                    view(ctx).state().setPreviewSkeletonRef(rig.skeletonRef());
+                    PreviewSubject subject = PreviewSubjects.infer(path, clip, null, "");
+                    ctx.log("subject = " + subject);
+                    ctx.require("the clip's source is known", subject.isSourceModel());
+                    view(ctx).state().setPreviewSubject(subject);
+                    view(ctx).state().setPreviewSkeletonRef("");
                 })
                 .waitUntil("the preview resolved the rig", ctx -> view(ctx).preview().previewedSkeleton() != null)
                 .step("put a notify early on the first lane", ctx -> {
@@ -740,11 +742,11 @@ public class MontageEditorScenario implements UIScenario {
                     List<MontageDocument.Section> sections = fromDisk.sections();
                     ctx.log("disk: " + fromDisk.summary() + ", links "
                             + sections.stream().map(x -> x.name() + ">" + x.next()).toList()
-                            + ", notifies " + fromDisk.notifies().size() + ", mesh " + fromDisk.previewMeshRef());
+                            + ", notifies " + fromDisk.notifies().size() + ", preview " + fromDisk.previewSubject());
                     return segments.size() == 2 && segments.get(0).clipRef().equals(ctx.get(CLIP_A))
                             && sections.size() == 2 && sections.get(1).next().equals(sections.get(0).name())
                             && fromDisk.notifies().size() == 1 && Math.abs(fromDisk.notifies().get(0).time() - 0.1f) < EPS
-                            && !fromDisk.previewMeshRef().isEmpty();
+                            && fromDisk.previewSubject().isSourceModel();
                 })
                 .screenshot("65_montage_saved")
                 .step("close the tab", ctx -> view(ctx).closeForTest())

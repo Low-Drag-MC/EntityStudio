@@ -1,11 +1,23 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -31,12 +43,14 @@ import java.io.File;
  *   <li>a cached clip opens at all — before this round, double-clicking one did nothing, twice over
  *       ({@code ClipResource} had no container, and the cache provider refuses {@code canEdit});</li>
  *   <li>it opens <b>read-only</b>, because the folder it lives in is rebuilt by the importer;</li>
- *   <li>the preview finds a rig <b>without the clip naming one</b> — the inference in
- *       {@code ClipPreviewSource}, which is the only reason a clip that stores no preview model is
+ *   <li>the preview finds a subject <b>without the clip naming one</b> — the inference in
+ *       {@code PreviewSubjects}, which is the only reason a clip that stores no preview subject is
  *       still previewable;</li>
  *   <li>scrubbing moves the <b>posed skeleton</b>, not just a number;</li>
  *   <li>the copy refuses {@code cache/} and lands where it was told;</li>
- *   <li>a notify authored on the timeline is a real element, and saving puts it on disk.</li>
+ *   <li>a notify authored on the timeline is a real element, and saving puts it on disk;</li>
+ *   <li>a source that imported several meshes previews <b>whole</b>, a prefab can stand in for it,
+ *       and a cached clip's choice survives in the library sidecar.</li>
  * </ol>
  *
  * <p>The last one is checked by <b>reading the file back</b> rather than by asking the document,
@@ -50,6 +64,11 @@ public class ClipEditorScenario implements UIScenario {
     private static final String POSE_DELTA = "pose_delta";
     private static final String COPY_FILE = "copy_file";
     private static final String COPY_PATH = "copy_path";
+    private static final String MULTI_CLIP = "multi_clip";
+    private static final String MULTI_UUID = "multi_uuid";
+    private static final String MULTI_MESHES = "multi_meshes";
+    /** The sword example's character — the one prefab this repository is sure to have written. */
+    private static final String PREFAB_ID = "entitystudio:hfman";
 
     /** A whole second in — a clean frame at any sane frame rate. */
     private static final float NOTIFY_AT = 1f;
@@ -264,12 +283,120 @@ public class ClipEditorScenario implements UIScenario {
                 })
                 .screenshot("95_clip_editor_editable");
 
-        s.teardown("remove the copy this scenario wrote", ctx -> {
+        // ---- 7. a source that imported several meshes previews WHOLE, and a prefab can stand in
+        //
+        // ⚠️ The first shape of this preview held ONE mesh reference, so the hf_man import — a body
+        // and a sword — showed whichever file was largest: the sword, alone, and nobody chose that.
+        // The subject is the source, and the source is everything it brought.
+        s.step("open a clip from the source with the most meshes", ctx -> {
+                    var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+                    ctx.require("the clip panel is on screen", panel != null);
+                    String uuid = null;
+                    int meshes = 1;
+                    for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
+                        String[] files = new File(SourceCache.cacheDir(entry.getValue().uuid()), "mesh").list();
+                        if (files != null && files.length > meshes) {
+                            meshes = files.length;
+                            uuid = entry.getValue().uuid();
+                        }
+                    }
+                    ctx.require("the library has a source that imported more than one mesh", uuid != null);
+                    IResourcePath clip = null;
+                    for (var entry : panel.resourceProvider) {
+                        if (uuid.equals(PreviewSubjects.cacheUuidOf(entry.getKey()))) {
+                            clip = entry.getKey();
+                            break;
+                        }
+                    }
+                    ctx.require("that source imported a clip", clip != null);
+                    ctx.log("source " + uuid + " has " + meshes + " meshes; opening " + clip.getResourceName());
+                    ctx.put(MULTI_UUID, uuid);
+                    ctx.put(MULTI_MESHES, meshes);
+                    ctx.put(MULTI_CLIP, clip);
+                    panel.selectResource(clip);
+                    panel.editResource(clip);
+                })
+                .waitUntil("its editor opened", ctx -> multiView(ctx) != null)
+                .waitUntil("the preview built every mesh the source imported",
+                        ctx -> multiView(ctx).preview().meshCount() == ctx.<Integer>get(MULTI_MESHES))
+                .check("because the subject it inferred is that source, whole", ctx -> {
+                    ClipEditorView view = multiView(ctx);
+                    PreviewSubject subject = view.state().previewSubject();
+                    SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, subject.sourceRef());
+                    ctx.log("subject = " + subject + ", meshes drawn = " + view.preview().meshCount()
+                            + ", materials = " + materialsIn(view.preview().previewRoot()));
+                    return subject.isSourceModel() && source != null && source.uuid().equals(ctx.get(MULTI_UUID));
+                })
+                .screenshot("96_clip_editor_whole_source")
+                // ⚠️ The other kind of subject: the character as ASSEMBLED — the materials the author
+                // gave it, the built-in player skin among them — which no import can show.
+                .step("stand the sword example's prefab in for it", ctx -> {
+                    ResourceLocation id = ResourceLocation.parse(PREFAB_ID);
+                    ctx.require("the prefab " + PREFAB_ID + " is installed", PrefabLoader.list().contains(id));
+                    multiView(ctx).state().setPreviewSubject(PreviewSubject.prefab(PREFAB_ID));
+                })
+                .waitUntil("the prefab's renderers replaced the source's, player skin included",
+                        ctx -> multiView(ctx).preview().meshCount() >= 2
+                                && materialsIn(multiView(ctx).preview().previewRoot()).contains(MaterialData.PLAYER))
+                .check("and the clip still poses it: scrubbing moves the prefab's bones", ctx -> {
+                    ClipEditorView view = multiView(ctx);
+                    var driver = view.preview().driver();
+                    ctx.require("there is a preview driver on the prefab", driver != null);
+                    float duration = view.state().document.duration();
+                    view.state().setPlayhead(0f);
+                    driver.setTime(0f);
+                    float atStart = EsUiTest.poseFingerprint(view.preview().previewRoot());
+                    view.state().setPlayhead(duration * 0.5f);
+                    driver.setTime(duration * 0.5f);
+                    float atMiddle = EsUiTest.poseFingerprint(view.preview().previewRoot());
+                    ctx.log("prefab pose fingerprint start=" + atStart + " middle=" + atMiddle
+                            + ", rig = " + view.preview().skeletonRef()
+                            + ", materials = " + materialsIn(view.preview().previewRoot()));
+                    return Math.abs(atMiddle - atStart) > 1e-3f;
+                })
+                .screenshot("97_clip_editor_prefab_subject")
+                // ⭐ A cached clip cannot carry the choice — the next import rewrites its file. The
+                // library sidecar does, and inference, which is what the next open runs, answers
+                // with it instead of guessing again.
+                .check("the choice went to the library sidecar, and reopening would find it", ctx -> {
+                    IResourcePath clip = ctx.get(MULTI_CLIP);
+                    PreviewSubject recorded = EditorMeta.previewSubject(clip);
+                    PreviewSubject nextOpen = PreviewSubjects.infer(clip, multiView(ctx).state().document.toAsset(), null, "");
+                    ctx.log("sidecar = " + recorded + ", inference now answers " + nextOpen);
+                    return recorded.equals(PreviewSubject.prefab(PREFAB_ID)) && nextOpen.equals(recorded);
+                });
+
+        s.teardown("remove the copy this scenario wrote, and the sidecar entry it left", ctx -> {
             File copy = ctx.get(COPY_FILE);
             if (copy != null && copy.isFile() && !copy.delete()) {
                 ctx.log("could not delete " + copy);
             }
+            IResourcePath multi = ctx.get(MULTI_CLIP);
+            if (multi != null) {
+                EditorMeta.setPreview(multi, PreviewSubject.NONE, "");
+            }
         });
+    }
+
+    /** The editor for the multi-mesh source's clip — never "whichever tab is in front". */
+    @Nullable
+    private static ClipEditorView multiView(TestContext ctx) {
+        return EsUiTest.clipViewFor(ctx, ctx.get(MULTI_CLIP));
+    }
+
+    /** Every material reference the renderers under a root carry, sorted. */
+    static java.util.Set<String> materialsIn(@Nullable ESObject root) {
+        java.util.Set<String> found = new java.util.TreeSet<>();
+        if (root == null) {
+            return found;
+        }
+        root.forEachInSubtree(object -> {
+            MeshRendererBase renderer = object.getComponent(MeshRendererBase.class);
+            if (renderer != null) {
+                found.addAll(java.util.Arrays.asList(renderer.materials()));
+            }
+        });
+        return found;
     }
 
     // ------------------------------------------------------------------ helpers

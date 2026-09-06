@@ -14,8 +14,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -126,10 +127,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     private void tick() {
         state.decayFiredNotifies();
-        String rig = state.previewMeshRef() + "\n" + state.previewSkeletonRef();
+        String rig = state.previewSubject() + "\n" + state.previewSkeletonRef();
         if (!rig.equals(builtFrom)) {
             builtFrom = rig;
-            rebuild(state.previewMeshRef(), state.previewSkeletonRef());
+            rebuild(state.previewSubject(), state.previewSkeletonRef());
         }
         AnimationBlueprintComponent current = driver;
         if (current != null) {
@@ -307,7 +308,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     // ------------------------------------------------------------------ the private preview world
 
-    private void rebuild(String meshRef, String skeletonRef) {
+    private void rebuild(PreviewSubject subject, String skeletonRef) {
         if (previewTree != null) {
             previewTree.destroy();
         }
@@ -319,37 +320,29 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (adapter != null) {
             adapter.show(null);
         }
-        if (meshRef.isEmpty() && skeletonRef.isEmpty()) {
+        // the subject whole, with its own rig — one builder for every animation editor, see PreviewRig
+        PreviewRig.Built built = PreviewRig.build(subject, skeletonRef, state::isPlaying);
+        if (built == null) {
+            if (!subject.isEmpty() || !skeletonRef.isEmpty()) {
+                EntityStudio.LOGGER.warn("montage preview: {} with skeleton '{}' resolves to nothing to show."
+                        + " Pick a model in Basic Settings.", subject, skeletonRef);
+            }
             return;
         }
-        ESObject root = new ESObject("Preview");
-        PrefabInstance tree = PrefabInstance.forEditor(state::isPlaying).adopt(root);
-        ESObject modelRoot = PrefabBuilder.instantiate(root, meshRef, skeletonRef);
-        if (modelRoot == null) {
-            EntityStudio.LOGGER.warn("montage preview: neither mesh '{}' nor skeleton '{}' resolves, so"
-                    + " there is nothing to show. Pick them in Basic Settings.", meshRef, skeletonRef);
-            return;
-        }
-        // the import leaves a single-clip component driving the rig; the montage's graph takes its
-        // place and its rig with it — the same swap the blueprint preview makes
-        AnimationComponent clip = modelRoot.getComponent(AnimationComponent.class);
-        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
-        component.setSkeletonRef(clip == null ? skeletonRef : clip.skeletonRef());
-        if (clip != null) {
-            component.copyRigFrom(clip);
-            modelRoot.removeComponent(clip);
-        }
-        modelRoot.addComponent(component);
+        // the montage's graph takes the subject's own pose source's place, and its rig with it —
+        // the same swap the blueprint preview makes, with the by-name rebind when the skeleton is
+        // not the subject's own
+        AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         component.setUpdateRateOptimization(false);
         component.setLiveIr(this::currentIr);
         component.resolveNow();
-        previewTree = tree;
-        previewRoot = root;
+        previewTree = built.tree();
+        previewRoot = built.root();
         driver = component;
         framesPending = 3;
         lastObjectCount = -1;
         if (adapter != null) {
-            adapter.show(tree);
+            adapter.show(built.tree());
         }
     }
 

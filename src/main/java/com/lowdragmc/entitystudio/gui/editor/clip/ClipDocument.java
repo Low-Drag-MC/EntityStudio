@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -100,10 +102,15 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
      *
      * <p>⚠️ Changing one <b>is</b> an edit and dirties the tab. What is not an edit is the
      * <i>inference</i> that fills them when a clip is opened without them — see
-     * {@link #setPreviewRigIfUnset}.
+     * {@link #setPreviewIfUnset}.
+     *
+     * <p>One subject — a Source Model or a Prefab, see {@link PreviewSubject} — and, apart from it,
+     * the skeleton the clip is authored for when that is not the subject's own.
      */
-    private String previewMeshRef = "";
+    private PreviewSubject previewSubject = PreviewSubject.NONE;
     private String previewSkeletonRef = "";
+    /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
+    private String legacyPreviewMeshRef = "";
     /**
      * The rig the additive layer is baked against, when one is known.
      *
@@ -700,12 +707,15 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
 
     // ------------------------------------------------------------------ preview rig
 
-    public String previewMeshRef() { return previewMeshRef; }
+    public PreviewSubject previewSubject() { return previewSubject; }
 
-    public void setPreviewMeshRef(@Nullable String ref) {
-        String next = ref == null ? "" : ref;
-        if (next.equals(previewMeshRef)) return;
-        previewMeshRef = next;
+    /** The bare mesh a file from before the subject existed named, or {@code ""} — see {@code PreviewSubjects.forLegacyMesh}. */
+    public String legacyPreviewMeshRef() { return legacyPreviewMeshRef; }
+
+    public void setPreviewSubject(@Nullable PreviewSubject subject) {
+        PreviewSubject next = subject == null ? PreviewSubject.NONE : subject;
+        if (next.equals(previewSubject)) return;
+        previewSubject = next;
         touch();
     }
 
@@ -727,9 +737,9 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
      * author has done anything, Save clears it, and reopening sets it again. Inference is a guess
      * offered on arrival; choosing a mesh is an edit. Only the second moves the version.
      */
-    public void setPreviewRigIfUnset(String meshRef, String skeletonRef) {
-        if (previewMeshRef.isEmpty()) {
-            previewMeshRef = meshRef == null ? "" : meshRef;
+    public void setPreviewIfUnset(@Nullable PreviewSubject subject, @Nullable String skeletonRef) {
+        if (previewSubject.isEmpty() && subject != null) {
+            previewSubject = subject;
         }
         if (previewSkeletonRef.isEmpty()) {
             previewSkeletonRef = skeletonRef == null ? "" : skeletonRef;
@@ -1425,9 +1435,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         tag.put("additive", list);
         // ⚠️ Written even when empty is pointless, so they are omitted — an older file simply has no
         // preview rig recorded and gets one inferred, which is what it did before this existed.
-        if (!previewMeshRef.isEmpty()) {
-            tag.putString("previewMesh", previewMeshRef);
-        }
+        previewSubject.write(tag);
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
@@ -1438,7 +1446,11 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
     /** Installs an {@link #editorSegment()}. Missing or empty means "no corrections", not an error. */
     public void applyEditorSegment(@Nullable CompoundTag tag) {
         additive.clear();
-        previewMeshRef = tag == null ? "" : tag.getString("previewMesh");
+        previewSubject = PreviewSubject.read(tag);
+        // a file from before the subject existed recorded a bare mesh. Kept for whoever opens the
+        // tab to turn into the source it came from — that takes the library, which a document
+        // does not have — and never written back.
+        legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         notifyLanes.readExtraLanes(tag, "notifyLanes");
         if (tag != null) {

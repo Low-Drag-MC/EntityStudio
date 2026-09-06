@@ -3,8 +3,12 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -21,8 +25,8 @@ import net.minecraft.network.chat.Component;
  * <p>The rows fall into two kinds and the split is the point: <b>the clip's own properties</b>
  * (name, loop, padding) are edits and go through the undo stack, while <b>preview and timeline
  * settings</b> (which model to pose it on, frame rate, snapping) belong to this view and are
- * written nowhere. See {@link ClipPreviewSource} for why the preview model in particular is not
- * allowed anywhere near the asset.
+ * written nowhere but the file's editor segment. See {@link PreviewSubjects} for how the preview
+ * subject is inferred when the clip does not say.
  */
 public class ClipBasicSettingsPanel extends UIElement {
 
@@ -132,27 +136,31 @@ public class ClipBasicSettingsPanel extends UIElement {
 
             // --- view settings: not the clip's, written nowhere, available read-only or not
             //
-            // ⚠️ TWO references, not one imported file. Unreal has one because a USkeletalMesh
-            // carries its own USkeleton; ours are separate assets, so a mesh with no rig and a rig
-            // with no mesh are both ordinary things to have imported.
-            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_mesh",
-                    state::previewMeshRef,
-                    state::setPreviewMeshRef,
-                    MeshResource.INSTANCE, com.lowdragmc.entitystudio.core.mesh.Mesh.class,
+            // ⚠️ ONE subject — a Source Model, whole as imported, or a Prefab, the character as
+            // assembled — and, apart from it, the skeleton the clip is authored for when that is
+            // not the subject's own. Unreal's PreviewSkeletalMesh beside the asset's Skeleton; the
+            // two rows below are two ways to name the one subject, and each clears the other.
+            group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_model",
+                    () -> state.previewSubject().sourceRef(),
+                    ref -> state.setPreviewSubject(PreviewSubject.source(ref)),
+                    SourceModelResource.INSTANCE, SourceModel.class,
                     ref -> Icons.MESH));
+            group.addConfigurator(PreviewRows.prefabRow("es.clip.preview_prefab",
+                    () -> state.previewSubject().prefabId(),
+                    id -> state.setPreviewSubject(PreviewSubject.prefab(id))));
             group.addConfigurator(new AssetRefConfigurator<>("es.clip.preview_skeleton",
                     state::previewSkeletonRef,
                     state::setPreviewSkeletonRef,
                     SkeletonResource.INSTANCE, com.lowdragmc.entitystudio.core.skeleton.Skeleton.class,
                     ref -> Icons.MODEL));
 
-            // ⚠️ Kept, and renamed to say what it does. The panel infers both references on its own
-            // when the tab opens; once either has been set by hand there is otherwise no way back to
+            // ⚠️ Kept, and renamed to say what it does. The panel infers the subject on its own
+            // when the tab opens; once it has been set by hand there is otherwise no way back to
             // that answer, and "Detect / Auto" said nothing about which direction it went.
             ButtonConfigurator autoDetect = new ButtonConfigurator("es.clip.preview_auto",
                     "es.clip.preview_auto.button",
-                    button -> state.setPreviewRig(
-                            ClipPreviewSource.infer(view.assetPath(), document.toAsset())));
+                    button -> state.setPreview(
+                            PreviewSubjects.infer(view.assetPath(), document.toAsset(), null, ""), ""));
             autoDetect.setTips(Component.translatable("es.clip.preview_auto.tips"));
             group.addConfigurator(autoDetect);
 

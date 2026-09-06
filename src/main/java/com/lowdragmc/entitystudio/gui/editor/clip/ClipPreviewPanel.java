@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -352,10 +353,10 @@ public class ClipPreviewPanel extends UIElement
         state.document.setBakeSkeleton(skeleton());
         // one string for two references, so "did either change" is one compare. A ref can never
         // contain a newline — it is a resource path — so the pair round-trips unambiguously.
-        String rig = state.previewMeshRef() + "\n" + state.previewSkeletonRef();
+        String rig = state.previewSubject() + "\n" + state.previewSkeletonRef();
         if (!rig.equals(builtFrom)) {
             builtFrom = rig;
-            rebuild(state.previewMeshRef(), state.previewSkeletonRef());
+            rebuild(state.previewSubject(), state.previewSkeletonRef());
         }
         AnimationComponent current = driver;
         if (current != null) {
@@ -448,7 +449,7 @@ public class ClipPreviewPanel extends UIElement
 
     // ------------------------------------------------------------------ the private preview world
 
-    private void rebuild(String meshRef, String skeletonRef) {
+    private void rebuild(PreviewSubject subject, String skeletonRef) {
         // ⚠️ Told, not dropped. Assigning null over the old tree frees nothing a component can
         // notice: no onDisable, no onDestroy, and a pose source that never hands its bones back — so
         // changing the preview model left the previous rig frozen on a pose nothing would evaluate
@@ -462,41 +463,31 @@ public class ClipPreviewPanel extends UIElement
         if (adapter != null) {
             adapter.show(null);
         }
-        // ⚠️ Either half is enough. A skeleton with no mesh is an animation-only import, and it
-        // still has a rig worth listing, posing and correcting — see PrefabBuilder.instantiate.
-        if (meshRef.isEmpty() && skeletonRef.isEmpty()) {
+        // The subject, whole — every mesh a source imported, or the prefab as assembled — with its
+        // own rig; or a bare rig when only a skeleton is named, which an animation-only import is
+        // and which still has bones worth listing, posing and correcting. One builder for every
+        // animation editor: see PreviewRig.
+        PreviewRig.Built built = PreviewRig.build(subject, skeletonRef, state::isPlaying);
+        if (built == null) {
+            if (!subject.isEmpty() || !skeletonRef.isEmpty()) {
+                // an empty viewport with no explanation is the worst answer
+                EntityStudio.LOGGER.warn("clip preview: {} with skeleton '{}' resolves to nothing to show."
+                        + " Pick a model in Basic Settings.", subject, skeletonRef);
+            }
             return;
         }
-        ESObject root = new ESObject("Preview");
-        // its own owner with its own play gate: this viewport has its own transport and must not
-        // follow the Scene view's. Adopted BEFORE the model is built into it — a child inherits the
-        // tree from its parent, so objects added to an unowned root resolve nothing.
-        PrefabInstance tree = PrefabInstance.forEditor(state::isPlaying).adopt(root);
-        ESObject modelRoot = PrefabBuilder.instantiate(root, meshRef, skeletonRef);
-        if (modelRoot == null) {
-            // neither reference resolves. An empty viewport with no explanation is the worst answer,
-            // so say which settings could not be met.
-            EntityStudio.LOGGER.warn("clip preview: neither mesh '{}' nor skeleton '{}' resolves, so"
-                    + " there is nothing to show. Pick them in Basic Settings.", meshRef, skeletonRef);
-            return;
-        }
-        // PrefabBuilder leaves exactly the component this editor wants: a clip player already wired
-        // to the bones it just made. It is taken over rather than replaced — that bones[] array was
-        // written while both halves were in hand, and rebuilding it by name here would be the
-        // guessing this project keeps deleting.
-        AnimationComponent component = modelRoot.getComponent(AnimationComponent.class);
-        if (component == null) {
-            return;
-        }
+        // the clip player takes the subject's own pose source's place — and its bones with it,
+        // rather than working them out by name again
+        AnimationComponent component = PreviewRig.takeOver(built, new AnimationComponent());
         component.setLiveClip(state.document::toAsset);
         component.setNotifyListener(this::onNotifyFired);
-        previewTree = tree;
-        previewRoot = root;
+        previewTree = built.tree();
+        previewRoot = built.root();
         driver = component;
         framesPending = 3;
         lastObjectCount = -1;
         if (adapter != null) {
-            adapter.show(tree);
+            adapter.show(built.tree());
         }
     }
 
@@ -542,6 +533,27 @@ public class ClipPreviewPanel extends UIElement
     public Skeleton skeleton() {
         AnimationComponent current = driver;
         return current == null ? null : current.poseSkeleton();
+    }
+
+    /** The reference of that rig — the subject's own unless the clip named another. */
+    public String skeletonRef() {
+        AnimationComponent current = driver;
+        return current == null ? "" : current.skeletonRef();
+    }
+
+    /** How many renderers the subject brought — 0 for a bare rig, every mesh a source imported otherwise. */
+    public int meshCount() {
+        ESObject root = previewRoot;
+        if (root == null) {
+            return 0;
+        }
+        int[] count = {0};
+        root.forEachInSubtree(object -> {
+            if (object.getComponent(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class) != null) {
+                count[0]++;
+            }
+        });
+        return count[0];
     }
 
     @Nullable

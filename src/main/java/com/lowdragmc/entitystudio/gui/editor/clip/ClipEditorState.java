@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -11,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
  * the montage editor; what is here is the clip's own.
  *
  * <p>Kept apart from {@link ClipDocument} because none of it belongs in the asset. A preview model
- * is not a property of a clip (see {@link ClipPreviewSource}); neither is a playhead. Panels talk
+ * is not a property of a clip (see {@link PreviewSubject}); neither is a playhead. Panels talk
  * through this rather than to each other, so adding a sixth one does not mean wiring it to five.
  *
  * <h2>⚠️ What is deliberately NOT here: the timeline's selection</h2>
@@ -36,12 +37,13 @@ public final class ClipEditorState extends TimelineState {
     public final ClipDocument document;
 
     // ⚠️ The preview rig is NOT here. It lives on ClipDocument, because it is saved with the clip
-    // — see ClipDocument.previewMeshRef. Holding it here meant it lasted exactly as long as the tab.
+    // — see ClipDocument.previewSubject. Holding it here meant it lasted exactly as long as the tab.
     //
-    // Two references and not one because a mesh with no rig and a rig with no mesh are both ordinary
-    // things to have imported. ⚠️ Nothing checks that a pair belongs together, and nothing can: a
-    // mesh's skin table is resolved against the skeleton by joint NAME, so a mismatch is a character
-    // with some of its vertices collapsed onto the origin rather than an error.
+    // One subject (a Source Model whole, or a Prefab) and, apart from it, a skeleton override for a
+    // clip authored against a rig that is not the subject's own. ⚠️ Nothing checks that the two
+    // belong together, and nothing can: a mesh's skin table is resolved against the skeleton by joint
+    // NAME, so a mismatch is a character with some of its vertices collapsed onto the origin rather
+    // than an error.
 
     @Nullable
     private String focusedJoint;
@@ -94,12 +96,12 @@ public final class ClipEditorState extends TimelineState {
         notifyChanged();
     }
 
-    public String previewMeshRef() {
-        return document.previewMeshRef();
+    public PreviewSubject previewSubject() {
+        return document.previewSubject();
     }
 
-    public void setPreviewMeshRef(@Nullable String ref) {
-        document.setPreviewMeshRef(ref);
+    public void setPreviewSubject(@Nullable PreviewSubject subject) {
+        document.setPreviewSubject(subject);
         notifyChanged();
     }
 
@@ -113,14 +115,14 @@ public final class ClipEditorState extends TimelineState {
     }
 
     /** Both at once, as an edit — the "Reset to Auto" button. */
-    public void setPreviewRig(ClipPreviewSource.Rig rig) {
-        setPreviewMeshRef(rig.meshRef());
-        setPreviewSkeletonRef(rig.skeletonRef());
+    public void setPreview(PreviewSubject subject, @Nullable String skeletonRef) {
+        setPreviewSubject(subject);
+        setPreviewSkeletonRef(skeletonRef);
     }
 
-    /** Both at once, only if the clip carried none — opening a tab; see {@code setPreviewRigIfUnset}. */
-    public void setPreviewRigIfUnset(ClipPreviewSource.Rig rig) {
-        document.setPreviewRigIfUnset(rig.meshRef(), rig.skeletonRef());
+    /** Both at once, only what the clip did not carry — opening a tab; see {@code ClipDocument.setPreviewIfUnset}. */
+    public void setPreviewIfUnset(PreviewSubject subject, @Nullable String skeletonRef) {
+        document.setPreviewIfUnset(subject, skeletonRef);
         notifyChanged();
     }
 

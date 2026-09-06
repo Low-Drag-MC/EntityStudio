@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -146,14 +149,20 @@ public class MontageBasicSettingsPanel extends UIElement {
             clear.setTips(Component.translatable("es.montage.sections.clear.tips"));
             group.addConfigurator(clear);
 
-            // --- preview: saved with the montage, like the clip's
-            group.addConfigurator(new AssetRefConfigurator<>("es.montage.preview_mesh",
-                    state::previewMeshRef,
+            // --- preview: saved with the montage, like the clip's — one subject, two ways to name it
+            group.addConfigurator(new AssetRefConfigurator<>("es.montage.preview_model",
+                    () -> state.previewSubject().sourceRef(),
                     ref -> {
                         if (readOnly) return;
-                        view.editRow("es.montage.edit.preview", () -> state.setPreviewMeshRef(ref));
+                        view.editRow("es.montage.edit.preview", () -> state.setPreviewSubject(PreviewSubject.source(ref)));
                     },
-                    MeshResource.INSTANCE, com.lowdragmc.entitystudio.core.mesh.Mesh.class, ref -> Icons.MESH));
+                    SourceModelResource.INSTANCE, SourceModel.class, ref -> Icons.MESH));
+            group.addConfigurator(PreviewRows.prefabRow("es.montage.preview_prefab",
+                    () -> state.previewSubject().prefabId(),
+                    id -> {
+                        if (readOnly) return;
+                        view.editRow("es.montage.edit.preview", () -> state.setPreviewSubject(PreviewSubject.prefab(id)));
+                    }));
             group.addConfigurator(new AssetRefConfigurator<>("es.montage.preview_skeleton",
                     state::previewSkeletonRef,
                     ref -> {

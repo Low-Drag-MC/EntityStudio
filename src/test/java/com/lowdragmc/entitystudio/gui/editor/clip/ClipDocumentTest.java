@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -276,61 +277,92 @@ class ClipDocumentTest {
     // ------------------------------------------------------------------ the preview rig
 
     /**
-     * Which mesh and skeleton the editor previews this clip on is saved <b>with the clip</b>, in the
-     * editor-only segment the runtime never reads. It lived on the view before, which meant picking
-     * one, saving, and reopening put you back where you started.
+     * What the editor previews this clip on — a Source Model or a Prefab, and the skeleton when that
+     * is not the subject's own — is saved <b>with the clip</b>, in the editor-only segment the
+     * runtime never reads. It lived on the view before, which meant picking one, saving, and
+     * reopening put you back where you started.
      */
     @Test
-    void thePreviewRigSurvivesBeingSavedAndReopened() {
+    void thePreviewSubjectSurvivesBeingSavedAndReopened() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.setPreviewMeshRef("file:mesh/amy.es_mesh");
+        doc.setPreviewSubject(PreviewSubject.source("file:source/amy.es_source"));
         doc.setPreviewSkeletonRef("file:skeleton/amy.es_skeleton");
 
         ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
 
-        assertEquals("file:mesh/amy.es_mesh", reopened.previewMeshRef());
+        assertEquals(PreviewSubject.source("file:source/amy.es_source"), reopened.previewSubject());
         assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
+
+        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
+        assertEquals(PreviewSubject.prefab("entitystudio:hfman"),
+                ClipDocument.fromFileTag(doc.toFileTag()).previewSubject(), "a prefab subject too");
     }
 
     /** A clip that never recorded one reads back empty rather than inventing something. */
     @Test
-    void aClipWithNoPreviewRigRecordedComesBackWithNone() {
+    void aClipWithNoPreviewRecordedComesBackWithNone() {
         ClipDocument reopened = ClipDocument.fromFileTag(ClipDocument.fromAsset(walk()).toFileTag());
 
-        assertEquals("", reopened.previewMeshRef());
+        assertEquals(PreviewSubject.NONE, reopened.previewSubject());
         assertEquals("", reopened.previewSkeletonRef());
     }
 
     /**
-     * ⚠️ Choosing a preview mesh is an edit; the inference that fills one in when a tab opens is not.
+     * A clip saved before the subject existed recorded a bare mesh. The document keeps that as what
+     * it is — a legacy reference for whoever opens the tab to trace back to the source it was
+     * imported from, which takes the library — invents no subject from it, keeps the skeleton
+     * beside it, and does not carry the old key forward.
+     */
+    @Test
+    void aClipThatRecordedABareMeshKeepsItForMigrationAndDropsTheKey() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        CompoundTag file = doc.toFileTag();
+        CompoundTag editor = file.getCompound("esEditor");
+        editor.putString("previewMesh", "file:mesh/amy.es_mesh");
+        editor.putString("previewSkeleton", "file:skeleton/amy.es_skeleton");
+        file.put("esEditor", editor);
+
+        ClipDocument reopened = ClipDocument.fromFileTag(file);
+
+        assertEquals(PreviewSubject.NONE, reopened.previewSubject());
+        assertEquals("file:mesh/amy.es_mesh", reopened.legacyPreviewMeshRef());
+        assertEquals("file:skeleton/amy.es_skeleton", reopened.previewSkeletonRef());
+        assertFalse(reopened.toFileTag().getCompound("esEditor").contains("previewMesh"),
+                "the old key is not carried forward once the file is written again");
+        assertEquals("", ClipDocument.fromFileTag(reopened.toFileTag()).legacyPreviewMeshRef());
+    }
+
+    /**
+     * ⚠️ Choosing a preview subject is an edit; the inference that fills one in when a tab opens is not.
      *
      * <p>This editor has had the "unsaved from the moment it opened" bug twice, and both times the
      * cause was the same shape: something that runs by itself on arrival moved the version, so Save
      * cleared a flag that came straight back. Inference is a guess offered on arrival.
      */
     @Test
-    void inferringAPreviewRigIsNotAnEditButChoosingOneIs() {
+    void inferringAPreviewIsNotAnEditButChoosingOneIs() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
         int opened = doc.version();
 
-        doc.setPreviewRigIfUnset("file:mesh/amy.es_mesh", "file:skeleton/amy.es_skeleton");
+        doc.setPreviewIfUnset(PreviewSubject.source("file:source/amy.es_source"), "file:skeleton/amy.es_skeleton");
 
         assertEquals(opened, doc.version(), "inference must not dirty a clip nobody has touched");
-        assertEquals("file:mesh/amy.es_mesh", doc.previewMeshRef());
+        assertEquals(PreviewSubject.source("file:source/amy.es_source"), doc.previewSubject());
+        assertEquals("file:skeleton/amy.es_skeleton", doc.previewSkeletonRef());
 
-        doc.setPreviewMeshRef("file:mesh/other.es_mesh");
+        doc.setPreviewSubject(PreviewSubject.source("file:source/other.es_source"));
         assertNotEquals(opened, doc.version(), "picking one by hand is an edit and has to be saved");
     }
 
     /** And it only fills what is missing — a clip that recorded one keeps it. */
     @Test
-    void inferenceDoesNotOverwriteAPreviewRigTheClipAlreadyCarries() {
+    void inferenceDoesNotOverwriteAPreviewTheClipAlreadyCarries() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.setPreviewMeshRef("file:mesh/chosen.es_mesh");
+        doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:chosen"));
 
-        doc.setPreviewRigIfUnset("file:mesh/guessed.es_mesh", "file:skeleton/guessed.es_skeleton");
+        doc.setPreviewIfUnset(PreviewSubject.source("file:source/guessed.es_source"), "file:skeleton/guessed.es_skeleton");
 
-        assertEquals("file:mesh/chosen.es_mesh", doc.previewMeshRef());
+        assertEquals(PreviewSubject.prefab("entitystudio:chosen"), doc.previewSubject());
         assertEquals("file:skeleton/guessed.es_skeleton", doc.previewSkeletonRef(),
                 "the half that was missing is still filled in");
     }

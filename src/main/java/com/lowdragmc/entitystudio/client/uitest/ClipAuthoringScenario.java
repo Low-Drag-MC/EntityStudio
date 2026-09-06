@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.clip.JointPoseHandle;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -144,14 +145,15 @@ public class ClipAuthoringScenario implements UIScenario {
                     ClipEditorView view = view(ctx);
                     Boolean active = saveIsActive(ctx);
                     ctx.log("dirty = " + view.isDirty() + ", Save active = " + active
-                            + ", preview mesh = '" + view.state().previewMeshRef()
-                            + "', skeleton = '" + view.state().previewSkeletonRef() + "'");
+                            + ", preview = " + view.state().previewSubject()
+                            + ", skeleton = '" + view.state().previewSkeletonRef() + "'");
                     return !view.isDirty() && Boolean.FALSE.equals(active);
                 })
-                .check("inference filled the preview rig anyway", ctx -> {
+                // the subject alone: a clip authored on the model's own rig names no other skeleton
+                .check("inference filled the preview subject anyway", ctx -> {
                     ClipEditorView view = view(ctx);
-                    return !view.state().previewMeshRef().isEmpty()
-                            && !view.state().previewSkeletonRef().isEmpty();
+                    return view.state().previewSubject().isSourceModel()
+                            && view.state().previewSkeletonRef().isEmpty();
                 });
 
         // ---- 0. the shell's own layout. ⚠️ Worth a check of its own, because nothing about it is
@@ -1590,10 +1592,10 @@ public class ClipAuthoringScenario implements UIScenario {
                     ClipDocument reopened = ClipFiles.read(ctx.get(COPY_FILE));
                     ctx.require("the file re-read as a document", reopened != null);
                     String wanted = ctx.get(RIG_AFTER);
-                    ctx.log("on disk: mesh '" + reopened.previewMeshRef() + "', skeleton '"
+                    ctx.log("on disk: subject " + reopened.previewSubject() + ", skeleton '"
                             + reopened.previewSkeletonRef() + "', expected skeleton '" + wanted + "'");
                     return wanted.equals(reopened.previewSkeletonRef())
-                            && !reopened.previewMeshRef().isEmpty();
+                            && reopened.previewSubject().isSourceModel();
                 })
                 .step("put the rig back", ctx ->
                         view(ctx).state().setPreviewSkeletonRef(ctx.get(RIG_BEFORE)))
@@ -1601,21 +1603,27 @@ public class ClipAuthoringScenario implements UIScenario {
                 // ⚠️ An animation-only import has a rig and no geometry. Refusing to build anything
                 // for one left the Skeleton Tree empty and the gizmo with nothing to aim at, so the
                 // clip could not be worked on at all.
-                .step("clear the mesh, keeping the skeleton", ctx -> {
-                    ctx.put(RIG_AFTER, view(ctx).state().previewMeshRef());
-                    view(ctx).state().setPreviewMeshRef("");
+                .step("clear the subject, keeping only its skeleton", ctx -> {
+                    ClipEditorView view = view(ctx);
+                    String rig = view.preview().skeletonRef();
+                    ctx.require("the preview knows which skeleton it is on", !rig.isEmpty());
+                    ctx.put(RIG_AFTER, view.state().previewSubject());
+                    view.state().setPreviewSkeletonRef(rig);
+                    view.state().setPreviewSubject(PreviewSubject.NONE);
                 })
                 .waitUntil("the rig is still there with nothing to draw",
-                        ctx -> view(ctx).preview().skeleton() != null)
+                        ctx -> view(ctx).preview().skeleton() != null && view(ctx).preview().meshCount() == 0)
                 .check("the skeleton tree still has bones to list", ctx -> {
                     var skeleton = view(ctx).preview().skeleton();
-                    ctx.log("mesh = '" + view(ctx).state().previewMeshRef() + "', rig joints = "
+                    ctx.log("subject = " + view(ctx).state().previewSubject() + ", rig joints = "
                             + (skeleton == null ? -1 : skeleton.jointCount()));
                     return skeleton != null && skeleton.jointCount() > 0;
                 })
                 .screenshot("99_clip_rig_without_mesh")
-                .step("put the mesh back", ctx ->
-                        view(ctx).state().setPreviewMeshRef(ctx.get(RIG_AFTER)))
+                .step("put the subject back", ctx -> {
+                    view(ctx).state().setPreviewSubject(ctx.get(RIG_AFTER));
+                    view(ctx).state().setPreviewSkeletonRef("");
+                })
                 .settleMs(600);
 
         s.teardown("remove the clip this scenario wrote", ctx -> {
