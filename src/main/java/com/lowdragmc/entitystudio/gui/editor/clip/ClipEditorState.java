@@ -75,7 +75,12 @@ public final class ClipEditorState extends TimelineState {
      * travel curve existed, moved nothing, and was drawn nowhere, so the editor showed a clip that
      * crosses a room exactly as it shows one that walks on the spot.
      */
-    private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.IGNORE;
+    // ⚠️ Loop and Reset by default, not Ignore. Persona asks for LoopAndReset from the start
+    // (DebugSkelMeshComponent.cpp: RequestedProcessRootMotionMode = LoopAndReset) and only falls
+    // back to Ignore while the asset has no root motion — which RootMotionPreview.offset does on
+    // its own, by moving nothing when the clip has no travel curve. Opening a clip that crosses
+    // a room and seeing it walk on the spot was the complaint; the answer is the default.
+    private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.LOOP_AND_RESET;
     private RootMotionPreview.Visualize rootMotionShow = RootMotionPreview.Visualize.TRAJECTORY;
 
     public RootMotionPreview.Process rootMotionProcess() {

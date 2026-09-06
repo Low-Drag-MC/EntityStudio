@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
+import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
@@ -54,6 +56,9 @@ public class MontageEditorScenario implements UIScenario {
     private static final String LOOP_TARGET = "loop_target";
     private static final String NAME_ROW = "name_row";
     private static final String LOOP_ROW = "loop_row";
+    private static final String RM_CLIP_PATH = "rm_clip_path";
+    private static final String RM_SEGMENT_AT = "rm_segment_at";
+    private static final String RM_HOME = "rm_home";
     private static final String ADDED_SLOT_KEY = "added_slot_key";
     /** Typed one character at a time into the section's name row. */
     private static final String RENAMED_TO = "Recover";
@@ -748,8 +753,73 @@ public class MontageEditorScenario implements UIScenario {
                             && fromDisk.notifies().size() == 1 && Math.abs(fromDisk.notifies().get(0).time() - 0.1f) < EPS
                             && fromDisk.previewSubject().isSourceModel();
                 })
-                .screenshot("65_montage_saved")
-                .step("close the tab", ctx -> view(ctx).closeForTest())
+                .screenshot("65_montage_saved");
+
+        // ---- 9. root motion is PROCESSED by default — Persona's Loop and Reset — and Ignore pins the body
+        //
+        // ⚠️ The preview graph used to bake Ignore in, so every montage lunged on the spot with no
+        // way to see it move. Proven on a clip that travels: the library's longest travel curve,
+        // copied with root motion enabled and appended after the fox segments (after the save
+        // above, so what was read back off disk is untouched).
+        s.group("the montage's root motion moves the body by default", g -> g
+                .check("the viewport processes root motion by default, Loop and Reset, and the driver is not pinned", ctx -> {
+                    var driver = view(ctx).preview().driver();
+                    ctx.log("process = " + view(ctx).state().rootMotionProcess()
+                            + ", in place = " + (driver == null ? "-" : driver.isPreviewInPlace()));
+                    return view(ctx).state().rootMotionProcess() == RootMotionPreview.Process.LOOP_AND_RESET
+                            && driver != null && !driver.isPreviewInPlace();
+                })
+                .step("stop, and append the clip with the longest travel curve, root motion enabled", ctx -> {
+                    view(ctx).preview().stop();
+                    Clip best = null;
+                    IResourcePath bestPath = null;
+                    float bestTravel = 0f;
+                    for (var entry : AssetLookup.listEntries(ClipResource.INSTANCE)) {
+                        Clip clip = entry.getValue();
+                        if (clip.rootMotion() == null) {
+                            continue;
+                        }
+                        Vector3f start = clip.rootMotion().samplePosition(0f, new Vector3f());
+                        float travel = clip.rootMotion().samplePosition(clip.duration(), new Vector3f()).sub(start).length();
+                        if (travel > bestTravel) {
+                            bestTravel = travel;
+                            best = clip;
+                            bestPath = entry.getKey();
+                        }
+                    }
+                    ctx.require("the library has a clip that travels (best " + bestTravel + ")", best != null && bestTravel > 0.2f);
+                    ctx.log("travelling clip " + bestPath.getResourceName() + " moves " + bestTravel + " over " + best.duration() + " s");
+                    var provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
+                    ctx.require("the clip library has a writable provider", provider != null);
+                    IResourcePath copy = provider.createSubPath("UiTestMontageRM");
+                    provider.addResource(copy, best.withRootMotionEnabled(true));
+                    ctx.put(RM_CLIP_PATH, copy);
+                    MontageDocument doc = doc(ctx);
+                    float at = doc.duration();
+                    doc.addSegment(doc.slots().get(0), copy.getPathWithType(), best.duration(), at);
+                    ctx.put(RM_SEGMENT_AT, at);
+                })
+                .settleMs(300)
+                .step("play from the start of that segment", ctx -> {
+                    var host = view(ctx).preview().driver().owner();
+                    ctx.put(RM_HOME, new Vector3f(host.transform().localPosition()));
+                    view(ctx).timeline().setPlayhead(ctx.get(RM_SEGMENT_AT));
+                    view(ctx).preview().play();
+                })
+                .waitUntil("the body travelled", ctx -> {
+                    var host = view(ctx).preview().driver().owner();
+                    float moved = new Vector3f(host.transform().localPosition()).sub(ctx.<Vector3f>get(RM_HOME)).length();
+                    return moved > 0.05f;
+                })
+                .step("switch to Ignore", ctx -> view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.IGNORE))
+                .waitUntil("the body is back home and the driver pinned in place", ctx -> {
+                    var driver = view(ctx).preview().driver();
+                    float off = new Vector3f(driver.owner().transform().localPosition()).sub(ctx.<Vector3f>get(RM_HOME)).length();
+                    return driver.isPreviewInPlace() && off < 1e-3f;
+                })
+                .step("stop", ctx -> view(ctx).preview().stop()));
+
+        s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
 
@@ -771,6 +841,13 @@ public class MontageEditorScenario implements UIScenario {
             }
             ctx.log("removing " + path);
             provider.removeResource(path);
+        });
+        s.teardown("and the travelling clip copy it made for the root motion check", ctx -> {
+            var provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
+            IResourcePath path = ctx.get(RM_CLIP_PATH, null);
+            if (provider != null && path != null) {
+                provider.removeResource(path);
+            }
         });
     }
 

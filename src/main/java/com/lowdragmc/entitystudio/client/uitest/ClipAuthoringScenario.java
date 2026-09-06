@@ -154,7 +154,12 @@ public class ClipAuthoringScenario implements UIScenario {
                     ClipEditorView view = view(ctx);
                     return view.state().previewSubject().isSourceModel()
                             && view.state().previewSkeletonRef().isEmpty();
-                });
+                })
+                // Persona's default: root motion is processed (Loop and Reset) unless the asset has
+                // none. A clip that crosses a room must not open walking on the spot.
+                .check("and root motion is processed by default, Loop and Reset", ctx ->
+                        view(ctx).state().rootMotionProcess()
+                                == com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview.Process.LOOP_AND_RESET);
 
         // ---- 0. the shell's own layout. ⚠️ Worth a check of its own, because nothing about it is
         // visible in a screenshot of the middle: this view is a toolbar row ABOVE a

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
@@ -32,6 +33,8 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.Map;
@@ -50,8 +53,11 @@ import java.util.UUID;
  * same position — Persona's {@code RestartPreview} — because the instance holds the asset it was
  * played from and the document has since become another one.
  *
- * <p>Root motion is discarded in the preview (the built graph's mode is Ignore), so a lunge plays
- * on the spot; Persona has the same default.
+ * <p>Root motion is <b>processed by default</b> — Persona's "Process Root Motion", Loop and Reset:
+ * the body follows the montage's travel and comes home when the montage loops or restarts. The
+ * same three modes as the clip editor's, on the viewport's header; Ignore pins the body and Loop
+ * lets it walk away. The graph extracts root motion from montages (the game's default mode) and
+ * the driver's {@code setPreviewInPlace} decides whether the body consumes it.
  */
 public class MontagePreviewPanel extends UIElement implements TimelineHost.Preview {
 
@@ -85,6 +91,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private int framesPending;
     private int lastObjectCount = -1;
 
+    /** The object the driver moves with root motion, and where it was put down — so Loop and Reset, a stop and a change of mode can put it back. */
+    @Nullable
+    private ESObject host;
+    private final Vector3f hostHomePosition = new Vector3f();
+    private final Quaternionf hostHomeRotation = new Quaternionf();
+    /** The Process Root Motion mode the driver was last told; a change re-arms it and goes home. */
+    @Nullable
+    private RootMotionPreview.Process appliedProcess;
+    /** The instance position last seen while playing — a jump backwards is the montage looping. */
+    private float lastInstancePosition;
+
     public MontagePreviewPanel(MontageEditorState state) {
         this.state = state;
         addClass("es-clip-preview");
@@ -110,7 +127,46 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
         addChild(sceneEditor);
+        // in the scene editor's own header, beside the projection selector, as the clip editor does
+        sceneEditor.topBar.addChild(rootMotionProcessSelector());
         addEventListener(UIEvents.TICK, e -> tick());
+    }
+
+    /** Persona's Process Root Motion radio group, as the selector the clip editor already has. */
+    private UIElement rootMotionProcessSelector() {
+        return new com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<RootMotionPreview.Process>()
+                .setCandidates(List.of(RootMotionPreview.Process.values()))
+                .setValue(state.rootMotionProcess(), false)
+                .setOnValueChanged(state::setRootMotionProcess)
+                .setCandidateUIProvider(candidate -> new com.lowdragmc.lowdraglib2.gui.ui.elements.Label()
+                        .textStyle(style -> style
+                                .textAlignHorizontal(com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal.LEFT)
+                                .textAlignVertical(com.lowdragmc.lowdraglib2.gui.ui.data.Vertical.CENTER))
+                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setId("es_montage_root_motion_process")
+                .layout(l -> l.width(62).height(14))
+                .style(style -> style.tooltips(net.minecraft.network.chat.Component.translatable("es.clip.root_motion.process.tips")))
+                .moveInlineAsDefault();
+    }
+
+    /** Puts the body back where it was put down. */
+    private void resetHost() {
+        ESObject current = host;
+        if (current != null) {
+            current.transform().localPosition(new Vector3f(hostHomePosition));
+            current.transform().localRotation(new Quaternionf(hostHomeRotation));
+        }
+    }
+
+    /** Tells the driver the current mode, and goes home when it changed — Persona resets the root transform on a mode change too. */
+    private void applyRootMotionProcess(AnimationBlueprintComponent current) {
+        RootMotionPreview.Process process = state.rootMotionProcess();
+        if (process == appliedProcess) {
+            return;
+        }
+        appliedProcess = process;
+        current.setPreviewInPlace(process == RootMotionPreview.Process.IGNORE);
+        resetHost();
     }
 
     private void drawGrid() {
@@ -134,6 +190,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
         AnimationBlueprintComponent current = driver;
         if (current != null) {
+            applyRootMotionProcess(current);
             AnimGraphInstance instance = current.instance();
             if (instance != null && instance != listeningTo) {
                 // a rebuilt graph is a new instance; the old one's listeners went with it
@@ -171,6 +228,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 playingAsset = null;
                 return;
             }
+            // Loop and Reset: the montage came back round (a section link led backwards) — the
+            // body goes home, as Persona's does on every loop
+            if (state.rootMotionProcess() == RootMotionPreview.Process.LOOP_AND_RESET
+                    && instance.position() + MontageDocument.TIME_EPSILON < lastInstancePosition) {
+                resetHost();
+            }
+            lastInstancePosition = instance.position();
             state.setPlayhead(instance.position());
         } else if (instance != null) {
             if (Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
@@ -193,6 +257,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         boolean paused = !state.isPlaying();
         montages.terminateAll();
         state.clearFiredNotifies();
+        if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
+            resetHost();   // a restart is a fresh run; only Loop keeps what it walked
+        }
+        lastInstancePosition = position;
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
             followPreviewSlot(asset);
             montages.play(asset, 1f, Math.min(position, asset.length()), true);
@@ -249,6 +317,10 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             }
             montages.terminateAll();
             state.clearFiredNotifies();
+            if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
+                resetHost();
+            }
+            lastInstancePosition = from;
             montages.play(asset, 1f, from, true);
             playingAsset = asset;
             scrubInstance = false;
@@ -295,6 +367,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         if (current != null) {
             current.montages().terminateAll();
         }
+        if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
+            resetHost();
+        }
         playingAsset = null;
         state.clearFiredNotifies();
         state.setPlaying(false);
@@ -315,6 +390,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         previewTree = null;
         previewRoot = null;
         driver = null;
+        host = null;
+        appliedProcess = null;
         listeningTo = null;
         playingAsset = null;
         if (adapter != null) {
@@ -333,6 +410,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // the same swap the blueprint preview makes, with the by-name rebind when the skeleton is
         // not the subject's own
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
+        // the body root motion moves, and where it stands now — Loop and Reset brings it back here
+        host = built.driverHost();
+        hostHomePosition.set(host.transform().localPosition());
+        hostHomeRotation.set(host.transform().localRotation());
+        appliedProcess = state.rootMotionProcess();
+        component.setPreviewInPlace(appliedProcess == RootMotionPreview.Process.IGNORE);   // before the first compile: the mode is baked in
         component.setUpdateRateOptimization(false);
         component.setLiveIr(this::currentIr);
         component.resolveNow();
@@ -356,14 +439,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return ir;
     }
 
-    /** {@code Slot(slot) → Output}, root motion ignored: the whole of Persona's montage preview graph. */
+    /** {@code Slot(slot) → Output}, root motion from montages — see {@link MontagePreviewGraph}. */
     static CompoundTag buildIr(String slot) {
-        IRNode output = new IRNode(UUID.randomUUID(), NodeTypeIds.OUTPUT_POSE, Map.of());
-        IRNode slotNode = new IRNode(UUID.randomUUID(), NodeTypeIds.SLOT, Map.of("slotName", slot));
-        IRGraph graph = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.ANIMGRAPH, List.of(output, slotNode),
-                List.of(new IRWire(slotNode.id(), "pose", output.id(), "result")), List.of(), Map.of(),
-                RootMotionMode.IGNORE_ROOT_MOTION, List.of());
-        return AnimGraphIRCodec.write(graph);
+        return MontagePreviewGraph.buildIr(slot);
     }
 
     /** Lets the preview go — the tab is closing. */

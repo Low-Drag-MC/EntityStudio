@@ -45,6 +45,23 @@ public final class MontageGameTest {
     private MontageGameTest() {
     }
 
+    /**
+     * The montage editor's preview graph extracts root motion from montages — the game's default
+     * mode — instead of baking Ignore into the graph, so the viewport's Process Root Motion setting
+     * has something to process. Baked-in Ignore was why every montage lunged on the spot in the
+     * editor with no way to see it move.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theMontagePreviewGraphExtractsRootMotionFromMontages(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph graph = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec
+                .read(com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph.buildIr(MontageSlotTrack.DEFAULT_SLOT));
+        assertEq(helper, "the preview graph's root motion mode",
+                com.lowdragmc.entitystudio.core.animgraph.RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, graph.rootMotionMode());
+        assertEq(helper, "and it is the two-node slot graph", 2, graph.nodes().size());
+        helper.succeed();
+    }
+
     /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}, with a {@code Speed} variable. */
     private static AnimationBlueprint slotBlueprint() {
         return withFloatVariable(clipBlueprint("idle", MontageSlotTrack.DEFAULT_SLOT), "Speed");

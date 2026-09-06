@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
@@ -51,6 +52,23 @@ public final class MontageEditorState extends TimelineState {
     /** Quietly, on open: a montage that recorded no subject gets one guessed, without becoming dirty. */
     public void setPreviewIfUnset(PreviewSubject subject, @Nullable String skeletonRef) {
         document.setPreviewIfUnset(subject, skeletonRef);
+        notifyChanged();
+    }
+
+    /**
+     * What the preview body does with the montage's root motion — Persona's "Process Root Motion",
+     * the same three modes the clip editor offers, and the same default: Loop and Reset, so a
+     * montage that lunges is seen lunging and comes back when it restarts. A view setting, not
+     * saved with the montage.
+     */
+    private RootMotionPreview.Process rootMotionProcess = RootMotionPreview.Process.LOOP_AND_RESET;
+
+    public RootMotionPreview.Process rootMotionProcess() {
+        return rootMotionProcess;
+    }
+
+    public void setRootMotionProcess(RootMotionPreview.Process process) {
+        this.rootMotionProcess = process == null ? RootMotionPreview.Process.LOOP_AND_RESET : process;
         notifyChanged();
     }
 
