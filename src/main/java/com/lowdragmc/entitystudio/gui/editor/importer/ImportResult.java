@@ -7,11 +7,17 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * The decoupled asset group produced by one import (design doc 02 §3). The editor commits
  * these into project resources (UUID assignment, prefab generation, texture placement);
  * the importer itself is a pure conversion and produces no side effects.
+ *
+ * @param meshMaterials per mesh (by its name), the material name each of the mesh's <b>own</b>
+ *                      slots is filled with, in slot order. A mesh's slots are numbered from zero
+ *                      for that mesh alone, as Unity's and Unreal's are; a file whose second mesh
+ *                      uses the file's third material gives that mesh one slot, not three
  */
 public record ImportResult(
         @Nullable Skeleton skeleton,
@@ -19,6 +25,7 @@ public record ImportResult(
         List<MaterialData> materials,
         List<ImportedTexture> textures,
         List<Clip> clips,
+        Map<String, List<String>> meshMaterials,
         List<ImportIssue> issues
 ) {
     /** An import with any ERROR issue produces no usable assets. */
@@ -27,6 +34,6 @@ public record ImportResult(
     }
 
     public static ImportResult failure(List<ImportIssue> issues) {
-        return new ImportResult(null, List.of(), List.of(), List.of(), List.of(), issues);
+        return new ImportResult(null, List.of(), List.of(), List.of(), List.of(), Map.of(), issues);
     }
 }

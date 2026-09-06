@@ -16,6 +16,7 @@ import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -145,7 +146,10 @@ class GltfImporterTest {
                         + "{\"name\": \"Floor\", \"mesh\": 1},\n"
                         + "{\"name\": \"Helmet\", \"mesh\": 1}"),
                 "}]}],\n  \"animations\"",
-                "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\""));
+                // the second mesh uses a material of its own — the file's SECOND material — so a
+                // slot numbered across the file would be 1 and a slot numbered per mesh is 0
+                "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3, \"material\": 0}]}],\n"
+                        + "  \"materials\": [{\"name\": \"Paint\"}],\n  \"animations\""));
         ImportResult result = new GltfImporter().importModel(file.toFile(),
                 new ImportSettings(1f, false, true, true, false));
 
@@ -160,6 +164,17 @@ class GltfImporterTest {
         assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("scene_prop_skipped")
                         && issue.message().contains("Floor")),
                 "and the floor is reported, not silently dropped: " + result.issues());
+
+        // ⚠️ Slots are each mesh's own. The helmet is painted with the file's second material;
+        // numbered across the file its one slot was 1, and every renderer that carried the helmet
+        // grew a phantom first slot nothing filled (hf_man's weapon showed three for two).
+        for (Mesh mesh : result.meshes()) {
+            assertEquals(1, mesh.materialSlotCount(), mesh.name() + " has exactly the one slot its primitive uses");
+            assertEquals(0, mesh.submesh(0).materialSlot(), mesh.name() + "'s slot is numbered from zero");
+        }
+        assertEquals(2, result.materials().size(), "the file's materials: the default and Paint");
+        assertEquals(List.of("Paint"), result.meshMaterials().get("Helmet"), "the helmet's one slot is Paint");
+        assertEquals(List.of("default"), result.meshMaterials().get("MeshNode"), "the body's one slot is the default");
     }
 
     @Test

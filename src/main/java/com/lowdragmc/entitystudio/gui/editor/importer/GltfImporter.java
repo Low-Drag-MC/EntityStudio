@@ -57,9 +57,10 @@ public final class GltfImporter implements ModelImporter {
      * so that {@link SourceCache} re-parses what it already has. 2: the root motion joint is the
      * translated joint heading the weighted hierarchy (IK targets and a Blender armature beside or
      * above the root no longer hide it). 3: a mesh that is neither skinned nor under a joint is a
-     * scene prop and is left out of a skeletal import.
+     * scene prop and is left out of a skeletal import. 4: material slots are numbered per mesh, not
+     * across the file.
      */
-    public static final int FORMAT_VERSION = 3;
+    public static final int FORMAT_VERSION = 4;
     public static final int MAX_JOINTS = 256;
     private static final int GL_TRIANGLES = 4;
 
@@ -119,6 +120,8 @@ public final class GltfImporter implements ModelImporter {
         final boolean hasBake;
 
         final List<Mesh> meshes = new ArrayList<>();
+        /** Per mesh, the material name behind each of its own slots — see {@link ImportResult#meshMaterials}. */
+        final Map<String, List<String>> meshMaterials = new java.util.LinkedHashMap<>();
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
         final List<ImportedTexture> textures = new ArrayList<>();
@@ -150,7 +153,7 @@ public final class GltfImporter implements ModelImporter {
             if (issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR)) {
                 return ImportResult.failure(issues);
             }
-            return new ImportResult(skeleton, meshes, materials, textures, clips, issues);
+            return new ImportResult(skeleton, meshes, materials, textures, clips, meshMaterials, issues);
         }
 
         // ---- skeleton -----------------------------------------------------------------
@@ -272,14 +275,27 @@ public final class GltfImporter implements ModelImporter {
                         continue;
                     }
                     List<SubMesh> submeshes = new ArrayList<>();
+                    // ⚠️ Slots are THIS mesh's, numbered from zero in order of first use. The
+                    // material list is the file's, interned once across every mesh — but a mesh
+                    // whose primitives use the file's second and third materials has two slots,
+                    // not three with an empty first. Numbering slots by the file's list gave the
+                    // weapon of hf_man a phantom first slot that nothing filled.
+                    Map<Integer, Integer> localSlotOf = new java.util.LinkedHashMap<>();
+                    List<String> slotMaterials = new ArrayList<>();
                     for (MeshPrimitiveModel primitive : meshModel.getMeshPrimitiveModels()) {
-                        SubMesh submesh = convertPrimitive(node, primitive, skinned);
+                        int global = materialSlotOf(primitive.getMaterialModel());
+                        int local = localSlotOf.computeIfAbsent(global, g -> {
+                            slotMaterials.add(materials.get(g).name());
+                            return slotMaterials.size() - 1;
+                        });
+                        SubMesh submesh = convertPrimitive(node, primitive, skinned, local);
                         if (submesh != null) {
                             submeshes.add(submesh);
                         }
                     }
                     if (submeshes.isEmpty()) continue;
                     String name = uniqueName(nameOf(meshModel, nameOf(node, "mesh_" + meshes.size())));
+                    meshMaterials.put(name, List.copyOf(slotMaterials));
                     if (skinned) {
                         // the mesh's local joint table is the SKIN's joints in skin order —
                         // JOINTS_0 bytes index it raw, invBind aligns with it (glTF layout)
@@ -334,7 +350,8 @@ public final class GltfImporter implements ModelImporter {
             return result;
         }
 
-        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned) {
+        /** @param slot the primitive's material slot <b>within its mesh</b> — see {@link #convertMeshes} */
+        SubMesh convertPrimitive(NodeModel node, MeshPrimitiveModel primitive, boolean skinned, int slot) {
             if (primitive.getMode() != GL_TRIANGLES) {
                 issues.add(ImportIssue.error("non_triangles",
                         "Primitive mode " + primitive.getMode() + " unsupported — export triangulated meshes."));
@@ -429,8 +446,7 @@ public final class GltfImporter implements ModelImporter {
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
             }
-            return new SubMesh(materialSlotOf(primitive.getMaterialModel()),
-                    positions, normals, uv0, colors, joints, weights, indices);
+            return new SubMesh(slot, positions, normals, uv0, colors, joints, weights, indices);
         }
 
         Matrix4f staticBakeMatrix(NodeModel node) {

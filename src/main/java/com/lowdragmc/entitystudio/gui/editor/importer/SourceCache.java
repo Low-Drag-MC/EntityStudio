@@ -222,10 +222,11 @@ public final class SourceCache {
             // part of the mesh asset — meshes are pure geometry. Consumed by PrefabBuilder.
             CompoundTag bindings = new CompoundTag();
             for (var mesh : result.meshes()) {
+                // the mesh's OWN slots, in its own order — the importer numbers them per mesh
+                List<String> names = result.meshMaterials().getOrDefault(mesh.name(), List.of());
                 net.minecraft.nbt.ListTag slotNames = new net.minecraft.nbt.ListTag();
                 for (int slot = 0; slot < mesh.materialSlotCount(); slot++) {
-                    String name = slot < result.materials().size() ? result.materials().get(slot).name() : "";
-                    slotNames.add(net.minecraft.nbt.StringTag.valueOf(name));
+                    slotNames.add(net.minecraft.nbt.StringTag.valueOf(slot < names.size() ? names.get(slot) : ""));
                 }
                 bindings.put(mesh.name(), slotNames);
             }
