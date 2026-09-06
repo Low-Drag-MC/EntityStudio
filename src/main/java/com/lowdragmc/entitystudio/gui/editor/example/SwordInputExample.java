@@ -196,19 +196,12 @@ public final class SwordInputExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
-        // the built-in controls, wired as InputExample wires them — except that the legs belong
-        // to the montage while one plays: a draw, an attack or a dodge is not steered. The move
-        // request simply is not written on those frames, so the body stands (or travels by the
-        // montage's own root motion, which is a layered move and not input at all).
-        NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", -320, 1000);
+        // the built-in controls, wired as InputExample wires them
         NodeModel move = InputExample.event(model, BuiltinInputs.MOVE, 0);
-        NodeModel free = branch(model, move, "triggered", anyPlaying, "playing", 320, 0);
-        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(560, 0));
-        wire(model, free, "falseExec", setMove, "trigger");
+        NodeModel setMove = addNode(model, EsInputNodes.SetMoveInput.class, new Vector2f(320, 0));
+        wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, "move");
-        NodeModel jump = InputExample.event(model, BuiltinInputs.JUMP, 180);
-        NodeModel freeToJump = branch(model, jump, "triggered", anyPlaying, "playing", 320, 180);
-        wire(model, freeToJump, "falseExec", InputExample.flagNode(model, "JUMP", 560, 180), "trigger");
+        InputExample.flagEvent(model, BuiltinInputs.JUMP, "JUMP", 180);
         InputExample.flagEvent(model, BuiltinInputs.SPRINT, "SPRINT", 360);
         NodeModel sneak = InputExample.event(model, BuiltinInputs.SNEAK, 540);
         NodeModel setSneak = InputExample.flagNode(model, "SNEAK", 320, 540);
@@ -223,6 +216,7 @@ public final class SwordInputExample {
         var window = (VariableDeclarationModelBase) model.createVariable(COMBO_WINDOW_VAR, Boolean.class, false,
                 VariableKind.LOCAL);
 
+        NodeModel anyPlaying = InputExample.montageNode(model, EsMontageNodes.MontageIsPlaying.class, "", -320, 1000);
         NodeModel armed = animVar(model, -320, 1080);
         LightState light = lightState(model, montages, -320, 1160);
 
