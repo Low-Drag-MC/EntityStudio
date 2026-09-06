@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -86,6 +87,9 @@ public class AnimPreviewPanel extends UIElement {
     private PrefabInstance previewTree;
     @Nullable
     private AnimationBlueprintComponent driver;
+    /** The preview's particle scene, for effect notifies; null on a headless server. */
+    @Nullable
+    private PreviewEffects effects;
     /** The subject the current tree was built from — both halves, model AND rig override. */
     private String builtFrom = NEVER_BUILT;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
@@ -139,7 +143,11 @@ public class AnimPreviewPanel extends UIElement {
             layout.widthPercent(100);
             layout.flex(1);
         });
-        sceneEditor.scene.createScene(new TrackedDummyWorld()).setTickWorld(true).useCacheBuffer();
+        // Photon's particle manager on the level BEFORE createScene copies it into the renderer;
+        // an effect notify the blueprint crosses plays into it (PreviewEffects)
+        TrackedDummyWorld level = new TrackedDummyWorld();
+        effects = PreviewEffects.attach(level);
+        sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
@@ -362,6 +370,7 @@ public class AnimPreviewPanel extends UIElement {
         // edit is the subject, and one object may carry only one pose source. So the driver TAKES
         // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
+        component.putNotifyService(PreviewEffects.class, effects);
         host = built.driverHost();
         hostHomePosition.set(host.transform().localPosition());
         hostHomeRotation.set(host.transform().localRotation());
@@ -460,6 +469,12 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     /** The live evaluation instance behind the preview — what the Preview Values panel writes to. */
+    /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
+    @Nullable
+    public PreviewEffects previewEffects() {
+        return effects;
+    }
+
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;

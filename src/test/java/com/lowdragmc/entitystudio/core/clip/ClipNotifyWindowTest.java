@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -25,7 +26,7 @@ class ClipNotifyWindowTest {
     private static List<String> reported(Clip clip, float prev, float cur) {
         List<String> out = new ArrayList<>();
         clip.collectNotifies(prev, cur, clip.loop(),
-                (event, at, reachedEnd) -> out.add(event.name() + (event.isState() ? (reachedEnd ? "!" : "+") : "")));
+                (event, at, reachedEnd) -> out.add(event.label() + (event.isState() ? (reachedEnd ? "!" : "+") : "")));
         return out;
     }
 
@@ -33,7 +34,7 @@ class ClipNotifyWindowTest {
 
     @Test
     void firesPointsInTheHalfOpenInterval() {
-        Clip clip = clip(false, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.5f, "b"));
+        Clip clip = clip(false, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.5f, "b"));
         assertEquals(List.of("a", "b"), reported(clip, 0.4f, 1.6f));
         assertEquals(List.of("b"), reported(clip, 0.5f, 1.5f));   // prev exclusive, cur inclusive
         assertEquals(List.of(), reported(clip, 1.5f, 1.4f));      // backwards off b itself: prev is exclusive that way too
@@ -42,7 +43,7 @@ class ClipNotifyWindowTest {
     @Test
     void playingBackwardsCrossesPointsWithPrevExclusiveAndCurInclusive() {
         // Unreal's backward rule (AnimSequenceBase.cpp:449): time < prev && time >= cur
-        Clip clip = clip(false, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.5f, "b"));
+        Clip clip = clip(false, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.5f, "b"));
         assertEquals(List.of("b"), reported(clip, 1.6f, 1.4f));
         assertEquals(List.of("a"), reported(clip, 1.5f, 0.5f));   // b sits on prev: excluded; a on cur: included
         assertEquals(List.of("a", "b"), reported(clip, 1.6f, 0.4f));
@@ -50,7 +51,7 @@ class ClipNotifyWindowTest {
 
     @Test
     void aWindowPlayedBackwardsEndsAtItsStart() {
-        Clip clip = clip(false, NotifyEvent.state(0.5f, 1.0f, "w"));   // [0.5, 1.5)
+        Clip clip = clip(false, TestNotifies.state(0.5f, 1.0f, "w"));   // [0.5, 1.5)
         assertEquals(List.of("w+"), reported(clip, 1.6f, 1.0f));      // entered from above, still inside
         assertEquals(List.of("w!"), reported(clip, 1.0f, 0.5f));      // cur on its start: reached
         assertEquals(List.of("w!"), reported(clip, 1.6f, 0.4f));      // straight through it
@@ -59,41 +60,41 @@ class ClipNotifyWindowTest {
 
     @Test
     void loopWrapBackwardsFiresHeadThenTail() {
-        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.8f, "b"));
+        Clip clip = clip(true, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.8f, "b"));
         // 2.6 -> 1.6 backwards: lap1's a@2.5 is crossed first, then lap0's b@1.8
         assertEquals(List.of("a", "b"), reported(clip, 2.6f, 1.6f));
     }
 
     @Test
     void aPointAtZeroFiresWithANegativePrev() {
-        Clip clip = clip(false, NotifyEvent.point(0f, "start"));
+        Clip clip = clip(false, TestNotifies.point(0f, "start"));
         assertEquals(List.of("start"), reported(clip, -1e-4f, 0.1f));
         assertEquals(List.of(), reported(clip, 0f, 0.1f));        // prev==0 excludes t=0
     }
 
     @Test
     void aPointAtTheDurationFiresExactlyOnceWhenClamped() {
-        Clip clip = clip(false, NotifyEvent.point(2f, "end"));
+        Clip clip = clip(false, TestNotifies.point(2f, "end"));
         assertEquals(List.of("end"), reported(clip, 1.9f, 2.5f)); // saturates at duration, still fires
         assertEquals(List.of(), reported(clip, 2.5f, 3.0f));      // already past -> never again
     }
 
     @Test
     void loopWrapFiresTailThenHead() {
-        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.8f, "b"));
+        Clip clip = clip(true, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.8f, "b"));
         // (1.6, 2.6]: lap0 tail has b@1.8, lap1 head has a@2.5
         assertEquals(List.of("b", "a"), reported(clip, 1.6f, 2.6f));
     }
 
     @Test
     void loopMultiLapFiresOncePerLapInOrder() {
-        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"), NotifyEvent.point(1.5f, "b"));
+        Clip clip = clip(true, TestNotifies.point(0.5f, "a"), TestNotifies.point(1.5f, "b"));
         assertEquals(List.of("a", "b", "a", "b"), reported(clip, 0f, 4.1f));
     }
 
     @Test
     void loopNoDoubleFireAtExactBoundary() {
-        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"));
+        Clip clip = clip(true, TestNotifies.point(0.5f, "a"));
         List<String> all = new ArrayList<>();
         float step = 0.3f;
         float prev = -1e-4f;
@@ -108,7 +109,7 @@ class ClipNotifyWindowTest {
     /** Two at one instant come out in lane order — the clip sorted them that way. */
     @Test
     void notifiesAtOneInstantComeOutInLaneOrder() {
-        Clip clip = clip(false, NotifyEvent.point(1f, "second").withTrack(1), NotifyEvent.point(1f, "first").withTrack(0));
+        Clip clip = clip(false, TestNotifies.point(1f, "second").withTrack(1), TestNotifies.point(1f, "first").withTrack(0));
         assertEquals(List.of("first", "second"), reported(clip, 0.9f, 1.1f));
     }
 
@@ -117,7 +118,7 @@ class ClipNotifyWindowTest {
     /** Unreal's forward rule: reported when {@code time <= cur && end > prev}. */
     @Test
     void aWindowIsReportedEveryUpdateItOverlaps() {
-        Clip clip = clip(false, NotifyEvent.state(0.5f, 0.5f, "w"));   // [0.5, 1.0)
+        Clip clip = clip(false, TestNotifies.state(0.5f, 0.5f, "w"));   // [0.5, 1.0)
         assertEquals(List.of(), reported(clip, 0.0f, 0.4f), "before it");
         assertEquals(List.of("w+"), reported(clip, 0.4f, 0.6f), "entering");
         assertEquals(List.of("w+"), reported(clip, 0.6f, 0.8f), "inside");
@@ -127,14 +128,14 @@ class ClipNotifyWindowTest {
 
     @Test
     void aWindowCrossedInOneStepIsReportedOnceAsReachedEnd() {
-        Clip clip = clip(false, NotifyEvent.state(0.5f, 0.2f, "w"));
+        Clip clip = clip(false, TestNotifies.state(0.5f, 0.2f, "w"));
         assertEquals(List.of("w!"), reported(clip, 0.4f, 0.9f));
     }
 
     /** No progress keeps a window that contains the playhead alive; a point never fires without progress. */
     @Test
     void pausedKeepsAWindowOpenAndFiresNoPoint() {
-        Clip clip = clip(false, NotifyEvent.state(0.5f, 0.5f, "w"), NotifyEvent.point(0.7f, "p"));
+        Clip clip = clip(false, TestNotifies.state(0.5f, 0.5f, "w"), TestNotifies.point(0.7f, "p"));
         assertEquals(List.of("w+"), reported(clip, 0.7f, 0.7f), "paused inside");
         assertEquals(List.of(), reported(clip, 0.3f, 0.3f), "paused outside");
         // a scrub back is not a pause: it crosses p on the way, exactly as Unreal reports it
@@ -143,7 +144,7 @@ class ClipNotifyWindowTest {
 
     @Test
     void aWindowLoopsWithTheClip() {
-        Clip clip = clip(true, NotifyEvent.state(1.5f, 0.4f, "w"));   // [1.5, 1.9) each lap
+        Clip clip = clip(true, TestNotifies.state(1.5f, 0.4f, "w"));   // [1.5, 1.9) each lap
         assertEquals(List.of("w+"), reported(clip, 1.4f, 1.6f));
         assertEquals(List.of("w!"), reported(clip, 1.6f, 2.1f), "the lap's window closed");
         assertEquals(List.of(), reported(clip, 2.1f, 3.4f));
@@ -153,14 +154,14 @@ class ClipNotifyWindowTest {
     /** A window that closes after the clip has ended describes something the clip cannot play. */
     @Test
     void aWindowPastTheEndIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> clip(false, NotifyEvent.state(1.5f, 1f, "w")));
-        assertThrows(IllegalArgumentException.class, () -> clip(false, NotifyEvent.point(2.5f, "p")));
+        assertThrows(IllegalArgumentException.class, () -> clip(false, TestNotifies.state(1.5f, 1f, "w")));
+        assertThrows(IllegalArgumentException.class, () -> clip(false, TestNotifies.point(2.5f, "p")));
     }
 
     /** The at-time handed to the collector is the clip-normalised playhead after the update. */
     @Test
     void theReportedTimeIsTheNormalisedPlayhead() {
-        Clip clip = clip(true, NotifyEvent.point(0.5f, "a"));
+        Clip clip = clip(true, TestNotifies.point(0.5f, "a"));
         float[] at = {-1f};
         clip.collectNotifies(2.4f, 2.6f, true, (event, time, reachedEnd) -> at[0] = time);
         assertEquals(0.6f, at[0], 1e-5f);

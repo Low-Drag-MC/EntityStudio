@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -53,7 +53,7 @@ public class MontageServerGameTest {
         return ESGameTestHelpers.montageOf("lunge_montage", clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
                 new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
-                NotifyEvent.state(0.2f, 0.2f, "DamageWindow").withHandler(new MontageNotifyWindowHandler()));
+                NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
     }
 
     /** A pig whose body carries a graph-less animation component: the server's shape. */

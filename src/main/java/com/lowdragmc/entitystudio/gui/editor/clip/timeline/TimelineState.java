@@ -147,7 +147,7 @@ public abstract class TimelineState {
      * listener, which routes it through the same collection rule the graph obeys in the world,
      * rather than a second guess made in the UI.
      */
-    private final Map<ClipDocument.Notify, Integer> firing = new IdentityHashMap<>();
+    private final Map<ClipDocument.NotifyItem, Integer> firing = new IdentityHashMap<>();
 
     /** A window that is open stays lit until its end — this value never counts down. */
     private static final int HELD = Integer.MIN_VALUE;
@@ -158,7 +158,7 @@ public abstract class TimelineState {
      * <p>A point flashes for {@link #FLASH_TICKS}. A window lights at its begin and stays lit until
      * its end, which is what tells an author the window is where the pose says it is.
      */
-    public void notifyFired(ClipDocument.Notify notify, NotifyPhase phase) {
+    public void notifyFired(ClipDocument.NotifyItem notify, NotifyPhase phase) {
         switch (phase) {
             case POINT -> firing.put(notify, FLASH_TICKS);
             case BEGIN, TICK -> firing.put(notify, HELD);
@@ -166,7 +166,7 @@ public abstract class TimelineState {
         }
     }
 
-    public boolean isNotifyFiring(ClipDocument.Notify notify) {
+    public boolean isNotifyFiring(ClipDocument.NotifyItem notify) {
         return firing.containsKey(notify);
     }
 

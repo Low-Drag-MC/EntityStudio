@@ -41,18 +41,16 @@ public class ClipTimelineView extends TimelineView {
         var document = clipState.document;
 
         List<ClipTrack> notifyLanes = new ArrayList<>();
-        for (int lane = 0; lane < document.notifyLaneCount(); lane++) {
-            notifyLanes.add(new NotifyTrack(lane));
+        List<String> trackNames = document.notifyTrackNames();
+        for (int lane = 0; lane < trackNames.size(); lane++) {
+            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane)));
         }
+        // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
         roots.add(new ClipTrack.Group("notifies",
                 Component.translatable("es.clip.timeline.notifies"),
-                "es.clip.timeline.add_notify", 0,
+                "es.clip.timeline.add_notify_track", 0,
                 notifyLanes,
-                writable() ? () -> {
-                    ClipTrack lane = new NotifyTrack(0);
-                    NotifyTrackEditor.INSTANCE.addNotify(this, lane, stateFor(lane),
-                            snapKeyTime(playhead(), false));
-                } : null));
+                writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
 
         List<ClipTrack> curveRows = new ArrayList<>();
         for (var curve : document.curves()) {

@@ -111,11 +111,10 @@ public final class EsEventNodes {
         return env == null ? null : env.currentFire();
     }
 
-    /** The two pins every notify entry publishes. Null is normal — see {@link OnAnimNotify}. */
+    /** The pin every notify entry publishes. Null is normal — see {@link OnAnimNotify}. */
     private static void publishNotify(ExecContext ctx,
                                       @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
         ctx.setOutput("name", fire == null ? "" : fire.name());
-        ctx.setOutput("args", fire == null ? new CompoundTag() : fire.event().args());
     }
 
     /**
@@ -127,8 +126,10 @@ public final class EsEventNodes {
      * ({@code AnimInstance.cpp:2071-2124}); the same idea with the name in an option instead of in
      * the identifier, because a node's title is not something an author should have to spell twice.
      *
-     * <p><b>Named notifies only.</b> A notify with a handler of its own runs that handler instead and
-     * never reaches this graph — the two are exclusive, as in Unreal.
+     * <p><b>Named notifies only</b> ({@code es:notify}). A notify of another type — a sound, a
+     * script, a montage notify — runs its own code and never reaches this graph, as in Unreal.
+     * A notify's settings are that type's fields, so there is no arguments pin here: a footstep
+     * that wants a surface is a named notify per surface, or a script notify with a field.
      *
      * <p><b>Not fixed and not unique.</b> Unlike {@link Entry} this is placed by the author, as many
      * times as there are notifies to react to; a graph with none simply never enters here.
@@ -153,16 +154,6 @@ public final class EsEventNodes {
         /** The name that fired — the useful half when the filter is left empty. */
         @OutputPort
         public String name = "";
-        /**
-         * The arguments the author put on the notify, as a compound.
-         *
-         * <p>⚠️ A {@code CompoundTag} rather than a string, so a footstep can say which surface and
-         * how loud without every consumer inventing its own way to parse one line. KilaGraph already
-         * has the readers — {@code mc/nbt}'s Get / Path Get / Has / Keys — so nothing here has to
-         * grow a parser.
-         */
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
 
         @Override
         public String notifyFilter() {
@@ -201,8 +192,6 @@ public final class EsEventNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         /** How long the window is, in the clip's seconds. */
         @OutputPort
         public float totalDuration;
@@ -240,8 +229,6 @@ public final class EsEventNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         /** Seconds since the previous dispatch. */
         @OutputPort
         public float frameDelta;
@@ -279,8 +266,6 @@ public final class EsEventNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         /** True when the window was played through; false when it was cut short. */
         @OutputPort
         public boolean reachedEnd;

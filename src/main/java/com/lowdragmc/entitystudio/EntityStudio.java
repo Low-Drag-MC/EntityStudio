@@ -41,10 +41,10 @@ public class EntityStudio {
                     // so a name that registers lazily shifts every other name's bit on one machine
                     // and not the other. See MoveFlags.bootstrap.
                     com.lowdragmc.entitystudio.core.movement.MoveFlags.bootstrap();
-                    // And the notify handler kinds — not for a wire, for the clip files: a kind
-                    // that is not registered when a clip is read is a behaviour that silently
-                    // goes missing from it. See NotifyHandlers.bootstrap.
-                    com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyHandlers.bootstrap();
+                    // And the notify types both sides have — not for a wire, for the asset files: a
+                    // type that is not registered when a clip is read loads as an unknown notify
+                    // that never fires. The client adds its sound and effect types on its own side.
+                    com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

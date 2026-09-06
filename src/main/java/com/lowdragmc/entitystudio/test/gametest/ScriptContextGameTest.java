@@ -15,7 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyHandler;
+import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -1786,8 +1786,6 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, entry, "next", setFired, "trigger");
         NodeModel setWho = setFrom(model, "who", entry, "entity", 600, 0);
         GraphAuthoring.wire(model, setFired, "next", setWho, "trigger");
-        NodeModel setArgs = setFrom(model, "args", entry, "args", 900, 0);
-        GraphAuthoring.wire(model, setWho, "next", setArgs, "trigger");
         // two more entries, filtered: one for the notify that fires, one for a name that never does
         NodeModel forHit = GraphAuthoring.addNode(model, EsScriptNodes.AnimNotify.class, new Vector2f(0, 300));
         GraphAuthoring.setOption(forHit, "notify", "hit");
@@ -1821,16 +1819,15 @@ public final class ScriptContextGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNotifyScriptRunsWithTheAnimatedEntity(GameTestHelper helper) {
         CompoundTag script = notifyScript();
-        ScriptNotifyHandler handler = new ScriptNotifyHandler();
+        ScriptNotify handler = new ScriptNotify();
         handler.setScriptRef(SCRIPT_REF);
-        CompoundTag args = new CompoundTag();
-        args.putString("part", "left");
+        handler.setName("hit");
 
         ESGameTestHelpers.buildFloor(helper);
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         var component = ESGameTestHelpers.giveBlueprint(pig, playerBlueprint(),
                 ESGameTestHelpers.clipLibrary(
-                        ref -> clipWithNotifies(NotifyEvent.point(0.5f, "hit").withArgs(args).withHandler(handler)),
+                        ref -> clipWithNotifies(NotifyEvent.instant(1, 0.5f, 0, handler)),
                         ref -> SCRIPT_REF.equals(ref) ? script : null));
         component.setUpdateRateOptimization(false);
 
@@ -1848,8 +1845,6 @@ public final class ScriptContextGameTest {
         assertTrue(helper, "the handler's runner for this side exists now", shared != null);
         assertEq(helper, "the script was entered with the notify's name", "hit", shared.variable("fired"));
         assertTrue(helper, "and with the animated entity itself", shared.variable("who") == pig);
-        assertTrue(helper, "and the author's arguments",
-                shared.variable("args") instanceof CompoundTag tag && "left".equals(tag.getString("part")));
         assertEq(helper, "an entry filtered to this name ran too", "yes", shared.variable("filtered"));
         assertTrue(helper, "and one filtered to another name did not", shared.variable("wrong") == null);
         assertTrue(helper, "without the script giving up", !shared.hasFailed());

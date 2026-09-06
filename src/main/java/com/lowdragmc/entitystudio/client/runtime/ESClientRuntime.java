@@ -71,6 +71,9 @@ public final class ESClientRuntime {
                 // and how a prefab script asks what an action is worth: the component declares the
                 // question, the side with a keyboard answers it
                 com.lowdragmc.entitystudio.client.input.ESClientInput.install();
+                // and the notify types only this side has — a sound, an effect. Not in the common
+                // bootstrap on purpose: a dedicated server must never learn their ids (doc 27 §6-5)
+                com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes.bootstrap();
             });
         }
 

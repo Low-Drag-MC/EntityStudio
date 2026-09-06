@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrack;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
 import net.minecraft.network.chat.Component;
@@ -41,16 +41,15 @@ public class MontageTimelineView extends TimelineView {
                 writable() ? () -> SlotTrackEditor.INSTANCE.addSlot(this) : null));
 
         List<ClipTrack> notifyLanes = new ArrayList<>();
-        for (int lane = 0; lane < document.notifyLaneCount(); lane++) {
-            notifyLanes.add(new NotifyTrack(lane));
+        List<String> trackNames = document.notifyTrackNames();
+        for (int lane = 0; lane < trackNames.size(); lane++) {
+            notifyLanes.add(new NotifyLane(lane, trackNames.get(lane)));
         }
+        // the group's + adds a TRACK — Persona's "Add Notify Track"; a notify is added on a track
         roots.add(new ClipTrack.Group("notifies",
                 Component.translatable("es.clip.timeline.notifies"),
-                "es.clip.timeline.add_notify", 0, notifyLanes,
-                writable() ? () -> {
-                    ClipTrack lane = new NotifyTrack(0);
-                    NotifyTrackEditor.INSTANCE.addNotify(this, lane, stateFor(lane), snapKeyTime(playhead(), false));
-                } : null));
+                "es.clip.timeline.add_notify_track", 0, notifyLanes,
+                writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
         return roots;
     }
 

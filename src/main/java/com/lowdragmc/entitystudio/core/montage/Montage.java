@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -50,6 +51,8 @@ public final class Montage {
     private final String syncGroup;
     private final int syncSlotIndex;
     private final NotifyEvent[] notifies;
+    /** Covers every {@link NotifyEvent#track()}; at least one. See {@link NotifyTrack}. */
+    private final NotifyTrack[] notifyTracks;
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
@@ -57,6 +60,15 @@ public final class Montage {
     public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
                    MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
                    boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies) {
+        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
+                syncGroup, syncSlotIndex, notifies, new NotifyTrack[0]);
+    }
+
+    /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
+    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
+                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
+                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
+                   NotifyTrack[] notifyTracks) {
         this.name = name == null ? "" : name;
         this.group = group == null || group.isEmpty() ? DEFAULT_GROUP : group;
         this.slotTracks = slotTracks.toArray(new MontageSlotTrack[0]);
@@ -112,6 +124,7 @@ public final class Montage {
         // By time, then by track — the same order Clip keeps, for the same reason
         Arrays.sort(clamped, Comparator.comparingDouble(NotifyEvent::time).thenComparingInt(NotifyEvent::track));
         this.notifies = clamped;
+        this.notifyTracks = NotifyTrack.covering(notifyTracks.clone(), clamped);
 
         // RefreshBranchingPointMarkers (AnimMontage.cpp:663): a begin marker per branching point,
         // and for a state an end marker too; sorted by time so the sub-stepper finds the first
@@ -329,6 +342,19 @@ public final class Montage {
     /** The sorted array itself, for the player's range walk. Not to be written to. */
     NotifyEvent[] notifies() {
         return notifies;
+    }
+
+    /** The named notify tracks; always covers every notify's track index. */
+    public int notifyTrackCount() {
+        return notifyTracks.length;
+    }
+
+    public NotifyTrack notifyTrack(int index) {
+        return notifyTracks[index];
+    }
+
+    public NotifyTrack[] notifyTracks() {
+        return notifyTracks.clone();
     }
 
     public int branchingPointCount() {

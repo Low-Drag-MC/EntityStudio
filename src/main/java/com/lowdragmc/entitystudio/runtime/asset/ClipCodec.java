@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -32,10 +34,16 @@ public final class ClipCodec {
         }
 
         ListTag notifies = new ListTag();
+        int tracksInUse = 1;
         for (int i = 0; i < clip.notifyCount(); i++) {
             notifies.add(NotifyCodec.write(clip.notify(i)));
+            tracksInUse = Math.max(tracksInUse, clip.notify(i).track() + 1);
         }
         tag.put("notifies", notifies);
+        // only when the tracks say something the notifies do not: a spare row, or a name
+        if (!NotifyTrack.isImplied(clip.notifyTracks(), tracksInUse)) {
+            tag.put("notifyTracks", NotifyCodec.writeTracks(clip.notifyTracks()));
+        }
 
         ListTag tracks = new ListTag();
         for (int i = 0; i < clip.trackCount(); i++) {
@@ -84,21 +92,8 @@ public final class ClipCodec {
         float duration = tag.getFloat("duration");
         boolean loop = tag.getBoolean("loop");
 
-        NotifyEvent[] notifies;
-        if (tag.contains("notifies", Tag.TAG_LIST)) {
-            ListTag list = tag.getList("notifies", Tag.TAG_COMPOUND);
-            notifies = new NotifyEvent[list.size()];
-            for (int i = 0; i < notifies.length; i++) {
-                notifies[i] = NotifyCodec.read(list.getCompound(i));
-            }
-        } else {
-            // the shape before notifies had a duration, a lane or a handler — see NotifyCodec
-            ListTag list = tag.getList("events", Tag.TAG_COMPOUND);
-            notifies = new NotifyEvent[list.size()];
-            for (int i = 0; i < notifies.length; i++) {
-                notifies[i] = NotifyCodec.readLegacyEvent(list.getCompound(i));
-            }
-        }
+        NotifyEvent[] notifies = NotifyCodec.readAll(tag.getList("notifies", Tag.TAG_COMPOUND), NotifySource.CLIP);
+        NotifyTrack[] notifyTracks = NotifyCodec.readTracks(tag.getList("notifyTracks", Tag.TAG_COMPOUND));
 
         ListTag tracksTag = tag.getList("tracks", Tag.TAG_COMPOUND);
         Track[] tracks = new Track[tracksTag.size()];
@@ -126,7 +121,7 @@ public final class ClipCodec {
             CompoundTag markerTag = markersTag.getCompound(i);
             syncMarkers[i] = new SyncMarker(markerTag.getFloat("time"), markerTag.getString("name"));
         }
-        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion)
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion)
                 .withRootMotionEnabled(tag.getBoolean("enableRootMotion"));
     }
 

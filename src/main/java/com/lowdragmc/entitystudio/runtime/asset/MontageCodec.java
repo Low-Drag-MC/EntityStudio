@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -73,10 +75,16 @@ public final class MontageCodec {
         }
 
         ListTag notifies = new ListTag();
+        int tracksInUse = 1;
         for (int i = 0; i < montage.notifyCount(); i++) {
             notifies.add(NotifyCodec.write(montage.notify(i)));
+            tracksInUse = Math.max(tracksInUse, montage.notify(i).track() + 1);
         }
         tag.put("notifies", notifies);
+        // only when the tracks say something the notifies do not: a spare row, or a name
+        if (!NotifyTrack.isImplied(montage.notifyTracks(), tracksInUse)) {
+            tag.put("notifyTracks", NotifyCodec.writeTracks(montage.notifyTracks()));
+        }
         return tag;
     }
 
@@ -114,13 +122,10 @@ public final class MontageCodec {
         String syncGroup = tag.getString("syncGroup");
         int syncSlotIndex = tag.getInt("syncSlotIndex");
 
-        ListTag notifiesTag = tag.getList("notifies", Tag.TAG_COMPOUND);
-        NotifyEvent[] notifies = new NotifyEvent[notifiesTag.size()];
-        for (int i = 0; i < notifies.length; i++) {
-            notifies[i] = NotifyCodec.read(notifiesTag.getCompound(i));
-        }
+        NotifyEvent[] notifies = NotifyCodec.readAll(tag.getList("notifies", Tag.TAG_COMPOUND), NotifySource.MONTAGE);
+        NotifyTrack[] notifyTracks = NotifyCodec.readTracks(tag.getList("notifyTracks", Tag.TAG_COMPOUND));
         return new Montage(name, group, slots, sections, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, notifies);
+                autoBlendOut, syncGroup, syncSlotIndex, notifies, notifyTracks);
     }
 
     private static CompoundTag writeSlot(MontageSlotTrack track) {

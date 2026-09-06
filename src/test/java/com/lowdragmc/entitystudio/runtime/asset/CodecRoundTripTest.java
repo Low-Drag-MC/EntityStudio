@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
@@ -70,7 +71,7 @@ class CodecRoundTripTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         Clip clip = new Clip("walk", 2f, true,
                 new Track[]{cubic, rot},
-                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))},
+                new NotifyEvent[]{TestNotifies.point(0.5f, "footstep")},
                 rootMotion);
 
         Clip back = ClipCodec.read(ClipCodec.write(clip));
@@ -79,8 +80,8 @@ class CodecRoundTripTest {
         assertEquals(2f, back.duration(), EPS);
         assertEquals(true, back.loop());
         assertEquals(1, back.notifyCount());
-        assertEquals("footstep", back.notify(0).name());
-        assertEquals("left", back.notify(0).args().getString("foot"));
+        assertEquals("footstep", back.notify(0).label());
+        assertEquals(clip.notify(0).id(), back.notify(0).id());
         assertNotNull(back.rootMotion());
 
         // sampling equivalence beats field-by-field comparison
@@ -104,30 +105,6 @@ class CodecRoundTripTest {
         Vector3f delta = new Vector3f();
         back.rootMotion().deltaBetween(1.5f, 2.5f, true, delta);
         assertEquals(1f, delta.x, 1e-5f);
-    }
-
-    /** And a compound written the new way is not mistaken for one. */
-    @Test
-    void aNotifyArgumentCompoundRoundTripsWhole() {
-        CompoundTag args = new CompoundTag();
-        args.putString("surface", "stone");
-        args.putFloat("volume", 0.8f);
-        Clip clip = new Clip("modern", 1f, false,
-                new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                        new float[]{0f, 1f}, new float[]{0, 0, 0, 1, 0, 0})},
-                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args)}, null);
-
-        Clip back = ClipCodec.read(ClipCodec.write(clip));
-
-        assertEquals("stone", back.notify(0).args().getString("surface"));
-        assertEquals(0.8f, back.notify(0).args().getFloat("volume"), 1e-6f);
-    }
-
-    /** A one-key argument compound, so a fixture can say what it is carrying. */
-    private static CompoundTag args(String key, String value) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString(key, value);
-        return tag;
     }
 
     @Test

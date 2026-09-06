@@ -90,7 +90,7 @@ class SlotNodeTest {
     static MontagePlayer attach(AnimGraphInstance instance, Clip... montageClips) {
         MontagePlayer player = new MontagePlayer(resolver(montageClips));
         instance.setMontagePlayer(player);
-        player.setNotifySink(instance::deliverNotify);
+        player.setNotifySink(instance.notifyDispatcher());
         return player;
     }
 
@@ -289,8 +289,9 @@ class SlotNodeTest {
         List<String> seen = new ArrayList<>();
         instance.addNotifyListener(fire -> seen.add(fire.phase() + ":" + fire.name() + "#" + fire.ref().montageInstanceId()));
         Montage montage = montage("DefaultSlot", swing, INSTANT, INSTANT,
-                NotifyEvent.point(0.1f, "Queued"),
-                NotifyEvent.point(0.2f, "Branch").withTickType(NotifyTickType.BRANCHING_POINT));
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.1f, "Queued"),
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "Branch")
+                        .withTickType(NotifyTickType.BRANCHING_POINT));
 
         int id = player.play(montage);
         player.advance(0.25f);

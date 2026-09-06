@@ -54,6 +54,7 @@ public class CharacterScenario implements UIScenario {
     private static final String ATTACK_PREDICTED = "es.character.attack.predicted";
     /** The prediction key this copy played the attack under — what the server's record must carry. */
     private static final String ATTACK_KEY = "es.character.attack.key";
+    private static final String PARTICLES_BEFORE = "es.character.attack.particles_before";
     /** The same for the roll, captured the first frame this copy sees one. */
     private static final String ROLL_KEY = "es.character.roll.key";
     private static final String ROLL_TAPPED = "es.character.roll.tapped";
@@ -82,6 +83,11 @@ public class CharacterScenario implements UIScenario {
         // ⚠️ Every name, not the last: a notify that opens after the damage window but before the
         // poll would otherwise overwrite it and read as "never opened"
         java.util.List<String> serverWindow = new java.util.concurrent.CopyOnWriteArrayList<>();
+        // what this client's sound engine is asked to play — the attack montage carries a Play Sound
+        // notify (a client-only type), and this is the only place its arrival can be seen
+        java.util.List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> heardSounds =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> soundEar = heardSounds::add;
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
 
@@ -372,6 +378,13 @@ public class CharacterScenario implements UIScenario {
                     });
                 }
             });
+            g.step("and listen to this client's sound engine, and count its particles", ctx -> {
+                heardSounds.clear();
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                        net.neoforged.neoforge.client.event.sound.PlaySoundEvent.class, soundEar);
+                ctx.put(PARTICLES_BEFORE, worldParticles(ctx));
+                ctx.log("particles in the world before the attack: " + ctx.<Integer>get(PARTICLES_BEFORE));
+            });
             g.settleMs(500).step("click", ctx -> HeldKeys.raw(InputExample.ATTACK_KEY));
             g.settleMs(150).step("and let go", ctx -> {
                 LocalPlayer player = ctx.mc().player;
@@ -414,6 +427,40 @@ public class CharacterScenario implements UIScenario {
                 ctx.log("instances " + instances + ", predicted " + predicted);
                 return instances != null && instances.size() == 1
                         && instances.get(0).instanceId() == predicted && instances.get(0).isActive();
+            });
+            // The swing's Play Sound notify (doc 27 §3.4): heard here, where the body is drawn,
+            // positional at the body — the whole notify → sound-engine chain in the world.
+            g.timeoutMs(5_000).waitUntil("the swing's sound reached this client's sound engine, at the body", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                var swings = heardSounds.stream().filter(e -> CharacterExample.ATTACK_SOUND
+                        .equals(e.getOriginalSound().getLocation().toString())).toList();
+                ctx.log("heard " + heardSounds.stream().map(e -> e.getOriginalSound().getLocation().toString()).toList());
+                if (player == null || swings.isEmpty()) {
+                    return false;
+                }
+                var sound = swings.get(0).getOriginalSound();
+                double away = player.position().distanceTo(
+                        new net.minecraft.world.phys.Vec3(sound.getX(), sound.getY(), sound.getZ()));
+                ctx.log("swing at " + sound.getX() + "," + sound.getY() + "," + sound.getZ()
+                        + ", " + away + " from the player, relative " + sound.isRelative());
+                return !sound.isRelative() && away < 3.0;
+            });
+            // The swing's Play Effect notify: a Photon FX spawned at the body, into the world's own
+            // particle engine — counted there, because that is where a player would see it
+            g.timeoutMs(5_000).waitUntil("the swing's effect put particles into the world", ctx -> {
+                int now = worldParticles(ctx);
+                int before = ctx.get(PARTICLES_BEFORE);
+                ctx.log("particles in the world: " + now + ", before the attack " + before);
+                return now > before;
+            });
+            // ⚠️ ONCE. The integrated server plays the same montage in this same JVM, where the sound
+            // type is registered too; its dispatcher is not the side that listens, and it must know it
+            g.check("and once: the integrated server's copy of the montage does not play it again", ctx -> {
+                long swings = heardSounds.stream().filter(e -> CharacterExample.ATTACK_SOUND
+                        .equals(e.getOriginalSound().getLocation().toString())).count();
+                ctx.log("swings heard = " + swings);
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(soundEar);
+                return swings == 1;
             });
         });
 
@@ -895,6 +942,13 @@ public class CharacterScenario implements UIScenario {
                 }
             }
         });
+    }
+
+    /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
+    private static int worldParticles(TestContext ctx) {
+        String counted = ctx.mc().particleEngine.countParticles();
+        String digits = counted.replaceAll("[^0-9]", "");
+        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
     }
 
     /** The integrated server's copy of the player's animation component — the other side of the attack. */

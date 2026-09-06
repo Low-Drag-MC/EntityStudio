@@ -1,26 +1,42 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
+import com.lowdragmc.entitystudio.core.notify.NotifyKind;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.notify.UnknownNotify;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import org.jetbrains.annotations.Nullable;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
- * One {@link NotifyEvent} to and from NBT — shared by the clip codec and, later, the montage's.
+ * {@link NotifyEvent}s and {@link NotifyTrack}s to and from NBT — shared by the clip codec and the
+ * montage codec.
  *
- * <p><b>Defaults are omitted, not written.</b> A point on track 0 with no handler and every switch
- * at its default is {@code {time, name}} on disk, which is what the previous shape was plus a
- * rename; every field that departs from its default is written under its own key. Absent reads
- * back as the default, so a file written before a field existed loads unchanged.
+ * <p>The shape, defaults omitted:
+ * <pre>
+ *   notifies:     [{id:I, time:F, type:S, [duration:F], [track:I], [data:{…}],
+ *                   [weightThreshold:F], [chance:F], [dedicatedServer:0b], [follower:1b],
+ *                   [tickType:S], [fireInEditor:0b]}]
+ *   notifyTracks: [{name:S}]
+ * </pre>
  *
- * <p><b>The handler is written as its kind's id beside its own settings.</b> A kind this build does
- * not have is dropped with one warning per id and the notify loads as a named one — the author's
- * time, name and arguments survive, the behaviour they attached does not, and the log says so.
+ * <p><b>A type this build does not have loads as an {@link UnknownNotify}</b> that carries the id
+ * and the data untouched, so the file writes back byte-identical and the author sees a red bar
+ * rather than losing the notify. A dedicated server reads every sound and effect notify this way,
+ * which is the point: it never has the class, so it never runs it.
+ *
+ * <p>Ids are made unique on the way in ({@link #readAll}): a hand-edited file that repeats one,
+ * or an older one without any, gets fresh ids rather than two windows the dispatcher cannot tell
+ * apart.
  */
 public final class NotifyCodec {
 
@@ -29,27 +45,18 @@ public final class NotifyCodec {
 
     public static CompoundTag write(NotifyEvent notify) {
         CompoundTag tag = new CompoundTag();
+        tag.putInt("id", notify.id());
         tag.putFloat("time", notify.time());
-        tag.putString("name", notify.name());
+        tag.putString("type", notify.type().id());
         if (notify.duration() > 0f) {
             tag.putFloat("duration", notify.duration());
         }
         if (notify.track() != 0) {
             tag.putInt("track", notify.track());
         }
-        CompoundTag args = notify.argsView();
-        if (!args.isEmpty()) {
-            tag.put("args", args);
-        }
-        NotifyHandler handler = notify.handler();
-        if (handler != null) {
-            CompoundTag handlerTag = new CompoundTag();
-            handlerTag.putString("type", handler.type().id());
-            CompoundTag data = handler.save();
-            if (!data.isEmpty()) {
-                handlerTag.put("data", data);
-            }
-            tag.put("handler", handlerTag);
+        CompoundTag data = notify.instance().save();
+        if (data != null && !data.isEmpty()) {
+            tag.put("data", data);
         }
         if (notify.triggerWeightThreshold() != NotifyEvent.DEFAULT_WEIGHT_THRESHOLD) {
             tag.putFloat("weightThreshold", notify.triggerWeightThreshold());
@@ -66,87 +73,109 @@ public final class NotifyCodec {
         if (notify.tickType() != NotifyTickType.QUEUED) {
             tag.putString("tickType", notify.tickType().name());
         }
+        if (!notify.fireInEditor()) {
+            tag.putBoolean("fireInEditor", false);
+        }
         return tag;
     }
 
-    public static NotifyEvent read(CompoundTag tag) {
-        NotifyEvent notify = NotifyEvent.point(tag.getFloat("time"), tag.getString("name"));
-        if (tag.contains("duration", Tag.TAG_FLOAT)) {
-            notify = notify.withDuration(Math.max(0f, tag.getFloat("duration")));
-        }
-        if (tag.contains("track", Tag.TAG_INT)) {
-            notify = notify.withTrack(Math.max(0, tag.getInt("track")));
-        }
-        if (tag.contains("args", Tag.TAG_COMPOUND)) {
-            notify = notify.withArgs(tag.getCompound("args"));
-        }
-        if (tag.contains("handler", Tag.TAG_COMPOUND)) {
-            notify = notify.withHandler(readHandler(tag.getCompound("handler")));
-        }
+    /**
+     * One event. {@code source} is what the file is, so a montage-only type found on a clip can be
+     * said out loud — it still loads, and fires into nothing.
+     */
+    public static NotifyEvent read(CompoundTag tag, NotifySource source) {
+        float duration = tag.contains("duration", Tag.TAG_FLOAT) ? Math.max(0f, tag.getFloat("duration")) : 0f;
+        Notify notify = readNotify(tag.getString("type"),
+                tag.contains("data", Tag.TAG_COMPOUND) ? tag.getCompound("data") : new CompoundTag(),
+                duration, source);
+        NotifyEvent event = NotifyEvent.of(Math.max(0, tag.getInt("id")), Math.max(0f, tag.getFloat("time")),
+                duration, Math.max(0, tag.getInt("track")), notify);
         if (tag.contains("weightThreshold", Tag.TAG_FLOAT)) {
-            notify = notify.withTriggerWeightThreshold(tag.getFloat("weightThreshold"));
+            event = event.withTriggerWeightThreshold(tag.getFloat("weightThreshold"));
         }
         if (tag.contains("chance", Tag.TAG_FLOAT)) {
-            notify = notify.withTriggerChance(Math.max(0f, Math.min(1f, tag.getFloat("chance"))));
+            event = event.withTriggerChance(Math.max(0f, Math.min(1f, tag.getFloat("chance"))));
         }
         if (tag.contains("dedicatedServer", Tag.TAG_BYTE)) {
-            notify = notify.withTriggerOnDedicatedServer(tag.getBoolean("dedicatedServer"));
+            event = event.withTriggerOnDedicatedServer(tag.getBoolean("dedicatedServer"));
         }
         if (tag.contains("follower", Tag.TAG_BYTE)) {
-            notify = notify.withTriggerOnFollower(tag.getBoolean("follower"));
+            event = event.withTriggerOnFollower(tag.getBoolean("follower"));
         }
         if (tag.contains("tickType", Tag.TAG_STRING)) {
             try {
-                notify = notify.withTickType(NotifyTickType.valueOf(tag.getString("tickType")));
+                event = event.withTickType(NotifyTickType.valueOf(tag.getString("tickType")));
             } catch (IllegalArgumentException unknown) {
                 // a tick type this build does not have: queued is the safe reading
             }
         }
-        return notify;
+        if (tag.contains("fireInEditor", Tag.TAG_BYTE)) {
+            event = event.withFireInEditor(tag.getBoolean("fireInEditor"));
+        }
+        return event;
     }
 
-    @Nullable
-    private static NotifyHandler readHandler(CompoundTag tag) {
-        String id = tag.getString("type");
-        NotifyHandlerType<?> type = NotifyHandlers.byId(id);
-        if (type == null) {
-            WarnOnce.warn("notify-kind:" + id, "notify handler kind '{}' is not registered in this "
-                    + "build; notifies carrying it load as named notifies", id);
-            return null;
-        }
-        NotifyHandler handler = type.create();
-        if (tag.contains("data", Tag.TAG_COMPOUND)) {
-            handler.load(tag.getCompound("data"));
-        }
-        return handler;
-    }
-
-    /**
-     * A notify written by the shape before this one: {@code {time, id, args}} under the clip's
-     * {@code events} list, a point on track 0, {@code args} either a compound or — earlier still —
-     * a plain string.
-     *
-     * <p>⚠️ Not a converter that runs once: an old file is read this way every time until it is
-     * saved again, and it has to read to exactly what it meant. {@code getCompound} on a string tag
-     * returns an empty compound, so the string shape is checked first and lands under
-     * {@link #LEGACY_ARGS} — a name that says where it came from — rather than being dropped.
-     */
-    public static NotifyEvent readLegacyEvent(CompoundTag eventTag) {
-        NotifyEvent notify = NotifyEvent.point(eventTag.getFloat("time"), eventTag.getString("id"));
-        if (eventTag.contains("args", Tag.TAG_STRING)) {
-            String legacy = eventTag.getString("args");
-            CompoundTag args = new CompoundTag();
-            if (!legacy.isEmpty()) {
-                args.putString(LEGACY_ARGS, legacy);
+    /** The whole list, ids made unique. */
+    public static NotifyEvent[] readAll(ListTag list, NotifySource source) {
+        NotifyEvent[] events = new NotifyEvent[list.size()];
+        Set<Integer> seen = new HashSet<>();
+        int next = 1;
+        for (int i = 0; i < events.length; i++) {
+            NotifyEvent event = read(list.getCompound(i), source);
+            if (event.id() == 0 || !seen.add(event.id())) {
+                while (seen.contains(next)) {
+                    next++;
+                }
+                event = event.withId(next);
+                seen.add(next);
             }
-            return notify.withArgs(args);
+            events[i] = event;
         }
-        if (eventTag.contains("args", Tag.TAG_COMPOUND)) {
-            return notify.withArgs(eventTag.getCompound("args"));
+        return events;
+    }
+
+    private static Notify readNotify(String typeId, CompoundTag data, float duration, NotifySource source) {
+        NotifyKind kindByDuration = duration > 0f ? NotifyKind.STATE : NotifyKind.INSTANT;
+        if (typeId.isEmpty()) {
+            WarnOnce.warn("notify-type:", "a notify with no type; kept as unknown");
+            UnknownNotify unknown = new UnknownNotify("", kindByDuration);
+            unknown.load(data);
+            return unknown;
         }
+        NotifyType<?> type = NotifyTypes.byId(typeId);
+        if (type == null) {
+            // one line per id per session: a server reading a montage full of effect notifies
+            // says so once, not once per notify per load
+            WarnOnce.warn("notify-type:" + typeId, "notify type '{}' is not registered on this side; "
+                    + "notifies of that type are kept but never fire", typeId);
+            UnknownNotify unknown = new UnknownNotify(typeId, kindByDuration);
+            unknown.load(data);
+            return unknown;
+        }
+        if (!type.canBePlaced(source)) {
+            WarnOnce.warn("notify-placement:" + typeId + ":" + source, "notify type '{}' cannot be placed on a {}; "
+                    + "it loads but has nothing to reach", typeId, source);
+        }
+        Notify notify = type.create();
+        notify.load(data);
         return notify;
     }
 
-    /** Where a pre-NBT notify argument string lands. See {@link #readLegacyEvent}. */
-    public static final String LEGACY_ARGS = "value";
+    public static ListTag writeTracks(NotifyTrack[] tracks) {
+        ListTag list = new ListTag();
+        for (NotifyTrack track : tracks) {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("name", track.name());
+            list.add(tag);
+        }
+        return list;
+    }
+
+    public static NotifyTrack[] readTracks(ListTag list) {
+        NotifyTrack[] tracks = new NotifyTrack[list.size()];
+        for (int i = 0; i < tracks.length; i++) {
+            tracks[i] = new NotifyTrack(list.getCompound(i).getString("name"));
+        }
+        return tracks;
+    }
 }

@@ -173,7 +173,7 @@ class MontageDocumentTest {
         MontageDocument.Slot slot = doc.slots().get(0);
         MontageDocument.Segment segment = doc.addSegment(slot, "a", 2f, 0f);
         MontageDocument.Section late = doc.addSection("Late", 1.5f);
-        var notify = doc.addNotify(1.8f, "hit", null, 0);
+        var notify = doc.addNotify(1.8f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.NamedState("hit"));
         doc.setNotifyDuration(notify, 0.2f);
 
         doc.setSegmentRange(segment, 0f, 1f);                    // the montage is now 1 s long
@@ -273,7 +273,7 @@ class MontageDocumentTest {
         doc.setAutoBlendOut(false);
         doc.addSegment(doc.slots().get(0), "swing", 1f, 0f);
         doc.addSection("B", 0.5f);
-        doc.addNotify(0.2f, "hit", null, 1);
+        doc.addNotify(0.2f, 1, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
         Montage once = doc.toAsset();
         assertSame(once, doc.toAsset());
         assertEquals("Attack", once.name());
@@ -314,11 +314,11 @@ class MontageDocumentTest {
                 new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "InProfile"),
                 new MontageBlend(0.4f, AlphaBlendOption.CUBIC, "OutProfile"),
                 0.3f, false, "Combo", 2,
-                new NotifyEvent[]{NotifyEvent.point(0.2f, "hit")}));
+                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "hit")}));
         doc.setPreviewSubject(PreviewSubject.prefab("entitystudio:hfman"));
         doc.setPreviewSkeletonRef("rig");
-        doc.addNotifyLane();
-        doc.addNotifyLane();
+        doc.addNotifyTrack();
+        doc.addNotifyTrack();
         doc.setPreviewSlot("DefaultSlot");
         CompoundTag snapshot = doc.snapshot();
         int version = doc.version();
@@ -347,7 +347,8 @@ class MontageDocumentTest {
         assertEquals("Combo", doc.syncGroup());
         assertEquals(2, doc.syncSlotIndex());
         assertEquals(1, doc.notifies().size());
-        assertEquals("hit", doc.notifies().get(0).name());
+        assertEquals("hit", doc.notifies().get(0).label());
+        assertEquals(3, doc.notifyTrackCount(), "the two added tracks came back with the snapshot");
         assertEquals(PreviewSubject.prefab("entitystudio:hfman"), doc.previewSubject());
         assertEquals("rig", doc.previewSkeletonRef());
         assertEquals("DefaultSlot", doc.previewSlot());
@@ -356,7 +357,7 @@ class MontageDocumentTest {
         MontageDocument reopened = MontageDocument.fromFileTag(doc.toFileTag());
         assertEquals(PreviewSubject.prefab("entitystudio:hfman"), reopened.previewSubject());
         assertEquals("rig", reopened.previewSkeletonRef());
-        assertEquals(3, reopened.notifyLaneCount());
+        assertEquals(3, reopened.notifyTrackCount());
         assertEquals("DefaultSlot", reopened.previewSlot());
         assertEquals(1f, reopened.duration(), EPS);
     }
@@ -371,7 +372,7 @@ class MontageDocumentTest {
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 1f, "B")),
                 new MontageBlend(0.5f), new MontageBlend(0.75f, AlphaBlendOption.EXP_IN, "Profile"),
                 0.2f, false, "Combo", 3,
-                new NotifyEvent[]{NotifyEvent.state(0.1f, 0.3f, "w")});
+                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.state(0.1f, 0.3f, "w")});
         MontageDocument doc = MontageDocument.fromAsset(montage);
         Montage back = doc.toAsset();
         assertEquals(montage.length(), back.length(), EPS);
@@ -384,7 +385,7 @@ class MontageDocumentTest {
         assertFalse(back.enableAutoBlendOut());
         assertEquals("Combo", back.syncGroup());
         assertEquals(3, back.syncSlotIndex());
-        assertEquals("w", back.notify(0).name());
+        assertEquals("w", back.notify(0).label());
         assertEquals(0.3f, back.notify(0).duration(), EPS);
     }
 
@@ -402,8 +403,8 @@ class MontageDocumentTest {
         // a fresh document has no notify track of its own; the two below are what "none" is not
         assertEquals(0, doc.notifies().size());
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
-        doc.addNotify(0.2f, "hit", null, 0);
-        doc.addNotify(1.2f, "recover", null, 0);
+        doc.addNotify(0.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
+        doc.addNotify(1.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("recover"));
         assertEquals(2, doc.notifies().size());
     }
 }

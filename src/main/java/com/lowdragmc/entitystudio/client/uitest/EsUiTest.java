@@ -961,6 +961,47 @@ public final class EsUiTest {
      * {@code GpuSkinnedMesh.unbind}), which is what happens when a test about drawing never looks
      * at what was drawn. Reads the frame back, so call it sparingly.
      */
+    /**
+     * The framebuffer pixels inside an element, as ABGR ints — for {@link #pixelsDiffering}: two
+     * snapshots of the same view in the same pose, one with particles in the air and one without,
+     * differ exactly where the particles were drawn.
+     */
+    public static int[] pixelSnapshot(UIElement element) {
+        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+            if (region == null) {
+                return new int[0];
+            }
+            try (region) {
+                int width = region.getWidth();
+                int[] pixels = new int[width * region.getHeight()];
+                for (int y = 0; y < region.getHeight(); y++) {
+                    for (int x = 0; x < width; x++) {
+                        pixels[y * width + x] = region.getPixelRGBA(x, y);
+                    }
+                }
+                return pixels;
+            }
+        }
+    }
+
+    /** How many pixels of two equal-sized snapshots differ by more than {@code tolerance} on any channel. */
+    public static int pixelsDiffering(int[] a, int[] b, int tolerance) {
+        int n = Math.min(a.length, b.length);
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            int p = a[i];
+            int q = b[i];
+            if (Math.abs((p & 0xFF) - (q & 0xFF)) > tolerance
+                    || Math.abs(((p >> 8) & 0xFF) - ((q >> 8) & 0xFF)) > tolerance
+                    || Math.abs(((p >> 16) & 0xFF) - ((q >> 16) & 0xFF)) > tolerance) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public static int countPixels(UIElement element, int argb, int tolerance) {
         var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
         try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {

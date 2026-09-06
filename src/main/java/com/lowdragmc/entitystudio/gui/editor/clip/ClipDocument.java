@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -62,7 +62,7 @@ import java.util.Set;
  * root joint's curve (doc 05 §4) and editing the pose curves without re-extracting would leave the
  * two describing different motion.
  */
-public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLanes {
+public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument {
 
     /** {@link Clip} requires a positive duration; this is the importer's own single-pose fallback. */
     public static final float MIN_DURATION = 1f / 60f;
@@ -80,8 +80,8 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
     private boolean enableRootMotion;
     private float authoredDuration;
     private final List<Channel> channels = new ArrayList<>();
-    /** The notifies and their lanes — the edits live on {@link NotifyLaneList}, shared with the montage document. */
-    private final NotifyLaneList notifyLanes = new NotifyLaneList(this::touch);
+    /** The notifies and their tracks — the edits live on {@link NotifyList}, shared with the montage document. */
+    private final NotifyList notifyLanes = new NotifyList(this::touch);
     /**
      * Sync markers — landmarks other clips line themselves up against, not things that fire.
      * See {@link com.lowdragmc.entitystudio.core.clip.SyncMarker}.
@@ -303,80 +303,88 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
     }
 
     /**
-     * One notify — Unreal's {@code FAnimNotifyEvent}; it becomes a {@link NotifyEvent}. A point
-     * when {@link #duration()} is zero, a window otherwise. Mutable, through the document.
+     * One placed notify, as edited — Unreal's {@code FAnimNotifyEvent}; it becomes a
+     * {@link NotifyEvent}. Mutable, through the document ({@link NotifyList} is the one writer).
+     *
+     * <p>The {@link #notify()} is the typed instance itself — a named notify, a sound, a script —
+     * and its rows edit it in place; instant or window is its type's word, so there is no
+     * {@code isState} to keep in step with a number.
      */
-    public static final class Notify {
-        // package-private: NotifyLaneList is the one other writer, and it lives beside this class
+    public static final class NotifyItem {
+        final int id;
         float time;
         float duration;
         int track;
-        String name;
-        /** Structured arguments; see {@link NotifyEvent}. Live — mutate through the document. */
-        CompoundTag args;
-        /** What runs it, or null for a named notify. Live: its rows edit it in place. */
-        @Nullable
-        NotifyHandler handler;
+        com.lowdragmc.entitystudio.core.notify.Notify notify;
         float triggerWeightThreshold = NotifyEvent.DEFAULT_WEIGHT_THRESHOLD;
         float triggerChance = 1f;
         boolean triggerOnDedicatedServer = true;
         boolean triggerOnFollower;
         NotifyTickType tickType = NotifyTickType.QUEUED;
+        boolean fireInEditor = true;
 
-        Notify(float time, String name, CompoundTag args, int track) {
+        NotifyItem(int id, float time, float duration, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
+            this.id = id;
             this.time = time;
-            this.name = name;
-            this.args = args == null ? new CompoundTag() : args;
+            this.duration = duration;
             this.track = track;
+            this.notify = notify;
         }
 
-        Notify(NotifyEvent from) {
-            this(from.time(), from.name(), from.args(), from.track());   // args() copies
-            duration = from.duration();
-            handler = from.handler() == null ? null : from.handler().copy();
+        NotifyItem(NotifyEvent from) {
+            this(from.id(), from.time(), from.duration(), from.track(), from.instance().copy());
             triggerWeightThreshold = from.triggerWeightThreshold();
             triggerChance = from.triggerChance();
             triggerOnDedicatedServer = from.triggerOnDedicatedServer();
             triggerOnFollower = from.triggerOnFollower();
             tickType = from.tickType();
+            fireInEditor = from.fireInEditor();
         }
 
-        /** The asset form, clamped into the clip: a window cannot close after the clip has ended. */
+        /**
+         * The asset form, clamped into the clip: a window cannot close after the clip has ended.
+         * The notify goes in <b>as is</b> — the asset is rebuilt on every edit and the runtime
+         * only reads it — so an edit in the rows is live in the preview at once.
+         */
         public NotifyEvent toEvent(float clipDuration) {
             float at = Math.min(time, clipDuration);
             float length = Math.min(duration, Math.max(0f, clipDuration - at));
-            return new NotifyEvent(at, length, track, name, args, handler == null ? null : handler.copy(),
-                    triggerWeightThreshold, triggerChance, triggerOnDedicatedServer, triggerOnFollower,
-                    tickType);
+            return new NotifyEvent(id, at, length, track, notify, triggerWeightThreshold, triggerChance,
+                    triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor);
         }
 
         /** An independent copy — what an undo snapshot holds. */
-        public Notify copy() {
-            Notify made = new Notify(time, name, args.copy(), track);
-            made.duration = duration;
-            made.handler = handler == null ? null : handler.copy();
+        public NotifyItem copy() {
+            NotifyItem made = new NotifyItem(id, time, duration, track, notify.copy());
             made.triggerWeightThreshold = triggerWeightThreshold;
             made.triggerChance = triggerChance;
             made.triggerOnDedicatedServer = triggerOnDedicatedServer;
             made.triggerOnFollower = triggerOnFollower;
             made.tickType = tickType;
+            made.fireInEditor = fireInEditor;
             return made;
         }
 
+        public int id() { return id; }
         public float time() { return time; }
         public float duration() { return duration; }
-        public boolean isState() { return duration > 0f; }
+        public boolean isState() { return notify.kind() == com.lowdragmc.entitystudio.core.notify.NotifyKind.STATE; }
         public float endTime() { return time + duration; }
         public int track() { return track; }
-        public String name() { return name; }
-        public CompoundTag args() { return args; }
-        @Nullable
-        public NotifyHandler handler() { return handler; }
+        /** The typed notify itself; {@code instance} because {@code Object.notify()} owns the better name. */
+        public com.lowdragmc.entitystudio.core.notify.Notify instance() { return notify; }
+        public com.lowdragmc.entitystudio.core.notify.NotifyType<?> type() { return notify.type(); }
+        /** What the bar says — see {@link NotifyEvent#label()}. */
+        public String label() {
+            String label = notify.label();
+            return label.isEmpty() ? notify.type().id() : label;
+        }
         public float triggerWeightThreshold() { return triggerWeightThreshold; }
         public float triggerChance() { return triggerChance; }
         public boolean triggerOnDedicatedServer() { return triggerOnDedicatedServer; }
         public boolean triggerOnFollower() { return triggerOnFollower; }
         public NotifyTickType tickType() { return tickType; }
+        public boolean fireInEditor() { return fireInEditor; }
     }
 
     // ------------------------------------------------------------------ construction
@@ -393,7 +401,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         for (int n = 0; n < clip.notifyCount(); n++) {
             doc.notifyLanes.addFromEvent(clip.notify(n));
         }
-        doc.notifyLanes.fitLanes();
+        doc.notifyLanes.setTracks(clip.notifyTracks());
         for (int m = 0; m < clip.syncMarkerCount(); m++) {
             doc.markers.add(new Marker(clip.syncMarker(m).time(), clip.syncMarker(m).name()));
         }
@@ -523,11 +531,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             }
             tracks.add(buildTrack(channel));
         }
-        List<Notify> notifies = notifyLanes.notifies();
-        NotifyEvent[] events = new NotifyEvent[notifies.size()];
-        for (int i = 0; i < events.length; i++) {
-            events[i] = notifies.get(i).toEvent(duration);
-        }
+        NotifyEvent[] events = notifyLanes.toEvents(duration);
         List<ClipCurve> built = new ArrayList<>(curves.size());
         for (Curve curve : curves) {
             if (curve.keys.isEmpty()) {
@@ -542,7 +546,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             syncMarkers[i] = new com.lowdragmc.entitystudio.core.clip.SyncMarker(
                     Math.min(marker.time, duration), marker.name);
         }
-        return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events,
+        return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events, notifyLanes.toTracks(),
                 built.toArray(new ClipCurve[0]), syncMarkers, rootMotion)
                 .withRootMotionEnabled(enableRootMotion);
     }
@@ -685,7 +689,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         for (Channel channel : channels) {
             end = Math.max(end, channel.endTime());
         }
-        for (Notify notify : notifyLanes.notifies()) {
+        for (NotifyItem notify : notifyLanes.notifies()) {
             end = Math.max(end, notify.endTime());   // a window's end, or the point itself
         }
         for (Marker marker : markers) {
@@ -1295,72 +1299,96 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         markers.sort(Comparator.comparingDouble(Marker::time));
     }
 
-    // ------------------------------------------------------------------ notifies (NotifyLanes)
+    // ------------------------------------------------------------------ notifies (NotifyDocument)
 
-    /** Live view, ordered by time. */
     @Override
-    public List<Notify> notifies() { return notifyLanes.notifies(); }
+    public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
+        return com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP;
+    }
 
-    /** A point on lane 0. */
-    public Notify addNotify(float time, String name, @Nullable CompoundTag args) {
-        return addNotify(time, name, args, 0);
+    /** Live view, ordered by time then track. */
+    @Override
+    public List<NotifyItem> notifies() { return notifyLanes.notifies(); }
+
+    @Override
+    public List<String> notifyTrackNames() { return notifyLanes.trackNames(); }
+
+    @Override
+    public int notifyTrackCount() { return notifyLanes.trackCount(); }
+
+    /** A named notify on track 0 — the shape most tests want. */
+    public NotifyItem addNotify(float time, String name) {
+        return addNotify(time, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify(name));
     }
 
     @Override
-    public Notify addNotify(float time, String name, @Nullable CompoundTag args, int track) {
-        return notifyLanes.add(time, name, args, track);
+    public NotifyItem addNotify(float time, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
+        return notifyLanes.add(time, track, notify);
     }
 
     @Override
-    public boolean removeNotify(Notify notify) { return notifyLanes.remove(notify); }
+    public boolean removeNotify(NotifyItem notify) { return notifyLanes.remove(notify); }
 
     @Override
-    public void moveNotify(Notify notify, float time) { notifyLanes.move(notify, time); }
+    public void moveNotify(NotifyItem notify, float time) { notifyLanes.move(notify, time); }
 
     @Override
-    public void setNotifyDuration(Notify notify, float duration) { notifyLanes.setDuration(notify, duration); }
+    public void setNotifyDuration(NotifyItem notify, float duration) { notifyLanes.setDuration(notify, duration); }
 
     @Override
-    public void setNotifyTrack(Notify notify, int track) { notifyLanes.setTrack(notify, track); }
+    public void setNotifyTrack(NotifyItem notify, int track) { notifyLanes.setTrack(notify, track); }
 
     @Override
-    public void setNotifyName(Notify notify, String name) { notifyLanes.setName(notify, name); }
+    public void replaceNotify(NotifyItem notify, com.lowdragmc.entitystudio.core.notify.Notify replacement) { notifyLanes.replaceNotify(notify, replacement); }
 
     @Override
-    public void setNotifyArgs(Notify notify, @Nullable CompoundTag args) { notifyLanes.setArgs(notify, args); }
+    public void notifyEdited(NotifyItem notify) { notifyLanes.notifyEdited(notify); }
 
     @Override
-    public void setNotifyHandler(Notify notify, @Nullable NotifyHandler handler) { notifyLanes.setHandler(notify, handler); }
+    public boolean relabelNotify(NotifyItem notify, String label) { return notifyLanes.relabel(notify, label); }
 
     @Override
-    public void notifyHandlerEdited(Notify notify) { notifyLanes.handlerEdited(notify); }
+    public void setNotifyWeightThreshold(NotifyItem notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
 
     @Override
-    public void setNotifyWeightThreshold(Notify notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
+    public void setNotifyChance(NotifyItem notify, float chance) { notifyLanes.setChance(notify, chance); }
 
     @Override
-    public void setNotifyChance(Notify notify, float chance) { notifyLanes.setChance(notify, chance); }
+    public void setNotifyDedicatedServer(NotifyItem notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
 
     @Override
-    public void setNotifyDedicatedServer(Notify notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
+    public void setNotifyFollower(NotifyItem notify, boolean on) { notifyLanes.setFollower(notify, on); }
 
     @Override
-    public void setNotifyFollower(Notify notify, boolean on) { notifyLanes.setFollower(notify, on); }
+    public void setNotifyTickType(NotifyItem notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
 
     @Override
-    public void setNotifyTickType(Notify notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
+    public void setNotifyFireInEditor(NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
 
     @Override
-    public int notifyLaneCount() { return notifyLanes.laneCount(); }
+    public int addNotifyTrack() { return notifyLanes.addTrack(); }
 
     @Override
-    public int addNotifyLane() { return notifyLanes.addLane(); }
+    public int insertNotifyTrack(int at) { return notifyLanes.insertTrack(at); }
 
     @Override
-    public boolean removeNotifyLane(int lane) { return notifyLanes.removeLane(lane); }
+    public boolean removeNotifyTrack(int index, boolean withNotifies) { return notifyLanes.removeTrack(index, withNotifies); }
 
     @Override
-    public void replaceNotifies(List<Notify> snapshot, int laneCount) { notifyLanes.replace(snapshot, laneCount); }
+    public boolean isNotifyTrackOccupied(int index) { return notifyLanes.isTrackOccupied(index); }
+
+    @Override
+    public void renameNotifyTrack(int index, String name) { notifyLanes.renameTrack(index, name); }
+
+    @Override
+    public void replaceNotifies(List<NotifyItem> snapshot, List<String> trackNames) { notifyLanes.replace(snapshot, trackNames); }
+
+    @Override
+    @Nullable
+    public NotifyItem notifyById(int id) { return notifyLanes.byId(id); }
+
+    @Override
+    public java.util.Set<String> usedNotifyNames() { return notifyLanes.usedNames(); }
 
     /** The marker half of {@link #replaceNotifies}, and what a marker lane's undo restores. */
     public void replaceMarkers(List<float[]> times, List<String> names) {
@@ -1439,7 +1467,6 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
-        notifyLanes.writeExtraLanes(tag, "notifyLanes");
         return tag;
     }
 
@@ -1452,7 +1479,6 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         // does not have — and never written back.
         legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
-        notifyLanes.readExtraLanes(tag, "notifyLanes");
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {

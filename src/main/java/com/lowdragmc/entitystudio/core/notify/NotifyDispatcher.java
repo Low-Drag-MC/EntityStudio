@@ -1,84 +1,154 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import java.util.ArrayList;
-import java.util.List;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
- * Turns one update's queue into deliveries, in the order Unreal's
- * {@code UAnimInstance::TriggerAnimNotifies} makes its calls ({@code AnimInstance.cpp:1820-2038}):
+ * Turns crossings into calls on the notifies, and keeps the one table of open windows.
+ *
+ * <p><b>The queued path</b> ({@link #dispatch}) delivers one update's {@link NotifyQueue} in the
+ * order Unreal's {@code UAnimInstance::TriggerAnimNotifies} makes its calls
+ * ({@code AnimInstance.cpp:1820-2038}):
  *
  * <ol>
- *   <li>every <b>point</b> in the queue fires, in queue order;</li>
- *   <li>every active <b>state the queue no longer mentions</b> ends;</li>
- *   <li>every state the queue mentions <b>for the first time</b> begins;</li>
- *   <li>every state now active ticks.</li>
+ *   <li>every <b>instant</b> in the queue fires, in queue order;</li>
+ *   <li>every open <b>window the queue no longer mentions</b> ends;</li>
+ *   <li>every window the queue mentions <b>for the first time</b> begins;</li>
+ *   <li>every open window ticks.</li>
  * </ol>
  *
- * <p>End before begin is not an accident of ordering: a state that replaces another on the same
- * frame — a transition from one attack to the next — has to see the old window close before the
- * new one opens, or a handler counting "how many of me are active" reads two.
+ * End before begin is not an accident of ordering: a window that replaces another on the same
+ * frame — a transition from one attack to the next — has to see the old one close before the new
+ * one opens, or a notify counting "how many of me are open" reads two.
  *
- * <p><b>The active list holds references, not indices.</b> The queue is cleared every update; what
- * was active last update has to survive that, and it has to survive the clip being edited under it
- * in the editor — Unreal stores a copy for exactly that reason
- * ({@code AnimInstance.h:1518-1525}: "as we need to call NotifyEnd on the event after a deletion in
- * the editor"). A state is matched by {@link NotifyEvent#sameWindow}: the same name on the same
- * lane over the same span — which every player of that clip shares, and which survives the editor
- * rebuilding the clip under a preview.
+ * <p><b>The synchronous path</b> is {@link BranchingPointSink}: a montage's branching points arrive
+ * from inside its sub-stepper, the instant the playhead lands on them, and open and close their
+ * windows in the <i>same</i> table. They are told apart only so that step 2 above does not end
+ * them for not being in a queue they were never in.
  *
- * <p><b>Runs on the game thread</b>, after the update it consumes has been joined. It does not know
- * or care what the sink does with a delivery; routing a fire to a handler, an Event Graph or an
- * editor highlight is the sink's business.
+ * <p><b>The table holds references, not indices.</b> The queue is cleared every update; what was
+ * open last update has to survive that, and it has to survive the clip being edited under it in
+ * the editor — Unreal stores a copy for exactly that reason ({@code AnimInstance.h:1518-1525}). A
+ * window is matched by {@link NotifyRef#sameWindow}: the same event id of the same asset from the
+ * same montage play.
+ *
+ * <p><b>Runs on the game thread</b>, after the update it consumes has been joined. It calls the
+ * notify itself — {@link InstantNotify#notify}, {@link StateNotify}'s three — and then tells every
+ * {@link #addListener listener}; the editor's highlight and the tests are listeners. A notify that
+ * throws is logged once per type per dispatcher and the exception swallowed, then and every time
+ * after: the alternative is a stack trace per crossing per entity, or a frame that dies because a
+ * footstep did. It keeps firing, because a state whose begin threw still has to see its end.
  */
-public final class NotifyDispatcher {
+public final class NotifyDispatcher implements BranchingPointSink {
 
-    /** One state between its begin and its end. */
+    private static final Logger LOGGER = LoggerFactory.getLogger(NotifyDispatcher.class);
+
+    /** One window between its begin and its end. */
     private static final class Active {
         NotifyRef ref;
         final int instanceId;
+        /** Opened by a branching point: closed by the montage, never by a queue that omits it. */
+        final boolean branching;
         boolean touched;
+        /** What {@link StateNotify#begin} returned. */
+        @Nullable
+        Object state;
 
-        Active(NotifyRef ref, int instanceId) {
+        Active(NotifyRef ref, int instanceId, boolean branching) {
             this.ref = ref;
             this.instanceId = instanceId;
+            this.branching = branching;
         }
     }
 
+    private final NotifyEnvironment env;
+    private Object host = NO_HOST;
+    @Nullable
+    private NamedNotifyTarget namedTarget;
+    @Nullable
+    private MontagePlayer montages;
+    private final List<Consumer<NotifyFire>> listeners = new ArrayList<>();
+    private final Set<NotifyType<?>> warned = new HashSet<>();
+
     private final List<Active> active = new ArrayList<>();
-    /** Fresh per state activation and per point crossing, never reused — Unreal's {@code NotifyInstanceID}. */
+    /** Fresh per window and per instant crossing, never reused — Unreal's {@code NotifyInstanceID}. */
     private int nextInstanceId = 1;
     private final List<Active> begun = new ArrayList<>();
     /**
-     * Scratch for the states a dispatch ends and ticks. ⚠️ A sink runs author code, and that code
-     * may stop the animation — which calls {@link #endAll} on this very dispatcher, from inside the
-     * loop that was walking {@link #active}. So every loop below walks a copy and never the live
-     * list, and what is being ended is taken off the live list <i>before</i> its sink runs, so an
-     * {@code endAll} from inside ends only what is still active and nothing ends twice.
+     * Scratch for the windows a dispatch ends and ticks. ⚠️ A notify runs author code, and that
+     * code may stop the animation — which calls {@link #endAll} on this very dispatcher, from inside
+     * the loop that was walking {@link #active}. So every loop below walks a copy and never the live
+     * list, and what is being ended is taken off the live list <i>before</i> its notify runs, so an
+     * {@code endAll} from inside ends only what is still open and nothing ends twice.
      */
     private final List<Active> scratch = new ArrayList<>();
+
+    /** Stands in for a host until one is bound — a test driving a dispatcher by hand. */
+    private static final Object NO_HOST = new Object();
+
+    public NotifyDispatcher(NotifyEnvironment env) {
+        this.env = env;
+    }
+
+    public NotifyDispatcher() {
+        this(new NotifyEnvironment());
+    }
+
+    public NotifyEnvironment env() {
+        return env;
+    }
+
+    /** What the animation is playing on — see {@link NotifyContext#host()}. */
+    public void setHost(@Nullable Object host) {
+        this.host = host == null ? NO_HOST : host;
+    }
+
+    public void setNamedTarget(@Nullable NamedNotifyTarget target) {
+        this.namedTarget = target;
+    }
+
+    public void setMontages(@Nullable MontagePlayer montages) {
+        this.montages = montages;
+    }
+
+    /** Observes every delivery, after the notify has had it. */
+    public void addListener(Consumer<NotifyFire> listener) {
+        listeners.add(listener);
+    }
+
+    public void removeListener(Consumer<NotifyFire> listener) {
+        listeners.remove(listener);
+    }
+
+    // ---- the queued path -----------------------------------------------------------------------
 
     /**
      * Delivers one update's crossings and clears the queue.
      *
      * @param queue        what the update queued
      * @param deltaSeconds how much source time the update covered — what a state's tick reports
-     * @param sink         where every delivery goes, in order
      */
-    public void dispatch(NotifyQueue queue, float deltaSeconds, Consumer<NotifyFire> sink) {
+    public void dispatch(NotifyQueue queue, float deltaSeconds) {
         for (int i = 0; i < active.size(); i++) {
             active.get(i).touched = false;
         }
         begun.clear();
         List<NotifyRef> refs = queue.refs();
-        // 1. points, and the state bookkeeping, in queue order
+        // 1. instants, and the window bookkeeping, in queue order
         for (int i = 0; i < refs.size(); i++) {
             NotifyRef ref = refs.get(i);
             if (!ref.event().isState()) {
-                sink.accept(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, nextInstanceId++));
+                deliver(new NotifyFire(ref, NotifyPhase.POINT, 0f, 0f, false, nextInstanceId++), null);
                 continue;
             }
             Active found = find(ref);
@@ -86,7 +156,7 @@ public final class NotifyDispatcher {
                 found.ref = ref;   // the newer reference: where the playhead is now, and whether it reached the end
                 found.touched = true;
             } else {
-                Active made = new Active(ref, nextInstanceId++);
+                Active made = new Active(ref, nextInstanceId++, false);
                 made.touched = true;
                 active.add(made);
                 begun.add(made);
@@ -96,46 +166,110 @@ public final class NotifyDispatcher {
         // 2. end what vanished — taken off the live list first, then told (see scratch)
         scratch.clear();
         for (int i = active.size() - 1; i >= 0; i--) {
-            if (!active.get(i).touched) {
+            Active window = active.get(i);
+            if (!window.branching && !window.touched) {
                 scratch.add(active.remove(i));
             }
         }
         for (int i = scratch.size() - 1; i >= 0; i--) {
-            Active state = scratch.get(i);
-            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),
-                    state.instanceId));
+            Active window = scratch.get(i);
+            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(),
+                    window.instanceId), window);
         }
         // 3. begin what is new
         for (int i = 0; i < begun.size(); i++) {
-            Active state = begun.get(i);
-            sink.accept(new NotifyFire(state.ref, NotifyPhase.BEGIN, state.ref.event().duration(), 0f,
-                    false, state.instanceId));
+            Active window = begun.get(i);
+            deliver(new NotifyFire(window.ref, NotifyPhase.BEGIN, window.ref.event().duration(), 0f,
+                    false, window.instanceId), window);
         }
         begun.clear();
-        // 4. tick everything active — as of now: a sink above may have ended some of it
+        // 4. tick everything open — as of now: a notify above may have ended some of it. Branching
+        // windows tick from the montage's advance, which knows the montage's own step.
         scratch.clear();
         scratch.addAll(active);
         for (int i = 0; i < scratch.size(); i++) {
-            Active state = scratch.get(i);
-            if (active.contains(state)) {
-                sink.accept(new NotifyFire(state.ref, NotifyPhase.TICK, 0f, deltaSeconds, false,
-                        state.instanceId));
+            Active window = scratch.get(i);
+            if (!window.branching && active.contains(window)) {
+                deliver(new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false,
+                        window.instanceId), window);
             }
         }
         scratch.clear();
     }
 
+    // ---- the synchronous path: BranchingPointSink ----------------------------------------------
+
+    private static NotifyRef refOf(MontageInstance instance, NotifyEvent event, boolean reachedEnd) {
+        return new NotifyRef(event, instance.montage(), instance.montage().name(), instance.notifyWeight(),
+                instance.position(), reachedEnd, instance.instanceId());
+    }
+
+    @Override
+    public void point(MontageInstance instance, NotifyEvent event) {
+        deliver(new NotifyFire(refOf(instance, event, false), NotifyPhase.POINT, 0f, 0f, false,
+                nextInstanceId++), null);
+    }
+
+    @Override
+    public void begin(MontageInstance instance, NotifyEvent event) {
+        if (isActive(instance, event)) {
+            return;
+        }
+        Active made = new Active(refOf(instance, event, false), nextInstanceId++, true);
+        made.touched = true;
+        active.add(made);
+        deliver(new NotifyFire(made.ref, NotifyPhase.BEGIN, event.duration(), 0f, false, made.instanceId), made);
+    }
+
+    @Override
+    public void end(MontageInstance instance, NotifyEvent event, boolean reachedEnd) {
+        Active window = find(instance.instanceId(), instance.montage().name(), event);
+        if (window == null) {
+            return;
+        }
+        active.remove(window);
+        window.ref = refOf(instance, event, reachedEnd);
+        deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, reachedEnd, window.instanceId), window);
+    }
+
+    @Override
+    public boolean isActive(MontageInstance instance, NotifyEvent event) {
+        return find(instance.instanceId(), instance.montage().name(), event) != null;
+    }
+
+    @Override
+    public void tick(MontageInstance instance, float deltaSeconds) {
+        if (active.isEmpty()) {
+            return;
+        }
+        List<Active> ticking = new ArrayList<>();
+        for (int i = 0; i < active.size(); i++) {
+            Active window = active.get(i);
+            if (window.branching && window.ref.montageInstanceId() == instance.instanceId()) {
+                ticking.add(window);
+            }
+        }
+        for (Active window : ticking) {
+            if (active.contains(window)) {
+                deliver(new NotifyFire(window.ref, NotifyPhase.TICK, 0f, deltaSeconds, false, window.instanceId),
+                        window);
+            }
+        }
+    }
+
+    // ---- ending early --------------------------------------------------------------------------
+
     /**
-     * Ends the active states whose ref {@code which} accepts, leaving the rest running.
+     * Ends the open windows whose ref {@code which} accepts, leaving the rest open.
      *
      * <p>What this is for: a montage can be advanced by either of two clocks, and each dispatches
      * through a different dispatcher. When the owning clock changes — a player presses F5, an
-     * entity walks off the screen — the states the abandoned dispatcher is holding will never be
+     * entity walks off the screen — the windows the abandoned dispatcher is holding will never be
      * mentioned again, so they would never end, while the new one opens them a second time. The
      * clip notifies in the same dispatcher are not affected and must keep running, which is why
      * this is not {@link #endAll}.
      */
-    public void endWhere(Predicate<NotifyRef> which, Consumer<NotifyFire> sink) {
+    public void endWhere(Predicate<NotifyRef> which) {
         if (active.isEmpty()) {
             return;
         }
@@ -145,56 +279,117 @@ public final class NotifyDispatcher {
                 ending.add(active.remove(i));
             }
         }
-        for (Active state : ending) {
-            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false, state.instanceId));
+        for (Active window : ending) {
+            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, false, window.instanceId), window);
         }
     }
 
     /**
-     * Ends every active state now, as cut short — the animation stopped, the instance is going
+     * Ends every open window now, as cut short — the animation stopped, the instance is going
      * away, the preview was reset. Unreal's {@code EndNotifyStates} ({@code AnimInstance.cpp:2130}).
      */
-    public void endAll(Consumer<NotifyFire> sink) {
+    public void endAll() {
         if (active.isEmpty()) {
             return;
         }
-        // off the live list before any sink runs, so a sink that calls back in finds nothing left
+        // off the live list before any notify runs, so one that calls back in finds nothing left
         List<Active> ending = new ArrayList<>(active);
         active.clear();
         for (int i = ending.size() - 1; i >= 0; i--) {
-            Active state = ending.get(i);
-            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false, state.instanceId));
+            Active window = ending.get(i);
+            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, false, window.instanceId), window);
         }
     }
 
-    /** How many states are between their begin and their end. */
+    /** How many windows are between their begin and their end. */
     public int activeCount() {
         return active.size();
     }
 
-    /** Whether this state is between its begin and its end. */
+    /** Whether any player's window on this event is open. */
     public boolean isActive(NotifyEvent event) {
-        return find(event) != null;
+        for (int i = 0; i < active.size(); i++) {
+            if (active.get(i).ref.event().id() == event.id()) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    /** The active state a queued ref continues: the same window from the same montage play. */
+    // ---- delivery ------------------------------------------------------------------------------
+
+    /**
+     * One delivery: the notify's own method for the phase, then the listeners. Public so that a
+     * test can hand a dispatcher a fire it built by hand.
+     */
+    public void deliver(NotifyFire fire, @Nullable Object window) {
+        Active open = window instanceof Active a ? a : null;
+        NotifyEvent event = fire.event();
+        Notify notify = event.instance();
+        boolean wanted = !notify.type().isUnknown() && (!env.editorPreview() || event.fireInEditor());
+        if (wanted) {
+            NotifyContext ctx = new NotifyContext(fire, host, namedTarget, montages, env);
+            try {
+                call(notify, fire.phase(), ctx, open);
+            } catch (RuntimeException e) {
+                if (warned.add(notify.type())) {
+                    LOGGER.warn("Notify {} threw on '{}' ({}); further failures of this type are not logged",
+                            notify.type(), fire.name(), fire.phase(), e);
+                }
+            }
+        }
+        for (int i = 0; i < listeners.size(); i++) {
+            listeners.get(i).accept(fire);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void call(Notify notify, NotifyPhase phase, NotifyContext ctx, @Nullable Active open) {
+        if (notify instanceof InstantNotify instant) {
+            if (phase == NotifyPhase.POINT) {
+                instant.notify(ctx);
+            }
+            return;
+        }
+        if (notify instanceof StateNotify state) {
+            switch (phase) {
+                case BEGIN -> {
+                    Object made = state.begin(ctx);
+                    if (open != null) {
+                        open.state = made;
+                    }
+                }
+                case TICK -> state.tick(ctx, open == null ? null : open.state);
+                case END -> {
+                    Object held = open == null ? null : open.state;
+                    if (open != null) {
+                        open.state = null;
+                    }
+                    state.end(ctx, held);
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
     @Nullable
     private Active find(NotifyRef ref) {
         for (int i = 0; i < active.size(); i++) {
-            Active state = active.get(i);
-            if (state.ref.sameWindow(ref)) {
-                return state;
+            Active window = active.get(i);
+            if (window.ref.sameWindow(ref)) {
+                return window;
             }
         }
         return null;
     }
 
     @Nullable
-    private Active find(NotifyEvent event) {
+    private Active find(int montageInstanceId, String sourceName, NotifyEvent event) {
         for (int i = 0; i < active.size(); i++) {
-            Active state = active.get(i);
-            if (state.ref.event().sameWindow(event)) {
-                return state;
+            Active window = active.get(i);
+            if (window.ref.sameWindow(montageInstanceId, sourceName, event)) {
+                return window;
             }
         }
         return null;

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +34,7 @@ class MontageReplicationTest {
     /** The notify is on the montage's own track, so it queues without a slot node to be relevant. */
     private final Montage montage = simple(clip, List.of(
             new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
-            NotifyEvent.point(0.3f, "Hit"));
+            TestNotifies.point(0.3f, "Hit"));
     private final Library library = new Library().with(clip);
     private final Recorder authorityEvents = new Recorder();
     private final Recorder copyEvents = new Recorder();
@@ -141,7 +141,7 @@ class MontageReplicationTest {
     @Test
     void aSectionThisCopyJumpedToAheadOfTheAuthorityIsNotPulledBackByAnOlderRecord() {
         Montage unlinked = simple(clip, List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
-                NotifyEvent.point(0.3f, "Hit"));
+                TestNotifies.point(0.3f, "Hit"));
         java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? unlinked : null;
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(unlinked, REF, 1f, 0f, true, key);
@@ -195,7 +195,7 @@ class MontageReplicationTest {
         MontageInstance local = copy.instances().get(0);
         assertEquals(0.35f, local.position(), 1e-3f);
         assertEquals(1, copy.notifyQueue().size(), "the correction crossed the notify on the way");
-        assertEquals("Hit", copy.notifyQueue().refs().get(0).event().name());
+        assertEquals("Hit", copy.notifyQueue().refs().get(0).event().label());
     }
 
     @Test

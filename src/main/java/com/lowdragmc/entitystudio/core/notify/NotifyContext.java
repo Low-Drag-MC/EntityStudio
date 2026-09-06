@@ -1,34 +1,48 @@
 package com.lowdragmc.entitystudio.core.notify;
 
-import net.minecraft.nbt.CompoundTag;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Everything a {@link NotifyHandler} is handed for one delivery — the {@code MeshComp} and
- * {@code EventReference} arguments of Unreal's {@code UAnimNotify::Notify}
- * ({@code AnimNotify.h:85}), rolled into one because a Java method taking six loose parameters is
- * a method whose callers all have to change together.
+ * Everything a {@link Notify} is handed for one delivery — the {@code MeshComp}, {@code Animation}
+ * and {@code EventReference} arguments of Unreal's {@code UAnimNotify::Notify}
+ * ({@code AnimNotify.h:85}), rolled into one.
  *
- * <p><b>This is where per-entity state comes from</b>, and the only place. The handler is shared by
- * every entity playing the clip (see {@link NotifyHandler}); {@link #host()} is the one thing here
- * that differs between them.
+ * <p><b>This is where per-entity state comes from</b>, and the only place. The notify is shared by
+ * every entity playing the asset; what differs between them is here.
  *
- * <p>{@link #host()} is an {@code Object} because {@code core} may not name an entity or a prefab
- * object (design doc 01 §3). The runtime hands in the {@code ESObject} the animation is playing on —
- * the same thing {@code AnimGraphInstance.host()} holds — and a handler that wants the entity walks
- * to it through that object's tree, which is a walk that also works in an editor preview where there
- * is no entity at all. A richer, typed context (side, role, entity) is the gameplay blueprint
- * context of doc 24 §5 and arrives with it.
+ * <ul>
+ *   <li>{@link #host()} is what the animation is playing on — the {@code ESObject} — as an
+ *       {@code Object}, because {@code core} may not name a prefab object (design doc 01 §3). A
+ *       notify that wants the entity walks to it through that object's tree; an editor preview
+ *       hands in its document's root, so the walk works there too and finds no entity, which is
+ *       the honest answer.</li>
+ *   <li>{@link #namedTarget()} is Unreal's {@code UAnimInstance}: where a named notify goes.</li>
+ *   <li>{@link #montages()} is the player whose montage produced a montage notify, so it can be
+ *       told without walking anywhere.</li>
+ *   <li>{@link #env()} is the place: preview or not, dedicated or not, where the bones are.</li>
+ * </ul>
+ *
+ * <p>Made per delivery and not to be kept: a state that needs to remember something returns it
+ * from {@link StateNotify#begin}.
  */
 public final class NotifyContext {
 
     private final NotifyFire fire;
-    @Nullable
     private final Object host;
+    @Nullable
+    private final NamedNotifyTarget namedTarget;
+    @Nullable
+    private final MontagePlayer montages;
+    private final NotifyEnvironment env;
 
-    public NotifyContext(NotifyFire fire, @Nullable Object host) {
+    public NotifyContext(NotifyFire fire, Object host, @Nullable NamedNotifyTarget namedTarget,
+                         @Nullable MontagePlayer montages, NotifyEnvironment env) {
         this.fire = fire;
         this.host = host;
+        this.namedTarget = namedTarget;
+        this.montages = montages;
+        this.env = env;
     }
 
     public NotifyFire fire() {
@@ -43,19 +57,18 @@ public final class NotifyContext {
         return fire.phase();
     }
 
-    /** The event's name. */
+    /** The event's label — see {@link NotifyEvent#label()}. */
     public String name() {
         return fire.name();
-    }
-
-    /** The author's arguments, without copying — a handler reads, it does not keep. */
-    public CompoundTag args() {
-        return fire.event().argsView();
     }
 
     /** The clip (or montage) the notify sits on. */
     public Object source() {
         return fire.ref().source();
+    }
+
+    public String sourceName() {
+        return fire.ref().sourceName();
     }
 
     /** The source's share of the pose when the notify crossed. */
@@ -68,10 +81,30 @@ public final class NotifyContext {
         return fire.ref().atTime();
     }
 
-    /** What the animation is playing on — see the class note. Null in a bare preview. */
-    @Nullable
+    /** What the animation is playing on — see the class note. Never null; may have no entity behind it. */
     public Object host() {
         return host;
+    }
+
+    /** Where a named notify goes; null for a player with no Event Graph. */
+    @Nullable
+    public NamedNotifyTarget namedTarget() {
+        return namedTarget;
+    }
+
+    /** The montage player the animated object carries; null where there is none. */
+    @Nullable
+    public MontagePlayer montages() {
+        return montages;
+    }
+
+    public NotifyEnvironment env() {
+        return env;
+    }
+
+    /** Shorthand for {@code env().bones()}. */
+    public BoneLocator bones() {
+        return env.bones();
     }
 
     /** {@link NotifyPhase#BEGIN}: the window's length. */

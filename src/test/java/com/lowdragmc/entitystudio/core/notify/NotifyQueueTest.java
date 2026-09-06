@@ -3,148 +3,123 @@ package com.lowdragmc.entitystudio.core.notify;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * {@link NotifyQueue}: Unreal's queue-time filters ({@code FAnimNotifyQueue::AddAnimNotifiesToDest},
- * {@code AnimNotifyQueue.cpp:53-78}), one assertion each, and the state-uniqueness rule.
- */
+/** {@link NotifyQueue}'s four gates and its once-per-update rule for windows. */
 class NotifyQueueTest {
 
-    private static final Object CLIP = new Object();
+    private static final Object SOURCE = "clip";
 
-    private static NotifyQueue add(NotifyQueue queue, NotifyEvent event, float weight, boolean leader) {
-        queue.add(event, CLIP, weight, 0f, false, leader, 0);
-        return queue;
+    private static void add(NotifyQueue queue, NotifyEvent event, float weight, boolean leader, int montageId) {
+        queue.add(event, SOURCE, "clip", weight, event.time(), false, leader, montageId);
     }
 
     @Test
     void aFollowerIsSkippedUnlessTheEventAllowsIt() {
-        NotifyEvent silent = NotifyEvent.point(0.1f, "a");
-        NotifyEvent loud = NotifyEvent.point(0.1f, "b").withTriggerOnFollower(true);
         NotifyQueue queue = new NotifyQueue();
-        add(queue, silent, 1f, false);
-        add(queue, loud, 1f, false);
+        NotifyEvent event = TestNotifies.point(0.5f, "a");
+        add(queue, event, 1f, false, 0);
+        assertTrue(queue.isEmpty(), "a follower's notify is dropped");
+        add(queue, event.withTriggerOnFollower(true), 1f, false, 0);
         assertEquals(1, queue.size());
-        assertEquals("b", queue.refs().get(0).event().name());
-        add(queue, silent, 1f, true);
-        assertEquals(2, queue.size(), "the leader's is taken");
     }
 
     @Test
     void aDedicatedServerSkipsWhatOptedOut() {
-        NotifyEvent everywhere = NotifyEvent.point(0.1f, "a");
-        NotifyEvent clientOnly = NotifyEvent.point(0.1f, "b").withTriggerOnDedicatedServer(false);
         NotifyQueue queue = new NotifyQueue();
         queue.setDedicatedServer(true);
-        add(queue, everywhere, 1f, true);
-        add(queue, clientOnly, 1f, true);
+        NotifyEvent sound = TestNotifies.point(0.5f, "a").withTriggerOnDedicatedServer(false);
+        add(queue, sound, 1f, true, 0);
+        assertTrue(queue.isEmpty());
+        add(queue, TestNotifies.point(0.5f, "b"), 1f, true, 0);
         assertEquals(1, queue.size());
-        assertEquals("a", queue.refs().get(0).event().name());
-        NotifyQueue client = new NotifyQueue();
-        add(client, clientOnly, 1f, true);
-        assertEquals(1, client.size(), "and a client takes it");
+        queue.setDedicatedServer(false);
+        add(queue, sound, 1f, true, 0);
+        assertEquals(2, queue.size(), "off a dedicated server it fires");
     }
 
     @Test
     void aSourceBelowTheWeightThresholdDoesNotFire() {
-        NotifyEvent picky = NotifyEvent.point(0.1f, "a").withTriggerWeightThreshold(0.5f);
         NotifyQueue queue = new NotifyQueue();
-        add(queue, picky, 0.4f, true);
+        NotifyEvent event = TestNotifies.point(0.5f, "a").withTriggerWeightThreshold(0.5f);
+        add(queue, event, 0.4f, true, 0);
         assertTrue(queue.isEmpty());
-        add(queue, picky, 0.5f, true);
+        add(queue, event, 0.5f, true, 0);
         assertEquals(1, queue.size(), "at the threshold it fires");
-        assertTrue(add(new NotifyQueue(), NotifyEvent.point(0.1f, "z"), 0f, true).isEmpty(),
-                "weight zero never passes the default threshold");
     }
 
     @Test
     void chanceZeroNeverFiresAndAStateNeverRolls() {
-        NotifyEvent never = NotifyEvent.point(0.1f, "a").withTriggerChance(0f);
-        NotifyEvent window = NotifyEvent.state(0.1f, 0.2f, "w").withTriggerChance(0f);
         NotifyQueue queue = new NotifyQueue();
-        for (int i = 0; i < 50; i++) {
-            add(queue, never, 1f, true);
-        }
+        add(queue, TestNotifies.point(0.5f, "a").withTriggerChance(0f), 1f, true, 0);
         assertTrue(queue.isEmpty());
-        add(queue, window, 1f, true);
-        assertEquals(1, queue.size(), "a state ignores its chance");
+        add(queue, TestNotifies.state(0.5f, 0.2f, "w").withTriggerChance(0f), 1f, true, 0);
+        assertEquals(1, queue.size(), "a window is never a dice roll");
     }
 
     @Test
     void aStateIsQueuedOncePerUpdateAndRemembersReachingItsEnd() {
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
         NotifyQueue queue = new NotifyQueue();
-        queue.add(w, CLIP, 1f, 0.2f, false, true, 0);
-        queue.add(w, CLIP, 1f, 0.4f, true, true, 0);
-        queue.add(w, CLIP, 1f, 0.5f, false, true, 0);
+        NotifyEvent window = TestNotifies.state(0.5f, 0.2f, "w");
+        queue.add(window, SOURCE, "clip", 1f, 0.6f, false, true, 0);
+        queue.add(window, SOURCE, "clip", 1f, 0.8f, true, true, 0);
         assertEquals(1, queue.size());
-        assertTrue(queue.refs().get(0).reachedEnd(), "the crossing that saw the end wins");
-        assertEquals(0.4f, queue.refs().get(0).atTime(), 1e-6f);
+        assertTrue(queue.refs().get(0).reachedEnd(), "the later crossing knew more");
     }
 
     @Test
-    void aPointIsQueuedEveryTimeItIsCrossed() {
-        NotifyEvent p = NotifyEvent.point(0.1f, "p");
+    void anInstantIsQueuedEveryTimeItIsCrossed() {
         NotifyQueue queue = new NotifyQueue();
-        add(queue, p, 1f, true);
-        add(queue, p, 1f, true);
-        assertEquals(2, queue.size(), "two laps, two footsteps");
+        NotifyEvent event = TestNotifies.point(0.5f, "a");
+        add(queue, event, 1f, true, 0);
+        add(queue, event, 1f, true, 0);
+        assertEquals(2, queue.size());
     }
 
     @Test
     void addAllKeepsStatesUniqueAcrossQueues() {
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
-        NotifyEvent p = NotifyEvent.point(0.1f, "p");
-        NotifyQueue a = add(add(new NotifyQueue(), w, 1f, true), p, 1f, true);
-        NotifyQueue b = add(add(new NotifyQueue(), w, 1f, true), p, 1f, true);
+        NotifyQueue a = new NotifyQueue();
+        NotifyQueue b = new NotifyQueue();
+        NotifyEvent window = TestNotifies.state(0.5f, 0.2f, "w");
+        add(a, window, 1f, true, 0);
+        add(b, window, 1f, true, 0);
+        add(b, TestNotifies.point(0.5f, "p"), 1f, true, 0);
         a.addAll(b);
-        assertEquals(3, a.size(), "the window once, the point twice");
+        assertEquals(2, a.size());
     }
 
-    /**
-     * ⚠️ "The same state" is the same window <b>from the same montage play</b>. Two plays of one
-     * montage — two slot tracks, or a group that does not stop its previous — each open their own
-     * window, which is what the instance id travels for; two clip players on one clip are both
-     * id 0 and do share one, as {@code AddUnique} has it.
-     */
+    /** Identity is the event id + the asset + the montage play, not the event object. */
     @Test
     void aWindowFromTwoMontagePlaysIsTwoAndFromTwoClipPlayersIsOne() {
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
-        NotifyQueue montages = new NotifyQueue();
-        montages.add(w, CLIP, 1f, 0.2f, false, true, 1);
-        montages.add(w, CLIP, 1f, 0.2f, false, true, 2);
-        assertEquals(2, montages.size(), "two plays, two windows");
-        montages.add(w, CLIP, 1f, 0.3f, false, true, 1);
-        assertEquals(2, montages.size(), "and one play crossing it twice in a step is still one");
-
-        NotifyQueue clips = new NotifyQueue();
-        clips.add(w, CLIP, 1f, 0.2f, false, true, 0);
-        clips.add(w, CLIP, 1f, 0.2f, false, true, 0);
-        assertEquals(1, clips.size(), "two clip players on one clip share it");
+        NotifyQueue queue = new NotifyQueue();
+        NotifyEvent window = TestNotifies.state(0.5f, 0.2f, "w");
+        add(queue, window, 1f, true, 7);
+        add(queue, window, 1f, true, 8);
+        assertEquals(2, queue.size(), "two plays of one montage are two windows");
+        add(queue, window.withTime(0.5f), 1f, true, 7);   // a rebuilt event with the same id
+        assertEquals(2, queue.size(), "a rebuilt clip's event is the same window");
+        queue.reset();
+        add(queue, window, 1f, true, 0);
+        add(queue, window, 1f, true, 0);
+        assertEquals(1, queue.size(), "two clip players on one clip share one window");
     }
 
-    /** {@link NotifyQueue#addAll} tells the plays apart by the same rule {@code add} uses. */
     @Test
-    void addAllTellsTwoMontagePlaysApartToo() {
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.2f, "w");
-        NotifyQueue first = new NotifyQueue();
-        first.add(w, CLIP, 1f, 0.2f, false, true, 1);
-        NotifyQueue second = new NotifyQueue();
-        second.add(w, CLIP, 1f, 0.2f, false, true, 2);
-        NotifyQueue sameAgain = new NotifyQueue();
-        sameAgain.add(w, CLIP, 1f, 0.4f, false, true, 1);
-
-        first.addAll(second);
-        assertEquals(2, first.size(), "another play's window is not this one's");
-        first.addAll(sameAgain);
-        assertEquals(2, first.size(), "but this play's own is");
+    void theSameIdOnAnotherAssetIsAnotherWindow() {
+        NotifyQueue queue = new NotifyQueue();
+        NotifyEvent window = TestNotifies.state(0.5f, 0.2f, "w");
+        queue.add(window, "walk", "walk", 1f, 0.6f, false, true, 0);
+        queue.add(window, "run", "run", 1f, 0.6f, false, true, 0);
+        assertEquals(2, queue.size(), "ids are unique within an asset, not across them");
     }
 
     @Test
     void resetForgetsEverything() {
-        NotifyQueue queue = add(new NotifyQueue(), NotifyEvent.point(0.1f, "p"), 1f, true);
+        NotifyQueue queue = new NotifyQueue();
+        add(queue, TestNotifies.point(0.5f, "a"), 1f, true, 0);
         queue.reset();
         assertTrue(queue.isEmpty());
+        assertFalse(queue.isDedicatedServer(), "the flag is a setting, not queue content");
     }
 }

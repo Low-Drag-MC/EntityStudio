@@ -40,7 +40,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -348,8 +348,18 @@ public final class SwordCharacterExample {
         return clip == null || clip.duration() <= 0f ? 1f : clip.duration();
     }
 
+    /** A Montage Notify Window — the id is given once the montage's list is complete, see {@link #numbered}. */
     private static NotifyEvent window(float start, float length, String name) {
-        return NotifyEvent.state(start, length, name).withHandler(new MontageNotifyWindowHandler());
+        return NotifyEvent.state(0, start, length, 0, new MontageNotifyWindow(name));
+    }
+
+    /** Ids 1..n in list order: unique within the montage, which is all a {@code NotifyEvent.id} promises. */
+    private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
+        NotifyEvent[] out = new NotifyEvent[notifies.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = notifies.get(i).withId(i + 1);
+        }
+        return out;
     }
 
     /**
@@ -411,7 +421,7 @@ public final class SwordCharacterExample {
                 sections,
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(LIGHT_BLEND_OUT, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, notifies.toArray(NotifyEvent[]::new));
+                -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + LIGHT, montage);
     }
 
@@ -447,7 +457,7 @@ public final class SwordCharacterExample {
                 sections,
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, notifies.toArray(NotifyEvent[]::new));
+                -1f, true, "", 0, numbered(notifies));
         return writeAsset(MontageResource.INSTANCE, name + HEAVY, montage);
     }
 

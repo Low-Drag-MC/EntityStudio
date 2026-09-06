@@ -93,12 +93,14 @@ GAMETEST_MUTATIONS = [
      "        ctx.setOutput(\"entity\", null);\n    }"),
 
     ("a notify script ignores its name filter (every entry runs)",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/ScriptNotifyHandler.java",
+     # re-anchored 2026-09-07: the handler became the runner shared by ScriptNotify / ScriptNotifyState
+     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/ScriptNotifyRunner.java",
      "            if (filter.isEmpty() || filter.equals(ctx.name())) {",
      "            if (true) {"),
 
     ("a notify script's exact filter never matches (only the catch-all runs)",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/ScriptNotifyHandler.java",
+     # re-anchored 2026-09-07: the handler became the runner shared by ScriptNotify / ScriptNotifyState
+     "src/main/java/com/lowdragmc/entitystudio/runtime/notify/ScriptNotifyRunner.java",
      "            if (filter.isEmpty() || filter.equals(ctx.name())) {",
      "            if (filter.isEmpty()) {"),
 

@@ -2,14 +2,13 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
+import com.lowdragmc.entitystudio.core.notify.NamedNotifyTarget;
+import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
 import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.LinkedAnimLayerNode;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -31,7 +30,7 @@ import java.util.function.Consumer;
  * on the game thread once the first two have been joined. The notify queue and the state-change
  * buffer are both cleared at the start of each update.
  */
-public final class AnimGraphInstance {
+public final class AnimGraphInstance implements NamedNotifyTarget {
     private final AnimGraphBinding binding;
     private final AnimNode root;
     private final Object[] nodeStates;
@@ -79,21 +78,14 @@ public final class AnimGraphInstance {
      */
     private final NotifyQueue notifyQueue =
             new NotifyQueue();
-    /** Which state notifies are between their begin and their end — per instance, like Unreal's. */
-    private final NotifyDispatcher notifyDispatcher =
-            new NotifyDispatcher();
-    /** Host-facing observers of every delivery — the editor's highlight, a test. Never the dispatch itself. */
-    private final List<java.util.function.Consumer<NotifyFire>>
-            notifyListeners = new ArrayList<>();
-    /** Whether a preview is playing this, so a handler's {@code shouldFireInEditor} is honoured. */
-    private boolean editorPreview;
     /**
-     * The handler kinds that threw, each muted after one complaint: a handler that throws does so
-     * every crossing for every entity. Per kind, not per instance — a footstep that throws must
-     * not take the damage window's END with it — and an END is still delivered to a muted kind,
-     * so a window that opened before the failure is closed rather than left open for good.
+     * Where the crossings go: the one table of open windows, per instance like Unreal's, and the
+     * calls on the notifies themselves. This instance is its {@link NamedNotifyTarget} — the
+     * {@code UAnimInstance} a named notify reaches — and its host, montage player and environment
+     * are handed on as they arrive.
      */
-    private final Set<NotifyHandlerType<?>> failedNotifyHandlers = new HashSet<>();
+    private final NotifyDispatcher notifyDispatcher =
+            new NotifyDispatcher(new NotifyEnvironment());
     @Nullable
     private MontagePlayer montages;
     /**
@@ -173,6 +165,7 @@ public final class AnimGraphInstance {
 
     AnimGraphInstance(AnimGraphBinding binding) {
         this.binding = binding;
+        notifyDispatcher.setNamedTarget(this);
         CompiledAnimGraph graph = binding.graph();
         this.root = graph.mainRoot();
         this.nodeStates = new Object[graph.stateSlotCount()];
@@ -1266,34 +1259,54 @@ public final class AnimGraphInstance {
         return notifyQueue;
     }
 
-    /** Which state notifies are currently between their begin and their end. */
+    /**
+     * The dispatcher: which windows are open, and — as a {@code BranchingPointSink} — where the
+     * montage player sends its branching points so that they sit in the same table.
+     */
     public NotifyDispatcher notifyDispatcher() {
         return notifyDispatcher;
+    }
+
+    /** Where this instance delivers into — preview or not, dedicated or not, bones. Mutable; the host fills it in. */
+    public NotifyEnvironment notifyEnvironment() {
+        return notifyDispatcher.env();
     }
 
     /**
      * Tells the queue and the dispatcher where they are running.
      *
-     * @param editorPreview   a preview is playing this, so a handler that says
-     *                        {@code shouldFireInEditor() == false} is skipped
+     * @param editorPreview   a preview is playing this, so an event whose {@code fireInEditor} is
+     *                        off is skipped
      * @param dedicatedServer nothing is drawn here, so a notify that opted out of the server is
      *                        dropped at queue time
      */
     public void setNotifyEnvironment(boolean editorPreview, boolean dedicatedServer) {
-        this.editorPreview = editorPreview;
+        notifyDispatcher.env().setEditorPreview(editorPreview);
+        notifyDispatcher.env().setDedicatedServer(dedicatedServer);
         notifyQueue.setDedicatedServer(dedicatedServer);
         for (AnimGraphInstance linked : linkedInstances) {
             linked.setNotifyEnvironment(editorPreview, dedicatedServer);
         }
     }
 
-    /** Observes every delivery this instance makes, after the handler or the Event Graph has had it. */
+    /** Observes every delivery this instance makes, after the notify has had it. */
     public void addNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
-        notifyListeners.add(listener);
+        notifyDispatcher.addListener(listener);
     }
 
     public void removeNotifyListener(java.util.function.Consumer<NotifyFire> listener) {
-        notifyListeners.remove(listener);
+        notifyDispatcher.removeListener(listener);
+    }
+
+    /**
+     * A named notify arriving — Unreal's {@code AnimNotify_<Name>} call on the AnimInstance: the
+     * Event Graph's matching entries run. See {@link EventGraphRunner#onNotify}.
+     */
+    @Override
+    public void onNamedNotify(NotifyContext ctx) {
+        if (eventGraph != null) {
+            eventGraph.onNotify(this, ctx.fire());
+        }
     }
 
     /**
@@ -1311,9 +1324,9 @@ public final class AnimGraphInstance {
      * blueprint with its own Event Graph, so its notify belongs to that graph; Unreal's
      * {@code ConditionallyDispatchQueuedAnimEvents} calls each linked instance before the main one.
      *
-     * <p>Routing: a notify with a {@link NotifyHandler} runs
-     * it; one without is <i>named</i> and goes to the Event Graph ({@link EventGraphRunner#onNotify}).
-     * Exclusive, as in {@code TriggerSingleAnimNotify}. Listeners see every delivery afterwards.
+     * <p>Routing is the notify type's own: a named one comes back here as
+     * {@link #onNamedNotify} and enters the Event Graph, a montage one reaches the player, a
+     * sound plays. Listeners see every delivery afterwards.
      *
      * @param deltaSeconds how much time the update covered — what a state's tick reports
      */
@@ -1333,7 +1346,7 @@ public final class AnimGraphInstance {
         if (notifyQueue.isEmpty() && notifyDispatcher.activeCount() == 0) {
             return;
         }
-        notifyDispatcher.dispatch(notifyQueue, deltaSeconds, this::deliverNotify);
+        notifyDispatcher.dispatch(notifyQueue, deltaSeconds);
     }
 
     /**
@@ -1345,7 +1358,7 @@ public final class AnimGraphInstance {
             linked.endNotifyStates();
         }
         if (notifyDispatcher.activeCount() != 0) {
-            notifyDispatcher.endAll(this::deliverNotify);
+            notifyDispatcher.endAll();
         }
     }
 
@@ -1361,37 +1374,16 @@ public final class AnimGraphInstance {
             linked.endMontageNotifyStates();
         }
         if (notifyDispatcher.activeCount() != 0) {
-            notifyDispatcher.endWhere(ref -> ref.montageInstanceId() != 0, this::deliverNotify);
+            notifyDispatcher.endWhere(ref -> ref.montageInstanceId() != 0);
         }
     }
 
     /**
-     * One delivery, routed: a handler runs it, else the Event Graph gets it by name; every
-     * listener sees it afterwards. Public because a montage's branching points arrive here
-     * synchronously from the game thread, before the fork, rather than through the queue.
+     * One delivery built by hand — a test feeding a fire straight in. The dispatcher's own paths
+     * ({@link #dispatchNotifies}, the montage's branching points) do not come through here.
      */
     public void deliverNotify(NotifyFire fire) {
-        NotifyHandler handler = fire.event().handler();
-        if (handler != null) {
-            boolean muted = failedNotifyHandlers.contains(handler.type()) && fire.phase() != NotifyPhase.END;
-            if (!muted && (!editorPreview || handler.shouldFireInEditor())) {
-                try {
-                    handler.fire(new NotifyContext(fire, host));
-                } catch (RuntimeException e) {
-                    // once per kind, and it is worth saying: the alternative is a stack trace per
-                    // crossing per entity, or a frame that dies because a footstep did
-                    if (failedNotifyHandlers.add(handler.type())) {
-                        LOGGER.warn("Notify handler {} threw on '{}'; that kind is disabled for this instance",
-                                handler.type(), fire.name(), e);
-                    }
-                }
-            }
-        } else if (eventGraph != null) {
-            eventGraph.onNotify(this, fire);
-        }
-        for (int i = 0; i < notifyListeners.size(); i++) {
-            notifyListeners.get(i).accept(fire);
-        }
+        notifyDispatcher.deliver(fire, null);
     }
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(AnimGraphInstance.class);
@@ -1445,6 +1437,7 @@ public final class AnimGraphInstance {
 
     public void setHost(@Nullable Object host) {
         this.host = host;
+        notifyDispatcher.setHost(host);
     }
 
     /**
@@ -1454,6 +1447,7 @@ public final class AnimGraphInstance {
     public void setMontagePlayer(@Nullable
                                  MontagePlayer montages) {
         this.montages = montages;
+        notifyDispatcher.setMontages(montages);
         // the links are made before the component hands the player over, so the layers are told
         // again here rather than only in adopt()
         for (AnimGraphInstance linked : linkedInstances) {

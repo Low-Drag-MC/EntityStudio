@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
@@ -131,7 +132,11 @@ class MontagePlayerTest {
     static MontagePlayer player(Library library, Recorder recorder) {
         MontagePlayer player = new MontagePlayer(library);
         player.addListener(recorder);
-        player.setNotifySink(recorder.fires::add);
+        // the branching points go through a dispatcher, as they do on a component; the recorder listens
+        var dispatcher = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        dispatcher.setMontages(player);
+        dispatcher.addListener(recorder.fires::add);
+        player.setNotifySink(dispatcher);
         return player;
     }
 
@@ -281,7 +286,7 @@ class MontagePlayerTest {
                 new MontageSection("A", 0f, "B"),
                 new MontageSection("B", 0.4f, "C"),
                 new MontageSection("C", 0.7f, "A")),
-                NotifyEvent.point(0.8f, "Hit"));
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.8f, "Hit"));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         MontageInstance instance = player.instance(player.play(montage, -1f, montage.length(), true));
@@ -296,7 +301,7 @@ class MontagePlayerTest {
         assertEquals(List.of("started:cycle_m", "blendedIn:cycle_m", "section:B:false", "section:A:false"),
                 recorder.events);
         assertEquals(1, player.notifyQueue().size());
-        assertEquals("Hit", player.notifyQueue().refs().get(0).event().name());   // crossed on the way down
+        assertEquals("Hit", player.notifyQueue().refs().get(0).event().label());   // crossed on the way down
         assertTrue(instance.isPlaying());
         assertFalse(instance.isStopped());                   // a chained montage never auto blends out
 
@@ -372,18 +377,23 @@ class MontagePlayerTest {
     @Test
     void aLinkChangedByABranchingPointHandlerIsHonouredAtTheBoundaryItFiredBefore() {
         Clip clip = clip("combo", 1f);
-        NotifyEvent branch = NotifyEvent.point(0.2f, "Decide").withTickType(NotifyTickType.BRANCHING_POINT);
+        NotifyEvent branch = com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.2f, "Decide")
+                .withTickType(NotifyTickType.BRANCHING_POINT);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 INSTANT, LINEAR_QUARTER, -1f, false, branch);
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
-        player.setNotifySink(fire -> {
+        // a listener reacting from inside the synchronous delivery — what a Montage Notify's script does
+        var deciding = new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
+        deciding.setMontages(player);
+        deciding.addListener(fire -> {
             recorder.fires.add(fire);
             if (fire.name().equals("Decide")) {
                 player.setNextSection("A", "C", montage);
             }
         });
+        player.setNotifySink(deciding);
         MontageInstance instance = player.instance(player.play(montage));
 
         player.advance(0.5f);
@@ -396,7 +406,7 @@ class MontagePlayerTest {
     @Test
     void stopBlendsOutAsInterruptedSilencesNotifiesAndOnlyEverShortens() {
         Clip clip = clip("swing", 1f);
-        Montage montage = simple(clip, Montage.defaultSections(), NotifyEvent.point(0.75f, "Late"));
+        Montage montage = simple(clip, Montage.defaultSections(), TestNotifies.point(0.75f, "Late"));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         MontageInstance instance = player.instance(player.play(montage));
@@ -428,7 +438,7 @@ class MontagePlayerTest {
         Clip clip = clip("swing", 1f);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 Montage.defaultSections(), INSTANT, new MontageBlend(1f, AlphaBlendOption.LINEAR, ""), -1f, false,
-                NotifyEvent.point(0.375f, "Muted"));
+                TestNotifies.point(0.375f, "Muted"));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         MontageInstance instance = player.instance(player.play(montage));
@@ -468,8 +478,8 @@ class MontagePlayerTest {
         Clip clip = clip("attack", 1f);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
-                NotifyEvent.point(0.25f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.state(0.5f, 0.25f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+                TestNotifies.point(0.25f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
+                TestNotifies.state(0.5f, 0.25f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         int id = player.play(montage);
@@ -495,12 +505,43 @@ class MontagePlayerTest {
         assertTrue(player.notifyQueue().isEmpty());        // branching points never queue
     }
 
+    /**
+     * ⚠️ A branching-point window is the montage's to close, not the queue's. On a component the
+     * same dispatcher also drains the graph's queue every frame, and that queue never mentions a
+     * window the montage opened synchronously — step 2 of {@code dispatch} has to skip it, or every
+     * damage window closes on the first frame after it opens. A mutation that ended every
+     * un-touched window survived the whole notify table until this test existed.
+     */
+    @Test
+    void aBranchingWindowSurvivesAQueueDispatchThatNeverMentionedIt() {
+        Clip clip = clip("attack", 1f);
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
+                TestNotifies.state(0.5f, 0.25f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        var dispatcher = (com.lowdragmc.entitystudio.core.notify.NotifyDispatcher) player.notifySink();
+        player.play(montage);
+        advance(player, 5);                                  // 0.625: inside the window
+        assertEquals("BEGIN:Window", recorder.fire(0));
+        assertEquals(1, dispatcher.activeCount());
+
+        // the frame's join: the graph's queue, which has nothing to say about this window
+        dispatcher.dispatch(new com.lowdragmc.entitystudio.core.notify.NotifyQueue(), STEP);
+        assertEquals(1, dispatcher.activeCount(), "the montage's window is not the queue's to close");
+        assertTrue(recorder.fires.stream().noneMatch(f -> f.phase() == NotifyPhase.END), recorder.fires.toString());
+
+        advance(player, 2);                                  // 0.875: past the end
+        assertEquals("END:Window:true", recorder.fire(recorder.fires.size() - 1));
+        assertEquals(0, dispatcher.activeCount());
+    }
+
     @Test
     void terminatingInsideAWindowEndsItAsNotReached() {
         Clip clip = clip("attack", 1f);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
-                NotifyEvent.state(0.5f, 0.4f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
+                TestNotifies.state(0.5f, 0.4f, "Window").withTickType(NotifyTickType.BRANCHING_POINT));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         player.play(montage);
@@ -518,18 +559,18 @@ class MontagePlayerTest {
         Clip clip = clip("attack", 1f);
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false,
-                NotifyEvent.point(0.3f, "Foot"),
-                NotifyEvent.point(0.4f, "Branch").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.state(0.45f, 0.2f, "Held"));
+                TestNotifies.point(0.3f, "Foot"),
+                TestNotifies.point(0.4f, "Branch").withTickType(NotifyTickType.BRANCHING_POINT),
+                TestNotifies.state(0.45f, 0.2f, "Held"));
         Recorder recorder = new Recorder();
         MontagePlayer player = player(new Library().with(clip), recorder);
         int id = player.play(montage);
         player.advance(0.5f);
         assertEquals(2, player.notifyQueue().size());
-        assertEquals("Foot", player.notifyQueue().refs().get(0).event().name());
+        assertEquals("Foot", player.notifyQueue().refs().get(0).event().label());
         assertEquals(id, player.notifyQueue().refs().get(0).montageInstanceId());
         assertSame(montage, player.notifyQueue().refs().get(0).source());
-        assertEquals("Held", player.notifyQueue().refs().get(1).event().name());
+        assertEquals("Held", player.notifyQueue().refs().get(1).event().label());
         assertFalse(player.notifyQueue().refs().get(1).reachedEnd());
         assertEquals(1, recorder.fires.size());
         assertEquals("POINT:Branch", recorder.fire(0));
@@ -538,7 +579,7 @@ class MontagePlayerTest {
     @Test
     void notifiesInsideASegmentsClipQueueInTheClipsOwnTimeAndOnlyWhenTheSlotIsRelevant() {
         Clip first = clip("first", 1f);
-        Clip second = clip("second", 1f, NotifyEvent.point(0.1f, "ClipFoot"));
+        Clip second = clip("second", 1f, TestNotifies.point(0.1f, "ClipFoot"));
         Montage montage = simple(first, Montage.defaultSections());
         montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
@@ -550,7 +591,7 @@ class MontagePlayerTest {
         assertTrue(player.notifyQueue().isEmpty());          // the second segment has not been entered
         player.advance(STEP);                                // 1.125 → 0.125 into the second clip
         assertEquals(1, player.notifyQueue().size());
-        assertEquals("ClipFoot", player.notifyQueue().refs().get(0).event().name());
+        assertEquals("ClipFoot", player.notifyQueue().refs().get(0).event().label());
         assertSame(second, player.notifyQueue().refs().get(0).source());
         assertEquals(0.125f, player.notifyQueue().refs().get(0).atTime(), EPS);
 
@@ -572,7 +613,7 @@ class MontagePlayerTest {
     @Test
     void slotRelevanceLastsOneFrameAndAnUnreportedSlotIsRelevant() {
         Clip first = clip("first", 1f);
-        Clip second = clip("second", 1f, NotifyEvent.point(0.1f, "Early"), NotifyEvent.point(0.5f, "Late"));
+        Clip second = clip("second", 1f, TestNotifies.point(0.1f, "Early"), TestNotifies.point(0.5f, "Late"));
         Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
         MontagePlayer player = player(new Library().with(first, second), new Recorder());
@@ -588,7 +629,7 @@ class MontagePlayerTest {
         // the next frame nobody reports (the node is not being updated) — which is relevant again
         player.advance(0.5f);                                    // crosses Late
         assertEquals(1, player.notifyQueue().size());
-        assertEquals("Late", player.notifyQueue().refs().get(0).event().name());
+        assertEquals("Late", player.notifyQueue().refs().get(0).event().label());
     }
 
     /**

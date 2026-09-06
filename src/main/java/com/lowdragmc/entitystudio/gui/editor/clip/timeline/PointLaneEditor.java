@@ -366,11 +366,10 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             TreeBuilder.Menu menu = TreeBuilder.Menu.start();
             if (hit != null) {
                 selectOnly(ctx, track, st, hit);
-                menu.leaf("es.clip.menu.delete", () -> removeSelected(ctx, st));
+                hitMenuEntries(menu, ctx, track, st, hit);
             } else {
                 float at = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown());
-                menu.leaf(Component.translatable(menuAddKey(), String.format(Locale.ROOT, "%.3fs", at)),
-                        () -> addAt(ctx, track, st, at));
+                addMenuEntries(menu, ctx, track, st, at);
             }
             extendLaneMenu(menu, ctx, track, st);
             ctx.openMenu(e.x, e.y, menu);
@@ -751,9 +750,27 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             return;
         }
         float at = ctx.snapKeyTime(ctx.playhead(), false);
+        addMenuEntries(menu, ctx, track, state, at);
+        extendLaneMenu(menu, ctx, track, state);
+    }
+
+    /** The entries of a right-click <b>on a point</b> — Delete by default; the point is already selected. */
+    @SuppressWarnings("unchecked")
+    protected void hitMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
+                                  ClipTrackUIState state, T hit) {
+        menu.leaf("es.clip.menu.delete", () -> removeSelected(ctx, (PointUIState<T>) state));
+    }
+
+    /**
+     * The "add here" entries of a lane's menu — one leaf by default; a lane whose points come in
+     * kinds (the notify lane) puts submenus here instead.
+     *
+     * @param at the time the entries add at, already snapped
+     */
+    protected void addMenuEntries(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track,
+                                  ClipTrackUIState state, float at) {
         menu.leaf(Component.translatable(menuAddKey(), String.format(Locale.ROOT, "%.3fs", at)),
                 () -> addAt(ctx, track, state, at));
-        extendLaneMenu(menu, ctx, track, state);
     }
 
     @Override

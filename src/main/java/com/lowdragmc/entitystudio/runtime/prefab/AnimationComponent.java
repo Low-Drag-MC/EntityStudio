@@ -78,15 +78,13 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
     /** What this clip crossed since the last dispatch, and which of its windows are open. */
     private final com.lowdragmc.entitystudio.core.notify.NotifyQueue notifyQueue =
             new com.lowdragmc.entitystudio.core.notify.NotifyQueue();
-    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
-            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
-    /** One complaint per component: a handler that throws does so every crossing. */
     /**
-     * The handler kinds that threw, each muted after one complaint — per kind, and an END is still
-     * delivered to a muted kind, the same rule as {@code AnimGraphInstance.deliverNotify}: a
-     * throwing footstep must not silence the damage window, nor leave it open for good.
+     * Delivers what the queue holds. No named target: there is no Event Graph here, so a named
+     * notify reaches only the listener — the clip editor's highlight.
      */
-    private final Set<com.lowdragmc.entitystudio.core.notify.NotifyHandlerType<?>> failedNotifyHandlers = new HashSet<>();
+    private final com.lowdragmc.entitystudio.core.notify.NotifyDispatcher notifyDispatcher =
+            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher(
+                    new com.lowdragmc.entitystudio.core.notify.NotifyEnvironment());
     /**
      * Whether the next {@link #advance} should treat the playhead as having just arrived.
      *
@@ -401,38 +399,42 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         if (notifyQueue.isEmpty() && notifyDispatcher.activeCount() == 0) {
             return;
         }
-        notifyDispatcher.dispatch(notifyQueue, seconds, this::fireNotify);
+        bindNotifyEnvironment();
+        notifyDispatcher.dispatch(notifyQueue, seconds);
     }
 
     /** Ends every open window now, as cut short. */
     public void endNotifyStates() {
         if (notifyDispatcher.activeCount() != 0) {
-            notifyDispatcher.endAll(this::fireNotify);
+            bindNotifyEnvironment();
+            notifyDispatcher.endAll();
         }
     }
 
-    private void fireNotify(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-        var handler = fire.event().handler();
-        boolean muted = handler != null && failedNotifyHandlers.contains(handler.type())
-                && fire.phase() != com.lowdragmc.entitystudio.core.notify.NotifyPhase.END;
-        if (handler != null && !muted) {
-            var tree = owner == null ? null : owner.tree();
-            boolean preview = liveClip != null || (tree != null && tree.isEditor());
-            if (!preview || handler.shouldFireInEditor()) {
-                try {
-                    handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner));
-                } catch (RuntimeException e) {
-                    if (failedNotifyHandlers.add(handler.type())) {
-                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                                "Notify handler {} threw on '{}'; that kind is disabled for this component",
-                                handler.type(), fire.name(), e);
-                    }
-                }
-            }
-        }
-        if (notifyListener != null) {
-            notifyListener.accept(fire);
-        }
+    /** What is true of this player at the moment it delivers: the host, and whether this is a preview. */
+    private void bindNotifyEnvironment() {
+        var tree = owner == null ? null : owner.tree();
+        var host = tree == null ? null : tree.host();
+        notifyDispatcher.setHost(owner);
+        notifyDispatcher.env().setEditorPreview(liveClip != null || (tree != null && tree.isEditor()));
+        notifyDispatcher.env().setClientSide(host == null || host.level().isClientSide());
+        notifyDispatcher.env().setDedicatedServer(host != null && host.getServer() != null
+                && host.getServer().isDedicatedServer());
+        notifyDispatcher.env().setBones(bones);
+    }
+
+    /** Answers a bone's world matrix off this player's last evaluated pose, for a notify that attaches to one. */
+    private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
+
+    {
+        // from the start, not only once something is dispatched: whoever reads notifyEnvironment()
+        // before the first crossing — a preview installing its scene, a test — sees the bones too
+        notifyDispatcher.env().setBones(bones);
+    }
+
+    /** The dispatcher's environment — a preview installs its scene here. */
+    public com.lowdragmc.entitystudio.core.notify.NotifyEnvironment notifyEnvironment() {
+        return notifyDispatcher.env();
     }
 
     /**
@@ -444,7 +446,13 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
      * stamp a footprint, and Unreal's scrub does not fire notifies either.
      */
     public void setNotifyListener(@Nullable java.util.function.Consumer<com.lowdragmc.entitystudio.core.notify.NotifyFire> listener) {
+        if (notifyListener != null) {
+            notifyDispatcher.removeListener(notifyListener);
+        }
         this.notifyListener = listener;
+        if (listener != null) {
+            notifyDispatcher.addListener(listener);
+        }
     }
 
     /** Samples every track at the current time into the pose, then re-derives the model pose. */

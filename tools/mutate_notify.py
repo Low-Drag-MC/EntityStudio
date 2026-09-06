@@ -1,9 +1,10 @@
-"""Mutation check for the notify framework (doc 24, P1).
+"""Mutation check for the notify framework (doc 27: typed notifies, tracks, one dispatcher table).
 
 Applies one deliberate defect at a time, runs the JUnit suites that claim to cover it, and
 reports whether they noticed. A mutation that SURVIVES is a claim the tests do not actually make.
 
 Run from the repository root:  python tools/mutate_notify.py
+                               python tools/mutate_notify.py --only "isImplied,fireInEditor"
 
 The afterFrame chain (ESComponent AFTER bit -> ESUpdateList -> PrefabInstance -> ESEntityRuntime)
 is only reachable from GameTest, so it has its own table, run with:
@@ -14,107 +15,219 @@ is only reachable from GameTest, so it has its own table, run with:
 an AnimGraphInstance by hand and called dispatchNotifies themselves, so the component's afterFrame
 could be emptied out and every one of them stayed green.
 AnimNotifyGameTest.onAnEntityTheFramesJoinIsWhatDelivers is the test that was missing.
+
+Re-anchored 2026-09-07 for the typed-notify rewrite (doc 27): NotifyEvent carries a Notify
+instance, windows are known by id + asset + montage play, the tracks are named and saved.
 """
 import pathlib
 import subprocess
+
+DISPATCHER = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java"
+QUEUE = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyQueue.java"
+REF = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyRef.java"
+EVENT = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyEvent.java"
+TRACK = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyTrack.java"
+TYPES = "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyTypes.java"
+CLIP = "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java"
+CODEC = "src/main/java/com/lowdragmc/entitystudio/runtime/asset/NotifyCodec.java"
+LIST = "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyList.java"
 
 # (suites, label, path, old, new) — suites is one --tests pattern or a list of them
 MUTATIONS = [
     ("*NotifyDispatcherTest*",
      "dispatcher begins new states before ending vanished ones",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
+     DISPATCHER,
      "        for (int i = scratch.size() - 1; i >= 0; i--) {\n"
-     "            Active state = scratch.get(i);\n"
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
-     "                    state.instanceId));\n"
+     "            Active window = scratch.get(i);\n"
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(),\n"
+     "                    window.instanceId), window);\n"
      "        }\n"
      "        // 3. begin what is new\n"
      "        for (int i = 0; i < begun.size(); i++) {\n"
-     "            Active state = begun.get(i);\n"
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.BEGIN, state.ref.event().duration(), 0f,\n"
-     "                    false, state.instanceId));\n"
+     "            Active window = begun.get(i);\n"
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.BEGIN, window.ref.event().duration(), 0f,\n"
+     "                    false, window.instanceId), window);\n"
      "        }\n"
      "        begun.clear();\n",
      "        // 3. begin what is new\n"
      "        for (int i = 0; i < begun.size(); i++) {\n"
-     "            Active state = begun.get(i);\n"
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.BEGIN, state.ref.event().duration(), 0f,\n"
-     "                    false, state.instanceId));\n"
+     "            Active window = begun.get(i);\n"
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.BEGIN, window.ref.event().duration(), 0f,\n"
+     "                    false, window.instanceId), window);\n"
      "        }\n"
      "        begun.clear();\n"
      "        for (int i = scratch.size() - 1; i >= 0; i--) {\n"
-     "            Active state = scratch.get(i);\n"
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n"
-     "                    state.instanceId));\n"
+     "            Active window = scratch.get(i);\n"
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(),\n"
+     "                    window.instanceId), window);\n"
      "        }\n"),
 
     ("*NotifyDispatcherTest*",
-     "endAll tells sinks while the states are still on the live list",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
+     "endAll tells the notifies while the windows are still on the live list",
+     DISPATCHER,
      "        List<Active> ending = new ArrayList<>(active);\n        active.clear();",
      "        List<Active> ending = new ArrayList<>(active);"),
 
     ("*NotifyDispatcherTest*",
      "an end forgets whether the window played through",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyDispatcher.java",
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, state.ref.reachedEnd(),\n",
-     "            sink.accept(new NotifyFire(state.ref, NotifyPhase.END, 0f, 0f, false,\n"),
+     DISPATCHER,
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, window.ref.reachedEnd(),\n"
+     "                    window.instanceId), window);\n",
+     "            deliver(new NotifyFire(window.ref, NotifyPhase.END, 0f, 0f, false,\n"
+     "                    window.instanceId), window);\n"),
+
+    (["*NotifyDispatcherTest*", "*MontagePlayerTest*", "*SlotNodeTest*", "*AnimGraphInstanceTest*"],
+     "a branching-point window is ended by a queue that never mentioned it",
+     DISPATCHER,
+     "            if (!window.branching && !window.touched) {\n",
+     "            if (!window.touched) {\n"),
+
+    (["*NotifyDispatcherTest*", "*AnimationComponentEventTest*"],
+     "a type that threw once is never called again (the old design: muted for the instance's lifetime)",
+     DISPATCHER,
+     "        if (wanted) {\n            NotifyContext ctx = new NotifyContext(fire, host, namedTarget, montages, env);\n",
+     "        if (wanted && !warned.contains(notify.type())) {\n            NotifyContext ctx = new NotifyContext(fire, host, namedTarget, montages, env);\n"),
+
+    (["*NotifyDispatcherTest*", "*AnimationComponentEventTest*"],
+     "a preview ignores Fire In Editor",
+     DISPATCHER,
+     "        boolean wanted = !notify.type().isUnknown() && (!env.editorPreview() || event.fireInEditor());\n",
+     "        boolean wanted = !notify.type().isUnknown();\n"),
 
     ("*NotifyQueueTest*",
      "queue ignores the weight threshold",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyQueue.java",
+     QUEUE,
      "        if (weight < event.triggerWeightThreshold()) {\n            return;\n        }\n",
      ""),
 
     ("*NotifyQueueTest*",
      "queue ignores the dedicated-server opt-out",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyQueue.java",
+     QUEUE,
      "        if (dedicatedServer && !event.triggerOnDedicatedServer()) {\n            return;\n        }\n",
      ""),
 
     ("*NotifyQueueTest*",
      "queue lets sync-group followers through",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyQueue.java",
+     QUEUE,
      "        if (!sourceIsLeader && !event.triggerOnFollower()) {\n            return;\n        }\n",
      ""),
 
-    (["*NotifyDispatcherTest*", "*AnimationComponentEventTest*"],
+    ("*NotifyQueueTest*",
+     "a state crossed twice in one update is queued twice",
+     QUEUE,
+     "                if (existing.sameWindow(montageInstanceId, sourceName, event)) {\n",
+     "                if (false) {\n"),
+
+    (["*NotifyQueueTest*", "*NotifyDispatcherTest*"],
      "sameWindow is identity again (a rebuilt clip restarts every window)",
-     "src/main/java/com/lowdragmc/entitystudio/core/notify/NotifyEvent.java",
-     "        return this == other || (duration == other.duration && time == other.time && track == other.track\n"
-     "                && name.equals(other.name));",
-     "        return this == other;"),
+     REF,
+     "        return this.montageInstanceId == montageInstanceId && this.event.id() == event.id()\n"
+     "                && this.sourceName.equals(sourceName);",
+     "        return this.event == event;"),
+
+    ("*NotifyQueueTest*",
+     "sameWindow forgets the asset (the same id on two clips is one window)",
+     REF,
+     "        return this.montageInstanceId == montageInstanceId && this.event.id() == event.id()\n"
+     "                && this.sourceName.equals(sourceName);",
+     "        return this.montageInstanceId == montageInstanceId && this.event.id() == event.id();"),
+
+    ("*NotifyEventTest*",
+     "an instant type keeps whatever duration it was given",
+     EVENT,
+     "                    ? Math.max(duration, MIN_STATE_DURATION) : 0f;\n",
+     "                    ? Math.max(duration, MIN_STATE_DURATION) : duration;\n"),
+
+    ("*NotifyEventTest*",
+     "a state type has no minimum width (a squashed window becomes a point that never ends)",
+     EVENT,
+     "                    ? Math.max(duration, MIN_STATE_DURATION) : 0f;\n",
+     "                    ? duration : 0f;\n"),
+
+    ("*NotifyTypesTest*",
+     "the placeable list ignores canBePlaced (a Montage Notify is offered on a clip)",
+     TYPES,
+     "            if (type.kind() == kind && type.canBePlaced(source)) {\n",
+     "            if (type.kind() == kind) {\n"),
 
     ("*ClipNotifyWindowTest*",
      "a window never reports reaching its end",
-     "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java",
+     CLIP,
      "            out.accept(notify, at, cur >= end);",
      "            out.accept(notify, at, false);"),
 
     ("*ClipNotifyWindowTest*",
      "a window entered this update is missed until the next",
-     "src/main/java/com/lowdragmc/entitystudio/core/clip/Clip.java",
+     CLIP,
      "        if (start <= cur && end > prev) {",
      "        if (start <= prev && end > prev) {"),
 
     ("*NotifyCodecTest*",
      "codec drops the duration (every window saves as a point)",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/NotifyCodec.java",
+     CODEC,
      "            tag.putFloat(\"duration\", notify.duration());\n",
      ""),
 
+    ("*NotifyCodecTest*",
+     "readAll keeps duplicate ids (two windows the dispatcher cannot tell apart)",
+     CODEC,
+     "            if (event.id() == 0 || !seen.add(event.id())) {\n",
+     "            if (event.id() == 0) {\n"),
+
+    (["*MontageDocumentTest*", "*ClipDocumentTest*"],
+     "isImplied ignores a spare row (an empty added track is never written)",
+     TRACK,
+     "        if (tracks.length > Math.max(1, tracksInUse)) {\n            return false;\n        }\n",
+     ""),
+
     ("*ClipDocumentTest*",
-     "removing a lane leaves the gap (later notifies keep their index)",
-     # re-anchored 2026-09-05: the lanes moved into their own list; ClipDocument delegates to it
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyLaneList.java",
-     "            if (notify.track > lane) {\n                notify.track--;\n            }",
+     "isImplied ignores the names (a renamed track is never written)",
+     TRACK,
+     "            if (!tracks[i].name().equals(defaultName(i))) {\n                return false;\n            }\n",
+     ""),
+
+    ("*ClipDocumentTest*",
+     "removing a track leaves the gap (later notifies keep their index)",
+     LIST,
+     "            if (notify.track > index) {\n                notify.track--;\n            }",
      "            if (false) {\n                notify.track--;\n            }"),
+
+    ("*ClipDocumentTest*",
+     "inserting a track does not move the notifies below it",
+     LIST,
+     "            if (notify.track >= index) {\n                notify.track++;\n            }",
+     "            if (false) {\n                notify.track++;\n            }"),
 
     ("*AnimationComponentEventTest*",
      "advance steps but never dispatches",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationComponent.java",
      "        step(seconds);\n        dispatchNotifies(seconds);\n    }",
      "        step(seconds);\n    }"),
+
+    # ---- the client-only types (doc 27 §8.1): the side gate is what keeps a single-player world
+    # from playing every sound twice, and what keeps JUnit — which has no game — from reaching Minecraft
+    ("*ClientNotifySideTest*",
+     "a sound plays on the server side of a shared JVM too",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PlaySoundNotify.java",
+     "        if (!ClientNotifies.deliversHere(env)) {\n"
+     "            return;   // the integrated server's dispatcher: same JVM, same registry, not the side that listens\n"
+     "        }\n",
+     ""),
+
+    # ⚠️ The effect types' own gate line cannot be mutated from JUnit: with it gone, Photon's
+    # FXHelper swallows the missing game and answers "no such fx", so nothing throws. The shared
+    # question is what is pinned instead — both types ask it.
+    ("*ClientNotifySideTest*",
+     "every side draws and listens",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/ClientNotifies.java",
+     "        return env.clientSide() || env.editorPreview();\n",
+     "        return true;\n"),
+
+    ("*PoseBoneLocatorTest*",
+     "a bone's world matrix forgets the rig's own transform",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PoseBoneLocator.java",
+     "        dest.set(rig.transform().localToWorld()).mul(pose.matrix(joint));\n",
+     "        dest.set(pose.matrix(joint));\n"),
 ]
 
 
@@ -167,7 +280,8 @@ def run_tests(suites):
     if compile_failed(proc.stdout + proc.stderr):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
     fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
-    counts = [line.strip() for line in lines if "tests completed" in line]
+    # "1 test completed, 1 failed" for a suite of one, "N tests completed" otherwise
+    counts = [line.strip() for line in lines if "test" in line and "completed" in line]
     return fails or counts or ["(build failed for another reason — read the output)"]
 
 

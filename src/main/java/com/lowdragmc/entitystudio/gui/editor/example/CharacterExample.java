@@ -33,7 +33,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -170,6 +170,10 @@ public final class CharacterExample {
     public static final String ATTACK = "Attack";
     /** The notify state over the middle of the attack; the script hears it begin and end. */
     public static final String DAMAGE_WINDOW = "DamageWindow";
+    /** The sound the attack's Play Sound notify makes as the swing starts — a registered vanilla sound. */
+    public static final String ATTACK_SOUND = "minecraft:entity.player.attack.sweep";
+    /** The Photon FX the attack's Play Effect notify spawns at the body: the project's {@code photon/fx/test.fx}. */
+    public static final String ATTACK_EFFECT = "photon:test";
     /**
      * How long a stand-in attack is made to last, by looping — see {@link #writeAttackMontage}.
      * Three seconds, so that a multi-process scenario's barriers between "the driver clicked" and
@@ -333,14 +337,21 @@ public final class CharacterExample {
         int laps = standIn ? Math.max(1, (int) Math.ceil(MIN_ATTACK_SECONDS / duration)) : 1;
         MontageSegment segment = new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps);
         float length = duration * laps;
-        NotifyEvent window = NotifyEvent.state(0.3f * length, 0.2f * length, DAMAGE_WINDOW)
-                .withHandler(new MontageNotifyWindowHandler());
+        NotifyEvent window = NotifyEvent.state(1, 0.3f * length, 0.2f * length, 0, new MontageNotifyWindow(DAMAGE_WINDOW));
+        // and the swing's sound, on a track of its own: a client-only type (doc 27 §6-5) that the
+        // server side of this same montage loads as an unknown notify and never plays
+        NotifyEvent swing = NotifyEvent.instant(2, 0.05f * length, 1,
+                new com.lowdragmc.entitystudio.client.notify.PlaySoundNotify(ATTACK_SOUND));
+        // and a burst of particles at the body as the swing starts — a Photon FX, client-only too;
+        // a client without the fx file plays nothing and says so once
+        NotifyEvent burst = NotifyEvent.instant(3, 0.1f * length, 1,
+                new com.lowdragmc.entitystudio.client.notify.PlayEffectNotify(ATTACK_EFFECT));
         Montage montage = new Montage(name + ATTACK, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, List.of(segment))),
                 List.of(new MontageSection("Default", 0f)),
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
-                -1f, true, "", 0, new NotifyEvent[]{window});
+                -1f, true, "", 0, new NotifyEvent[]{window, swing, burst});
         return writeAsset(MontageResource.INSTANCE, name + ATTACK, montage);
     }
 

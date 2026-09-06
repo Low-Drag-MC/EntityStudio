@@ -7,13 +7,10 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -27,7 +24,6 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +46,16 @@ class AnimationComponentEventTest {
                 new Track[]{new Track("Root", TrackPath.TRANSLATION, Interpolation.LINEAR,
                         new float[]{0f, 1f}, new float[]{0, 0, 0, 0, 0, 0})},
                 notifies, null);
+    }
+
+    /**
+     * What {@code ClipDocument.toAsset} hands the preview: a <b>new</b> {@link Clip} on every read,
+     * carrying the <b>same</b> events — and so the same event ids, which is what a window is known
+     * by across two reads. A supplier that minted fresh ids per read would end and re-begin every
+     * window on every rebuild, and no document does that.
+     */
+    private static java.util.function.Supplier<Clip> liveClip(boolean loop, NotifyEvent... notifies) {
+        return () -> clipWith(loop, notifies);
     }
 
     private static PrefabAssets.Resolver library(Skeleton skeleton, @Nullable Clip named) {
@@ -78,7 +84,7 @@ class AnimationComponentEventTest {
      * The same component with its clip named by <b>reference</b> rather than installed as a live
      * document, on a tree that is or is not the editor's, already playing from 0.
      *
-     * <p>⚠️ Those two facts are exactly what {@code fireNotify}'s preview gate reads
+     * <p>⚠️ Those two facts are exactly what the preview gate reads
      * ({@code liveClip != null || tree.isEditor()}), and {@link #mounted} is on the preview side of
      * <b>both</b> — so nothing built through it can tell the gate's halves apart, or reach the
      * world branch at all.
@@ -105,7 +111,7 @@ class AnimationComponentEventTest {
     @Test
     void playingAcrossANotifyFiresItOnce() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))));
+        component.setLiveClip(liveClip(false, TestNotifies.point(0.5f, "footstep")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -131,7 +137,7 @@ class AnimationComponentEventTest {
     @Test
     void scrubbingFiresNothing() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0.5f, "footstep")));
+        component.setLiveClip(liveClip(false, TestNotifies.point(0.5f, "footstep")));
         List<String> fired = listen(component);
 
         component.setTime(0f);
@@ -152,7 +158,7 @@ class AnimationComponentEventTest {
     @Test
     void aNotifyAtTheStartFiresWhenPlaybackBegins() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, NotifyEvent.point(0f, "start")));
+        component.setLiveClip(liveClip(false, TestNotifies.point(0f, "start")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -166,7 +172,7 @@ class AnimationComponentEventTest {
     @Test
     void aLoopingClipFiresOncePerLap() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, NotifyEvent.point(0.5f, "footstep")));
+        component.setLiveClip(liveClip(true, TestNotifies.point(0.5f, "footstep")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -182,7 +188,7 @@ class AnimationComponentEventTest {
     @Test
     void aWindowBeginsTicksAndEnds() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, NotifyEvent.state(0.3f, 0.2f, "window")));
+        component.setLiveClip(liveClip(false, TestNotifies.state(0.3f, 0.2f, "window")));
         List<String> fired = listen(component);
         component.setTime(0f);
         component.play();
@@ -200,7 +206,7 @@ class AnimationComponentEventTest {
     @Test
     void stopCutsAnOpenWindowShort() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(false, NotifyEvent.state(0.3f, 0.5f, "window")));
+        component.setLiveClip(liveClip(false, TestNotifies.state(0.3f, 0.5f, "window")));
         List<NotifyFire> fires = new ArrayList<>();
         component.setNotifyListener(fires::add);
         component.setTime(0f);
@@ -216,159 +222,101 @@ class AnimationComponentEventTest {
     @Test
     void aComponentWithNoListenerJustPlays() {
         AnimationComponent component = mounted();
-        component.setLiveClip(() -> clipWith(true, NotifyEvent.point(0.5f, "footstep")));
+        component.setLiveClip(liveClip(true, TestNotifies.point(0.5f, "footstep")));
         component.setTime(0f);
         component.play();
-        component.advance(0.9f);
+        assertDoesNotThrow(() -> component.advance(0.9f));
         assertEquals(0.9f, component.getTime(), 1e-5f);
     }
 
-    // ---- handlers of their own -----------------------------------------------------------------
-    // ⚠️ Every fixture above uses a NAMED notify, which reaches only the listener — so this
-    // component's own handler branch (the preview gate, shouldFireInEditor, the failure latch) is
-    // not entered by any of them. It is a second copy of AnimGraphInstance.deliverNotify's logic
-    // and it does NOT agree with it; the tests below state what this class does.
-
-    /** Writes down what it was handed. */
-    private static final class Recorder implements NotifyHandler {
-        static final NotifyHandlerType<Recorder> TYPE =
-                NotifyHandlers.register("es_test:animation_component_recorder", Recorder::new);
-        final List<String> calls = new ArrayList<>();
-        Object lastHost;
-
-        @Override public NotifyHandlerType<?> type() { return TYPE; }
-
-        @Override public void notify(NotifyContext ctx) {
-            calls.add("POINT:" + ctx.name());
-            lastHost = ctx.host();
-        }
-
-        @Override public void begin(NotifyContext ctx) { calls.add("BEGIN:" + ctx.name()); }
-
-        @Override public void tick(NotifyContext ctx) { calls.add("TICK:" + ctx.name()); }
-
-        @Override public void end(NotifyContext ctx) { calls.add("END:" + ctx.name() + ":" + ctx.reachedEnd()); }
-
-        @Override public CompoundTag save() { return new CompoundTag(); }
-
-        @Override public void load(CompoundTag tag) { }
-    }
-
-    /** Counts, and asks not to be run by an editor — Unreal's {@code bShouldFireInEditor}. */
-    private static final class Shy implements NotifyHandler {
-        static final NotifyHandlerType<Shy> TYPE = NotifyHandlers.register("es_test:animation_component_shy", Shy::new);
-        int calls;
-
-        @Override public NotifyHandlerType<?> type() { return TYPE; }
-
-        @Override public boolean shouldFireInEditor() { return false; }
-
-        @Override public void notify(NotifyContext ctx) { calls++; }
-
-        @Override public CompoundTag save() { return new CompoundTag(); }
-
-        @Override public void load(CompoundTag tag) { }
-    }
-
-    /** A handler on a clip playing in the world runs, and is told what it is playing on. */
+    /** Replacing the listener stops the old one hearing anything — the preview panel swaps documents. */
     @Test
-    void aHandlerOnAClipInTheWorldRunsAndIsToldItsOwner() {
-        Recorder handler = new Recorder();
-        AnimationComponent world = playing(false,
-                clipWith(false, NotifyEvent.point(0.5f, "footstep").withHandler(handler)));
+    void replacingTheListenerUnhooksTheOldOne() {
+        AnimationComponent component = mounted();
+        component.setLiveClip(liveClip(false, TestNotifies.point(0.5f, "footstep")));
+        List<String> first = listen(component);
+        List<String> second = listen(component);
+        component.setTime(0f);
+        component.play();
+        component.advance(0.6f);
+        assertTrue(first.isEmpty(), "the replaced listener heard nothing");
+        assertEquals(List.of("footstep"), second);
+    }
+
+    // ---- types of their own -----------------------------------------------------------------------
+    // ⚠️ Every fixture above uses a NAMED notify, which reaches only the listener — so the typed
+    // path (the preview gate, Fire In Editor, a throwing type) is not entered by any of them.
+
+    /** A typed notify on a clip playing in the world runs, and is told what it is playing on. */
+    @Test
+    void aTypedNotifyOnAClipInTheWorldRunsAndIsToldItsOwner() {
+        TestNotifies.Recording recorder = new TestNotifies.Recording("footstep");
+        AnimationComponent world = playing(false, clipWith(false, TestNotifies.point(0.5f, recorder)));
 
         world.advance(0.6f);
 
-        assertEquals(List.of("POINT:footstep"), handler.calls);
-        assertSame(world.owner(), handler.lastHost);
+        assertEquals(List.of("POINT:footstep"), recorder.calls);
+        assertSame(world.owner(), recorder.lastHost);
+        assertTrue(recorder.contexts.get(0).namedTarget() == null, "no Event Graph here to send a named one to");
     }
 
     /**
      * The preview gate has two halves and either one closes it: a tree that is the editor's, and a
      * live clip document — which is a preview whatever tree it is on, because a document is being
-     * scrubbed by an author.
+     * scrubbed by an author. What it gates is the event's Fire In Editor.
      */
     @Test
-    void aPreviewSkipsAHandlerThatSaysNotInTheEditorAndTheWorldRunsIt() {
-        Shy shy = new Shy();
+    void aPreviewSkipsAnEventThatSaysNotInTheEditorAndTheWorldRunsIt() {
+        TestNotifies.Recording shy = new TestNotifies.Recording("hit");
         AnimationComponent editorTree = playing(true,
-                clipWith(false, NotifyEvent.point(0.5f, "hit").withHandler(shy)));
+                clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
         editorTree.advance(0.6f);
-        assertEquals(0, shy.calls, "an editor tree is a preview");
+        assertEquals(0, shy.calls.size(), "an editor tree is a preview");
 
         AnimationComponent document = mounted();
-        document.setLiveClip(() -> clipWith(false, NotifyEvent.point(0.5f, "hit").withHandler(shy)));
+        document.setLiveClip(liveClip(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
         document.setTime(0f);
         document.play();
         document.advance(0.6f);
-        assertEquals(0, shy.calls, "and so is a live clip");
+        assertEquals(0, shy.calls.size(), "and so is a live clip");
 
         AnimationComponent world = playing(false,
-                clipWith(false, NotifyEvent.point(0.5f, "hit").withHandler(shy)));
+                clipWith(false, TestNotifies.point(0.5f, shy).withFireInEditor(false)));
         world.advance(0.6f);
-        assertEquals(1, shy.calls, "in the world it runs");
+        assertEquals(1, shy.calls.size(), "in the world it runs");
     }
 
     /**
-     * The same rule as {@code AnimGraphInstance.deliverNotify}, on this component's own delivery:
-     * a handler that throws is muted <b>per kind</b> after one complaint — a throwing footstep does
-     * not silence the damage window beside it — and a muted kind is still told the <b>END</b> of a
-     * window it had open, so nothing is left open for good. ⚠️ Before this test existed the
-     * component latched the whole component, END included, and nothing noticed.
+     * The same rule as the graph's dispatcher, on this component's own delivery: a type that
+     * throws is logged once and kept — the window it had open is still ended, the notify after it
+     * still fires, and every delivery still reaches the listener.
      */
     @Test
-    void aThrowingHandlerIsMutedPerKindAndStillHearsTheEndItOwed() {
-        List<String> bombCalls = new ArrayList<>();
-        NotifyHandler bomb = new NotifyHandler() {
-            @Override public NotifyHandlerType<?> type() {
-                return NotifyHandlers.register("es_test:animation_component_bomb", () -> this);
-            }
-
-            @Override public void notify(NotifyContext ctx) {
-                bombCalls.add("POINT:" + ctx.name());
-                throw new IllegalStateException("boom");
-            }
-
-            @Override public void begin(NotifyContext ctx) { bombCalls.add("BEGIN:" + ctx.name()); }
-
-            @Override public void tick(NotifyContext ctx) { bombCalls.add("TICK:" + ctx.name()); }
-
-            @Override public void end(NotifyContext ctx) { bombCalls.add("END:" + ctx.name()); }
-
-            @Override public CompoundTag save() { return new CompoundTag(); }
-
-            @Override public void load(CompoundTag tag) { }
-        };
-        Recorder other = new Recorder();
+    void aThrowingTypeIsSurvivedAndStillHearsTheEndItOwed() {
+        TestNotifies.Bomb bomb = new TestNotifies.Bomb();
+        TestNotifies.InstantBomb instant = new TestNotifies.InstantBomb();
+        TestNotifies.Recording other = new TestNotifies.Recording("calm");
         AnimationComponent world = playing(false, clipWith(false,
-                NotifyEvent.state(0.1f, 0.3f, "w").withHandler(bomb),
-                NotifyEvent.point(0.2f, "boom").withHandler(bomb),
-                NotifyEvent.point(0.6f, "again").withHandler(bomb),
-                NotifyEvent.point(0.8f, "calm").withHandler(other)));
+                TestNotifies.state(0.1f, 0.3f, bomb),
+                TestNotifies.point(0.2f, instant),
+                TestNotifies.point(0.6f, instant),
+                TestNotifies.point(0.8f, other)));
         List<String> fired = listen(world);
 
         assertDoesNotThrow(() -> {
             world.advance(0.15f);   // w begins and ticks
-            world.advance(0.15f);   // "boom" throws
+            world.advance(0.15f);   // the instant throws
             world.advance(0.2f);
-            world.advance(0.2f);    // w's window is behind the playhead, and "again" is crossed
+            world.advance(0.2f);    // w's window is behind the playhead, and the instant is crossed again
             world.advance(0.2f);    // "calm" is crossed
         });
 
-        assertEquals(List.of("BEGIN:w", "TICK:w", "POINT:boom", "END:w"), bombCalls,
-                "one throw, then only the end of the window it had open — 'again' is muted");
-        assertFalse(other.calls.isEmpty(),
-                "and an unrelated kind on the same component is untouched: " + other.calls);
-        assertTrue(fired.contains("again") && fired.contains("calm"),
+        assertEquals("END:es_test:bomb:true", bomb.calls.get(bomb.calls.size() - 1),
+                "the window it had open was ended: " + bomb.calls);
+        assertEquals(2, instant.calls, "a throwing instant is still called next time");
+        assertEquals(List.of("POINT:calm"), other.calls, "and an unrelated type on the same component is untouched");
+        assertTrue(fired.contains("es_test:instant_bomb") && fired.contains("calm"),
                 "while every delivery still reached the listener: " + fired);
-        assertTrue(fired.contains("w:END"));
+        assertTrue(fired.contains("es_test:bomb:END"));
     }
-
-    /** A one-key argument compound, so a fixture can say what it is carrying. */
-    private static CompoundTag args(String key, String value) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString(key, value);
-        return tag;
-    }
-
 }

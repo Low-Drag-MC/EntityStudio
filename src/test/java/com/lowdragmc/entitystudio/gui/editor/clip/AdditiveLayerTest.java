@@ -404,7 +404,7 @@ class AdditiveLayerTest {
         Clip base = new Clip("c", 1f, true,
                 new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f},
                         new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
-                new NotifyEvent[]{NotifyEvent.point(0.4f, "footstep")},
+                new NotifyEvent[]{com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.4f, "footstep")},
                 new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
                 new com.lowdragmc.entitystudio.core.clip.SyncMarker[]{
                         new com.lowdragmc.entitystudio.core.clip.SyncMarker(0.2f, "LeftFoot")},

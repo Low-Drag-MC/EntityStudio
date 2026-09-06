@@ -14,8 +14,10 @@ import com.lowdragmc.entitystudio.gui.editor.montage.MontageFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -273,6 +275,50 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.put(NOTIFY, doc(ctx).notifies().get(0));
                 })
                 .settleMs(200);
+
+        // ---- 5a. a montage's notify menu offers what a clip's never does: Montage Notify Window,
+        // the type whose placement rule is "montage only" (UAnimNotify_PlayMontageNotify::CanBePlaced)
+        // — and whose Details hide the Branching Point switch, because it is one by nature
+        EsUiTest.rightClickPoint(s, "right-click empty space on the notify lane", ctx -> notifyLanePoint(ctx, 0.4f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        s.settleMs(300)
+                .check("Add Notify State... lists Montage Notify Window on a montage", ctx -> {
+                    List<String> said = menuEntries(ctx);
+                    ctx.log("entries " + said);
+                    return said.contains("Montage Notify Window") && said.contains("New Notify State...");
+                });
+        clickMenuLeaf(s, "pick Montage Notify Window", "Montage Notify Window");
+        s.settleMs(400)
+                .check("it landed as a window that is a branching point by nature", ctx -> {
+                    var notifies = doc(ctx).notifies();
+                    var placed = notifies.size() == 2 ? notifies.get(1) : null;   // sorted by time: the 0.1 s one first
+                    ctx.log("notifies " + notifies.size()
+                            + (placed == null ? "" : ", placed " + placed.type() + " at " + placed.time()));
+                    return placed != null && placed.instance() instanceof MontageNotifyWindow && placed.isState()
+                            && placed.toEvent(doc(ctx).duration()).isBranchingPoint()
+                            && Math.abs(placed.time() - 0.4f) < 0.1f;
+                })
+                .check("and its Details hide the Branching Point switch", ctx -> {
+                    List<BooleanConfigurator> booleans = new java.util.ArrayList<>();
+                    collectRows(view(ctx).details(), BooleanConfigurator.class, booleans);
+                    ctx.log("boolean rows " + booleans.size());
+                    return booleans.size() == 3;   // dedicated server, follower, fire in editor
+                })
+                .step("undo it, so the play below meets the one notify it expects",
+                        ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("one notify again", ctx -> doc(ctx).notifies().size() == 1)
+                // ⚠️ the undo rebuilt the list, and the lit-notify check below matches by identity
+                .step("hold the notify that is there now", ctx -> ctx.put(NOTIFY, doc(ctx).notifies().get(0)));
+        EsUiTest.clickPoint(s, "click the named notify", ctx -> notifyPoint(ctx));
+        s.settleMs(300)
+                .check("a named notify on a montage does get the Branching Point switch", ctx -> {
+                    List<BooleanConfigurator> booleans = new java.util.ArrayList<>();
+                    collectRows(view(ctx).details(), BooleanConfigurator.class, booleans);
+                    ctx.log("boolean rows " + booleans.size());
+                    return booleans.size() == 4;
+                });
         // ⚠️ Before anything has been played. The preview used to have no montage instance until
         // the first press of Play, so a scrub moved the number and nothing else; Persona keeps a
         // preview instance alive from the moment the editor opens, and so does this now.
@@ -984,6 +1030,33 @@ public class MontageEditorScenario implements UIScenario {
         });
     }
 
+    /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
+    private static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
+        s.step(label, ctx -> {
+            List<UIElement> hit = new java.util.ArrayList<>();
+            List<String> said = new java.util.ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
+                String entry = textOf(ref.element());
+                said.add(entry);
+                if (entry.equals(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("branches say " + said);
+            ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
+            UIElement element = hit.get(0);
+            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
+                    element.getPositionY() + element.getSizeHeight() / 2f);
+        });
+    }
+
+    /** A point on the first notify lane at {@code time}. */
+    private static float[] notifyLanePoint(TestContext ctx, float time) {
+        UIElement lane = lane(ctx, "es_clip_lane_notify");
+        return new float[]{view(ctx).timeline().timeToScreenX(time),
+                lane.getPositionY() + lane.getSizeHeight() / 2f};
+    }
+
     /** Every bit of text under an element, joined — how a menu row is identified. */
     private static String textOf(UIElement element) {
         StringBuilder out = new StringBuilder();
@@ -1115,7 +1188,7 @@ public class MontageEditorScenario implements UIScenario {
 
     /** The one notify on lane 0. */
     private static float[] notifyPoint(TestContext ctx) {
-        ClipDocument.Notify notify = doc(ctx).notifies().get(0);
+        ClipDocument.NotifyItem notify = doc(ctx).notifies().get(0);
         UIElement lane = lane(ctx, "es_clip_lane_notify");
         return new float[]{view(ctx).timeline().timeToScreenX(notify.time()),
                 lane.getPositionY() + lane.getSizeHeight() / 2f};

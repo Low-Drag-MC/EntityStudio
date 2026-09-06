@@ -2,12 +2,10 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyQueue;
-import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -41,10 +39,8 @@ public final class MontagePlayer {
     private final List<MontageInstance> instances = new ArrayList<>();
     private final List<MontageListener> listeners = new ArrayList<>();
     private final NotifyQueue notifyQueue = new NotifyQueue();
-    @Nullable
-    private Consumer<NotifyFire> notifySink;
+    private BranchingPointSink notifySink = BranchingPointSink.NONE;
     private int nextInstanceId;
-    private int nextNotifyInstanceId = 1;
     @Nullable
     private MontageInstance rootMotionInstance;
     /**
@@ -84,8 +80,8 @@ public final class MontagePlayer {
         // branching points are handled synchronously by the sub-stepper, never queued
         MontageInstance instance = collectingFor;
         if (instance != null && !event.isBranchingPoint()) {
-            notifyQueue.add(event, instance.montage(), instance.notifyWeight(), atTime, reachedEnd, true,
-                    instance.instanceId());
+            notifyQueue.add(event, instance.montage(), instance.montage().name(), instance.notifyWeight(), atTime,
+                    reachedEnd, true, instance.instanceId());
         }
     };
 
@@ -95,9 +91,17 @@ public final class MontagePlayer {
 
     // ---- wiring ----
 
-    /** Where branching points go, synchronously — the graph instance's delivery, or a stand-in. */
-    public void setNotifySink(@Nullable Consumer<NotifyFire> sink) {
-        this.notifySink = sink;
+    /**
+     * Where branching points go, synchronously — the dispatcher that also delivers this player's
+     * queue, so that its windows sit in the same table. Null means nobody is listening.
+     */
+    public void setNotifySink(@Nullable BranchingPointSink sink) {
+        this.notifySink = sink == null ? BranchingPointSink.NONE : sink;
+    }
+
+    /** The current sink; {@link BranchingPointSink#NONE} when nobody is listening. */
+    public BranchingPointSink notifySink() {
+        return notifySink;
     }
 
     /** What {@link #advance} queued: the montage's own track and the segments' clips. */
@@ -576,10 +580,6 @@ public final class MontagePlayer {
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(MontagePlayer.class);
 
-    int nextNotifyInstanceId() {
-        return nextNotifyInstanceId++;
-    }
-
     void queueBlendingOut(MontageInstance instance, boolean interrupted) {
         blendingOut.add(new Object[]{instance, interrupted});
     }
@@ -633,29 +633,18 @@ public final class MontagePlayer {
     }
 
     /**
-     * A branching point, now. Builds the same {@code NotifyFire} the dispatcher would and hands it
-     * to the sink; nothing happens without one.
+     * What a Montage Notify calls to reach the listeners — Unreal's
+     * {@code OnPlayMontageNotifyBegin / End} broadcast ({@code AnimNotify_PlayMontageNotify.cpp:30}).
+     *
+     * @param name the notify's own name field, which is what a Play Montage node's pins report
      */
-    void fireBranchingPoint(MontageInstance instance, NotifyEvent event, NotifyPhase phase, boolean reachedEnd,
-                            float frameDelta, int notifyInstanceId) {
-        if (notifySink == null) {
-            return;
-        }
-        NotifyRef ref = new NotifyRef(event, instance.montage(), instance.notifyWeight(), instance.position(),
-                reachedEnd, instance.instanceId());
-        float totalDuration = phase == NotifyPhase.BEGIN ? event.duration() : 0f;
-        notifySink.accept(new NotifyFire(ref, phase, totalDuration, phase == NotifyPhase.TICK ? frameDelta : 0f,
-                phase == NotifyPhase.END && reachedEnd, notifyInstanceId));
-    }
-
-    /** What {@code es:montage_notify_window} calls to reach the listeners. */
-    public void fireNotifyWindow(NotifyFire fire, boolean begin) {
+    public void broadcastMontageNotify(NotifyFire fire, String name, boolean begin) {
         int instanceId = fire.ref().montageInstanceId();
         for (MontageListener listener : listeners.toArray(new MontageListener[0])) {
             if (begin) {
-                listener.onMontageNotifyBegin(instanceId, fire.name(), fire);
+                listener.onMontageNotifyBegin(instanceId, name, fire);
             } else {
-                listener.onMontageNotifyEnd(instanceId, fire.name(), fire);
+                listener.onMontageNotifyEnd(instanceId, name, fire);
             }
         }
     }

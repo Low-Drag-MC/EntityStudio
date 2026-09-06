@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -114,7 +114,7 @@ public final class MontageScriptGameTest {
         return ESGameTestHelpers.montageOf("attack", "swing", 1f,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
                 new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
-                NotifyEvent.state(0.2f, 0.2f, "DamageWindow").withHandler(new MontageNotifyWindowHandler()));
+                NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
     }
 
     /** {@code SequencePlayer(idle) → Slot → Output}, the Slot left at its default slot name. */

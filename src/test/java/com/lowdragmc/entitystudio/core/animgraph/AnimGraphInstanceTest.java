@@ -129,7 +129,8 @@ public class AnimGraphInstanceTest {
         g.var("rate", VarType.FLOAT, 1f);
 
         Clip clip = withNotifies("walk", "spine", 1f, true,
-                NotifyEvent.point(0f, "start"), NotifyEvent.point(0.5f, "half"));
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0f, "start"),
+                com.lowdragmc.entitystudio.core.notify.TestNotifies.point(0.5f, "half"));
         AnimGraphInstance inst = instance(g.build(), clip);
         List<String> fired = new ArrayList<>();
         inst.addNotifyListener(fire -> fired.add(fire.name()));

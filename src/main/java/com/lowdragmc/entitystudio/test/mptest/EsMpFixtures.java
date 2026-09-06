@@ -174,8 +174,8 @@ public final class EsMpFixtures {
      * script hears it a meaningful thing to do.
      */
     private static com.lowdragmc.entitystudio.core.montage.Montage attackMontage(String clipRef) {
-        var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(0.6f, 0.6f, "DamageWindow")
-                .withHandler(new com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindowHandler());
+        var window = com.lowdragmc.entitystudio.core.notify.NotifyEvent.state(1, 0.6f, 0.6f, 0,
+                new com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow("DamageWindow"));
         return new com.lowdragmc.entitystudio.core.montage.Montage("MpAttack",
                 com.lowdragmc.entitystudio.core.montage.Montage.DEFAULT_GROUP,
                 java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSlotTrack(

@@ -748,7 +748,6 @@ public final class EsScriptNodes {
     private static void publishNotify(ExecContext ctx, @Nullable ScriptContext context,
                                       @Nullable NotifyContext notify) {
         ctx.setOutput("name", notify == null ? "" : notify.name());
-        ctx.setOutput("args", notify == null ? new CompoundTag() : notify.args());
         Entity host = context == null ? null : context.hostEntity();
         ctx.setOutput("entity", host);
     }
@@ -778,9 +777,6 @@ public final class EsScriptNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        /** The arguments the author put on the notify — see {@code EsEventNodes.OnAnimNotify}. */
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         /** The entity being animated, or null in a preview. */
         @OutputPort
         public Entity entity;
@@ -813,8 +809,6 @@ public final class EsScriptNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public Entity entity;
         /** How long the window is, in seconds of clip time. */
@@ -851,8 +845,6 @@ public final class EsScriptNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public Entity entity;
         /** How much source time this delivery covered. */
@@ -892,8 +884,6 @@ public final class EsScriptNodes {
         public ExecutionFlow next;
         @OutputPort
         public String name = "";
-        @OutputPort
-        public CompoundTag args = new CompoundTag();
         @OutputPort
         public Entity entity;
         @OutputPort

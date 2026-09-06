@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.montage;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -111,16 +112,16 @@ class MontageTest {
     @Test
     void notifiesAreClampedToTheLengthAndSortedByTimeThenTrack() {
         Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
-                NotifyEvent.point(0.5f, "late").withTrack(1),
-                NotifyEvent.state(0.8f, 0.6f, "window"),
-                NotifyEvent.point(0.5f, "early").withTrack(0),
-                NotifyEvent.point(3f, "beyond"));
-        assertEquals("window", montage.notify(0).name());
+                TestNotifies.point(0.5f, "late").withTrack(1),
+                TestNotifies.state(0.8f, 0.6f, "window"),
+                TestNotifies.point(0.5f, "early").withTrack(0),
+                TestNotifies.point(3f, "beyond"));
+        assertEquals("window", montage.notify(0).label());
         assertEquals(0.4f, montage.notify(0).time(), EPS, "0.8 → 1 − 0.6: the whole span still fits");
         assertEquals(0.6f, montage.notify(0).duration(), EPS, "and it is still a window");
-        assertEquals("early", montage.notify(1).name());
-        assertEquals("late", montage.notify(2).name(), "same time, higher track: second");
-        assertEquals("beyond", montage.notify(3).name());
+        assertEquals("early", montage.notify(1).label());
+        assertEquals("late", montage.notify(2).label(), "same time, higher track: second");
+        assertEquals("beyond", montage.notify(3).label());
         assertEquals(1f, montage.notify(3).time(), 0f, "a point has no span to make room for");
         assertEquals(0f, montage.notify(3).duration(), 0f);
     }
@@ -129,7 +130,7 @@ class MontageTest {
     @Test
     void aWindowLongerThanTheMontageBecomesTheWholeMontage() {
         Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
-                NotifyEvent.state(0.8f, 5f, "window"));
+                TestNotifies.state(0.8f, 5f, "window"));
         assertEquals(0f, montage.notify(0).time(), 0f);
         assertEquals(1f, montage.notify(0).duration(), EPS);
     }
@@ -137,9 +138,9 @@ class MontageTest {
     @Test
     void branchingPointsGetOneMarkerPerEdgeSortedByTime() {
         Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
-                NotifyEvent.state(0.5f, 0.3f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.point(0.2f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.point(0.1f, "Queued"));
+                TestNotifies.state(0.5f, 0.3f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
+                TestNotifies.point(0.2f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
+                TestNotifies.point(0.1f, "Queued"));
         assertEquals(3, montage.branchingPointCount());
         assertEquals(0.2f, montage.branchingPoint(0).triggerTime(), 0f);
         assertTrue(montage.branchingPoint(0).begin());
@@ -153,8 +154,8 @@ class MontageTest {
     @Test
     void theFirstBranchingPointIsFoundOnAHalfOpenIntervalEitherWay() {
         Montage montage = montage(List.of(track("DefaultSlot", 1f)), Montage.defaultSections(),
-                NotifyEvent.state(0.5f, 0.3f, "window").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.point(0.2f, "point").withTickType(NotifyTickType.BRANCHING_POINT));
+                TestNotifies.state(0.5f, 0.3f, "window").withTickType(NotifyTickType.BRANCHING_POINT),
+                TestNotifies.point(0.2f, "point").withTickType(NotifyTickType.BRANCHING_POINT));
         assertEquals(0, montage.findFirstBranchingPoint(0f, 0.6f));        // 0.2 first
         assertEquals(1, montage.findFirstBranchingPoint(0.2f, 0.6f));      // start exclusive → 0.5
         assertEquals(1, montage.findFirstBranchingPoint(0.3f, 0.5f));      // end inclusive

@@ -19,9 +19,8 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageReplication;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
+import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -228,10 +227,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      * so its montage notifies are dispatched here, on the tick that queued them, the way
      * {@code UpdateMontage} delivers them on a server that runs no graph ({@code AnimInstance.cpp:703-747}).
      */
-    private final transient com.lowdragmc.entitystudio.core.notify.NotifyDispatcher tickNotifies =
-            new com.lowdragmc.entitystudio.core.notify.NotifyDispatcher();
-    /** The handler kinds that threw on the graphless path, muted per kind — see {@link #deliverWithoutGraph}. */
-    private final transient Set<NotifyHandlerType<?>> failedTickHandlers = new HashSet<>();
+    private final transient NotifyDispatcher tickNotifies = new NotifyDispatcher(new NotifyEnvironment());
 
     /**
      * Whether this tree's montages advance by the tick rather than by the frame.
@@ -437,7 +433,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         // no rig each time the entity crosses the drawn/not-drawn line.
         if (montageClockKnown && current != null) {
             if (montagesWereOnTheTick) {
-                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0, current.instance()::deliverNotify);
+                tickNotifies.endWhere(ref -> ref.montageInstanceId() != 0);
             } else {
                 current.instance().endMontageNotifyStates();
             }
@@ -448,41 +444,33 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
 
     private void advanceMontagesAlone(float deltaSeconds) {
         EntityAnimator current = animator;
-        Consumer<NotifyFire> sink =
-                current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph;
-        // branching points fire synchronously inside advance; without a graph this is where they go
-        montages.setNotifySink(sink);
-        var host = owner().tree().host();
-        montages.notifyQueue().setDedicatedServer(host != null && host.getServer() != null
-                && host.getServer().isDedicatedServer());
+        // ⚠️ The tick's dispatcher is ALSO where the branching points go on this clock, so that a
+        // window a branching point opened and the queued notifies of the same play sit in one
+        // table. A graph, when there is one, is the named target — its Event Graph still hears a
+        // named notify a server-advanced montage crosses (a test's, mostly); without one a named
+        // notify reaches nobody, which is what a server holding no Event Graph means.
+        tickNotifies.setHost(owner());
+        tickNotifies.setMontages(montages);
+        tickNotifies.setNamedTarget(current != null ? current.instance() : null);
+        boolean dedicated = isDedicatedServer();
+        tickNotifies.env().setDedicatedServer(dedicated);
+        tickNotifies.env().setClientSide(false);
+        tickNotifies.env().setBones(bones);
+        montages.setNotifySink(tickNotifies);
+        montages.notifyQueue().setDedicatedServer(dedicated);
         montages.advance(deltaSeconds);
         // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
         // exists: a server that runs one (a test) still has no frame to wait for, and a queue
         // that waits for a join that never comes is a window that never closes
-        tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds, sink);
+        tickNotifies.dispatch(montages.notifyQueue(), deltaSeconds);
         applyRootMotion();
     }
 
-    /**
-     * A notify with nothing to run it on: its handler, or nothing — a named notify is for an Event
-     * Graph, and a server holds none. The mirror of {@code AnimGraphInstance.deliverNotify}'s
-     * first half, with the same rule for a handler that throws: muted per kind after one
-     * complaint, and an END still delivered to a muted kind so an open window is closed.
-     */
-    private void deliverWithoutGraph(NotifyFire fire) {
-        com.lowdragmc.entitystudio.core.notify.NotifyHandler handler = fire.event().handler();
-        if (handler == null
-                || (failedTickHandlers.contains(handler.type()) && fire.phase() != NotifyPhase.END)) {
-            return;
-        }
-        try {
-            handler.fire(new com.lowdragmc.entitystudio.core.notify.NotifyContext(fire, owner()));
-        } catch (RuntimeException e) {
-            if (failedTickHandlers.add(handler.type())) {
-                EntityStudio.LOGGER.warn("Notify handler {} threw on '{}'; that kind is disabled for this component",
-                        handler.type(), fire.name(), e);
-            }
-        }
+    /** {@code GetNetMode() == NM_DEDICATED_SERVER}: nothing is drawn or heard where this runs. */
+    private boolean isDedicatedServer() {
+        var tree = owner() == null ? null : owner().tree();
+        var host = tree == null ? null : tree.host();
+        return host != null && host.getServer() != null && host.getServer().isDedicatedServer();
     }
 
     /**
@@ -1171,10 +1159,57 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         current.instance().setHost(owner);
         current.instance().setMovementSource(
                 owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class));
-        // a preview honours a handler's "not in the editor"; the dedicated-server half arrives
-        // with the server-side montage, which is the first thing that will queue a notify there
+        // a preview honours an event's "not in the editor"; a dedicated server drops what opted out
+        // of it — for the graph's own queue as much as for the montage's, which is what the old
+        // literal false here got wrong
         var tree = owner.tree();
-        current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()), false);
+        var host = tree == null ? null : tree.host();
+        current.instance().setNotifyEnvironment(liveIr != null || (tree != null && tree.isEditor()),
+                isDedicatedServer());
+        var env = current.instance().notifyEnvironment();
+        env.setClientSide(host != null && host.level().isClientSide());
+        // where the bones are, for a notify that attaches something to one; and whatever a preview
+        // installed for its notifies — re-applied here because the instance, and so its
+        // environment, is rebuilt whenever the blueprint is
+        env.setBones(bones);
+        for (var service : notifyServices.entrySet()) {
+            putServiceInto(env, service.getKey(), service.getValue());
+        }
+    }
+
+    /** Answers a bone's world matrix off this component's last evaluated pose. */
+    private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
+
+    {
+        tickNotifies.env().setBones(bones);
+    }
+
+    /**
+     * Side-specific things a notify may ask the environment for — an editor preview's scene, say.
+     * Kept on the component rather than put straight into an environment, because the graph's
+     * environment is rebuilt with the graph; see {@link #putNotifyService}.
+     */
+    private final transient java.util.Map<Class<?>, Object> notifyServices = new java.util.HashMap<>();
+
+    /**
+     * Offers {@code service} to every notify this component delivers — through the graph's
+     * dispatcher and through the tick-clock one alike — now and after every rebuild.
+     */
+    public <T> void putNotifyService(Class<T> type, @Nullable T service) {
+        if (service == null) {
+            notifyServices.remove(type);
+        } else {
+            notifyServices.put(type, service);
+        }
+        if (animator != null && animator.instance() != null) {
+            putServiceInto(animator.instance().notifyEnvironment(), type, service);
+        }
+        putServiceInto(tickNotifies.env(), type, service);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void putServiceInto(NotifyEnvironment env, Class<T> type, @Nullable Object service) {
+        env.putService(type, (T) service);
     }
 
     /** Re-checks layer assets and retries broken links, both on their own cooldowns. */
@@ -1377,7 +1412,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         dropAnimator();
         animator = new EntityAnimator(binding, vars);
         animator.instance().setMontagePlayer(montages);
-        montages.setNotifySink(animator.instance()::deliverNotify);
+        montages.setNotifySink(animator.instance().notifyDispatcher());
         installEventGraph(binding);
         // the links lived on the OLD instance's node states, and the cached implementations were
         // bound to the old skeleton; both have to be redone against what we just built
@@ -1434,8 +1469,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     /** Ends what the tick's dispatcher still has open — a server's montage windows. */
     private void endTickNotifyStates() {
         if (tickNotifies.activeCount() != 0) {
-            EntityAnimator current = animator;
-            tickNotifies.endAll(current != null ? current.instance()::deliverNotify : this::deliverWithoutGraph);
+            tickNotifies.endAll();
         }
     }
 

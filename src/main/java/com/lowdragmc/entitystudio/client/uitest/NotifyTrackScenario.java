@@ -1,0 +1,918 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
+import com.lowdragmc.entitystudio.client.notify.TimedEffectNotify;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
+import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+/**
+ * The notify <b>tracks</b> and the typed notify menus — Persona's notify panel, driven the way an
+ * author drives it: the {@code +} beside Notifies, a double-clicked header, the right-click menus.
+ *
+ * <p>Split from {@code es_clip_authoring}, which places, drags, resizes and fires one notify. This
+ * one is about the rows the notifies stand on and the types they can be, and every step goes
+ * through the screen, because the previous shape of this panel had a {@code +} that added a
+ * notify instead of a track and a header nobody could rename — neither of which any test that
+ * called the document directly could have noticed.
+ *
+ * <ul>
+ *   <li>the group's {@code +} adds a <b>track</b>, named {@code 2}, and opens its header for renaming;</li>
+ *   <li>the header is double-clicked into a text box; Enter commits, Escape reverts, undo is one entry;</li>
+ *   <li>empty lane space offers <b>Add Notify...</b> / <b>Add Notify State...</b>, each listing the
+ *       types that may sit on a <i>clip</i> — and never a Montage Notify, because its type says so;</li>
+ *   <li>a placed notify shows its type, its own fields and Trigger Settings in Details, and can be
+ *       <b>replaced</b> with another type in place, its name carried over;</li>
+ *   <li>removing an occupied track takes its notifies, inserting a track moves them down, and the
+ *       file carries the tracks by name.</li>
+ * </ul>
+ */
+@LDLRegisterClient(name = "es_notify_tracks", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class NotifyTrackScenario implements UIScenario {
+
+    private static final String COPY_FILE = "copy_file";
+    private static final String COPY_PATH = "copy_path";
+    private static final String NOTIFIES_BEFORE = "notifies_before";
+    private static final String PLACED_ID = "placed_id";
+    /** Where the window is placed: inside any clip {@link #longest} picks, clear of its start. */
+    private static final float PLACE_AT = 0.5f;
+    private static final String RENAMED = "Swing";
+    /** A sound no UI click makes, so what the engine is asked for can be told from the buttons pressed to ask. */
+    private static final String PROBE_SOUND = "minecraft:entity.experience_orb.pickup";
+    /** The user's test effect: {@code ldlib2/assets/photon/fx/test.fx}, fifty ticks of particles. */
+    private static final String TEST_FX = "photon:test";
+    private static final String HELD_AT = "held_at";
+    private static final String FRAME_WITH = "frame_with_particles";
+    private static final String FRAME_HELD = "frame_held_before_particles";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "clip", "notify").guiScale(2).scenarioTimeoutMs(240_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        // ---- a writable clip to author into
+        s.settleMs(800)
+                .step("show the cached animation clips", ctx -> ctx.require("the clip panel opened",
+                        EsUiTest.openResourceType(ctx, ClipResource.INSTANCE,
+                                EsUiTest.cacheProvider(ClipResource.INSTANCE))))
+                .settleMs(500)
+                .step("copy one into the library and open the copy", ctx -> {
+                    var panel = EsUiTest.providerContainer(ctx, ClipResource.INSTANCE);
+                    ctx.require("the clip panel is on screen", panel != null);
+                    Clip source = longest(panel);
+                    ctx.require("there is a cached clip at least a second and a half long", source != null);
+                    File target = new File(ClipFiles.defaultSaveDir(), "UiTestNotifyTracks");
+                    ctx.put(COPY_FILE, ClipFiles.withExtension(target));
+                    IResourcePath copy = ClipProviderContainer.copyTo(source, target);
+                    ctx.require("the copy was written", copy != null);
+                    ctx.put(COPY_PATH, copy);
+                    ((ClipProviderContainer) panel).openForEdit(copy);
+                })
+                .waitUntil("the copy opened", ctx -> view(ctx) != null);
+
+        EsUiTest.collapseScene(s, NotifyTrackScenario::view);
+
+        s.waitUntil("the preview resolved a rig", ctx -> view(ctx) != null && view(ctx).preview().skeleton() != null)
+                .check("it opened writable", ctx -> view(ctx).state().writable)
+                .step("fit the timeline to the clip", ctx -> {
+                    view(ctx).timeline().fitToClip();
+                    ctx.put(NOTIFIES_BEFORE, doc(ctx).notifies().size());
+                });
+
+        // ---- 1. the group's + adds a TRACK — not a notify — and opens it for renaming
+        s.check("a fresh clip has one track, named the way Persona names it", ctx -> {
+                    List<String> names = doc(ctx).notifyTrackNames();
+                    ctx.log("tracks = " + names + ", headers on screen = " + headers(ctx).size());
+                    return names.equals(List.of("1")) && headers(ctx).size() == 1;
+                })
+                .step("press the + beside Notifies", ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_add_notifies"))
+                .settleMs(400)
+                .check("a second track appeared, and no notify did", ctx -> {
+                    List<String> names = doc(ctx).notifyTrackNames();
+                    ctx.log("tracks = " + names + ", notifies = " + doc(ctx).notifies().size());
+                    return names.equals(List.of("1", "2"))
+                            && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE);
+                })
+                .check("the asset knows the track even while it is empty",
+                        ctx -> doc(ctx).toAsset().notifyTrackCount() == 2)
+                .check("and the new track's header opened as a text box, focused, holding its name", ctx -> {
+                    TextField field = renameField(ctx);
+                    ctx.log("rename box: " + (field == null ? "none"
+                            : "'" + field.getText() + "', focused " + field.isFocused()));
+                    return field != null && field.isFocused() && "2".equals(field.getText());
+                });
+        typeName(s, "Hands");
+        s.settleMs(400)
+                .check("Enter named the track and closed the box", ctx -> {
+                    List<String> names = doc(ctx).notifyTrackNames();
+                    ctx.log("tracks = " + names + ", header 1 reads '" + headerText(ctx, 1) + "'");
+                    return names.equals(List.of("1", "Hands")) && renameField(ctx) == null
+                            && headerText(ctx, 1).contains("Hands");
+                })
+                .step("undo twice: the rename, then the add", ctx -> {
+                    EsUiTest.editor(ctx).historyView.undo();
+                    EsUiTest.editor(ctx).historyView.undo();
+                })
+                .settleMs(300)
+                .check("both are undone", ctx -> {
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames());
+                    return doc(ctx).notifyTrackNames().equals(List.of("1"));
+                })
+                .step("redo both", ctx -> {
+                    EsUiTest.editor(ctx).historyView.redo();
+                    EsUiTest.editor(ctx).historyView.redo();
+                })
+                .settleMs(300)
+                .check("and both are back", ctx -> doc(ctx).notifyTrackNames().equals(List.of("1", "Hands")));
+
+        // ---- 2. double-click the header to rename; Escape puts the old name back
+        doubleClick(s, "double-click the first track's header", ctx -> headerPoint(ctx, 0));
+        s.settleMs(300)
+                .check("the header became a text box holding its name", ctx -> {
+                    TextField field = renameField(ctx);
+                    ctx.log("rename box: " + (field == null ? "none" : "'" + field.getText() + "'"));
+                    return field != null && field.isFocused() && "1".equals(field.getText());
+                });
+        typeName(s, "Feet");
+        s.settleMs(400)
+                .check("the first track is Feet now", ctx -> {
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames());
+                    return doc(ctx).notifyTrackNames().equals(List.of("Feet", "Hands"));
+                });
+        doubleClick(s, "double-click the second track's header", ctx -> headerPoint(ctx, 1));
+        s.settleMs(300)
+                .step("type into it, then press Escape", ctx -> {
+                    TextField field = renameField(ctx);
+                    ctx.require("the rename box is open", field != null);
+                    clickInto(ctx, field);
+                    ctx.input().charTyped('X', 0);
+                    ctx.require("the box shows the keystroke", "HandsX".equals(field.getText()));
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ESCAPE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ESCAPE, 0);
+                })
+                .settleMs(300)
+                .check("Escape kept the old name and closed the box", ctx -> {
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames());
+                    return doc(ctx).notifyTrackNames().equals(List.of("Feet", "Hands")) && renameField(ctx) == null;
+                });
+
+        // ---- 3. right-click empty lane space: Persona's two submenus, filtered by what may sit on a clip
+        EsUiTest.rightClickPoint(s, "right-click empty space on the second track", ctx -> lanePoint(ctx, 1, PLACE_AT));
+        s.settleMs(300)
+                .check("the menu offers Add Notify..., Add Notify State... and the track operations", ctx -> {
+                    List<String> branches = menuBranches(ctx);
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("branches " + branches + ", leaves " + leaves);
+                    return branches.contains("Add Notify...") && branches.contains("Add Notify State...")
+                            && leaves.contains("Rename Notify Track") && leaves.contains("Insert Notify Track")
+                            && leaves.contains("Remove Notify Track");
+                });
+        hoverMenuBranch(s, "open Add Notify...", "Add Notify...");
+        s.settleMs(300)
+                .check("Add Notify... lists New Notify and Script, and no Montage Notify", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains("New Notify...") && leaves.contains("Script")
+                            && leaves.stream().noneMatch(t -> t.contains("Montage"));
+                });
+        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        s.settleMs(300)
+                .check("Add Notify State... lists New Notify State and Script State, and no Montage Notify Window", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains("New Notify State...") && leaves.contains("Script State")
+                            && leaves.stream().noneMatch(t -> t.contains("Montage"));
+                });
+        clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
+        s.settleMs(400)
+                .check("a window landed on the second track where the menu was opened", ctx -> {
+                    ClipDocument.NotifyItem placed = null;
+                    for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+                        if (item.track() == 1) {
+                            placed = item;
+                        }
+                    }
+                    ctx.log(placed == null ? "nothing on track 1" : "placed '" + placed.label() + "' at "
+                            + placed.time() + " for " + placed.duration() + ", type " + placed.type());
+                    if (placed == null) {
+                        return false;
+                    }
+                    ctx.put(PLACED_ID, placed.id());
+                    return doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1
+                            && placed.isState() && Math.abs(placed.time() - PLACE_AT) < 0.1f
+                            && Math.abs(placed.duration() - NotifyEvent.MIN_STATE_DURATION) < 1e-4f
+                            && NotifyTrackEditor.NEW_NAME.equals(placed.label())
+                            && placed.type() == NamedNotifyState.TYPE;
+                })
+                .check("Details show its type and Name, its width, and Trigger Settings without Branching Point", ctx -> {
+                    List<String> strings = new ArrayList<>();
+                    for (StringConfigurator row : rows(ctx, StringConfigurator.class)) {
+                        strings.add(row.textField.getText());
+                    }
+                    int numbers = rows(ctx, NumberConfigurator.class).size();
+                    int booleans = rows(ctx, BooleanConfigurator.class).size();
+                    ctx.log("string rows " + strings + ", number rows " + numbers + ", boolean rows " + booleans);
+                    String typeName = Component.translatable(NamedNotifyState.TYPE.langKey()).getString();
+                    // Time, Duration, Track, Trigger Weight Threshold — no Trigger Chance for a window
+                    // Trigger On Dedicated Server, Trigger On Follower, Fire In Editor — no Branching Point on a clip
+                    return strings.contains(typeName) && strings.contains(NotifyTrackEditor.NEW_NAME)
+                            && numbers == 4 && booleans == 3;
+                })
+                .step("retype its Name in Details, one character at a time", ctx -> {
+                    StringConfigurator name = nameRow(ctx);
+                    clickInto(ctx, name.textField);
+                    clearField(ctx, name.textField);
+                    typeInto(ctx, name.textField, RENAMED);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
+                })
+                .settleMs(400)
+                .check("the notify carries the new name, on the bar and in the document", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    ctx.log("label '" + placed.label() + "'");
+                    return RENAMED.equals(placed.label());
+                });
+
+        // ---- 3b. a name in use is offered again under Add Notify... — Persona's list of the
+        // skeleton's existing notifies, which here is the document's
+        EsUiTest.rightClickPoint(s, "right-click empty space on the first track", ctx -> lanePoint(ctx, 0, PLACE_AT + 1f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify... again", "Add Notify...");
+        s.settleMs(300)
+                .check("the name just typed is offered under Add Notify...", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains(RENAMED);
+                });
+        clickMenuLeaf(s, "pick it", RENAMED);
+        s.settleMs(400)
+                .check("a named notify with that name landed on the first track", ctx -> {
+                    ClipDocument.NotifyItem twin = null;
+                    for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+                        if (item.track() == 0 && RENAMED.equals(item.label())) {
+                            twin = item;
+                        }
+                    }
+                    ctx.log(twin == null ? "nothing named " + RENAMED + " on track 0"
+                            : "twin " + twin.type() + " at " + twin.time() + ", state " + twin.isState());
+                    return twin != null && twin.type() == NamedNotify.TYPE && !twin.isState()
+                            && Math.abs(twin.time() - (PLACE_AT + 1f)) < 0.1f;
+                })
+                .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("and it is gone again", ctx -> doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);
+
+        // ---- 4. Replace with Notify...: the same place, another type, the name carried over
+        EsUiTest.rightClickPoint(s, "right-click the window",
+                ctx -> lanePoint(ctx, 1, placed(ctx).time() + placed(ctx).duration() / 2f));
+        s.settleMs(300)
+                .check("a notify's own menu: Delete and the two Replace submenus", ctx -> {
+                    List<String> branches = menuBranches(ctx);
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("branches " + branches + ", leaves " + leaves);
+                    return branches.contains("Replace with Notify...") && branches.contains("Replace with Notify State...")
+                            && leaves.contains(Component.translatable("es.clip.menu.delete").getString());
+                });
+        hoverMenuBranch(s, "open Replace with Notify...", "Replace with Notify...");
+        s.settleMs(300)
+                .check("it lists the instant types a clip may carry", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains("Script") && leaves.contains("Notify")
+                            && leaves.stream().noneMatch(t -> t.contains("Montage"));
+                });
+        clickMenuLeaf(s, "pick Script", "Script");
+        s.settleMs(400)
+                .check("it is a Script notify now: a point, still called Swing, still on its track and time", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    ctx.log("now " + placed.type() + " '" + placed.label() + "' state=" + placed.isState()
+                            + " at " + placed.time() + " on track " + placed.track());
+                    return placed.instance() instanceof ScriptNotify && !placed.isState()
+                            && placed.duration() == 0f && RENAMED.equals(placed.label()) && placed.track() == 1
+                            && Math.abs(placed.time() - PLACE_AT) < 0.1f;
+                })
+                .step("undo the replace", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("undo made it a window again, with the same id", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    return placed != null && placed.type() == NamedNotifyState.TYPE && placed.isState();
+                })
+                .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .settleMs(300)
+                .check("redo made it a Script notify again", ctx -> placed(ctx).instance() instanceof ScriptNotify);
+
+        // ---- 4b. a client-only type, from the menu to the sound engine: Play Sound
+        java.util.List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> heard =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> ear = heard::add;
+        String playSound = Component.translatable(PlaySoundNotify.TYPE.langKey()).getString();
+        EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further along",
+                ctx -> lanePoint(ctx, 0, PLACE_AT + 2f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify... for a sound", "Add Notify...");
+        s.settleMs(300)
+                .check("the client offers Play Sound on a clip", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains(playSound);
+                });
+        clickMenuLeaf(s, "pick Play Sound", playSound);
+        s.settleMs(400)
+                .check("a Play Sound notify landed on the first track, labelled by its sound", ctx -> {
+                    ClipDocument.NotifyItem sound = soundNotify(ctx);
+                    ctx.log(sound == null ? "no sound notify" : "sound '" + sound.label() + "' at " + sound.time());
+                    return sound != null && !sound.isState() && "ui.button.click".equals(sound.label())
+                            && sound.track() == 0 && Math.abs(sound.time() - (PLACE_AT + 2f)) < 0.1f;
+                })
+                .check("its Details draw the sound as a registry search with a Play button beside it", ctx -> {
+                    int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent.class).size();
+                    UIElement play = playButton(ctx);
+                    ctx.log("registry pickers " + pickers + ", Play button " + (play != null));
+                    return pickers == 1 && play != null;
+                })
+                .step("give it a sound no button press makes, and listen to the sound engine", ctx -> {
+                    ClipDocument.NotifyItem sound = soundNotify(ctx);
+                    ((PlaySoundNotify) sound.instance()).setSound(PROBE_SOUND);
+                    doc(ctx).notifyEdited(sound);
+                    heard.clear();
+                    net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                            net.neoforged.neoforge.client.event.sound.PlaySoundEvent.class, ear);
+                });
+        EsUiTest.clickPoint(s, "press Play beside the sound", ctx -> centreOf(playButton(ctx)));
+        s.timeoutMs(5_000).waitUntil("the sound engine was asked to play it once, flat", ctx -> {
+            var probes = probes(heard);
+            ctx.log("heard " + heard.stream().map(e -> e.getOriginalSound().getLocation().toString()).toList());
+            return probes.size() == 1 && probes.get(0).getOriginalSound().isRelative();
+        });
+        s.step("rewind to just before it and play the preview", ctx -> {
+            heard.clear();
+            float from = Math.max(0f, soundNotify(ctx).time() - 0.3f);
+            view(ctx).state().setPlayhead(from);
+            view(ctx).preview().driver().setTime(from);
+            view(ctx).preview().play();
+        });
+        s.timeoutMs(10_000).waitUntil("crossing it in the preview played it, flat, wherever the camera is", ctx -> {
+            var probes = probes(heard);
+            ctx.log("heard " + heard.stream().map(e -> e.getOriginalSound().getLocation().toString()).toList());
+            return probes.size() == 1 && probes.get(0).getOriginalSound().isRelative();
+        });
+        s.step("stop the preview, stop listening, and undo the sound notify", ctx -> {
+            view(ctx).preview().stop();
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(ear);
+            EsUiTest.editor(ctx).historyView.undo();
+        }).settleMs(300)
+                .check("and it is gone again", ctx -> soundNotify(ctx) == null
+                        && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);
+
+        // ---- 4c. Timed Effect: a Photon FX in the preview, from the menu to the pixels
+        String timedEffect = Component.translatable(TimedEffectNotify.TYPE.langKey()).getString();
+        s.check("the client sees the test fx", ctx -> {
+            var all = com.lowdragmc.photon.client.fx.FXHelper.listAllFX();
+            ctx.log("fx on this client: " + all);
+            return all.contains(net.minecraft.resources.ResourceLocation.parse(TEST_FX));
+        });
+        EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further still",
+                ctx -> lanePoint(ctx, 0, PLACE_AT + 3f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify State... for an effect", "Add Notify State...");
+        s.settleMs(300)
+                .check("the client offers Timed Effect on a clip", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.contains(timedEffect);
+                });
+        clickMenuLeaf(s, "pick Timed Effect", timedEffect);
+        s.settleMs(400)
+                .check("a Timed Effect window landed on the first track", ctx -> {
+                    ClipDocument.NotifyItem effect = effectNotify(ctx);
+                    ctx.log(effect == null ? "no effect notify" : "effect at " + effect.time() + " for " + effect.duration());
+                    return effect != null && effect.isState() && effect.track() == 0
+                            && Math.abs(effect.time() - (PLACE_AT + 3f)) < 0.1f;
+                })
+                .check("its Details draw the effect as a search over the fx files, with Attached and Destroy At End", ctx -> {
+                    int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
+                    int booleans = rows(ctx, BooleanConfigurator.class).size();
+                    ctx.log("fx pickers " + pickers + ", boolean rows " + booleans);
+                    // attached, destroy at end; dedicated server, follower, fire in editor
+                    return pickers == 1 && booleans == 5;
+                })
+                .step("point it at the test fx, a second long, removed when the window closes", ctx -> {
+                    ClipDocument.NotifyItem effect = effectNotify(ctx);
+                    TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
+                    notify.setEffect(TEST_FX);
+                    notify.setDestroyAtEnd(true);
+                    doc(ctx).setNotifyDuration(effect, 1f);
+                    doc(ctx).notifyEdited(effect);
+                    ctx.require("no particles before it plays", effects(ctx).liveParticles() == 0);
+                })
+                .step("rewind to just before it and play the preview", ctx -> {
+                    float from = Math.max(0f, effectNotify(ctx).time() - 0.3f);
+                    view(ctx).state().setPlayhead(from);
+                    view(ctx).preview().driver().setTime(from);
+                    view(ctx).preview().play();
+                });
+        s.timeoutMs(10_000).waitUntil("particles are in the air while the window is open", ctx -> {
+            int live = effects(ctx).liveParticles();
+            float at = view(ctx).preview().driver().getTime();
+            ClipDocument.NotifyItem effect = effectNotify(ctx);
+            ctx.log("playhead " + at + ", window [" + effect.time() + ", " + effect.endTime() + "), particles " + live);
+            return live > 0 && at >= effect.time() && at < effect.endTime();
+        });
+        // ⚠️ Pause FIRST, then photograph the frozen pose, then WAIT for the effect to show. The
+        // count above says the fx's objects were emitted, not that a single particle has been drawn
+        // yet — and under a four-way parallel run a settle after the count delivered a frame with
+        // the objects in and nothing on screen. Paused, the only thing that can change a pixel of
+        // the viewport is the effect, so "it showed" is a comparison against the frozen frame.
+        s.step("hold the frame, and photograph it as it is", ctx -> {
+            view(ctx).preview().pause();
+            ctx.put(HELD_AT, view(ctx).preview().driver().getTime());
+            ctx.put(FRAME_HELD, EsUiTest.pixelSnapshot(view(ctx).preview()));
+        });
+        s.timeoutMs(10_000).waitUntil("the effect has been DRAWN: the frozen viewport changed where the particles are", ctx -> {
+            int[] held = ctx.get(FRAME_HELD);
+            int[] now = EsUiTest.pixelSnapshot(view(ctx).preview());
+            int differing = EsUiTest.pixelsDiffering(held, now, 24);
+            ctx.log("pixels differing from the frozen frame: " + differing + " of " + held.length
+                    + ", particles " + effects(ctx).liveParticles());
+            if (held.length > 0 && held.length == now.length && differing > 150) {
+                ctx.put(FRAME_WITH, now);
+                return true;
+            }
+            return false;
+        });
+        s.screenshot("96b_notify_timed_effect")
+                .step("stop, which closes the window", ctx -> view(ctx).preview().stop())
+                .settleMs(300)
+                .check("Destroy At End took every particle with it, at once - a natural drain takes seconds", ctx -> {
+                    int live = effects(ctx).liveParticles();
+                    ctx.log("particles after stop: " + live);
+                    return live == 0;
+                })
+                .step("scrub back to the held frame - the same pose, and nothing playing", ctx -> {
+                    float at = ctx.get(HELD_AT);
+                    view(ctx).state().setPlayhead(at);
+                    view(ctx).preview().driver().setTime(at);
+                })
+                .settleMs(300)
+                .check("and gone from the screen as well: back at the held frame, the viewport reads as it did before the effect", ctx -> {
+                    int[] held = ctx.get(FRAME_HELD);
+                    int[] with = ctx.get(FRAME_WITH);
+                    int[] without = EsUiTest.pixelSnapshot(view(ctx).preview());
+                    int stillThere = EsUiTest.pixelsDiffering(held, without, 24);
+                    int wereThere = EsUiTest.pixelsDiffering(with, without, 24);
+                    ctx.log("pixels differing: frozen frame vs now " + stillThere + ", with-particles frame vs now "
+                            + wereThere + ", of " + held.length + "; particles now " + effects(ctx).liveParticles());
+                    return held.length == without.length && stillThere < 150 && wereThere > 150;
+                })
+                .step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("and it is gone again", ctx -> effectNotify(ctx) == null
+                        && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);
+
+        // ---- 5. removing an occupied track takes its notifies; undo brings both back
+        EsUiTest.rightClickPoint(s, "right-click the second track's header", ctx -> headerPoint(ctx, 1));
+        s.settleMs(300)
+                .check("the header's menu says how many notifies the track would take with it", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    ctx.log("leaves " + leaves);
+                    return leaves.stream().anyMatch(t -> t.startsWith("Remove Notify Track") && t.contains("1"));
+                });
+        clickMenuLeaf(s, "remove the track", "Remove Notify Track");
+        s.settleMs(400)
+                .check("the track and its notify are gone", ctx -> {
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames() + ", notifies = " + doc(ctx).notifies().size());
+                    return doc(ctx).notifyTrackNames().equals(List.of("Feet"))
+                            && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE)
+                            && headers(ctx).size() == 1;
+                })
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("undo brought the track back with its notify, as it was", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames() + ", placed "
+                            + (placed == null ? "none" : placed.type() + " on track " + placed.track()));
+                    return doc(ctx).notifyTrackNames().equals(List.of("Feet", "Hands")) && placed != null
+                            && placed.track() == 1 && placed.instance() instanceof ScriptNotify
+                            && RENAMED.equals(placed.label());
+                });
+
+        // ---- 6. Insert Notify Track above the first: everything below moves down one
+        EsUiTest.rightClickPoint(s, "right-click the first track's header", ctx -> headerPoint(ctx, 0));
+        s.settleMs(300);
+        clickMenuLeaf(s, "pick Insert Notify Track", "Insert Notify Track");
+        s.settleMs(400)
+                .check("a track was inserted above, and the notify moved down with its track", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    ctx.log("tracks = " + doc(ctx).notifyTrackNames() + ", placed on track "
+                            + (placed == null ? "-" : placed.track()) + ", headers " + headers(ctx).size());
+                    return doc(ctx).notifyTrackNames().equals(List.of("1", "Feet", "Hands")) && placed != null
+                            && placed.track() == 2 && headers(ctx).size() == 3;
+                });
+
+        // ---- 7. the file carries the tracks by name, and the notify on the track it stands on
+        s.step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save"))
+                .settleMs(600)
+                .check("saving cleared the dirty flag", ctx -> !view(ctx).isDirty())
+                .check("the file carries three named tracks and the notify on the third", ctx -> {
+                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    ctx.require("the copy re-read from disk", fromDisk != null);
+                    List<String> names = new ArrayList<>();
+                    for (int i = 0; i < fromDisk.notifyTrackCount(); i++) {
+                        names.add(fromDisk.notifyTrack(i).name());
+                    }
+                    int placedIndex = -1;
+                    for (int i = 0; i < fromDisk.notifyCount(); i++) {
+                        if (fromDisk.notify(i).id() == ctx.<Integer>get(PLACED_ID)) {
+                            placedIndex = i;
+                        }
+                    }
+                    ctx.log("on disk: tracks " + names + ", notifies " + fromDisk.notifyCount()
+                            + ", the placed one at index " + placedIndex);
+                    if (placedIndex < 0) {
+                        return false;
+                    }
+                    NotifyEvent placed = fromDisk.notify(placedIndex);
+                    return names.equals(List.of("1", "Feet", "Hands")) && placed.track() == 2
+                            && placed.instance() instanceof ScriptNotify && RENAMED.equals(placed.label());
+                })
+                .screenshot("96_notify_tracks");
+    }
+
+    // ---- gestures ------------------------------------------------------------------------------
+
+    /** Two clicks inside ModularUI's double-click window, on a point resolved at step time. */
+    private static void doubleClick(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            System.arraycopy(point.apply(ctx), 0, at, 0, 2);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :click 1", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+        // well under ModularUI's 300 ms double-click threshold
+        s.settleMs(30).step(label + " :click 2", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /**
+     * Retypes the open rename box: click into it, clear it with backspaces, type the name one
+     * character at a time — asserting after <b>each</b>, because a box rebuilt under the cursor
+     * drops what came before and still shows the last keystroke — then Enter.
+     */
+    private static void typeName(ScenarioBuilder s, String name) {
+        s.step("type '" + name + "' into the rename box and press Enter", ctx -> {
+            TextField field = renameField(ctx);
+            ctx.require("the rename box is open", field != null);
+            clickInto(ctx, field);
+            clearField(ctx, field);
+            typeInto(ctx, field, name);
+            ctx.input().keyDown(GLFW.GLFW_KEY_ENTER, 0);
+            ctx.input().keyUp(GLFW.GLFW_KEY_ENTER, 0);
+        });
+    }
+
+    private static void clickInto(TestContext ctx, UIElement field) {
+        float x = field.getPositionX() + field.getSizeWidth() - 4f;
+        float y = field.getPositionY() + field.getSizeHeight() / 2f;
+        ctx.input().moveTo(x, y);
+        ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+    }
+
+    /** ⚠️ Backspaces, not Ctrl+A: select-all does not reach an LDLib2 text field. */
+    private static void clearField(TestContext ctx, TextField field) {
+        int length = field.getText().length();
+        for (int i = 0; i < length + 2; i++) {
+            ctx.input().keyDown(GLFW.GLFW_KEY_BACKSPACE, 0);
+            ctx.input().keyUp(GLFW.GLFW_KEY_BACKSPACE, 0);
+        }
+        ctx.require("the field is empty", field.getText().isEmpty());
+    }
+
+    private static void typeInto(TestContext ctx, TextField field, String text) {
+        StringBuilder typed = new StringBuilder();
+        for (char c : text.toCharArray()) {
+            ctx.input().charTyped(c, 0);
+            typed.append(c);
+            String shown = field.getText();
+            ctx.require("after '" + c + "' the field reads '" + typed + "', not '" + shown + "'",
+                    typed.toString().equals(shown));
+        }
+    }
+
+    /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
+    private static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
+        s.step(label, ctx -> {
+            List<UIElement> hit = new ArrayList<>();
+            List<String> said = new ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
+                String entry = textOf(ref.element());
+                said.add(entry);
+                if (entry.equals(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("branches say " + said);
+            ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
+            UIElement element = hit.get(0);
+            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
+                    element.getPositionY() + element.getSizeHeight() / 2f);
+        });
+    }
+
+    /**
+     * Clicks the open menu's leaf whose text contains {@code text}.
+     *
+     * <p>⚠️ An entry's text is not on the entry: the row is a container and its label sits two
+     * levels down, so this walks each row's subtree and clicks the row, which carries the handler.
+     */
+    private static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            List<UIElement> hit = new ArrayList<>();
+            List<String> said = menuLeaves(ctx);
+            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+                if (textOf(ref.element()).contains(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("menu says " + said);
+            ctx.require("exactly one entry says '" + text + "' (menu: " + said + ")", hit.size() == 1);
+            UIElement element = hit.get(0);
+            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
+            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
+        ctx.require("there is a view to press " + id + " in", root != null);
+        var found = EsUiTest.descendantsWithIdPrefix(root, id);
+        ctx.require("the view has a " + id + " button", !found.isEmpty());
+        UIElement button = found.get(0);
+        float[] point = EsUiTest.clickPointInside(ctx, "the " + id + " button", button, root);
+        ctx.input().mouseDown(point[0], point[1], Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(point[0], point[1], Keys.MOUSE_LEFT);
+    }
+
+    // ---- what is on screen ---------------------------------------------------------------------
+
+    private static List<String> menuLeaves(TestContext ctx) {
+        List<String> said = new ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+            said.add(textOf(ref.element()));
+        }
+        return said;
+    }
+
+    private static List<String> menuBranches(TestContext ctx) {
+        List<String> said = new ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
+            said.add(textOf(ref.element()));
+        }
+        return said;
+    }
+
+    /** Every bit of text under an element, joined — how a menu row or a header is identified. */
+    private static String textOf(UIElement element) {
+        StringBuilder out = new StringBuilder();
+        collectText(element, out);
+        return out.toString();
+    }
+
+    private static void collectText(UIElement element, StringBuilder out) {
+        if (element instanceof TextElement text) {
+            out.append(text.getText().getString());
+        }
+        for (UIElement child : element.getChildren()) {
+            collectText(child, out);
+        }
+    }
+
+    /** The notify track headers, top to bottom. */
+    private static List<UIElement> headers(TestContext ctx) {
+        List<UIElement> headers = new ArrayList<>();
+        for (UIElement candidate : EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_notify_header_")) {
+            if (candidate.isDisplayed()) {
+                headers.add(candidate);
+            }
+        }
+        return headers;
+    }
+
+    private static UIElement header(TestContext ctx, int index) {
+        var found = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_notify_header_" + index);
+        ctx.require("track " + index + "'s header is on screen", !found.isEmpty());
+        return found.get(0);
+    }
+
+    private static String headerText(TestContext ctx, int index) {
+        return textOf(header(ctx, index));
+    }
+
+    private static float[] headerPoint(TestContext ctx, int index) {
+        UIElement header = header(ctx, index);
+        return new float[]{header.getPositionX() + header.getSizeWidth() / 2f,
+                header.getPositionY() + header.getSizeHeight() / 2f};
+    }
+
+    /** The open rename box, or null when no header is being renamed. */
+    @Nullable
+    private static TextField renameField(TestContext ctx) {
+        for (UIElement candidate : EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), NotifyTrackEditor.RENAME_FIELD_ID)) {
+            if (candidate instanceof TextField field) {
+                return field;
+            }
+        }
+        return null;
+    }
+
+    /** A point on notify track {@code lane} at {@code time}. */
+    private static float[] lanePoint(TestContext ctx, int lane, float time) {
+        var lanes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_lane_notify");
+        ctx.require("notify track " + lane + " is on screen (" + lanes.size() + " lanes)", lanes.size() > lane);
+        UIElement row = lanes.get(lane);
+        float x = view(ctx).timeline().timeToScreenX(time);
+        float y = row.getPositionY() + row.getSizeHeight() / 2f;
+        ctx.log("track " + lane + " at " + time + "s draws at " + x + "," + y);
+        return new float[]{x, y};
+    }
+
+    /** The notify this scenario placed, found by the id it was given — the one thing undo keeps. */
+    private static ClipDocument.NotifyItem placed(TestContext ctx) {
+        ClipDocument.NotifyItem item = doc(ctx).notifyById(ctx.get(PLACED_ID));
+        ctx.require("the placed notify is in the document", item != null);
+        return item;
+    }
+
+    private static <T> List<T> rows(TestContext ctx, Class<T> type) {
+        List<T> out = new ArrayList<>();
+        collectRows(view(ctx).details(), type, out);
+        return out;
+    }
+
+    private static <T> void collectRows(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (UIElement child : element.getChildren()) {
+            collectRows(child, type, out);
+        }
+    }
+
+    /** The one Timed Effect notify in the document, or null. */
+    @Nullable
+    private static ClipDocument.NotifyItem effectNotify(TestContext ctx) {
+        for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+            if (item.instance() instanceof TimedEffectNotify) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private static com.lowdragmc.entitystudio.client.notify.PreviewEffects effects(TestContext ctx) {
+        var effects = view(ctx).preview().previewEffects();
+        ctx.require("the preview has a particle scene", effects != null);
+        return effects;
+    }
+
+    /** The one Play Sound notify in the document, or null. */
+    @Nullable
+    private static ClipDocument.NotifyItem soundNotify(TestContext ctx) {
+        for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+            if (item.instance() instanceof PlaySoundNotify) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /** The Play button the sound row draws beside the picker, by what it says; null when Details has none. */
+    @Nullable
+    private static UIElement playButton(TestContext ctx) {
+        String play = Component.translatable("es.notify.sound.play").getString();
+        for (com.lowdragmc.lowdraglib2.gui.ui.elements.Button button
+                : rows(ctx, com.lowdragmc.lowdraglib2.gui.ui.elements.Button.class)) {
+            if (textOf(button).equals(play)) {
+                return button;
+            }
+        }
+        return null;
+    }
+
+    private static float[] centreOf(@Nullable UIElement element) {
+        if (element == null) {
+            throw new IllegalStateException("the Play button is not on screen");
+        }
+        return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
+                element.getPositionY() + element.getSizeHeight() / 2f};
+    }
+
+    private static List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> probes(
+            List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> heard) {
+        List<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> probes = new ArrayList<>();
+        for (var event : heard) {
+            if (PROBE_SOUND.equals(event.getOriginalSound().getLocation().toString())) {
+                probes.add(event);
+            }
+        }
+        return probes;
+    }
+
+    /** The Details row holding the notify's Name — the one string row that reads what the bar says. */
+    private static StringConfigurator nameRow(TestContext ctx) {
+        String label = placed(ctx).label();
+        for (StringConfigurator row : rows(ctx, StringConfigurator.class)) {
+            if (label.equals(row.textField.getText())) {
+                return row;
+            }
+        }
+        ctx.require("Details has a Name row reading '" + label + "'", false);
+        throw new IllegalStateException();
+    }
+
+    // ---- the document ----------------------------------------------------------------------------
+
+    @Nullable
+    private static ClipEditorView view(TestContext ctx) {
+        IResourcePath path = ctx.get(COPY_PATH);
+        return path == null ? null : EsUiTest.clipViewFor(ctx, path);
+    }
+
+    private static ClipDocument doc(TestContext ctx) {
+        return view(ctx).state().document;
+    }
+
+    /** The longest cached clip — the menus are opened half a second in, so it has to reach that far. */
+    @Nullable
+    private static Clip longest(com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> panel) {
+        Clip best = null;
+        for (var entry : panel.resourceProvider) {
+            if (entry.getValue() instanceof Clip clip && clip.duration() >= 1.5f
+                    && (best == null || clip.duration() > best.duration())) {
+                best = clip;
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private static Clip readBack(File file) {
+        try {
+            var nbt = NbtIo.read(file.toPath());
+            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
+                return null;
+            }
+            return ClipCodec.read(nbt.getCompound("data"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

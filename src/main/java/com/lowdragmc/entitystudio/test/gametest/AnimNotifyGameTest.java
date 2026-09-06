@@ -10,18 +10,24 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
+import com.lowdragmc.entitystudio.core.notify.NotifyKind;
+import com.lowdragmc.entitystudio.core.notify.NotifyType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.notify.NotifySource;
+import com.lowdragmc.entitystudio.core.notify.StateNotify;
+import com.lowdragmc.entitystudio.core.notify.UnknownNotify;
+import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
-import com.lowdragmc.entitystudio.runtime.notify.ConfiguredNotifyHandler;
+import com.lowdragmc.entitystudio.runtime.notify.ConfiguredInstantNotify;
+import com.lowdragmc.entitystudio.runtime.notify.ConfiguredStateNotify;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
+import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtGetNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.nbt.NbtValueType;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.ContainsNode;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -31,6 +37,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -40,7 +47,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * A notify an author places in the clip editor, all the way to a node in the Event Graph — and,
- * for a notify with a handler of its own, to that handler and <i>not</i> the graph.
+ * for a notify of a type of its own, to that type's code and <i>not</i> the graph.
  *
  * <p><b>Why this needed writing.</b> Clip notifies were collected by the players and the state
  * machine and read by <i>nothing</i> outside unit tests. The feature looked finished from every
@@ -50,7 +57,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
  *
  * <p><b>Two steps, not one.</b> An update <i>collects</i> what the playhead crossed;
  * {@link AnimGraphInstance#dispatchNotifies} <i>delivers</i> it. Every test here calls both, in
- * that order, because that is the order the frame driver calls them in — and a handler that ran
+ * that order, because that is the order the frame driver calls them in — and a notify that ran
  * from inside the update would be running on whatever thread the update was on.
  *
  * <p>GameTests rather than JUnit for the same reason as {@link EventGraphGameTest}: building a
@@ -82,7 +89,7 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, handler, 42f);
 
         AnimGraphInstance instance = running(helper, blueprint, "notify entry",
-                clipWithNotifies(NotifyEvent.point(0.5f, "footstep")));
+                clipWithNotifies(named(1, 0.5f, "footstep")));
 
         frame(instance, 0.25f);
         assertEq(helper, "nothing has crossed the notify yet",
@@ -107,16 +114,16 @@ public final class AnimNotifyGameTest {
     public static void onAnEntityTheFramesJoinIsWhatDelivers(GameTestHelper helper) {
         AnimationBlueprint blueprint = playerBlueprint();
         setSpeed(blueprint, addHandler(blueprint, "footstep"), 42f);
-        RecordingHandler handler = new RecordingHandler();
-        handler.tag = "e";
-        RecordingHandler.CALLS.clear();
+        RecordingNotify recorder = new RecordingNotify();
+        recorder.tag = "e";
+        RecordingNotify.CALLS.clear();
 
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
-        // both routes out of one delivery: a named notify into the Event Graph, a Java handler
+        // both routes out of one delivery: a named notify into the Event Graph, a typed notify's own code
         var component = giveBlueprint(pig, blueprint, clipLibrary(ref -> clipWithNotifies(
-                NotifyEvent.point(0.5f, "footstep"),
-                NotifyEvent.point(0.5f, "hit").withTrack(1).withHandler(handler))));
+                named(1, 0.5f, "footstep"),
+                NotifyEvent.instant(2, 0.5f, 1, recorder))));
         // every frame is an update: the rate optimisation would otherwise decide, from how far
         // the pig is from a viewer this test does not have, which frames count
         component.setUpdateRateOptimization(false);
@@ -126,21 +133,21 @@ public final class AnimNotifyGameTest {
         for (int i = 0; i < 20; i++) {
             frameThenTick(pig);   // 20 frames of 1/60 s: a third of a second, short of the notify
         }
-        assertTrue(helper, "nothing crossed yet: " + RecordingHandler.CALLS, RecordingHandler.CALLS.isEmpty());
+        assertTrue(helper, "nothing crossed yet: " + RecordingNotify.CALLS, RecordingNotify.CALLS.isEmpty());
         assertEq(helper, "and the Event Graph has not been entered",
                 0f, instance.getParam(instance.paramIndex("Speed")), EPS);
 
         int frames = 20;
-        while (RecordingHandler.CALLS.isEmpty() && frames < 40) {
+        while (RecordingNotify.CALLS.isEmpty() && frames < 40) {
             frameThenTick(pig);   // on to 0.5 s and past it
             frames++;
         }
-        // the handler records the thread it ran on: the frame's join is on the game thread —
+        // the notify records the thread it ran on: the frame's join is on the game thread —
         // the server's, here — and never a worker's
-        assertTrue(helper, "the Java handler ran from the entity's frame join, on the game thread: "
-                        + RecordingHandler.CALLS,
-                RecordingHandler.CALLS.size() == 1
-                        && RecordingHandler.CALLS.get(0).startsWith("e:POINT:hit:Server thread"));
+        assertTrue(helper, "the typed notify ran from the entity's frame join, on the game thread: "
+                        + RecordingNotify.CALLS,
+                RecordingNotify.CALLS.size() == 1
+                        && RecordingNotify.CALLS.get(0).startsWith("e:POINT:es_test:recorder:Server thread"));
         assertEq(helper, "and the Event Graph entry ran on the same delivery, with no hand-made dispatch anywhere",
                 42f, instance.getParam(instance.paramIndex("Speed")), EPS);
         helper.succeed();
@@ -160,7 +167,7 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, addHandler(blueprint, "footstep"), 7f);
 
         AnimGraphInstance instance = running(helper, blueprint, "collect then dispatch",
-                clipWithNotifies(NotifyEvent.point(0.5f, "footstep")));
+                clipWithNotifies(named(1, 0.5f, "footstep")));
 
         instance.update(0.75f);
         assertEq(helper, "crossed, queued, and NOT delivered from inside the update",
@@ -189,8 +196,7 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, addHandler(blueprint, "footstep_r"), 2f);
 
         AnimGraphInstance instance = running(helper, blueprint, "notify filter",
-                clipWithNotifies(NotifyEvent.point(0.25f, "footstep_l"),
-                        NotifyEvent.point(0.75f, "footstep_r")));
+                clipWithNotifies(named(1, 0.25f, "footstep_l"), named(2, 0.75f, "footstep_r")));
 
         frame(instance, 0.4f);
         assertEq(helper, "the left handler ran", 1f,
@@ -201,7 +207,7 @@ public final class AnimNotifyGameTest {
 
         // a name no handler listens for changes nothing
         AnimGraphInstance other = running(helper, blueprint, "unmatched notify",
-                clipWithNotifies(NotifyEvent.point(0.25f, "footstep_x")));
+                clipWithNotifies(named(1, 0.25f, "footstep_x")));
         frame(other, 0.4f);
         assertEq(helper, "an unmatched notify runs no handler", 0f,
                 other.getParam(other.paramIndex("Speed")), EPS);
@@ -246,7 +252,7 @@ public final class AnimNotifyGameTest {
         wire(event, branch, "falseExec", onLeft, "trigger");
 
         AnimGraphInstance instance = running(helper, blueprint, "two notifies one frame",
-                clipWithNotifies(NotifyEvent.point(0.2f, "left"), NotifyEvent.point(0.6f, "right")));
+                clipWithNotifies(named(1, 0.2f, "left"), named(2, 0.6f, "right")));
 
         // ONE update crossing both, in that order
         frame(instance, 0.8f);
@@ -255,7 +261,7 @@ public final class AnimNotifyGameTest {
 
         // and the reverse order, so the assertion cannot be passing on "the last write happens to win"
         AnimGraphInstance reversed = running(helper, blueprint, "two notifies reversed",
-                clipWithNotifies(NotifyEvent.point(0.2f, "right"), NotifyEvent.point(0.6f, "left")));
+                clipWithNotifies(named(1, 0.2f, "right"), named(2, 0.6f, "left")));
         frame(reversed, 0.8f);
         assertEq(helper, "and in the other order the other arm ran last",
                 1f, reversed.getParam(reversed.paramIndex("Speed")), EPS);
@@ -263,7 +269,7 @@ public final class AnimNotifyGameTest {
     }
 
     /**
-     * Two notifies at one instant fire in <b>lane</b> order — Unreal's {@code TrackIndex} is a
+     * Two notifies at one instant fire in <b>track</b> order — Unreal's {@code TrackIndex} is a
      * sort priority at runtime, not only a row in the editor.
      */
     @GameTest(template = "empty")
@@ -273,19 +279,17 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, addHandler(blueprint, "first"), 1f);
         setSpeed(blueprint, addHandler(blueprint, "second"), 2f);
 
-        // declared second-lane-first, so the order cannot be the declaration order by accident
-        AnimGraphInstance instance = running(helper, blueprint, "lane order",
-                clipWithNotifies(NotifyEvent.point(0.5f, "second").withTrack(1),
-                        NotifyEvent.point(0.5f, "first").withTrack(0)));
+        // declared second-track-first, so the order cannot be the declaration order by accident
+        AnimGraphInstance instance = running(helper, blueprint, "track order",
+                clipWithNotifies(named(1, 0.5f, "second").withTrack(1), named(2, 0.5f, "first").withTrack(0)));
         frame(instance, 0.75f);
-        assertEq(helper, "lane 0 fired first, lane 1 last — the last write is lane 1's",
+        assertEq(helper, "track 0 fired first, track 1 last — the last write is track 1's",
                 2f, instance.getParam(instance.paramIndex("Speed")), EPS);
 
-        AnimGraphInstance swapped = running(helper, blueprint, "lane order swapped",
-                clipWithNotifies(NotifyEvent.point(0.5f, "second").withTrack(0),
-                        NotifyEvent.point(0.5f, "first").withTrack(1)));
+        AnimGraphInstance swapped = running(helper, blueprint, "track order swapped",
+                clipWithNotifies(named(1, 0.5f, "second").withTrack(0), named(2, 0.5f, "first").withTrack(1)));
         frame(swapped, 0.75f);
-        assertEq(helper, "and with the lanes swapped the other one is last",
+        assertEq(helper, "and with the tracks swapped the other one is last",
                 1f, swapped.getParam(swapped.paramIndex("Speed")), EPS);
         helper.succeed();
     }
@@ -308,8 +312,7 @@ public final class AnimNotifyGameTest {
         assertTrue(helper, "the asset carries an event segment", eventTag != null);
 
         CompiledAnimGraph compiled = compile(helper, blueprint, "saved notify handler");
-        AnimGraphInstance instance = instantiate(compiled,
-                clipWithNotifies(NotifyEvent.point(0.5f, "footstep")));
+        AnimGraphInstance instance = instantiate(compiled, clipWithNotifies(named(1, 0.5f, "footstep")));
         EsEventGraph graph = SharedEventGraphs.get("test:notify", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
         assertTrue(helper, "and the handler came back with it",
@@ -344,91 +347,6 @@ public final class AnimNotifyGameTest {
         helper.succeed();
     }
 
-    /**
-     * The author's arguments reach a node, not just the dispatcher.
-     *
-     * <p>⚠️ <b>This is the pin nothing was proving.</b> {@code args} is a {@link CompoundTag} so
-     * a footstep can say which surface and how loud, and every assertion about it stopped at a
-     * boundary: a fake runner in the unit tests, the codec in the round-trip tests, the document in
-     * the editor tests. None of them run a KilaGraph executor, so {@code OnAnimNotify.execute}'s
-     * {@code setOutput("args", ...)} could have been writing into a pin no wire could ever attach
-     * to — a missing {@code TypeHandle} for {@code CompoundTag} would look exactly like this, with
-     * the whole suite green.
-     *
-     * <p>So it is read the way an author would read it: through {@code mc/nbt}'s Get, which is the
-     * reason for choosing a compound over a string in the first place. If that node cannot be wired
-     * to this pin, the feature does not exist however well the tag round-trips.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aNotifysArgumentsCanBeReadByANodeInTheGraph(GameTestHelper helper) {
-        AnimationBlueprint blueprint = playerBlueprint();
-        NodeModel handler = addHandler(blueprint, "footstep");
-        var event = blueprint.eventGraph().graphModel;
-
-        // Get(args, "volume") as a float -> Speed
-        NodeModel get = addNode(event, NbtGetNode.class, new Vector2f(-700, 200));
-        setOption(get, "valueType", NbtValueType.FLOAT);
-        setInputConstant(get, "key", "volume");
-        wire(event, handler, "args", get, "tag");
-
-        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-500, 200));
-        setOption(set, "var", "Speed");
-        wire(event, get, "out", set, "value");
-        wire(event, handler, "next", set, "trigger");
-
-        CompoundTag args = new CompoundTag();
-        args.putString("surface", "stone");
-        args.putFloat("volume", 7f);
-        AnimGraphInstance instance = running(helper, blueprint, "notify args",
-                clipWithNotifies(NotifyEvent.point(0.5f, "footstep").withArgs(args)));
-
-        frame(instance, 0.75f);
-        assertEq(helper, "the handler read the author's own argument out of the compound",
-                7f, instance.getParam(instance.paramIndex("Speed")), EPS);
-        helper.succeed();
-    }
-
-    /**
-     * A notify carrying no arguments hands the node an empty compound, not null.
-     *
-     * <p>The pin's declared default. Without it the first author to place a bare footstep would get
-     * whatever a null tag does inside somebody else's node, which for {@code NbtGetNode} is the type
-     * default and for the next node might not be.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aNotifyWithNoArgumentsReadsAsTheTypeDefault(GameTestHelper helper) {
-        AnimationBlueprint blueprint = playerBlueprint();
-        NodeModel handler = addHandler(blueprint, "footstep");
-        var event = blueprint.eventGraph().graphModel;
-
-        NodeModel get = addNode(event, NbtGetNode.class, new Vector2f(-700, 200));
-        setOption(get, "valueType", NbtValueType.FLOAT);
-        setInputConstant(get, "key", "volume");
-        wire(event, handler, "args", get, "tag");
-
-        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-500, 200));
-        setOption(set, "var", "Speed");
-        wire(event, get, "out", set, "value");
-        wire(event, handler, "next", set, "trigger");
-
-        // an author who typed no arguments at all
-        AnimGraphInstance instance = running(helper, blueprint, "notify without args",
-                clipWithNotifies(NotifyEvent.point(0.5f, "footstep")));
-
-        // ⚠️ Seeded to a sentinel first. The value being asserted is the FLOAT default, which is
-        // also 0 — the same number this variable would hold if the handler had never run, if the
-        // wire had never been made, or if the notify had never fired. Without something else in
-        // there beforehand this test passes for four different reasons and distinguishes none.
-        instance.setFloat(instance.paramIndex("Speed"), 99f);
-
-        frame(instance, 0.75f);
-        assertEq(helper, "the handler ran, and reading a key that is not there gave 0 rather than throwing",
-                0f, instance.getParam(instance.paramIndex("Speed")), EPS);
-        helper.succeed();
-    }
-
     // ---- state notifies ---------------------------------------------------------------------------
 
     /**
@@ -450,7 +368,7 @@ public final class AnimNotifyGameTest {
 
         // a 0.3s → 0.5s window on a 1s clip, stepped by 0.2s
         AnimGraphInstance instance = running(helper, blueprint, "state notify",
-                clipWithNotifies(NotifyEvent.state(0.3f, 0.2f, "window")));
+                clipWithNotifies(namedState(1, 0.3f, 0.2f, "window")));
         int speed = instance.paramIndex("Speed");
         int ticks = instance.paramIndex("Ticks");
 
@@ -478,7 +396,9 @@ public final class AnimNotifyGameTest {
 
     /**
      * A point entry does not run for a window, and a window's entries do not run for a point —
-     * the four entries are four different moments, not four spellings of one.
+     * the four entries are four different moments, not four spellings of one. And which of the
+     * two a placed notify is, is its <b>type's</b> word: the same name as an instant and as a
+     * window are two different types.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -488,32 +408,32 @@ public final class AnimNotifyGameTest {
         setSpeed(blueprint, addStateHandler(blueprint, EsEventNodes.OnAnimNotifyStateBegin.class, "thing"), 2f);
 
         AnimGraphInstance windowed = running(helper, blueprint, "window only",
-                clipWithNotifies(NotifyEvent.state(0.3f, 0.2f, "thing")));
+                clipWithNotifies(namedState(1, 0.3f, 0.2f, "thing")));
         frame(windowed, 0.4f);
         assertEq(helper, "a window ran the state entry, not the point one",
                 2f, windowed.getParam(windowed.paramIndex("Speed")), EPS);
 
         AnimGraphInstance pointed = running(helper, blueprint, "point only",
-                clipWithNotifies(NotifyEvent.point(0.3f, "thing")));
+                clipWithNotifies(named(1, 0.3f, "thing")));
         frame(pointed, 0.4f);
         assertEq(helper, "a point ran the point entry, not the state one",
                 1f, pointed.getParam(pointed.paramIndex("Speed")), EPS);
         helper.succeed();
     }
 
-    // ---- handlers of their own ------------------------------------------------------------------
+    // ---- types of their own ---------------------------------------------------------------------
 
-    /** Records what it was called with — the third-party handler kind, exercised as one. */
-    public static final class RecordingHandler extends ConfiguredNotifyHandler {
+    /** Records what it was called with — a third-party instant type, exercised as one. */
+    public static final class RecordingNotify extends ConfiguredInstantNotify {
         static final List<String> CALLS = new ArrayList<>();
-        static final NotifyHandlerType<RecordingHandler> TYPE =
-                NotifyHandlers.register("es_test:recorder", RecordingHandler::new);
+        public static final NotifyType<RecordingNotify> TYPE = NotifyTypes.register(
+                NotifyType.builder("es_test:recorder", NotifyKind.INSTANT, RecordingNotify::new).build());
 
-        @Configurable(name = "es.clip.notify.name")   // any existing key: the lang guard scans this file too
+        @Configurable(name = "es.notify.name")   // any existing key: the lang guard scans this file too
         public String tag = "";
 
         @Override
-        public NotifyHandlerType<?> type() {
+        public NotifyType<?> type() {
             return TYPE;
         }
 
@@ -521,72 +441,95 @@ public final class AnimNotifyGameTest {
         public void notify(NotifyContext ctx) {
             CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + Thread.currentThread().getName());
         }
+    }
+
+    /**
+     * A third-party window type. What {@link #begin} returns comes back to tick and end — the
+     * per-window state Unreal has to search a component tag for.
+     */
+    public static final class RecordingState extends ConfiguredStateNotify<int[]> {
+        static final List<String> CALLS = new ArrayList<>();
+        public static final NotifyType<RecordingState> TYPE = NotifyTypes.register(
+                NotifyType.builder("es_test:recorder_state", NotifyKind.STATE, RecordingState::new).build());
+
+        @Configurable(name = "es.notify.name")
+        public String tag = "";
 
         @Override
-        public void begin(NotifyContext ctx) {
-            CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + ctx.totalDuration());
+        public NotifyType<?> type() {
+            return TYPE;
         }
 
         @Override
-        public void tick(NotifyContext ctx) {
+        public int[] begin(NotifyContext ctx) {
+            CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + ctx.totalDuration());
+            return new int[]{0};
+        }
+
+        @Override
+        public void tick(NotifyContext ctx, @Nullable int[] state) {
+            if (state != null) {
+                state[0]++;
+            }
             CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + ctx.frameDelta());
         }
 
         @Override
-        public void end(NotifyContext ctx) {
-            CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + ctx.reachedEnd());
+        public void end(NotifyContext ctx, @Nullable int[] state) {
+            CALLS.add(tag + ":" + ctx.phase() + ":" + ctx.name() + ":" + ctx.reachedEnd()
+                    + ":ticks=" + (state == null ? "none" : state[0]));
         }
     }
 
     /**
-     * A notify with a handler runs the handler and <b>not</b> the Event Graph — the two are
-     * exclusive, as in {@code TriggerSingleAnimNotify} — and the handler is called on the thread
-     * that dispatched, with the author's settings on it.
+     * A notify of a type of its own runs that type and <b>not</b> the Event Graph — a named notify
+     * is one type among others, as in {@code TriggerSingleAnimNotify} — and the type is called on
+     * the thread that dispatched, with the author's settings on it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aHandlerOfItsOwnRunsInsteadOfTheGraph(GameTestHelper helper) {
+    public static void aTypeOfItsOwnRunsInsteadOfTheGraph(GameTestHelper helper) {
         AnimationBlueprint blueprint = playerBlueprint();
-        setSpeed(blueprint, addHandler(blueprint, "hit"), 1f);
+        setSpeed(blueprint, addHandler(blueprint, "es_test:recorder"), 1f);   // an entry listening for its label
 
-        RecordingHandler handler = new RecordingHandler();
-        handler.tag = "sword";
-        RecordingHandler.CALLS.clear();
-        AnimGraphInstance instance = running(helper, blueprint, "own handler",
-                clipWithNotifies(NotifyEvent.point(0.5f, "hit").withHandler(handler)));
+        RecordingNotify recorder = new RecordingNotify();
+        recorder.tag = "sword";
+        RecordingNotify.CALLS.clear();
+        AnimGraphInstance instance = running(helper, blueprint, "own type",
+                clipWithNotifies(NotifyEvent.instant(1, 0.5f, 0, recorder)));
 
         frame(instance, 0.75f);
-        assertEq(helper, "the graph's entry for the same name did NOT run",
+        assertEq(helper, "the graph's entry for the same label did NOT run",
                 0f, instance.getParam(instance.paramIndex("Speed")), EPS);
-        assertEq(helper, "the handler ran once", 1, RecordingHandler.CALLS.size());
-        String call = RecordingHandler.CALLS.get(0);
-        assertTrue(helper, "with its own settings and the notify's name: " + call,
-                call.startsWith("sword:POINT:hit:"));
+        assertEq(helper, "the type ran once", 1, RecordingNotify.CALLS.size());
+        String call = RecordingNotify.CALLS.get(0);
+        assertTrue(helper, "with its own settings and the notify's label: " + call,
+                call.startsWith("sword:POINT:es_test:recorder:"));
         assertTrue(helper, "on the dispatching thread: " + call,
                 call.endsWith(Thread.currentThread().getName()));
         helper.succeed();
     }
 
-    /** A handler on a window gets begin, tick and end, with the numbers each phase carries. */
+    /** A window type gets begin, tick and end, with the numbers each phase carries — and its own state back. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aHandlerOnAWindowGetsAllThreePhases(GameTestHelper helper) {
+    public static void aWindowTypeGetsAllThreePhasesAndItsState(GameTestHelper helper) {
         AnimationBlueprint blueprint = playerBlueprint();
-        RecordingHandler handler = new RecordingHandler();
-        handler.tag = "w";
-        RecordingHandler.CALLS.clear();
-        AnimGraphInstance instance = running(helper, blueprint, "window handler",
-                clipWithNotifies(NotifyEvent.state(0.3f, 0.2f, "window").withHandler(handler)));
+        RecordingState recorder = new RecordingState();
+        recorder.tag = "w";
+        RecordingState.CALLS.clear();
+        AnimGraphInstance instance = running(helper, blueprint, "window type",
+                clipWithNotifies(NotifyEvent.state(1, 0.3f, 0.2f, 0, recorder)));
 
         frame(instance, 0.4f);   // inside
         frame(instance, 0.4f);   // past: reported once more with reachedEnd
         frame(instance, 0.4f);   // gone
-        assertEq(helper, "begin, tick, tick, end: " + RecordingHandler.CALLS, 4, RecordingHandler.CALLS.size());
-        assertEq(helper, "begin carries the length", "w:BEGIN:window:0.2", RecordingHandler.CALLS.get(0));
-        assertEq(helper, "tick carries the step", "w:TICK:window:0.4", RecordingHandler.CALLS.get(1));
-        assertEq(helper, "the last tick", "w:TICK:window:0.4", RecordingHandler.CALLS.get(2));
-        assertEq(helper, "end says the window played through", "w:END:window:true",
-                RecordingHandler.CALLS.get(3));
+        assertEq(helper, "begin, tick, tick, end: " + RecordingState.CALLS, 4, RecordingState.CALLS.size());
+        assertEq(helper, "begin carries the length", "w:BEGIN:es_test:recorder_state:0.2", RecordingState.CALLS.get(0));
+        assertEq(helper, "tick carries the step", "w:TICK:es_test:recorder_state:0.4", RecordingState.CALLS.get(1));
+        assertEq(helper, "the last tick", "w:TICK:es_test:recorder_state:0.4", RecordingState.CALLS.get(2));
+        assertEq(helper, "end says the window played through, and got begin's state back with two ticks in it",
+                "w:END:es_test:recorder_state:true:ticks=2", RecordingState.CALLS.get(3));
         helper.succeed();
     }
 
@@ -595,20 +538,124 @@ public final class AnimNotifyGameTest {
     @PrefixGameTestTemplate(false)
     public static void resettingTheInstanceCutsAnOpenWindowShort(GameTestHelper helper) {
         AnimationBlueprint blueprint = playerBlueprint();
-        RecordingHandler handler = new RecordingHandler();
-        handler.tag = "w";
-        RecordingHandler.CALLS.clear();
+        RecordingState recorder = new RecordingState();
+        recorder.tag = "w";
+        RecordingState.CALLS.clear();
         AnimGraphInstance instance = running(helper, blueprint, "cut short",
-                clipWithNotifies(NotifyEvent.state(0.3f, 0.5f, "window").withHandler(handler)));
+                clipWithNotifies(NotifyEvent.state(1, 0.3f, 0.5f, 0, recorder)));
 
         frame(instance, 0.4f);   // inside
         instance.resetToInitial();
-        assertEq(helper, "begin, tick, then an end that says it did not play through: " + RecordingHandler.CALLS,
-                "w:END:window:false", RecordingHandler.CALLS.get(RecordingHandler.CALLS.size() - 1));
+        assertEq(helper, "begin, tick, then an end that says it did not play through: " + RecordingState.CALLS,
+                "w:END:es_test:recorder_state:false:ticks=1", RecordingState.CALLS.get(RecordingState.CALLS.size() - 1));
         helper.succeed();
     }
 
+    /**
+     * A type that throws is logged once and <b>keeps being called</b>: the window whose begin
+     * threw still gets its end, and the notify after it is not silenced. The previous design muted
+     * the kind for the instance's lifetime, which turned one bad footstep into a damage window
+     * that never closed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aThrowingTypeIsLoggedOnceAndStillGetsItsEnd(GameTestHelper helper) {
+        AnimationBlueprint blueprint = playerBlueprint();
+        ThrowingState thrower = new ThrowingState();
+        ThrowingState.CALLS.clear();
+        AnimGraphInstance instance = running(helper, blueprint, "throwing type",
+                clipWithNotifies(NotifyEvent.state(1, 0.3f, 0.2f, 0, thrower)));
+
+        frame(instance, 0.4f);   // 0.4: begin throws, and the open window ticks the same update (UE too)
+        frame(instance, 0.4f);   // 0.8: the step crossed the end, so the queue still names it: a tick
+        frame(instance, 0.4f);   // 1.2: not named any more: end
+        assertEq(helper, "begin, tick and end were all attempted: " + ThrowingState.CALLS,
+                List.of("BEGIN", "TICK", "TICK", "END"), ThrowingState.CALLS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ The client/server split (doc 27 §6-5): Play Sound is a client class the client registers
+     * alone. This server never learns its id, so a clip carrying one loads it as an unknown notify —
+     * kept byte for byte, never fired — and nothing on this side goes looking for a sound engine.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientOnlyTypeIsUnknownToTheServerAndNeverFires(GameTestHelper helper) {
+        for (String clientOnly : List.of("es:play_sound", "es:play_effect", "es:timed_effect")) {
+            assertTrue(helper, "the server does not register " + clientOnly, !NotifyTypes.has(clientOnly));
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("id", 7);
+        tag.putFloat("time", 0.5f);
+        tag.putString("type", "es:play_sound");
+        CompoundTag data = new CompoundTag();
+        data.putString("sound", "minecraft:entity.player.attack.sweep");
+        data.putFloat("volume", 0.5f);
+        tag.put("data", data);
+        NotifyEvent event = NotifyCodec.read(tag, NotifySource.CLIP);
+        assertTrue(helper, "it loads as an unknown notify", event.instance() instanceof UnknownNotify);
+        assertEq(helper, "and writes back byte for byte", tag, NotifyCodec.write(event));
+
+        List<String> heard = new ArrayList<>();
+        AnimGraphInstance instance = running(helper, playerBlueprint(), "unknown type", clipWithNotifies(event));
+        instance.addNotifyListener(fire -> heard.add(fire.phase() + ":" + fire.name()));
+        frame(instance, 0.6f);
+        assertEq(helper, "the crossing is seen by the listener, and nothing was called or thrown",
+                List.of("POINT:es:play_sound"), heard);
+        helper.succeed();
+    }
+
+    /** Throws from every phase, and records that it was asked. */
+    public static final class ThrowingState extends StateNotify<Void> {
+        static final List<String> CALLS = new ArrayList<>();
+        public static final NotifyType<ThrowingState> TYPE = NotifyTypes.register(
+                NotifyType.builder("es_test:thrower", NotifyKind.STATE, ThrowingState::new).build());
+
+        @Override
+        public NotifyType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public Void begin(NotifyContext ctx) {
+            CALLS.add("BEGIN");
+            throw new IllegalStateException("begin");
+        }
+
+        @Override
+        public void tick(NotifyContext ctx, @Nullable Void state) {
+            CALLS.add("TICK");
+            throw new IllegalStateException("tick");
+        }
+
+        @Override
+        public void end(NotifyContext ctx, @Nullable Void state) {
+            CALLS.add("END");
+            throw new IllegalStateException("end");
+        }
+
+        @Override
+        public CompoundTag save() {
+            return new CompoundTag();
+        }
+
+        @Override
+        public void load(CompoundTag tag) {
+        }
+    }
+
     // ---- fixtures
+
+    /** A named instant notify — Unreal's skeleton notify. */
+    private static NotifyEvent named(int id, float time, String name) {
+        return NotifyEvent.instant(id, time, 0, new NamedNotify(name));
+    }
+
+    /** A named window. */
+    private static NotifyEvent namedState(int id, float time, float duration, String name) {
+        return NotifyEvent.state(id, time, duration, 0, new NamedNotifyState(name));
+    }
 
     /** One-second looping clip on the spine, carrying whatever notifies the test wants. */
     private static Clip clipWithNotifies(NotifyEvent... notifies) {
@@ -665,7 +712,7 @@ public final class AnimNotifyGameTest {
         wire(event, handler, "next", set, "trigger");
     }
 
-    /** Compile, bind to the clips, and install the blueprint's own Event Graph. */
+    /** A compiled, instantiated graph with its Event Graph installed frozen, the way an entity gets it. */
     private static AnimGraphInstance running(GameTestHelper helper, AnimationBlueprint blueprint,
                                              String label, Clip... clips) {
         CompiledAnimGraph compiled = compile(helper, blueprint, label);

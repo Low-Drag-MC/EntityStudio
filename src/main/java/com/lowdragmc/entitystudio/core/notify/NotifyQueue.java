@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.notify;
 
+import com.lowdragmc.entitystudio.core.clip.Clip;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -9,8 +11,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * {@code FAnimNotifyQueue} ({@code AnimNotifyQueue.h}, filtering at {@code AnimNotifyQueue.cpp:53-78}).
  *
  * <p><b>Filled on whatever thread the update runs on, drained on the game thread.</b> That is the
- * whole design: the tree walk that finds a crossing may be on a worker, and a handler may spawn a
- * particle or deal damage, so the crossing is recorded here and the handler is called later, once
+ * whole design: the tree walk that finds a crossing may be on a worker, and a notify may spawn a
+ * particle or deal damage, so the crossing is recorded here and the notify is called later, once
  * the frame has joined — see {@link NotifyDispatcher}. Nothing here is synchronised because the
  * two halves are never concurrent: the queue belongs to one instance, the update fills it, the
  * dispatch that reads it runs after the update's join and before the next update's clear.
@@ -22,21 +24,21 @@ import java.util.concurrent.ThreadLocalRandom;
  *   <li>a sync-group <b>follower</b> is skipped unless the event says {@code triggerOnFollower};</li>
  *   <li>a <b>dedicated server</b> skips events that opted out of it;</li>
  *   <li>the source's <b>weight</b> has to reach the event's threshold;</li>
- *   <li>a point rolls its <b>chance</b>; a state never does.</li>
+ *   <li>an instant rolls its <b>chance</b>; a state never does.</li>
  * </ol>
  *
  * <p><b>A state is queued once per update</b> however many players crossed it ({@code AddUnique},
  * {@code AnimNotifyQueue.cpp:73}) — two players on the same clip are one active state, not two.
- * "The same" is {@link NotifyEvent#sameWindow}.
+ * "The same" is {@link NotifyRef#sameWindow}.
  */
 public final class NotifyQueue implements NotifyCollector {
 
     private final List<NotifyRef> refs = new ArrayList<>();
     private boolean dedicatedServer;
-
     // what collectFrom binds for the crossings it is about to receive — one set of fields rather
     // than a lambda per player per update
     private Object source;
+    private String sourceName = "";
     private float weight;
     private boolean sourceIsLeader;
     private int montageInstanceId;
@@ -75,20 +77,21 @@ public final class NotifyQueue implements NotifyCollector {
      * graph player, a blend-space sample and the editor's single-clip preview cannot disagree about
      * when a footstep fires.
      *
-     * @param clip           the source; must carry at least one notify or this returns at once
-     * @param prev           the raw, monotonic playhead before this update
-     * @param cur            the raw playhead after it
-     * @param loop           whether the source is cycling — the player's word, which may override the clip's
-     * @param weight         the source's share of the final pose this update
-     * @param sourceIsLeader whether the source leads its sync group (or is in none)
+     * @param clip              the source; must carry at least one notify or this returns at once
+     * @param prev              the raw, monotonic playhead before this update
+     * @param cur               the raw playhead after it
+     * @param loop              whether the source is cycling — the player's word, which may override the clip's
+     * @param weight            the source's share of the final pose this update
+     * @param sourceIsLeader    whether the source leads its sync group (or is in none)
      * @param montageInstanceId which montage play this is for, or {@code 0}
      */
-    public void collectFrom(com.lowdragmc.entitystudio.core.clip.Clip clip, float prev, float cur,
-                            boolean loop, float weight, boolean sourceIsLeader, int montageInstanceId) {
+    public void collectFrom(Clip clip, float prev, float cur, boolean loop, float weight,
+                            boolean sourceIsLeader, int montageInstanceId) {
         if (clip.notifyCount() == 0) {
             return;
         }
         this.source = clip;
+        this.sourceName = clip.name();
         this.weight = weight;
         this.sourceIsLeader = sourceIsLeader;
         this.montageInstanceId = montageInstanceId;
@@ -98,14 +101,14 @@ public final class NotifyQueue implements NotifyCollector {
     /** One crossing, from {@link #collectFrom}'s bound source. Public because it is the collector. */
     @Override
     public void accept(NotifyEvent event, float atTime, boolean reachedEnd) {
-        add(event, source, weight, atTime, reachedEnd, sourceIsLeader, montageInstanceId);
+        add(event, source, sourceName, weight, atTime, reachedEnd, sourceIsLeader, montageInstanceId);
     }
 
     /**
      * One crossing with everything stated. The filters live here; {@link #accept} is a thin call.
      */
-    public void add(NotifyEvent event, Object source, float weight, float atTime, boolean reachedEnd,
-                    boolean sourceIsLeader, int montageInstanceId) {
+    public void add(NotifyEvent event, Object source, String sourceName, float weight, float atTime,
+                    boolean reachedEnd, boolean sourceIsLeader, int montageInstanceId) {
         if (!sourceIsLeader && !event.triggerOnFollower()) {
             return;
         }
@@ -119,10 +122,11 @@ public final class NotifyQueue implements NotifyCollector {
             // a state seen twice in one update — two players, or two laps — is one state
             for (int i = 0; i < refs.size(); i++) {
                 NotifyRef existing = refs.get(i);
-                if (existing.montageInstanceId() == montageInstanceId && existing.event().sameWindow(event)) {
+                if (existing.sameWindow(montageInstanceId, sourceName, event)) {
                     if (reachedEnd && !existing.reachedEnd()) {
                         // the later crossing knows more: it saw the window close
-                        refs.set(i, new NotifyRef(event, source, weight, atTime, true, montageInstanceId));
+                        refs.set(i, new NotifyRef(event, source, sourceName, weight, atTime, true,
+                                montageInstanceId));
                     }
                     return;
                 }
@@ -131,7 +135,7 @@ public final class NotifyQueue implements NotifyCollector {
                 && ThreadLocalRandom.current().nextFloat() >= event.triggerChance()) {
             return;
         }
-        refs.add(new NotifyRef(event, source, weight, atTime, reachedEnd, montageInstanceId));
+        refs.add(new NotifyRef(event, source, sourceName, weight, atTime, reachedEnd, montageInstanceId));
     }
 
     /**

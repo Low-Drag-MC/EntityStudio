@@ -922,8 +922,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         consider(best, raw, tolerance, state.playhead());
         consider(best, raw, tolerance, 0f);
         consider(best, raw, tolerance, state.timelineDocument().duration());
-        if (state.timelineDocument() instanceof NotifyLanes lanes) {
-            for (ClipDocument.Notify notify : lanes.notifies()) {
+        if (state.timelineDocument() instanceof NotifyDocument lanes) {
+            for (ClipDocument.NotifyItem notify : lanes.notifies()) {
                 if (exclude == null || !exclude.contains(notify)) {
                     consider(best, raw, tolerance, notify.time());
                     if (notify.isState()) {

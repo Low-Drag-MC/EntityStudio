@@ -155,8 +155,9 @@ public final class MontageGameTest {
         assertEq(helper, "before the montage the slot shows the source", 1f, spineX(instance), EPS);
 
         Montage montage = montageOf(swing,
-                NotifyEvent.point(0.15f, "branch_hit").withTickType(NotifyTickType.BRANCHING_POINT),
-                NotifyEvent.point(0.3f, "queued_hit"));
+                NotifyEvent.instant(1, 0.15f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("branch_hit"))
+                        .withTickType(NotifyTickType.BRANCHING_POINT),
+                NotifyEvent.instant(2, 0.3f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("queued_hit")));
         int id = montages.play(montage);
         assertTrue(helper, "the montage started", id > 0 && montages.isPlaying(montage));
 

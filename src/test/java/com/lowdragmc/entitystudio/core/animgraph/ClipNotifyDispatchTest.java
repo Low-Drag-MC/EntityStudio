@@ -5,15 +5,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.notify.NotifyContext;
-import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandlers;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -25,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The far end of a clip notify on an {@link AnimGraphInstance}: an update <b>collects</b> what the
  * players crossed into the queue; {@link AnimGraphInstance#dispatchNotifies} <b>delivers</b> it —
- * to the {@link EventGraphRunner} for a named notify, to the handler for one that has its own.
+ * a named notify to the {@link EventGraphRunner}, a typed one to its own code.
  *
  * <p>Worth its own file because the hole this closes was <b>silence</b>, not a wrong answer: two
  * players and a state machine wrote into an event buffer and, outside these tests, nothing read
@@ -63,8 +58,8 @@ public class ClipNotifyDispatchTest {
 
     private static Clip footsteps() {
         return withNotifies("walk", "spine", 1f, true,
-                NotifyEvent.point(0.25f, "footstep_l").withArgs(args("foot", "left")),
-                NotifyEvent.point(0.75f, "footstep_r").withArgs(args("foot", "right")));
+                TestNotifies.point(0.25f, "footstep_l"),
+                TestNotifies.point(0.75f, "footstep_r"));
     }
 
     private static void frame(AnimGraphInstance inst, float dt) {
@@ -85,8 +80,6 @@ public class ClipNotifyDispatchTest {
         inst.dispatchNotifies(0.5f);
         assertEquals(List.of("footstep_l"), runner.names(), "delivered by the dispatch");
         assertEquals(NotifyPhase.POINT, runner.fires.get(0).phase());
-        assertEquals("left", runner.fires.get(0).event().args().getString("foot"),
-                "the author's args travel with it, as a compound rather than a string");
         assertEquals(0, inst.notifyQueue().size(), "which drained the queue");
 
         frame(inst, 0.5f);   // crosses 0.75
@@ -145,8 +138,9 @@ public class ClipNotifyDispatchTest {
         player.update(inst, 1f, 0.5f);
 
         assertEquals(1, inst.notifyQueue().size());
-        assertEquals("footstep_l", inst.notifyQueue().refs().get(0).event().name());
+        assertEquals("footstep_l", inst.notifyQueue().refs().get(0).event().label());
         assertEquals(1f, inst.notifyQueue().refs().get(0).weight(), 1e-6f, "and the share travels with it");
+        assertEquals("walk", inst.notifyQueue().refs().get(0).sourceName(), "and which asset it came from");
     }
 
     /**
@@ -161,7 +155,7 @@ public class ClipNotifyDispatchTest {
     void aLayersNotifyFiresInItsOwnBlueprintExactlyOnce() {
         Skeleton skeleton = skeleton3();
         Clip base = linearX("base", "spine", 0, 10, 1f, true);
-        Clip swing = withNotifies("swing", "spine", 1f, true, NotifyEvent.point(0.25f, "hit"));
+        Clip swing = withNotifies("swing", "spine", 1f, true, TestNotifies.point(0.25f, "hit"));
 
         AnimGraphInstance caller = AnimGraphBinding
                 .bind(compileOk(callerGraph()), skeleton, resolver(base, swing)).newInstance();
@@ -240,7 +234,7 @@ public class ClipNotifyDispatchTest {
 
     @Test
     void aWindowOnAClipBeginsTicksAndEndsThroughTheInstance() {
-        Clip clip = withNotifies("walk", "spine", 1f, true, NotifyEvent.state(0.3f, 0.2f, "window"));
+        Clip clip = withNotifies("walk", "spine", 1f, true, TestNotifies.state(0.3f, 0.2f, "window"));
         AnimGraphInstance inst = instanceWith(clip);
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
@@ -259,7 +253,7 @@ public class ClipNotifyDispatchTest {
     /** Resetting the instance — the transport's Stop — closes an open window as cut short. */
     @Test
     void resettingCutsAnOpenWindowShort() {
-        Clip clip = withNotifies("walk", "spine", 1f, true, NotifyEvent.state(0.3f, 0.5f, "window"));
+        Clip clip = withNotifies("walk", "spine", 1f, true, TestNotifies.state(0.3f, 0.5f, "window"));
         AnimGraphInstance inst = instanceWith(clip);
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
@@ -272,50 +266,13 @@ public class ClipNotifyDispatchTest {
         assertEquals(0, inst.notifyDispatcher().activeCount());
     }
 
-    // ---- handlers of their own -----------------------------------------------------------------
+    // ---- types of their own --------------------------------------------------------------------
 
-    /** A third-party kind, registered the way one would be. Static because a kind is a static fact. */
-    static final class Recorder implements NotifyHandler {
-        static final NotifyHandlerType<Recorder> TYPE = NotifyHandlers.register("es_test:junit_recorder", Recorder::new);
-        final List<String> calls = new ArrayList<>();
-        Object lastHost;
-
-        @Override
-        public NotifyHandlerType<?> type() {
-            return TYPE;
-        }
-
-        @Override
-        public void notify(NotifyContext ctx) {
-            calls.add("POINT:" + ctx.name());
-            lastHost = ctx.host();
-        }
-
-        @Override
-        public void begin(NotifyContext ctx) {
-            calls.add("BEGIN:" + ctx.name());
-        }
-
-        @Override
-        public void end(NotifyContext ctx) {
-            calls.add("END:" + ctx.name() + ":" + ctx.reachedEnd());
-        }
-
-        @Override
-        public CompoundTag save() {
-            return new CompoundTag();
-        }
-
-        @Override
-        public void load(CompoundTag tag) {
-        }
-    }
-
-    /** A handler on the event runs, and the Event Graph does <b>not</b> hear the same notify. */
+    /** A typed notify runs its own code, and the Event Graph does <b>not</b> hear it. */
     @Test
-    void aHandlerRunsInsteadOfTheEventGraph() {
-        Recorder recorder = new Recorder();
-        Clip clip = withNotifies("walk", "spine", 1f, true, NotifyEvent.point(0.25f, "hit").withHandler(recorder));
+    void aTypedNotifyRunsInsteadOfTheEventGraph() {
+        TestNotifies.Recording recorder = new TestNotifies.Recording("hit");
+        Clip clip = withNotifies("walk", "spine", 1f, true, TestNotifies.point(0.25f, recorder));
         AnimGraphInstance inst = instanceWith(clip);
         RecordingRunner runner = new RecordingRunner();
         inst.setEventGraph(runner);
@@ -326,135 +283,62 @@ public class ClipNotifyDispatchTest {
 
         assertEquals(List.of("POINT:hit"), recorder.calls);
         assertTrue(runner.fires.isEmpty(), "exclusive: the graph did not get it");
-        assertSame(host, recorder.lastHost, "and the handler was told what it is playing on");
+        assertSame(host, recorder.lastHost, "and the notify was told what it is playing on");
+        assertSame(inst, recorder.contexts.get(0).namedTarget(), "and where a named one would have gone");
     }
 
     /**
-     * A handler that throws is disabled and does not take the frame down — with three parts that
-     * each used to be invisible:
-     *
-     * <ul>
-     *   <li>⚠️ <b>It is called exactly once.</b> The old shape counted the calls on the handler and
-     *       never looked at the number, so a mute that did not mute — a handler throwing on every
-     *       crossing for every entity, which is what the latch exists to stop — passed.</li>
-     *   <li>⚠️ <b>Per handler KIND, not per instance.</b> A footstep that throws must not take the
-     *       damage window's handler down with it.</li>
-     *   <li>⚠️ <b>An END still reaches the muted kind</b>, so a window that opened before the
-     *       failure is closed rather than left open for good.</li>
-     * </ul>
+     * A type that throws is logged once and <b>survived</b>: it keeps being called — a window
+     * whose begin threw still gets its end — and the notify after it is not silenced. The previous
+     * design muted the kind for the instance's lifetime, which turned one bad footstep into a
+     * damage window that never closed.
      */
     @Test
-    void aThrowingHandlerIsMutedPerKindOnceAndStillHearsAnEnd() {
-        List<String> bombCalls = new ArrayList<>();
-        NotifyHandler bomb = new NotifyHandler() {
-            @Override
-            public NotifyHandlerType<?> type() {
-                return NotifyHandlers.register("es_test:bomb", () -> this);
-            }
-
-            @Override
-            public void notify(NotifyContext ctx) {
-                bombCalls.add("POINT:" + ctx.name());
-                throw new IllegalStateException("boom");
-            }
-
-            @Override
-            public void begin(NotifyContext ctx) {
-                bombCalls.add("BEGIN:" + ctx.name());
-            }
-
-            @Override
-            public void tick(NotifyContext ctx) {
-                bombCalls.add("TICK:" + ctx.name());
-            }
-
-            @Override
-            public void end(NotifyContext ctx) {
-                bombCalls.add("END:" + ctx.name() + ":" + ctx.reachedEnd());
-            }
-
-            @Override
-            public CompoundTag save() {
-                return new CompoundTag();
-            }
-
-            @Override
-            public void load(CompoundTag tag) {
-            }
-        };
-        Recorder calm = new Recorder();   // a different kind entirely — es_test:junit_recorder
+    void aThrowingTypeIsSurvivedAndStillHearsItsEnd() {
+        TestNotifies.Bomb bomb = new TestNotifies.Bomb();
+        TestNotifies.InstantBomb instant = new TestNotifies.InstantBomb();
+        TestNotifies.Recording calm = new TestNotifies.Recording("calm");
+        TestNotifies.RecordingState calmWindow = new TestNotifies.RecordingState("cw");
         Clip clip = withNotifies("walk", "spine", 1f, true,
-                NotifyEvent.state(0.1f, 0.3f, "w").withHandler(bomb),
-                NotifyEvent.point(0.2f, "boom").withHandler(bomb),
-                NotifyEvent.point(0.6f, "again").withHandler(bomb),
-                NotifyEvent.state(0.75f, 0.15f, "cw").withHandler(calm),
-                NotifyEvent.point(0.8f, "calm").withHandler(calm));
+                TestNotifies.state(0.1f, 0.3f, bomb),
+                TestNotifies.point(0.2f, instant),
+                TestNotifies.point(0.6f, instant),
+                TestNotifies.state(0.75f, 0.15f, calmWindow),
+                TestNotifies.point(0.8f, calm));
         AnimGraphInstance inst = instanceWith(clip);
         List<String> seen = new ArrayList<>();
         inst.addNotifyListener(fire -> seen.add(fire.name() + ":" + fire.phase()));
 
         assertDoesNotThrow(() -> {
-            frame(inst, 0.15f);   // 0.15: w begins and ticks
-            frame(inst, 0.15f);   // 0.30: "boom" throws — that kind is muted from here
-            frame(inst, 0.2f);    // 0.50: w still queued, but its tick is muted
-            frame(inst, 0.2f);    // 0.70: w's window is behind the playhead, and "again" is crossed
+            frame(inst, 0.15f);   // 0.15: w begins (throws) and ticks (throws)
+            frame(inst, 0.15f);   // 0.30: the instant throws
+            frame(inst, 0.2f);    // 0.50: w still open, ticks (throws)
+            frame(inst, 0.2f);    // 0.70: w's window is behind the playhead (end throws), the instant again
             frame(inst, 0.2f);    // 0.90: cw begins, "calm" fires
             frame(inst, 0.05f);   // 0.95: cw's window is behind the playhead
         });
 
-        assertEquals(List.of("BEGIN:w", "TICK:w", "POINT:boom", "END:w:true"), bombCalls,
-                "one throw, nothing after it except the end of the window it had already opened");
-        assertEquals(List.of("POINT:calm", "BEGIN:cw", "END:cw:true"), calm.calls,
-                "and a handler of another kind is untouched by it");
-        assertTrue(seen.contains("again:POINT"),
-                "the delivery the muted handler did not run still happened: " + seen);
-        assertTrue(seen.contains("w:END"), "and so did the end: " + seen);
+        assertEquals(List.of("BEGIN:es_test:bomb", "TICK:es_test:bomb", "TICK:es_test:bomb", "TICK:es_test:bomb",
+                "END:es_test:bomb:true"), bomb.calls, "every phase was attempted, throw or no throw");
+        assertEquals(2, instant.calls, "a throwing instant is still called the next time it is crossed");
+        assertEquals(List.of("POINT:calm"), calm.calls, "a type that behaves is untouched");
+        assertEquals(List.of("BEGIN:cw:0.15", "TICK:cw:0.2", "END:cw:true:ticks=1"), calmWindow.calls);
+        assertTrue(seen.contains("es_test:bomb:END"), "and the listeners saw the end: " + seen);
     }
 
-    /** The editor preview honours a handler's "not in the editor"; a named notify ignores the flag. */
+    /** The editor preview honours an event's Fire In Editor; the world ignores the flag. */
     @Test
-    void aPreviewSkipsAHandlerThatSaysNotInTheEditor() {
-        NotifyHandler shy = new NotifyHandler() {
-            int calls;
-
-            @Override
-            public NotifyHandlerType<?> type() {
-                return NotifyHandlers.register("es_test:shy", () -> this);
-            }
-
-            @Override
-            public boolean shouldFireInEditor() {
-                return false;
-            }
-
-            @Override
-            public void notify(NotifyContext ctx) {
-                calls++;
-            }
-
-            @Override
-            public CompoundTag save() {
-                return new CompoundTag();
-            }
-
-            @Override
-            public void load(CompoundTag tag) {
-            }
-
-            @Override
-            public String toString() {
-                return "calls=" + calls;
-            }
-        };
-        Clip clip = withNotifies("walk", "spine", 1f, true, NotifyEvent.point(0.25f, "a").withHandler(shy));
+    void aPreviewSkipsAnEventThatSaysNotInTheEditor() {
+        TestNotifies.Recording shy = new TestNotifies.Recording("a");
+        Clip clip = withNotifies("walk", "spine", 1f, true, TestNotifies.point(0.25f, shy).withFireInEditor(false));
         AnimGraphInstance preview = instanceWith(clip);
         preview.setNotifyEnvironment(true, false);
         frame(preview, 0.5f);
-        assertEquals("calls=0", shy.toString(), "not in a preview");
+        assertTrue(shy.calls.isEmpty(), "not in a preview");
 
         AnimGraphInstance world = instanceWith(clip);
         frame(world, 0.5f);
-        assertEquals("calls=1", shy.toString(), "in the world");
+        assertEquals(List.of("POINT:a"), shy.calls, "in the world");
     }
 
     /** A listener sees every delivery, after whoever handled it. */
@@ -465,12 +349,5 @@ public class ClipNotifyDispatchTest {
         inst.addNotifyListener(fire -> seen.add(fire.name()));
         frame(inst, 1f);
         assertEquals(List.of("footstep_l", "footstep_r"), seen);
-    }
-
-    /** A one-key argument compound, so a fixture can say what it is carrying. */
-    private static CompoundTag args(String key, String value) {
-        CompoundTag tag = new CompoundTag();
-        tag.putString(key, value);
-        return tag;
     }
 }

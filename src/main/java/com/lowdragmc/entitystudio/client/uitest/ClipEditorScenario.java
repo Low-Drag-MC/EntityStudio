@@ -222,11 +222,14 @@ public class ClipEditorScenario implements UIScenario {
 
         // ---- 6. author a notify on the new timeline, save, and read the file back
         s.settleMs(400)
-                .step("add a notify from the Notifies row's own add button", ctx -> {
+                .step("add a notify at the playhead on the first track", ctx -> {
                     ClipEditorView view = copyView(ctx);
                     ctx.require("the copy is open", view != null);
                     view.state().setPlayhead(NOTIFY_AT);
-                    pressIn(ctx, view, "es_clip_add_notifies");
+                    var lane = new com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane(0,
+                            view.state().document.notifyTrackNames().get(0));
+                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor.INSTANCE.addNotify(
+                            view.timeline(), lane, view.timeline().stateForTest(lane), NOTIFY_AT);
                 })
                 .settleMs(400)
                 .check("one notify landed on the playhead", ctx -> {

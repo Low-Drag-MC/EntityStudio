@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.core.montage;
 
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -39,10 +39,6 @@ public final class MontageInstance {
 
     enum SubStepResult { MOVED, NOT_MOVED, INVALID_SECTION }
 
-    /** One active branching-point state, with the notify-instance id its begin was given. */
-    record ActiveState(NotifyEvent event, int notifyInstanceId) {
-    }
-
     private final MontagePlayer player;
     private final Montage montage;
     private final int instanceId;
@@ -72,7 +68,6 @@ public final class MontageInstance {
     private boolean enableAutoBlendOut = true;
     private final int[] nextSections;
     private final int[] prevSections;
-    private final List<ActiveState> activeStateBranchingPoints = new ArrayList<>();
     private boolean terminated;
 
     // ---- FMontageSubStepper ----
@@ -319,18 +314,21 @@ public final class MontageInstance {
     }
 
     /**
-     * {@code Terminate}: end the active branching-point states (as not reached), queue
+     * {@code Terminate}: end the open branching-point windows (as not reached), queue
      * {@code OnMontageEnded}, and forget the montage. Idempotent.
      */
     void terminate() {
         if (terminated) {
             return;
         }
-        for (int i = activeStateBranchingPoints.size() - 1; i >= 0; i--) {
-            ActiveState state = activeStateBranchingPoints.get(i);
-            player.fireBranchingPoint(this, state.event(), NotifyPhase.END, false, 0f, state.notifyInstanceId());
+        BranchingPointSink sink = player.notifySink();
+        int[] stateIndices = montage.branchingStateNotifyIndices();
+        for (int i = stateIndices.length - 1; i >= 0; i--) {
+            NotifyEvent event = montage.notify(stateIndices[i]);
+            if (sink.isActive(this, event)) {
+                sink.end(this, event, false);
+            }
         }
-        activeStateBranchingPoints.clear();
         terminated = true;
         player.queueEnded(montage, instanceId, interrupted);
     }
@@ -495,14 +493,7 @@ public final class MontageInstance {
             return;
         }
         if (!interrupted) {
-            for (int i = 0; i < activeStateBranchingPoints.size(); i++) {
-                ActiveState state = activeStateBranchingPoints.get(i);
-                player.fireBranchingPoint(this, state.event(), NotifyPhase.TICK, false, deltaSeconds,
-                        state.notifyInstanceId());
-                if (terminated) {
-                    return;
-                }
-            }
+            player.notifySink().tick(this, deltaSeconds);
         }
     }
 
@@ -606,23 +597,23 @@ public final class MontageInstance {
         if (stateIndices.length == 0) {
             return true;
         }
-        for (int i = activeStateBranchingPoints.size() - 1; i >= 0; i--) {
-            ActiveState state = activeStateBranchingPoints.get(i);
-            NotifyEvent event = state.event();
+        BranchingPointSink sink = player.notifySink();
+        // end what the playhead left, then begin what it entered — two passes, like Unreal's
+        for (int i = stateIndices.length - 1; i >= 0; i--) {
+            NotifyEvent event = montage.notify(stateIndices[i]);
             boolean active = currentTrackPos > event.time() && currentTrackPos <= event.endTime();
-            if (!active) {
-                player.fireBranchingPoint(this, event, NotifyPhase.END, true, 0f, state.notifyInstanceId());
+            if (!active && sink.isActive(this, event)) {
+                sink.end(this, event, true);
                 if (terminated) {
                     return false;
                 }
-                activeStateBranchingPoints.remove(i);
             }
         }
         for (int index : stateIndices) {
             NotifyEvent event = montage.notify(index);
             boolean active = currentTrackPos > event.time() && currentTrackPos <= event.endTime();
-            if (active && !isActiveState(event)) {
-                beginState(event);
+            if (active && !sink.isActive(this, event)) {
+                sink.begin(this, event);
                 if (terminated) {
                     return false;
                 }
@@ -635,41 +626,16 @@ public final class MontageInstance {
     private void branchingPointEventHandler(int marker) {
         Montage.BranchingPoint point = montage.branchingPoint(marker);
         NotifyEvent event = montage.notify(point.notifyIndex());
+        BranchingPointSink sink = player.notifySink();
         if (event.isState()) {
             if (point.begin()) {
-                if (!isActiveState(event)) {
-                    beginState(event);
-                }
-            } else {
-                for (int i = 0; i < activeStateBranchingPoints.size(); i++) {
-                    ActiveState state = activeStateBranchingPoints.get(i);
-                    if (state.event() == event) {
-                        player.fireBranchingPoint(this, event, NotifyPhase.END, true, 0f, state.notifyInstanceId());
-                        if (!terminated) {
-                            activeStateBranchingPoints.remove(i);
-                        }
-                        break;
-                    }
-                }
+                sink.begin(this, event);   // a no-op if already open
+            } else if (sink.isActive(this, event)) {
+                sink.end(this, event, true);
             }
         } else {
-            player.fireBranchingPoint(this, event, NotifyPhase.POINT, false, 0f, player.nextNotifyInstanceId());
+            sink.point(this, event);
         }
-    }
-
-    private void beginState(NotifyEvent event) {
-        int notifyInstanceId = player.nextNotifyInstanceId();
-        activeStateBranchingPoints.add(new ActiveState(event, notifyInstanceId));
-        player.fireBranchingPoint(this, event, NotifyPhase.BEGIN, false, 0f, notifyInstanceId);
-    }
-
-    private boolean isActiveState(NotifyEvent event) {
-        for (int i = 0; i < activeStateBranchingPoints.size(); i++) {
-            if (activeStateBranchingPoints.get(i).event() == event) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @Override

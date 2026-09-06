@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 
 import java.util.Arrays;
@@ -18,6 +19,8 @@ public final class Clip {
     private final boolean loop;
     private final Track[] tracks;
     private final NotifyEvent[] notifies;
+    /** Covers every {@link NotifyEvent#track()}; at least one. See {@link NotifyTrack}. */
+    private final NotifyTrack[] notifyTracks;
     private final ClipCurve[] curves;
     private final SyncMarker[] syncMarkers;
     private final RootMotionTrack rootMotion;   // nullable
@@ -50,10 +53,17 @@ public final class Clip {
 
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion, false);
+        this(name, duration, loop, tracks, notifies, NO_NOTIFY_TRACKS, curves, syncMarkers, rootMotion, false);
+    }
+
+    /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
+    public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
+                NotifyTrack[] notifyTracks, ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
+        this(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, false);
     }
 
     private Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
+                 NotifyTrack[] notifyTracks,
                  ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion, boolean enableRootMotion) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
@@ -64,13 +74,13 @@ public final class Clip {
         }
         for (NotifyEvent notify : notifies) {
             if (notify.time() < 0 || notify.time() > duration) {
-                throw new IllegalArgumentException("notify '" + notify.name() + "' at " + notify.time()
+                throw new IllegalArgumentException("notify '" + notify.label() + "' at " + notify.time()
                         + " outside [0, " + duration + "]");
             }
             // the same rule tracks obey: a window that closes after the clip has ended describes
             // something the clip cannot play
             if (notify.endTime() > duration + 1e-4f) {
-                throw new IllegalArgumentException("notify '" + notify.name() + "' ends at "
+                throw new IllegalArgumentException("notify '" + notify.label() + "' ends at "
                         + notify.endTime() + " > duration " + duration);
             }
         }
@@ -101,6 +111,7 @@ public final class Clip {
         // Unreal's TrackIndex means at runtime ("sorting priority", AnimTypes.h:358).
         Arrays.sort(this.notifies, Comparator.comparingDouble(NotifyEvent::time)
                 .thenComparingInt(NotifyEvent::track));
+        this.notifyTracks = NotifyTrack.covering(notifyTracks.clone(), this.notifies);
         // ⚠️ Sorted, and every lookup depends on it: the follower search walks forward from a
         // matched previous marker to find the next one, so an out-of-order array would hand back a
         // pair that brackets nothing and a position between them that means nothing.
@@ -114,11 +125,12 @@ public final class Clip {
         if (on == enableRootMotion) {
             return this;
         }
-        return new Clip(name, duration, loop, tracks, notifies, curves, syncMarkers, rootMotion, on);
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, on);
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
     private static final SyncMarker[] NO_MARKERS = new SyncMarker[0];
+    private static final NotifyTrack[] NO_NOTIFY_TRACKS = new NotifyTrack[0];
     /** For a caller with nothing to say — most importers and most fixtures. */
     public static final NotifyEvent[] NO_NOTIFIES = new NotifyEvent[0];
 
@@ -130,6 +142,10 @@ public final class Clip {
     /** Sorted by time, then track. */
     public int notifyCount() { return notifies.length; }
     public NotifyEvent notify(int index) { return notifies[index]; }
+    /** The named notify tracks; always covers every notify's track index. */
+    public int notifyTrackCount() { return notifyTracks.length; }
+    public NotifyTrack notifyTrack(int index) { return notifyTracks[index]; }
+    public NotifyTrack[] notifyTracks() { return notifyTracks.clone(); }
 
     /** Sorted by time. See {@link SyncMarker} for why these are not events. */
     public int syncMarkerCount() { return syncMarkers.length; }

@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -77,6 +78,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private PrefabInstance previewTree;
     @Nullable
     private AnimationBlueprintComponent driver;
+    /** The preview's particle scene, for effect notifies; null on a headless server. */
+    @Nullable
+    private PreviewEffects effects;
     private String builtFrom = NEVER_BUILT;
 
     /** The graph the driver runs, rebuilt when the preview slot changes; identity is what the driver watches. */
@@ -120,7 +124,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             layout.widthPercent(100);
             layout.flex(1);
         });
-        sceneEditor.scene.createScene(new TrackedDummyWorld()).setTickWorld(true).useCacheBuffer();
+        // Photon's particle manager on the level BEFORE createScene copies it into the renderer;
+        // an effect notify the montage crosses plays into it (PreviewEffects)
+        TrackedDummyWorld level = new TrackedDummyWorld();
+        effects = PreviewEffects.attach(level);
+        sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ BEFORE, never after: Scene.createScene has claimed the after-slot for the pass that
         // draws and advances every scene object — see ClipPreviewPanel for what taking it costs
         sceneEditor.scene.setBeforeWorldRender(scene -> drawGrid());
@@ -404,13 +412,15 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** A delivery the preview just made, back to the document object the timeline drew. */
     private void onNotifyFired(NotifyFire fire) {
-        var event = fire.event();
-        for (ClipDocument.Notify notify : state.document.notifies()) {
-            if (notify.name().equals(event.name()) && notify.track() == event.track()
-                    && Math.abs(notify.time() - event.time()) <= MontageDocument.TIME_EPSILON
-                    && Math.abs(notify.duration() - event.duration()) <= MontageDocument.TIME_EPSILON) {
-                state.notifyFired(notify, fire.phase());
-            }
+        // by id, and only for the montage's own track: a segment clip's notify carries the clip's
+        // ids, which are another document's
+        if (fire.ref().source() != state.document.toAsset()
+                && !(fire.ref().source() instanceof com.lowdragmc.entitystudio.core.montage.Montage)) {
+            return;
+        }
+        ClipDocument.NotifyItem notify = state.document.notifyById(fire.event().id());
+        if (notify != null) {
+            state.notifyFired(notify, fire.phase());
         }
     }
 
@@ -490,6 +500,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         AnimationBlueprintComponent current = driver;
         if (current != null) {
             current.montages().terminateAll();
+            // terminateAll closes the branching-point windows; the queued ones — a Timed Effect on
+            // a montage track — would otherwise stay open until the next dispatch, which a stopped
+            // preview never makes
+            if (current.instance() != null) {
+                current.instance().endNotifyStates();
+            }
         }
         if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
             placeHostAt(0f);
@@ -552,6 +568,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // the same swap the blueprint preview makes, with the by-name rebind when the skeleton is
         // not the subject's own
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
+        component.putNotifyService(PreviewEffects.class, effects);
         // the body root motion moves, and where it stands now — Loop and Reset brings it back here
         host = built.driverHost();
         hostHomePosition.set(host.transform().localPosition());
@@ -626,6 +643,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     // ------------------------------------------------------------------ accessors
 
     /** The blueprint component posing the preview, or null while no source model resolves. */
+    /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
+    @Nullable
+    public PreviewEffects previewEffects() {
+        return effects;
+    }
+
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;

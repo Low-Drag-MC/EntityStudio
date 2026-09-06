@@ -1,285 +1,325 @@
 package com.lowdragmc.entitystudio.core.notify;
 
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@link NotifyDispatcher}: the order Unreal's {@code TriggerAnimNotifies} makes its calls in, and
- * the bookkeeping that lets a state notify have a begin and an end at all.
+ * {@link NotifyDispatcher}: Unreal's order, one table of windows, the state a window carries
+ * from begin to end, and a type that throws being survived rather than obeyed.
  */
 class NotifyDispatcherTest {
 
-    private static final Object CLIP = new Object();
+    private static final Object SOURCE = "clip";
 
-    /** A queue holding these crossings, in this order; a name ending in {@code !} reached its end. */
-    private static NotifyQueue queueOf(NotifyEvent... events) {
-        NotifyQueue queue = new NotifyQueue();
-        for (NotifyEvent event : events) {
-            queue.add(event, CLIP, 1f, 0f, false, true, 0);
-        }
-        return queue;
+    private static void queue(NotifyQueue queue, NotifyEvent event, float atTime, boolean reachedEnd) {
+        queue.add(event, SOURCE, "clip", 1f, atTime, reachedEnd, true, 0);
     }
 
-    private static NotifyQueue reachedEnd(NotifyQueue queue, NotifyEvent event) {
-        queue.add(event, CLIP, 1f, 0f, true, true, 0);
-        return queue;
+    private static void queue(NotifyQueue queue, NotifyEvent event, int montageId) {
+        queue.add(event, SOURCE, "clip", 1f, event.time(), false, true, montageId);
     }
 
-    /** The same crossings, attributed to montage play {@code instanceId} rather than to a clip player. */
-    private static NotifyQueue queueFrom(int instanceId, NotifyEvent... events) {
-        NotifyQueue queue = new NotifyQueue();
-        for (NotifyEvent event : events) {
-            queue.add(event, CLIP, 1f, 0f, false, true, instanceId);
-        }
-        return queue;
-    }
-
-    private static List<String> fired(NotifyDispatcher dispatcher, NotifyQueue queue, float dt) {
-        List<String> out = new ArrayList<>();
-        dispatcher.dispatch(queue, dt, fire -> out.add(fire.name() + ":" + fire.phase()
-                + (fire.phase() == NotifyPhase.END ? (fire.reachedEnd() ? "!" : "x") : "")));
-        return out;
+    /** Every delivery, as {@code label:PHASE}. */
+    private static List<String> listen(NotifyDispatcher dispatcher) {
+        List<String> seen = new ArrayList<>();
+        dispatcher.addListener(fire -> seen.add(fire.name() + ":" + fire.phase()));
+        return seen;
     }
 
     @Test
-    void aPointFiresOncePerCrossingInQueueOrder() {
+    void anInstantFiresOncePerCrossingInQueueOrder() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent a = NotifyEvent.point(0.1f, "a");
-        NotifyEvent b = NotifyEvent.point(0.2f, "b");
-        assertEquals(List.of("a:POINT", "b:POINT"), fired(dispatcher, queueOf(a, b), 0.1f));
-        assertEquals(List.of(), fired(dispatcher, queueOf(), 0.1f), "nothing lingers");
+        TestNotifies.Recording a = new TestNotifies.Recording("a");
+        TestNotifies.Recording b = new TestNotifies.Recording("b");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.point(0.5f, b), 0.5f, false);
+        queue(queue, TestNotifies.point(0.2f, a), 0.2f, false);
+        List<String> seen = listen(dispatcher);
+        dispatcher.dispatch(queue, 0.5f);
+        assertEquals(List.of("b:POINT", "a:POINT"), seen, "queue order — the queue was built in crossing order");
+        assertEquals(List.of("POINT:b"), b.calls);
+        assertEquals(List.of("POINT:a"), a.calls);
+        assertTrue(queue.isEmpty(), "the dispatch drained the queue");
     }
 
-    /** Begin on first sight, tick every dispatch it is mentioned, end the first dispatch it is not. */
     @Test
-    void aStateBeginsTicksAndEnds() {
+    void aStateBeginsTicksAndEndsWithItsStatePassedAlong() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        assertEquals(List.of("w:BEGIN", "w:TICK"), fired(dispatcher, queueOf(w), 0.1f));
-        assertEquals(List.of("w:TICK"), fired(dispatcher, queueOf(w), 0.1f));
-        assertEquals(List.of("w:TICK"), fired(dispatcher, reachedEnd(queueOf(), w), 0.1f),
-                "reported as reaching its end, still ticking");
-        assertEquals(List.of("w:END!"), fired(dispatcher, queueOf(), 0.1f), "gone: ended, and it played through");
+        TestNotifies.RecordingState w = new TestNotifies.RecordingState("w");
+        NotifyEvent window = TestNotifies.state(0.3f, 0.2f, w);
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 0.4f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        queue(queue, window, 0.6f, true);
+        dispatcher.dispatch(queue, 0.2f);
+        dispatcher.dispatch(queue, 0.2f);   // not mentioned: gone
+        assertEquals(List.of("BEGIN:w:0.2", "TICK:w:0.1", "TICK:w:0.2", "END:w:true:ticks=2"), w.calls);
         assertEquals(0, dispatcher.activeCount());
     }
 
-    /** A state that vanishes without ever reaching its end was cut short. */
     @Test
     void aStateCutShortEndsWithReachedEndFalse() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        fired(dispatcher, queueOf(w), 0.1f);
-        assertEquals(List.of("w:ENDx"), fired(dispatcher, queueOf(), 0.1f));
+        TestNotifies.RecordingState w = new TestNotifies.RecordingState("w");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.state(0.3f, 0.5f, w), 0.4f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        dispatcher.dispatch(queue, 0.1f);   // vanished without ever reaching its end
+        assertEquals("END:w:false:ticks=1", w.calls.get(w.calls.size() - 1));
     }
 
-    /**
-     * The order that matters: points, then ends, then begins, then ticks — a window replacing
-     * another on the same frame sees the old one close before the new one opens.
-     */
     @Test
     void endsComeBeforeBeginsAndBeforeTicks() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent old = NotifyEvent.state(0.0f, 0.3f, "old");
-        NotifyEvent fresh = NotifyEvent.state(0.3f, 0.3f, "fresh");
-        NotifyEvent p = NotifyEvent.point(0.3f, "p");
-        fired(dispatcher, reachedEnd(queueOf(), old), 0.1f);   // old is active, and reached its end
-        assertEquals(List.of("p:POINT", "old:END!", "fresh:BEGIN", "fresh:TICK"),
-                fired(dispatcher, queueOf(p, fresh), 0.1f));
+        List<String> seen = listen(dispatcher);
+        NotifyEvent first = TestNotifies.state(0.1f, 0.2f, "first");
+        NotifyEvent second = TestNotifies.state(0.3f, 0.2f, "second");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, first, 0.2f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        seen.clear();
+        queue(queue, second, 0.35f, false);   // first is gone, second is new, in one update
+        dispatcher.dispatch(queue, 0.15f);
+        assertEquals(List.of("first:END", "second:BEGIN", "second:TICK"), seen);
     }
 
-    /** The same event mentioned twice in one queue is one state — two players, or two laps. */
     @Test
-    void oneEventIsOneStateHoweverManyTimesItIsQueued() {
+    void oneEventIsOneWindowHoweverManyTimesItIsQueued() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        assertEquals(List.of("w:BEGIN", "w:TICK"), fired(dispatcher, queueOf(w, w), 0.1f));
+        List<String> seen = listen(dispatcher);
+        NotifyEvent window = TestNotifies.state(0.3f, 0.2f, "w");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 0.4f, false);
+        queue(queue, window, 0.45f, false);   // a second player on the same clip
+        dispatcher.dispatch(queue, 0.1f);
+        assertEquals(List.of("w:BEGIN", "w:TICK"), seen);
         assertEquals(1, dispatcher.activeCount());
     }
 
-    /**
-     * "The same window" is name, lane and span — not identity. The editor rebuilds a clip on every
-     * edit, and a window that ended and began again each time the author touched an unrelated key
-     * would flicker for no reason; two windows that differ in where they sit are two.
-     */
+    /** The editor rebuilds the asset on every edit; the id is what says "the same window". */
     @Test
-    void theSameWindowFromARebuiltClipIsStillOneState() {
+    void theSameWindowFromARebuiltClipIsStillOneWindow() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent one = NotifyEvent.state(0.1f, 0.5f, "w");
-        NotifyEvent again = NotifyEvent.state(0.1f, 0.5f, "w");
-        NotifyEvent elsewhere = NotifyEvent.state(0.2f, 0.5f, "w");
-        assertEquals(List.of("w:BEGIN", "w:TICK"), fired(dispatcher, queueOf(one), 0.1f));
-        assertEquals(List.of("w:TICK"), fired(dispatcher, queueOf(again), 0.1f), "a rebuilt clip's copy continues it");
-        assertEquals(List.of("w:BEGIN", "w:TICK", "w:TICK"), fired(dispatcher, queueOf(again, elsewhere), 0.1f),
-                "a differently placed window with the same name is its own state");
-        assertEquals(2, dispatcher.activeCount());
-        assertTrue(dispatcher.isActive(one));
-        assertTrue(dispatcher.isActive(elsewhere));
+        List<String> seen = listen(dispatcher);
+        NotifyEvent before = TestNotifies.state(0.3f, 0.2f, "w");
+        NotifyEvent after = NotifyEvent.state(before.id(), 0.3f, 0.2f, 0, new TestNotifies.NamedState("w"));
+        assertNotEquals(before, after, "a different record …");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, before, 0.4f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        queue(queue, after, 0.45f, false);
+        dispatcher.dispatch(queue, 0.05f);
+        assertEquals(List.of("w:BEGIN", "w:TICK", "w:TICK"), seen, "… but the same window: no second begin");
     }
 
-    /** A state keeps one instance id from begin to end; a point gets a fresh one every crossing. */
     @Test
     void instanceIdsAreStablePerActivation() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        NotifyEvent p = NotifyEvent.point(0.1f, "p");
-        List<NotifyFire> fires = new ArrayList<>();
-        dispatcher.dispatch(queueOf(w, p), 0.1f, fires::add);
-        dispatcher.dispatch(queueOf(w, p), 0.1f, fires::add);
-        dispatcher.dispatch(queueOf(), 0.1f, fires::add);
-        int begin = fires.stream().filter(f -> f.phase() == NotifyPhase.BEGIN).findFirst().orElseThrow().instanceId();
-        int end = fires.stream().filter(f -> f.phase() == NotifyPhase.END).findFirst().orElseThrow().instanceId();
-        assertEquals(begin, end, "one activation, one id");
-        List<Integer> points = fires.stream().filter(f -> f.phase() == NotifyPhase.POINT).map(NotifyFire::instanceId).toList();
-        assertNotEquals(points.get(0), points.get(1), "two crossings, two ids");
-        assertTrue(fires.stream().filter(f -> f.phase() == NotifyPhase.TICK).allMatch(f -> f.instanceId() == begin));
-    }
-
-    /** The tick reports the dispatch's delta; the begin reports the window's length. */
-    @Test
-    void phasesCarryTheirNumbers() {
-        NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        List<NotifyFire> fires = new ArrayList<>();
-        dispatcher.dispatch(queueOf(w), 0.25f, fires::add);
-        assertEquals(NotifyPhase.BEGIN, fires.get(0).phase());
-        assertEquals(0.5f, fires.get(0).totalDuration(), 1e-6f);
-        assertEquals(NotifyPhase.TICK, fires.get(1).phase());
-        assertEquals(0.25f, fires.get(1).frameDelta(), 1e-6f);
+        List<Integer> ids = new ArrayList<>();
+        dispatcher.addListener(fire -> ids.add(fire.instanceId()));
+        NotifyEvent window = TestNotifies.state(0.3f, 0.2f, "w");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 0.4f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        queue(queue, window, 0.45f, false);
+        dispatcher.dispatch(queue, 0.05f);
+        dispatcher.dispatch(queue, 0.05f);
+        assertEquals(4, ids.size(), "begin, tick, tick, end");
+        assertEquals(1, ids.stream().distinct().count(), "one activation, one id");
+        queue(queue, window, 0.4f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        assertNotEquals(ids.get(0), ids.get(4), "the next activation gets a fresh id");
     }
 
     @Test
     void endAllCutsEveryOpenWindowShort() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent a = NotifyEvent.state(0.1f, 0.5f, "a");
-        NotifyEvent b = NotifyEvent.state(0.1f, 0.5f, "b");
-        fired(dispatcher, reachedEnd(queueOf(b), a), 0.1f);
-        List<String> out = new ArrayList<>();
-        dispatcher.endAll(fire -> out.add(fire.name() + ":" + fire.phase() + (fire.reachedEnd() ? "!" : "x")));
-        assertEquals(2, out.size());
-        assertTrue(out.stream().allMatch(s -> s.endsWith("ENDx")), "cut short, whatever the last crossing said: " + out);
+        TestNotifies.RecordingState a = new TestNotifies.RecordingState("a");
+        TestNotifies.RecordingState b = new TestNotifies.RecordingState("b");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.state(0.1f, 0.5f, a), 0.2f, false);
+        queue(queue, TestNotifies.state(0.1f, 0.5f, b), 0.2f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        dispatcher.endAll();
         assertEquals(0, dispatcher.activeCount());
+        assertEquals("END:a:false:ticks=1", a.calls.get(a.calls.size() - 1));
+        assertEquals("END:b:false:ticks=1", b.calls.get(b.calls.size() - 1));
     }
 
-    /**
-     * A sink runs author code, and that code may stop the animation — {@code endAll} on this very
-     * dispatcher, from inside a dispatch. Nothing throws, and every state ends exactly once.
-     */
+    /** A notify may stop the animation from inside its own delivery; nothing ends twice. */
     @Test
-    void aSinkThatEndsEverythingMidDispatchIsSurvived() {
+    void aNotifyThatEndsEverythingMidDispatchIsSurvived() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent a = NotifyEvent.state(0.1f, 0.5f, "a");
-        NotifyEvent b = NotifyEvent.state(0.1f, 0.5f, "b");
-        NotifyEvent c = NotifyEvent.state(0.1f, 0.5f, "c");
-        fired(dispatcher, queueOf(a, b, c), 0.1f);
-        List<String> out = new ArrayList<>();
-        // a and b vanish; c stays. The first END a sink sees stops everything.
-        dispatcher.dispatch(queueOf(c), 0.1f, fire -> {
-            out.add(fire.name() + ":" + fire.phase());
-            if (fire.phase() == NotifyPhase.END && out.stream().filter(s -> s.endsWith("END")).count() == 1) {
-                dispatcher.endAll(f -> out.add(f.name() + ":" + f.phase() + "(all)"));
+        List<String> seen = listen(dispatcher);
+        StateNotify<Void> stopper = new StateNotify<>() {
+            @Override
+            public NotifyType<?> type() {
+                return TestNotifies.NamedState.TYPE;
             }
-        });
+
+            @Override
+            public String label() {
+                return "stopper";
+            }
+
+            @Override
+            public Void begin(NotifyContext ctx) {
+                dispatcher.endAll();   // the animation stops from inside the begin
+                return null;
+            }
+
+            @Override
+            public void end(NotifyContext ctx, Void state) {
+            }
+
+            @Override
+            public CompoundTag save() {
+                return new CompoundTag();
+            }
+
+            @Override
+            public void load(CompoundTag tag) {
+            }
+        };
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.state(0.1f, 0.5f, stopper), 0.2f, false);
+        queue(queue, TestNotifies.state(0.1f, 0.5f, "other"), 0.2f, false);
+        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));
         assertEquals(0, dispatcher.activeCount());
-        assertEquals(1, out.stream().filter(s -> s.startsWith("a:")).count(), "a ended once: " + out);
-        assertEquals(1, out.stream().filter(s -> s.startsWith("b:")).count(), "b ended once: " + out);
-        assertEquals(List.of("c:END(all)"), out.stream().filter(s -> s.startsWith("c:")).toList(),
-                "c was ended by the stop, and not ticked afterwards: " + out);
+        assertEquals(1, seen.stream().filter("stopper:END"::equals).count(), "ended once, from inside");
+        assertEquals(1, seen.stream().filter("other:END"::equals).count());
+        assertFalse(seen.contains("other:TICK"), "nothing ticked after everything ended");
     }
 
-    /**
-     * ⚠️ One window, two plays of the montage that carries it — two states, not one. Two slots, or
-     * a group that does not stop its previous, put the same montage on the character twice, and a
-     * handler counting "how many of me are open" has to see two. What tells them apart is the
-     * montage instance id on the reference; the window itself is identical.
-     */
     @Test
-    void oneWindowFromTwoMontagePlaysIsTwoStates() {
+    void oneWindowFromTwoMontagePlaysIsTwoWindows() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent w = NotifyEvent.state(0.1f, 0.5f, "w");
-        NotifyQueue queue = queueFrom(1, w);
-        queue.add(w, CLIP, 1f, 0f, false, true, 2);
-
-        assertEquals(List.of("w:BEGIN", "w:BEGIN", "w:TICK", "w:TICK"), fired(dispatcher, queue, 0.1f));
+        List<String> seen = listen(dispatcher);
+        NotifyEvent window = TestNotifies.state(0.3f, 0.2f, "w");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 7);
+        queue(queue, window, 8);
+        dispatcher.dispatch(queue, 0.1f);
         assertEquals(2, dispatcher.activeCount());
-
-        // the second play stops mentioning it; the first keeps running
-        assertEquals(List.of("w:ENDx", "w:TICK"), fired(dispatcher, queueFrom(1, w), 0.1f));
-        assertEquals(1, dispatcher.activeCount());
+        assertEquals(2, seen.stream().filter("w:BEGIN"::equals).count());
     }
 
-    /**
-     * {@code endWhere} ends the windows a predicate picks out and leaves the rest running — what
-     * happens when a montage moves from the frame's clock to the tick's and the dispatcher it is
-     * leaving will never hear of those windows again. The clip's own must survive: they are still
-     * being crossed by a player this dispatcher is still serving.
-     */
     @Test
     void endWhereEndsWhatItPicksOutAndLeavesTheRestRunning() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent hit = NotifyEvent.state(0.1f, 0.5f, "hit");
-        NotifyEvent guard = NotifyEvent.state(0.2f, 0.5f, "guard");
-        NotifyEvent footstep = NotifyEvent.state(0.1f, 0.5f, "footstep");
-        NotifyQueue queue = queueFrom(1, hit);
-        queue.add(guard, CLIP, 1f, 0f, false, true, 2);
-        queue.add(footstep, CLIP, 1f, 0f, false, true, 0);
-        fired(dispatcher, queue, 0.1f);
-        assertEquals(3, dispatcher.activeCount());
-
-        List<String> out = new ArrayList<>();
-        dispatcher.endWhere(ref -> ref.montageInstanceId() != 0,
-                fire -> out.add(fire.name() + ":" + fire.phase() + (fire.reachedEnd() ? "!" : "x")));
-
-        assertEquals(List.of("guard:ENDx", "hit:ENDx"), out.stream().sorted().toList(),
-                "both montage-sourced windows ended, as cut short");
+        List<String> seen = listen(dispatcher);
+        NotifyEvent clipWindow = TestNotifies.state(0.3f, 0.2f, "clip");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.state(0.3f, 0.2f, "montage"), 7);
+        queue(queue, clipWindow, 0);
+        dispatcher.dispatch(queue, 0.1f);
+        seen.clear();
+        dispatcher.endWhere(ref -> ref.montageInstanceId() != 0);
+        assertEquals(List.of("montage:END"), seen);
         assertEquals(1, dispatcher.activeCount());
-        assertTrue(dispatcher.isActive(footstep), "and the clip's window was left alone");
-        assertEquals(List.of("footstep:TICK"), fired(dispatcher, queueOf(footstep), 0.1f),
-                "still open, still ticking — which is why this is not endAll");
+        assertTrue(dispatcher.isActive(clipWindow), "the clip's window is still open");
     }
 
     /**
-     * ⚠️ The other half of "a sink may stop the animation": {@code endAll} from the first
-     * <b>TICK</b>, with nothing vanishing this dispatch. The END-driven case above never reaches
-     * the tick loop at all, so the guard that skips a state the sink has just ended
-     * ({@code active.contains(state)}) is only ever executed here — remove it and only this test
-     * goes red.
+     * A type that throws is logged once and <b>keeps being called</b>: the window whose begin
+     * threw still gets its tick and its end, and the notify after it is not silenced.
      */
     @Test
-    void aSinkThatEndsEverythingFromTheFirstTickIsSurvived() {
+    void aThrowingTypeIsSurvivedAndStillGetsItsEnd() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyEvent a = NotifyEvent.state(0.1f, 0.5f, "a");
-        NotifyEvent b = NotifyEvent.state(0.1f, 0.5f, "b");
-        NotifyEvent c = NotifyEvent.state(0.1f, 0.5f, "c");
-        fired(dispatcher, queueOf(a, b, c), 0.1f);
-
-        List<String> out = new ArrayList<>();
-        dispatcher.dispatch(queueOf(a, b, c), 0.1f, fire -> {
-            out.add(fire.name() + ":" + fire.phase());
-            if (fire.phase() == NotifyPhase.TICK && out.size() == 1) {
-                dispatcher.endAll(f -> out.add(f.name() + ":" + f.phase() + "(all)"));
-            }
-        });
-
-        assertEquals(0, dispatcher.activeCount());
-        assertEquals(1, out.stream().filter(s -> s.endsWith(":TICK")).count(),
-                "the two the stop ended were not ticked afterwards: " + out);
-        assertEquals(3, out.stream().filter(s -> s.endsWith("(all)")).count(),
-                "and all three ended exactly once: " + out);
+        List<String> seen = listen(dispatcher);
+        TestNotifies.Bomb bomb = new TestNotifies.Bomb();
+        TestNotifies.InstantBomb instant = new TestNotifies.InstantBomb();
+        TestNotifies.Recording calm = new TestNotifies.Recording("calm");
+        NotifyEvent window = TestNotifies.state(0.1f, 0.3f, bomb);
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, window, 0.2f, false);
+        queue(queue, TestNotifies.point(0.15f, instant), 0.15f, false);
+        queue(queue, TestNotifies.point(0.18f, calm), 0.18f, false);
+        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));
+        queue(queue, TestNotifies.point(0.25f, instant), 0.25f, false);
+        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));   // the window vanished: end
+        assertEquals(List.of("BEGIN:es_test:bomb", "TICK:es_test:bomb", "END:es_test:bomb:false"), bomb.calls,
+                "every phase was attempted despite every phase throwing");
+        assertEquals(2, instant.calls, "a throwing instant is still called next time");
+        assertEquals(List.of("POINT:calm"), calm.calls, "and a type that behaves is untouched");
+        assertTrue(seen.contains("es_test:bomb:END"), "listeners saw the end too: " + seen);
     }
 
-    /** The queue is drained by the dispatch, so nothing is delivered twice. */
+    /** The preview honours an event's Fire In Editor; the listeners still see the crossing. */
     @Test
-    void dispatchDrainsTheQueue() {
+    void aPreviewSkipsAnEventThatSaysNotInTheEditor() {
         NotifyDispatcher dispatcher = new NotifyDispatcher();
-        NotifyQueue queue = queueOf(NotifyEvent.point(0.1f, "a"));
-        fired(dispatcher, queue, 0.1f);
-        assertTrue(queue.isEmpty());
-        assertEquals(List.of(), fired(dispatcher, queue, 0.1f));
+        dispatcher.env().setEditorPreview(true);
+        List<String> seen = listen(dispatcher);
+        TestNotifies.Recording shy = new TestNotifies.Recording("shy");
+        TestNotifies.Recording bold = new TestNotifies.Recording("bold");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.point(0.2f, shy).withFireInEditor(false), 0.2f, false);
+        queue(queue, TestNotifies.point(0.3f, bold), 0.3f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        assertTrue(shy.calls.isEmpty(), "not in a preview");
+        assertEquals(List.of("POINT:bold"), bold.calls);
+        assertEquals(List.of("shy:POINT", "bold:POINT"), seen, "the timeline still lights both");
+
+        NotifyDispatcher world = new NotifyDispatcher();
+        queue(queue, TestNotifies.point(0.2f, shy).withFireInEditor(false), 0.2f, false);
+        world.dispatch(queue, 0.1f);
+        assertEquals(List.of("POINT:shy"), shy.calls, "in the world it fires");
+    }
+
+    /** An unknown type is never called; the listeners still hear the crossing. */
+    @Test
+    void anUnknownTypeIsDeliveredToListenersOnly() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        List<String> seen = listen(dispatcher);
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, NotifyEvent.of(1, 0.2f, 0f, 0, new UnknownNotify("addon:x", NotifyKind.INSTANT)), 0.2f, false);
+        assertDoesNotThrow(() -> dispatcher.dispatch(queue, 0.1f));
+        assertEquals(List.of("addon:x:POINT"), seen);
+    }
+
+    /** What the context carries: the host, the named target, the environment, the crossing. */
+    @Test
+    void theContextCarriesWhatTheDispatcherWasGiven() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        Object host = new Object();
+        NamedNotifyTarget target = ctx -> {
+        };
+        dispatcher.setHost(host);
+        dispatcher.setNamedTarget(target);
+        TestNotifies.Recording recording = new TestNotifies.Recording("r");
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.point(0.2f, recording), 0.2f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        NotifyContext ctx = recording.contexts.get(0);
+        assertSame(host, ctx.host());
+        assertSame(target, ctx.namedTarget());
+        assertSame(dispatcher.env(), ctx.env());
+        assertEquals("clip", ctx.sourceName());
+        assertEquals(0.2f, ctx.atTime(), 1e-6f);
+    }
+
+    /** A named notify reaches the named target with the phase and the name. */
+    @Test
+    void aNamedNotifyReachesTheNamedTarget() {
+        NotifyDispatcher dispatcher = new NotifyDispatcher();
+        List<String> heard = new ArrayList<>();
+        dispatcher.setNamedTarget(ctx -> heard.add(ctx.name() + ":" + ctx.phase()));
+        NotifyQueue queue = new NotifyQueue();
+        queue(queue, TestNotifies.point(0.2f, "footstep"), 0.2f, false);
+        queue(queue, TestNotifies.state(0.3f, 0.2f, "window"), 0.35f, false);
+        dispatcher.dispatch(queue, 0.1f);
+        assertEquals(List.of("footstep:POINT", "window:BEGIN", "window:TICK"), heard);
     }
 }

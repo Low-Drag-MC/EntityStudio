@@ -9,11 +9,11 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyHandler;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import com.lowdragmc.entitystudio.gui.editor.clip.NotifyLaneList;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLanes;
+import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -45,7 +45,7 @@ import java.util.List;
  * select them by identity and drag them without a rebuild — the same reason {@link ClipDocument}'s
  * notifies are.
  */
-public final class MontageDocument implements NotifyLanes {
+public final class MontageDocument implements NotifyDocument {
 
     public static final String EDITOR_TAG = "esEditor";
     public static final float TIME_EPSILON = 1e-4f;
@@ -143,8 +143,8 @@ public final class MontageDocument implements NotifyLanes {
     private boolean autoBlendOut = true;
     private String syncGroup = "";
     private int syncSlotIndex;
-    /** The montage's own notify track — the edits live on {@link NotifyLaneList}, shared with the clip document. */
-    private final NotifyLaneList notifyLanes = new NotifyLaneList(this::touch);
+    /** The montage's own notify tracks — the edits live on {@link NotifyList}, shared with the clip document. */
+    private final NotifyList notifyLanes = new NotifyList(this::touch);
 
     // editor-only, saved in the esEditor segment: the subject (a Source Model or a Prefab), the
     // skeleton the montage is authored for when that is not the subject's own, and the slot
@@ -191,7 +191,7 @@ public final class MontageDocument implements NotifyLanes {
         for (int n = 0; n < montage.notifyCount(); n++) {
             doc.notifyLanes.addFromEvent(montage.notify(n));
         }
-        doc.notifyLanes.fitLanes();
+        doc.notifyLanes.setTracks(montage.notifyTracks());
         doc.ensureSlot();
         doc.ensureStartingSection();
         return doc;
@@ -227,13 +227,9 @@ public final class MontageDocument implements NotifyLanes {
             built.add(new MontageSection(section.name, section.time, section.next));
         }
         float length = duration();
-        List<ClipDocument.Notify> notifies = notifyLanes.notifies();
-        NotifyEvent[] events = new NotifyEvent[notifies.size()];
-        for (int i = 0; i < events.length; i++) {
-            events[i] = notifies.get(i).toEvent(length);
-        }
+        NotifyEvent[] events = notifyLanes.toEvents(length);
         cachedAsset = new Montage(name, group, tracks, built, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, events);
+                autoBlendOut, syncGroup, syncSlotIndex, events, notifyLanes.toTracks());
         cachedVersion = version;
         return cachedAsset;
     }
@@ -581,7 +577,7 @@ public final class MontageDocument implements NotifyLanes {
         // have been the iterator's ConcurrentModificationException. A state is pulled back whole
         // where it fits rather than pinned to the end with no duration left — that would make it
         // a point (BEGIN and no END), the same rule Montage's constructor keeps on the way to disk.
-        for (ClipDocument.Notify notify : List.copyOf(notifyLanes.notifies())) {
+        for (ClipDocument.NotifyItem notify : List.copyOf(notifyLanes.notifies())) {
             float span = Math.min(notify.duration(), end);
             if (notify.time() > end - span) {
                 notifyLanes.move(notify, Math.max(0f, end - span));
@@ -751,66 +747,90 @@ public final class MontageDocument implements NotifyLanes {
         sections.get(0).time = 0f;
     }
 
-    // ------------------------------------------------------------------ notifies (NotifyLanes)
+    // ------------------------------------------------------------------ notifies (NotifyDocument)
 
     @Override
-    public List<ClipDocument.Notify> notifies() { return notifyLanes.notifies(); }
-
-    @Override
-    public ClipDocument.Notify addNotify(float time, String name, @Nullable CompoundTag args, int track) {
-        return notifyLanes.add(time, name, args, track);
+    public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
+        return com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE;
     }
 
     @Override
-    public boolean removeNotify(ClipDocument.Notify notify) { return notifyLanes.remove(notify); }
+    public List<ClipDocument.NotifyItem> notifies() { return notifyLanes.notifies(); }
 
     @Override
-    public void moveNotify(ClipDocument.Notify notify, float time) { notifyLanes.move(notify, time); }
+    public List<String> notifyTrackNames() { return notifyLanes.trackNames(); }
 
     @Override
-    public void setNotifyDuration(ClipDocument.Notify notify, float duration) { notifyLanes.setDuration(notify, duration); }
+    public int notifyTrackCount() { return notifyLanes.trackCount(); }
 
     @Override
-    public void setNotifyTrack(ClipDocument.Notify notify, int track) { notifyLanes.setTrack(notify, track); }
+    public ClipDocument.NotifyItem addNotify(float time, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
+        return notifyLanes.add(time, track, notify);
+    }
 
     @Override
-    public void setNotifyName(ClipDocument.Notify notify, String name) { notifyLanes.setName(notify, name); }
+    public boolean removeNotify(ClipDocument.NotifyItem notify) { return notifyLanes.remove(notify); }
 
     @Override
-    public void setNotifyArgs(ClipDocument.Notify notify, @Nullable CompoundTag args) { notifyLanes.setArgs(notify, args); }
+    public void moveNotify(ClipDocument.NotifyItem notify, float time) { notifyLanes.move(notify, time); }
 
     @Override
-    public void setNotifyHandler(ClipDocument.Notify notify, @Nullable NotifyHandler handler) { notifyLanes.setHandler(notify, handler); }
+    public void setNotifyDuration(ClipDocument.NotifyItem notify, float duration) { notifyLanes.setDuration(notify, duration); }
 
     @Override
-    public void notifyHandlerEdited(ClipDocument.Notify notify) { notifyLanes.handlerEdited(notify); }
+    public void setNotifyTrack(ClipDocument.NotifyItem notify, int track) { notifyLanes.setTrack(notify, track); }
 
     @Override
-    public void setNotifyWeightThreshold(ClipDocument.Notify notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
+    public void replaceNotify(ClipDocument.NotifyItem notify, com.lowdragmc.entitystudio.core.notify.Notify replacement) { notifyLanes.replaceNotify(notify, replacement); }
 
     @Override
-    public void setNotifyChance(ClipDocument.Notify notify, float chance) { notifyLanes.setChance(notify, chance); }
+    public void notifyEdited(ClipDocument.NotifyItem notify) { notifyLanes.notifyEdited(notify); }
 
     @Override
-    public void setNotifyDedicatedServer(ClipDocument.Notify notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
+    public boolean relabelNotify(ClipDocument.NotifyItem notify, String label) { return notifyLanes.relabel(notify, label); }
 
     @Override
-    public void setNotifyFollower(ClipDocument.Notify notify, boolean on) { notifyLanes.setFollower(notify, on); }
+    public void setNotifyWeightThreshold(ClipDocument.NotifyItem notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
 
     @Override
-    public void setNotifyTickType(ClipDocument.Notify notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
+    public void setNotifyChance(ClipDocument.NotifyItem notify, float chance) { notifyLanes.setChance(notify, chance); }
 
     @Override
-    public int notifyLaneCount() { return notifyLanes.laneCount(); }
+    public void setNotifyDedicatedServer(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
 
     @Override
-    public int addNotifyLane() { return notifyLanes.addLane(); }
+    public void setNotifyFollower(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setFollower(notify, on); }
 
     @Override
-    public boolean removeNotifyLane(int lane) { return notifyLanes.removeLane(lane); }
+    public void setNotifyTickType(ClipDocument.NotifyItem notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
 
     @Override
-    public void replaceNotifies(List<ClipDocument.Notify> snapshot, int laneCount) { notifyLanes.replace(snapshot, laneCount); }
+    public void setNotifyFireInEditor(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
+
+    @Override
+    public int insertNotifyTrack(int at) { return notifyLanes.insertTrack(at); }
+
+    @Override
+    public boolean isNotifyTrackOccupied(int index) { return notifyLanes.isTrackOccupied(index); }
+
+    @Override
+    public void renameNotifyTrack(int index, String name) { notifyLanes.renameTrack(index, name); }
+
+    @Override
+    @Nullable
+    public ClipDocument.NotifyItem notifyById(int id) { return notifyLanes.byId(id); }
+
+    @Override
+    public java.util.Set<String> usedNotifyNames() { return notifyLanes.usedNames(); }
+
+    @Override
+    public int addNotifyTrack() { return notifyLanes.addTrack(); }
+
+    @Override
+    public boolean removeNotifyTrack(int index, boolean withNotifies) { return notifyLanes.removeTrack(index, withNotifies); }
+
+    @Override
+    public void replaceNotifies(List<ClipDocument.NotifyItem> snapshot, List<String> trackNames) { notifyLanes.replace(snapshot, trackNames); }
 
     // ------------------------------------------------------------------ undo snapshots / disk
 
@@ -851,7 +871,6 @@ public final class MontageDocument implements NotifyLanes {
         if (!previewSlot.isEmpty()) {
             tag.putString("previewSlot", previewSlot);
         }
-        notifyLanes.writeExtraLanes(tag, "notifyLanes");
         return tag;
     }
 
@@ -862,7 +881,6 @@ public final class MontageDocument implements NotifyLanes {
         legacyPreviewMeshRef = tag == null ? "" : tag.getString("previewMesh");
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
         previewSlot = tag == null ? "" : tag.getString("previewSlot");
-        notifyLanes.readExtraLanes(tag, "notifyLanes");
         touch();
     }
 

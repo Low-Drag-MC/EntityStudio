@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -72,6 +73,9 @@ public class ClipPreviewPanel extends UIElement
     private PrefabInstance previewTree;
     @Nullable
     private AnimationComponent driver;
+    /** The preview's particle scene, for effect notifies; null on a headless server. */
+    @Nullable
+    private PreviewEffects effects;
     private String builtFrom = NEVER_BUILT;
 
     /** What {@link #focusJoint} last put the gizmo on; see {@link #gizmoTarget()}. */
@@ -106,7 +110,11 @@ public class ClipPreviewPanel extends UIElement
             layout.widthPercent(100);
             layout.flex(1);
         });
-        sceneEditor.scene.createScene(new TrackedDummyWorld()).setTickWorld(true).useCacheBuffer();
+        // Photon's particle manager goes onto the level BEFORE createScene, which copies it into the
+        // renderer; an effect notify crossed by this preview plays into it (PreviewEffects)
+        TrackedDummyWorld level = new TrackedDummyWorld();
+        effects = PreviewEffects.attach(level);
+        sceneEditor.scene.createScene(level).setTickWorld(true).useCacheBuffer();
         // ⚠️ A wireframe ground plane, not a floor made of concrete blocks. The blend space and
         // blueprint previews both draw PreviewGrid; a checkerboard of real blocks made this one the
         // odd viewport out, and it put a lit, shadowed, world-shaded surface under a model that is
@@ -407,13 +415,11 @@ public class ClipPreviewPanel extends UIElement
      * everything downstream too.
      */
     private void onNotifyFired(com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
-        var event = fire.event();
-        for (ClipDocument.Notify notify : state.document.notifies()) {
-            if (notify.name().equals(event.name()) && notify.track() == event.track()
-                    && Math.abs(notify.time() - event.time()) <= ClipDocument.TIME_EPSILON
-                    && Math.abs(notify.duration() - event.duration()) <= ClipDocument.TIME_EPSILON) {
-                state.notifyFired(notify, fire.phase());
-            }
+        // by id: the asset is rebuilt on every edit, so the event object is never the document's,
+        // but its id is — and two identical notifies on one lane no longer light together
+        ClipDocument.NotifyItem notify = state.document.notifyById(fire.event().id());
+        if (notify != null) {
+            state.notifyFired(notify, fire.phase());
         }
     }
 
@@ -454,7 +460,10 @@ public class ClipPreviewPanel extends UIElement
         state.setPlayhead(0f);
         AnimationComponent current = driver;
         if (current != null) {
-            current.setTime(0f);
+            // the component's own stop, not a scrub to 0: it also cuts every open notify window
+            // short, which is what takes a Timed Effect's particles away — a rewind that left the
+            // window open kept them in the air for as long as the effect cared to run
+            current.stop();
         }
     }
 
@@ -508,6 +517,7 @@ public class ClipPreviewPanel extends UIElement
         AnimationComponent component = PreviewRig.takeOver(built, new AnimationComponent());
         component.setLiveClip(state.document::toAsset);
         component.setNotifyListener(this::onNotifyFired);
+        component.notifyEnvironment().putService(PreviewEffects.class, effects);
         previewTree = built.tree();
         previewRoot = built.root();
         driver = component;
@@ -550,6 +560,12 @@ public class ClipPreviewPanel extends UIElement
     // ------------------------------------------------------------------ accessors
 
     /** The component posing the preview, or null while no source model resolves. */
+    /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
+    @Nullable
+    public PreviewEffects previewEffects() {
+        return effects;
+    }
+
     @Nullable
     public AnimationComponent driver() {
         return driver;

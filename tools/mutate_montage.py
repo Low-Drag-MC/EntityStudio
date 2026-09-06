@@ -67,15 +67,13 @@ MUTATIONS = [
      "                        if (playTimeToEnd <= Math.max(trigger, KINDA_SMALL)) {\n",
      "                        if (false) {\n"),
 
+    # re-anchored 2026-09-07: the instance no longer keeps its own window table; it asks the
+    # player's BranchingPointSink (the one NotifyDispatcher) to end what it has open
     ("*MontagePlayerTest*",
      "terminate ends an open window as if it had been reached",
      INSTANCE,
-     "            player.fireBranchingPoint(this, state.event(), NotifyPhase.END, false, 0f, state.notifyInstanceId());\n"
-     "        }\n"
-     "        activeStateBranchingPoints.clear();\n",
-     "            player.fireBranchingPoint(this, state.event(), NotifyPhase.END, true, 0f, state.notifyInstanceId());\n"
-     "        }\n"
-     "        activeStateBranchingPoints.clear();\n"),
+     "            if (sink.isActive(this, event)) {\n                sink.end(this, event, false);\n            }\n",
+     "            if (sink.isActive(this, event)) {\n                sink.end(this, event, true);\n            }\n"),
 
     ("*MontagePlayerTest*",
      "play does not stop the group first",
@@ -210,14 +208,12 @@ MUTATIONS = [
      "        }\n",
      ""),
 
+    # re-anchored 2026-09-07: the lanes became NotifyList's tracks, and Persona's "Remove Notify
+    # Track" may take the notifies with it when asked — the refusal is only for the plain call
     ("*ClipDocumentTest*",
-     "a notify lane in use can be removed",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyLaneList.java",
-     "        for (ClipDocument.Notify notify : notifies) {\n"
-     "            if (notify.track == lane) {\n"
-     "                return false;\n"
-     "            }\n"
-     "        }\n",
+     "a notify track in use can be removed without being asked to take its notifies",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyList.java",
+     "        if (occupied && !withNotifies) {\n            return false;\n        }\n",
      ""),
 ]
 
@@ -560,7 +556,8 @@ def run_tests(suites):
     if compile_failed(proc.stdout + proc.stderr):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
     fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
-    counts = [line.strip() for line in lines if "tests completed" in line]
+    # "1 test completed, 1 failed" for a suite of one, "N tests completed" otherwise
+    counts = [line.strip() for line in lines if "test" in line and "completed" in line]
     return fails or counts or ["(build failed for another reason — read the output)"]
 
 

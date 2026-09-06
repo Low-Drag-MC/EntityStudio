@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +26,6 @@ class MontageCodecTest {
 
     @Test
     void everythingSurvivesTheRoundTrip() {
-        CompoundTag args = new CompoundTag();
-        args.putFloat("damage", 3f);
         Montage montage = new Montage("Attack", "Combat",
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(
                                 new MontageSegment("swing", 0f, 0.1f, 0.9f, 1.5f, 2),
@@ -39,9 +38,8 @@ class MontageCodecTest {
                 new MontageBlend(0.4f, AlphaBlendOption.LINEAR, ""),
                 0.3f, false, "Locomotion", 2,
                 new NotifyEvent[]{
-                        NotifyEvent.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT)
-                                .withArgs(args),
-                        NotifyEvent.point(0.05f, "Swing").withTrack(1)});
+                        TestNotifies.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
+                        TestNotifies.point(0.05f, "Swing").withTrack(1)});
 
         Montage back = MontageCodec.read(MontageCodec.write(montage));
 
@@ -61,12 +59,12 @@ class MontageCodecTest {
         assertEquals("Locomotion", back.syncGroup());
         assertEquals(2, back.syncSlotIndex());
         assertEquals(2, back.notifyCount());
-        assertEquals("Swing", back.notify(0).name());
+        assertEquals("Swing", back.notify(0).label());
         assertEquals(1, back.notify(0).track());
-        assertEquals("DamageWindow", back.notify(1).name());
+        assertEquals("DamageWindow", back.notify(1).label());
         assertEquals(0.2f, back.notify(1).duration(), EPS);
         assertTrue(back.notify(1).isBranchingPoint());
-        assertEquals(3f, back.notify(1).argsView().getFloat("damage"), 0f);
+        assertEquals(montage.notify(1).id(), back.notify(1).id(), "ids are carried, not renumbered");
         assertEquals(montage.length(), back.length(), EPS);
     }
 

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
@@ -13,6 +14,8 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,7 +60,7 @@ class ClipDocumentTest {
                         new float[]{0f, 2f}, new float[]{0, 0, 0, 2, 0, 0}), 2f);
         return new Clip("walk", 2f, true,
                 new Track[]{cubicTranslation(), linearRotation()},
-                new NotifyEvent[]{NotifyEvent.point(0.5f, "footstep").withArgs(args("foot", "left"))},
+                new NotifyEvent[]{TestNotifies.point(0.5f, "footstep")},
                 rootMotion);
     }
 
@@ -106,8 +109,8 @@ class ClipDocumentTest {
         assertTrue(back.loop());
         assertEquals(2, back.trackCount());
         assertEquals(1, back.notifyCount());
-        assertEquals("footstep", back.notify(0).name());
-        assertEquals("left", back.notify(0).args().getString("foot"));
+        assertEquals("footstep", back.notify(0).label());
+        assertEquals(original.notify(0).id(), back.notify(0).id(), "the notify's id is carried through");
         assertNotNull(back.rootMotion(), "root motion is carried through verbatim, not re-extracted");
         assertSamplesEqual(original, back, twoJoints());
     }
@@ -445,76 +448,128 @@ class ClipDocumentTest {
 
     // ------------------------------------------------------------------ notifies
 
-    /** Unreal's "Add Notify Track": a lane is a row of the timeline, and an empty one is remembered. */
+    /** Persona's "Add Notify Track": a named row of the timeline, kept by the asset even while empty. */
     @Test
-    void anAddedLaneIsShownAndSurvivesTheFileEvenWhileEmpty() {
+    void anAddedTrackIsNamedAndSurvivesTheFileEvenWhileEmpty() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        assertEquals(1, doc.notifyLaneCount(), "one lane, holding the clip's one notify");
-        assertEquals(1, doc.addNotifyLane(), "the new lane's index");
-        assertEquals(2, doc.notifyLaneCount());
-        assertEquals(1, doc.toAsset().notifyCount(), "a lane is editor state: the asset does not change");
+        assertEquals(1, doc.notifyTrackCount(), "one track, holding the clip's one notify");
+        assertEquals(1, doc.addNotifyTrack(), "the new track's index");
+        assertEquals(2, doc.notifyTrackCount());
+        assertEquals("2", doc.notifyTrackNames().get(1), "Persona's default name is the one-based index");
+        doc.renameNotifyTrack(1, "Hands");
+        assertEquals(1, doc.toAsset().notifyCount(), "a track carries no notify: the list does not change");
+        assertEquals(2, doc.toAsset().notifyTrackCount(), "but the asset knows the track");
         ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
-        assertEquals(2, reopened.notifyLaneCount(), "an empty lane the author added comes back");
+        assertEquals(List.of("1", "Hands"), reopened.notifyTrackNames(), "an empty, renamed track comes back");
     }
 
-    /** A lane that a notify sits on is implied by that notify, and is not written twice. */
+    /** A name alone is worth writing: the only track, renamed, comes back renamed. */
     @Test
-    void lanesInUseAreImpliedByTheirNotifiesRatherThanWritten() {
+    void renamingTheOnlyTrackIsWrittenEvenWithNoSpareRow() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.addNotifyLane();
-        doc.addNotify(0.3f, "swing", null, 1);
-        CompoundTag editor = doc.toFileTag().getCompound(ClipDocument.EDITOR_TAG);
-        assertFalse(editor.contains("notifyLanes"), "both lanes carry a notify: nothing to record");
-        ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
-        assertEquals(2, reopened.notifyLaneCount());
-        assertEquals(1, notifyNamed(reopened, "swing").track(), "and the notify is still on its lane");
+        doc.renameNotifyTrack(0, "Feet");
+        assertTrue(doc.toFileTag().contains("notifyTracks"), "a name is not implied by the notifies");
+        assertEquals(List.of("Feet"), ClipDocument.fromFileTag(doc.toFileTag()).notifyTrackNames());
     }
 
-    /** Removing a lane closes the gap; a lane in use, or the last one, stays. */
+    /** A track a notify stands on exists whether or not the file named it. */
     @Test
-    void removingALaneClosesTheGapAndIsRefusedForALaneInUseOrTheLastOne() {
+    void tracksInUseAreCoveredEvenWhenTheFileNamesFewer() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.addNotifyLane();
-        doc.addNotifyLane();
-        ClipDocument.Notify swing = doc.addNotify(0.3f, "swing", null, 2);
-        assertEquals(3, doc.notifyLaneCount());
-        assertFalse(doc.removeNotifyLane(2), "lane 2 carries a notify");
-        assertFalse(doc.removeNotifyLane(0), "so does lane 0 (the clip's footstep)");
-        assertTrue(doc.removeNotifyLane(1), "lane 1 is empty");
-        assertEquals(2, doc.notifyLaneCount());
-        assertEquals(1, swing.track(), "the notify above the gap moved up one");
+        doc.addNotifyTrack();
+        doc.renameNotifyTrack(0, "Feet");   // a name, so the file lists the tracks at all
+        doc.addNotify(0.3f, 1, new TestNotifies.Named("swing"));
+        CompoundTag file = doc.toFileTag();
+        assertEquals(2, file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+        file.getList("notifyTracks", net.minecraft.nbt.Tag.TAG_COMPOUND).remove(1);   // a hand-edited file
+        ClipDocument reopened = ClipDocument.fromFileTag(file);
+        assertEquals(List.of("Feet", "2"), reopened.notifyTrackNames(), "grown to cover the notify's track");
+        assertEquals(1, notifyNamed(reopened, "swing").track(), "and the notify is still on it");
+        // and tracks that say nothing the notifies do not are not written at all
+        ClipDocument plain = ClipDocument.fromAsset(walk());
+        assertFalse(plain.toFileTag().contains("notifyTracks"), "one track, default name: implied");
+    }
+
+    /** Insert shifts what is below it; remove closes the gap; the last track and an occupied one are protected. */
+    @Test
+    void insertingAndRemovingTracksMovesTheNotifiesWithThem() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        doc.addNotifyTrack();
+        doc.addNotifyTrack();
+        ClipDocument.NotifyItem swing = doc.addNotify(0.3f, 2, new TestNotifies.Named("swing"));
+        assertEquals(3, doc.notifyTrackCount());
+        assertFalse(doc.removeNotifyTrack(2, false), "track 2 carries a notify");
+        assertFalse(doc.removeNotifyTrack(0, false), "so does track 0 (the clip's footstep)");
+        assertTrue(doc.removeNotifyTrack(1, false), "track 1 is empty");
+        assertEquals(2, doc.notifyTrackCount());
+        assertEquals(1, swing.track(), "the notify below the gap moved up one");
         assertEquals(1, assetNotifyNamed(doc, "swing").track(), "and the asset agrees");
-        assertFalse(doc.removeNotifyLane(3), "no such lane");
+        assertFalse(doc.removeNotifyTrack(3, false), "no such track");
+        assertEquals(0, doc.insertNotifyTrack(0), "Insert Track Above the first");
+        assertEquals(2, swing.track(), "everything moved down one");
+        assertEquals(1, notifyNamed(doc, "footstep").track());
+        assertTrue(doc.removeNotifyTrack(2, true), "an occupied track goes when asked to take its notifies");
+        assertEquals(1, doc.notifies().size());
         ClipDocument single = ClipDocument.empty("bare");
-        assertEquals(1, single.notifyLaneCount());
-        assertFalse(single.removeNotifyLane(0), "the last lane standing");
+        assertEquals(1, single.notifyTrackCount());
+        assertFalse(single.removeNotifyTrack(0, true), "the last track standing");
+    }
+
+    /** Ids are the document's: unique, kept across a round trip, and fresh for every add. */
+    @Test
+    void notifyIdsAreUniqueAndKept() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.NotifyItem a = doc.addNotify(0.3f, 0, new TestNotifies.Named("a"));
+        ClipDocument.NotifyItem b = doc.addNotify(0.4f, 0, new TestNotifies.Named("b"));
+        assertTrue(a.id() != b.id() && a.id() != notifyNamed(doc, "footstep").id());
+        ClipDocument reopened = ClipDocument.fromFileTag(doc.toFileTag());
+        assertEquals(a.id(), notifyNamed(reopened, "a").id());
+        assertSame(notifyNamed(reopened, "b"), reopened.notifyById(b.id()));
+        doc.removeNotify(b);
+        assertTrue(doc.addNotify(0.5f, 0, new TestNotifies.Named("c")).id() > b.id(), "an id is never reused");
+    }
+
+    /** "Replace with Notify State...": the same place, another type, the width following the kind. */
+    @Test
+    void replacingTheNotifyFollowsTheNewKind() {
+        ClipDocument doc = ClipDocument.fromAsset(walk());
+        ClipDocument.NotifyItem item = notifyNamed(doc, "footstep");
+        assertFalse(item.isState());
+        doc.replaceNotify(item, new TestNotifies.NamedState("footstep"));
+        assertTrue(item.isState());
+        assertEquals(NotifyEvent.MIN_STATE_DURATION, item.duration(), 1e-6f);
+        doc.setNotifyDuration(item, 0.4f);
+        doc.replaceNotify(item, new TestNotifies.Named("footstep"));
+        assertFalse(item.isState());
+        assertEquals(0f, item.duration(), 0f, "an instant has no width");
     }
 
     // notifies sort by time, so "the one I added" is found by name, not by where it landed
-    private static ClipDocument.Notify notifyNamed(ClipDocument doc, String name) {
-        return doc.notifies().stream().filter(n -> n.name().equals(name)).findFirst().orElseThrow();
+    private static ClipDocument.NotifyItem notifyNamed(ClipDocument doc, String name) {
+        return doc.notifies().stream().filter(n -> n.label().equals(name)).findFirst().orElseThrow();
     }
 
     private static NotifyEvent assetNotifyNamed(ClipDocument doc, String name) {
         Clip clip = doc.toAsset();
         for (int i = 0; i < clip.notifyCount(); i++) {
-            if (clip.notify(i).name().equals(name)) {
+            if (clip.notify(i).label().equals(name)) {
                 return clip.notify(i);
             }
         }
         throw new AssertionError("no notify named " + name);
     }
 
-    /** Undo restores the lane count with the notifies: a snapshot is the list AND its rows. */
+    /** Undo restores the tracks with the notifies: a snapshot is the list AND its rows. */
     @Test
-    void replacingNotifiesRestoresTheLaneCountToo() {
+    void replacingNotifiesRestoresTheTracksToo() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
-        doc.addNotifyLane();
-        var before = doc.notifies().stream().map(ClipDocument.Notify::copy).toList();
-        doc.addNotifyLane();
-        doc.addNotify(0.3f, "swing", null, 2);
-        doc.replaceNotifies(before, 2);
-        assertEquals(2, doc.notifyLaneCount());
+        doc.addNotifyTrack();
+        var before = doc.notifies().stream().map(ClipDocument.NotifyItem::copy).toList();
+        var tracksBefore = List.copyOf(doc.notifyTrackNames());
+        doc.addNotifyTrack();
+        doc.addNotify(0.3f, 2, new TestNotifies.Named("swing"));
+        doc.replaceNotifies(before, tracksBefore);
+        assertEquals(2, doc.notifyTrackCount());
         assertEquals(1, doc.notifies().size());
     }
 
@@ -522,8 +577,8 @@ class ClipDocumentTest {
     void notifiesStaySortedAndInsideTheClip() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
 
-        ClipDocument.Notify late = doc.addNotify(1.5f, "land", null);
-        doc.addNotify(0.2f, "anticipate", null);
+        ClipDocument.NotifyItem late = doc.addNotify(1.5f, 0, new TestNotifies.Named("land"));
+        doc.addNotify(0.2f, 0, new TestNotifies.Named("anticipate"));
         doc.moveNotify(late, -3f);
 
         assertEquals(0f, late.time(), EPS, "a negative event time is outside [0, duration] and would throw");
@@ -537,7 +592,7 @@ class ClipDocumentTest {
     void aNotifyPastTheLastKeyStretchesTheClipRatherThanBeingClipped() {
         ClipDocument doc = ClipDocument.fromAsset(walk());
 
-        doc.addNotify(4f, "late", null);
+        doc.addNotify(4f, 0, new TestNotifies.Named("late"));
 
         assertEquals(4f, doc.duration(), EPS);
         assertEquals(4f, doc.toAsset().notify(1).time(), EPS);
@@ -552,7 +607,7 @@ class ClipDocumentTest {
 
         ClipDocument.Channel channel = doc.channel("Root", TrackPath.TRANSLATION);
         doc.moveKey(channel, channel.key(0), 0.75f);
-        doc.addNotify(1f, "extra", null);
+        doc.addNotify(1f, 0, new TestNotifies.Named("extra"));
         doc.setLoop(false);
 
         doc.restore(before);
