@@ -1,8 +1,13 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
@@ -14,6 +19,9 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -24,8 +32,12 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -62,6 +74,11 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String START_Z = "es.sword.start_z";
     private static final String PLAYER_START = "es.sword.player_start";
     private static final String DRAW_KEY = "es.sword.draw.key";
+    private static final String DRAW_FROM = "es.sword.draw.from";
+    private static final String SHEATHE_FROM = "es.sword.sheathe.from";
+    /** Bones the scenario reads: one under the upper-body layer, one the walk keeps. */
+    private static final String ARM = "Arm_R";
+    private static final String THIGH = "Thigh_L";
     private static final String LIGHT_KEY = "es.sword.light.key";
     private static final String LIGHT_ID = "es.sword.light.id";
     private static final String LIGHT_FROM = "es.sword.light.from";
@@ -78,6 +95,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String DODGE_PATH = "es.sword.dodge.path";
     private static final String DODGE_SERVER_PATH = "es.sword.dodge.server_path";
     private static final String DODGE_ENDED_AT = "es.sword.dodge.ended_at";
+    private static final String DODGE_TRACE = "es.sword.dodge.trace";
     private static final String SHEATHE_KEY = "es.sword.sheathe.key";
 
     @Override
@@ -290,8 +308,21 @@ public class SwordCharacterScenario implements UIScenario {
                     });
                 }
             });
-            g.settleMs(300).step("press R", ctx -> HeldKeys.raw(SwordInputExample.DRAW_KEY));
-            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            // ⚠️ WALKING. The draw is an upper-body montage: the legs go on with the walk under it
+            // and the body keeps moving. A full-body draw planted the legs in the draw clip's pose
+            // while the body slid on — which is what it looked like at first, and what the
+            // thigh-against-the-clip reading below tells from the real thing.
+            g.settleMs(600).step("hold W", ctx -> hold(ctx));
+            g.settleMs(150).step("press R, still walking", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.forwardAnd(player, SwordInputExample.DRAW_KEY);
+                }
+            });
+            g.step("let go of R, keep walking", ctx -> {
+                release(ctx);
+                hold(ctx);
+            });
             g.timeoutMs(10_000).waitUntil("the draw plays here at once, under a prediction key", ctx -> {
                 MontageInstance draw = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DRAW);
                 if (draw == null || draw.predictionKey() == 0) {
@@ -300,6 +331,13 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.put(DRAW_KEY, draw.predictionKey());
                 return true;
             });
+            g.check("on the upper-body slot, not the whole body", ctx -> {
+                MontageInstance draw = active(playerBlueprint(ctx), NAME + SwordCharacterExample.DRAW);
+                return draw != null && onUpperBodyOnly(draw.montage());
+            });
+            g.timeoutMs(3_000).waitUntil("under it the body keeps moving, the arm follows the draw clip and the thigh does not",
+                    ctx -> walkingUnder(ctx, NAME + SwordCharacterExample.DRAW, DRAW_FROM));
+            g.step("stop walking", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
                     servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.DRAW, ctx.get(DRAW_KEY)));
             g.timeoutMs(10_000).waitUntil("and both copies now say the blade is out", ctx -> {
@@ -413,6 +451,7 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_KEY, 0);
                     ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
                     ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_TRACE, new java.util.ArrayList<String>());
                     ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.raw(SwordInputExample.DODGE_KEY);
                     return false;
@@ -468,6 +507,7 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_KEY, 0);
                     ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
                     ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_TRACE, new java.util.ArrayList<String>());
                     ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.forwardAnd(player, SwordInputExample.DODGE_KEY);
                     return false;
@@ -488,8 +528,18 @@ public class SwordCharacterScenario implements UIScenario {
 
         s.group("R again sheathes, and the sheathed set takes over", g -> {
             g.timeoutMs(10_000).waitUntil("the forward dodge is over, blend-out included", ctx -> idle(playerBlueprint(ctx)));
-            g.settleMs(400).step("press R", ctx -> HeldKeys.raw(SwordInputExample.DRAW_KEY));
-            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            // walking again: the sheathe is the other upper-body montage
+            g.settleMs(600).step("hold W", ctx -> hold(ctx));
+            g.settleMs(150).step("press R, still walking", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.forwardAnd(player, SwordInputExample.DRAW_KEY);
+                }
+            });
+            g.step("let go of R, keep walking", ctx -> {
+                release(ctx);
+                hold(ctx);
+            });
             g.timeoutMs(10_000).waitUntil("the sheathe plays here, under a key", ctx -> {
                 MontageInstance sheathe = active(playerBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE);
                 if (sheathe == null || sheathe.predictionKey() == 0) {
@@ -498,6 +548,13 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.put(SHEATHE_KEY, sheathe.predictionKey());
                 return true;
             });
+            g.check("on the upper-body slot too", ctx -> {
+                MontageInstance sheathe = active(playerBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE);
+                return sheathe != null && onUpperBodyOnly(sheathe.montage());
+            });
+            g.timeoutMs(3_000).waitUntil("and the body walks on under it, arm on the clip, thigh off it",
+                    ctx -> walkingUnder(ctx, NAME + SwordCharacterExample.SHEATHE, SHEATHE_FROM));
+            g.step("stop walking", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
                     servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE, ctx.get(SHEATHE_KEY)));
             // ⚠️ "away" is 0, not "anything under a half": both readers answer −1 for a copy that
@@ -556,6 +613,21 @@ public class SwordCharacterScenario implements UIScenario {
         if (serverPlayer != null) {
             List<net.minecraft.world.phys.Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
             serverPath.add(serverPlayer.position());
+        }
+        // one line per poll, both copies: where each body is, where each montage is, whether each
+        // mover still carries the move — what tells a correction's cause once one is seen
+        List<String> trace = ctx.get(DODGE_TRACE);
+        if (trace != null) {
+            MontageInstance serverDodge = active(serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
+            var clientMover = playerMover(ctx);
+            var serverMover = serverPlayer == null ? null : ESEntityRuntime.mover(serverPlayer);
+            trace.add(String.format("#%d client %.3f/%.3f montage %s move %b | server %s montage %s move %b",
+                    trace.size(), player.getX(), player.getZ(),
+                    dodge == null ? "-" : String.format("%.3f", dodge.position()),
+                    clientMover != null && clientMover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove),
+                    serverPlayer == null ? "?" : String.format("%.3f/%.3f", serverPlayer.getX(), serverPlayer.getZ()),
+                    serverDodge == null ? "-" : String.format("%.3f", serverDodge.position()),
+                    serverMover != null && serverMover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove)));
         }
         double dx = player.getX() - ctx.<Double>get(DODGE_X);
         double dz = player.getZ() - ctx.<Double>get(DODGE_Z);
@@ -633,6 +705,12 @@ public class SwordCharacterScenario implements UIScenario {
                 + "; server farthest " + String.format("%.2f", serverFarthest) + " net " + String.format("%.2f", serverNet)
                 + "; largest client step backwards " + String.format("%.3f", worst) + " at poll " + at
                 + (at > 0 ? " (" + path.get(at - 1) + " -> " + path.get(at) + ")" : ""));
+        List<String> trace = ctx.get(DODGE_TRACE);
+        if (at > 0 && trace != null) {
+            for (int i = Math.max(0, at - 6); i < Math.min(trace.size(), at + 3); i++) {
+                ctx.log((i == at ? ">> " : "   ") + trace.get(i));
+            }
+        }
         return worst;
     }
 
@@ -789,6 +867,99 @@ public class SwordCharacterScenario implements UIScenario {
         if (player != null) {
             HeldKeys.release(player);
         }
+    }
+
+    /** The montage plays on the upper-body slot and nowhere else. */
+    private static boolean onUpperBodyOnly(Montage montage) {
+        return montage.isValidSlot(SwordCharacterExample.UPPER_BODY_SLOT)
+                && !montage.isValidSlot(MontageSlotTrack.DEFAULT_SLOT);
+    }
+
+    /**
+     * Under an upper-body montage, polled: the body has moved since the first look (kept under
+     * {@code fromKey}), the arm is where the montage's clip puts it at this position, and the thigh
+     * is <b>not</b> — it is the walk's. A full-body montage passes the first two and fails the third
+     * at every poll: its thigh is the clip's, to the degree.
+     */
+    private static boolean walkingUnder(TestContext ctx, String montageName, String fromKey) {
+        LocalPlayer player = ctx.mc().player;
+        var blueprint = playerBlueprint(ctx);
+        MontageInstance instance = active(blueprint, montageName);
+        if (player == null || instance == null) {
+            return false;
+        }
+        Vec3 from = ctx.get(fromKey);
+        if (from == null) {
+            ctx.put(fromKey, player.position());
+            return false;
+        }
+        Quaternionf arm = boneRotation(blueprint, ARM);
+        Quaternionf thigh = boneRotation(blueprint, THIGH);
+        Quaternionf armInClip = clipRotation(instance, ARM);
+        Quaternionf thighInClip = clipRotation(instance, THIGH);
+        if (arm == null || thigh == null || armInClip == null || thighInClip == null) {
+            ctx.log("nothing to read: arm " + arm + ", thigh " + thigh + ", in the clip " + armInClip + " / " + thighInClip);
+            return false;
+        }
+        double moved = player.position().distanceTo(from);
+        float armOff = degreesBetween(arm, armInClip);
+        float thighOff = degreesBetween(thigh, thighInClip);
+        ctx.log(String.format("%s @%.2f: moved %.2f, arm off its clip by %.1f deg, thigh off it by %.1f deg",
+                montageName, instance.position(), moved, armOff, thighOff));
+        return moved > 0.5 && armOff < 15f && thighOff > 10f;
+    }
+
+    /**
+     * The live local rotation of a named bone on the player's rig, or null — taken off its world
+     * matrix against its parent's. ⚠️ Not {@code transform().localRotation()}: a driven bone takes
+     * its matrix from the pose and its own TRS stays the reference pose (which read as "105° off
+     * the clip" the first time this was written).
+     */
+    @Nullable
+    private static Quaternionf boneRotation(@Nullable AnimationBlueprintComponent blueprint, String bone) {
+        ESObject root = blueprint == null ? null : blueprint.poseRoot();
+        if (root == null) {
+            return null;
+        }
+        Map<String, ESObject> byName = new HashMap<>();
+        ESObject.collectByName(root, byName);
+        ESObject object = byName.get(bone);
+        ESObject parent = object == null ? null : object.parent();
+        if (parent == null) {
+            return null;
+        }
+        Matrix4f local = new Matrix4f(parent.transform().localToWorld()).invert()
+                .mul(object.transform().localToWorld());
+        return local.getNormalizedRotation(new Quaternionf());
+    }
+
+    /** A bone's local rotation as the montage's first clip has it at the montage's position, or null. */
+    @Nullable
+    private static Quaternionf clipRotation(MontageInstance instance, String bone) {
+        var track = instance.montage().slotTrack(0);
+        if (track.segments().isEmpty()) {
+            return null;
+        }
+        var segment = track.segments().get(0);
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipName());
+        if (clip == null) {
+            return null;
+        }
+        float time = segment.animStart() + (instance.position() - segment.startPos());
+        for (int i = 0; i < clip.trackCount(); i++) {
+            Track candidate = clip.track(i);
+            if (candidate.path() == TrackPath.ROTATION && candidate.jointName().equals(bone)) {
+                float[] out = new float[4];
+                candidate.sample(time, -1, out);
+                return new Quaternionf(out[0], out[1], out[2], out[3]);
+            }
+        }
+        return null;
+    }
+
+    private static float degreesBetween(Quaternionf a, Quaternionf b) {
+        float dot = Math.min(1f, Math.abs(a.dot(b)));
+        return (float) Math.toDegrees(2 * Math.acos(dot));
     }
 
     /** Puts the camera in front of the subject, close — again before every shot, see {@code CharacterScenario}. */

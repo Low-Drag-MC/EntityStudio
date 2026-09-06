@@ -19,8 +19,11 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
@@ -170,6 +173,16 @@ public final class SwordCharacterExample {
     public static final String HEAVY = "Heavy";
     public static final String DODGE = "Dodge";
     public static final String SKIN = "Skin";
+    /**
+     * The slot the draw and the sheathe play on. It sits under a Layered Blend Per Bone whose one
+     * layer is the set's {@link SwordSet#upperBodyRoot()} subtree, so those two montages move the
+     * arms and the blade while the legs go on with whatever the locomotion set is doing — the body
+     * keeps walking through a draw (Unreal's UpperBody slot). The attacks and the dodges stay on
+     * {@link MontageSlotTrack#DEFAULT_SLOT}: they own the whole body and carry root motion.
+     */
+    public static final String UPPER_BODY_SLOT = "UpperBody";
+    /** The cached locomotion pose both the base and the upper-body slot read — evaluated once. */
+    public static final String LOCOMOTION_CACHE = "Locomotion";
     /** The notify state during which the next light stage (or the finisher) may be started. */
     public static final String COMBO_WINDOW = "ComboWindow";
     public static final String HEAVY_SECTION = "Heavy";
@@ -224,8 +237,8 @@ public final class SwordCharacterExample {
         String blueprintRef = writeAsset(AnimationBlueprintResource.INSTANCE, name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), 0.1f, 0.2f);
-        String sheatheRef = writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), 0.1f, 0.2f);
+        String drawRef = writeSingleMontage(name + DRAW, clips.require(set.draw(), DRAW), UPPER_BODY_SLOT, 0.1f, 0.2f);
+        String sheatheRef = writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
         String lightRef = writeLightMontage(name, set, clips);
         boolean heavy = set.hasHeavy() && clips.has(set.heavy());
         boolean finisher = heavy && set.hasFinisher() && clips.has(set.finisher());
@@ -350,11 +363,14 @@ public final class SwordCharacterExample {
         return NotifyEvent.state(start, length, name).withHandler(new MontageNotifyWindowHandler());
     }
 
-    /** One clip, one section, no notifies: the draw and the sheathe. Their travel stays in the pose. */
-    private static String writeSingleMontage(String assetName, String clipRef, float blendIn, float blendOut) {
+    /**
+     * One clip, one section, no notifies: the draw and the sheathe, on the {@link #UPPER_BODY_SLOT}
+     * so the legs keep walking under them. Their travel stays in the pose.
+     */
+    private static String writeSingleMontage(String assetName, String clipRef, String slot, float blendIn, float blendOut) {
         float duration = durationOf(clipRef);
         Montage montage = new Montage(assetName, Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                List.of(new MontageSlotTrack(slot,
                         List.of(new MontageSegment(clipRef, 0f, duration)))),
                 List.of(new MontageSection("Default", 0f)),
                 new MontageBlend(blendIn, AlphaBlendOption.LINEAR, ""),
@@ -564,7 +580,8 @@ public final class SwordCharacterExample {
         buildArmedMachine(armed.graph(), clips, armedSpaceRef, jumpStates);
 
         NodeModel pick = addNode(model, BlendByEditorNodes.ByBool.class, new Vector2f(-200, 0));
-        // short: the switch happens under the draw or sheathe montage, which owns the whole body
+        // short, and only the legs show it: the arms and the blade are under the draw or sheathe
+        // montage while the sets switch, and the two sets' legs differ by little more than a stance
         setOption(pick, "blendTime", 0.15f);
         // the set that was not picked stood still while the other ran; it comes back from its
         // entry rather than from whatever state it was frozen in (airborne, say)
@@ -575,8 +592,32 @@ public final class SwordCharacterExample {
         setOption(isArmed, "var", ARMED);
         wire(model, isArmed, "out", pick, "active");
 
-        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(60, 0));
-        wire(model, pick, "pose", slot, "source");
+        // Unreal's ThirdPerson layout: the locomotion is cached once and read twice — as the base
+        // and as the source of an UpperBody slot — and a Layered Blend Per Bone puts the slot's
+        // pose on the bones under the set's upper-body root only. With nothing on that slot the
+        // layer IS the base and the blend changes nothing; under a draw the arms and the blade take
+        // the montage while the legs go on walking. (Read twice through the cache, not wired twice:
+        // a pose graph advances what it updates, and a state machine reached by two wires would run
+        // twice a frame.) The full-body slot after it is where the attacks and the dodges play —
+        // they own everything and carry root motion.
+        NodeModel save = addNode(model, CachedPoseEditorNodes.Save.class, new Vector2f(60, 0));
+        setOption(save, "name", LOCOMOTION_CACHE);
+        wire(model, pick, "pose", save, "pose");
+        NodeModel base = addNode(model, CachedPoseEditorNodes.Use.class, new Vector2f(60, 160));
+        setOption(base, "name", LOCOMOTION_CACHE);
+        NodeModel upperSource = addNode(model, CachedPoseEditorNodes.Use.class, new Vector2f(60, 320));
+        setOption(upperSource, "name", LOCOMOTION_CACHE);
+        NodeModel upperBody = addNode(model, SlotEditorNode.class, new Vector2f(300, 320));
+        setOption(upperBody, "slotName", UPPER_BODY_SLOT);
+        wire(model, upperSource, "pose", upperBody, "source");
+        NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(540, 160));
+        setOption(layered, "filters", BranchFilters.write(List.of(
+                new BranchFilters.Entry(clips.set.upperBodyRoot(), BranchFilters.INCLUDE))));
+        wire(model, base, "pose", layered, "base");
+        wire(model, upperBody, "pose", layered, "blend0");   // weight0 stays at its default, 1
+
+        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(780, 160));
+        wire(model, layered, "pose", slot, "source");
         wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
     }
 

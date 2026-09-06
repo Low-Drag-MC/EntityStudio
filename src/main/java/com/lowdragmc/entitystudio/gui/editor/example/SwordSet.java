@@ -20,6 +20,9 @@ import java.util.List;
  * off the file and they belong to it, so they live next to its clip names.
  *
  * @param bodyMesh       the mesh the player's skin goes on — the one whose UVs are the 64×64 skin layout
+ * @param upperBodyRoot  the joint the upper body hangs from — the draw and the sheathe play on the
+ *                       bones under it only (a Layered Blend Per Bone branch filter), so the legs
+ *                       go on walking under them; the weapon joints must hang under it too
  * @param comboWindows   per light stage, seconds into the stage from which the next stage may start;
  *                       unused on a stage nothing follows
  * @param lightHits      per light stage, seconds into the stage at which the blade is fastest
@@ -27,6 +30,7 @@ import java.util.List;
  */
 public record SwordSet(
         String bodyMesh,
+        String upperBodyRoot,
         String sheathedIdle,
         String sheathedWalk,
         String armedIdle,
@@ -85,6 +89,9 @@ public record SwordSet(
      */
     public static final SwordSet HF_MAN = new SwordSet(
             "Cube",
+            // Root → Torso → Chest → shoulders → hands → Tool_L / Tool_R: the whole upper body and
+            // both weapon joints; the thighs hang from Root beside it
+            "Torso",
             "收刀待机", "收刀走路",
             "持刀待机", "持刀走路", "持刀跑步(无切换待机)",
             "待机过渡持刀", "收刀待机过渡",

@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -33,9 +34,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <ul>
  *   <li>the watcher draws the driver's body with the <b>driver's</b> skin, not its own;</li>
- *   <li>R: the draw montage plays on every copy, and {@code Armed} — an animation variable the
- *       driver's script wrote — reads true on the watcher's proxy, through the blueprint's replicated
- *       variable block;</li>
+ *   <li>R while walking: the draw montage plays on every copy — on the upper-body slot, so every
+ *       copy sees the body walk on under it — and {@code Armed}, an animation variable the driver's
+ *       script wrote, reads true on the watcher's proxy through the blueprint's replicated variable
+ *       block;</li>
  *   <li>a second click inside the window moves every copy to stage 2 <b>within the same instance</b>:
  *       a section jump, replicated as a section, not as a second play;</li>
  *   <li>V standing still: the back-flip plays everywhere and its root motion is a layered move on
@@ -52,6 +54,7 @@ public class MpSwordScenario implements MPScenario {
     private static final String NAME = "HfMan";
     private static final String LIGHT_ID = "es.mp.sword.light_id";
     private static final String PREDICTED_ARMED = "es.mp.sword.predicted_armed";
+    private static final String DRAW_FROM = "es.mp.sword.draw.from";
     private static final String CLICKED_AT = "es.mp.sword.clicked_at";
     private static final String RELEASED = "es.mp.sword.released";
     private static final String MISSING =
@@ -130,17 +133,25 @@ public class MpSwordScenario implements MPScenario {
                 .step("stop watching", ctx -> MeshDrawing.recordTextures(false)));
 
         // 1. R: the draw everywhere, and Armed on the watcher through replication
-        s.allClients("the driver presses R and every copy draws the blade", b -> b
-                .step("the driver presses R", ctx -> {
+        // ⚠️ Walking: the draw is an upper-body montage, so the driver's body keeps moving under it
+        // — and the watcher, whose copy runs no key handler, has to see the same body walk on
+        s.allClients("the driver presses R while walking and every copy draws the blade without stopping", b -> b
+                .settleMs(600)
+                .step("the driver walks", ctx -> {
                     if (isDriver(ctx)) {
-                        EsMpClient.hold(ctx, SwordInputExample.DRAW_KEY);
+                        EsMpClient.holdForward(ctx);
                     }
                 })
                 .settleMs(150)
-                .step("holds it", ctx -> {})
-                .step("and lets go", ctx -> {
+                .step("and presses R, still walking", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.holdForwardAnd(ctx, SwordInputExample.DRAW_KEY);
+                    }
+                })
+                .step("lets go of R, keeps walking", ctx -> {
                     if (isDriver(ctx)) {
                         EsMpClient.release(ctx);
+                        EsMpClient.holdForward(ctx);
                     }
                 })
                 .timeoutMs(10_000)
@@ -153,10 +164,32 @@ public class MpSwordScenario implements MPScenario {
                     // sampled the poll the driver first sees its own play: the server has not
                     // even received the request, so whatever Armed reads now, the driver wrote
                     ctx.put(PREDICTED_ARMED, EsMpClient.graphFloat(ctx, EsMpStage.DRIVER_NAME, SwordCharacterExample.ARMED));
+                    ctx.put(DRAW_FROM, driverPosition(ctx));
                     return true;
                 })
                 .check("on the driver, Armed was already true the frame the play was seen — the client's own write, not the server's",
                         ctx -> !isDriver(ctx) || ctx.<Float>get(PREDICTED_ARMED) > 0.5f)
+                .check("on the upper-body slot, on every copy", ctx -> {
+                    MontageInstance draw = activeOn(ctx, NAME + SwordCharacterExample.DRAW);
+                    return draw != null && draw.montage().isValidSlot(SwordCharacterExample.UPPER_BODY_SLOT);
+                })
+                .timeoutMs(3_000)
+                .waitUntil("and this copy sees the driver's body walk on under it", ctx -> {
+                    MontageInstance draw = activeOn(ctx, NAME + SwordCharacterExample.DRAW);
+                    Vec3 from = ctx.get(DRAW_FROM);
+                    Vec3 now = driverPosition(ctx);
+                    if (draw == null || from == null || now == null) {
+                        return false;
+                    }
+                    double moved = now.distanceTo(from);
+                    ctx.log(who(ctx) + " draw @" + draw.position() + " moved " + moved);
+                    return moved > 0.5;
+                })
+                .step("the driver stops", ctx -> {
+                    if (isDriver(ctx)) {
+                        EsMpClient.release(ctx);
+                    }
+                })
                 .timeoutMs(10_000)
                 .waitUntil("and this copy's blueprint says the blade is out — on the watcher, that came down the wire", ctx -> {
                     float armed = EsMpClient.graphFloat(ctx, EsMpStage.DRIVER_NAME, SwordCharacterExample.ARMED);
@@ -334,6 +367,13 @@ public class MpSwordScenario implements MPScenario {
 
     private static String who(TestContext ctx) {
         return isDriver(ctx) ? "driver" : "watcher";
+    }
+
+    /** Where this client has the driver's body — its own, or the proxy it draws. */
+    @Nullable
+    private static Vec3 driverPosition(TestContext ctx) {
+        var player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+        return player == null ? null : player.position();
     }
 
     /** The driver's animation component as this client has it — its own, or the proxy it draws. */

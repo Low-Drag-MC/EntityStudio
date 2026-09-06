@@ -16,6 +16,7 @@ class SwordCharacterExampleTest {
         assertTrue(set.hasHeavy());
         assertTrue(set.hasFinisher(), "the finisher out of the first light stage");
         assertEquals(4, set.lightCombo().size());
+        assertEquals("Torso", set.upperBodyRoot(), "the draw and the sheathe play under the torso");
         // measured off the file: the windows sit before the hits, and every stage has both
         for (int i = 0; i < set.lightCombo().size() - 1; i++) {
             assertTrue(set.comboWindows().get(i) > 0f, "stage " + (i + 1) + " has a window");
@@ -27,13 +28,13 @@ class SwordCharacterExampleTest {
     @Test
     void aSetWithoutALightAttackOrWithMismatchedTimingsIsRefused() {
         SwordSet base = SwordSet.HF_MAN;
-        assertThrows(IllegalArgumentException.class, () -> new SwordSet(base.bodyMesh(),
+        assertThrows(IllegalArgumentException.class, () -> new SwordSet(base.bodyMesh(), base.upperBodyRoot(),
                 base.sheathedIdle(), base.sheathedWalk(), base.armedIdle(), base.armedWalk(), base.armedRun(),
                 base.draw(), base.sheathe(), base.jumpUp(), base.jumpDown(),
                 java.util.List.of(), java.util.List.of(), java.util.List.of(),
                 base.heavy(), base.heavyHit(), base.finisher(), base.finisherWindow(), base.finisherHit(),
                 base.dodgeForward(), base.dodgeBack()));
-        assertThrows(IllegalArgumentException.class, () -> new SwordSet(base.bodyMesh(),
+        assertThrows(IllegalArgumentException.class, () -> new SwordSet(base.bodyMesh(), base.upperBodyRoot(),
                 base.sheathedIdle(), base.sheathedWalk(), base.armedIdle(), base.armedWalk(), base.armedRun(),
                 base.draw(), base.sheathe(), base.jumpUp(), base.jumpDown(),
                 base.lightCombo(), java.util.List.of(0.3f), base.lightHits(),
