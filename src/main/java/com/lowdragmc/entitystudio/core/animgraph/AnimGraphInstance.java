@@ -266,7 +266,7 @@ public final class AnimGraphInstance {
     @Nullable
     public com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode debugFindBlendSpaceNode() {
         var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode[1];
-        for (AnimNode graphRoot : binding.graph().roots()) {
+        for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
                 if (found[0] == null
                         && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode blendSpace) {
@@ -291,7 +291,7 @@ public final class AnimGraphInstance {
      */
     public String activeStateName() {
         var found = new com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode[1];
-        for (AnimNode graphRoot : binding.graph().roots()) {
+        for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
                 if (found[0] == null
                         && node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
@@ -311,10 +311,14 @@ public final class AnimGraphInstance {
      * not updated, and still holds a state — the one it was frozen in — so listing every machine
      * would say "armed" of a sheathed body for ever. What an assertion about two sets wants to know
      * is which set is <i>playing</i>. Empty before the first frame, and when there is none.
+     *
+     * <p>Across every subtree that runs, pose caches included: a locomotion cached to be read twice
+     * (as a layered blend's base and as an upper-body slot's source) is still the machine playing,
+     * and a walk of the main roots alone said such a graph had none.
      */
     public java.util.List<String> activeStateNames() {
         java.util.List<String> names = new ArrayList<>();
-        for (AnimNode graphRoot : binding.graph().roots()) {
+        for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
                 if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine
                         && machine.updatedThisFrame(this)) {
@@ -339,11 +343,7 @@ public final class AnimGraphInstance {
         // the tree is the only thing that can actually be out of date with what will run — the same
         // reasoning AnimGraphBinding uses to discover blend spaces by walking rather than by table.
         int[] max = {graph.syncGroupCount() - 1};
-        java.util.List<AnimNode> roots = new ArrayList<>(graph.roots());
-        for (int i = 0; i < graph.cacheCount(); i++) {
-            roots.add(graph.cache(i).root());
-        }
-        for (AnimNode root : roots) {
+        for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
                 if (node instanceof com.lowdragmc.entitystudio.core.animgraph.nodes.PhasedPlayer player) {
                     max[0] = Math.max(max[0], player.syncGroup());
@@ -862,16 +862,8 @@ public final class AnimGraphInstance {
     /** Every {@code Linked Anim Layer} node in this graph, across all roots and pose caches. */
     private List<LinkedAnimLayerNode> layerCallSites() {
         List<LinkedAnimLayerNode> found = new ArrayList<>();
-        CompiledAnimGraph graph = binding.graph();
-        for (AnimNode graphRoot : graph.roots()) {
+        for (AnimNode graphRoot : binding.graph().allRoots()) {
             graphRoot.visitSubtree(node -> {
-                if (node instanceof LinkedAnimLayerNode call) {
-                    found.add(call);
-                }
-            });
-        }
-        for (int i = 0; i < graph.cacheCount(); i++) {
-            graph.cache(i).root().visitSubtree(node -> {
                 if (node instanceof LinkedAnimLayerNode call) {
                     found.add(call);
                 }

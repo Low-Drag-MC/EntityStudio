@@ -108,6 +108,21 @@ public final class CompiledAnimGraph {
         return roots.values();
     }
 
+    /**
+     * {@link #roots()} plus the root of every pose cache — <b>every subtree that runs</b>. What a
+     * walk that asks "what is in this graph" has to cover: a state machine, blend space or sync
+     * group behind a Save Cached Pose is reached by no other root, and a walk over {@link #roots()}
+     * alone reported a graph whose locomotion lives in a cache as having no state machine at all
+     * (the sword character's, once its locomotion was cached to feed an upper-body layer).
+     */
+    public List<AnimNode> allRoots() {
+        List<AnimNode> all = new java.util.ArrayList<>(roots.values());
+        for (CachedPoseDef cache : caches) {
+            all.add(cache.root());
+        }
+        return all;
+    }
+
     /** The layers this blueprint declares, i.e. what another blueprint could link to. */
     public java.util.Set<String> layerNames() {
         return layers.keySet();

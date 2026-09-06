@@ -211,12 +211,9 @@ public final class AnimGraphBinding {
         // depended on hash iteration would differ between two runs of the same build
         Map<String, BlendSpaceBinding> bound = new java.util.LinkedHashMap<>();
         // every root, not just Main: a blend space used only inside an animation layer is still
-        // going to be evaluated — by whichever blueprint links to that layer
-        List<AnimNode> roots = new ArrayList<>(graph.roots());
-        for (int i = 0; i < graph.cacheCount(); i++) {
-            roots.add(graph.cache(i).root());
-        }
-        for (AnimNode root : roots) {
+        // going to be evaluated — by whichever blueprint links to that layer; and inside a pose
+        // cache too
+        for (AnimNode root : graph.allRoots()) {
             root.visitSubtree(node -> {
                 if (!(node instanceof BlendSpaceNode blendSpace)) {
                     return;

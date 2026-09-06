@@ -156,6 +156,35 @@ public class BlendAndCacheTest {
         assertEquals(5f, spineX(inst), EPS); // advanced once per frame, not once per use
     }
 
+    /**
+     * A state machine behind a Save Cached Pose is still the machine that is playing. The
+     * inspection walk covered the main roots only, so a graph whose locomotion was cached to be
+     * read twice — a layered blend's base and an upper-body slot's source — reported no machine
+     * at all, and every "which set is playing" assertion on it read an empty list.
+     */
+    @Test
+    void aStateMachineInsideACachedPoseIsListedAsRunning() {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode idle = sm.add(NodeTypeIds.STATE, opts("name", "Idle"));
+        sm.wire(entry, "out", idle, "in");
+        sm.nest(idle.id().toString(), clipBody("ramp"));
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode machine = g.add(NodeTypeIds.STATE_MACHINE);
+        g.nest(machine.id().toString(), sm.build());
+        IRNode save = g.add(NodeTypeIds.SAVE_CACHED_POSE, opts("name", "Loco"));
+        g.wire(machine, "pose", save, "pose");
+        IRNode use = g.add(NodeTypeIds.USE_CACHED_POSE, opts("name", "Loco"));
+        g.wire(use, "pose", out, "result");
+        AnimGraphInstance inst = instance(g.build(), linearX("ramp", "spine", 0f, 10f, 2f, true));
+        inst.update(0.1f);   // primes the cache's gate
+        inst.update(0.1f);   // the cache pass runs the machine
+        assertEquals(java.util.List.of("Idle"), inst.activeStateNames(), "the cached machine ran this frame");
+        assertEquals("Idle", inst.activeStateName());
+    }
+
     @Test
     void cacheValidation() {
         // unknown use
