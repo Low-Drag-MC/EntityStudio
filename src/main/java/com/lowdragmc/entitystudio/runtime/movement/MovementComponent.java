@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
@@ -447,6 +449,18 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * Whether the owner's request stream is <b>live</b>: requests have arrived and have not gone
+     * quiet. What decides whether a decision the owner makes about this body — a montage's travel,
+     * see {@link #requestMontageMove} — will arrive in a request, or has to be made here. A body
+     * whose owner has never sent a request (a montage played by a script's Begin Play, before the
+     * owner's first tick) or has stopped sending gets its move queued by this copy; a request that
+     * arrives after all replaces it, on the tick the request names.
+     */
+    public boolean isSteeredByRequests() {
+        return prediction != null && !prediction.isStopped();
+    }
+
+    /**
      * Holds a flag down for exactly one simulated tick.
      *
      * <p>Intent is normally re-supplied every tick by whatever is steering, so a flag set and never
@@ -587,6 +601,70 @@ public abstract class MovementComponent extends ESComponent
             markStateDirty();
         }
         return removed;
+    }
+
+    /**
+     * <b>Asks the request stream to carry a montage's travel</b> — the predicting owner's way of
+     * queueing a {@link MontageRootMotionMove}, so that the server queues the same move when it
+     * simulates the same request, rather than k ticks later when the montage's own RPC arrives
+     * (see {@link MontageMoveIntentBlock} for the correction that skew produced). Taken by the
+     * next {@link #gatherInput}, put on that tick's request, and honoured by {@link #solve} on
+     * both ends and on every replay of that tick.
+     *
+     * @param op {@link MontageMoveIntentBlock#START} or {@link MontageMoveIntentBlock#CANCEL}
+     * @return false when this mover has no request stream to ride — it is not the predicting
+     *         copy, or nothing on its tree produces input — in which case the caller queues the
+     *         move itself, the way an authority does
+     */
+    public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate) {
+        if (role != MovementRole.AUTONOMOUS || producers().isEmpty()) {
+            return false;
+        }
+        if (op == MontageMoveIntentBlock.CANCEL) {
+            montageRequest.cancel();
+        } else {
+            montageRequest.start(montageRef, startPosition, playRate);
+        }
+        montageRequested = true;
+        return true;
+    }
+
+    /** What {@link #requestMontageMove} was last asked, until a gather takes it. */
+    private final MontageMoveIntentBlock montageRequest = new MontageMoveIntentBlock();
+    private boolean montageRequested;
+
+    /**
+     * Honours the request's {@link MontageMoveIntentBlock}, before the step that will run the move.
+     *
+     * <p>Here and nowhere earlier, because this is the one place every way of simulating a tick
+     * converges: the owner's predicted tick, the server's simulation of the owner's request, and
+     * the owner's re-run of a corrected tick all arrive here with the request that tick carried,
+     * so all three queue the same move on the same tick. A START replaces the running montage
+     * move — cancel first, so a replayed tick does not stack a second copy on the one the restored
+     * snapshot already holds — and a CANCEL ends it.
+     */
+    private void applyMontageRequest(MoveInput input) {
+        MontageMoveIntentBlock request = input.peekIntentBlock(MontageMoveIntentBlock.TYPE);
+        if (request == null || request.isEmpty()) {
+            return;
+        }
+        boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
+        if (request.isStart()) {
+            var montage = env.assets == null ? null : env.assets.montage(request.montageRef);
+            if (montage == null) {
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
+                        "montage '{}' was asked to move a body this side cannot resolve it for; its travel is dropped",
+                        request.montageRef);
+            } else {
+                var tree = tree();
+                changed |= state.layered.add(MontageRootMotionMove.of(request.montageRef,
+                        request.startPosition, request.playRate, montage.length(),
+                        tree == null ? 1f : tree.hostScale()));
+            }
+        }
+        if (changed) {
+            markStateDirty();
+        }
     }
 
     public void stopMovementImmediately() {
@@ -1110,6 +1188,13 @@ public abstract class MovementComponent extends ESComponent
         intentBuilder.reset(state.yaw, state.pitch);
         for (int i = 0; i < found.size(); i++) {
             found.get(i).produceInput(nextSeq, intentBuilder);
+        }
+        if (montageRequested) {
+            // once, on this request: the block is an event, and a request that does not carry it
+            // means "no change", so the ticks after it say nothing
+            intentBuilder.block(MontageMoveIntentBlock.TYPE).copyFrom(montageRequest);
+            montageRequest.reset();
+            montageRequested = false;
         }
         if (intentBuilder.touched()) {
             orientation.apply(intentBuilder, settings);
@@ -1768,6 +1853,7 @@ public abstract class MovementComponent extends ESComponent
      * caller that passes something else is a test with no entity to turn.
      */
     void solve(MoveInput input, MoveExecutor executor) {
+        applyMontageRequest(input);
         MoveSolver.step(state, input, env, settings, modes(), executor, scratch);
         // and nothing else. Putting the facing onto the body used to happen here, which meant a
         // replay did it once per replayed tick and a proxy — whose backend never calls this — never

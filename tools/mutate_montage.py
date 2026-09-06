@@ -322,12 +322,11 @@ GAMETEST_MUTATIONS = [
     # root-motion move to expire on the ASSET's length, playing the unplayed sections' travel into the body
     ("a montage that ran its length leaves its root-motion move to expire on the asset's length",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     # re-anchored 2026-09-06: the end now asks the request stream first, so the mover lookup is the anchor
      "            var mover = hostMover();\n"
-     "            if (mover != null) {\n"
-     "                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);\n",
+     "            boolean byRequest = carriedByRequest;\n",
      "            var mover = interrupted ? hostMover() : null;\n"
-     "            if (mover != null) {\n"
-     "                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);\n"),
+     "            boolean byRequest = carriedByRequest;\n"),
 
     # re-anchored 2026-09-05 when the variable kinds became a registry (doc 24 §12.9)
     ("a reference variable does not follow the prefab's uuid remap",
@@ -430,6 +429,22 @@ GAMETEST_MUTATIONS = [
      # re-anchored 2026-09-06: the play call is on one line now
      "                id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);\n",
      "                id = player.play(montage, ref, rate == null ? 1f : rate, from, true, key);\n"),
+
+    # ---- the montage move riding the request stream (MontageMoveIntentBlock, 2026-09-06) ----
+    ("a montage request in the input queues nothing",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
+     "        if (request.isStart()) {\n",
+     "        if (false) {\n"),
+
+    ("a cancel request is ignored",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java",
+     "        boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);\n",
+     "        boolean changed = false;\n"),
+
+    ("a predicted montage on the authority still queues its own move",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
+     "            if (predicted(instance) && mover.isSteeredByRequests()) {\n",
+     "            if (false) {\n"),
 
     ("a script listens to the whole tree's first blueprint, not its owner's",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",

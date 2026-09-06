@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageReplication;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyHandlerType;
@@ -495,6 +496,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
      */
     private final class MontageRootMotionBridge implements MontageListener {
         private int carried = -1;
+        /** Whether the carried move rides the request stream rather than this copy's own queue. */
+        private boolean carriedByRequest;
+
+        /** Played under a prediction key: the owner predicted it, and the owner's requests carry its travel. */
+        private static boolean predicted(MontageInstance instance) {
+            return instance.predictionKey() != 0;
+        }
 
         @Override
         public void onMontageStarted(MontageInstance instance) {
@@ -524,6 +532,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                         + "a mover cannot carry it", instance.montage().name());
                 return;
             }
+            if (predicted(instance) && mover.isSteeredByRequests()) {
+                // The owner predicted this montage, and the owner's request stream carries its
+                // travel: the move arrives with the request for the tick the owner queued it on
+                // and is honoured in the mover's solve. Queueing one here as well would anchor it
+                // k ticks late — the RPC's flight — and that late copy is what every correction
+                // then dragged the owner back to. See MontageMoveIntentBlock.
+                // ⚠️ Only while the stream is live. A montage played before the owner's first
+                // request reached us (a script's Begin Play) is carried from here like an
+                // authority's own, and the owner's request — if one comes — replaces that move on
+                // the tick it names; standing down on the key alone left the watcher's proxy with
+                // no move at all.
+                carried = -1;
+                return;
+            }
             carry(mover, instance);
         }
 
@@ -550,6 +572,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         }
 
         private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
+            if (predicted(instance) && mover.requestMontageMove(MontageMoveIntentBlock.START,
+                    instance.assetRef(), instance.position(), instance.playRate())) {
+                // the predicting owner: the move rides the next request and starts on both ends
+                // on the tick that request names — a start and every re-anchor alike
+                carried = instance.instanceId();
+                carriedByRequest = true;
+                return;
+            }
+            carriedByRequest = false;
             mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
@@ -582,9 +613,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             // stake: this component ticks after the mover, so the tick the montage ends on is
             // already solved when this runs.
             var mover = hostMover();
-            if (mover != null) {
-                mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
+            boolean byRequest = carriedByRequest;
+            carriedByRequest = false;
+            if (mover == null) {
+                return;
             }
+            if (byRequest && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f)) {
+                // ends on both ends on the tick the request names; the montage's own end reaches
+                // the server k ticks after it happened here, and must not be what ends the move
+                return;
+            }
+            mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
         }
     }
 

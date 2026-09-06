@@ -1,0 +1,184 @@
+package com.lowdragmc.entitystudio.core.movement;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+
+/**
+ * <b>"Start (or stop) carrying this montage's root motion, from this tick"</b> — a montage's
+ * travel entering the simulation the way a jump does: as part of the request, so both ends of the
+ * connection queue the same {@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove}
+ * on the same tick.
+ *
+ * <h2>Why the move is not simply queued where the montage starts</h2>
+ *
+ * <p>It was. The owner's predicting client queued its move the frame its montage started; the
+ * server queued its own when the {@code Play Montage} RPC arrived, which is k ticks later. Both
+ * moves read the same asset from the same position, so the server's body ran k ticks behind the
+ * owner's for the whole montage — by k ticks' worth of the clip's speed at that moment. A fast
+ * section put that past the correction tolerance, and the correction dragged the owner back:
+ * measured at 0.3–0.8 blocks on a forward dodge, intermittently, once every second or third try.
+ * Unreal's CharacterMovementComponent has the same skew and answers it after the fact
+ * ({@code ClientAdjustRootMotionPosition_Implementation}: "not much we can do there unfortunately,
+ * just jump to server's track position"), hiding the jump under network smoothing.
+ *
+ * <p>Mover 2.0's shape has no skew to hide: a layered move that the owner decides on is part of the
+ * input command ({@code FMoverInputCmdContext}'s collection, beside the jump bits), and the server
+ * queues it when it simulates <b>that</b> input, which is the same simulation tick the owner queued
+ * it on. This block is that. The montage itself still plays through its RPC — notifies, replication
+ * and section corrections are unchanged — only the <i>travel</i> rides the request.
+ *
+ * <h2>What it carries</h2>
+ *
+ * <p>Everything a mover needs to build the move without asking the montage player: the asset by
+ * reference, where in it the travel starts and how fast it plays. The asset's length and the model
+ * scale are looked up on arrival — both ends hold the same asset and the same tree. An {@link #op}
+ * of {@link #START} replaces whatever montage move is running (a section jump re-anchors by sending
+ * another START at the new position); {@link #CANCEL} ends it, which is what a montage ending —
+ * interrupted or run out, since a montage ends where its section chain ends, not where the asset
+ * does — sends.
+ *
+ * <p>One request carries at most one of these: two decisions in one tick resolve last-writer-wins,
+ * which is right for the one sequence that happens (a montage interrupted by the next one's play
+ * sends CANCEL then START, and START cancels first anyway).
+ *
+ * <p>A block is what was asked for, not what happened: this holds no instance id and no elapsed
+ * time, because a replay has to reproduce the tick from the request alone.
+ */
+public final class MontageMoveIntentBlock implements MoveIntentBlock {
+
+    /** Nothing asked this tick — what the shared defaults say. */
+    public static final int NONE = 0;
+    /** Queue the move described here, replacing any montage move already running. */
+    public static final int START = 1;
+    /** End the montage move, whatever it was. */
+    public static final int CANCEL = 2;
+
+    /** An hour: no montage is longer, and a position past this is a corrupt or hostile packet. */
+    public static final float MAX_POSITION = 3600f;
+    /** Play rates a montage editor lets an author type, with room to spare. */
+    public static final float MAX_RATE = 16f;
+    /** An asset reference longer than this is not one. */
+    public static final int MAX_REF_LENGTH = 256;
+
+    /**
+     * <b>All of it travels</b>, for the reason {@link CharacterIntentBlock#SCHEMA} gives: a request
+     * has one channel and the server has to reproduce a simulation the client already ran.
+     */
+    public static final ESStateSchema<MontageMoveIntentBlock> SCHEMA =
+            ESStateSchema.<MontageMoveIntentBlock>builder()
+                    .varInt("op", ESStateField.NET, b -> b.op, (b, v) -> b.op = v)
+                    .utf("montageRef", ESStateField.NET, b -> b.montageRef, (b, v) -> b.montageRef = v)
+                    .f32("startPosition", ESStateField.NET, b -> b.startPosition, (b, v) -> b.startPosition = v)
+                    .f32("playRate", ESStateField.NET, b -> b.playRate, (b, v) -> b.playRate = v)
+                    .build();
+
+    public static final MoveIntentBlockType<MontageMoveIntentBlock> TYPE =
+            MoveIntentBlocks.register("es:montage_move", MontageMoveIntentBlock::new, SCHEMA);
+
+    /**
+     * This request's slice, or the shared defaults when it carries none — <b>read only</b>, as
+     * {@link CharacterIntentBlock#of} says.
+     */
+    public static MontageMoveIntentBlock of(MoveIntent intent) {
+        MontageMoveIntentBlock block = intent.peek(TYPE);
+        return block == null ? TYPE.defaults() : block;
+    }
+
+    /** {@link #NONE}, {@link #START} or {@link #CANCEL}. */
+    public int op;
+    /** The montage asset, by the reference both ends resolve. Empty unless {@link #op} is START. */
+    public String montageRef = "";
+    /** Seconds into the montage the travel starts from — the playhead when the decision was made. */
+    public float startPosition;
+    /** The montage's play rate; the move reads the asset at this speed. */
+    public float playRate = 1f;
+
+    public boolean isStart() {
+        return op == START;
+    }
+
+    public boolean isCancel() {
+        return op == CANCEL;
+    }
+
+    /** Whether this block asks for nothing — a fresh one, or one a request never carried. */
+    public boolean isEmpty() {
+        return op == NONE;
+    }
+
+    /** Fills this in as a START. */
+    public MontageMoveIntentBlock start(String ref, float position, float rate) {
+        op = START;
+        montageRef = ref == null ? "" : ref;
+        startPosition = position;
+        playRate = rate;
+        return this;
+    }
+
+    /** Fills this in as a CANCEL. */
+    public MontageMoveIntentBlock cancel() {
+        op = CANCEL;
+        montageRef = "";
+        startPosition = 0f;
+        playRate = 1f;
+        return this;
+    }
+
+    @Override
+    public void copyFrom(MoveIntentBlock other) {
+        MontageMoveIntentBlock o = (MontageMoveIntentBlock) other;
+        op = o.op;
+        montageRef = o.montageRef;
+        startPosition = o.startPosition;
+        playRate = o.playRate;
+    }
+
+    @Override
+    public boolean matches(MoveIntentBlock other) {
+        return other instanceof MontageMoveIntentBlock o
+                && op == o.op
+                && montageRef.equals(o.montageRef)
+                && startPosition == o.startPosition
+                && playRate == o.playRate;
+    }
+
+    @Override
+    public void reset() {
+        op = NONE;
+        montageRef = "";
+        startPosition = 0f;
+        playRate = 1f;
+    }
+
+    /**
+     * An op that is not one of the three asks for nothing; a reference that cannot be one drops the
+     * START with it (a move with no asset is a move that never binds, and a START that binds
+     * nothing would still cancel what was running); the numbers are clamped and a NaN is discarded
+     * rather than clamped, for the reason {@link CharacterIntentBlock#sanitise} gives.
+     */
+    @Override
+    public void sanitise() {
+        if (op < NONE || op > CANCEL) {
+            op = NONE;
+        }
+        if (montageRef == null || montageRef.length() > MAX_REF_LENGTH) {
+            montageRef = "";
+        }
+        if (op == START && montageRef.isEmpty()) {
+            op = NONE;
+        }
+        startPosition = Float.isFinite(startPosition)
+                ? Math.max(0f, Math.min(MAX_POSITION, startPosition)) : 0f;
+        playRate = Float.isFinite(playRate)
+                ? Math.max(-MAX_RATE, Math.min(MAX_RATE, playRate)) : 1f;
+    }
+
+    @Override
+    public String toString() {
+        return switch (op) {
+            case START -> "MontageMove[start " + montageRef + " @" + startPosition + " x" + playRate + "]";
+            case CANCEL -> "MontageMove[cancel]";
+            default -> "MontageMove[]";
+        };
+    }
+}

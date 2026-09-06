@@ -102,6 +102,11 @@ public final class ServerPrediction {
     /** Whether the body has already been stopped for going quiet, so it is stopped once. */
     private boolean stopped;
 
+    /** Whether the driver has gone quiet and the body was stopped for it — the stream is not live. */
+    public boolean isStopped() {
+        return stopped;
+    }
+
     /**
      * Records what a client asked for.
      *

@@ -8,11 +8,19 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveIntent;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -28,6 +36,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLib
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 
 /**
  * A montage's root motion on an entity that has a mover (doc 24 §4.4): the travel becomes a
@@ -310,6 +319,190 @@ public class MontageMoverGameTest {
         }
         double retreated = (pigOf.getX() - x0) - beforeRetreat;
         assertTrue(helper, "and from then on the body went the retreat's way, at once: " + retreated, retreated > 1.0);
+        helper.succeed();
+    }
+
+    // ---- the travel riding the request stream (MontageMoveIntentBlock)
+
+    /** A request that starts the montage's travel, as the owner's client would send it. */
+    private static MoveIntent startRequest(int seq, float position) {
+        MoveIntent request = new MoveIntent(seq);
+        request.block(MontageMoveIntentBlock.TYPE).start(MONTAGE_REF, position, 1f);
+        return request;
+    }
+
+    private static MoveIntent cancelRequest(int seq) {
+        MoveIntent request = new MoveIntent(seq);
+        request.block(MontageMoveIntentBlock.TYPE).cancel();
+        return request;
+    }
+
+    /** One server tick fed one request — what ServerPrediction does for each move in the stream. */
+    private static void tickWith(MovementComponent mover, MoveIntent request) {
+        request.applyTo(mover);
+        tick(pigOf);
+    }
+
+    @Nullable
+    private static MontageRootMotionMove montageMove(MovementComponent mover) {
+        for (var move : mover.state().layered.moves()) {
+            if (move instanceof MontageRootMotionMove montage) {
+                return montage;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The move comes in with the request: a START on tick N queues it on tick N — no montage need
+     * be playing on this copy at all — and a CANCEL ends it. This is the whole of what the server
+     * does for a montage the owner predicted, and it is what a replayed tick re-does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageMoveRequestedThroughTheInputStartsAndEndsOnThoseTicks(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf(lunge);
+        onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        tickWith(mover, new MoveIntent(1));
+        assertTrue(helper, "a plain request queues nothing", montageMove(mover) == null);
+        tickWith(mover, startRequest(2, 0f));
+        MontageRootMotionMove move = montageMove(mover);
+        assertTrue(helper, "the request queued the move on its own tick", move != null);
+        assertEq(helper, "anchored where the request said", 0f, move.startPosition, 1e-6f);
+        for (int seq = 3; seq < 11; seq++) {
+            tickWith(mover, new MoveIntent(seq));
+        }
+        double carried = pigOf.getX() - x0;
+        assertTrue(helper, "and the body travelled the lunge's way with no montage playing here: " + carried,
+                carried < -1.0);
+
+        tickWith(mover, cancelRequest(11));
+        assertTrue(helper, "a cancel request ends it", montageMove(mover) == null);
+        double atCancel = pigOf.getX();
+        tickWith(mover, new MoveIntent(12));
+        tickWith(mover, new MoveIntent(13));
+        assertEq(helper, "and the body stops", (float) atCancel, (float) pigOf.getX(), 0.05f);
+        helper.succeed();
+    }
+
+    /** One request off the wire, the way the server receives it: into the prediction queue, then a tick. */
+    private static void receiveAndTick(MovementComponent mover, MoveIntent request) {
+        mover.prediction().receive(new MoveBatch(List.of(request), pigOf.getX(), pigOf.getY(), pigOf.getZ()));
+        tick(pigOf);
+    }
+
+    /**
+     * A server whose owner is sending requests queues nothing and cancels nothing for a montage the
+     * owner predicted: the owner's requests do both, on the ticks the owner did them. Queueing here
+     * too anchored a second copy k ticks late, and the montage's own end here — k ticks after the
+     * owner's — took the move away from a body the owner had already stopped moving.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPredictedMontageOnAServerWithALiveStreamLeavesTheTravelToTheRequests(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        // the owner has been sending: a request has arrived and been simulated
+        receiveAndTick(mover, new MoveIntent(1));
+        assertTrue(helper, "the stream is live", mover.isSteeredByRequests());
+        double x0 = pigOf.getX();
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);   // a key: predicted
+        assertTrue(helper, "the montage plays", id > 0);
+        receiveAndTick(mover, new MoveIntent(2));
+        assertTrue(helper, "the server queued nothing for it: " + mover.state().layered.moves(),
+                montageMove(mover) == null);
+        assertEq(helper, "and the body stood still", (float) x0, (float) pigOf.getX(), 1e-3f);
+
+        receiveAndTick(mover, startRequest(3, 0f));
+        assertTrue(helper, "the owner's request is what starts it", montageMove(mover) != null);
+        // section F is one second and links to nothing, so the montage ends while the move — sized
+        // to the two-second asset — has a second left in it
+        for (int seq = 4; seq < 27; seq++) {
+            receiveAndTick(mover, new MoveIntent(seq));
+        }
+        assertTrue(helper, "the montage has run out", component.montages().instances().isEmpty());
+        assertTrue(helper, "and its end here did not take the move — the owner's cancel does, on the owner's tick",
+                montageMove(mover) != null);
+        receiveAndTick(mover, cancelRequest(27));
+        assertTrue(helper, "which it now did", montageMove(mover) == null);
+        helper.succeed();
+    }
+
+    /**
+     * Before the owner's first request has arrived — a script's Begin Play plays the montage the
+     * frame the prefab mounts — the server carries the move itself, as for an authority's own
+     * montage, so a watcher's proxy has something to carry; the owner's request, when it comes,
+     * replaces that move on the tick it names rather than adding a second one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPredictedMontageBeforeAnyRequestIsCarriedHereUntilTheRequestReplacesIt(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf(lunge);
+        var component = onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        assertTrue(helper, "nobody has asked yet", !mover.isSteeredByRequests());
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, 42);
+        assertTrue(helper, "the montage plays", id > 0);
+        MontageRootMotionMove own = montageMove(mover);
+        assertTrue(helper, "and this copy queued its move, having no stream to wait for", own != null);
+        tick(pigOf);
+        tick(pigOf);
+        assertTrue(helper, "which ran", own.elapsed > 0f);
+
+        receiveAndTick(mover, startRequest(1, 0f));
+        MontageRootMotionMove replaced = montageMove(mover);
+        assertTrue(helper, "the owner's request replaced it rather than stacking", replaced != null && replaced != own
+                && mover.state().layered.moves().stream().filter(m -> m instanceof MontageRootMotionMove).count() == 1);
+        assertTrue(helper, "anchored afresh on the request's tick: " + replaced.elapsed, replaced.elapsed < own.elapsed);
+        helper.succeed();
+    }
+
+    /**
+     * A move that came in with a request is re-queued on the same tick when that tick is replayed
+     * — which is what makes a correction that reaches back before it land in the same place.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRequestedMontageMoveIsReplayedOnTheSameTick(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf(lunge);
+        onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+        double x0 = pigOf.getX();
+
+        int seq = 1;
+        for (int i = 0; i < 4; i++) {
+            tickWith(mover, new MoveIntent(seq++));
+        }
+        int mark = backend.latestTick();
+        assertTrue(helper, "the ring recorded something to roll back to", mark >= 0);
+        tickWith(mover, new MoveIntent(seq++));
+        tickWith(mover, startRequest(seq++, 0f));   // two ticks after the mark
+        for (int i = 0; i < 6; i++) {
+            tickWith(mover, new MoveIntent(seq++));
+        }
+        double x = pigOf.getX();
+        double z = pigOf.getZ();
+        MoveState expected = mover.state().copy();
+        assertTrue(helper, "it went somewhere first: " + (x - x0), Math.abs(x - x0) > 0.5);
+
+        assertTrue(helper, "the mark was still in the ring", backend.replayFrom(mover, pigOf, mark));
+        assertTrue(helper, "replayed to the same x: " + x + " vs " + pigOf.getX(), Math.abs(x - pigOf.getX()) < 1e-9);
+        assertTrue(helper, "and z", Math.abs(z - pigOf.getZ()) < 1e-9);
+        assertTrue(helper, "and to the same state, the move's elapsed included", mover.state().matches(expected));
+        assertTrue(helper, "with the move still running", montageMove(mover) != null);
         helper.succeed();
     }
 }

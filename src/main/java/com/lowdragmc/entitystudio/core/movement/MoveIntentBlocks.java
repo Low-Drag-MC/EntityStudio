@@ -141,6 +141,7 @@ public final class MoveIntentBlocks {
         // class cannot have the mod list, and the hand-written list is checked by
         // MoveIntentBlocksBootstrapTest against the compiled classes.
         touch(CharacterIntentBlock.TYPE);
+        touch(MontageMoveIntentBlock.TYPE);
     }
 
     /** Forces a type's declaring class to initialise, which is what registers it. */
