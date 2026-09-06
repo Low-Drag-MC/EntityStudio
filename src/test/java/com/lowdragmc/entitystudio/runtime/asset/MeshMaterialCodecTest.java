@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
-import com.lowdragmc.entitystudio.core.material.AlphaMode;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import org.joml.Matrix4f;
@@ -62,16 +65,20 @@ class MeshMaterialCodecTest {
 
     @Test
     void materialRoundTrip() {
-        MaterialData material = new MaterialData("skin", "es:player_skin",
-                new float[]{1, 0.5f, 0.25f, 1}, "glow", new float[]{0.1f, 0.2f, 0.3f},
-                AlphaMode.MASK, 0.42f, true);
+        MaterialData material = MaterialData.defaultMaterial("skin")
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.PLAYER_SKIN))
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 0.5f, 0.25f, 1f))
+                .withParam(BuiltinShaders.EMISSION, MaterialValue.texture("glow"))
+                .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.1f, 0.2f, 0.3f, 1f))
+                .withBlend(BlendMode.TRANSLUCENT).withCutoff(0.42f).withTwoSided(true);
         MaterialData back = MaterialCodec.read(MaterialCodec.write(material));
-        assertEquals(material.name(), back.name());
-        assertEquals(material.baseColorTex(), back.baseColorTex());
-        assertArrayEquals(material.baseColor(), back.baseColor());
-        assertEquals(material.emissiveTex(), back.emissiveTex());
-        assertEquals(material.alphaMode(), back.alphaMode());
-        assertEquals(material.alphaCutoff(), back.alphaCutoff(), 1e-6f);
-        assertEquals(material.doubleSided(), back.doubleSided());
+        assertEquals(material, back, "field for field, overrides and state included");
+        assertEquals("skin", back.name());
+        assertEquals(true, back.usesPlayerSkin());
+        assertArrayEquals(new float[]{1f, 0.5f, 0.25f, 1f}, back.tint());
+        assertEquals("glow", back.emission().ref());
+        assertEquals(BlendMode.TRANSLUCENT, back.blend());
+        assertEquals(0.42f, back.cutoff(), 1e-6f);
+        assertEquals(true, back.twoSided());
     }
 }

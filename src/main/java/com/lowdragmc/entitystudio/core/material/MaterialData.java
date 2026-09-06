@@ -1,51 +1,206 @@
 package com.lowdragmc.entitystudio.core.material;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
- * Material asset payload — the non-PBR subset EntityStudio supports (design doc 02 §1).
- * Texture fields hold logical texture names; how a name maps to an actual texture resource
- * is decided by the editor project / runtime loader, not here.
+ * A material: <b>a shader, the parameters this material sets on it, and the render state it
+ * overrides</b> — Unreal's material instance over its parent, Unity's material over its shader
+ * (design doc 26 §C).
  *
- * @param baseColorTex logical base color texture name, empty = untextured;
- *                     the sentinel {@link #PLAYER_SKIN} binds the skin of whoever is wearing the mesh
- * @param baseColor    RGBA multiplier
- * @param emissiveTex  logical emissive texture name, empty = none
- * @param emissive     RGB emissive factor
+ * <p>Sparse on purpose. {@link #params} holds only what this material said; everything it did not
+ * say is read from the shader's declaration at the moment of asking, so a shader whose author
+ * changes a default changes every material that never overrode it — which is the propagation a
+ * material instance exists to give. {@link #withParam} keeps it that way: a value equal to the
+ * shader's default is agreement, not an override, and is not stored.
+ *
+ * <p>What this replaced was a fixed record — a texture name, a colour, a glTF alpha mode — that
+ * was a material in name and a texture in fact: half its fields were read by nothing, and the
+ * one thing the drawer keyed on was the texture. The reason for the change is P1: a shader an
+ * author writes declares its own parameters, and a material has to be able to hold whatever they
+ * are without this class learning their names.
+ *
+ * <p>Pure data, {@code core}: no Minecraft, no client. The server holds prefab trees whose
+ * renderers name materials and never draws them; the client turns one of these into textures and
+ * uniforms ({@code client/prefab/MeshDrawing}), the editor into rows ({@code MaterialDocument}).
+ *
+ * @param name      the asset's own name — also the key the drawer's texture recording uses
+ * @param shaderRef the shader by id; empty or unknown resolves to {@link BuiltinShaders#LIT}
+ * @param params    the parameters this material overrides, by the shader's parameter name
+ * @param state     the render state this material overrides
  */
-public record MaterialData(
-        String name,
-        String baseColorTex,
-        float[] baseColor,
-        String emissiveTex,
-        float[] emissive,
-        AlphaMode alphaMode,
-        float alphaCutoff,
-        boolean doubleSided
-) {
+public record MaterialData(String name, String shaderRef, Map<String, MaterialValue> params,
+                           RenderStateOverrides state) {
+
     /**
-     * The base color texture that means "the host's own player skin" rather than a file: a body
-     * mapped on the 64×64 skin layout dresses in whatever skin the player wearing it has, and in the
-     * default skin on anything that is not a player. Resolved by the client's {@code PlayerSkinTexture};
-     * the codec carries it as the plain string it is.
+     * The built-in material that dresses a body in <b>the wearer's own skin</b>: a player's own
+     * on a player, the local player's on anything else — so a remote player shows their skin, and
+     * the same prefab on a mob or in the editor shows the person looking. Its name and, as a
+     * built-in, its reference.
      */
-    public static final String PLAYER_SKIN = "es:player_skin";
+    public static final String PLAYER = "es_player";
 
     public MaterialData {
-        if (baseColor.length != 4) throw new IllegalArgumentException("baseColor must be RGBA");
-        if (emissive.length != 3) throw new IllegalArgumentException("emissive must be RGB");
+        name = name == null ? "" : name;
+        shaderRef = shaderRef == null || shaderRef.isEmpty() ? BuiltinShaders.LIT_ID : shaderRef;
+        params = Collections.unmodifiableMap(new LinkedHashMap<>(params == null ? Map.of() : params));
+        state = state == null ? RenderStateOverrides.NONE : state;
     }
 
-    /** Whether {@link #baseColorTex} is {@link #PLAYER_SKIN}. */
-    public boolean usesPlayerSkin() {
-        return PLAYER_SKIN.equals(baseColorTex);
-    }
-
-    /** This material with another base color texture. */
-    public MaterialData withBaseColorTex(String texture) {
-        return new MaterialData(name, texture, baseColor, emissiveTex, emissive, alphaMode, alphaCutoff, doubleSided);
-    }
-
+    /** {@link BuiltinShaders#LIT} with nothing overridden: an untextured, white entity material. */
     public static MaterialData defaultMaterial(String name) {
-        return new MaterialData(name, "", new float[]{1, 1, 1, 1}, "", new float[]{0, 0, 0},
-                AlphaMode.OPAQUE, 0.5f, false);
+        return new MaterialData(name, BuiltinShaders.LIT_ID, Map.of(), RenderStateOverrides.NONE);
+    }
+
+    /** The {@link #PLAYER} material: lit, base color bound to the wearer's skin. */
+    public static MaterialData player() {
+        return defaultMaterial(PLAYER).withParam(BuiltinShaders.BASE_COLOR,
+                MaterialValue.texture(TextureBinding.PLAYER_SKIN));
+    }
+
+    // ---- reading, resolved against the shader
+
+    /** The shader this material runs on — never null, see {@link BuiltinShaders#resolve}. */
+    public ShaderDescription shader() {
+        return BuiltinShaders.resolve(shaderRef);
+    }
+
+    /**
+     * A parameter's effective value: this material's override, else the shader's default, else
+     * null for a name the shader does not declare and this material never set.
+     */
+    @Nullable
+    public MaterialValue param(String parameter) {
+        MaterialValue own = params.get(parameter);
+        return own != null ? own : shader().defaultOf(parameter);
+    }
+
+    /** Whether this material says something about the parameter, rather than following the shader. */
+    public boolean overrides(String parameter) {
+        return params.containsKey(parameter);
+    }
+
+    /** A texture parameter's binding; {@link TextureBinding#NONE} when unset or not a texture. */
+    public TextureBinding texture(String parameter) {
+        MaterialValue value = param(parameter);
+        return value == null || value.type() != MaterialParamType.TEXTURE ? TextureBinding.NONE : value.asTexture();
+    }
+
+    /**
+     * A colour parameter as RGBA; white for a name that is not a colour, so a drawer that
+     * multiplies by it draws the texture as it is rather than not at all.
+     */
+    public float[] color(String parameter) {
+        MaterialValue value = param(parameter);
+        if (value == null || value.type() != MaterialParamType.COLOR) {
+            return new float[]{1f, 1f, 1f, 1f};
+        }
+        return value.floats();
+    }
+
+    /** A scalar parameter, or 0 when unset. */
+    public float scalar(String parameter) {
+        MaterialValue value = param(parameter);
+        return value == null || value.type() != MaterialParamType.FLOAT ? 0f : value.asFloat();
+    }
+
+    /** The render state a draw runs with: the shader's defaults under this material's overrides. */
+    public RenderState renderState() {
+        return state.apply(shader().defaults());
+    }
+
+    public BlendMode blend() {
+        return renderState().blend();
+    }
+
+    public boolean twoSided() {
+        return renderState().twoSided();
+    }
+
+    public float cutoff() {
+        return renderState().cutoff();
+    }
+
+    // ---- the built-in parameters, by name
+
+    public TextureBinding baseColor() {
+        return texture(BuiltinShaders.BASE_COLOR);
+    }
+
+    public float[] tint() {
+        return color(BuiltinShaders.TINT);
+    }
+
+    public TextureBinding emission() {
+        return texture(BuiltinShaders.EMISSION);
+    }
+
+    public float[] emissionColor() {
+        return color(BuiltinShaders.EMISSION_COLOR);
+    }
+
+    /** Whether the base color is the wearer's own skin — see {@link #PLAYER}. */
+    public boolean usesPlayerSkin() {
+        return baseColor().isPlayerSkin();
+    }
+
+    // ---- writing: every change is a new value
+
+    public MaterialData withName(String newName) {
+        return new MaterialData(newName, shaderRef, params, state);
+    }
+
+    /**
+     * On another shader. The overrides are kept as they are — a parameter the new shader does not
+     * declare stays recorded and inert, and comes back if the material returns to a shader that
+     * has it, which is what Unreal does when an instance is re-parented.
+     */
+    public MaterialData withShader(String newShaderRef) {
+        return new MaterialData(name, newShaderRef, params, state);
+    }
+
+    /**
+     * With a parameter set, or cleared when {@code value} is null or equals the shader's default
+     * — see the class comment for why agreement is not stored.
+     *
+     * @throws IllegalArgumentException when the shader declares the parameter with another type
+     */
+    public MaterialData withParam(String parameter, @Nullable MaterialValue value) {
+        MaterialParam declared = shader().param(parameter);
+        if (value != null && declared != null && declared.type() != value.type()) {
+            throw new IllegalArgumentException("parameter '" + parameter + "' of " + shader().id() + " is "
+                    + declared.type() + ", not " + value.type());
+        }
+        Map<String, MaterialValue> next = new LinkedHashMap<>(params);
+        if (value == null || (declared != null && declared.defaultValue().equals(value))) {
+            next.remove(parameter);
+        } else {
+            next.put(parameter, value);
+        }
+        return new MaterialData(name, shaderRef, next, state);
+    }
+
+    public MaterialData withBlend(@Nullable BlendMode blend) {
+        return new MaterialData(name, shaderRef, params, state.withBlend(blend, shader().defaults()));
+    }
+
+    public MaterialData withTwoSided(@Nullable Boolean twoSided) {
+        return new MaterialData(name, shaderRef, params, state.withTwoSided(twoSided, shader().defaults()));
+    }
+
+    public MaterialData withCutoff(@Nullable Float cutoff) {
+        return new MaterialData(name, shaderRef, params, state.withCutoff(cutoff, shader().defaults()));
+    }
+
+    /**
+     * Whether two materials draw the same — everything but the name. What a batch may fold two
+     * slots on, and what two separately loaded copies of one asset agree on.
+     */
+    public boolean sameLook(MaterialData other) {
+        return other != null && shaderRef.equals(other.shaderRef) && params.equals(other.params)
+                && state.equals(other.state);
     }
 }

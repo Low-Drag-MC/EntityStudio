@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.client.render.ESTextureCache;
-import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
+import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -29,6 +29,17 @@ public class MaterialResource extends Resource<MaterialData> {
     @Override
     public String getName() {
         return "es_material";
+    }
+
+    /**
+     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin.
+     * A built-in for the reason the built-in inputs are: it exists whether or not any code has run,
+     * cannot be deleted out from under a prefab that names it, and resolves on a client that never
+     * opened the editor.
+     */
+    @Override
+    public void buildBuiltin(BuiltinResourceProvider<MaterialData> provider) {
+        provider.addResource(MaterialData.PLAYER, MaterialData.player());
     }
 
     @Override
@@ -58,15 +69,12 @@ public class MaterialResource extends Resource<MaterialData> {
         if (material == null) {
             return Icons.MATERIAL;
         }
-        int tint = colorARGB(material.baseColor());
-        if (material.baseColorTex().isEmpty()) {
+        int tint = colorARGB(material.tint());
+        if (material.baseColor().isEmpty()) {
             return new ColorRectTexture(tint);
         }
-        if (material.usesPlayerSkin()) {
-            // a tile has no wearer: the local player's skin, which is what the preview shows too
-            return SpriteTexture.of(PlayerSkinTexture.resolve(null)).setColor(tint);
-        }
-        return SpriteTexture.of(ESTextureCache.get(material.baseColorTex())).setColor(tint);
+        // a tile has no wearer: an engine source answers for the person looking, as the preview does
+        return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null)).setColor(tint);
     }
 
     private static int colorARGB(float[] rgba) {

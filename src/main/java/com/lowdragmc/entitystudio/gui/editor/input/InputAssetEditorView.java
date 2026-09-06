@@ -110,6 +110,21 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         // what makes closing a built-in close, rather than asking whether to save a document that
         // has no Save. Guarding it in onClose instead would leave a tab titled with a "*" over an
         // asset nobody can write.
+        inspect();
+        if (working instanceof StructureChanging changing) {
+            // a document whose rows depend on a choice made in one of them (a material's shader):
+            // the choice is an edit, and the rows are built again from the new shape
+            changing.onStructureChanged(() -> {
+                if (writable) {
+                    version++;
+                }
+                inspect();
+            });
+        }
+    }
+
+    private void inspect() {
+        inspector.clear();
         var rows = inspector.inspect(working, writable ? configurator -> version++ : null);
         if (!writable) {
             refuseClicks(rows);

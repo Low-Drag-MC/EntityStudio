@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.AlphaMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -34,7 +33,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -93,7 +91,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <h2>What it builds</h2>
  *
  * <pre>
- * Material     &lt;name&gt;Skin        the wearer's own skin ({@link MaterialData#PLAYER_SKIN}) on the body mesh
+ * Material     es_player (built-in)  the wearer's own skin ({@link MaterialData#PLAYER}) on the body mesh — nothing written
  * Blend space  &lt;name&gt;Armed       idle → walk → run over speed
  *
  * Event Graph  mover ─┬─ Speed, Velocity, VerticalSpeed, Grounded, Falling, Crouching, Sprinting
@@ -172,7 +170,6 @@ public final class SwordCharacterExample {
     public static final String LIGHT = "Light";
     public static final String HEAVY = "Heavy";
     public static final String DODGE = "Dodge";
-    public static final String SKIN = "Skin";
     /**
      * The slot the draw and the sheathe play on. It sits under a Layered Blend Per Bone whose one
      * layer is the set's {@link SwordSet#upperBodyRoot()} subtree, so those two montages move the
@@ -230,7 +227,9 @@ public final class SwordCharacterExample {
         Clips clips = new Clips(source.uuid(), set);
 
         String armedSpaceRef = CharacterExample.writeBlendSpace(armedSpace(name, clips, sourceRef), name + "Armed");
-        String skinRef = writeAsset(MaterialResource.INSTANCE, name + SKIN, skinMaterial(name + SKIN));
+        // the built-in, not an asset this example writes: whoever wears the body is drawn in their
+        // own skin, and a mob or a preview in the skin of the person looking
+        String skinRef = MaterialData.PLAYER;
         boolean jumpStates = set.hasJump() && clips.hasAll(set.jumpUp(), set.jumpDown());
 
         AnimationBlueprint blueprint = buildBlueprint(sourceRef, clips, armedSpaceRef, jumpStates);
@@ -340,16 +339,6 @@ public final class SwordCharacterExample {
                 new BlendSpace.Sample(walk, WALK_SPEED, 0f),
                 new BlendSpace.Sample(run, RUN_SPEED, 0f),
                 new BlendSpace.Sample(run, SPRINT_SPEED, 0f)), previewSource);
-    }
-
-    /**
-     * The body's material: the wearer's own skin. Translucent, as vanilla draws a player, so the
-     * skin's second layer shows through where it is transparent; not double-sided, because the
-     * body is closed.
-     */
-    static MaterialData skinMaterial(String name) {
-        return new MaterialData(name, MaterialData.PLAYER_SKIN, new float[]{1, 1, 1, 1}, "",
-                new float[]{0, 0, 0}, AlphaMode.BLEND, 0.5f, false);
     }
 
     // ---- montages ----

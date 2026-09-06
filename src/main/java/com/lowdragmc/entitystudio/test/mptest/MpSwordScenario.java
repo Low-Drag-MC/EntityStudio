@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
@@ -9,6 +10,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordInputExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -124,13 +126,50 @@ public class MpSwordScenario implements MPScenario {
                     ctx.log("driver's skin " + remote.getSkin().texture() + ", mine " + me.getSkin().texture());
                     // by material: the skin material with the driver's skin — which is not this
                     // player's — and the blade's materials with the blade's texture
-                    var body = drawn.get(NAME + SwordCharacterExample.SKIN);
-                    boolean blade = drawn.entrySet().stream().anyMatch(e -> !e.getKey().equals(NAME + SwordCharacterExample.SKIN)
+                    var body = drawn.get(MaterialData.PLAYER);
+                    boolean blade = drawn.entrySet().stream().anyMatch(e -> !e.getKey().equals(MaterialData.PLAYER)
                             && e.getValue().getPath().contains("hf_murasama"));
                     return body != null && body.equals(remote.getSkin().texture())
                             && !body.equals(me.getSkin().texture()) && blade;
                 })
                 .step("stop watching", ctx -> MeshDrawing.recordTextures(false)));
+
+        // ⚠️ The same built-in material on a body that is NOT a player: it is drawn in the skin of
+        // whoever is looking, so the one NPC reads as "me" on both machines while the driver reads
+        // as the driver on both — one material, three different textures across two clients.
+        s.server("an NPC in the same prefab, at the driver's feet", sc -> {
+            var source = sc.player(EsMpStage.DRIVER).createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "es spawn " + PREFAB);
+        });
+        s.allClients("every copy draws the NPC in the skin of the player looking, and the driver in the driver's", b -> b
+                .timeoutMs(20_000)
+                .waitUntil("the NPC reached this copy", ctx -> npcNearDriver(ctx) != null)
+                .step("look at the driver and watch what the drawer binds", ctx -> {
+                    EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME);
+                    MeshDrawing.recordTextures(true);
+                })
+                .timeoutMs(15_000)
+                .waitUntil("the NPC's body wears MY skin here, the driver's body the driver's", ctx -> {
+                    StudioEntity npc = npcNearDriver(ctx);
+                    LocalPlayer me = ctx.mc().player;
+                    var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    if (npc == null || me == null || !(driver instanceof AbstractClientPlayer remote)) {
+                        return false;
+                    }
+                    var onNpc = MeshDrawing.recordedTexturesForEntity(npc.getId()).get(MaterialData.PLAYER);
+                    var onDriver = MeshDrawing.recordedTexturesForEntity(driver.getId()).get(MaterialData.PLAYER);
+                    ctx.log(who(ctx) + ": NPC body " + onNpc + ", driver body " + onDriver
+                            + "; my skin " + me.getSkin().texture() + ", driver's " + remote.getSkin().texture());
+                    return me.getSkin().texture().equals(onNpc) && remote.getSkin().texture().equals(onDriver);
+                })
+                .check("and on the watcher those are two different skins from one material", ctx -> {
+                    LocalPlayer me = ctx.mc().player;
+                    var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    return isDriver(ctx) || (me != null && driver instanceof AbstractClientPlayer remote
+                            && !me.getSkin().texture().equals(remote.getSkin().texture()));
+                })
+                .step("stop watching", ctx -> MeshDrawing.recordTextures(false)));
+        s.server("the NPC goes away", sc -> EsMpStage.command(sc, "kill @e[type=entitystudio:studio_entity]"));
 
         // 1. R: the draw everywhere, and Armed on the watcher through replication
         // ⚠️ Walking: the draw is an upper-body montage, so the driver's body keeps moving under it
@@ -367,6 +406,25 @@ public class MpSwordScenario implements MPScenario {
 
     private static String who(TestContext ctx) {
         return isDriver(ctx) ? "driver" : "watcher";
+    }
+
+    /** The studio entity nearest the driver on this client — the NPC the scenario spawned beside it. */
+    @Nullable
+    private static StudioEntity npcNearDriver(TestContext ctx) {
+        var level = ctx.mc().level;
+        var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+        if (level == null || driver == null) {
+            return null;
+        }
+        StudioEntity nearest = null;
+        double best = Double.MAX_VALUE;
+        for (var entity : level.entitiesForRendering()) {
+            if (entity instanceof StudioEntity studio && studio.distanceToSqr(driver) < best) {
+                best = studio.distanceToSqr(driver);
+                nearest = studio;
+            }
+        }
+        return nearest;
     }
 
     /** Where this client has the driver's body — its own, or the proxy it draws. */

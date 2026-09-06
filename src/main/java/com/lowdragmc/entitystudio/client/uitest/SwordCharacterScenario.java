@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -29,7 +30,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -171,15 +171,25 @@ public class SwordCharacterScenario implements UIScenario {
                         && away(paramOf(EsUiTest.studioBlueprint(ctx), SwordCharacterExample.ARMED));
             });
             g.step("watch what the drawer binds", ctx -> MeshDrawing.recordTextures(true));
-            // an NPC has no profile, so it gets the default skin its UUID picks — exactly what vanilla
-            // does for a player it knows nothing about
+            // an NPC is not a player, so the built-in player material dresses it in the skin of
+            // the person LOOKING — the local player's — not in a default skin its UUID picks
             // by material, not as a flat set: the skin on the blade and the blade's texture on the
             // body would pass a set
-            g.timeoutMs(10_000).waitUntil("the skin material drew with the default skin and the blade's materials with hf_murasama", ctx -> {
+            g.timeoutMs(10_000).waitUntil("the body's built-in player material drew with MY skin and the blade's materials with hf_murasama", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
+                LocalPlayer me = ctx.mc().player;
                 Map<String, ResourceLocation> drawn = MeshDrawing.recordedTexturesByMaterial();
-                ctx.log("bound " + drawn);
-                return entity != null && skinAndBlade(drawn, DefaultPlayerSkin.get(entity.getUUID()).texture());
+                ctx.log("bound " + drawn + "; my skin " + (me == null ? null : me.getSkin().texture()));
+                if (entity == null || me == null) {
+                    return false;
+                }
+                // and per entity: the same built-in on this body is this body's own binding. (Not
+                // "and not the default skin its UUID picks": the local player's own skin in a test
+                // world IS one of the default skins, and the NPC's UUID can land on the same one.
+                // The two-player proof is es_mp_sword's, where the two skins are known to differ.)
+                ResourceLocation onBody = MeshDrawing.recordedTexturesForEntity(entity.getId()).get(MaterialData.PLAYER);
+                ctx.log("on the NPC's body: " + onBody);
+                return skinAndBlade(drawn, me.getSkin().texture()) && me.getSkin().texture().equals(onBody);
             });
             g.check("and nothing fell back to the CPU", ctx -> MeshDrawing.cpuSkinFallbackCount() == 0);
             // the body has one material slot and the weapon two — the file's, not a numbering across
@@ -753,13 +763,13 @@ public class SwordCharacterScenario implements UIScenario {
      * blade's own texture. Asked per material, so the two cannot be swapped and still pass.
      */
     private static boolean skinAndBlade(Map<String, ResourceLocation> drawn, ResourceLocation skin) {
-        ResourceLocation body = drawn.get(NAME + SwordCharacterExample.SKIN);
+        ResourceLocation body = drawn.get(MaterialData.PLAYER);
         if (body == null || !body.equals(skin)) {
             return false;
         }
         boolean blade = false;
         for (var entry : drawn.entrySet()) {
-            if (entry.getKey().equals(NAME + SwordCharacterExample.SKIN)) {
+            if (entry.getKey().equals(MaterialData.PLAYER)) {
                 continue;
             }
             if (!entry.getValue().getPath().contains("hf_murasama")) {

@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
-import com.lowdragmc.entitystudio.client.render.ESTextureCache;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
-import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
 import com.lowdragmc.entitystudio.client.render.SkinnedDrawCall;
 import com.lowdragmc.entitystudio.client.render.SkinnedMeshBuffers;
+import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
-import com.lowdragmc.entitystudio.core.material.AlphaMode;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -65,10 +64,22 @@ public final class MeshDrawing {
      */
     @Nullable
     private static Map<String, ResourceLocation> recording;
+    /**
+     * The same, per wearer: entity id → material name → texture. The built-in player material is
+     * one name on every body, and two bodies in it are two skins.
+     */
+    private static final Map<Integer, Map<String, ResourceLocation>> recordingByEntity = new LinkedHashMap<>();
+
+    /** What the drawer bound for one entity's materials since recording started; empty for an entity it never drew. */
+    public static Map<String, ResourceLocation> recordedTexturesForEntity(int entityId) {
+        Map<String, ResourceLocation> drawn = recordingByEntity.get(entityId);
+        return drawn == null ? Map.of() : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(drawn));
+    }
 
     /** Starts recording afresh, or stops. Off outside a scenario: it is a map write per submesh per frame. */
     public static void recordTextures(boolean on) {
         recording = on ? new LinkedHashMap<>() : null;
+        recordingByEntity.clear();
     }
 
     /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
@@ -106,23 +117,24 @@ public final class MeshDrawing {
             float r = 1, g = 1, b = 1, a = 1;
             boolean translucent = false;
             if (material != null) {
-                if (material.usesPlayerSkin()) {
-                    // whose skin depends on who is wearing the mesh, so it is asked per draw and
-                    // never cached by name
-                    texture = PlayerSkinTexture.resolve(renderer.hostEntity());
-                } else if (!material.baseColorTex().isEmpty()) {
-                    texture = ESTextureCache.get(material.baseColorTex());
-                }
-                float[] baseColor = material.baseColor();
-                r = baseColor[0];
-                g = baseColor[1];
-                b = baseColor[2];
-                a = baseColor[3];
-                translucent = material.alphaMode() == AlphaMode.BLEND;
+                // the base color by whatever its binding means — a texture by name, or a source the
+                // game supplies for this wearer, asked per draw and never cached by name
+                texture = TextureSources.resolve(material.baseColor(), renderer.hostEntity());
+                float[] tint = material.tint();
+                r = tint[0];
+                g = tint[1];
+                b = tint[2];
+                a = tint[3];
+                translucent = material.blend() == BlendMode.TRANSLUCENT;
             }
 
             if (recording != null) {
-                recording.put(material == null ? "" : material.name(), texture);
+                String key = material == null ? "" : material.name();
+                recording.put(key, texture);
+                var host = renderer.hostEntity();
+                if (host != null) {
+                    recordingByEntity.computeIfAbsent(host.getId(), id -> new LinkedHashMap<>()).put(key, texture);
+                }
             }
 
             boolean skinned = palette != null && submesh.isSkinned();
@@ -162,11 +174,11 @@ public final class MeshDrawing {
                 StudioProfiler.endSkin();
                 StudioProfiler.beginSubmit();
                 MeshDrawHelper.drawSubMesh(consumer, pose, submesh,
-                        SKINNER.positions(), SKINNER.normals(), r, g, b, a);
+                        SKINNER.positions(), SKINNER.normals(), r, g, b, a, context.packedLight());
                 StudioProfiler.endSubmit();
             } else {
                 StudioProfiler.beginSubmit();
-                MeshDrawHelper.drawSubMesh(consumer, pose, submesh, r, g, b, a);
+                MeshDrawHelper.drawSubMesh(consumer, pose, submesh, r, g, b, a, context.packedLight());
                 StudioProfiler.endSubmit();
             }
             StudioProfiler.countDraw();

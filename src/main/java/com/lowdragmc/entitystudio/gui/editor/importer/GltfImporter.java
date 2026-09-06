@@ -5,8 +5,10 @@ import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
-import com.lowdragmc.entitystudio.core.material.AlphaMode;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -515,27 +517,34 @@ public final class GltfImporter implements ModelImporter {
                 issues.add(ImportIssue.warning("material_version", "Non-glTF-2.0 material '" + name + "' defaulted."));
                 return MaterialData.defaultMaterial(name);
             }
-            float[] baseColor = v2.getBaseColorFactor() != null ? v2.getBaseColorFactor().clone()
-                    : new float[]{1, 1, 1, 1};
-            float[] emissive = v2.getEmissiveFactor() != null
-                    ? new float[]{v2.getEmissiveFactor()[0], v2.getEmissiveFactor()[1], v2.getEmissiveFactor()[2]}
-                    : new float[]{0, 0, 0};
-            AlphaMode alphaMode = switch (v2.getAlphaMode()) {
-                case MASK -> AlphaMode.MASK;
-                case BLEND -> AlphaMode.BLEND;
-                default -> AlphaMode.OPAQUE;
-            };
+            // a lit material with exactly the overrides the file states; a factor at the shader's
+            // default (white, no glow, MASK) is agreement and is not written — see MaterialData
+            MaterialData material = MaterialData.defaultMaterial(name);
+            String baseColorTex = textureNameOf(v2.getBaseColorTexture());
+            if (!baseColorTex.isEmpty()) {
+                material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(baseColorTex));
+            }
+            if (v2.getBaseColorFactor() != null) {
+                material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(v2.getBaseColorFactor().clone()));
+            }
+            String emissiveTex = textureNameOf(v2.getEmissiveTexture());
+            if (!emissiveTex.isEmpty()) {
+                material = material.withParam(BuiltinShaders.EMISSION, MaterialValue.texture(emissiveTex));
+            }
+            if (v2.getEmissiveFactor() != null) {
+                float[] emissive = v2.getEmissiveFactor();
+                material = material.withParam(BuiltinShaders.EMISSION_COLOR,
+                        MaterialValue.color(emissive[0], emissive[1], emissive[2], 1f));
+            }
+            material = material.withBlend(switch (v2.getAlphaMode()) {
+                case MASK -> BlendMode.CUTOUT;
+                case BLEND -> BlendMode.TRANSLUCENT;
+                default -> BlendMode.OPAQUE;
+            }).withCutoff(v2.getAlphaCutoff()).withTwoSided(v2.isDoubleSided());
             if (v2.getMetallicFactor() > 0 || v2.getMetallicRoughnessTexture() != null) {
                 issues.add(ImportIssue.info("pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
             }
-            return new MaterialData(name,
-                    textureNameOf(v2.getBaseColorTexture()),
-                    baseColor,
-                    textureNameOf(v2.getEmissiveTexture()),
-                    emissive,
-                    alphaMode,
-                    v2.getAlphaCutoff(),
-                    v2.isDoubleSided());
+            return material;
         }
 
         String textureNameOf(TextureModel texture) {

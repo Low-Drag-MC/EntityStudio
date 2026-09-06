@@ -8,8 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
-import com.lowdragmc.entitystudio.client.render.ESTextureCache;
-import com.lowdragmc.entitystudio.client.render.PlayerSkinTexture;
+import com.lowdragmc.entitystudio.client.render.TextureSources;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -240,11 +239,8 @@ public final class EditorAssetBridge {
     private static IGuiTexture materialPreview(String materialName) {
         if (materialName != null && !materialName.isEmpty()) {
             MaterialData material = AssetLookup.findByRef(MaterialResource.INSTANCE, materialName);
-            if (material != null && material.usesPlayerSkin()) {
-                return SpriteTexture.of(PlayerSkinTexture.resolve(null));
-            }
-            if (material != null && !material.baseColorTex().isEmpty()) {
-                return SpriteTexture.of(ESTextureCache.get(material.baseColorTex()));
+            if (material != null && !material.baseColor().isEmpty()) {
+                return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null));
             }
         }
         return Icons.MATERIAL;
