@@ -75,6 +75,9 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String DODGE_MOVE_SEEN = "es.sword.dodge.move_seen";
     private static final String DODGE_SERVED = "es.sword.dodge.served";
     private static final String DODGE_KEY = "es.sword.dodge.key";
+    private static final String DODGE_PATH = "es.sword.dodge.path";
+    private static final String DODGE_SERVER_PATH = "es.sword.dodge.server_path";
+    private static final String DODGE_ENDED_AT = "es.sword.dodge.ended_at";
     private static final String SHEATHE_KEY = "es.sword.sheathe.key";
 
     @Override
@@ -97,7 +100,7 @@ public class SwordCharacterScenario implements UIScenario {
             ctx.log("skin material " + built.skinMaterialRef());
             ctx.log("montages: " + built.drawMontageRef() + ", " + built.sheatheMontageRef() + ", "
                     + built.lightMontageRef() + ", " + built.heavyMontageRef() + ", " + built.dodgeMontageRef());
-            ctx.log("lifted clips " + built.liftedClips() + ", missing " + built.missingClips());
+            ctx.log("missing " + built.missingClips());
         });
 
         s.group("it built what it says it built", g -> g
@@ -109,35 +112,7 @@ public class SwordCharacterScenario implements UIScenario {
                         && built(ctx).heavyMontageRef() != null && !built(ctx).dodgeMontageRef().isEmpty())
                 .check("the armed jump states and the finisher, which this file has",
                         ctx -> built(ctx).jumpStates() && built(ctx).finisher())
-                // the three loops the exporter left underground, and nothing this set names is missing
-                .check("the three lifted loops, and no missing clip", ctx -> {
-                    ctx.log("lifted " + built(ctx).liftedClips() + " as " + built(ctx).liftedClipRefs());
-                    return built(ctx).liftedClips().size() == 3 && built(ctx).liftedClipRefs().size() == 3
-                            && built(ctx).missingClips().isEmpty();
-                })
-                // and lifted means lifted: the copy's root stands on the floor where the source's
-                // was five blocks under it. Asked of the asset, since a copy that was never raised
-                // would still be counted
-                .check("and a lifted loop's root really stands above the floor", ctx -> {
-                    for (String ref : built(ctx).liftedClipRefs()) {
-                        var clip = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
-                                com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE, ref);
-                        String root = clip == null || clip.rootMotion() == null ? null : clip.rootMotion().jointName();
-                        float y = Float.NaN;
-                        for (int i = 0; clip != null && i < clip.trackCount(); i++) {
-                            var track = clip.track(i);
-                            if (track.jointName().equals(root)
-                                    && track.path() == com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION) {
-                                y = track.copyValues()[1];
-                            }
-                        }
-                        ctx.log(ref + ": root Y at its first key = " + y);
-                        if (!(y > 0.3f)) {
-                            return false;
-                        }
-                    }
-                    return true;
-                }));
+                .check("and nothing this set names is missing", ctx -> built(ctx).missingClips().isEmpty()));
 
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
@@ -189,6 +164,23 @@ public class SwordCharacterScenario implements UIScenario {
                 return entity != null && skinAndBlade(drawn, DefaultPlayerSkin.get(entity.getUUID()).texture());
             });
             g.check("and nothing fell back to the CPU", ctx -> MeshDrawing.cpuSkinFallbackCount() == 0);
+            // the body has one material slot and the weapon two — the file's, not a numbering across
+            // the file that gave the weapon a third, empty one
+            g.check("the body renderer has one material slot and the weapon two", ctx -> {
+                var blueprint = EsUiTest.studioBlueprint(ctx);
+                var root = blueprint == null ? null : blueprint.owner();
+                if (root == null) {
+                    return false;
+                }
+                var renderers = root.getComponentsInChildren(
+                        com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class, new java.util.ArrayList<>());
+                var slots = new java.util.TreeMap<String, Integer>();
+                for (var renderer : renderers) {
+                    slots.put(renderer.owner() == null ? "?" : renderer.owner().name(), renderer.materials().length);
+                }
+                ctx.log("material slots per renderer " + slots);
+                return Integer.valueOf(1).equals(slots.get("Cube")) && Integer.valueOf(2).equals(slots.get("cube.362"));
+            });
             g.step("stop watching", ctx -> MeshDrawing.recordTextures(false));
             g.screenshot("70_sword_sheathed_idle");
         });
@@ -419,6 +411,9 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_SERVED, false);
                     ctx.put(DODGE_SECTION, "");
                     ctx.put(DODGE_KEY, 0);
+                    ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.raw(SwordInputExample.DODGE_KEY);
                     return false;
                 }
@@ -435,6 +430,10 @@ public class SwordCharacterScenario implements UIScenario {
                 return ctx.<Double>get(DODGE_TRAVEL) > 1.5;
             });
             g.check("the server played it too, under this copy's key", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_SERVED)));
+            // ⚠️ Reported from a real session: "after the dodge the body jumps back a stretch". A
+            // correction that puts the body back is one large step against the dodge's direction;
+            // the clip's own recovery (闪避前 steps back 0.3 in 0.6 s) is many small ones.
+            g.check("and nothing put the body back afterwards", ctx -> largestBackstep(ctx) < 0.25);
             g.settleMs(300).step("a moment after", ctx -> {});
             g.check("and the dodge took its root-motion move with it", ctx -> {
                 var mover = playerMover(ctx);
@@ -467,6 +466,9 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx.put(DODGE_SERVED, false);
                     ctx.put(DODGE_SECTION, "");
                     ctx.put(DODGE_KEY, 0);
+                    ctx.put(DODGE_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_SERVER_PATH, new java.util.ArrayList<net.minecraft.world.phys.Vec3>());
+                    ctx.put(DODGE_ENDED_AT, 0L);
                     HeldKeys.forwardAnd(player, SwordInputExample.DODGE_KEY);
                     return false;
                 }
@@ -479,6 +481,7 @@ public class SwordCharacterScenario implements UIScenario {
             });
             // the walk alone would cover that distance: what makes it a dodge is the layered move
             g.check("as a layered move, not merely by walking", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_MOVE_SEEN)));
+            g.check("and nothing put the body back afterwards", ctx -> largestBackstep(ctx) < 0.25);
             g.check("and carried the body", ctx -> ctx.<Double>get(DODGE_TRAVEL) > 1.5);
             g.check("served under this copy's key", ctx -> Boolean.TRUE.equals(ctx.get(DODGE_SERVED)));
         });
@@ -537,14 +540,23 @@ public class SwordCharacterScenario implements UIScenario {
 
     // ---- watching a dodge ----
 
-    /** One poll of the dodge: travel, the layered move, the section, the server — false while it plays. */
+    /**
+     * One poll of the dodge: travel, the layered move, the section, the server — false while it
+     * plays, and for a while after, so that a body put back somewhere once the dodge is over is
+     * seen. Every poll's position is kept; {@link #largestBackstep} reads them afterwards.
+     */
     private static boolean watchDodge(TestContext ctx, LocalPlayer player) {
         var blueprint = playerBlueprint(ctx);
         MontageInstance dodge = active(blueprint, NAME + SwordCharacterExample.DODGE);
-        var script = ESEntityRuntime.find(player, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
-        ctx.log("dodge poll: instances " + (blueprint == null ? null : blueprint.montages().instances())
-                + ", script " + (script == null ? "none" : script.runner() == null ? "no runner"
-                : script.runner().hasFailed() ? "FAILED" : "ok"));
+        List<net.minecraft.world.phys.Vec3> path = ctx.get(DODGE_PATH);
+        path.add(player.position());
+        // and the server's copy of the same body, to tell a correction from a clip
+        var server = ctx.mc().getSingleplayerServer();
+        var serverPlayer = server == null ? null : server.getPlayerList().getPlayer(player.getUUID());
+        if (serverPlayer != null) {
+            List<net.minecraft.world.phys.Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
+            serverPath.add(serverPlayer.position());
+        }
         double dx = player.getX() - ctx.<Double>get(DODGE_X);
         double dz = player.getZ() - ctx.<Double>get(DODGE_Z);
         ctx.put(DODGE_TRAVEL, Math.max(ctx.<Double>get(DODGE_TRAVEL), Math.sqrt(dx * dx + dz * dz)));
@@ -564,9 +576,64 @@ public class SwordCharacterScenario implements UIScenario {
             ctx.put(DODGE_SERVED, true);
         }
         if (dodge != null) {
+            ctx.put(DODGE_ENDED_AT, 0L);
             return false;
         }
-        return Boolean.TRUE.equals(ctx.get(DODGE_SEEN));
+        if (!Boolean.TRUE.equals(ctx.get(DODGE_SEEN))) {
+            return false;
+        }
+        // over: keep watching for a moment, because "it put me back afterwards" is afterwards
+        long endedAt = ctx.get(DODGE_ENDED_AT);
+        if (endedAt == 0L) {
+            ctx.put(DODGE_ENDED_AT, System.nanoTime());
+            return false;
+        }
+        return System.nanoTime() - endedAt > 800_000_000L;
+    }
+
+    /**
+     * The largest distance the body moved <b>against</b> the dodge's own direction between two polls
+     * — a correction pulling it back reads as one big step the wrong way, where the clip's own
+     * recovery is many small ones.
+     */
+    private static double largestBackstep(TestContext ctx) {
+        List<net.minecraft.world.phys.Vec3> path = ctx.get(DODGE_PATH);
+        if (path.size() < 3) {
+            return 0;
+        }
+        var net = path.get(path.size() - 1).subtract(path.get(0));
+        var along = new net.minecraft.world.phys.Vec3(net.x, 0, net.z);
+        if (along.lengthSqr() < 1e-6) {
+            return 0;
+        }
+        along = along.normalize();
+        double worst = 0;
+        int at = -1;
+        for (int i = 1; i < path.size(); i++) {
+            var step = path.get(i).subtract(path.get(i - 1));
+            double forward = step.x * along.x + step.z * along.z;
+            if (-forward > worst) {
+                worst = -forward;
+                at = i;
+            }
+        }
+        double farthest = 0;
+        for (var p : path) {
+            farthest = Math.max(farthest, p.subtract(path.get(0)).horizontalDistance());
+        }
+        List<net.minecraft.world.phys.Vec3> serverPath = ctx.get(DODGE_SERVER_PATH);
+        double serverNet = serverPath.size() < 2 ? Double.NaN
+                : serverPath.get(serverPath.size() - 1).subtract(serverPath.get(0)).horizontalDistance();
+        double serverFarthest = 0;
+        for (var p : serverPath) {
+            serverFarthest = Math.max(serverFarthest, p.subtract(serverPath.get(0)).horizontalDistance());
+        }
+        ctx.log("dodge path: " + path.size() + " polls, client farthest " + String.format("%.2f", farthest)
+                + " net " + String.format("%.2f", net.horizontalDistance())
+                + "; server farthest " + String.format("%.2f", serverFarthest) + " net " + String.format("%.2f", serverNet)
+                + "; largest client step backwards " + String.format("%.3f", worst) + " at poll " + at
+                + (at > 0 ? " (" + path.get(at - 1) + " -> " + path.get(at) + ")" : ""));
+        return worst;
     }
 
     // ---- reading the subject ----

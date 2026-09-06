@@ -421,13 +421,15 @@ GAMETEST_MUTATIONS = [
 
     ("Starting Section is ignored",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
-     "                if (id > 0 && section != null && !section.isEmpty() && !player.jumpToSection(section, montage)) {\n",
+     # re-anchored 2026-09-06: the play now starts AT the section instead of playing then jumping
+     "                if (sectionNamed && sectionIndex >= 0) {\n",
      "                if (false) {\n"),
 
     ("Stop All Montages off still stops the group",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/EsMontageNodes.java",
-     "                        stopAll == null || stopAll, key);\n",
-     "                        true, key);\n"),
+     # re-anchored 2026-09-06: the play call is on one line now
+     "                id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);\n",
+     "                id = player.play(montage, ref, rate == null ? 1f : rate, from, true, key);\n"),
 
     ("a script listens to the whole tree's first blueprint, not its owner's",
      "src/main/java/com/lowdragmc/entitystudio/runtime/script/ScriptComponent.java",

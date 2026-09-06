@@ -293,10 +293,19 @@ public final class EsMontageNodes {
                     // arriving as a second play of the same montage
                     key = MontagePlayer.nextPredictionKey();
                 }
-                id = player.play(montage, ref, rate == null ? 1f : rate, start == null ? 0f : start,
-                        stopAll == null || stopAll, key);
+                float from = start == null ? 0f : start;
+                boolean sectionNamed = section != null && !section.isEmpty();
+                int sectionIndex = sectionNamed ? montage.sectionIndex(section) : -1;
+                if (sectionNamed && sectionIndex >= 0) {
+                    // ⚠️ Start THERE, rather than at 0 and jump: the root-motion move is anchored
+                    // where the play starts, and a play that began at the first section for one
+                    // instant carried that section's travel (a dodge started at its backward section
+                    // lunged forward first)
+                    from = montage.sectionStart(sectionIndex);
+                }
+                id = player.play(montage, ref, rate == null ? 1f : rate, from, stopAll == null || stopAll, key);
                 length = montage.length();
-                if (id > 0 && section != null && !section.isEmpty() && !player.jumpToSection(section, montage)) {
+                if (id > 0 && sectionNamed && sectionIndex < 0) {
                     ESRpc.warnOnce("play-montage-section:" + ref + ":" + section,
                             "Play Montage '{}' names a starting section it has no section for: '{}'", ref, section);
                 }

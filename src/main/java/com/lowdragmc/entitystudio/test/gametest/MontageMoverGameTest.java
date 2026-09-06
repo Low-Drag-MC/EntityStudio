@@ -59,8 +59,33 @@ public class MontageMoverGameTest {
 
     private static net.minecraft.world.entity.Entity pigOf;
 
+    /** A 1 s clip whose root travels four blocks along the model's −x — the lunge's opposite. */
+    private static Clip retreat() {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1f}, new float[]{0, 0, 0, -4f, 0, 0});
+        return new Clip("retreat", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
+    }
+
+    /** Two sections, a lunge then a retreat, not linked: what a dodge with a forward and a back section is. */
+    private static Montage lungeThenRetreat(Clip lunge, Clip retreat) {
+        return new Montage("lunge_then_retreat", Montage.DEFAULT_GROUP,
+                java.util.List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, java.util.List.of(
+                        new com.lowdragmc.entitystudio.core.montage.MontageSegment(lunge.name(), 0f, 1f),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSegment(retreat.name(), 1f, 1f)))),
+                java.util.List.of(new com.lowdragmc.entitystudio.core.montage.MontageSection("F", 0f),
+                        new com.lowdragmc.entitystudio.core.montage.MontageSection("B", 1f)),
+                ESGameTestHelpers.noBlend(), ESGameTestHelpers.noBlend(),
+                -1f, true, "", 0, new com.lowdragmc.entitystudio.core.notify.NotifyEvent[0]);
+    }
+
     /** A pig whose body carries both a mover and the slot blueprint, on one tree. */
     private static AnimationBlueprintComponent onAMovingPig(GameTestHelper helper, Clip lunge, Montage montage) {
+        return onAMovingPig(helper, montage, lunge);
+    }
+
+    /** The same, over every clip the montage's segments name. */
+    private static AnimationBlueprintComponent onAMovingPig(GameTestHelper helper, Montage montage, Clip... clips) {
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(3, 2, 3));
         // face +z, so "the model's +x" has one unambiguous world direction to check against
@@ -70,8 +95,17 @@ public class MontageMoverGameTest {
             living.yBodyRotO = 0f;
         }
         var component = giveBlueprint(pig, slotBlueprint(),
-                clipLibrary(ref -> "idle".equals(ref) ? constX("idle", "spine", 1f, 1f, true)
-                                : lunge.name().equals(ref) ? lunge : null,
+                clipLibrary(ref -> {
+                            if ("idle".equals(ref)) {
+                                return constX("idle", "spine", 1f, 1f, true);
+                            }
+                            for (Clip clip : clips) {
+                                if (clip.name().equals(ref)) {
+                                    return clip;
+                                }
+                            }
+                            return null;
+                        },
                         ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null),
                 root -> root.addComponent(new CharacterMovementComponent()));
@@ -208,6 +242,74 @@ public class MontageMoverGameTest {
         frameThenTick(pigOf);   // the stop terminates on the next advance, whose join fires Ended
         assertTrue(helper, "the montage is gone", component.montages().instances().isEmpty());
         assertTrue(helper, "and so is its move", mover.state().layered.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * A play that starts at the second section carries THAT section's travel. The move is anchored
+     * where the play starts; a play that began at the first section for one instant and jumped
+     * carried the first section's travel — a dodge started at its backward section lunged forward,
+     * and a second later was dragged back by the section it was actually playing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayStartedAtALaterSectionCarriesThatSectionsTravel(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        int id = component.montages().play(montage, MONTAGE_REF, 1f, montage.sectionStart(1), true);
+        assertTrue(helper, "the montage started", id > 0);
+        MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
+                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+        assertTrue(helper, "and queued its move", move != null);
+        assertEq(helper, "anchored at the section it started in, not at 0", 1f, move.startPosition, 1e-4f);
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);
+        }
+        // Facing +z (yaw 0), the model's +x points along the world's −x: the retreat goes world +x.
+        double moved = pigOf.getX() - x0;
+        assertTrue(helper, "half a second in, the body went the retreat's way: " + moved, moved > 1.0);
+        helper.succeed();
+    }
+
+    /**
+     * A section jump re-anchors the move at the playhead's new position — a combo's next stage
+     * lunges when the mesh does, not a second later when the linear move happens to reach it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSectionJumpReAnchorsTheMoveWhereThePlayheadWent(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pigOf);
+        }
+        // Facing +z (yaw 0), the model's +x points along the world's −x: the lunge goes world −x.
+        double atJump = pigOf.getX() - x0;
+        assertTrue(helper, "the lunge carried the body forward first: " + atJump, atJump < -0.5);
+        assertTrue(helper, "the jump", component.montages().jumpToSection("B", montage));
+        // the section change is dispatched with the next advance; the tick after that runs the new move
+        frameThenTick(pigOf);
+        MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
+                .filter(m -> m instanceof MontageRootMotionMove).findFirst().orElse(null);
+        assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
+        assertEq(helper, "at the retreat's start", 1f, move.startPosition, 0.1f);
+        double beforeRetreat = pigOf.getX() - x0;
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);
+        }
+        double retreated = (pigOf.getX() - x0) - beforeRetreat;
+        assertTrue(helper, "and from then on the body went the retreat's way, at once: " + retreated, retreated > 1.0);
         helper.succeed();
     }
 }

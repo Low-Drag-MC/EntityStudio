@@ -524,6 +524,32 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                         + "a mover cannot carry it", instance.montage().name());
                 return;
             }
+            carry(mover, instance);
+        }
+
+        /**
+         * ⚠️ The move reads the asset <b>linearly</b> from where it was anchored — it is a pure
+         * function of a start position and elapsed time, which is what lets a replay and a proxy
+         * re-run it. A montage's playhead is not linear: it starts at a named section, follows
+         * a link at a boundary, is jumped by a combo. Anchored once at the start, the move kept
+         * reading the first section's travel while the mesh played another's — a dodge started
+         * at its backward section carried the body forward and then, a second and a half later,
+         * back: the famous "it teleports me back afterwards". So every section change re-anchors
+         * the move at the playhead's new position, on both the authority and the predicting
+         * client, exactly as the start did.
+         */
+        @Override
+        public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
+            if (instance.instanceId() != carried) {
+                return;
+            }
+            var mover = hostMover();
+            if (mover != null) {
+                carry(mover, instance);
+            }
+        }
+
+        private void carry(com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover, MontageInstance instance) {
             mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
@@ -533,6 +559,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
             if (mover.queueLayeredMove(move)) {
                 carried = instance.instanceId();
             } else {
+                carried = -1;
                 EntityStudio.LOGGER.warn("montage '{}': the mover's layered move group is full, its root motion is dropped",
                         instance.montage().name());
             }
