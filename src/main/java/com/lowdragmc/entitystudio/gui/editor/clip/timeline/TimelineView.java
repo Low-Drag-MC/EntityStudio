@@ -232,6 +232,21 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             public void setPlayRate(float rate) {
                 host.preview().setPlayRate(rate);
             }
+
+            @Override
+            public boolean canLoop() {
+                return host.preview().canLoop();
+            }
+
+            @Override
+            public boolean isLooping() {
+                return host.preview().isLooping();
+            }
+
+            @Override
+            public void setLooping(boolean looping) {
+                host.preview().setLooping(looping);
+            }
         }, idPrefix);
 
         Label readout = new Label();

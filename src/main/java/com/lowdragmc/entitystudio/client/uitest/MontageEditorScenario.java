@@ -756,6 +756,32 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .screenshot("65_montage_saved");
 
+        // ---- 8b. loop playback: on by default, Persona's transport loop; off, the chain ends and stops
+        s.group("loop playback", g -> g
+                .check("looping is on by default and the transport shows the loop button", ctx -> {
+                    boolean on = view(ctx).state().loopPlayback();
+                    boolean button = !EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_loop").isEmpty();
+                    ctx.log("loop = " + on + ", button = " + button);
+                    return on && button;
+                })
+                .step("unlink the sections, so the chain ends instead of coming round", ctx -> doc(ctx).clearSectionLinks())
+                .step("play from just before the end", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).timeline().setPlayhead(doc(ctx).duration() - 0.3f);
+                    view(ctx).preview().play();
+                })
+                .waitUntil("the montage started over from the front", ctx ->
+                        view(ctx).state().isPlaying() && view(ctx).state().playhead() < 0.2f)
+                .step("switch looping off, the way the loop button does", ctx -> {
+                    view(ctx).preview().stop();
+                    view(ctx).state().setLoopPlayback(false);
+                    view(ctx).timeline().setPlayhead(doc(ctx).duration() - 0.3f);
+                    view(ctx).preview().play();
+                })
+                .waitUntil("this time the chain ended and playback stopped at the end", ctx ->
+                        !view(ctx).state().isPlaying() && view(ctx).state().playhead() >= doc(ctx).duration() - 0.05f)
+                .step("loop back on", ctx -> view(ctx).state().setLoopPlayback(true)));
+
         // ---- 9. root motion is PROCESSED by default — Persona's Loop and Reset — and Ignore pins the body
         //
         // ⚠️ The preview graph used to bake Ignore in, so every montage lunged on the spot with no
@@ -817,6 +843,26 @@ public class MontageEditorScenario implements UIScenario {
                     var driver = view(ctx).preview().driver();
                     float off = new Vector3f(driver.owner().transform().localPosition()).sub(ctx.<Vector3f>get(RM_HOME)).length();
                     return driver.isPreviewInPlace() && off < 1e-3f;
+                })
+                // ⚠️ A scrub is a move, not a jump: paused, dragging the playhead across the
+                // travelling segment stands the body where playing there would have — before, it
+                // stayed where the last played frame left it and went on from there.
+                .step("back to Loop and Reset, paused, and scrub to the end of the travelling segment", ctx -> {
+                    view(ctx).preview().pause();
+                    view(ctx).state().setRootMotionProcess(RootMotionPreview.Process.LOOP_AND_RESET);
+                    view(ctx).timeline().setPlayhead(doc(ctx).duration());
+                })
+                .waitUntil("the body stands at the end of the travel without having played there", ctx -> {
+                    var host = view(ctx).preview().driver().owner();
+                    float moved = new Vector3f(host.transform().localPosition()).sub(ctx.<Vector3f>get(RM_HOME)).length();
+                    return !view(ctx).state().isPlaying() && moved > 0.05f;
+                })
+                .step("scrub back to where the travelling segment starts", ctx ->
+                        view(ctx).timeline().setPlayhead(ctx.get(RM_SEGMENT_AT)))
+                .waitUntil("and it is home again", ctx -> {
+                    var host = view(ctx).preview().driver().owner();
+                    float off = new Vector3f(host.transform().localPosition()).sub(ctx.<Vector3f>get(RM_HOME)).length();
+                    return off < 1e-3f;
                 })
                 .step("stop", ctx -> view(ctx).preview().stop()));
 

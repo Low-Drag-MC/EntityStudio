@@ -222,7 +222,21 @@ public class SkeletonEditorScenario implements UIScenario {
                     return entries == 1;
                 })
                 .check("and the tree row shows the same number the viewport paints",
-                        ctx -> view(ctx).boneTree().displayedWeight(ctx.get(CHILD)) == 1f))
+                        ctx -> view(ctx).boneTree().displayedWeight(ctx.get(CHILD)) == 1f)
+                // By PIXELS, not by the model: a rig is drawn inside its body, and this viewport
+                // once painted every bone correctly into nowhere — an overlay that ran, coloured,
+                // and never reached the screen passes every assertion that does not look at it.
+                .check("the weighted subtree is painted hot THROUGH the body, the rest cold", ctx -> {
+                    var panel = view(ctx).preview();
+                    // tolerance 8, not more: the grid's Z axis (#6A8AE0) is within 24 of cold
+                    // (#7C90C8) and alone would have carried the cold half of this check
+                    int hot = EsUiTest.countPixels(panel, SkeletonPreviewPanel.colorFor(1f), 8);
+                    int cold = EsUiTest.countPixels(panel, SkeletonPreviewPanel.colorFor(0f), 8);
+                    ctx.log("bone pixels on screen: hot " + hot + ", cold " + cold);
+                    // a 3px line the length of a fox's spine is a few hundred pixels at this scale;
+                    // a hidden skeleton is zero of either
+                    return hot >= 200 && cold >= 200;
+                }))
                 .screenshot("52_skel_subtree");
 
         s.group("a graded value is authorable, which a branch filter cannot express", g -> g

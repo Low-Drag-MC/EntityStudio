@@ -206,6 +206,8 @@ public class SkeletonPreviewPanel extends UIElement {
         // ⚠️ noDepthLines, not RenderType.lines(). A rig lives INSIDE its mesh, so a depth-tested
         // skeleton is drawn perfectly and hidden completely — the first run of this panel rendered a
         // fox with no visible bones at all and looked like an overlay that was never wired up.
+        // ⚠️ And "no depth" is only true if the pass that flushes these has the test OFF — see
+        // PrefabSceneAdapter.drawOverlay, which is where the second such fox came from.
         // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
         // which is what makes a weight colour readable at all.
         var consumer = buffers.getBuffer(

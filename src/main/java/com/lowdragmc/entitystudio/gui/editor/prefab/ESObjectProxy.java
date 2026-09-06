@@ -100,6 +100,8 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
             // the whole tree's meshes, once, from here — see the class javadoc
             PrefabRenderWalk.render(data, new PrefabRenderContext(poseStack, bufferSource,
                     LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden));
+            // and whatever the viewport wants over them — see PrefabSceneAdapter.setOverlay
+            adapter.drawOverlay(poseStack, bufferSource);
         }
         // ⚠️ Gizmos are the other way round: every proxy draws its OWN object's, because a gizmo is
         // about the object it is on rather than about where a renderer wants to be. Hidden objects

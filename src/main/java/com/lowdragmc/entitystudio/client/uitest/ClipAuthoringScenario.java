@@ -96,6 +96,8 @@ public class ClipAuthoringScenario implements UIScenario {
     /** A euler far outside the range a decomposition would hand back unchanged. See the check. */
     private static final float AWKWARD_YAW = 100f;
     private static final String POSE_VERSION = "pose_history_size";
+    private static final String HISTORY_BEFORE_POSE = "history_before_pose";
+    private static final String ROTATION_BEFORE_POSE = "rotation_before_pose";
     /** Where the marquee drag started. */
     private static final String MARQUEE_FROM = "marquee_from";
     /** The off-grid keyframe time a notify has to snap onto. */
@@ -673,6 +675,8 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.put(VERSION_BEFORE_DRAG, view.documentVersion());
                     var target = view.preview().gizmoTarget();
                     ctx.require("the gizmo has a target", target != null);
+                    ctx.put(HISTORY_BEFORE_POSE, EsUiTest.editor(ctx).historyView.getUndoStack().size());
+                    ctx.put(ROTATION_BEFORE_POSE, new Quaternionf(target.localRotation()));
                     // turned FROM where the bone already is, which is what dragging a rotate gizmo
                     // does. Replacing the local rotation outright would also be recorded correctly,
                     // but it throws away the rig's own resting orientation and lands the character
@@ -680,9 +684,16 @@ public class ClipAuthoringScenario implements UIScenario {
                     Quaternionf posed = new Quaternionf(target.localRotation())
                             .rotateY((float) Math.toRadians(RECORD_DEGREES));
                     ctx.put(POSED, new Quaternionf(posed));
-                    // ⚠️ Exactly what the gizmo does, and nothing else. One ITransform setter — no
-                    // callback, no direct call into the recorder, nothing armed first.
+                    // ⚠️ Exactly what the gizmo does, and nothing else: the mouse goes down on the
+                    // viewport, one ITransform setter fires while it is down, the mouse comes up.
+                    // No callback, no direct call into the recorder, nothing armed first. Down in
+                    // the corner, where the view axes sit and no gizmo handle can be under it.
+                    var scene = view.preview().sceneEditor().scene;
+                    float x = scene.getPositionX() + 6f;
+                    float y = scene.getPositionY() + scene.getSizeHeight() - 6f;
+                    ctx.input().mouseDown(x, y, 0);
                     target.localRotation(posed);
+                    ctx.input().mouseUp(x, y, 0);
                 })
                 .settleMs(400)
                 // ⭐ The drag alone moves the bone. This is complaint 2: before, a drag outside
@@ -723,6 +734,29 @@ public class ClipAuthoringScenario implements UIScenario {
                     int now = view(ctx).documentVersion();
                     ctx.log("document version across the drag: " + before + " -> " + now);
                     return now == before;
+                })
+                // ⭐ And yet it CAN be undone: the drag is one history step, bracketed by the
+                // viewport's mouse down and up — not a step per gizmo write, and not nothing, which
+                // is what it was ("only Reset could take it back").
+                .check("the drag is one step in the history", ctx -> {
+                    int before = ctx.get(HISTORY_BEFORE_POSE);
+                    int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                    ctx.log("undo stack across the drag: " + before + " -> " + now);
+                    return now == before + 1;
+                })
+                .step("undo the drag", ctx -> EsUiTest.editor(ctx).historyView.undo()).settleMs(300)
+                .check("undo put the bone back where the rig had it", ctx -> {
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf reference = ctx.get(ROTATION_BEFORE_POSE);
+                    ctx.log("after undo " + now + ", reference " + reference);
+                    return sameRotation(now, reference);
+                })
+                .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo()).settleMs(300)
+                .check("redo posed it again", ctx -> {
+                    Quaternionf now = posedRotation(ctx);
+                    Quaternionf posed = ctx.get(POSED);
+                    ctx.log("after redo " + now + ", posed " + posed);
+                    return sameRotation(now, posed);
                 })
                 .screenshot("95_clip_bone_posed")
                 .step("press Key", ctx -> pressIn(ctx, view(ctx), "es_clip_key"))
@@ -878,6 +912,14 @@ public class ClipAuthoringScenario implements UIScenario {
                     // exactly what the configurator's consumer does: the other two components as
                     // displayed, the edited one replaced
                     subject.setRowRotation(new org.joml.Vector3f(shown.x, AWKWARD_YAW, shown.z));
+                    // ⚠️ And the pane's tick, BEFORE a frame has re-evaluated the rig — the order a
+                    // slow frame produces. Left to chance this passed alone and failed four-wide:
+                    // the refresh read the old rotation back over the typed one, and the next one
+                    // canonicalised the new rotation into the very jump the row is meant to stop.
+                    subject.refreshFromRig();
+                    org.joml.Vector3f after = new org.joml.Vector3f();
+                    subject.rowEuler(after);
+                    ctx.log("row right after a refresh against the not-yet-updated rig = " + after);
                 })
                 .settleMs(600)
                 // ⭐ The row still says what was typed. A Quaternionf field would have been drawn by

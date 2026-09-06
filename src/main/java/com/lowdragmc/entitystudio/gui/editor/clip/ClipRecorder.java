@@ -76,7 +76,50 @@ public final class ClipRecorder {
     public static ClipRecorder attach(ClipEditorState state, ClipPreviewPanel preview) {
         ClipRecorder recorder = new ClipRecorder(state, preview);
         state.addListener(recorder::retargetIfNeeded);
+        // The begin/end pair a gizmo drag never had: the viewport's own mouse down and up, in the
+        // capture phase so nothing in between can swallow them. Whatever the drag did to the focused
+        // bone between the two becomes ONE history step — see dragEnded.
+        SceneEditor sceneEditor = preview.sceneEditor();
+        if (sceneEditor != null) {
+            sceneEditor.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_DOWN,
+                    e -> recorder.dragBegan(), true);
+            sceneEditor.addEventListener(com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents.MOUSE_UP,
+                    e -> recorder.dragEnded(), true);
+        }
         return recorder;
+    }
+
+    /** The bone the mouse went down on and how it stood — the "before" of a gizmo drag. */
+    @Nullable
+    private String dragJoint;
+    @Nullable
+    private BonePose dragBefore;
+
+    private void dragBegan() {
+        dragEnded();   // a release the viewport never saw (the cursor left it) still closes its drag
+        dragJoint = targetedJoint;
+        dragBefore = dragJoint == null ? null : new BonePose(state.document.posedBone(dragJoint));
+    }
+
+    /**
+     * Closes the drag: if the focused bone stands differently from when the mouse went down, that is
+     * one undo step — the gizmo wrote the pose many times a frame on the way, and none of those
+     * writes is a step of its own. A click that moved nothing records nothing.
+     */
+    private void dragEnded() {
+        String joint = dragJoint;
+        BonePose before = dragBefore;
+        dragJoint = null;
+        dragBefore = null;
+        if (joint == null || before == null) {
+            return;
+        }
+        BonePose after = new BonePose(state.document.posedBone(joint));
+        if (before.translation().equals(after.translation()) && before.rotation().equals(after.rotation())
+                && before.scale().equals(after.scale())) {
+            return;
+        }
+        poseHistory.record("es.clip.edit.pose_bone", joint, before, after);
     }
 
     /** Takes the gizmo off before the preview tree goes away with the closing document. */
@@ -223,8 +266,8 @@ public final class ClipRecorder {
      * <p>⚠️ Only the Details rows go through this, not the gizmo. A drag writes many times per frame
      * for as long as it lasts; one entry per write would bury the history under a few hundred
      * indistinguishable steps. Unreal brackets its slider drags with an explicit begin/end
-     * ({@code OnSliderMovementStateChanged}); the transform gizmo here offers no such pair, so
-     * dragging a bone remains outside the history until it does.
+     * ({@code OnSliderMovementStateChanged}); a gizmo drag here is bracketed by the viewport's mouse
+     * down and up instead — see {@link #attach} — and lands as one step from those.
      */
     public void poseUndoable(String nameKey, String jointName, Runnable apply) {
         BonePose before = new BonePose(state.document.posedBone(jointName));

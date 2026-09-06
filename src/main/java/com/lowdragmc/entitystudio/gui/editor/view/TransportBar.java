@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
@@ -107,24 +106,15 @@ public final class TransportBar extends UIElement {
             // one transport control besides play that still means something for it
             addChild(button(ESIcons.TRANSPORT_TO_START, "es.transport.restart.tips", idPrefix + "_to_start", target::toStart));
         }
-        play = new Button();
-        play.noText()
-                .setOnClick(e -> {
+        // the glyph flips live rather than being rebuilt, the way Photon's transport does it
+        play = button(DynamicTexture.of(() -> target.isPlaying() ? ESIcons.TRANSPORT_PAUSE : ESIcons.TRANSPORT_PLAY),
+                "es.transport.play.tips", idPrefix + "_play", () -> {
                     if (target.isPlaying()) {
                         target.pause();
                     } else {
                         target.play();
                     }
-                })
-                .layout(l -> {
-                    l.width(16);
-                    l.height(14);
                 });
-        play.setId(idPrefix + "_play");
-        // the glyph flips live rather than being rebuilt, the way Photon's transport does it
-        play.style(style -> style
-                .overlayTexture(DynamicTexture.of(() -> target.isPlaying() ? ESIcons.TRANSPORT_PAUSE : ESIcons.TRANSPORT_PLAY))
-                .tooltips(Component.translatable("es.transport.play.tips")));
         addChild(play);
         if (scrub) {
             addChild(button(ESIcons.TRANSPORT_STEP_FORWARD, "es.transport.step_forward.tips", idPrefix + "_step_forward", target::stepForward));
@@ -135,8 +125,7 @@ public final class TransportBar extends UIElement {
                     () -> target.setLooping(!target.isLooping()));
             // lit while on, the way a latched transport key is
             loop.style(style -> style.overlayTexture(DynamicTexture.of(() -> target.isLooping()
-                    ? new GuiTextureGroup(ColorPattern.T_GREEN.rectTexture(), ESIcons.TRANSPORT_LOOP)
-                    : ESIcons.TRANSPORT_LOOP)));
+                    ? ColorPattern.T_GREEN.rectTexture() : IGuiTexture.EMPTY)));
             addChild(loop);
         }
 
@@ -156,7 +145,7 @@ public final class TransportBar extends UIElement {
         rate.setId(idPrefix + "_rate");
         rate.layout(l -> {
             l.width(40);
-            l.height(14);
+            l.height(SIZE);
         });
         rate.style(style -> style.tooltips(Component.translatable("es.transport.rate.tips")));
         // read back each tick: a rate the target changed on its own (a rebuilt driver, say) shows
@@ -175,15 +164,27 @@ public final class TransportBar extends UIElement {
         return play;
     }
 
+    /** Every button is a square of this, the height LDLib2's own toolbar buttons have. */
+    private static final int SIZE = 14;
+
+    /**
+     * An icon-only button, square. The icon goes in as the button's pre-icon — a child that fills the
+     * height at a 1:1 aspect — and the button carries {@code __white_icon__}, which is the theme's
+     * cue to recolour a white icon to suit the button face (ore's
+     * {@code button.__white_icon__ > .__icon__ { color: #222 }}); the icons themselves are white so
+     * that one set serves every LSS.
+     */
     private static Button button(IGuiTexture icon, String tipsKey, String id, Runnable action) {
         Button button = new Button();
-        button.noText().setOnClick(e -> action.run())
+        button.noText().addPreIcon(icon).setOnClick(e -> action.run())
                 .layout(l -> {
-                    l.width(16);
-                    l.height(14);
+                    l.width(SIZE);
+                    l.height(SIZE);
+                    l.paddingAll(1);   // the glyph gets 12 of the 14 px; the button's default 2 left it a speck
                 });
+        button.addClass("__white_icon__");
         button.setId(id);
-        button.style(style -> style.overlayTexture(icon).tooltips(Component.translatable(tipsKey)));
+        button.style(style -> style.tooltips(Component.translatable(tipsKey)));
         return button;
     }
 

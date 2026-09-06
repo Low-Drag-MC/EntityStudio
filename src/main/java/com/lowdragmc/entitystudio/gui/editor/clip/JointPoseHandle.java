@@ -109,6 +109,24 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
     @ConfigNumber(range = {-Float.MAX_VALUE, Float.MAX_VALUE})
     private final Vector3f localScale = new Vector3f(1, 1, 1);
 
+    /**
+     * How many refreshes a just-typed rotation is believed over a rig that does not show it yet.
+     *
+     * <p>⚠️ The "it already says this" guard in {@link #refreshFromRig()} has a hole one frame wide.
+     * The row is written on a UI tick and the rig is re-evaluated on the next <i>frame</i>; when a
+     * frame takes longer than a tick — four test clients sharing a machine, or a heavy scene — the
+     * pane's next tick reads the rig <b>before</b> that frame, finds the old rotation, and dutifully
+     * overwrites the typed euler with the old one's decomposition. When the rig then catches up the
+     * guard compares that stale triple with the new rotation, disagrees again, and settles on the
+     * new rotation's canonical triple — Y=100 comes back as Y=80 with X and Z flipped, exactly the
+     * jump the guard exists to stop, only now it needs a slow frame to show. This is the other half
+     * of Unreal's {@code bManipulating}: a write the pane itself just made is trusted for a moment
+     * over what the rig has got round to showing. Ten ticks is half a second, far longer than any
+     * frame; after that the rig is the truth again, so a write that never lands cannot pin a lie.
+     */
+    private static final int TYPED_GRACE_TICKS = 10;
+    private int typedGraceLeft;
+
     JointPoseHandle(ClipEditorState state, ClipRecorder recorder, String jointName) {
         this.state = state;
         this.recorder = recorder;
@@ -143,11 +161,18 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         // equivalent canonical triple and displays THAT. This is Unreal's `bManipulating` guard
         // ({@code BoneProxy.cpp:54}) without needing a mode — "it already says this" is a question
         // the values can answer on their own.
-        if (!sameRotation(AdditiveBake.eulerToQuaternion(
+        if (sameRotation(AdditiveBake.eulerToQuaternion(
                 new float[]{rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}), localRotation)) {
-            float[] euler = AdditiveBake.quaternionToEuler(localRotation);
-            rotationDegrees.set(euler[0], euler[1], euler[2]);
+            typedGraceLeft = 0;   // the rig shows what the row says; nothing is owed
+            return;
         }
+        if (typedGraceLeft > 0) {
+            // the row's own write has not reached the rig yet — see TYPED_GRACE_TICKS
+            typedGraceLeft--;
+            return;
+        }
+        float[] euler = AdditiveBake.quaternionToEuler(localRotation);
+        rotationDegrees.set(euler[0], euler[1], euler[2]);
     }
 
     /** q and -q are the same rotation, so compare the axis-angle rather than the components. */
@@ -218,6 +243,7 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
                             new float[]{degrees.x, degrees.y, degrees.z}), localScale,
                     ClipDocument.AdditivePath.ROTATION);
         });
+        typedGraceLeft = TYPED_GRACE_TICKS;
     }
 
     @ConfigSetter(field = "localScale")

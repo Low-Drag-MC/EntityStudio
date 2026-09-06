@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
@@ -126,6 +127,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
         sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
+        adapter.setAfterFrame(this::onFrame);
         // a montage is played, not posed: no transform gizmo, no gizmo bar (the clip editor keeps
         // its own, for keying bones)
         sceneEditor.disableTransformGizmo();
@@ -170,7 +172,30 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
         appliedProcess = process;
         current.setPreviewInPlace(process == RootMotionPreview.Process.IGNORE);
+        // a change of mode starts the body over at the playhead: home for Ignore and Loop, the
+        // travel-from-start for Loop and Reset
         resetHost();
+        lastPlacedPosition = state.playhead();
+        if (process == RootMotionPreview.Process.LOOP_AND_RESET) {
+            placeHostAt(state.playhead());
+        }
+    }
+
+    // ---- the transport's loop
+
+    @Override
+    public boolean canLoop() {
+        return true;
+    }
+
+    @Override
+    public boolean isLooping() {
+        return state.loopPlayback();
+    }
+
+    @Override
+    public void setLooping(boolean looping) {
+        state.setLoopPlayback(looping);
     }
 
     private void drawGrid() {
@@ -200,12 +225,23 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 instance.addNotifyListener(this::onNotifyFired);
                 listeningTo = instance;
             }
-            followTransport(current.montages());
         }
         if (adapter != null) {
             adapter.syncStructure();
         }
         frameCameraWhenReady();
+    }
+
+    /**
+     * Once per drawn frame, right after the adapter advanced the tree — not on the UI tick: a
+     * playhead moved at 20 Hz over a viewport redrawing at the monitor's rate stepped seven frames
+     * at a time.
+     */
+    private void onFrame() {
+        AnimationBlueprintComponent current = driver;
+        if (current != null) {
+            followTransport(current.montages());
+        }
     }
 
     /**
@@ -224,6 +260,11 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 // mesh) has no instance either, and treating that as "the chain ended" threw the
                 // playhead to the end of the montage from wherever the author was looking.
                 if (playingAsset != null) {
+                    if (state.loopPlayback()) {
+                        // Persona's transport loop: a chain that leads nowhere starts over
+                        restartAt(montages, asset, 0f, false);
+                        return;
+                    }
                     // blended out at the end of a chain that leads nowhere — Persona stops there too
                     state.setPlayhead(state.document.duration());
                 }
@@ -232,16 +273,25 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 return;
             }
             // Loop and Reset: the montage came back round (a section link led backwards) — the
-            // body goes home, as Persona's does on every loop
+            // body stands where playing to the new position from the start would have put it,
+            // as Persona re-derives it from the section start on every loop
             if (state.rootMotionProcess() == RootMotionPreview.Process.LOOP_AND_RESET
                     && instance.position() + MontageDocument.TIME_EPSILON < lastInstancePosition) {
-                resetHost();
+                placeHostAt(instance.position());
             }
             lastInstancePosition = instance.position();
+            lastPlacedPosition = instance.position();   // the driver carried the body here itself
             state.setPlayhead(instance.position());
         } else if (instance != null) {
             if (Math.abs(instance.position() - state.playhead()) > MontageDocument.TIME_EPSILON) {
                 montages.setPosition(state.playhead(), null);
+            }
+            // ⚠️ A scrub is a move, not a jump. The driver only delivers root motion while it
+            // advances, so a playhead dragged from 1 s to 3 s used to leave the body standing where
+            // 1 s had put it and go on from there — Persona applies the travel between the two
+            // times when not playing, and so does this.
+            if (Math.abs(state.playhead() - lastPlacedPosition) > MontageDocument.TIME_EPSILON) {
+                placeHostAt(state.playhead());
             }
         } else if (asset.length() > 0f && asset.hasValidSlotSetup()) {
             // ⚠️ Paused and nothing to pose: a preview that has never been played, or one whose
@@ -253,17 +303,86 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
     }
 
+    /** The montage position the body currently stands for; what a scrub moves it from. */
+    private float lastPlacedPosition;
+
+    /**
+     * Stands the body where root motion would have carried it by {@code position}: Ignore keeps it
+     * home; Loop and Reset re-derives the travel from the start, as Persona does; Loop carries the
+     * difference from wherever the body already stands, so it keeps what it walked.
+     */
+    private void placeHostAt(float position) {
+        ESObject current = host;
+        if (current == null) {
+            lastPlacedPosition = position;
+            return;
+        }
+        RootMotionPreview.Process process = state.rootMotionProcess();
+        Montage asset = state.document.toAsset();
+        if (process == RootMotionPreview.Process.IGNORE) {
+            resetHost();
+        } else if (process == RootMotionPreview.Process.LOOP_AND_RESET) {
+            float[] travel = travelBetween(asset, 0f, position);
+            Vector3f step = new Vector3f(travel[0], 0f, travel[2]).rotate(new Quaternionf(hostHomeRotation));
+            current.transform().localPosition(new Vector3f(hostHomePosition).add(step));
+            current.transform().localRotation(new Quaternionf(hostHomeRotation).rotateY(travel[3]));
+        } else {
+            float[] travel = travelBetween(asset, lastPlacedPosition, position);
+            Quaternionf rotation = new Quaternionf(current.transform().localRotation());
+            Vector3f step = new Vector3f(travel[0], 0f, travel[2]).rotate(rotation);
+            current.transform().localPosition(new Vector3f(current.transform().localPosition()).add(step));
+            current.transform().localRotation(rotation.rotateY(travel[3]));
+        }
+        lastPlacedPosition = position;
+    }
+
+    /**
+     * {@code [dx, dy, dz, dyaw]} of the montage's root motion between two track positions — the same
+     * arithmetic the player accumulates while advancing ({@link MontageRootMotion#accumulate}), so a
+     * scrub lands the body exactly where playing there would have. Backwards is the travel back.
+     */
+    private float[] travelBetween(Montage asset, float from, float to) {
+        float[] out = new float[4];
+        if (asset.slotTrackCount() == 0) {
+            return out;
+        }
+        boolean backwards = to < from;
+        List<com.lowdragmc.entitystudio.core.montage.MontageSegment> segments = asset.slotTrack(0).segments();
+        MontageRootMotion.accumulate(asset, i -> resolveClip(segments.get(i).clipName()),
+                backwards ? to : from, backwards ? from : to, out, new Vector3f());
+        if (backwards) {
+            for (int i = 0; i < 4; i++) {
+                out[i] = -out[i];
+            }
+        }
+        return out;
+    }
+
+    /** The segment clips as the driver's own tree resolves them — the same library the pose comes from. */
+    @Nullable
+    private com.lowdragmc.entitystudio.core.clip.Clip resolveClip(String ref) {
+        PrefabInstance tree = previewTree;
+        return tree == null ? null : tree.assets().clip(ref);
+    }
+
     /** Persona's {@code RestartPreview}: the new asset, at the position the old one had reached. */
     private void restartWith(MontagePlayer montages, Montage asset) {
         MontageInstance old = montages.instances().isEmpty() ? null : montages.instances().get(0);
         float position = old == null ? state.playhead() : old.position();
-        boolean paused = !state.isPlaying();
+        restartAt(montages, asset, position, !state.isPlaying());
+    }
+
+    /** The asset from {@code position}, paused or not; the body stands where that position has it. */
+    private void restartAt(MontagePlayer montages, Montage asset, float position, boolean paused) {
         montages.terminateAll();
         state.clearFiredNotifies();
         if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
-            resetHost();   // a restart is a fresh run; only Loop keeps what it walked
+            placeHostAt(position);   // a restart is a fresh run; only Loop keeps what it walked
+        } else {
+            lastPlacedPosition = position;
         }
         lastInstancePosition = position;
+        state.setPlayhead(position);
         if (asset.length() > 0f && asset.hasValidSlotSetup()) {
             followPreviewSlot(asset);
             montages.play(asset, 1f, Math.min(position, asset.length()), true);
@@ -321,7 +440,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             montages.terminateAll();
             state.clearFiredNotifies();
             if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
-                resetHost();
+                placeHostAt(from);
+            } else {
+                lastPlacedPosition = from;
             }
             lastInstancePosition = from;
             montages.play(asset, 1f, from, true);
@@ -371,7 +492,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             current.montages().terminateAll();
         }
         if (state.rootMotionProcess() != RootMotionPreview.Process.LOOP) {
-            resetHost();
+            placeHostAt(0f);
+        } else {
+            lastPlacedPosition = 0f;
         }
         playingAsset = null;
         state.clearFiredNotifies();

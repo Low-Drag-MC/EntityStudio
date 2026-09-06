@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
@@ -104,7 +105,7 @@ public final class GpuSkinnedMesh implements AutoCloseable {
         }
         GlStateManager._glBindVertexArray(vao);
         RenderSystem.drawElements(GL15.GL_TRIANGLES, indexCount, GL15.GL_UNSIGNED_INT);
-        GlStateManager._glBindVertexArray(0);
+        unbind();
     }
 
     /** Draws {@code count} instances; the shader reads their per-instance data from a buffer. */
@@ -115,7 +116,24 @@ public final class GpuSkinnedMesh implements AutoCloseable {
         GlStateManager._glBindVertexArray(vao);
         org.lwjgl.opengl.GL31.glDrawElementsInstanced(
                 GL15.GL_TRIANGLES, indexCount, GL15.GL_UNSIGNED_INT, 0L, count);
+        unbind();
+    }
+
+    /**
+     * Puts the vertex array binding back to none — <b>and tells vanilla so</b>.
+     *
+     * <p>⚠️ {@code BufferUploader} remembers which of its immediate-mode {@code VertexBuffer}s it
+     * bound last and skips the bind when the next draw wants the same one. Binding our own array and
+     * then array 0 behind its back leaves that memory stale, so the next vanilla immediate draw with
+     * the <i>same vertex format</i> as the last one before us is issued against array 0 and draws
+     * nothing. That is exactly one line batch: the editor's ground grid is flushed before the body,
+     * so the skeleton editor's bone lines — same {@code POSITION_COLOR_NORMAL} format, flushed after
+     * it — vanished without an error, while the transform gizmo, which alternates two formats and
+     * so always re-binds, kept working and made the loss look like anything but this.
+     */
+    private static void unbind() {
         GlStateManager._glBindVertexArray(0);
+        BufferUploader.invalidate();
     }
 
     @Override

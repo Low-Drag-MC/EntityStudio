@@ -44,6 +44,18 @@ public interface TimelineHost {
 
         default void setPlayRate(float rate) {
         }
+
+        /** Whether looping is this preview's to switch — the transport shows the loop button only then. */
+        default boolean canLoop() {
+            return false;
+        }
+
+        default boolean isLooping() {
+            return false;
+        }
+
+        default void setLooping(boolean looping) {
+        }
     }
 
     /** The Details pane: shows what a row pushed, or its own default view. */

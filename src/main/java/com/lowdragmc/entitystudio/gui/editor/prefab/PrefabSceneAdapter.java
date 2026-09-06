@@ -3,6 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -11,6 +14,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Keeps an LDLib2 scene graph mirroring a prefab tree (design doc 17 §3'.4).
@@ -179,7 +183,60 @@ public class PrefabSceneAdapter {
             // the worker halves ran inline, so the frame's end follows at once — a document's
             // notifies light up the timeline on the frame they cross
             tree.afterFrame(scaled);
+            if (afterFrame != null) {
+                afterFrame.run();
+            }
         }
+    }
+
+    @Nullable
+    private Runnable afterFrame;
+    @Nullable
+    private BiConsumer<PoseStack, MultiBufferSource> overlay;
+
+    /**
+     * Runs right after the tree has been advanced, once per drawn frame — where a transport reads
+     * the position its playhead should show. On the UI tick (20 Hz) instead, a playhead over a
+     * 144 Hz viewport visibly stepped, seven frames at a time.
+     */
+    public void setAfterFrame(@Nullable Runnable afterFrame) {
+        this.afterFrame = afterFrame;
+    }
+
+    /**
+     * Something drawn <b>through</b> the tree, after its meshes, in the same pass and buffer — the
+     * skeleton editor's bone-weight lines. Drawn before the meshes instead (in the world's
+     * before-render slot), an x-ray line is simply painted over by the opaque mesh that follows it.
+     */
+    public void setOverlay(@Nullable BiConsumer<PoseStack, MultiBufferSource> overlay) {
+        this.overlay = overlay;
+    }
+
+    /**
+     * Runs the overlay and flushes what it queued <b>with the depth test off</b>, then puts the
+     * test back for whatever the pass draws next.
+     *
+     * <p>⚠️ Not optional, and not the render type's job: LDLib2's {@code noDepthLines} carries
+     * vanilla's {@code NO_DEPTH_TEST} shard, and that shard sets up <i>nothing</i> — it exists for a
+     * pipeline in which the test is already off between passes. Inside a scene pass it is on, left
+     * so by the mesh draw calls that ran just before, so an "x-ray" line queued here was in fact
+     * depth-tested against the body it sits inside and lost every pixel of it. The transform gizmo
+     * has always drawn under the same rule ({@code TransformGizmo.preDraw} disables the test itself),
+     * which is why it never had the problem and why this looks like it.
+     */
+    void drawOverlay(PoseStack poseStack, MultiBufferSource buffers) {
+        if (overlay == null) {
+            return;
+        }
+        if (!(buffers instanceof MultiBufferSource.BufferSource source)) {
+            overlay.accept(poseStack, buffers);
+            return;
+        }
+        source.endBatch();   // the meshes go out first, under the pass's own state
+        overlay.accept(poseStack, buffers);
+        RenderSystem.disableDepthTest();
+        source.endBatch();
+        RenderSystem.enableDepthTest();
     }
 
     /** The transport's playback rate: every second the viewport sees becomes this many for the tree. */

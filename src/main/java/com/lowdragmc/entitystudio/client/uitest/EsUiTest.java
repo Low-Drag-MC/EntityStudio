@@ -948,4 +948,45 @@ public final class EsUiTest {
         ui.ui.rootElement.addChild(source);
         ctx.log(label + " drag source armed with " + ref);
     }
+
+    // ---- pixels ----
+
+    /**
+     * How many framebuffer pixels inside an element are within {@code tolerance} per channel of a
+     * colour — the one honest way to assert that something is <b>visible</b>.
+     *
+     * <p>Every other assertion this file offers asks the model: the overlay is wired, the lines are
+     * queued, the colour is right. The skeleton editor's bones passed all of those while not a
+     * single pixel of them reached the screen (a stale vertex-array binding, see
+     * {@code GpuSkinnedMesh.unbind}), which is what happens when a test about drawing never looks
+     * at what was drawn. Reads the frame back, so call it sparingly.
+     */
+    public static int countPixels(UIElement element, int argb, int tolerance) {
+        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
+            if (region == null) {
+                return 0;
+            }
+            try (region) {
+                int wantR = (argb >> 16) & 0xFF;
+                int wantG = (argb >> 8) & 0xFF;
+                int wantB = argb & 0xFF;
+                int count = 0;
+                for (int y = 0; y < region.getHeight(); y++) {
+                    for (int x = 0; x < region.getWidth(); x++) {
+                        int abgr = region.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                        int r = abgr & 0xFF;
+                        int g = (abgr >> 8) & 0xFF;
+                        int b = (abgr >> 16) & 0xFF;
+                        if (Math.abs(r - wantR) <= tolerance && Math.abs(g - wantG) <= tolerance
+                                && Math.abs(b - wantB) <= tolerance) {
+                            count++;
+                        }
+                    }
+                }
+                return count;
+            }
+        }
+    }
 }

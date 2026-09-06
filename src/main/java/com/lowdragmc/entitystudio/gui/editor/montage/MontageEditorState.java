@@ -72,6 +72,25 @@ public final class MontageEditorState extends TimelineState {
         notifyChanged();
     }
 
+    /**
+     * Persona's transport loop, on by default as its single-node preview is: a chain that ends —
+     * the last section blends out — starts the montage over rather than stopping at the end. A
+     * view setting, not saved with the montage.
+     */
+    private boolean loopPlayback = true;
+
+    public boolean loopPlayback() {
+        return loopPlayback;
+    }
+
+    public void setLoopPlayback(boolean value) {
+        if (value == loopPlayback) {
+            return;
+        }
+        loopPlayback = value;
+        notifyChanged();
+    }
+
     public String previewSlot() {
         return document.previewSlot();
     }

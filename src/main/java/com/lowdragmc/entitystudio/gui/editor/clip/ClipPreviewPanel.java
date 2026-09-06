@@ -131,6 +131,7 @@ public class ClipPreviewPanel extends UIElement
         // tree by hand rather than through scene objects.
         sceneEditor.scene.setRenderedCore(java.util.List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
+        adapter.setAfterFrame(this::onFrame);
         addChild(sceneEditor);
         // ⚠️ In the SCENE EDITOR's own header, not in a bar of this panel's own. It already has one,
         // with the projection selector in it and the gizmo toggles below — a second strip above it
@@ -358,32 +359,42 @@ public class ClipPreviewPanel extends UIElement
             builtFrom = rig;
             rebuild(state.previewSubject(), state.previewSkeletonRef());
         }
-        AnimationComponent current = driver;
-        if (current != null) {
-            if (state.isPlaying()) {
-                // PrefabSceneAdapter's per-frame walk advances it — an editor document is on
-                // neither ESLevelRuntime nor ESFrameDriver, so the adapter is what pumps it, and
-                // AnimationComponent.updateFrame is where the time lands. The playhead follows the
-                // component rather than the other way round, or the two would fight over one number.
-                // NORMALISED, because a looping clip's playhead is raw monotonic time and keeps
-                // counting past the duration — the ruler would show it stuck at the end forever.
-                state.setPlayhead(state.document.toAsset().normalizeTime(current.getTime()));
-                if (!current.isPlaying()) {
-                    state.setPlaying(false);   // a non-looping clip ran out and stopped itself
-                }
-            } else {
-                current.setTime(state.playhead());
-            }
-            // AFTER the playhead is settled for this frame, or LOOP integrates against last frame's
-            // time and the travel lags the pose by one frame at every speed.
-            applyRootMotionToPreview();
-        }
         if (adapter != null) {
             // structure changes register scene objects into the very map the scene iterates while
             // rendering, so the mirror is reconciled on the UI tick and never mid-frame
             adapter.syncStructure();
         }
         frameCameraWhenReady();
+    }
+
+    /**
+     * Once per drawn frame, right after the adapter advanced the tree — not on the UI tick.
+     *
+     * <p>PrefabSceneAdapter's per-frame walk advances the component — an editor document is on
+     * neither ESLevelRuntime nor ESFrameDriver, so the adapter is what pumps it, and
+     * AnimationComponent.updateFrame is where the time lands. The playhead follows the component
+     * rather than the other way round, or the two would fight over one number; and it follows it
+     * <b>per frame</b>, because a playhead moved on the 20 Hz tick over a viewport redrawing at the
+     * monitor's rate stepped seven frames at a time.
+     */
+    private void onFrame() {
+        AnimationComponent current = driver;
+        if (current == null) {
+            return;
+        }
+        if (state.isPlaying()) {
+            // NORMALISED, because a looping clip's playhead is raw monotonic time and keeps
+            // counting past the duration — the ruler would show it stuck at the end forever.
+            state.setPlayhead(state.document.toAsset().normalizeTime(current.getTime()));
+            if (!current.isPlaying()) {
+                state.setPlaying(false);   // a non-looping clip ran out and stopped itself
+            }
+        } else {
+            current.setTime(state.playhead());
+        }
+        // AFTER the playhead is settled for this frame, or LOOP integrates against last frame's
+        // time and the travel lags the pose by one frame at every speed.
+        applyRootMotionToPreview();
     }
 
     /**
