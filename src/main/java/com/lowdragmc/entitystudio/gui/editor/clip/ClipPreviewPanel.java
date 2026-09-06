@@ -136,6 +136,7 @@ public class ClipPreviewPanel extends UIElement
         // with the projection selector in it and the gizmo toggles below — a second strip above it
         // was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
+        com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
 
         addEventListener(UIEvents.TICK, e -> tick());
     }
@@ -239,8 +240,7 @@ public class ClipPreviewPanel extends UIElement
         }
         com.mojang.blaze3d.vertex.PoseStack poseStack = new com.mojang.blaze3d.vertex.PoseStack();
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(poseStack, buffers,
-                sceneEditor.scene.getCenter(), sceneEditor.scene.getZoom());
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(poseStack, buffers, sceneEditor.scene);
         drawRootMotionTrajectory(poseStack, buffers);
     }
 
@@ -444,6 +444,22 @@ public class ClipPreviewPanel extends UIElement
         AnimationComponent current = driver;
         if (current != null) {
             current.setTime(0f);
+        }
+    }
+
+    /** Persona's playback speed: the adapter scales every frame it feeds the tree. */
+    private float playRate = 1f;
+
+    @Override
+    public float playRate() {
+        return playRate;
+    }
+
+    @Override
+    public void setPlayRate(float rate) {
+        playRate = rate;
+        if (adapter != null) {
+            adapter.setTimeScale(rate);
         }
     }
 

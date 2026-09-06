@@ -36,6 +36,14 @@ public interface TimelineHost {
 
         /** The document changed under a paused preview — show it now, not on the next tick. */
         void refresh();
+
+        /** Persona's playback speed; the transport's rate selector reads and writes it. */
+        default float playRate() {
+            return 1f;
+        }
+
+        default void setPlayRate(float rate) {
+        }
     }
 
     /** The Details pane: shows what a row pushed, or its own default view. */

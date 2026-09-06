@@ -333,10 +333,11 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("instance position after scrub = " + at);
                     return Math.abs(at - 0.25f) < 0.02f;
                 });
-        EsUiTest.clickPoint(s, "press Stop", EsUiTest.at("#es_montage_stop"));
+        EsUiTest.clickPoint(s, "press To Front", EsUiTest.at("#es_montage_to_start"));
         s.settleMs(200)
-                // Persona's Stop: back to 0, showing frame 0 — the preview keeps an instance alive so
-                // that the next scrub has something to move, so "stopped" is paused-at-zero, not empty
+                // Persona's ToFront while paused: back to 0, showing frame 0 — the preview keeps an
+                // instance alive so that the next scrub has something to move, so this is
+                // paused-at-zero, not empty
                 .check("stopped: playhead at 0, not playing, and the pose is frame 0", ctx -> {
                     var montages = view(ctx).preview().montages();
                     float at = montages == null ? -1f : montages.position(null);

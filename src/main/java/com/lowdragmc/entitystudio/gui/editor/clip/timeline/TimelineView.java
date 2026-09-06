@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
+import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
@@ -175,16 +176,63 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             l.paddingHorizontal(2);
         });
 
-        // ⚠️ No layout override on any button in this bar; see ClipEditorView.buildToolbar.
-        Button play = new Button();
-        play.setOnClick(e -> togglePlay()).setId(idPrefix + "_play");
-        // the label flips live rather than being rebuilt, the way Photon's transport does it
-        play.addEventListener(UIEvents.TICK, e -> play.text.setText(Component.translatable(
-                state.isPlaying() ? "es.clip.transport.pause" : "es.clip.transport.play")));
+        // Persona's transport, icons not words: to front, step, play / pause, step, to end, speed.
+        // Stop is gone with it — Unreal has none either; To Front while paused is what it was.
+        TransportBar transport = new TransportBar(new TransportBar.Target() {
+            @Override
+            public boolean isPlaying() {
+                return state.isPlaying();
+            }
 
-        Button stop = new Button();
-        stop.setText("es.clip.transport.stop").setOnClick(e -> host.preview().stop())
-                .setId(idPrefix + "_stop");
+            @Override
+            public void play() {
+                host.preview().play();
+            }
+
+            @Override
+            public void pause() {
+                host.preview().pause();
+            }
+
+            @Override
+            public void toStart() {
+                setPlayhead(0f);
+                host.preview().refresh();
+            }
+
+            @Override
+            public boolean canScrub() {
+                return true;
+            }
+
+            @Override
+            public void toEnd() {
+                setPlayhead(state.timelineDocument().duration());
+                host.preview().refresh();
+            }
+
+            @Override
+            public void stepBackward() {
+                setPlayhead(state.playhead() - 1f / state.frameRate());
+                host.preview().refresh();
+            }
+
+            @Override
+            public void stepForward() {
+                setPlayhead(state.playhead() + 1f / state.frameRate());
+                host.preview().refresh();
+            }
+
+            @Override
+            public float playRate() {
+                return host.preview().playRate();
+            }
+
+            @Override
+            public void setPlayRate(float rate) {
+                host.preview().setPlayRate(rate);
+            }
+        }, idPrefix);
 
         Label readout = new Label();
         readout.setId(idPrefix + "_time");
@@ -220,7 +268,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         zoomIn.setText("es.clip.transport.zoom_in")
                 .setOnClick(e -> zoomBy(1.4f)).setId(idPrefix + "_zoom_in");
 
-        bar.addChildren(play, stop, readout, snap, spacer, fit, zoomOut, zoomIn);
+        bar.addChildren(transport, readout, snap, spacer, fit, zoomOut, zoomIn);
         return bar;
     }
 

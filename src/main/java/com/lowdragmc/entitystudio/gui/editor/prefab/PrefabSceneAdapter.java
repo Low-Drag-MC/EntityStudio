@@ -174,11 +174,24 @@ public class PrefabSceneAdapter {
      */
     void updateFrame(float deltaSeconds) {
         if (tree != null) {
-            tree.updateFrame(deltaSeconds, true);
+            float scaled = deltaSeconds * timeScale;
+            tree.updateFrame(scaled, true);
             // the worker halves ran inline, so the frame's end follows at once — a document's
             // notifies light up the timeline on the frame they cross
-            tree.afterFrame(deltaSeconds);
+            tree.afterFrame(scaled);
         }
+    }
+
+    /** The transport's playback rate: every second the viewport sees becomes this many for the tree. */
+    private float timeScale = 1f;
+
+    /** Persona's playback speed (x0.1 … x10). Editor-only: a document's time is the viewport's to scale. */
+    public void setTimeScale(float scale) {
+        this.timeScale = scale > 0f ? scale : 1f;
+    }
+
+    public float timeScale() {
+        return timeScale;
     }
 
     void updateTick() {

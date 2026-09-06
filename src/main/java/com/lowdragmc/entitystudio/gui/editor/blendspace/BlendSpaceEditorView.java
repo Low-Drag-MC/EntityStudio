@@ -105,6 +105,18 @@ public class BlendSpaceEditorView extends View {
         // the resolver has to be on the component BEFORE its first compile, otherwise the blend
         // space fails to bind and the node degrades to bind pose for the life of that instance
         this.preview.setOnDriverBuilt(this::attachLiveResolver);
+        // the samples share one normalized phase by construction; a drop in it is the cycle coming
+        // round, which is when Loop and Reset puts the body back at the origin
+        this.preview.setLoopPhase(() -> {
+            var driver = preview.driver();
+            var instance = driver == null ? null : driver.instance();
+            var node = instance == null ? null : instance.debugFindBlendSpaceNode();
+            if (node == null) {
+                return null;
+            }
+            float[] phases = node.debugSamplePhases(instance);
+            return phases.length == 0 ? null : phases[0];
+        });
         this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved,
                 this::onSampleSelected);
         this.canvas.setOnSampleMoved(sample -> markDirty());

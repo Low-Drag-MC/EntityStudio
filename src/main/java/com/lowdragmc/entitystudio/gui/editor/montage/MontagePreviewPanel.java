@@ -126,9 +126,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // one invisible block so the world pass runs at all; see ClipPreviewPanel
         sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
+        // a montage is played, not posed: no transform gizmo, no gizmo bar (the clip editor keeps
+        // its own, for keying bones)
+        sceneEditor.disableTransformGizmo();
         addChild(sceneEditor);
         // in the scene editor's own header, beside the projection selector, as the clip editor does
         sceneEditor.topBar.addChild(rootMotionProcessSelector());
+        com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
         addEventListener(UIEvents.TICK, e -> tick());
     }
 
@@ -175,8 +179,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
         com.mojang.blaze3d.vertex.PoseStack poseStack = new com.mojang.blaze3d.vertex.PoseStack();
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(poseStack, buffers,
-                sceneEditor.scene.getCenter(), sceneEditor.scene.getZoom());
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid.draw(poseStack, buffers, sceneEditor.scene);
     }
 
     // ------------------------------------------------------------------ per-tick
@@ -379,6 +382,22 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     /** The document changed — the tick notices the new asset and restarts; nothing to do sooner. */
     @Override
     public void refresh() {
+    }
+
+    /** Persona's playback speed: the adapter scales every frame it feeds the tree, montage included. */
+    private float playRate = 1f;
+
+    @Override
+    public float playRate() {
+        return playRate;
+    }
+
+    @Override
+    public void setPlayRate(float rate) {
+        playRate = rate;
+        if (adapter != null) {
+            adapter.setTimeScale(rate);
+        }
     }
 
     // ------------------------------------------------------------------ the private preview world

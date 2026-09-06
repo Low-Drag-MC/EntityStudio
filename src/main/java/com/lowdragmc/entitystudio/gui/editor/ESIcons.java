@@ -17,4 +17,13 @@ public final class ESIcons {
     public static SpriteTexture PREFAB_BG = Icons.icon(EntityStudio.MODID, "prefab_bg");
     public static SpriteTexture SKELETON = Icons.icon(EntityStudio.MODID, "skeleton");
     public static SpriteTexture SKELETON_BG = Icons.icon(EntityStudio.MODID, "skeleton_bg");
+
+    // the transport (Persona's, left to right); drawn by tools/make_transport_icons.py
+    public static SpriteTexture TRANSPORT_TO_START = Icons.icon(EntityStudio.MODID, "transport_to_start");
+    public static SpriteTexture TRANSPORT_STEP_BACK = Icons.icon(EntityStudio.MODID, "transport_step_back");
+    public static SpriteTexture TRANSPORT_PLAY = Icons.icon(EntityStudio.MODID, "transport_play");
+    public static SpriteTexture TRANSPORT_PAUSE = Icons.icon(EntityStudio.MODID, "transport_pause");
+    public static SpriteTexture TRANSPORT_STEP_FORWARD = Icons.icon(EntityStudio.MODID, "transport_step_forward");
+    public static SpriteTexture TRANSPORT_TO_END = Icons.icon(EntityStudio.MODID, "transport_to_end");
+    public static SpriteTexture TRANSPORT_LOOP = Icons.icon(EntityStudio.MODID, "transport_loop");
 }

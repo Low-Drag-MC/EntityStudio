@@ -240,6 +240,11 @@ public class ABPEditorView extends View {
         return preview.driver();
     }
 
+    /** The preview viewport itself — its root motion mode, transport and scene editor. */
+    public AnimPreviewPanel previewPanel() {
+        return preview;
+    }
+
     /** The centre pane's graph editor — used by the client autotest harness to navigate. */
     public AbpGraphEditorView graphEditor() {
         return graphEditor;

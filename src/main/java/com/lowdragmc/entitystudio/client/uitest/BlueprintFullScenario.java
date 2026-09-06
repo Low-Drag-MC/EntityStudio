@@ -184,9 +184,68 @@ public class BlueprintFullScenario implements UIScenario {
                 })
                 .screenshot("37_full_wire_flow_selected"));
 
+        // ---- the viewport: the same scene editor the clip and montage editors have
+        s.group("the preview viewport", g -> g
+                .check("has the projection selector, the root motion selector, the transport and the view axes", ctx -> {
+                    ABPEditorView view = view(ctx);
+                    var panel = view == null ? null : view.previewPanel();
+                    var sceneEditor = panel == null ? null : panel.sceneEditor();
+                    ctx.require("the preview viewport is a scene editor", sceneEditor != null);
+                    boolean projection = !sceneEditor.topBar.getChildren().isEmpty();
+                    boolean rootMotion = !EsUiTest.descendantsWithIdPrefix(sceneEditor.topBar, "es_abp_root_motion_process").isEmpty();
+                    boolean play = !EsUiTest.descendantsWithIdPrefix(panel, "es_abp_preview_play").isEmpty();
+                    boolean rate = !EsUiTest.descendantsWithIdPrefix(panel, "es_abp_preview_rate").isEmpty();
+                    boolean axes = ctx.query().type(com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.class).count() > 0;
+                    boolean gizmoBar = sceneEditor.gizmoBar.isDisplayed();
+                    ctx.log("projection " + projection + ", root motion " + rootMotion + ", play " + play
+                            + ", rate " + rate + ", axes " + axes + ", gizmo bar shown " + gizmoBar);
+                    return projection && rootMotion && play && rate && axes && !gizmoBar;
+                })
+                // through the header's own selector, the way a person does it
+                .step("switch the viewport to orthographic", ctx -> projectionSelector(ctx).setValue(true, true))
+                .settleMs(800)
+                .check("and it is", ctx -> view(ctx).previewPanel().sceneEditor().scene.isUseOrtho())
+                .screenshot("37b_full_preview_ortho")
+                .step("and back, close in on the floor", ctx -> {
+                    projectionSelector(ctx).setValue(false, true);
+                    var scene = view(ctx).previewPanel().sceneEditor().scene;
+                    scene.setZoom(1.2f);
+                    scene.setCameraYawAndPitch(35f, 8f);
+                })
+                .settleMs(500)
+                .screenshot("37c_full_preview_close")
+                .step("pick x2.0 on the transport's speed selector", ctx -> {
+                    var selectors = EsUiTest.descendantsWithIdPrefix(view(ctx).previewPanel(), "es_abp_preview_rate");
+                    ctx.require("the rate selector is there", !selectors.isEmpty());
+                    @SuppressWarnings("unchecked")
+                    var rate = (com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<Float>) selectors.get(0);
+                    rate.setValue(2f, true);
+                })
+                .check("the preview plays at twice speed", ctx -> {
+                    float rate = view(ctx).previewPanel().playRate();
+                    ctx.log("play rate = " + rate);
+                    return Math.abs(rate - 2f) < 1e-4f;
+                })
+                .step("and back to x1.0", ctx -> {
+                    var selectors = EsUiTest.descendantsWithIdPrefix(view(ctx).previewPanel(), "es_abp_preview_rate");
+                    @SuppressWarnings("unchecked")
+                    var rate = (com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<Float>) selectors.get(0);
+                    rate.setValue(1f, true);
+                }));
+
+        // ---- root motion: processed by default, like Persona; Ignore pins the body
         s.group("root motion", g -> g
+                .check("the preview processes root motion by default — Loop and Reset — so the driver is not pinned", ctx -> {
+                    var driver = EsUiTest.previewDriver(ctx);
+                    var panel = view(ctx).previewPanel();
+                    ctx.log("process = " + panel.rootMotionProcess() + ", in place = " + (driver == null ? "-" : driver.isPreviewInPlace()));
+                    return panel.rootMotionProcess() == com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview.Process.LOOP_AND_RESET
+                            && driver != null && !driver.isPreviewInPlace();
+                })
+                .step("switch it to Ignore", ctx -> view(ctx).previewPanel().setRootMotionProcess(
+                        com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview.Process.IGNORE))
                 .settleMs(900).step("record where the preview stands", ctx -> ctx.put(ORIGIN, previewPosition(ctx)))
-                .check("the preview defaults to In Place", ctx -> {
+                .check("which pins the driver in place", ctx -> {
                     var driver = EsUiTest.previewDriver(ctx);
                     return driver != null && driver.isPreviewInPlace();
                 })
@@ -195,12 +254,12 @@ public class BlueprintFullScenario implements UIScenario {
                     ctx.log("in-place preview moved " + moved);
                     return moved < 0.05f;
                 })
-                .settleMs(1500).step("switch to Root Motion from Everything", ctx -> {
+                .settleMs(1500).step("switch to Root Motion from Everything, and let the body walk (Loop)", ctx -> {
                     ABPEditorView view = view(ctx);
                     AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
                     ctx.require("there is a preview", view != null && driver != null);
                     view.blueprint().setRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
-                    driver.setPreviewInPlace(false);
+                    view.previewPanel().setRootMotionProcess(com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview.Process.LOOP);
                     driver.invalidate();
                 })
                 .settleMs(1200).step("record the new origin", ctx -> ctx.put(ORIGIN, previewPosition(ctx)))
@@ -275,5 +334,19 @@ public class BlueprintFullScenario implements UIScenario {
         var driver = EsUiTest.previewDriver(ctx);
         var owner = driver == null ? null : driver.owner();
         return owner == null ? new Vector3f() : new Vector3f(owner.transform().localPosition());
+    }
+
+    /** The scene editor's own perspective / orthographic selector — the first thing in its header. */
+    @SuppressWarnings("unchecked")
+    private static com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<Boolean> projectionSelector(TestContext ctx) {
+        var sceneEditor = view(ctx).previewPanel().sceneEditor();
+        ctx.require("the preview viewport is a scene editor", sceneEditor != null);
+        for (var child : sceneEditor.topBar.getChildren()) {
+            if (child instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<?> selector
+                    && !selector.getCandidates().isEmpty() && selector.getCandidates().get(0) instanceof Boolean) {
+                return (com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<Boolean>) selector;
+            }
+        }
+        throw new IllegalStateException("no projection selector in the preview's header");
     }
 }
