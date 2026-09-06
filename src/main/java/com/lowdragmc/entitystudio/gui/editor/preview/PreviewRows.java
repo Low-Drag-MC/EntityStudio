@@ -17,15 +17,19 @@ public final class PreviewRows {
     }
 
     /**
-     * A prefab chooser: every prefab installed, and a blank that means "not a prefab" — an author
-     * who wants the imported model back picks the Source Model row instead, and either row clears
-     * the other because a subject is one thing.
+     * A prefab chooser: every prefab installed <b>that has a rig to pose</b>, and a blank that means
+     * "not a prefab" — an author who wants the imported model back picks the Source Model row
+     * instead, and either row clears the other because a subject is one thing. A prefab with no
+     * pose source (a camera rig, a prop) is left out: Unreal's preview-mesh picker likewise offers
+     * only meshes with a skeleton, because the alternative is an empty viewport with no explanation.
      */
     public static SelectorConfigurator<String> prefabRow(String label, Supplier<String> current, Consumer<String> choose) {
         List<String> ids = new ArrayList<>();
         ids.add("");
         for (ResourceLocation id : PrefabLoader.list()) {
-            ids.add(id.toString());
+            if (!PreviewRig.skeletonRefOf(PreviewSubject.prefab(id.toString())).isEmpty()) {
+                ids.add(id.toString());
+            }
         }
         String now = current.get();
         if (!now.isEmpty() && !ids.contains(now)) {

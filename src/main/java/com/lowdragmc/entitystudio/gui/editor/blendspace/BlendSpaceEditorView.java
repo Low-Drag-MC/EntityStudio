@@ -341,10 +341,11 @@ public class BlendSpaceEditorView extends View {
      * placing a sample requires.
      */
     /**
-     * A view setting, not an edit: the subject goes to the library sidecar at once and never into
-     * the asset, so choosing one does not dirty the document — see {@code BlendSpaceDocument.previewSubject}.
+     * What the Preview Model / Preview Prefab rows call. A view setting, not an edit: the subject
+     * goes to the library sidecar at once and never into the asset, so choosing one does not dirty
+     * the document — see {@code BlendSpaceDocument.previewSubject}.
      */
-    private void choosePreview(PreviewSubject subject) {
+    public void choosePreview(PreviewSubject subject) {
         document.setPreviewSubject(subject);
         previewBlueprint.setPreviewSubject(subject);   // the panel polls this
         EditorMeta.setPreview(assetPath, subject, "");
@@ -478,6 +479,12 @@ public class BlendSpaceEditorView extends View {
     @Nullable
     public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
         return preview.driver();
+    }
+
+    /** Where the space lives — the key its preview choice is recorded under. */
+    @Nullable
+    public IResourcePath assetPath() {
+        return assetPath;
     }
 
     public void setAssetPath(@Nullable IResourcePath assetPath) {

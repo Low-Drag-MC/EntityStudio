@@ -38,6 +38,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -237,6 +238,32 @@ public final class EsUiTest {
     }
 
     /**
+     * The live container for ONE provider of a type — the file provider's, say — rather than
+     * whichever provider's happens to be listed first. Rename and remove go through the provider
+     * the asset lives in; asked of the built-in provider's container they answer "cannot".
+     */
+    @Nullable
+    public static ResourceProviderContainer<?> providerContainer(TestContext ctx, Resource<?> resource,
+                                                                 @Nullable IResourceProvider<?> provider) {
+        for (var view : editor(ctx).rootWindow.getAllViews()) {
+            if (!(view instanceof ResourceView resourceView)) {
+                continue;
+            }
+            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
+                if (entry.getValue() instanceof ResourceContainer<?> container
+                        && container.resourceInstance.resource == resource) {
+                    for (var child : container.providerContainer.getChildren()) {
+                        if (child instanceof ResourceProviderContainer<?> panel && panel.resourceProvider == provider) {
+                            return panel;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * The live {@link ResourceProviderContainer} on
      * screen for a type — the one wired to the editor, as opposed to a fresh one a caller builds.
      *
@@ -245,8 +272,7 @@ public final class EsUiTest {
      * ever takes.
      */
     @Nullable
-    public static ResourceProviderContainer<?>
-            providerContainer(TestContext ctx, Resource<?> resource) {
+    public static ResourceProviderContainer<?> providerContainer(TestContext ctx, Resource<?> resource) {
         for (var view : editor(ctx).rootWindow.getAllViews()) {
             if (!(view instanceof ResourceView resourceView)) {
                 continue;
@@ -420,6 +446,10 @@ public final class EsUiTest {
         }
         IResourcePath path = provider.createSubPath(name);
         provider.addResource(path, value);
+        // a fresh asset, whatever stood at this path before: a scenario re-creates its fixture at
+        // the same path every run, and a preview choice an aborted run left in the editor sidecar
+        // must not become the new asset's — that would make one run's failure the next run's input
+        com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta.forget(path);
         var container = resource.createResourceProviderContainer(provider);
         container.setEditor(editor(ctx));
         container.editResource(path);
@@ -777,8 +807,7 @@ public final class EsUiTest {
      * is how a scenario ends up asserting about the test entity instead of about the framework.
      */
     @Nullable
-    public static AnimationBlueprintComponent blueprintOf(
-            @Nullable net.minecraft.world.entity.Entity entity) {
+    public static AnimationBlueprintComponent blueprintOf(@Nullable Entity entity) {
         if (entity == null) {
             return null;
         }

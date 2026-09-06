@@ -294,12 +294,24 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
 
     @Override
     protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
+        // the sidecar record first: LDLib2's rename is an add-then-remove, and the remove below
+        // would otherwise forget the record before it had moved
+        EditorMeta.rename(oldPath, newPath);
         super.onRename(oldPath, newPath);
         for (var opened : OPEN_VIEWS.values()) {
             if (opened.getA().equals(oldPath)) {
                 opened.setA(newPath);
                 opened.getB().setAssetPath(newPath);
             }
+        }
+    }
+
+    /** A removed clip takes its sidecar record with it — the record is about the asset, not the path. */
+    @Override
+    public void removeResource(IResourcePath path, boolean confirmed) {
+        super.removeResource(path, confirmed);
+        if (path != null && !resourceProvider.hasResource(path)) {
+            EditorMeta.forget(path);
         }
     }
 }

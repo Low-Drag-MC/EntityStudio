@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import net.minecraft.nbt.CompoundTag;
@@ -61,13 +63,16 @@ public final class PreviewSubjects {
      */
     public static PreviewSubject infer(@Nullable IResourcePath assetPath, @Nullable Clip clip,
                                        @Nullable Skeleton skeleton, @Nullable String skeletonRef) {
+        // a record is followed only while what it names exists: a deleted prefab or source is
+        // skipped and the chain goes on, rather than an empty viewport for a choice the author
+        // cannot see any more (the record itself stays — the thing may come back)
         PreviewSubject recorded = EditorMeta.previewSubject(assetPath);
-        if (!recorded.isEmpty()) {
+        if (resolves(recorded)) {
             return recorded;
         }
         if (skeletonRef != null && !skeletonRef.isEmpty()) {
             PreviewSubject ofRig = recordedForSkeleton(skeletonRef);
-            if (!ofRig.isEmpty()) {
+            if (resolves(ofRig)) {
                 return ofRig;
             }
         }
@@ -105,7 +110,24 @@ public final class PreviewSubjects {
      */
     public static PreviewSubject inferForSkeleton(@Nullable IResourcePath assetPath, @Nullable Skeleton skeleton) {
         PreviewSubject recorded = recordedOrLegacy(assetPath);
-        return recorded.isEmpty() ? infer(assetPath, null, skeleton, "") : recorded;
+        return resolves(recorded) ? recorded : infer(assetPath, null, skeleton, "");
+    }
+
+    /**
+     * Whether a subject still names something a viewport can stand up. What the chain follows: a
+     * record whose prefab or source has since been deleted is passed over, not shown as an empty
+     * viewport — and so is a prefab with no rig (a camera-only prefab, say), which has nothing to
+     * pose however much it exists.
+     */
+    public static boolean resolves(PreviewSubject subject) {
+        return switch (subject.kind()) {
+            case NONE -> false;
+            case SOURCE_MODEL -> AssetLookup.findByRef(SourceModelResource.INSTANCE, subject.ref()) != null;
+            case PREFAB -> {
+                ResourceLocation id = ResourceLocation.tryParse(subject.ref());
+                yield id != null && PrefabLoader.fileFor(id).isFile() && !PreviewRig.skeletonRefOf(subject).isEmpty();
+            }
+        };
     }
 
     /**
@@ -114,7 +136,7 @@ public final class PreviewSubjects {
      */
     public static PreviewSubject inferForSamples(@Nullable IResourcePath assetPath, List<String> clipRefs) {
         PreviewSubject recorded = recordedOrLegacy(assetPath);
-        if (!recorded.isEmpty()) {
+        if (resolves(recorded)) {
             return recorded;
         }
         for (String ref : clipRefs) {

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.blendspace;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
@@ -78,12 +79,24 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
 
     @Override
     protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
+        // the sidecar record first: LDLib2's rename is an add-then-remove, and the remove below
+        // would otherwise forget the record before it had moved
+        EditorMeta.rename(oldPath, newPath);
         super.onRename(oldPath, newPath);
         for (var opened : openedViews.values()) {
             if (opened.getA().equals(oldPath)) {
                 opened.setA(newPath);
                 opened.getB().setAssetPath(newPath);
             }
+        }
+    }
+
+    /** A removed space takes its sidecar record with it — the record is about the asset, not the path. */
+    @Override
+    public void removeResource(IResourcePath path, boolean confirmed) {
+        super.removeResource(path, confirmed);
+        if (path != null && !resourceProvider.hasResource(path)) {
+            EditorMeta.forget(path);
         }
     }
 }

@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
@@ -215,12 +216,24 @@ public class SkeletonProviderContainer extends ResourceProviderContainer<Skeleto
 
     @Override
     protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
+        // the sidecar record first: LDLib2's rename is an add-then-remove, and the remove below
+        // would otherwise forget the record before it had moved
+        EditorMeta.rename(oldPath, newPath);
         super.onRename(oldPath, newPath);
         for (var opened : OPEN_VIEWS.values()) {
             if (opened.getA().equals(oldPath)) {
                 opened.setA(newPath);
                 opened.getB().setAssetPath(newPath);
             }
+        }
+    }
+
+    /** A removed rig takes its sidecar record with it — the record is about the asset, not the path. */
+    @Override
+    public void removeResource(IResourcePath path, boolean confirmed) {
+        super.removeResource(path, confirmed);
+        if (path != null && !resourceProvider.hasResource(path)) {
+            EditorMeta.forget(path);
         }
     }
 }

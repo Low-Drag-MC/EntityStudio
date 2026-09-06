@@ -8,7 +8,12 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendSpaceNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
+import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -39,6 +44,9 @@ import java.util.List;
 public class BlendSpaceScenario implements UIScenario {
 
     private static final String NODES_BEFORE = "nodes_before";
+    private static final String SIDECAR_PREFAB = "sidecar_prefab";
+    private static final String SIDECAR_OLD_PATH = "sidecar_old_path";
+    private static final String SIDECAR_NEW_PATH = "sidecar_new_path";
     private static final String LOW = "fingerprint_low";
     private static final String HERE = "fingerprint_here";
 
@@ -211,6 +219,64 @@ public class BlendSpaceScenario implements UIScenario {
                 .check("and the library holds it",
                         ctx -> EsUiTest.firstRef(BlendSpaceResource.INSTANCE, null) != null));
 
+        // ---- the preview choice is a view setting in the library sidecar, and it follows the asset ----
+        //
+        // ⚠️ Not in the asset, so choosing it is not an edit; and not append-only: a rename moves the
+        // record, a removal takes it along (the removal is at the very end, after the drag below).
+        s.group("the preview choice lives in the library sidecar and follows the asset", g -> g
+                .check("nothing is recorded for a space that was only inferred", ctx -> {
+                    IResourcePath path = view(ctx).assetPath();
+                    ctx.require("the open space has a path", path != null);
+                    ctx.log("inferred subject = " + view(ctx).document().previewSubject());
+                    return !EditorMeta.has(path) && view(ctx).document().previewSubject().isSourceModel();
+                })
+                .step("pick a prefab as the subject, the way the Preview Prefab row does", ctx -> {
+                    // the first prefab with a rig — what the row lists; a camera-only prefab exists
+                    // and can stand nothing up
+                    PreviewSubject chosen = null;
+                    for (var id : PrefabLoader.list()) {
+                        PreviewSubject candidate = PreviewSubject.prefab(id.toString());
+                        if (!PreviewRig.skeletonRefOf(candidate).isEmpty()) {
+                            chosen = candidate;
+                            break;
+                        }
+                    }
+                    ctx.require("the library has a prefab with a rig to point at", chosen != null);
+                    ctx.log("prefab subject = " + chosen);
+                    ctx.put(SIDECAR_PREFAB, chosen);
+                    view(ctx).choosePreview(chosen);
+                })
+                .check("the sidecar has it and the document is not dirty for it", ctx -> {
+                    PreviewSubject recorded = EditorMeta.previewSubject(view(ctx).assetPath());
+                    ctx.log("sidecar = " + recorded + ", dirty = " + view(ctx).isDirty());
+                    return recorded.equals(ctx.get(SIDECAR_PREFAB)) && !view(ctx).isDirty();
+                })
+                .step("show the library's own blend spaces in the resource panel", ctx ->
+                        ctx.require("the blend space panel opened on the file provider",
+                                EsUiTest.openResourceType(ctx, BlendSpaceResource.INSTANCE,
+                                        EsUiTest.fileProvider(BlendSpaceResource.INSTANCE))))
+                .settleMs(500)
+                .step("rename the space through the resource panel", ctx -> {
+                    var panel = libraryPanel(ctx);
+                    ctx.require("the blend space library panel is on screen", panel != null);
+                    IResourcePath before = view(ctx).assetPath();
+                    ctx.put(SIDECAR_OLD_PATH, before);
+                    // ⚠️ The new path is what the panel answers, not what the open view says
+                    // afterwards: the fixture opened this view through a throwaway container, so the
+                    // live panel does not know the view and cannot re-point it — a test artefact.
+                    IResourcePath after = panel.renameResourceTo(before, "AutoTestBSRenamed");
+                    ctx.require("the rename went through", after != null && !after.equals(before));
+                    ctx.put(SIDECAR_NEW_PATH, after);
+                })
+                .check("the record moved with it", ctx -> {
+                    IResourcePath before = ctx.get(SIDECAR_OLD_PATH);
+                    IResourcePath after = ctx.get(SIDECAR_NEW_PATH);
+                    ctx.log("old " + before.getPathWithType() + " recorded = " + EditorMeta.has(before)
+                            + "; new " + after.getPathWithType() + " recorded = " + EditorMeta.has(after));
+                    return !EditorMeta.has(before)
+                            && EditorMeta.previewSubject(after).equals(ctx.get(SIDECAR_PREFAB));
+                }));
+
         s.settleMs(1200).step("create and open a blueprint to drop it into",
                 EsFixtures::createAndOpenBlueprint)
                 .waitUntil("the blueprint editor is open", ctx -> EsUiTest.blueprintView(ctx) != null);
@@ -231,7 +297,28 @@ public class BlendSpaceScenario implements UIScenario {
         }).check("and it is a Blend Space Player carrying the asset reference",
                 ctx -> droppedBlendSpaceRef(ctx) != null)
                 .screenshot("44_bs_in_abp")
+                // last, because the drag above wanted the asset: removing it takes the record too
+                .step("remove the renamed space through the resource panel", ctx -> {
+                    var panel = libraryPanel(ctx);
+                    ctx.require("the blend space library panel is on screen", panel != null);
+                    IResourcePath renamed = ctx.get(SIDECAR_NEW_PATH);
+                    ctx.require("the renamed space is in the library", panel.resourceProvider.hasResource(renamed));
+                    panel.removeResource(renamed, false);
+                })
+                .check("and its record went with it", ctx -> {
+                    IResourcePath removed = ctx.get(SIDECAR_NEW_PATH);
+                    var panel = libraryPanel(ctx);
+                    boolean stillThere = panel != null && panel.resourceProvider.hasResource(removed);
+                    ctx.log("asset still in library = " + stillThere + ", recorded = " + EditorMeta.has(removed));
+                    return !stillThere && !EditorMeta.has(removed);
+                })
                 .teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /** The resource panel for the library's own blend spaces — the provider rename and remove go through. */
+    @Nullable
+    private static com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer<?> libraryPanel(TestContext ctx) {
+        return EsUiTest.providerContainer(ctx, BlendSpaceResource.INSTANCE, EsUiTest.fileProvider(BlendSpaceResource.INSTANCE));
     }
 
     /**
