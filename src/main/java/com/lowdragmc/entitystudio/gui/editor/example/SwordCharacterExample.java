@@ -5,10 +5,6 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.SyncMarker;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.material.AlphaMode;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
@@ -95,7 +91,6 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <pre>
  * Material     &lt;name&gt;Skin        the wearer's own skin ({@link MaterialData#PLAYER_SKIN}) on the body mesh
- * Clips        &lt;name&gt;SheathedWalk / ArmedWalk / ArmedRun   lifted copies, where the set says the root is off
  * Blend space  &lt;name&gt;Armed       idle → walk → run over speed
  *
  * Event Graph  mover ─┬─ Speed, Velocity, VerticalSpeed, Grounded, Falling, Crouching, Sprinting
@@ -135,11 +130,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *       machine would need every locomotion state twice with a rule out of each into the other set,
  *       and the moment of switching is under a montage anyway. Two machines each stay simple, and
  *       the bool is exactly the fact that changed.</li>
- *   <li><b>The lifted copies are a workaround for the source file, not a feature.</b> Three loops
- *       in {@code hf_man.glb} have their root joint five blocks under the floor. The importer keeps
- *       a clip's vertical motion in the pose on purpose (a jump's height is a pose), so the fix is a
- *       copy with the root track moved, named in {@link SwordSet#rootLift}. Re-export the file with
- *       the root where it belongs and the map empties.</li>
+ *   <li><b>The clips are used as the file has them.</b> The importer keeps a clip's vertical
+ *       motion in the pose on purpose (a jump's height is a pose), so an export whose root sits
+ *       under the floor walks under the floor; that is fixed in the file
+ *       ({@code tools/glb_lift_root.py}), never patched over here.</li>
  * </ul>
  */
 public final class SwordCharacterExample {
@@ -201,8 +195,6 @@ public final class SwordCharacterExample {
                             boolean jumpStates,
                             boolean finisher,
                             List<String> missingClips,
-                            List<String> liftedClips,
-                            List<String> liftedClipRefs,
                             SwordInputExample.Built input) {
     }
 
@@ -222,7 +214,7 @@ public final class SwordCharacterExample {
     public static Installed install(String sourceName, SwordSet set, String name, float bodyLookLeash) {
         SourceModel source = CharacterExample.findSource(sourceName);
         String sourceRef = CharacterExample.refOf(SourceModelResource.INSTANCE, sourceName);
-        Clips clips = new Clips(source.uuid(), set, name);
+        Clips clips = new Clips(source.uuid(), set);
 
         String armedSpaceRef = CharacterExample.writeBlendSpace(armedSpace(name, clips, sourceRef), name + "Armed");
         String skinRef = writeAsset(MaterialResource.INSTANCE, name + SKIN, skinMaterial(name + SKIN));
@@ -252,32 +244,23 @@ public final class SwordCharacterExample {
                     name, clips.missing);
         }
         return new Installed(prefabRef, blueprintRef, armedSpaceRef, skinRef, drawRef, sheatheRef, lightRef,
-                heavyRef, dodgeRef, jumpStates, finisher, List.copyOf(clips.missing), List.copyOf(clips.lifted),
-                List.copyOf(clips.liftedRefs), input);
+                heavyRef, dodgeRef, jumpStates, finisher, List.copyOf(clips.missing), input);
     }
 
     // ---- clips ----
 
     /**
      * Clip references for one source, by name, scoped to its cache folder (see
-     * {@link CharacterExample.Clips} for why the scope matters) — and the place a clip the set marks
-     * as lifted is replaced by its corrected copy.
+     * {@link CharacterExample.Clips} for why the scope matters).
      */
     static final class Clips {
 
         final Map<String, String> byName = new LinkedHashMap<>();
         final List<String> missing = new ArrayList<>();
-        /** The clips that really got a lifted copy — a request the copy declined is not one. */
-        final List<String> lifted = new ArrayList<>();
-        /** The lifted copies' references, in the order of {@link #lifted}. */
-        final List<String> liftedRefs = new ArrayList<>();
-        private final Map<String, String> liftedByClip = new LinkedHashMap<>();
         private final SwordSet set;
-        private final String name;
 
-        Clips(String sourceUuid, SwordSet set, String name) {
+        Clips(String sourceUuid, SwordSet set) {
             this.set = set;
-            this.name = name;
             String marker = "/" + sourceUuid + "/";
             for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
                 if (entry.getKey().contains(marker)) {
@@ -287,9 +270,9 @@ public final class SwordCharacterExample {
         }
 
         /**
-         * The clip a role cannot do without — lifted when {@link SwordSet#rootLift} names it.
+         * The clip a role cannot do without.
          *
-         * @param role what to call the lifted copy after the example's name
+         * @param role what the clip is for, for the message
          * @throws IllegalStateException when the source has no such clip: this example is built
          *                               on one model and a missing walk is a wrong model, not a
          *                               state to fall back from
@@ -300,7 +283,7 @@ public final class SwordCharacterExample {
                 throw new IllegalStateException("the source has no clip '" + clip + "' (" + role
                         + "), which the sword example cannot do without");
             }
-            return liftedIfNeeded(clip, role, ref);
+            return ref;
         }
 
         /** Whether the source carries the clip, recording the miss when it does not. */
@@ -329,89 +312,6 @@ public final class SwordCharacterExample {
         String get(String clip, String role) {
             return require(clip, role);
         }
-
-        private String liftedIfNeeded(String clip, String role, String ref) {
-            Float lift = set.rootLift().get(clip);
-            if (lift == null || lift == 0f) {
-                return ref;
-            }
-            String done = liftedByClip.get(clip);
-            if (done != null) {
-                return done;
-            }
-            String copy = liftedCopy(name + role, ref, lift);
-            liftedByClip.put(clip, copy);
-            if (!copy.equals(ref)) {
-                lifted.add(clip);
-                liftedRefs.add(copy);
-            }
-            return copy;
-        }
-    }
-
-    /**
-     * A copy of the clip with its root joint's translation track raised by {@code lift} blocks — the
-     * root the importer lifted the travel from, which for a rig whose root is the hips is the hips.
-     *
-     * <p>The importer leaves a clip's vertical motion in the pose on purpose, so an authoring
-     * mistake in the vertical is played faithfully: three of hf_man's loops were exported with the
-     * hips five blocks under the floor and come in walking underground. The travel track is left
-     * alone — it is horizontal, pinned at the height it was lifted at, and these loops have none.
-     */
-    static String liftedCopy(String assetName, String ref, float lift) {
-        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
-        if (clip == null) {
-            return ref;
-        }
-        Clip raised = raised(clip, lift);
-        if (raised == clip) {
-            EntityStudio.LOGGER.warn("[es] '{}' has no root translation to lift; used as it is", ref);
-            return ref;
-        }
-        return writeAsset(ClipResource.INSTANCE, assetName, raised);
-    }
-
-    /**
-     * The clip with its root joint's translation raised by {@code lift} — the joint its root motion
-     * track names, since that is the one the importer decided heads the character. The same clip
-     * back when there is no such track, or it never translates.
-     */
-    static Clip raised(Clip clip, float lift) {
-        String root = clip.rootMotion() == null ? null : clip.rootMotion().jointName();
-        if (root == null || lift == 0f) {
-            return clip;
-        }
-        Track[] tracks = new Track[clip.trackCount()];
-        boolean moved = false;
-        for (int i = 0; i < tracks.length; i++) {
-            Track track = clip.track(i);
-            if (track.jointName().equals(root) && track.path() == TrackPath.TRANSLATION) {
-                float[] values = track.copyValues();
-                for (int k = 1; k < values.length; k += 3) {
-                    values[k] += lift;
-                }
-                track = new Track(track.jointName(), track.path(), track.interp(), track.copyTimes(), values);
-                moved = true;
-            }
-            tracks[i] = track;
-        }
-        if (!moved) {
-            return clip;
-        }
-        NotifyEvent[] notifies = new NotifyEvent[clip.notifyCount()];
-        for (int i = 0; i < notifies.length; i++) {
-            notifies[i] = clip.notify(i);
-        }
-        ClipCurve[] curves = new ClipCurve[clip.curveCount()];
-        for (int i = 0; i < curves.length; i++) {
-            curves[i] = clip.curve(i);
-        }
-        SyncMarker[] markers = new SyncMarker[clip.syncMarkerCount()];
-        for (int i = 0; i < markers.length; i++) {
-            markers[i] = clip.syncMarker(i);
-        }
-        return new Clip(clip.name(), clip.duration(), clip.loop(), tracks, notifies, curves, markers,
-                clip.rootMotion());
     }
 
     // ---- blend space, material ----

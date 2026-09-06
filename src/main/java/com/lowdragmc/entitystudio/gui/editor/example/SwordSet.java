@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * <b>Which animation plays which part of a sword character</b>, by name, for one source model —
@@ -25,8 +24,6 @@ import java.util.Map;
  *                       unused on a stage nothing follows
  * @param lightHits      per light stage, seconds into the stage at which the blade is fastest
  * @param finisherWindow seconds into the <b>first</b> light stage from which the finisher may start
- * @param rootLift       clips whose root joint the exporter left below the floor, and by how many
- *                       blocks to lift it — see {@link SwordCharacterExample.Clips#require}
  */
 public record SwordSet(
         String bodyMesh,
@@ -48,8 +45,7 @@ public record SwordSet(
         float finisherWindow,
         float finisherHit,
         String dodgeForward,
-        String dodgeBack,
-        Map<String, Float> rootLift) {
+        String dodgeBack) {
 
     public SwordSet {
         if (lightCombo.isEmpty()) {
@@ -75,10 +71,10 @@ public record SwordSet(
      *       air, which is what a vanilla player does.</li>
      *   <li><b>No crouch, swim, climb or flight</b>, so no such states — a state fed a stand-in is
      *       worse than none (see {@link ClipSet#MC_MAN}).</li>
-     *   <li>⚠️ <b>The three locomotion loops were exported with their root joint 5 blocks below
-     *       the floor</b> — {@code 收刀走路}, {@code 持刀走路}, {@code 持刀跑步(无切换待机)} (and
-     *       {@code RT收刀}, unused). The example writes lifted copies; the fix belongs in the
-     *       Blender file.</li>
+     *   <li>⚠️ <b>26 clips were exported with their root joint 5 blocks below the floor</b> — the
+     *       locomotion loops among them. The file was corrected in place
+     *       ({@code tools/glb_lift_root.py}, the original kept as {@code .bak}); a re-export from
+     *       Blender should have the root where it belongs.</li>
      * </ul>
      *
      * <p>Windows and hits, in seconds into each stage, read off the file: the light stages hand
@@ -98,8 +94,7 @@ public record SwordSet(
             List.of(0.35f, 0.30f, 0.20f, 0.70f),
             "Y", 0.90f,
             "XY拆", 0.50f, 0.85f,
-            "闪避前", "闪避",
-            Map.of("收刀走路", 5f, "持刀走路", 5f, "持刀跑步(无切换待机)", 5f));
+            "闪避前", "闪避");
 
     /** Whether the armed set can leave the ground with its own clips. */
     public boolean hasJump() {
