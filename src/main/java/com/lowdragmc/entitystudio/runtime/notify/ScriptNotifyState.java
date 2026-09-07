@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
  * subclass; {@link ScriptNotify} with three moments. The script is entered from its
  * {@code Anim Notify State Begin / Tick / End} entries.
  */
-public final class ScriptNotifyState extends ConfiguredStateNotify<Void> {
+public final class ScriptNotifyState extends ConfiguredStateNotify<Void> implements RelabelableByName {
 
     public static final String ID = "es:script_state";
     public static final NotifyType<ScriptNotifyState> TYPE = NotifyTypes.register(
@@ -31,11 +30,8 @@ public final class ScriptNotifyState extends ConfiguredStateNotify<Void> {
 
     private final ScriptNotifyRunner runner = new ScriptNotifyRunner();
 
+    /** The only constructor: {@link NotifyType} makes one and the author fills the rows in. */
     public ScriptNotifyState() {
-    }
-
-    public ScriptNotifyState(String scriptRef) {
-        this.script = AssetRef.of(scriptRef);
     }
 
     public String scriptRef() {
@@ -46,17 +42,14 @@ public final class ScriptNotifyState extends ConfiguredStateNotify<Void> {
         this.script = AssetRef.of(ref);
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
-    }
-
-    @Nullable
-    public EsScriptRunner runner(boolean clientSide) {
-        return runner.runner(clientSide);
     }
 
     @Override
@@ -76,12 +69,7 @@ public final class ScriptNotifyState extends ConfiguredStateNotify<Void> {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

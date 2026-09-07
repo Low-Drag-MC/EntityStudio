@@ -70,7 +70,7 @@ class NotifyOffsetHandleTest {
         });
         assertNear(new Vector3f(2f, 2f, 3f), handle.position());
         assertSameRotation(new Quaternionf().rotateY((float) Math.toRadians(90)), handle.rotation());
-        assertEquals(placed.offset, handle.localPosition(), "the local side is the notify's own field");
+        assertNear(new Vector3f(0f, 0f, 1f), handle.localPosition(), "the local side is the offset as authored");
     }
 
     @Test
@@ -106,7 +106,7 @@ class NotifyOffsetHandleTest {
         });
         handle.localScale(new Vector3f(2f, 3f, 4f));
         assertEquals(new Vector3f(2f, 3f, 4f), placed.scale);
-        assertEquals(placed.scale, handle.localScale());
+        assertEquals(new Vector3f(2f, 3f, 4f), handle.localScale(), "and reads back unscaled by the bone");
     }
 
     @Test

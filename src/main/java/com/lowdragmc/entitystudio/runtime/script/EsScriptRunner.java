@@ -15,8 +15,8 @@ import java.util.function.BooleanSupplier;
  *
  * <p><b>Executor per holder, not shared across threads.</b> KilaGraph's executor is explicitly not
  * thread-safe and holds the run's value slots, its memo generation and its per-node cross-run
- * state. A {@code ScriptComponent} therefore owns one; a notify handler holds one per side
- * ({@code ScriptNotifyHandler.Side}), which is safe because notifies are delivered on one thread
+ * state. A {@code ScriptComponent} therefore owns one; a script notify holds one per side
+ * ({@code ScriptNotifyRunner}), which is safe because notifies are delivered on one thread
  * per side. None of the sealing and worker machinery {@code EventGraphExecution} needs
  * applies: no script runs on a worker.
  *

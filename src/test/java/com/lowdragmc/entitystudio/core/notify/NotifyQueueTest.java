@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.core.notify;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link NotifyQueue}'s four gates and its once-per-update rule for windows. */
@@ -117,9 +116,13 @@ class NotifyQueueTest {
     @Test
     void resetForgetsEverything() {
         NotifyQueue queue = new NotifyQueue();
+        // set, so that "reset leaves it alone" is a claim about reset and not about the field's
+        // initial value: asserting false on a flag nobody had turned on tested nothing
+        queue.setDedicatedServer(true);
         add(queue, TestNotifies.point(0.5f, "a"), 1f, true, 0);
+        assertEquals(1, queue.size());
         queue.reset();
         assertTrue(queue.isEmpty());
-        assertFalse(queue.isDedicatedServer(), "the flag is a setting, not queue content");
+        assertTrue(queue.isDedicatedServer(), "the flag is a setting, not queue content");
     }
 }

@@ -72,18 +72,6 @@ public final class EsScriptNodes {
     public static void init() {
     }
 
-    @Nullable
-    private static ScriptContext contextOf(EvalContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
-    @Nullable
-    private static ScriptContext contextOf(ExecContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
     // ---- lifecycle entries: what a ScriptComponent fires ----
 
     /**
@@ -133,7 +121,7 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("deltaSeconds", context == null ? 0f : context.deltaSeconds());
             ctx.flow("next");
         }
@@ -156,7 +144,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             Entity host = context == null ? null : context.hostEntity();
             ctx.setOutput("entity", host);
             ctx.setOutput("ok", host != null);
@@ -175,7 +163,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("object", context == null ? null : context.owner());
         }
     }
@@ -254,7 +242,7 @@ public final class EsScriptNodes {
         if (ScriptTargets.wired(ctx.getNode(), "from")) {
             return ctx.getInput("from", ESObject.class, null);
         }
-        ScriptContext context = contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null ? null : context.owner();
     }
 
@@ -360,7 +348,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Get ESComponent");
             String id = ctx.getOption(TYPE_OPTION, String.class, "");
             Integer index = ctx.getInput("index", Integer.class, 0);
@@ -394,7 +382,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Get ESComponents");
             List<ESComponent> found = componentsOf(object, ctx.getOption(TYPE_OPTION, String.class, ""));
             ctx.setOutput("components", found);
@@ -543,7 +531,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
             ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Get Script Variable"),
@@ -588,7 +576,7 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
             String scriptRef = ctx.getOption(SCRIPT_OPTION, String.class, "");
             ScriptComponent script = scriptExposing(ScriptTargets.of(ctx, context, "Set Script Variable"),
@@ -639,7 +627,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("out", context == null || context.isServer());
         }
     }
@@ -653,7 +641,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("out", context != null && context.isClient());
         }
     }
@@ -667,7 +655,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("out", context != null && context.isDedicatedServer());
         }
     }
@@ -681,7 +669,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("out", context != null && context.isLocallyControlled());
         }
     }
@@ -695,7 +683,7 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("role", (context == null ? NetRole.AUTHORITY : context.role()).name());
         }
     }
@@ -717,7 +705,7 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.flow(context == null || context.isServer() ? "authority" : "remote");
         }
     }
@@ -731,16 +719,16 @@ public final class EsScriptNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ctx.setOutput("out", context == null ? 0f : context.deltaSeconds());
         }
     }
 
-    // ---- notify entries: what an es:script handler enters from ----
+    // ---- notify entries: what an es:script / es:script_state notify enters from ----
 
     @Nullable
     private static NotifyContext notifyOf(ExecContext ctx) {
-        ScriptContext context = contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null ? null : context.extra(NotifyContext.class);
     }
 
@@ -753,7 +741,7 @@ public final class EsScriptNodes {
     }
 
     /**
-     * Runs when a <b>point</b> notify whose handler is this script fires — Unreal's
+     * Runs when an {@code es:script} notify whose script asset is this one fires — Unreal's
      * {@code UAnimNotify::Notify}, as the event node of a notify blueprint.
      *
      * <p>Unreal's notify blueprint is a shared {@code const} object with the mesh component as a
@@ -793,7 +781,7 @@ public final class EsScriptNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            publishNotify(ctx, contextOf(ctx), notifyOf(ctx));
+            publishNotify(ctx, EsScriptEnv.contextOf(ctx), notifyOf(ctx));
             ctx.flow("next");
         }
     }
@@ -828,7 +816,7 @@ public final class EsScriptNodes {
         @Override
         public void execute(ExecContext ctx) {
             NotifyContext notify = notifyOf(ctx);
-            publishNotify(ctx, contextOf(ctx), notify);
+            publishNotify(ctx, EsScriptEnv.contextOf(ctx), notify);
             ctx.setOutput("totalDuration", notify == null ? 0f : notify.totalDuration());
             ctx.flow("next");
         }
@@ -864,7 +852,7 @@ public final class EsScriptNodes {
         @Override
         public void execute(ExecContext ctx) {
             NotifyContext notify = notifyOf(ctx);
-            publishNotify(ctx, contextOf(ctx), notify);
+            publishNotify(ctx, EsScriptEnv.contextOf(ctx), notify);
             ctx.setOutput("frameDelta", notify == null ? 0f : notify.frameDelta());
             ctx.flow("next");
         }
@@ -902,7 +890,7 @@ public final class EsScriptNodes {
         @Override
         public void execute(ExecContext ctx) {
             NotifyContext notify = notifyOf(ctx);
-            publishNotify(ctx, contextOf(ctx), notify);
+            publishNotify(ctx, EsScriptEnv.contextOf(ctx), notify);
             ctx.setOutput("reachedEnd", notify != null && notify.reachedEnd());
             ctx.flow("next");
         }
@@ -919,7 +907,7 @@ public final class EsScriptNodes {
 
     @Nullable
     private static RpcContext rpcOf(ExecContext ctx) {
-        ScriptContext context = contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null ? null : context.extra(RpcContext.class);
     }
 
@@ -1042,7 +1030,7 @@ public final class EsScriptNodes {
 
     /** The one body of the three call nodes: hand the compound to the component's call of that kind. */
     private static void call(ExecContext ctx, RpcKind kind) {
-        ScriptContext context = contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         String name = ctx.getOption("name", String.class, "");
         boolean sent = false;
         if (context != null && context.component() instanceof ScriptComponent script && !name.isEmpty()) {

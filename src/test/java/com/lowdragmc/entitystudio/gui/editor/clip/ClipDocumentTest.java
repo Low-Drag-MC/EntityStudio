@@ -498,21 +498,24 @@ class ClipDocumentTest {
         doc.addNotifyTrack();
         ClipDocument.NotifyItem swing = doc.addNotify(0.3f, 2, new TestNotifies.Named("swing"));
         assertEquals(3, doc.notifyTrackCount());
-        assertFalse(doc.removeNotifyTrack(2, false), "track 2 carries a notify");
-        assertFalse(doc.removeNotifyTrack(0, false), "so does track 0 (the clip's footstep)");
-        assertTrue(doc.removeNotifyTrack(1, false), "track 1 is empty");
+        // ⚠️ Through the list, not the document: the document's Remove Track always takes the
+        // notifies with it (the lane's menu says how many first), so the refusal for an occupied
+        // track is only reachable here — and it is the whole of what withNotifies=false means.
+        assertFalse(doc.notifyLanes().removeTrack(2, false), "track 2 carries a notify");
+        assertFalse(doc.notifyLanes().removeTrack(0, false), "so does track 0 (the clip's footstep)");
+        assertTrue(doc.removeNotifyTrack(1), "track 1 is empty");
         assertEquals(2, doc.notifyTrackCount());
         assertEquals(1, swing.track(), "the notify below the gap moved up one");
         assertEquals(1, assetNotifyNamed(doc, "swing").track(), "and the asset agrees");
-        assertFalse(doc.removeNotifyTrack(3, false), "no such track");
+        assertFalse(doc.removeNotifyTrack(3), "no such track");
         assertEquals(0, doc.insertNotifyTrack(0), "Insert Track Above the first");
         assertEquals(2, swing.track(), "everything moved down one");
         assertEquals(1, notifyNamed(doc, "footstep").track());
-        assertTrue(doc.removeNotifyTrack(2, true), "an occupied track goes when asked to take its notifies");
+        assertTrue(doc.removeNotifyTrack(2), "an occupied track goes, and takes its notifies");
         assertEquals(1, doc.notifies().size());
         ClipDocument single = ClipDocument.empty("bare");
         assertEquals(1, single.notifyTrackCount());
-        assertFalse(single.removeNotifyTrack(0, true), "the last track standing");
+        assertFalse(single.removeNotifyTrack(0), "the last track standing");
     }
 
     /** Ids are the document's: unique, kept across a round trip, and fresh for every add. */

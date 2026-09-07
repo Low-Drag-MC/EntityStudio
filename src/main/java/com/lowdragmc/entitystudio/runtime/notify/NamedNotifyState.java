@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * {@code UAnimNotifyState} class (doc 27 §5-1). It is kept because the three entry nodes already
  * exist and an "is attacking" window in the graph should not cost the author a script asset.
  */
-public final class NamedNotifyState extends ConfiguredStateNotify<Void> {
+public final class NamedNotifyState extends ConfiguredStateNotify<Void> implements RelabelableByName {
 
     public static final String ID = "es:notify_state";
     public static final NotifyType<NamedNotifyState> TYPE = NotifyTypes.register(
@@ -32,10 +32,12 @@ public final class NamedNotifyState extends ConfiguredStateNotify<Void> {
         this.name = name == null ? "" : name;
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
     }
@@ -57,12 +59,7 @@ public final class NamedNotifyState extends ConfiguredStateNotify<Void> {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

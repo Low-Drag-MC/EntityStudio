@@ -55,10 +55,6 @@ public final class NotifyList {
         return tracks.size();
     }
 
-    public String trackName(int index) {
-        return index >= 0 && index < tracks.size() ? tracks.get(index) : NotifyTrack.defaultName(index);
-    }
-
     // ---- filling ----
 
     /** From an asset — the notify is copied, so a document built from a clip holds its own. */
@@ -174,8 +170,12 @@ public final class NotifyList {
         touched.run();
     }
 
-    /** The notify's own rows edited it in place; the document only learns that something changed. */
-    public void notifyEdited(NotifyItem notify) {
+    /**
+     * A notify's own rows edited it in place. There is nothing to pass: the notify is the object the
+     * rows were built on and it has already changed; all the list has to do is bump the version so
+     * the document counts as dirty and the undo entry is worth pushing.
+     */
+    public void notifyEdited() {
         touched.run();
     }
 
@@ -306,16 +306,6 @@ public final class NotifyList {
         sort();
         touched.run();
         return true;
-    }
-
-    /** Whether a track carries any notify — what decides whether removing it needs a confirmation. */
-    public boolean isTrackOccupied(int index) {
-        for (NotifyItem notify : notifies) {
-            if (notify.track == index) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public void renameTrack(int index, String name) {

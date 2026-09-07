@@ -22,14 +22,6 @@ public record NotifyTrack(String name) {
         return Integer.toString(index + 1);
     }
 
-    public static NotifyTrack[] defaults(int count) {
-        NotifyTrack[] tracks = new NotifyTrack[Math.max(0, count)];
-        for (int i = 0; i < tracks.length; i++) {
-            tracks[i] = new NotifyTrack(defaultName(i));
-        }
-        return tracks;
-    }
-
     /**
      * {@code tracks} grown to cover every track index the events use, at least one, missing
      * entries at their default names — what an asset gets when it names fewer tracks than its
@@ -50,9 +42,17 @@ public record NotifyTrack(String name) {
 
     /** How many tracks the events stand on: one past the highest index used, and at least one. */
     public static int tracksInUse(NotifyEvent[] events) {
+        return tracksInUse(events.length, i -> events[i]);
+    }
+
+    /**
+     * The same, for an asset that hands its events out one at a time rather than as an array —
+     * {@code Clip} and {@code Montage} both do, and the codecs were each counting this by hand.
+     */
+    public static int tracksInUse(int count, java.util.function.IntFunction<NotifyEvent> events) {
         int needed = 1;
-        for (NotifyEvent event : events) {
-            needed = Math.max(needed, event.track() + 1);
+        for (int i = 0; i < count; i++) {
+            needed = Math.max(needed, events.apply(i).track() + 1);
         }
         return needed;
     }

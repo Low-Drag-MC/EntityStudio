@@ -13,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * broadcasts {@code OnPlayMontageNotifyBegin}, end {@code OnPlayMontageNotifyEnd}; an attack's
  * damage window is one of these. Montage only, always a branching point, for the same reasons.
  */
-public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> {
+public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> implements RelabelableByName {
 
     public static final String ID = "es:montage_notify_window";
     public static final NotifyType<MontageNotifyWindow> TYPE = NotifyTypes.register(
@@ -30,10 +30,12 @@ public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> {
         this.name = name == null ? "" : name;
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
     }
@@ -55,12 +57,7 @@ public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

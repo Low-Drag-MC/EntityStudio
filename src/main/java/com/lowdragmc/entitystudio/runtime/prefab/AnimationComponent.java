@@ -418,17 +418,22 @@ public class AnimationComponent extends PoseSourceComponent implements ITranspor
         notifyDispatcher.setHost(owner);
         notifyDispatcher.env().setEditorPreview(liveClip != null || (tree != null && tree.isEditor()));
         notifyDispatcher.env().setClientSide(host == null || host.level().isClientSide());
-        notifyDispatcher.env().setDedicatedServer(host != null && host.getServer() != null
+        // ⚠️ THE QUEUE, not the environment. The dedicated-server opt-out is applied at the moment
+        // of crossing (NotifyQueue.add), which is the only place that reads this flag; the copy this
+        // used to set on the environment was never read, so a dedicated server ran every notify that
+        // had opted out of it. AnimGraphInstance and AnimationBlueprintComponent bind the queue too.
+        notifyQueue.setDedicatedServer(host != null && host.getServer() != null
                 && host.getServer().isDedicatedServer());
-        notifyDispatcher.env().setBones(bones);
     }
 
     /** Answers a bone's world matrix off this player's last evaluated pose, for a notify that attaches to one. */
     private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
 
     {
-        // from the start, not only once something is dispatched: whoever reads notifyEnvironment()
-        // before the first crossing — a preview installing its scene, a test — sees the bones too
+        // ⚠️ The ONE place the bones are bound: a final locator on a final dispatcher, so binding
+        // them again per dispatch said nothing new. Here rather than there because whoever reads
+        // notifyEnvironment() before the first crossing — a preview installing its scene, a test —
+        // has to see them too.
         notifyDispatcher.env().setBones(bones);
     }
 

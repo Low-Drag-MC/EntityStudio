@@ -132,16 +132,16 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
     // ---- undo snapshot -------------------------------------------------------------------------
 
-    private record MarkerSnapshot(List<float[]> times, List<String> names) {
+    private record MarkerSnapshot(List<Float> times, List<String> names) {
     }
 
     @Override
     protected Object snapshot(TimelineDocument timelineDocument) {
         ClipDocument document = (ClipDocument) timelineDocument;
-        List<float[]> times = new ArrayList<>();
+        List<Float> times = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (ClipDocument.Marker marker : document.markers()) {
-            times.add(new float[]{marker.time()});
+            times.add(marker.time());
             names.add(marker.name());
         }
         return new MarkerSnapshot(times, names);
@@ -156,16 +156,6 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
 
     @Override
     protected boolean sameTimes(Object a, Object b) {
-        List<float[]> x = ((MarkerSnapshot) a).times();
-        List<float[]> y = ((MarkerSnapshot) b).times();
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (int i = 0; i < x.size(); i++) {
-            if (x.get(i)[0] != y.get(i)[0]) {
-                return false;
-            }
-        }
-        return true;
+        return sameFloats(((MarkerSnapshot) a).times(), ((MarkerSnapshot) b).times());
     }
 }

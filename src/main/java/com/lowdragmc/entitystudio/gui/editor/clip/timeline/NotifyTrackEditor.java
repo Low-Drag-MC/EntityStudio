@@ -271,8 +271,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object before = snapshot(document);
         NotifyItem created = document.addNotify(Math.max(0f, at), laneOf(track), notify);
         Object after = snapshot(document);
-        ctx.pushApplied(addKey(), () -> restoreAndRefresh(ctx, document, after),
-                () -> restoreAndRefresh(ctx, document, before));
+        ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after),
+                () -> undoRestore(ctx, document, before));
         ctx.selectItemIn(track);
         st.selected.clear();
         st.selected.add(created);
@@ -312,8 +312,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object before = snapshot(document);
         document.replaceNotify(item, made);
         Object after = snapshot(document);
-        ctx.pushApplied("es.clip.edit.replace_notify", () -> restoreAndRefresh(ctx, document, after),
-                () -> restoreAndRefresh(ctx, document, before));
+        ctx.pushApplied("es.clip.edit.replace_notify", () -> undoRestore(ctx, document, after),
+                () -> undoRestore(ctx, document, before));
         ctx.requestRebuild();
         ctx.refreshPreview();
     }
@@ -334,7 +334,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                     ? Component.translatable("es.clip.menu.remove_notify_track")
                     : Component.translatable("es.clip.menu.remove_notify_track_occupied", occupants);
             menu.leaf(label, () -> trackEdit(ctx, "es.clip.edit.remove_notify_track",
-                    () -> document.removeNotifyTrack(lane, true)));
+                    () -> document.removeNotifyTrack(lane)));
         }
     }
 
@@ -344,8 +344,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object before = snapshot(document);
         int index = document.addNotifyTrack();
         Object after = snapshot(document);
-        ctx.pushApplied("es.clip.edit.add_notify_track", () -> restoreAndRefresh(ctx, document, after),
-                () -> restoreAndRefresh(ctx, document, before));
+        ctx.pushApplied("es.clip.edit.add_notify_track", () -> undoRestore(ctx, document, after),
+                () -> undoRestore(ctx, document, before));
         pendingRename.put(ctx, index);
         ctx.requestRebuild();
     }
@@ -359,17 +359,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         if (sameSnapshot(before, after)) {
             return;
         }
-        ctx.pushApplied(key, () -> restoreAndRefresh(ctx, document, after),
-                () -> restoreAndRefresh(ctx, document, before));
+        ctx.pushApplied(key, () -> undoRestore(ctx, document, after),
+                () -> undoRestore(ctx, document, before));
         ctx.clearInspection();
         ctx.requestRebuild();
-    }
-
-    private void restoreAndRefresh(ClipTimelineContext ctx, TimelineDocument document, Object snapshot) {
-        restore(document, snapshot);
-        ctx.clearInspection();
-        ctx.requestRebuild();
-        ctx.refreshPreview();
     }
 
     // ---- the header: name, double-click to rename, right-click for the track menu ----------------
@@ -458,8 +451,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             document.renameNotifyTrack(index, name);
             Object after = snapshot(document);
             if (!sameSnapshot(before, after)) {
-                ctx.pushApplied("es.clip.edit.rename_notify_track", () -> restoreAndRefresh(ctx, document, after),
-                        () -> restoreAndRefresh(ctx, document, before));
+                ctx.pushApplied("es.clip.edit.rename_notify_track", () -> undoRestore(ctx, document, after),
+                        () -> undoRestore(ctx, document, before));
             }
             ctx.requestRebuild();
         };
@@ -512,12 +505,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                 if (readOnly) {
                     return;
                 }
-                document.notifyEdited(notify);
+                document.notifyEdited();
                 Object after = snapshot(document);
                 Object before = last[0];
                 last[0] = after;
-                ctx.pushApplied("es.clip.edit.notify", () -> restoreAndRefresh(ctx, document, after),
-                        () -> restoreAndRefresh(ctx, document, before));
+                ctx.pushApplied("es.clip.edit.notify", () -> undoRestore(ctx, document, after),
+                        () -> undoRestore(ctx, document, before));
                 ctx.refreshPreview();
             });
             group.addConfigurator(props);
@@ -572,7 +565,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             return;   // no preview driver: nothing to place against
         }
         NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, bones, ctx.previewBody(), ctx::writable, () -> {
-            document.notifyEdited(notify);
+            document.notifyEdited();
             ctx.refreshPreview();
         });
         ctx.focusTransform(handle, new TimelineHost.GizmoDrag() {
@@ -599,8 +592,8 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                     return;   // a click, not a drag
                 }
                 Object after = snapshot(document);
-                ctx.pushApplied("es.clip.edit.notify", () -> restoreAndRefresh(ctx, document, after),
-                        () -> restoreAndRefresh(ctx, document, was));
+                ctx.pushApplied("es.clip.edit.notify", () -> undoRestore(ctx, document, after),
+                        () -> undoRestore(ctx, document, was));
             }
         });
     }
@@ -746,15 +739,16 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     protected boolean sameTimes(Object a, Object b) {
         List<NotifyItem> x = ((NotifySnapshot) a).notifies();
         List<NotifyItem> y = ((NotifySnapshot) b).notifies();
-        if (x.size() != y.size()) {
-            return false;
+        return sameFloats(each(x, NotifyItem::time), each(y, NotifyItem::time))
+                && sameFloats(each(x, NotifyItem::duration), each(y, NotifyItem::duration));
+    }
+
+    private static List<Float> each(List<NotifyItem> notifies, java.util.function.Function<NotifyItem, Float> of) {
+        List<Float> out = new ArrayList<>(notifies.size());
+        for (NotifyItem notify : notifies) {
+            out.add(of.apply(notify));
         }
-        for (int i = 0; i < x.size(); i++) {
-            if (x.get(i).time() != y.get(i).time() || x.get(i).duration() != y.get(i).duration()) {
-                return false;
-            }
-        }
-        return true;
+        return out;
     }
 
     /** Whether two snapshots say the same thing — by the saved form, which covers the notifies' fields too. */
@@ -773,17 +767,5 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             }
         }
         return true;
-    }
-
-    // ---- compatibility -------------------------------------------------------------------------
-
-    /** A named notify at {@code time} on the lane — what the scenarios that predate the type menus call. */
-    public void addNotify(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state, float time) {
-        addAt(ctx, track, state, time);
-    }
-
-    /** @see PointLaneEditor#selectionOf */
-    public static Set<NotifyItem> selectionOf(ClipTrackUIState state) {
-        return PointLaneEditor.selectionOf(state);
     }
 }

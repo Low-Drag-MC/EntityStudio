@@ -306,9 +306,9 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
      * One placed notify, as edited — Unreal's {@code FAnimNotifyEvent}; it becomes a
      * {@link NotifyEvent}. Mutable, through the document ({@link NotifyList} is the one writer).
      *
-     * <p>The {@link #notify()} is the typed instance itself — a named notify, a sound, a script —
-     * and its rows edit it in place; instant or window is its type's word, so there is no
-     * {@code isState} to keep in step with a number.
+     * <p>{@link NotifyItem#instance()} is the typed notify itself — a named notify, a sound, a
+     * script — and its rows edit it in place. Instant or window is not a field here: {@link
+     * NotifyItem#isState()} asks the type, so there is no flag to keep in step with the duration.
      */
     public static final class NotifyItem {
         final int id;
@@ -1238,7 +1238,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
     }
 
     /**
-     * An editable sync marker. Mirrors {@link Notify}'s shape because the lane is the same shape —
+     * An editable sync marker. Mirrors {@link NotifyItem}'s shape because the lane is the same shape —
      * a named point in time you can drag — and differs in what it is <i>for</i>: crossing a notify
      * makes something happen, crossing a marker makes nothing happen at all. It is a landmark, and
      * the only thing that reads it is another clip trying to line itself up.
@@ -1309,103 +1309,20 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
 
     // ------------------------------------------------------------------ notifies (NotifyDocument)
 
+    /** Everything else {@link NotifyDocument} needs is a default over this. */
+    @Override
+    public NotifyList notifyLanes() { return notifyLanes; }
+
     @Override
     public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
         return com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP;
     }
 
-    /** Live view, ordered by time then track. */
-    @Override
-    public List<NotifyItem> notifies() { return notifyLanes.notifies(); }
-
-    @Override
-    public List<String> notifyTrackNames() { return notifyLanes.trackNames(); }
-
-    @Override
-    public int notifyTrackCount() { return notifyLanes.trackCount(); }
-
-    /** A named notify on track 0 — the shape most tests want. */
-    public NotifyItem addNotify(float time, String name) {
-        return addNotify(time, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify(name));
-    }
-
-    @Override
-    public NotifyItem addNotify(float time, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
-        return notifyLanes.add(time, track, notify);
-    }
-
-    @Override
-    public boolean removeNotify(NotifyItem notify) { return notifyLanes.remove(notify); }
-
-    @Override
-    public void moveNotify(NotifyItem notify, float time) { notifyLanes.move(notify, time); }
-
-    @Override
-    public void setNotifyDuration(NotifyItem notify, float duration) { notifyLanes.setDuration(notify, duration); }
-
-    @Override
-    public void setNotifyTrack(NotifyItem notify, int track) { notifyLanes.setTrack(notify, track); }
-
-    @Override
-    public void replaceNotify(NotifyItem notify, com.lowdragmc.entitystudio.core.notify.Notify replacement) { notifyLanes.replaceNotify(notify, replacement); }
-
-    @Override
-    public void notifyEdited(NotifyItem notify) { notifyLanes.notifyEdited(notify); }
-
-    @Override
-    public boolean relabelNotify(NotifyItem notify, String label) { return notifyLanes.relabel(notify, label); }
-
-    @Override
-    public void setNotifyWeightThreshold(NotifyItem notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
-
-    @Override
-    public void setNotifyChance(NotifyItem notify, float chance) { notifyLanes.setChance(notify, chance); }
-
-    @Override
-    public void setNotifyDedicatedServer(NotifyItem notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
-
-    @Override
-    public void setNotifyFollower(NotifyItem notify, boolean on) { notifyLanes.setFollower(notify, on); }
-
-    @Override
-    public void setNotifyTickType(NotifyItem notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
-
-    @Override
-    public void setNotifyFireInEditor(NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
-
-    @Override
-    public void setNotifyColor(NotifyItem notify, int argb) { notifyLanes.setColor(notify, argb); }
-
-    @Override
-    public int addNotifyTrack() { return notifyLanes.addTrack(); }
-
-    @Override
-    public int insertNotifyTrack(int at) { return notifyLanes.insertTrack(at); }
-
-    @Override
-    public boolean removeNotifyTrack(int index, boolean withNotifies) { return notifyLanes.removeTrack(index, withNotifies); }
-
-    @Override
-    public boolean isNotifyTrackOccupied(int index) { return notifyLanes.isTrackOccupied(index); }
-
-    @Override
-    public void renameNotifyTrack(int index, String name) { notifyLanes.renameTrack(index, name); }
-
-    @Override
-    public void replaceNotifies(List<NotifyItem> snapshot, List<String> trackNames) { notifyLanes.replace(snapshot, trackNames); }
-
-    @Override
-    @Nullable
-    public NotifyItem notifyById(int id) { return notifyLanes.byId(id); }
-
-    @Override
-    public java.util.Set<String> usedNotifyNames() { return notifyLanes.usedNames(); }
-
     /** The marker half of {@link #replaceNotifies}, and what a marker lane's undo restores. */
-    public void replaceMarkers(List<float[]> times, List<String> names) {
+    public void replaceMarkers(List<Float> times, List<String> names) {
         markers.clear();
         for (int i = 0; i < times.size(); i++) {
-            markers.add(new Marker(times.get(i)[0], i < names.size() ? names.get(i) : "Marker"));
+            markers.add(new Marker(times.get(i), i < names.size() ? names.get(i) : "Marker"));
         }
         sortMarkers();
         touch();

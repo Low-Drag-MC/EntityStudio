@@ -306,17 +306,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     }
 
     /**
-     * Advances the montages <b>without waiting for a graph's frame</b>: deliver what they queued,
-     * and move whatever their root motion moves.
-     *
-     * <p>Two callers, and they are the same situation seen twice. The server has no frame at all
-     * ({@link #tickMontages}). A client copy of a prefab with <b>no rig</b> has a frame but no
-     * graph — and the frame path returns before it reaches the montages, so before this existed
-     * such a copy played a montage that never advanced: the position it was told stayed, no notify
-     * window ever opened or closed, and nothing ever ended. Which is precisely the shape a
-     * replicated montage arrives in on a watcher.
-     */
-    /**
      * How much montage time this component's own settings make of {@code deltaSeconds}.
      *
      * <p>The frame path folds {@link #playing} and {@link #speed} into its step; without this the
@@ -442,6 +431,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         montagesWereOnTheTick = onTheTick;
     }
 
+    /**
+     * Advances the montages <b>without waiting for a graph's frame</b>: deliver what they queued,
+     * and move whatever their root motion moves.
+     *
+     * <p>Two callers, and they are the same situation seen twice. The server has no frame at all
+     * ({@link #tickMontages}). A client copy of a prefab with <b>no rig</b> has a frame but no
+     * graph — and the frame path returns before it reaches the montages, so before this existed
+     * such a copy played a montage that never advanced: the position it was told stayed, no notify
+     * window ever opened or closed, and nothing ever ended. Which is precisely the shape a
+     * replicated montage arrives in on a watcher.
+     */
     private void advanceMontagesAlone(float deltaSeconds) {
         EntityAnimator current = animator;
         // ⚠️ The tick's dispatcher is ALSO where the branching points go on this clock, so that a
@@ -452,12 +452,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         tickNotifies.setHost(owner());
         tickNotifies.setMontages(montages);
         tickNotifies.setNamedTarget(current != null ? current.instance() : null);
-        boolean dedicated = isDedicatedServer();
-        tickNotifies.env().setDedicatedServer(dedicated);
         tickNotifies.env().setClientSide(false);
-        tickNotifies.env().setBones(bones);
         montages.setNotifySink(tickNotifies);
-        montages.notifyQueue().setDedicatedServer(dedicated);
+        montages.notifyQueue().setDedicatedServer(isDedicatedServer());
         montages.advance(deltaSeconds);
         // ⚠️ Dispatched here and never through the graph's frame join, whether or not a graph
         // exists: a server that runs one (a test) still has no frame to wait for, and a queue
@@ -1184,6 +1181,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
     private final transient PoseBoneLocator bones = new PoseBoneLocator(this);
 
     {
+        // ⚠️ The ONE place the tick dispatcher's bones are bound: a final locator on a final
+        // dispatcher, so binding them again per advance said nothing new. (The graph instance's own
+        // environment is a different object and is rebuilt with the graph — see bindGraphToTree.)
         tickNotifies.env().setBones(bones);
     }
 

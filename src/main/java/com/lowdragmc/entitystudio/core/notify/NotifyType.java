@@ -106,11 +106,6 @@ public final class NotifyType<N extends Notify> {
         return "es.notify.type." + id.replace(':', '.');
     }
 
-    /** The lang key of the type's one-line description. */
-    public String tipsKey() {
-        return langKey() + ".tips";
-    }
-
     @Override
     public String toString() {
         return id;

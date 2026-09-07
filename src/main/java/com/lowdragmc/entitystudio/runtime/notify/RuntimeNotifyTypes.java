@@ -5,11 +5,16 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 /**
  * The notify types both sides have, registered at mod construction.
  *
- * <p>Every type here registers itself in its static initialiser too, so an asset that loads before
- * mod init already finds it; this exists so that the set is written down in one place and the
- * client's own bootstrap ({@code ClientNotifyTypes}) has something to follow. The sound and effect
- * types are deliberately <b>not</b> here — they are client classes, and a dedicated server must
- * never learn their ids (doc 27 §3.2).
+ * <p><b>This is what puts them in the registry</b>, and it has to be: each type's {@code TYPE} field
+ * does call {@link NotifyTypes#register} from its class's static initialiser, but a class initialiser
+ * only runs when something first touches that class, and looking an id up in the registry touches
+ * nothing. Naming the six here is what loads them. (Registration is idempotent by id, so the
+ * self-registration is harmless and keeps a type that <i>is</i> touched first — by {@code new} in a
+ * test — from arriving unregistered.)
+ *
+ * <p>The sound and effect types are deliberately <b>not</b> here — they are client classes, and a
+ * dedicated server must never learn their ids (doc 27 §3.2); {@code ClientNotifyTypes} is their
+ * counterpart and follows this shape.
  */
 public final class RuntimeNotifyTypes {
 

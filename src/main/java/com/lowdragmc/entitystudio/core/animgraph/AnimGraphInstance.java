@@ -1282,7 +1282,6 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public void setNotifyEnvironment(boolean editorPreview, boolean dedicatedServer) {
         notifyDispatcher.env().setEditorPreview(editorPreview);
-        notifyDispatcher.env().setDedicatedServer(dedicatedServer);
         notifyQueue.setDedicatedServer(dedicatedServer);
         for (AnimGraphInstance linked : linkedInstances) {
             linked.setNotifyEnvironment(editorPreview, dedicatedServer);
@@ -1376,14 +1375,6 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (notifyDispatcher.activeCount() != 0) {
             notifyDispatcher.endWhere(ref -> ref.montageInstanceId() != 0);
         }
-    }
-
-    /**
-     * One delivery built by hand — a test feeding a fire straight in. The dispatcher's own paths
-     * ({@link #dispatchNotifies}, the montage's branching points) do not come through here.
-     */
-    public void deliverNotify(NotifyFire fire) {
-        notifyDispatcher.deliver(fire, null);
     }
 
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(AnimGraphInstance.class);

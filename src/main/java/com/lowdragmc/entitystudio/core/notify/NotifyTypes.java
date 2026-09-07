@@ -79,13 +79,4 @@ public final class NotifyTypes {
         }
         return found;
     }
-
-    /** Every registered id, in registration order — for the tests that pin the built-in set. */
-    public static List<String> ids() {
-        List<String> ids = new ArrayList<>(ORDERED.size());
-        for (NotifyType<?> type : ORDERED) {
-            ids.add(type.id());
-        }
-        return ids;
-    }
 }

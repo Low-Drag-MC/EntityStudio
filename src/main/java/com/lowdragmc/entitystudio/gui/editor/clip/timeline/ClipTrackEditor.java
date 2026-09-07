@@ -178,8 +178,9 @@ public abstract class ClipTrackEditor {
     /**
      * Clear it.
      *
-     * @return true when the cleared selection had backing elements, so the host must rebuild.
-     *         Drawn markers need no rebuild — that is the point of drawing them.
+     * @return true when the host must rebuild to show the change. A point lane returns false: its
+     *         items <b>are</b> elements, but each of them draws its selected look from the row's
+     *         model every frame, so letting go of a selection changes no element's existence.
      */
     public boolean clearSubSelection(ClipTrackUIState state) {
         return false;
@@ -210,10 +211,13 @@ public abstract class ClipTrackEditor {
     }
 
     /**
-     * Whether the expanded box's child elements no longer match the data.
+     * Whether this row's child elements no longer match the data.
      *
-     * <p>Polled per tick by the host, and <b>only for the expanded box</b> — the collapsed lane
-     * draws itself from the model every frame and therefore can never be stale.
+     * <p>Polled per tick by the host. Two kinds of row answer it: an expanded curve box, whose
+     * keyframe and tangent elements are built from the channel; and a point lane, whose notifies,
+     * markers and sections are each an element too — {@link PointLaneEditor#isBoxStale} compares its
+     * item <b>set</b> with the document's, so a point added, deleted or undone rebuilds while a drag
+     * (which only moves what is already there) does not.
      *
      * <p>Takes the context, unlike Photon's, because our rows are <b>derived from the document</b>
      * rather than authored: an editor cannot count what it shows without asking the document what it

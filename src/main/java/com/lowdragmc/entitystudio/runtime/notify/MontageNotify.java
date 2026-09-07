@@ -20,7 +20,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * {@code .cpp:18}), so it fires at its instant rather than at the frame's join — a combo window
  * that opened a frame late would eat the input that was meant for it.
  */
-public final class MontageNotify extends ConfiguredInstantNotify {
+public final class MontageNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
     public static final String ID = "es:montage_notify";
     public static final NotifyType<MontageNotify> TYPE = NotifyTypes.register(
@@ -37,10 +37,12 @@ public final class MontageNotify extends ConfiguredInstantNotify {
         this.name = name == null ? "" : name;
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
     }
@@ -62,12 +64,7 @@ public final class MontageNotify extends ConfiguredInstantNotify {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

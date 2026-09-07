@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * the script react while scrubbing, and a node that needs the entity answers its default there.
  * Uncheck the event's <i>Fire In Editor</i> to stop it.
  */
-public final class ScriptNotify extends ConfiguredInstantNotify {
+public final class ScriptNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
     public static final String ID = "es:script";
     public static final NotifyType<ScriptNotify> TYPE = NotifyTypes.register(
@@ -53,10 +53,12 @@ public final class ScriptNotify extends ConfiguredInstantNotify {
         this.script = AssetRef.of(ref);
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
     }
@@ -85,12 +87,7 @@ public final class ScriptNotify extends ConfiguredInstantNotify {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

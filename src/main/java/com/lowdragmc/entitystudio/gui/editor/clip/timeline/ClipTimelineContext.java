@@ -45,7 +45,7 @@ public interface ClipTimelineContext {
 
     /**
      * The clip, for a row that only exists on a clip timeline — curves, corrections, sync markers.
-     * A notify lane must not call this: it is on both timelines and reads {@link NotifyLanes}.
+     * A notify lane must not call this: it is on both timelines and reads {@link NotifyDocument}.
      */
     static ClipDocument clipDocument(ClipTimelineContext ctx) {
         return ((ClipEditorState) ctx.state()).document;
@@ -124,7 +124,7 @@ public interface ClipTimelineContext {
      * dragged item's own time is still in the candidate list, sitting right under the cursor, so
      * without this it snaps to itself and will not move at all.
      *
-     * @param exclude {@link ClipDocument.Key} and {@link ClipDocument.Notify} instances, by identity
+     * @param exclude {@link ClipDocument.Key} and {@link ClipDocument.NotifyItem} instances, by identity
      */
     float snapKeyTime(float time, boolean ctrl, @Nullable java.util.Set<?> exclude);
 

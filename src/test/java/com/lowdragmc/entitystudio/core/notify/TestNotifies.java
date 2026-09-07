@@ -44,25 +44,6 @@ public final class TestNotifies {
         return NotifyEvent.state(nextId(), time, duration, 0, notify);
     }
 
-    /** Persistence for a type whose only setting is a name. */
-    abstract static class WithName {
-        String name;
-
-        WithName(String name) {
-            this.name = name == null ? "" : name;
-        }
-
-        CompoundTag saveName() {
-            CompoundTag tag = new CompoundTag();
-            tag.putString("name", name);
-            return tag;
-        }
-
-        void loadName(CompoundTag tag) {
-            name = tag == null ? "" : tag.getString("name");
-        }
-    }
-
     /** The test double of {@code es:notify}: goes to the named target. */
     public static final class Named extends InstantNotify {
         public static final NotifyType<Named> TYPE = NotifyTypes.register(

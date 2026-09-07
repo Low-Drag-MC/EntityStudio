@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
-import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
@@ -749,91 +748,14 @@ public final class MontageDocument implements NotifyDocument {
 
     // ------------------------------------------------------------------ notifies (NotifyDocument)
 
+    /** Everything else {@link NotifyDocument} needs is a default over this. */
+    @Override
+    public NotifyList notifyLanes() { return notifyLanes; }
+
     @Override
     public com.lowdragmc.entitystudio.core.notify.NotifySource notifySource() {
         return com.lowdragmc.entitystudio.core.notify.NotifySource.MONTAGE;
     }
-
-    @Override
-    public List<ClipDocument.NotifyItem> notifies() { return notifyLanes.notifies(); }
-
-    @Override
-    public List<String> notifyTrackNames() { return notifyLanes.trackNames(); }
-
-    @Override
-    public int notifyTrackCount() { return notifyLanes.trackCount(); }
-
-    @Override
-    public ClipDocument.NotifyItem addNotify(float time, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
-        return notifyLanes.add(time, track, notify);
-    }
-
-    @Override
-    public boolean removeNotify(ClipDocument.NotifyItem notify) { return notifyLanes.remove(notify); }
-
-    @Override
-    public void moveNotify(ClipDocument.NotifyItem notify, float time) { notifyLanes.move(notify, time); }
-
-    @Override
-    public void setNotifyDuration(ClipDocument.NotifyItem notify, float duration) { notifyLanes.setDuration(notify, duration); }
-
-    @Override
-    public void setNotifyTrack(ClipDocument.NotifyItem notify, int track) { notifyLanes.setTrack(notify, track); }
-
-    @Override
-    public void replaceNotify(ClipDocument.NotifyItem notify, com.lowdragmc.entitystudio.core.notify.Notify replacement) { notifyLanes.replaceNotify(notify, replacement); }
-
-    @Override
-    public void notifyEdited(ClipDocument.NotifyItem notify) { notifyLanes.notifyEdited(notify); }
-
-    @Override
-    public boolean relabelNotify(ClipDocument.NotifyItem notify, String label) { return notifyLanes.relabel(notify, label); }
-
-    @Override
-    public void setNotifyWeightThreshold(ClipDocument.NotifyItem notify, float threshold) { notifyLanes.setWeightThreshold(notify, threshold); }
-
-    @Override
-    public void setNotifyChance(ClipDocument.NotifyItem notify, float chance) { notifyLanes.setChance(notify, chance); }
-
-    @Override
-    public void setNotifyDedicatedServer(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setDedicatedServer(notify, on); }
-
-    @Override
-    public void setNotifyFollower(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setFollower(notify, on); }
-
-    @Override
-    public void setNotifyTickType(ClipDocument.NotifyItem notify, NotifyTickType tickType) { notifyLanes.setTickType(notify, tickType); }
-
-    @Override
-    public void setNotifyFireInEditor(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
-
-    @Override
-    public void setNotifyColor(ClipDocument.NotifyItem notify, int argb) { notifyLanes.setColor(notify, argb); }
-
-    @Override
-    public int insertNotifyTrack(int at) { return notifyLanes.insertTrack(at); }
-
-    @Override
-    public boolean isNotifyTrackOccupied(int index) { return notifyLanes.isTrackOccupied(index); }
-
-    @Override
-    public void renameNotifyTrack(int index, String name) { notifyLanes.renameTrack(index, name); }
-
-    @Override
-    @Nullable
-    public ClipDocument.NotifyItem notifyById(int id) { return notifyLanes.byId(id); }
-
-    @Override
-    public java.util.Set<String> usedNotifyNames() { return notifyLanes.usedNames(); }
-
-    @Override
-    public int addNotifyTrack() { return notifyLanes.addTrack(); }
-
-    @Override
-    public boolean removeNotifyTrack(int index, boolean withNotifies) { return notifyLanes.removeTrack(index, withNotifies); }
-
-    @Override
-    public void replaceNotifies(List<ClipDocument.NotifyItem> snapshot, List<String> trackNames) { notifyLanes.replace(snapshot, trackNames); }
 
     // ------------------------------------------------------------------ undo snapshots / disk
 

@@ -18,7 +18,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * (the single-clip component, a server) has no {@link NamedNotifyTarget}, and the notify reaches
  * nobody, which is what an {@code AnimNotify_} function that was never written does.
  */
-public final class NamedNotify extends ConfiguredInstantNotify {
+public final class NamedNotify extends ConfiguredInstantNotify implements RelabelableByName {
 
     public static final String ID = "es:notify";
     public static final NotifyType<NamedNotify> TYPE = NotifyTypes.register(
@@ -34,10 +34,12 @@ public final class NamedNotify extends ConfiguredInstantNotify {
         this.name = name == null ? "" : name;
     }
 
+    @Override
     public String name() {
         return name;
     }
 
+    @Override
     public void setName(String name) {
         this.name = name == null ? "" : name;
     }
@@ -60,12 +62,7 @@ public final class NamedNotify extends ConfiguredInstantNotify {
 
     @Override
     public boolean relabel(String label) {
-        String next = label == null ? "" : label;
-        if (next.equals(name)) {
-            return false;
-        }
-        name = next;
-        return true;
+        return relabelName(label);
     }
 
     @Override

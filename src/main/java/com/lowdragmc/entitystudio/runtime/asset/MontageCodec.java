@@ -75,14 +75,13 @@ public final class MontageCodec {
         }
 
         ListTag notifies = new ListTag();
-        int tracksInUse = 1;
         for (int i = 0; i < montage.notifyCount(); i++) {
             notifies.add(NotifyCodec.write(montage.notify(i)));
-            tracksInUse = Math.max(tracksInUse, montage.notify(i).track() + 1);
         }
         tag.put("notifies", notifies);
         // only when the tracks say something the notifies do not: a spare row, or a name
-        if (!NotifyTrack.isImplied(montage.notifyTracks(), tracksInUse)) {
+        if (!NotifyTrack.isImplied(montage.notifyTracks(),
+                NotifyTrack.tracksInUse(montage.notifyCount(), montage::notify))) {
             tag.put("notifyTracks", NotifyCodec.writeTracks(montage.notifyTracks()));
         }
         return tag;
@@ -106,9 +105,10 @@ public final class MontageCodec {
                     sectionTag.getString("next")));
         }
         if (sections.isEmpty()) {
-            // a file with no sections — hand-written, or from before the editor insisted on one —
-            // would play and stop on its first sub-step (no section at 0 → INVALID_SECTION);
-            // Unreal's EnsureStartingSection gives it the default one, and so does this
+            // For a HAND-WRITTEN file, not for history: the editor has always written at least one
+            // section, so this is not a migration. Without a section at 0 a montage would play and
+            // stop on its first sub-step (INVALID_SECTION); Unreal's EnsureStartingSection gives
+            // such an asset the default one, and so does this
             sections = Montage.defaultSections();
         }
 

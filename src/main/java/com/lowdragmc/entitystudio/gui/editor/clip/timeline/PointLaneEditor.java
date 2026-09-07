@@ -67,14 +67,15 @@ import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineCo
  * makes something happen when the playhead crosses it. That difference lives entirely in the
  * handful of abstract methods, and it is the only difference there is.
  *
- * @param <T> the document's point type — {@link ClipDocument.Notify}, {@link ClipDocument.Marker}
+ * @param <T> the document's point type — {@link ClipDocument.NotifyItem}, {@link ClipDocument.Marker}
  *            or {@code MontageDocument.Section}
  */
 public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
-    protected static final int TICK_LINE = 0x66FFFFFF;
-    protected static final int TICK_LINE_SELECTED = 0xFFFFFFFF;
-    protected static final int POINT_SELECTED = 0xFFFFFFFF;
+    /** A point's 1px stem, dimmed until it is selected. */
+    private static final int TICK_LINE = 0x66FFFFFF;
+    /** Selected: the stem, the marker square and a window's border all go plain white. */
+    private static final int SELECTED = 0xFFFFFFFF;
     /** A point marker's element: the 5px square with two pixels of grab either side. */
     public static final float POINT_WIDTH = 9f;
     /** Photon's {@code EDGE_PX}: pixels from a window's end that count as a resize grab. */
@@ -185,17 +186,42 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     protected abstract boolean sameTimes(Object a, Object b);
 
     /**
-     * A restore on the way through History. ⚠️ Not {@link #restore} alone: the restore rebuilds
-     * the points from the snapshot, so the row's selection and the Details pane are holding
-     * objects the document no longer contains — and a rename typed into the pane would rewrite
-     * the live points' links from a name that is not on screen. Dropped first, then the panels
-     * told, the same order {@code SlotTrackEditor.restore} keeps.
+     * Two lists of times (or of durations) compared pairwise — the whole of what every
+     * {@link #sameTimes} does, once. A different length is a different set of points, which is a
+     * change by definition.
      */
-    private void undoRestore(ClipTimelineContext ctx, TimelineDocument document, Object snapshot) {
+    protected static boolean sameFloats(List<Float> a, List<Float> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).equals(b.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * A restore on the way through History — <b>the only way a lane restores</b>, whatever the entry
+     * is (a drag, an add, a paste, a track operation, an edit typed into the Details pane).
+     *
+     * <p>⚠️ Not {@link #restore} alone: the restore rebuilds the points from the snapshot, so the
+     * row's selection and the Details pane are holding objects the document no longer contains — and
+     * a rename typed into the pane would rewrite the live points' links from a name that is not on
+     * screen. Dropped first, then the panels told, the same order {@code SlotTrackEditor.restore}
+     * keeps. {@code dropSelections} clears the inspection itself, so nothing here does it twice.
+     *
+     * <p>The notify lane used to keep a second version of this that only cleared the inspection: the
+     * <i>row's</i> identity-keyed selection survived the restore still holding the old items, and the
+     * next Delete pushed a history entry for notifies the document had already let go of.
+     */
+    protected final void undoRestore(ClipTimelineContext ctx, TimelineDocument document, Object snapshot) {
         restore(document, snapshot);
         ctx.dropSelections();
         ctx.state().notifyReloaded();
         ctx.requestRebuild();
+        ctx.refreshPreview();
     }
 
     /**
@@ -406,20 +432,20 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     private void drawItem(ClipTimelineContext ctx, PointUIState<T> st, T point, GuiGraphics graphics,
                           float x, float y, float width, float height) {
         boolean selected = st.selected.contains(point);
-        int colour = selected ? POINT_SELECTED : pointColour(ctx, point);
+        int colour = selected ? SELECTED : pointColour(ctx, point);
         if (durationOf(point) > 0f) {
             int fill = (pointColour(ctx, point) & 0x00FFFFFF) | 0x55000000;
             DrawerHelper.drawSolidRect(graphics, x, y, width, height, fill);
             DrawerHelper.drawBorder(graphics, x, y, width, height, pointColour(ctx, point), 1);
             if (selected) {
-                DrawerHelper.drawBorder(graphics, x, y, width, height, POINT_SELECTED, 1);
+                DrawerHelper.drawBorder(graphics, x, y, width, height, SELECTED, 1);
             }
             return;
         }
         float cx = x + width / 2f;
         float cy = y + height / 2f;
         DrawerHelper.drawSolidRect(graphics, cx - 0.5f, y + 1, 1, height - 2,
-                selected ? TICK_LINE_SELECTED : TICK_LINE);
+                selected ? SELECTED : TICK_LINE);
         DrawerHelper.drawSolidRect(graphics, cx - 2.5f, cy - 2.5f, 5, 5, colour);
     }
 

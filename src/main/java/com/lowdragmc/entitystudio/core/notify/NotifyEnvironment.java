@@ -7,8 +7,13 @@ import java.util.Map;
 
 /**
  * What is true of the place a dispatcher delivers into, as opposed to what is true of one
- * delivery (that is the {@link NotifyContext}): is this an editor preview, a dedicated server,
- * a client; where are the bones; and which side-specific services are on offer.
+ * delivery (that is the {@link NotifyContext}): is this an editor preview, a client; where are the
+ * bones; and which side-specific services are on offer.
+ *
+ * <p><b>"Is this a dedicated server" is not here.</b> That question is answered where it is acted
+ * on — {@link NotifyQueue#setDedicatedServer}, which drops an event that opted out at the moment of
+ * crossing. A copy on the environment was only ever written and never read, and two places to set
+ * one flag is one place to forget it.
  *
  * <p><b>Services are how a client-only notify reaches the things {@code core} may not name.</b>
  * The preview panel puts its dummy world and particle manager under a client-side key before
@@ -23,7 +28,6 @@ import java.util.Map;
 public final class NotifyEnvironment {
 
     private boolean editorPreview;
-    private boolean dedicatedServer;
     private boolean clientSide;
     private BoneLocator bones = BoneLocator.NONE;
     private CurveReader curves = CurveReader.NONE;
@@ -45,15 +49,6 @@ public final class NotifyEnvironment {
 
     public void setEditorPreview(boolean editorPreview) {
         this.editorPreview = editorPreview;
-    }
-
-    /** Nothing is drawn or heard here: {@code NotifyQueue} drops events that opted out of it. */
-    public boolean dedicatedServer() {
-        return dedicatedServer;
-    }
-
-    public void setDedicatedServer(boolean dedicatedServer) {
-        this.dedicatedServer = dedicatedServer;
     }
 
     /** Whether this dispatcher runs on a client (a logical client: the integrated server is not one). */

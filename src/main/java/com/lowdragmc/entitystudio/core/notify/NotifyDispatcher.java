@@ -215,8 +215,10 @@ public final class NotifyDispatcher implements BranchingPointSink {
         if (isActive(instance, event)) {
             return;
         }
+        // ⚠️ No `touched` here: a branching window is closed by the montage that opened it and never
+        // by a queue that omits it, so dispatch() checks `branching` before it looks at `touched`
+        // and never reads this one's.
         Active made = new Active(refOf(instance, event, false), nextInstanceId++, true);
-        made.touched = true;
         active.add(made);
         deliver(new NotifyFire(made.ref, NotifyPhase.BEGIN, event.duration(), 0f, false, made.instanceId), made);
     }
@@ -319,11 +321,12 @@ public final class NotifyDispatcher implements BranchingPointSink {
     // ---- delivery ------------------------------------------------------------------------------
 
     /**
-     * One delivery: the notify's own method for the phase, then the listeners. Public so that a
-     * test can hand a dispatcher a fire it built by hand.
+     * One delivery: the notify's own method for the phase, then the listeners.
+     *
+     * @param open the window this belongs to, so a state's {@code begin} value can be kept for its
+     *             {@code end}; null for an instant, which has nothing to keep
      */
-    public void deliver(NotifyFire fire, @Nullable Object window) {
-        Active open = window instanceof Active a ? a : null;
+    private void deliver(NotifyFire fire, @Nullable Active open) {
         NotifyEvent event = fire.event();
         Notify notify = event.instance();
         boolean wanted = !notify.type().isUnknown() && (!env.editorPreview() || event.fireInEditor());

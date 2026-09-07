@@ -1407,7 +1407,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
     // ------------------------------------------------------------------ test hooks
 
-    /** How many keys this row has selected — a test hook; see {@code NotifyTrackEditor.selectionOf}. */
+    /** How many keys this row has selected — a test hook; see {@code PointLaneEditor.selectionOf}. */
     public static int selectedKeyCount(ClipTrackUIState state) {
         return ((CurveRowUIState) state).selectedKeys.size();
     }

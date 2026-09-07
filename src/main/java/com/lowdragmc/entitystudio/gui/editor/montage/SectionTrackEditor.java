@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
-import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -13,7 +12,6 @@ import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The section row: named points the montage's playback jumps between — Persona's section markers,
@@ -126,7 +124,6 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, MontageDocument.Section section,
                               ConfiguratorGroup group) {
         MontageDocument document = doc(ctx);
-        boolean readOnly = !ctx.writable();
         boolean first = document.sections().indexOf(section) == 0;
         // every row through edit(): read-only refused there, and one history entry per change —
         // a rename relinks every section that named this one, which is not a thing to lose to
@@ -192,21 +189,6 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
 
     @Override
     protected boolean sameTimes(Object a, Object b) {
-        List<Float> x = ((SectionSnapshot) a).times();
-        List<Float> y = ((SectionSnapshot) b).times();
-        if (x.size() != y.size()) {
-            return false;
-        }
-        for (int i = 0; i < x.size(); i++) {
-            if (!x.get(i).equals(y.get(i))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** @see PointLaneEditor#selectionOf */
-    public static Set<MontageDocument.Section> selectionOf(ClipTrackUIState state) {
-        return PointLaneEditor.selectionOf(state);
+        return sameFloats(((SectionSnapshot) a).times(), ((SectionSnapshot) b).times());
     }
 }

@@ -34,14 +34,13 @@ public final class ClipCodec {
         }
 
         ListTag notifies = new ListTag();
-        int tracksInUse = 1;
         for (int i = 0; i < clip.notifyCount(); i++) {
             notifies.add(NotifyCodec.write(clip.notify(i)));
-            tracksInUse = Math.max(tracksInUse, clip.notify(i).track() + 1);
         }
         tag.put("notifies", notifies);
         // only when the tracks say something the notifies do not: a spare row, or a name
-        if (!NotifyTrack.isImplied(clip.notifyTracks(), tracksInUse)) {
+        if (!NotifyTrack.isImplied(clip.notifyTracks(),
+                NotifyTrack.tracksInUse(clip.notifyCount(), clip::notify))) {
             tag.put("notifyTracks", NotifyCodec.writeTracks(clip.notifyTracks()));
         }
 

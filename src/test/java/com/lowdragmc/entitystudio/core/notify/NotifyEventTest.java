@@ -22,7 +22,7 @@ class NotifyEventTest {
         assertEquals(2, event.track());
         assertFalse(event.isState());
         assertEquals("a", event.label());
-        assertEquals(NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, event.triggerWeightThreshold());
+        assertEquals(1e-4f, event.triggerWeightThreshold(), "Unreal's ZERO_ANIMWEIGHT_THRESH");
         assertEquals(1f, event.triggerChance());
         assertTrue(event.triggerOnDedicatedServer());
         assertFalse(event.triggerOnFollower());
@@ -34,12 +34,14 @@ class NotifyEventTest {
     /** Unreal's NotifyColor: the type's until the author picks one, and 0 hands it back. */
     @Test
     void theColourIsTheTypesUntilTheAuthorPicksOne() {
+        // the literal, not event.type().color(): asking the type what the fallback is and then
+        // asserting the fallback is the type's would pass whatever either of them said
         NotifyEvent event = TestNotifies.point(0.5f, "a");
         assertEquals(0, event.color());
-        assertEquals(event.type().color(), event.effectiveColor());
+        assertEquals(0xFFFFC8C8, event.effectiveColor(), "Unreal's instant default, FColor(255,200,200)");
         NotifyEvent painted = event.withColor(0xFF112233);
         assertEquals(0xFF112233, painted.effectiveColor());
-        assertEquals(event.type().color(), painted.withColor(0).effectiveColor());
+        assertEquals(0xFFFFC8C8, painted.withColor(0).effectiveColor(), "and 0 hands it back");
     }
 
     @Test

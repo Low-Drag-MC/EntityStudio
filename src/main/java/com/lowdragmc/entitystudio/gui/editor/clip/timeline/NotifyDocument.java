@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.notify.Notify;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument.NotifyItem;
+import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -13,75 +14,138 @@ import java.util.Set;
  * A document that carries notify tracks — what {@link NotifyTrackEditor} edits. A clip has one
  * set (its own notifies) and a montage has one (its own track, over the segments' clips), and the
  * lanes, the Details rows, the flashing and the undo shape are the same for both, so they are
- * written once against this. Both delegate to a {@code NotifyList}.
+ * written once against this.
+ *
+ * <p><b>A mixin, not a contract.</b> Both documents hold a {@link NotifyList} and every edit below
+ * is that list's, so the one thing a document has to say is {@link #notifyLanes()} and the rest are
+ * {@code default}s. They used to be twenty-five one-line delegates written out twice — once in
+ * {@code ClipDocument} and once in {@code MontageDocument} — which is twenty-five chances for the
+ * two to drift, and no compiler check that they had not.
  */
 public interface NotifyDocument extends TimelineDocument {
+
+    /** This document's notifies and tracks. The only thing an implementation supplies. */
+    NotifyList notifyLanes();
 
     /** What this document is, for {@code NotifyType.canBePlaced}: the menus list only what fits. */
     NotifySource notifySource();
 
     /** Live view, ordered by time then track. */
-    List<NotifyItem> notifies();
+    default List<NotifyItem> notifies() {
+        return notifyLanes().notifies();
+    }
 
     /** Live view of the track names; the index is the track. Never empty. */
-    List<String> notifyTrackNames();
+    default List<String> notifyTrackNames() {
+        return notifyLanes().trackNames();
+    }
 
-    int notifyTrackCount();
+    default int notifyTrackCount() {
+        return notifyLanes().trackCount();
+    }
 
-    NotifyItem addNotify(float time, int track, Notify notify);
+    default NotifyItem addNotify(float time, int track, Notify notify) {
+        return notifyLanes().add(time, track, notify);
+    }
 
-    boolean removeNotify(NotifyItem notify);
+    default boolean removeNotify(NotifyItem notify) {
+        return notifyLanes().remove(notify);
+    }
 
-    void moveNotify(NotifyItem notify, float time);
+    default void moveNotify(NotifyItem notify, float time) {
+        notifyLanes().move(notify, time);
+    }
 
-    void setNotifyDuration(NotifyItem notify, float duration);
+    default void setNotifyDuration(NotifyItem notify, float duration) {
+        notifyLanes().setDuration(notify, duration);
+    }
 
-    void setNotifyTrack(NotifyItem notify, int track);
+    default void setNotifyTrack(NotifyItem notify, int track) {
+        notifyLanes().setTrack(notify, track);
+    }
 
     /** "Replace with Notify...": another notify in the same place. */
-    void replaceNotify(NotifyItem notify, Notify replacement);
+    default void replaceNotify(NotifyItem notify, Notify replacement) {
+        notifyLanes().replaceNotify(notify, replacement);
+    }
 
     /** The notify's own rows edited it in place; the document only learns that something changed. */
-    void notifyEdited(NotifyItem notify);
+    default void notifyEdited() {
+        notifyLanes().notifyEdited();
+    }
 
     /** Retypes a relabelable notify's name; false when it has none. */
-    boolean relabelNotify(NotifyItem notify, String label);
+    default boolean relabelNotify(NotifyItem notify, String label) {
+        return notifyLanes().relabel(notify, label);
+    }
 
-    void setNotifyWeightThreshold(NotifyItem notify, float threshold);
+    default void setNotifyWeightThreshold(NotifyItem notify, float threshold) {
+        notifyLanes().setWeightThreshold(notify, threshold);
+    }
 
-    void setNotifyChance(NotifyItem notify, float chance);
+    default void setNotifyChance(NotifyItem notify, float chance) {
+        notifyLanes().setChance(notify, chance);
+    }
 
-    void setNotifyDedicatedServer(NotifyItem notify, boolean on);
+    default void setNotifyDedicatedServer(NotifyItem notify, boolean on) {
+        notifyLanes().setDedicatedServer(notify, on);
+    }
 
-    void setNotifyFollower(NotifyItem notify, boolean on);
+    default void setNotifyFollower(NotifyItem notify, boolean on) {
+        notifyLanes().setFollower(notify, on);
+    }
 
-    void setNotifyTickType(NotifyItem notify, NotifyTickType tickType);
+    default void setNotifyTickType(NotifyItem notify, NotifyTickType tickType) {
+        notifyLanes().setTickType(notify, tickType);
+    }
 
-    void setNotifyFireInEditor(NotifyItem notify, boolean on);
+    default void setNotifyFireInEditor(NotifyItem notify, boolean on) {
+        notifyLanes().setFireInEditor(notify, on);
+    }
 
     /** The bar's colour, ARGB; {@code 0} is the type's own — {@code FAnimNotifyEvent::NotifyColor}. */
-    void setNotifyColor(NotifyItem notify, int argb);
+    default void setNotifyColor(NotifyItem notify, int argb) {
+        notifyLanes().setColor(notify, argb);
+    }
 
     /** One more track, below the last. @return its index */
-    int addNotifyTrack();
+    default int addNotifyTrack() {
+        return notifyLanes().addTrack();
+    }
 
     /** A new track at {@code at}, the rest moved down. @return its index */
-    int insertNotifyTrack(int at);
+    default int insertNotifyTrack(int at) {
+        return notifyLanes().insertTrack(at);
+    }
 
-    /** Removes a track; refused for the last one, and for an occupied one unless {@code withNotifies}. */
-    boolean removeNotifyTrack(int index, boolean withNotifies);
+    /**
+     * Removes a track <b>and the notifies standing on it</b> — Persona's "Remove Notify Track",
+     * which the lane's menu offers with the count in its label so the author knows what goes with
+     * it. Refused for the last track standing.
+     *
+     * @return whether it was removed
+     */
+    default boolean removeNotifyTrack(int index) {
+        return notifyLanes().removeTrack(index, true);
+    }
 
-    boolean isNotifyTrackOccupied(int index);
-
-    void renameNotifyTrack(int index, String name);
+    default void renameNotifyTrack(int index, String name) {
+        notifyLanes().renameTrack(index, name);
+    }
 
     /** Replaces the whole list and the tracks from an undo snapshot. */
-    void replaceNotifies(List<NotifyItem> snapshot, List<String> trackNames);
+    default void replaceNotifies(List<NotifyItem> snapshot, List<String> trackNames) {
+        notifyLanes().replace(snapshot, trackNames);
+    }
 
     /** The item with this event id, or null — how a preview's delivery finds its bar. */
     @Nullable
-    NotifyItem notifyById(int id);
+    default NotifyItem notifyById(int id) {
+        return notifyLanes().byId(id);
+    }
 
     /** Every distinct name a relabelable notify carries — offered again under "Add Notify...". */
-    Set<String> usedNotifyNames();
+    default Set<String> usedNotifyNames() {
+        return notifyLanes().usedNames();
+    }
 }

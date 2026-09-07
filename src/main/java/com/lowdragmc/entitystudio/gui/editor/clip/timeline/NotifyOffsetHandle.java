@@ -69,7 +69,7 @@ public final class NotifyOffsetHandle implements ITransform {
     }
 
     /** The matrix of what the notify hangs from — the bone, else the body; false when there is neither. */
-    public boolean anchorWorld(Matrix4f dest) {
+    private boolean anchorWorld(Matrix4f dest) {
         String bone = placed.bone();
         if (anchor == null || !bone.equals(anchoredBone)) {
             anchoredBone = bone;
