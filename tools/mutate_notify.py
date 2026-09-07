@@ -228,6 +228,37 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PoseBoneLocator.java",
      "        dest.set(rig.transform().localToWorld()).mul(pose.matrix(joint));\n",
      "        dest.set(pose.matrix(joint));\n"),
+
+    # ---- the VFX framework (doc 27 §9): anchors, the per-tree registry, the tree's destroy hook
+    ("*BoneAnchorTest*",
+     "a bone the rig lacks leaves the effect at the origin instead of on the body",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/BoneAnchor.java",
+     "        return body != null && ObjectAnchor.worldOf(body, dest, scratch);\n",
+     "        return false;\n"),
+
+    ("*BoneAnchorTest*",
+     "an anchor outlives its tree",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/ObjectAnchor.java",
+     "        if (tree == null || tree.isDestroyed()) {\n            return false;\n        }\n        Entity host = tree.host();\n",
+     "        if (tree == null) {\n            return false;\n        }\n        Entity host = tree.host();\n"),
+
+    ("*LiveEffectsTest*",
+     "dead handles are never pruned",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/LiveEffects.java",
+     "        live.removeIf(instance -> !instance.isAlive());\n",
+     ""),
+
+    ("*LiveEffectsTest*",
+     "stopAll drops instead of draining",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/LiveEffects.java",
+     "            instance.stop(force);\n",
+     "            instance.stop(true);\n"),
+
+    ("*LiveEffectsTest*",
+     "a destroyed tree tells nobody beside it",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
+     "            for (Runnable listener : listeners) {\n                listener.run();\n            }\n",
+     ""),
 ]
 
 

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.client.fx.FxInstance;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
@@ -20,14 +21,14 @@ import org.joml.Vector3f;
  * removes it at once ({@code DestroyComponent}). A window cut short — the animation stopped, the
  * preview rewound — closes the same way.
  *
- * <p>The executor is the window's state: returned from {@link #begin}, handed back to {@link #end}.
- * Nothing is kept on the notify, which every body playing the clip shares.
+ * <p>The {@link FxInstance} is the window's state: returned from {@link #begin}, handed back to
+ * {@link #end}. Nothing is kept on the notify, which every body playing the clip shares; the
+ * body's {@code LiveEffects} holds it too, under the notify's name, for anything that asks.
  *
  * <p>Unreal's <i>Advanced</i> variant, which pushes the window's progress into the system's user
- * parameters, is the next round (doc 27 §6-4): Photon's {@code RuntimeValue} is the slot it would
- * write.
+ * parameters, is the next round (doc 27 §6-4): {@link FxInstance#set} is the slot it would write.
  */
-public final class TimedEffectNotify extends ConfiguredStateNotify<BoneEffectExecutor> {
+public final class TimedEffectNotify extends ConfiguredStateNotify<FxInstance> {
 
     public static final String ID = "es:timed_effect";
     public static final NotifyType<TimedEffectNotify> TYPE = NotifyTypes.register(
@@ -123,16 +124,16 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<BoneEffectExe
 
     @Override
     @Nullable
-    public BoneEffectExecutor begin(NotifyContext ctx) {
+    public FxInstance begin(NotifyContext ctx) {
         return EffectNotifies.spawn(ctx, effect, bone, attached, locationOffset, rotationOffset, scale);
     }
 
     @Override
-    public void tick(NotifyContext ctx, @Nullable BoneEffectExecutor running) {
+    public void tick(NotifyContext ctx, @Nullable FxInstance running) {
     }
 
     @Override
-    public void end(NotifyContext ctx, @Nullable BoneEffectExecutor running) {
+    public void end(NotifyContext ctx, @Nullable FxInstance running) {
         if (running != null) {
             running.stop(destroyAtEnd);
         }

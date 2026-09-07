@@ -2,13 +2,18 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -243,6 +248,32 @@ public final class PrefabInstance {
     }
 
     /**
+     * <b>The matrix from this tree's space to the level's</b>, when the tree rides an entity: the
+     * entity's position, its body orientation ({@link IESEntity#esOrientation}), the half turn of
+     * {@link #toHostSpace} and the host scale — the four operations {@code ESMountRenderer.drawMounts}
+     * pushes before it draws, in that order. Identity when there is no host: a preview's tree space
+     * is its scene's world.
+     *
+     * <p>One place for it because there are several readers now — a bone locator, an effect anchor,
+     * a camera — and a transcription that drifts from the renderer's puts a thing a metre from the
+     * body it is anchored to, which no test of drawing notices.
+     */
+    public Matrix4f hostToWorld(Matrix4f dest) {
+        Entity host = this.host;
+        if (host == null) {
+            return dest.identity();
+        }
+        dest.translation((float) host.getX(), (float) host.getY(), (float) host.getZ());
+        dest.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));
+        dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
+        float scale = hostScale();
+        if (scale != 1f) {
+            dest.scale(scale);
+        }
+        return dest;
+    }
+
+    /**
      * <b>The turn between a prefab's own space and the host's</b>, in degrees.
      *
      * <p>Minecraft's models face −Z, so a body facing yaw is drawn at 180 − yaw, and a prefab has to
@@ -471,7 +502,43 @@ public final class PrefabInstance {
         // reach what it is holding
         root.attachToTree(null);
         root.destroySubtree();
+        // then whoever attached themselves to the tree from outside it — after the components, so
+        // a component's release runs while what it released into is still standing
+        List<Runnable> listeners = destroyListeners;
+        destroyListeners = null;
+        if (listeners != null) {
+            for (Runnable listener : listeners) {
+                listener.run();
+            }
+        }
     }
+
+    /** Whether {@link #destroy()} has run — after which nothing in the tree is to be trusted. */
+    public boolean isDestroyed() {
+        return destroyed;
+    }
+
+    /**
+     * Runs {@code action} once when this tree is destroyed, after its components have been told.
+     *
+     * <p>For things that stand <i>beside</i> a tree rather than in it — a client-side registry keyed
+     * on the tree, a handle in another system — and have to hear that it is gone without being a
+     * component. Runs at once if the tree is already destroyed, so a late registration cannot
+     * outlive the tree by being late.
+     */
+    public void onDestroyed(Runnable action) {
+        if (destroyed) {
+            action.run();
+            return;
+        }
+        if (destroyListeners == null) {
+            destroyListeners = new ArrayList<>(2);
+        }
+        destroyListeners.add(action);
+    }
+
+    @Nullable
+    private List<Runnable> destroyListeners;
 
     @Override
     public String toString() {

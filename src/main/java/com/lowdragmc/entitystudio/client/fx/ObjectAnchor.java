@@ -1,0 +1,62 @@
+package com.lowdragmc.entitystudio.client.fx;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.world.entity.Entity;
+import org.joml.Matrix4f;
+
+/**
+ * An object of a prefab tree — what a component's effect hangs from, and what a script may name.
+ *
+ * <p>The object's own {@code localToWorld}, lifted into the level through the tree's host when it
+ * has one. A bone object driven by an animation answers with the pose's matrix ({@code
+ * ESTransform.localToWorld} for a driven bone), so anchoring an effect to the object under
+ * {@code hand.R} and anchoring it to the bone {@code hand.R} put it in the same place; the
+ * difference is only who names it — a prefab's structure, or a skeleton-level asset.
+ */
+public final class ObjectAnchor implements EffectAnchor {
+
+    private final ESObject object;
+    private final Matrix4f scratch = new Matrix4f();
+
+    public ObjectAnchor(ESObject object) {
+        this.object = object;
+    }
+
+    public ESObject object() {
+        return object;
+    }
+
+    @Override
+    public boolean world(Matrix4f dest) {
+        return worldOf(object, dest, scratch);
+    }
+
+    @Override
+    public boolean alive() {
+        return treeAlive(object);
+    }
+
+    /** {@code object}'s matrix in the space the particles are drawn in; false once its tree is gone. */
+    static boolean worldOf(ESObject object, Matrix4f dest, Matrix4f scratch) {
+        PrefabInstance tree = object.tree();
+        if (tree == null || tree.isDestroyed()) {
+            return false;
+        }
+        dest.set(object.transform().localToWorld());
+        if (tree.host() != null) {
+            tree.hostToWorld(scratch).mul(dest, dest);
+        }
+        return true;
+    }
+
+    /** Whether the object is still in a live tree on a live host. */
+    static boolean treeAlive(ESObject object) {
+        PrefabInstance tree = object.tree();
+        if (tree == null || tree.isDestroyed()) {
+            return false;
+        }
+        Entity host = tree.host();
+        return host == null || !host.isRemoved();
+    }
+}

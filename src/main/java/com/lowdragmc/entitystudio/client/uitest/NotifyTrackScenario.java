@@ -74,7 +74,8 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String PROBE_SOUND = "minecraft:entity.experience_orb.pickup";
     /** The user's test effect: {@code ldlib2/assets/photon/fx/test.fx}, fifty ticks of particles. */
     private static final String TEST_FX = "photon:test";
-    private static final String HELD_AT = "held_at";
+    private static final String CLEAN_AT = "clean_at";
+    private static final String FRAME_CLEAN = "frame_clean_pass";
     private static final String FRAME_WITH = "frame_with_particles";
     private static final String FRAME_HELD = "frame_held_before_particles";
     private static final String SECOND_ID = "second_id";
@@ -461,14 +462,42 @@ public class NotifyTrackScenario implements UIScenario {
                 .step("point it at the test fx, a second long, removed when the window closes", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
                     TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
-                    notify.setEffect(TEST_FX);
                     notify.setDestroyAtEnd(true);
                     doc(ctx).setNotifyDuration(effect, 1f);
                     doc(ctx).notifyEdited(effect);
                     ctx.require("no particles before it plays", effects(ctx).liveParticles() == 0);
                 })
-                .step("rewind to just before it and play the preview", ctx -> {
+                // ⚠️ The clean reference is taken on a pass with NO effect on the window, at a driver
+                // time this scenario remembers and scrubs back to at the end. It used to be the frame
+                // frozen when the effect began — but the effect spawns on the body now, in the middle
+                // of the viewport, and the first particles are on screen in the very frame that is
+                // frozen; a reference that already holds some of the effect cannot say it is gone.
+                .step("play through the window once with no effect chosen, to photograph the pose halfway through it", ctx -> {
                     float from = Math.max(0f, effectNotify(ctx).time() - 0.3f);
+                    view(ctx).state().setPlayhead(from);
+                    view(ctx).preview().driver().setTime(from);
+                    view(ctx).preview().play();
+                });
+        s.timeoutMs(10_000).waitUntil("the playhead is halfway through the window", ctx -> {
+            float at = view(ctx).preview().driver().getTime();
+            ClipDocument.NotifyItem effect = effectNotify(ctx);
+            if (at < effect.time() + effect.duration() / 2f) {
+                return false;
+            }
+            view(ctx).preview().pause();
+            ctx.put(CLEAN_AT, view(ctx).preview().driver().getTime());
+            return true;
+        });
+        s.settleMs(300)
+                .step("photograph the clean pose", ctx -> {
+                    ctx.require("nothing is playing with no effect chosen", effects(ctx).liveParticles() == 0);
+                    ctx.put(FRAME_CLEAN, EsUiTest.pixelSnapshot(view(ctx).preview()));
+                })
+                .step("now point it at the test fx, rewind to just before it and play", ctx -> {
+                    ClipDocument.NotifyItem effect = effectNotify(ctx);
+                    ((TimedEffectNotify) effect.instance()).setEffect(TEST_FX);
+                    doc(ctx).notifyEdited(effect);
+                    float from = Math.max(0f, effect.time() - 0.3f);
                     view(ctx).state().setPlayhead(from);
                     view(ctx).preview().driver().setTime(from);
                     view(ctx).preview().play();
@@ -487,8 +516,25 @@ public class NotifyTrackScenario implements UIScenario {
         // the viewport is the effect, so "it showed" is a comparison against the frozen frame.
         s.step("hold the frame, and photograph it as it is", ctx -> {
             view(ctx).preview().pause();
-            ctx.put(HELD_AT, view(ctx).preview().driver().getTime());
             ctx.put(FRAME_HELD, EsUiTest.pixelSnapshot(view(ctx).preview()));
+        });
+        // the body's registry knows the effect while the window is open: by the notify's name, with
+        // the bone it hangs from — what a script's Get Montage FX answers with, and what a tree going
+        // away stops
+        s.check("the body's LiveEffects holds one instance, the window's, under the notify's name", ctx -> {
+            var effects = liveEffects(ctx);
+            var all = effects == null ? java.util.List.<com.lowdragmc.entitystudio.client.fx.FxInstance>of() : effects.all();
+            String label = effectNotify(ctx).label();
+            var byName = effects == null ? java.util.List.of() : effects.ofNotify(label);
+            ctx.log("live effects " + all + ", by name '" + label + "' " + byName.size());
+            if (all.size() != 1 || byName.size() != 1) {
+                return false;
+            }
+            var instance = all.get(0);
+            return instance.isAlive() && byName.get(0) == instance
+                    && instance.source() instanceof com.lowdragmc.entitystudio.client.fx.EffectSource.Notify notify
+                    && notify.label().equals(label) && notify.eventId() == effectNotify(ctx).id()
+                    && instance.anchor() instanceof com.lowdragmc.entitystudio.client.fx.BoneAnchor;
         });
         s.timeoutMs(10_000).waitUntil("the effect has been DRAWN: the frozen viewport changed where the particles are", ctx -> {
             int[] held = ctx.get(FRAME_HELD);
@@ -510,21 +556,26 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("particles after stop: " + live);
                     return live == 0;
                 })
-                .step("scrub back to the held frame - the same pose, and nothing playing", ctx -> {
-                    float at = ctx.get(HELD_AT);
+                .check("and the registry let go of the dead instance", ctx -> {
+                    var effects = liveEffects(ctx);
+                    ctx.log("live effects after stop: " + (effects == null ? "no registry" : effects.all()));
+                    return effects != null && effects.size() == 0;
+                })
+                .step("scrub back to the clean pose - the same driver time as the no-effect pass, and nothing playing", ctx -> {
+                    float at = ctx.get(CLEAN_AT);
                     view(ctx).state().setPlayhead(at);
                     view(ctx).preview().driver().setTime(at);
                 })
                 .settleMs(300)
-                .check("and gone from the screen as well: back at the held frame, the viewport reads as it did before the effect", ctx -> {
-                    int[] held = ctx.get(FRAME_HELD);
+                .check("and gone from the screen as well: at the clean pose the viewport reads as it did with no effect on the window", ctx -> {
+                    int[] clean = ctx.get(FRAME_CLEAN);
                     int[] with = ctx.get(FRAME_WITH);
                     int[] without = EsUiTest.pixelSnapshot(view(ctx).preview());
-                    int stillThere = EsUiTest.pixelsDiffering(held, without, 24);
+                    int stillThere = EsUiTest.pixelsDiffering(clean, without, 24);
                     int wereThere = EsUiTest.pixelsDiffering(with, without, 24);
-                    ctx.log("pixels differing: frozen frame vs now " + stillThere + ", with-particles frame vs now "
-                            + wereThere + ", of " + held.length + "; particles now " + effects(ctx).liveParticles());
-                    return held.length == without.length && stillThere < 150 && wereThere > 150;
+                    ctx.log("pixels differing: clean pass vs now " + stillThere + ", with-particles frame vs now "
+                            + wereThere + ", of " + clean.length + "; particles now " + effects(ctx).liveParticles());
+                    return clean.length == without.length && stillThere < 150 && wereThere > 150;
                 })
                 .step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
@@ -1037,6 +1088,14 @@ public class NotifyTrackScenario implements UIScenario {
         for (UIElement child : element.getChildren()) {
             collectRows(child, type, out);
         }
+    }
+
+    /** The preview body's effect registry, or null when nothing has registered there yet. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.client.fx.LiveEffects liveEffects(TestContext ctx) {
+        var root = view(ctx).preview().previewRoot();
+        var tree = root == null ? null : root.tree();
+        return tree == null ? null : com.lowdragmc.entitystudio.client.fx.LiveEffects.existing(tree);
     }
 
     /** The one Timed Effect notify in the document, or null. */

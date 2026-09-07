@@ -1,7 +1,14 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.client.fx.AnchoredEffectExecutor;
+import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
+import com.lowdragmc.entitystudio.client.fx.EffectSource;
+import com.lowdragmc.entitystudio.client.fx.FxInstance;
+import com.lowdragmc.entitystudio.client.fx.LiveEffects;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
@@ -72,10 +79,13 @@ final class EffectNotifies {
     /**
      * Plays {@code effect} for this delivery, or returns null when there is nowhere to play it: the
      * wrong side, an id no {@code .fx} answers to, a preview that installed no scene.
+     *
+     * <p>The instance is registered with the body's {@link LiveEffects} under the notify's
+     * identity, so a script can find it again by the notify's name and a tree going away stops it.
      */
     @Nullable
-    static BoneEffectExecutor spawn(NotifyContext ctx, String effect, String bone, boolean attached,
-                                    Vector3f offset, Vector3f rotationDegrees, Vector3f scale) {
+    static FxInstance spawn(NotifyContext ctx, String effect, String bone, boolean attached,
+                            Vector3f offset, Vector3f rotationDegrees, Vector3f scale) {
         NotifyEnvironment env = ctx.env();
         if (!ClientNotifies.deliversHere(env)) {
             return null;
@@ -99,14 +109,21 @@ final class EffectNotifies {
             }
             level = host.level();
         }
-        BoneEffectExecutor executor = new BoneEffectExecutor(fx, level, ctx.bones(), bone, host, attached);
+        ESObject body = ctx.host() instanceof ESObject object ? object : null;
+        AnchoredEffectExecutor executor = new AnchoredEffectExecutor(fx, level,
+                new BoneAnchor(ctx.bones(), bone, host, body), attached);
         executor.setOffset(new Vector3f(offset));
         executor.setRotation(new Quaternionf().rotationXYZ(
                 (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y),
                 (float) Math.toRadians(rotationDegrees.z)));
         executor.setScale(new Vector3f(scale));
+        FxInstance instance = new FxInstance(executor, EffectSource.notify(ctx));
         executor.start();
-        return executor;
+        PrefabInstance tree = body == null ? null : body.tree();
+        if (tree != null) {
+            LiveEffects.of(tree).register(instance);
+        }
+        return instance;
     }
 
     /** {@code a/b/c} → {@code c}. */

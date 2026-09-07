@@ -4,9 +4,7 @@ import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import net.minecraft.world.entity.Entity;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 
 /**
  * Where a joint of a posed skeleton is <b>in the world</b> — what a notify that attaches a sound
@@ -25,6 +23,7 @@ import org.joml.Quaternionf;
 public final class PoseBoneLocator implements BoneLocator {
 
     private final IPoseSource source;
+    private final Matrix4f hostMatrix = new Matrix4f();
 
     public PoseBoneLocator(IPoseSource source) {
         this.source = source;
@@ -44,23 +43,9 @@ public final class PoseBoneLocator implements BoneLocator {
         }
         dest.set(rig.transform().localToWorld()).mul(pose.matrix(joint));
         PrefabInstance tree = rig.tree();
-        Entity host = tree == null ? null : tree.host();
-        if (host != null) {
-            hostToWorld(tree, host).mul(dest, dest);
+        if (tree != null && tree.host() != null) {
+            tree.hostToWorld(hostMatrix).mul(dest, dest);
         }
         return true;
-    }
-
-    /** The matrix the renderer draws a mount through: position, body orientation, the model's half turn, the host scale. */
-    static Matrix4f hostToWorld(PrefabInstance tree, Entity host) {
-        Matrix4f world = new Matrix4f().translation(
-                (float) host.getX(), (float) host.getY(), (float) host.getZ());
-        world.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));
-        world.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
-        float scale = tree.hostScale();
-        if (scale != 1f) {
-            world.scale(scale);
-        }
-        return world;
     }
 }
