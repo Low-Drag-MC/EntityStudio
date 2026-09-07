@@ -92,7 +92,34 @@ public final class PrefabInstance {
         this.playGate = env.playGate;
         this.controls = env.controls;
         this.editor = env.editor;
+        if (host != null && !host.level().isClientSide()) {
+            demoteClientOnly(root);
+        }
         root.attachToTree(this);
+    }
+
+    /**
+     * A server tree carries no {@link ESComponentType#clientOnly() client-only} component: each one
+     * becomes an {@link UnknownComponent} with its data intact — the shape a dedicated server, which
+     * never registers the type, has always had.
+     *
+     * <p>⚠️ Before {@code attachToTree}, which is what enables components. The integrated server
+     * runs in the client's process and sees the client's registry, so without this it built the
+     * real FX player on the server thread, enabled it, and had it ask Photon for an effect —
+     * shaders compiled off the render thread, every Photon material broken for the session. The
+     * side is decided here, from the host's level, not from which classes happen to be loaded.
+     */
+    private static void demoteClientOnly(ESObject root) {
+        root.forEachInSubtree(object -> {
+            for (ESComponent component : java.util.List.copyOf(object.components())) {
+                if (component instanceof UnknownComponent || !component.componentType().isClientOnly()) {
+                    continue;
+                }
+                UnknownComponent standIn = new UnknownComponent(component.type());
+                standIn.deserialize(component.serialize());
+                object.replaceComponentBeforeAttach(component, standIn);
+            }
+        });
     }
 
     // ---- construction ----

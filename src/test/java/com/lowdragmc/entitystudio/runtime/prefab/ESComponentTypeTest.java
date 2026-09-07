@@ -300,6 +300,45 @@ class ESComponentTypeTest {
         assertTrue(plain.declaresTheSameAs(ESComponentType.of("es_test_probe", Probe::new)));
     }
 
+    /** The same guard for the side declaration — the one an FX player carries. */
+    @Test
+    void twoDeclarationsThatDifferOnlyInClientOnlyAreNotTheSame() {
+        ESComponentType plain = ESComponentType.of("es_test_probe", Probe::new);
+        ESComponentType clientOnly = ESComponentType.of("es_test_probe", Probe::new).clientOnly();
+
+        assertFalse(plain.isClientOnly());
+        assertTrue(clientOnly.isClientOnly());
+        assertFalse(plain.declaresTheSameAs(clientOnly),
+                "or a second registration could declare a kind client-only and have it quietly dropped");
+    }
+
+    // ---- what stands in for a kind this installation has no class for ----
+
+    /**
+     * <b>A copy keeps an unknown kind as a load does.</b>
+     *
+     * <p>{@code deepCopy} used to ask the registry for a fresh instance and, getting none, drop the
+     * component — so a prefab template that had faithfully kept a stand-in handed out instances
+     * without it. A server instantiating a prefab with a client-only component on it is exactly
+     * that path.
+     */
+    @Test
+    void aDeepCopyKeepsAnUnknownComponentAndItsBytes() {
+        ESObject object = new ESObject("o");
+        UnknownComponent unknown = new UnknownComponent("es_test_nobody_registered_this");
+        net.minecraft.nbt.CompoundTag payload = new net.minecraft.nbt.CompoundTag();
+        payload.putString("note", "keep me");
+        unknown.deserialize(payload);
+        object.addComponent(unknown);
+
+        ESObject copy = object.deepCopy();
+
+        assertEquals(1, copy.components().size(), "kept, not dropped");
+        assertTrue(copy.components().get(0) instanceof UnknownComponent);
+        assertEquals("es_test_nobody_registered_this", copy.components().get(0).type());
+        assertEquals("keep me", copy.components().get(0).serialize().getString("note"));
+    }
+
     /**
      * The one that ships: a player input component cannot bind a key on its own.
      *

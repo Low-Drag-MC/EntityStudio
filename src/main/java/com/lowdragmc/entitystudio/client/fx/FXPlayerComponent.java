@@ -179,11 +179,6 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
         if (tree == null || effect.isEmpty()) {
             return;
         }
-        ResourceLocation id = ResourceLocation.tryParse(effect);
-        FX fx = id == null ? null : FXHelper.getFX(id);
-        if (fx == null) {
-            return;
-        }
         Level level = levelOf(tree);
         if (level == null) {
             if (!warnedNoLevel) {
@@ -192,6 +187,18 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
                         "FX Player on '{}' has no level to play into: the tree rides no entity and no preview bound one",
                         object.name());
             }
+            return;
+        }
+        // ⚠️ The level is asked BEFORE Photon is: a server tree never carries this component
+        // (PrefabInstance demotes a client-only kind), and this is the second lock on the same door
+        // — Photon loading an FX compiles shaders, and off the render thread that poisons every
+        // material it has. An editor preview's dummy level counts as the client, which it is.
+        if (!level.isClientSide()) {
+            return;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(effect);
+        FX fx = id == null ? null : FXHelper.getFX(id);
+        if (fx == null) {
             return;
         }
         AnchoredEffectExecutor executor = new AnchoredEffectExecutor(fx, level, new ObjectAnchor(object), attached);

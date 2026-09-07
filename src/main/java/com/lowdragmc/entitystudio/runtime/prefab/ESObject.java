@@ -976,15 +976,36 @@ public class ESObject {
         copy.transform.copyFrom(transform);
         for (ESComponent component : components) {
             ESComponent clone = ESComponents.create(component.type());
-            if (clone != null) {
-                clone.deserialize(component.serialize());
-                copy.addComponent(clone);
+            if (clone == null) {
+                // ⚠️ kept, not dropped: a kind this installation has no class for rides through a
+                // copy as it rides through a load — see UnknownComponent. Dropping it here made an
+                // instance of a prefab lose what its template had faithfully kept
+                clone = new UnknownComponent(component.type());
             }
+            clone.deserialize(component.serialize());
+            copy.addComponent(clone);
         }
         for (ESObject child : children) {
             copy.addChild(child.copyInto(remap));
         }
         return copy;
+    }
+
+    /**
+     * Swaps a component for a stand-in in the same slot, <b>before the tree is live</b> — what a
+     * server tree does to a {@link ESComponentType#clientOnly() client-only} kind. No hooks run on
+     * either: the outgoing one was never attached to a tree, and the stand-in has nothing to run.
+     */
+    void replaceComponentBeforeAttach(ESComponent current, ESComponent replacement) {
+        int at = components.indexOf(current);
+        if (at < 0) {
+            return;
+        }
+        components.set(at, replacement);
+        current.setOwner(null);
+        replacement.setOwner(this);
+        bumpStructure();
+        invalidateSubtreeComponents();
     }
 
     // ---- serialization (recursive; the NBT shape is the stable contract) ----

@@ -60,10 +60,17 @@ public final class ClientFxPlayback implements FxPlayback {
     @Nullable
     private static FxHandle spawn(PrefabInstance tree, String fx, EffectAnchor anchor, boolean attached,
                                   Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag) {
+        // ⚠️ The tree's side first, Photon second. This playback is installed process-wide, so a
+        // script on the INTEGRATED server reaches it too; a server tree gets the dedicated server's
+        // answer — nothing here draws — rather than an FX loaded on the server thread, which
+        // compiles shaders off the render thread and breaks every Photon material for the session.
+        Level level = FXPlayerComponent.levelOf(tree);
+        if (level == null || !level.isClientSide()) {
+            return null;
+        }
         ResourceLocation id = fx == null || fx.isEmpty() ? null : ResourceLocation.tryParse(fx);
         FX effect = id == null ? null : FXHelper.getFX(id);
-        Level level = FXPlayerComponent.levelOf(tree);
-        if (effect == null || level == null) {
+        if (effect == null) {
             return null;
         }
         AnchoredEffectExecutor executor = new AnchoredEffectExecutor(effect, level, anchor, attached);

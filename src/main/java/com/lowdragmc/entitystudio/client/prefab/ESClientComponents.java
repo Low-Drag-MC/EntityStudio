@@ -43,12 +43,17 @@ public final class ESClientComponents {
         // the client-only types: presentation, and nothing a server could do with them
         // several per object, as Unreal hangs several Niagara components off one actor: one player
         // per effect, each with its own switch — the registry of live effects is keyed by the
-        // component instance, so nothing merges them
+        // component instance, so nothing merges them.
+        // ⚠️ clientOnly, and registering it from here is not what keeps it off the server: the
+        // integrated server shares this registry, built the real component on its own thread and
+        // asked Photon for an FX there, which compiled shaders off the render thread and broke every
+        // Photon material for the session. The flag makes a server TREE demote it (PrefabInstance).
         ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
                         com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE,
                         com.lowdragmc.entitystudio.client.fx.FXPlayerComponent::new)
                 .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
-                .allowMultiple());
+                .allowMultiple()
+                .clientOnly());
         ComponentIcons.register(ESComponents.of(com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE),
                 Icons.GRADIENT);
         // by type object, not by string: a typo used to mean "silently never drawn", and the two

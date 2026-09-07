@@ -33,6 +33,11 @@ public final class HostToWorldGameTest {
     /** A pig that moved one block along +x and turned a quarter turn since its last tick. */
     private static Pig pigMidStride(GameTestHelper helper) {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+        // ⚠️ Near the origin, whatever the batch put this structure: the host matrix is floats, and
+        // at the fourteen million blocks out where a late batch lands, a float's step is a whole
+        // block — half a block back cannot be told from the tick itself. (That is also why this
+        // test failed one run in three before this line.) Nothing here needs the pig in bounds.
+        pig.setPos(100.5, pig.getY(), 100.5);
         pig.xo = pig.getX() - 1.0;
         pig.yo = pig.getY();
         pig.zo = pig.getZ();

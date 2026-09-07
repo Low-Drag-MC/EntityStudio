@@ -302,6 +302,14 @@ GAMETEST_MUTATIONS = [
      "    public void afterFrame(float deltaSeconds) {\n        if (!frameDispatchPending) {\n            return;\n        }\n",
      "    public void afterFrame(float deltaSeconds) {\n        if (true) {\n            return;\n        }\n"),
 
+    # doc 27 §9.8: a server tree demotes a client-only kind to an UnknownComponent, whatever the
+    # registry holds — the integrated server shares the client's (ClientOnlyComponentGameTest).
+    # es_fx_player_world is the end-to-end: against this mutant its server-side check went red.
+    ("the server tree keeps the client's kind",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
+     "        if (host != null && !host.level().isClientSide()) {\n            demoteClientOnly(root);\n        }\n",
+     ""),
+
     # doc 27 §9.6: the host matrix at the frame's position, not the tick's (HostToWorldGameTest)
     ("the host matrix ignores the frame and sits on the tick",
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",

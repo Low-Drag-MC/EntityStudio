@@ -100,6 +100,7 @@ public final class ESComponentType {
     private String displayName;
     private String category = STRUCTURE;
     private boolean allowsMultiple;
+    private boolean clientOnly;
     private List<String> companions = List.of();
     private int tickOrder = TickOrder.DEFAULT;
     private int frameOrder = TickOrder.DEFAULT;
@@ -165,6 +166,25 @@ public final class ESComponentType {
      */
     public ESComponentType allowMultiple() {
         this.allowsMultiple = true;
+        return this;
+    }
+
+    /**
+     * A kind that exists on the side that draws and nowhere else — an FX player, a component that
+     * owns a particle runtime. <b>A server tree never carries one</b>: it gets an
+     * {@link UnknownComponent} standing in with the data intact, exactly what a dedicated server
+     * (which never registers the type) gets.
+     *
+     * <p>⚠️ Registering such a type from client setup alone is <i>not</i> enough to keep it off the
+     * server, and that is why this flag exists. The registry is process-wide, and a single-player
+     * game runs its server in the same process: the integrated server loaded a prefab, found the
+     * client's type in the registry, built the real component on the <b>server thread</b> and
+     * enabled it — which asked Photon for an FX, which compiled shaders from the wrong thread and
+     * left every Photon material broken for the rest of the session. The side is the tree's, not
+     * the process's; see {@code PrefabInstance}.
+     */
+    public ESComponentType clientOnly() {
+        this.clientOnly = true;
         return this;
     }
 
@@ -256,6 +276,11 @@ public final class ESComponentType {
         return allowsMultiple;
     }
 
+    /** Whether a server tree replaces this kind with an {@link UnknownComponent} — see {@link #clientOnly()}. */
+    public boolean isClientOnly() {
+        return clientOnly;
+    }
+
     /** Lower runs first, across every mount on an entity — see {@link #tickOrder(int)}. */
     public int tickOrder() {
         return tickOrder;
@@ -282,6 +307,7 @@ public final class ESComponentType {
      */
     boolean declaresTheSameAs(ESComponentType other) {
         return allowsMultiple == other.allowsMultiple
+                && clientOnly == other.clientOnly
                 && companions.equals(other.companions)
                 && tickOrder == other.tickOrder
                 && frameOrder == other.frameOrder

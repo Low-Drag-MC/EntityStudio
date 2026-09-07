@@ -1036,6 +1036,22 @@ public final class EsFixtures {
         return writePrefab("PrefabTest", root);
     }
 
+    /**
+     * The fox with an FX Player on a child object, playing the user's test effect on enable and
+     * looping — the in-world half of {@code es_fx_player}: a prefab the integrated server loads too.
+     */
+    public static ResourceLocation createFxPlayerPrefab() {
+        ESObject root = importFox("FxSubject");
+        ESObject emitter = new ESObject("Emitter");
+        root.addChild(emitter);
+        emitter.transform().localPosition().set(0f, 1f, 0f);
+        var player = new com.lowdragmc.entitystudio.client.fx.FXPlayerComponent();
+        player.setEffect("photon:test");
+        player.setLoop(true);   // fifty ticks of particles, again and again: alive whenever a check asks
+        emitter.addComponent(player);
+        return writePrefab("FxSubject", root);
+    }
+
     private static ESObject importFox(String name) {
         String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
         var source = sourceRef == null ? null : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
