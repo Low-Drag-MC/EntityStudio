@@ -35,7 +35,7 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
     private String effect = "";
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
-    private String bone = "";
+    private com.lowdragmc.entitystudio.core.skeleton.BoneName bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY;
 
     @Configurable(name = "es.notify.location_offset", tips = "es.notify.location_offset.tips")
     private Vector3f locationOffset = new Vector3f();
@@ -66,12 +66,12 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
 
     @Override
     public String bone() {
-        return bone;
+        return bone.name();
     }
 
     @Override
     public void setBone(String bone) {
-        this.bone = bone == null ? "" : bone;
+        this.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
     }
 
     public boolean attached() {
@@ -131,6 +131,6 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
 
     @Override
     public void notify(NotifyContext ctx) {
-        EffectNotifies.spawn(ctx, effect, bone, attached, locationOffset, rotationOffset, scale);
+        EffectNotifies.spawn(ctx, effect, bone.name(), attached, locationOffset, rotationOffset, scale);
     }
 }

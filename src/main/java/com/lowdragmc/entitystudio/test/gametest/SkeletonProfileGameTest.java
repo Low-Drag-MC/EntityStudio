@@ -568,10 +568,10 @@ public final class SkeletonProfileGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDropOffersOnlyWhatTheTargetCanRead(GameTestHelper helper) {
         var RIG = com.lowdragmc.entitystudio.gui.editor.animgraph.RigDrop.class;
-        var bone = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem.bone("spine");
-        var mask = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
+        var bone = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem.bone("spine");
+        var mask = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem
                 .profile("Upper", BlendProfileMode.BLEND_MASK);
-        var timing = com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem
+        var timing = com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem
                 .profile("Timing", BlendProfileMode.TIME_FACTOR);
 
         assertEq(helper, "a bone is a bone", "spine",

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import org.joml.Vector3f;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -53,6 +54,8 @@ public class MontageEditorScenario implements UIScenario {
     private static final String PUSHED = "details_pushed";
     private static final String BOX_FROM = "box_from";
     private static final String BOX_TO = "box_to";
+    private static final String DRAG_BONE = "drag_bone";
+    private static final String HISTORY_BEFORE_DROP = "history_before_drop";
     private static final String SLOTS_BEFORE = "slots_before";
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
@@ -329,6 +332,93 @@ public class MontageEditorScenario implements UIScenario {
                             && target instanceof com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle
                             && bar;
                 });
+        // the Skeleton pane lists the previewed rig, filters it, and a row dragged onto the effect's
+        // Bone field names the bone — no typing, no typo; a name the rig has not got is flagged
+        s.step("bring the Skeleton pane up", ctx -> {
+                    var parent = view(ctx).skeletonPanel().getParent();
+                    ctx.require("the skeleton pane is docked in a view",
+                            parent instanceof com.lowdragmc.lowdraglib2.editor.ui.View);
+                    var pane = (com.lowdragmc.lowdraglib2.editor.ui.View) parent;
+                    ctx.require("that view is in a container", pane.getViewContainer() != null);
+                    pane.getViewContainer().selectView(pane);
+                })
+                .settleMs(300);
+        // the rows follow the previewed rig, which resolves on its own frame; the pane builds them
+        // on its first ticks after it is shown
+        s.timeoutMs(5_000).waitUntil("it lists every bone of the previewed rig", ctx -> {
+            var rig = view(ctx).preview().previewedSkeleton();
+            var tree = view(ctx).skeletonPanel().tree();
+            var rows = tree.bonesForTest();
+            ctx.log("rig " + (rig == null ? "none" : rig.jointCount() + " joints") + ", tree built from "
+                    + (tree.rigForTest() == null ? "none" : "a rig") + ", rows " + rows.size());
+            return rig != null && tree.rigForTest() == rig && rows.size() == rig.jointCount();
+        });
+        s.step("filter it to the root bone's name", ctx -> {
+                    var rig = view(ctx).preview().previewedSkeleton();
+                    ctx.require("a rig is previewed", rig != null);
+                    String root = "";
+                    for (int i = 0; i < rig.jointCount(); i++) {
+                        if (rig.joint(i).parent() < 0) {
+                            root = rig.joint(i).name();
+                            break;
+                        }
+                    }
+                    ctx.put(DRAG_BONE, root);
+                    view(ctx).skeletonPanel().tree().searchField().setValue(root, true);
+                })
+                .settleMs(300)
+                .check("the filter leaves the match and nothing that does not contain it", ctx -> {
+                    var rows = view(ctx).skeletonPanel().tree().bonesForTest();
+                    String root = ctx.get(DRAG_BONE);
+                    ctx.log("filtered by '" + root + "': " + rows);
+                    return rows.contains(root) && rows.stream().allMatch(r -> r.toLowerCase().contains(root.toLowerCase()));
+                })
+                .step("clear the filter", ctx -> view(ctx).skeletonPanel().tree().searchField().setValue("", true))
+                .settleMs(300)
+                .step("remember the history depth before the drop", ctx ->
+                        ctx.put(HISTORY_BEFORE_DROP, EsUiTest.editor(ctx).historyView.getUndoStack().size()));
+        EsUiTest.drag(s, "drag the root bone's row onto the effect's Bone field",
+                ctx -> {
+                    var bounds = ctx.el("#es_montage_bone_" + ctx.<String>get(DRAG_BONE)).bounds();
+                    return new float[]{bounds.centerX(), bounds.centerY()};
+                },
+                ctx -> {
+                    var row = boneRow(ctx);
+                    ctx.require("the effect's Bone field is in Details", row != null);
+                    return new float[]{row.textField.getPositionX() + row.textField.getSizeWidth() / 2f,
+                            row.textField.getPositionY() + row.textField.getSizeHeight() / 2f};
+                });
+        s.settleMs(300)
+                .check("the notify names that bone now, the field shows it, and the rig knows it", ctx -> {
+                    var effect = playEffect(ctx);
+                    var row = boneRow(ctx);
+                    String bone = ctx.get(DRAG_BONE);
+                    ctx.log("bone '" + (effect == null ? "-" : effect.bone()) + "', field '"
+                            + (row == null ? "-" : row.textField.getText()) + "', unknown " + (row != null && row.isUnknown()));
+                    return effect != null && effect.bone().equals(bone) && row != null
+                            && row.textField.getText().equals(bone) && !row.isUnknown();
+                })
+                .check("the drop is one undo step", ctx -> {
+                    int before = ctx.get(HISTORY_BEFORE_DROP);
+                    int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                    ctx.log("undo stack across the drop: " + before + " -> " + now);
+                    return now == before + 1;
+                })
+                .step("give it a bone no rig has", ctx -> {
+                    var item = playEffectItem(ctx);
+                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setBone("nope_bone");
+                    doc(ctx).notifyEdited(item);
+                })
+                .settleMs(300)
+                .check("the field says so", ctx -> {
+                    var row = boneRow(ctx);
+                    ctx.log("field '" + (row == null ? "-" : row.textField.getText()) + "', unknown " + (row != null && row.isUnknown()));
+                    return row != null && row.textField.getText().equals("nope_bone") && row.isUnknown();
+                })
+                .step("bring Basic Settings back up", ctx -> {
+                    var pane = (com.lowdragmc.lowdraglib2.editor.ui.View) view(ctx).basicSettings().getParent();
+                    pane.getViewContainer().selectView(pane);
+                });
         EsUiTest.clickPoint(s, "click the second section marker instead", ctx -> sectionPoint(ctx, 1));
         s.settleMs(300)
                 .check("the gizmo went with the selection, bar and all", ctx -> {
@@ -336,6 +426,13 @@ public class MontageEditorScenario implements UIScenario {
                     boolean bar = view(ctx).preview().sceneEditor().gizmoBar.isDisplayed();
                     ctx.log("gizmo " + target + ", bar shown " + bar);
                     return target == null && !bar;
+                })
+                .step("undo the drop", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("the bone is empty again", ctx -> {
+                    var effect = playEffect(ctx);
+                    ctx.log("bone after undo '" + (effect == null ? "-" : effect.bone()) + "'");
+                    return effect != null && effect.bone().isEmpty();
                 })
                 .step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
@@ -1320,6 +1417,31 @@ public class MontageEditorScenario implements UIScenario {
         List<NumberConfigurator> found = new java.util.ArrayList<>();
         collectRows(view(ctx).details(), NumberConfigurator.class, found);
         return found;
+    }
+
+    /** The one Play Effect notify in the document, or null. */
+    @Nullable
+    private static ClipDocument.NotifyItem playEffectItem(TestContext ctx) {
+        for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+            if (item.instance() instanceof com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static com.lowdragmc.entitystudio.client.notify.PlayEffectNotify playEffect(TestContext ctx) {
+        ClipDocument.NotifyItem item = playEffectItem(ctx);
+        return item == null ? null : (com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance();
+    }
+
+    /** The Bone field of whatever the Details pane is showing, or null. */
+    @Nullable
+    private static com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator boneRow(TestContext ctx) {
+        List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> rows = new java.util.ArrayList<>();
+        collectRows(view(ctx).details(), com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator.class, rows);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private static <T> void collectRows(UIElement element, Class<T> type, List<T> out) {

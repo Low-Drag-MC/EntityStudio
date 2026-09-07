@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;

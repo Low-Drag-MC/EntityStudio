@@ -1318,6 +1318,12 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton() {
+        return host.preview().skeleton();
+    }
+
+    @Override
     public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
                                @Nullable TimelineHost.GizmoDrag drag) {
         host.preview().focusTransform(target, drag);

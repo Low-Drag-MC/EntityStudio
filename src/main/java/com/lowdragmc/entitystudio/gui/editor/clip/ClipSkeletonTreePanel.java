@@ -2,24 +2,18 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.AdditiveTrackEditor;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonTreePanel;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-import javax.annotation.Nonnull;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -30,18 +24,19 @@ import java.util.Set;
  * having — it is the only place that shows the difference between "this clip animates that joint"
  * and "that joint exists on the rig you are previewing it with", and a clip authored for another
  * rig looks exactly like a broken one until you can see that.
+ *
+ * <p>The tree itself is the {@link SkeletonTreePanel} every editor shares — filter, drag, expanded
+ * rig; what this tab adds is the colouring ({@link #rowColour}), the click that focuses a bone, and
+ * a menu that adds a correction track.
  */
 public class ClipSkeletonTreePanel extends UIElement {
 
     private final ClipEditorState state;
     private final ClipEditorView view;
     private final ClipPreviewPanel preview;
-    private final TreeList<JointNode> tree = new TreeList<>();
+    private final SkeletonTreePanel tree;
     private final Label emptyMessage = new Label();
 
-    /** The rig the rows were built from, so a preview model swap rebuilds them and nothing else does. */
-    @Nullable
-    private Skeleton builtFrom;
     /** Animated joints as of the last build — the highlight has to follow keys being added. */
     private Set<String> animatedWhenBuilt = Set.of();
     /** Joints the previewed meshes are skinned to, as of the last build. See {@link #rowColour}. */
@@ -61,48 +56,30 @@ public class ClipSkeletonTreePanel extends UIElement {
         emptyMessage.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         emptyMessage.layout(l -> l.widthPercent(100));
 
-        tree.setNodeUISupplier(node -> {
-            UIElement row = new UIElement();
-            row.layout(l -> {
-                l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
-                l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
-                l.gapAll(2);
-            });
-            Label label = new Label();
-            label.setValue(Component.literal(node.getKey()));
-            boolean weighted = weightedWhenBuilt.isEmpty() || weightedWhenBuilt.contains(node.getKey());
-            boolean animated = animatedWhenBuilt.contains(node.getKey());
-            label.textStyle(style -> style.textColor(rowColour(weighted, animated)));
-            if (!weighted) {
-                label.style(style -> style.tooltips(
-                        Component.translatable("es.clip.skeleton.not_weighted")));
-            } else if (!animated) {
-                label.style(style -> style.tooltips(
-                        Component.translatable("es.clip.skeleton.not_animated")));
-            }
-            row.addChild(label);
-            row.setId("es_clip_joint_" + node.getKey());
-            return row;
-        });
-        // ⚠️ An EMPTY selection is still a click on a bone. TreeList's click handler removes a node
-        // that was already selected and then fires this anyway ({@code TreeList.onNodeClicked}), so
-        // dropping the empty case would make clicking the bone you are already on do nothing — and
-        // that click is exactly how an author gets the Details pane back off a keyframe.
-        tree.setOnSelectedChanged(selected -> {
-            String joint = selected.stream().findFirst().map(JointNode::getKey)
-                    .orElseGet(state::focusedJoint);
-            if (joint != null) {
-                selectJoint(joint);
-            }
-        });
-        tree.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 1) {
-                JointNode hovered = tree.getHoveredNode();
-                if (hovered != null) {
-                    openMenu(hovered.getKey(), e.x, e.y);
-                }
-            }
-        });
+        tree = new SkeletonTreePanel(preview::skeleton, "es_clip_joint_")
+                .decorateRows((joint, row, label) -> {
+                    boolean weighted = weightedWhenBuilt.isEmpty() || weightedWhenBuilt.contains(joint);
+                    boolean animated = animatedWhenBuilt.contains(joint);
+                    label.textStyle(style -> style.textColor(rowColour(weighted, animated)));
+                    if (!weighted) {
+                        label.style(style -> style.tooltips(
+                                Component.translatable("es.clip.skeleton.not_weighted")));
+                    } else if (!animated) {
+                        label.style(style -> style.tooltips(
+                                Component.translatable("es.clip.skeleton.not_animated")));
+                    }
+                })
+                // ⚠️ An EMPTY selection is still a click on a bone — the tree removes a node that
+                // was already selected and reports null — so clicking the bone you are already on
+                // still puts the Details pane back on it, which is how an author gets it back off a
+                // keyframe.
+                .onSelect(joint -> {
+                    String pick = joint != null ? joint : state.focusedJoint();
+                    if (pick != null) {
+                        selectJoint(pick);
+                    }
+                })
+                .menu(this::openMenu);
 
         ScrollerView scroller = new ScrollerView();
         scroller.scrollerStyle(style -> style.mode(ScrollerMode.BOTH));
@@ -114,7 +91,7 @@ public class ClipSkeletonTreePanel extends UIElement {
         scroller.addScrollViewChild(emptyMessage);
         addChild(scroller);
 
-        addEventListener(UIEvents.TICK, e -> rebuildIfRigChanged());
+        addEventListener(UIEvents.TICK, e -> tick());
     }
 
     /**
@@ -146,7 +123,12 @@ public class ClipSkeletonTreePanel extends UIElement {
 
     /** What the tree itself has selected — a test hook; see the click handling above. */
     public java.util.List<String> selectionForTest() {
-        return tree.getSelected().stream().map(JointNode::getKey).toList();
+        return tree.selectionForTest();
+    }
+
+    /** The shared tree, for a test that drags a row off it. */
+    public SkeletonTreePanel tree() {
+        return tree;
     }
 
     /** Called when the document or the selection moved; only the highlight can be affected. */
@@ -154,7 +136,7 @@ public class ClipSkeletonTreePanel extends UIElement {
         Set<String> animated = state.document.animatedJoints();
         if (!animated.equals(animatedWhenBuilt)) {
             animatedWhenBuilt = animated;
-            builtFrom = null;   // force the rows to be rebuilt with the new colouring
+            tree.invalidateRows();   // the rows are rebuilt with the new colouring
         }
     }
 
@@ -163,30 +145,18 @@ public class ClipSkeletonTreePanel extends UIElement {
         return preview.weightedJoints().contains(jointName);
     }
 
-    private void rebuildIfRigChanged() {
-        Skeleton skeleton = preview.skeleton();
+    private void tick() {
         // ⚠️ The rig and the meshes do not resolve on the same frame. Watching only the skeleton
         // meant the tree could be built while nothing was skinned yet, and every bone would stay
         // "no mesh is skinned to this" for the life of the tab. The weighted set is cached against
-        // the tree that produced it, so asking every tick is a reference compare after the first.
+        // the rows that used it, so asking every tick is a reference compare after the first.
         Set<String> weighted = preview.weightedJoints();
-        if (skeleton == builtFrom && weighted.equals(weightedWhenBuilt)) {
-            return;
+        if (!weighted.equals(weightedWhenBuilt)) {
+            weightedWhenBuilt = weighted;
+            tree.invalidateRows();
         }
-        builtFrom = skeleton;
-        animatedWhenBuilt = state.document.animatedJoints();
-        weightedWhenBuilt = weighted;
+        Skeleton skeleton = preview.skeleton();
         emptyMessage.setDisplay(skeleton == null);
-        tree.setDisplay(skeleton != null);
-        if (skeleton == null) {
-            tree.setRoot(null);
-            return;
-        }
-        JointNode root = JointNode.rootOf(skeleton);
-        tree.setRoot(root);
-        if (root != null) {
-            tree.expandNode(root);
-        }
     }
 
     /**
@@ -226,63 +196,5 @@ public class ClipSkeletonTreePanel extends UIElement {
                 view.edit("es.clip.edit.clear_joint",
                         () -> state.document.removeAdditiveJoint(jointName)));
         editor.openMenu(this, x, y, menu);
-    }
-
-    // ------------------------------------------------------------------ tree model
-
-    /**
-     * A joint of the previewed rig. Value-equal over (parent chain, dimension, name) — the
-     * {@code ESObjectTreeNode} pattern, and what lets {@link TreeList}'s expansion and selection
-     * sets survive the nodes being recreated on every {@code getChildren()}.
-     */
-    @EqualsAndHashCode
-    public static final class JointNode implements ITreeNode<String, Void> {
-        @EqualsAndHashCode.Exclude
-        private final Skeleton skeleton;
-        @EqualsAndHashCode.Exclude
-        private final int index;
-        @Nullable
-        @Getter
-        private final JointNode parent;
-        @Getter
-        private final int dimension;
-        @Getter
-        private final String key;
-
-        private JointNode(Skeleton skeleton, int index, @Nullable JointNode parent) {
-            this.skeleton = skeleton;
-            this.index = index;
-            this.parent = parent;
-            this.dimension = parent == null ? 0 : parent.dimension + 1;
-            this.key = skeleton.joint(index).name();
-        }
-
-        /** The first parentless joint. A rig with several roots shows the first; none means no rig. */
-        @Nullable
-        static JointNode rootOf(Skeleton skeleton) {
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() < 0) {
-                    return new JointNode(skeleton, i, null);
-                }
-            }
-            return null;
-        }
-
-        @Override
-        public @Nullable Void getContent() {
-            return null;
-        }
-
-        @Override
-        @Nonnull
-        public List<JointNode> getChildren() {
-            List<JointNode> children = new ArrayList<>();
-            for (int i = 0; i < skeleton.jointCount(); i++) {
-                if (skeleton.joint(i).parent() == index) {
-                    children.add(new JointNode(skeleton, i, this));
-                }
-            }
-            return children;
-        }
     }
 }

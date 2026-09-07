@@ -494,6 +494,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         if (notify.instance() instanceof IConfigurable configurable) {
             ConfiguratorGroup props = new ConfiguratorGroup(notify.type().langKey(), false);
             configurable.buildConfigurator(props);
+            // a bone field checks its name against the rig this editor is previewing — something
+            // the field cannot know on its own, since the same notify is inspected beside a clip's
+            // preview one day and a montage's the next
+            for (var boneRow : boneRows(props)) {
+                boneRow.checkAgainst(ctx::previewSkeleton);
+            }
             Object[] last = {snapshot(document)};
             props.addEventListener(Configurator.CHANGE_EVENT, event -> {
                 if (readOnly) {
@@ -590,6 +596,23 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                         () -> restoreAndRefresh(ctx, document, was));
             }
         });
+    }
+
+    /** Every bone field under {@code element}, wherever the type's configurator put it. */
+    private static List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> boneRows(UIElement element) {
+        List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> found = new ArrayList<>();
+        collectBoneRows(element, found);
+        return found;
+    }
+
+    private static void collectBoneRows(UIElement element,
+                                        List<com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator> out) {
+        if (element instanceof com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator row) {
+            out.add(row);
+        }
+        for (UIElement child : element.getChildren()) {
+            collectBoneRows(child, out);
+        }
     }
 
     /** Persona's "Advanced" expander on the notify: {@code bShouldFireInEditor}. */

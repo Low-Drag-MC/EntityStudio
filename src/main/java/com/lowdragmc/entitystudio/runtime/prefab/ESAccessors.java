@@ -45,5 +45,14 @@ public final class ESAccessors {
                 .codec(AssetRef.CODEC)
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(AssetRef::of, AssetRef::ref))
                 .build(), 100);
+
+        // BoneName persists as the bare string a String field wrote, so older files read unchanged.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.skeleton.BoneName.class)
+                .codec(com.lowdragmc.entitystudio.core.skeleton.BoneName.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.skeleton.BoneName::of,
+                        com.lowdragmc.entitystudio.core.skeleton.BoneName::name))
+                .build(), 100);
     }
 }

@@ -3,7 +3,8 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonTreePanel;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -11,8 +12,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.entitystudio.gui.editor.skeleton.BoneTreeNode;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
@@ -31,9 +30,10 @@ import java.util.List;
 /**
  * <b>The rig this blueprint is authored against</b>, beside the graph that names its bones.
  *
- * <p>Two lists: the bone hierarchy, and the blend profiles the rig carries. Which rig is
- * {@link AbpRig}'s answer — Target Skeleton, else the Preview Model's, else none, in which case this
- * pane says so rather than showing an empty tree.
+ * <p>Two lists: the bone hierarchy — a {@link SkeletonTreePanel}, the same tree every editor
+ * shows — and the blend profiles the rig carries. Which rig is {@link AbpRig}'s answer — Target
+ * Skeleton, else the Preview Model's, else none, in which case this pane says so rather than
+ * showing an empty tree.
  *
  * <h2>What it is for</h2>
  *
@@ -49,8 +49,8 @@ import java.util.List;
  */
 public class AbpSkeletonPanel extends UIElement {
 
-    private static final int TEXT = 0xFFDCDCDC;
-    private static final int TEXT_DIM = 0xFF9A9A9A;
+    private static final int TEXT = SkeletonTreePanel.TEXT;
+    private static final int TEXT_DIM = SkeletonTreePanel.TEXT_DIM;
     private static final int TEXT_STRONG = 0xFFFFFFFF;
     /** Weight 0 in the selected profile — the same cold/hot pair the skeleton editor's viewport uses. */
     private static final int COLD = 0xFF3A4A6A;
@@ -60,15 +60,8 @@ public class AbpSkeletonPanel extends UIElement {
     private final Label source = new Label();
     private final Label empty = new Label();
     private final UIElement body = new UIElement();
-    private final TreeList<BoneTreeNode> bones = new TreeList<>();
-    /** ⚠️ Filters the bone list — the library holds rigs of several hundred joints.
-     *  See {@link BoneTreeNode}; this pane already pushed its table list off the bottom
-     *  of itself on a 25-bone fox. */
-    private final TextField boneSearch = new TextField();
-    /** Long-lived, so it is not torn down while the filter above it has the keyboard. */
-    private final UIElement noMatch = note(Component.translatable("es.skeleton.search.none"));
-    /** What the rows were last filtered by. */
-    private String queriedBy = "";
+    /** The bones, filter and drag included — see {@link SkeletonTreePanel}; this pane only tints the rows. */
+    private final SkeletonTreePanel bones;
     /**
      * ⚠️ A {@link TreeList} even though it is a flat list, because that is what carries a drag:
      * {@code setDragPayloadFactory} is the established way an item leaves a panel in this editor
@@ -109,26 +102,9 @@ public class AbpSkeletonPanel extends UIElement {
         empty.layout(l -> l.widthPercent(100).paddingAll(4));
         addChild(empty);
 
-        bones.setNodeUISupplier(this::boneRow);
-        // ⚠️ All three. A payload factory alone carries nothing: setDraggable is what makes the rows
-        // a drag SOURCE, and without the refused reorder validator a drag inside the tree would be
-        // read as "move this bone", which a bone hierarchy has no business allowing. AbpOutlinerPanel
-        // sets the same three, and leaving two of them off is why the first drag did nothing at all.
-        bones.setDraggable(true)
-                .setReorderValidator(request -> false)
-                .setDragPayloadFactory(node -> DraggedRigItem.bone(node.getKey()));
-        bones.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button == 1) {
-                BoneTreeNode hovered = bones.getHoveredNode();
-                if (hovered != null) {
-                    copyMenu(hovered.getKey(), "es.abp.skeleton.copy_bone", e.x, e.y);
-                }
-            }
-        });
-        boneSearch.setId("es_abp_bone_search");
-        boneSearch.style(style -> style.tooltips(
-                Component.translatable("es.skeleton.search.tip")));
-        boneSearch.layout(l -> l.widthPercent(100).flexShrink(0).marginVertical(1));
+        bones = new SkeletonTreePanel(() -> AbpRig.of(blueprint), "es_abp_bone_")
+                .decorateRows(this::tintBone);
+
         profiles.addClass("es-skeleton-list");
         profiles.setFlattenRoot(true);   // a flat list; the root is a container, not a row
         profiles.setNodeUISupplier(this::profileRow);
@@ -180,7 +156,7 @@ public class AbpSkeletonPanel extends UIElement {
     // ------------------------------------------------------------------ staying in step
 
     /**
-     * Rebuilds when the rig or the selected profile changes.
+     * Rebuilds when the rig or its tables change; re-tints the bones when the selected profile does.
      *
      * <p>Cheap on a quiet tick: {@link AbpRig#of} is two map lookups, and the signature is the rig's
      * identity plus one name.
@@ -196,48 +172,16 @@ public class AbpSkeletonPanel extends UIElement {
             // read the name as already selected and toggled it straight back off. The table
             // therefore lit up for one frame and went out, and the same rebuild-inside-a-click was
             // what threw "Cannot add the same child twice".
-            // ⚠️ Typing in the filter must NOT go through rebuild(): that clears `body` and adds
-            // its children back, and the filter field is one of them — so the box being typed in
-            // would be torn down and rebuilt on every character. Only the rows change.
-            if (!java.util.Objects.equals(selectedProfile, tintedBy)
-                    || !boneQuery().equals(queriedBy)) {
+            if (!java.util.Objects.equals(selectedProfile, tintedBy)) {
                 tintedBy = selectedProfile;
-                queriedBy = boneQuery();
-                showBones(rig);
-                showNoMatch(rig);
+                bones.invalidateRows();
             }
             return;
         }
         built = rig;
         builtSignature = signature;
         tintedBy = selectedProfile;
-        queriedBy = boneQuery();
         rebuild(rig);
-    }
-
-    /** Says so when the filter matches nothing, rather than leaving an empty tree unexplained. */
-    private void showNoMatch(@Nullable Skeleton rig) {
-        noMatch.setDisplay(rig != null && !boneQuery().isEmpty()
-                && !BoneTreeNode.matchesAnything(rig, boneQuery()));
-    }
-
-    /** What is typed in the bone filter, never null. */
-    private String boneQuery() {
-        return boneSearch.getValue() == null ? "" : boneSearch.getValue();
-    }
-
-    /** (Re)builds just the bone rows, which are what carry the tint. */
-    private void showBones(@Nullable Skeleton rig) {
-        if (rig == null) {
-            return;
-        }
-        BoneTreeNode root = BoneTreeNode.rootOf(rig, boneQuery());
-        bones.setRoot(root);
-        if (root != null) {
-            // the whole rig: a tree that opens showing two rows makes a 25-bone rig look like a
-            // two-bone one, and this pane exists to be read at a glance
-            bones.expandAllNodesIf(root, node -> true);
-        }
     }
 
     private void rebuild(@Nullable Skeleton rig) {
@@ -266,12 +210,9 @@ public class AbpSkeletonPanel extends UIElement {
         }
 
         body.addChild(header(Component.translatable("es.abp.skeleton.bones", rig.jointCount())));
-        body.addChild(boneSearch);
-        showBones(rig);
-        body.addChild(noMatch);
-        showNoMatch(rig);
-        bones.layout(l -> l.widthPercent(100));
+        // the same panel instance every time: its filter box keeps the keyboard across a rebuild
         body.addChild(bones);
+        bones.invalidateRows();
 
         body.addChild(header(Component.translatable("es.abp.skeleton.profiles",
                 rig.profiles().size())));
@@ -318,33 +259,22 @@ public class AbpSkeletonPanel extends UIElement {
 
     // ------------------------------------------------------------------ rows
 
-    private UIElement boneRow(BoneTreeNode node) {
-        String bone = node.getKey();
-        UIElement row = new UIElement();
-        row.addClass("es-skeleton-bone-row");
-        row.setId("es_abp_bone_" + bone);
-        row.layout(l -> {
-            l.flexDirection(FlexDirection.ROW);
-            l.alignItems(AlignItems.CENTER);
-            l.gapAll(3);
-        });
-        // when a profile is selected, the swatch says what that table gives this bone — the same
-        // readout the skeleton editor paints its viewport with, so the two cannot disagree
+    /**
+     * When a profile is selected, a swatch before the name says what that table gives this bone —
+     * the same readout the skeleton editor paints its viewport with, so the two cannot disagree.
+     */
+    private void tintBone(String bone, UIElement row, Label label) {
         Skeleton rig = built;
         BlendProfile profile = rig == null || selectedProfile == null ? null : rig.profile(selectedProfile);
-        if (profile != null) {
-            float weight = profile.scaleOf(bone);
-            UIElement swatch = new UIElement();
-            swatch.addClass("es-skeleton-swatch");
-            swatch.layout(l -> l.width(6).height(6));
-            swatch.style(style -> style.backgroundTexture(new ColorRectTexture(tint(weight))));
-            row.addChild(swatch);
+        if (profile == null) {
+            return;
         }
-        Label label = new Label();
-        label.setValue(Component.literal(bone));
-        label.textStyle(style -> style.textColor(TEXT));
-        row.addChild(label);
-        return row;
+        float weight = profile.scaleOf(bone);
+        UIElement swatch = new UIElement();
+        swatch.addClass("es-skeleton-swatch");
+        swatch.layout(l -> l.width(6).height(6));
+        swatch.style(style -> style.backgroundTexture(new ColorRectTexture(tint(weight))));
+        row.addChild(swatch);
     }
 
     private static int tint(float weight) {
@@ -408,7 +338,7 @@ public class AbpSkeletonPanel extends UIElement {
 
     /** Right-click → copy, because a name that cannot be typed wrong is the point of this pane. */
     private void copyMenu(String text, String labelKey, float x, float y) {
-        var editor = getEditor();
+        var editor = bones.editor();
         if (editor == null) {
             return;
         }
@@ -417,18 +347,6 @@ public class AbpSkeletonPanel extends UIElement {
             net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(text);
         });
         editor.openMenu(this, x, y, menu);
-    }
-
-    @Nullable
-    private com.lowdragmc.lowdraglib2.editor.ui.Editor getEditor() {
-        UIElement element = this;
-        while (element != null) {
-            if (element instanceof com.lowdragmc.lowdraglib2.editor.ui.Editor editor) {
-                return editor;
-            }
-            element = element.getParent();
-        }
-        return null;
     }
 
     // ------------------------------------------------------------------ test hooks
@@ -441,10 +359,9 @@ public class AbpSkeletonPanel extends UIElement {
 
     /** Every bone with a row on screen — a test hook, read off the tree and not off the rig. */
     public List<String> bonesForTest() {
-        return bones.getNodeUIs().keySet().stream().map(BoneTreeNode::getKey).sorted().toList();
+        return bones.bonesForTest();
     }
 
-    /** The profile names with a row on screen — a test hook, read off the tree's own rows. */
     /**
      * Scrolls the pane to a normalized position — a test hook. The tables are at the bottom,
      * below every bone.
@@ -465,6 +382,7 @@ public class AbpSkeletonPanel extends UIElement {
         return selectedProfile;
     }
 
+    /** The profile names with a row on screen — a test hook, read off the tree's own rows. */
     public List<String> profilesForTest() {
         return profiles.getNodeUIs().keySet().stream()
                 .filter(node -> node.profile() != null)
@@ -477,7 +395,6 @@ public class AbpSkeletonPanel extends UIElement {
     }
 
     // ------------------------------------------------------------------ tree model
-
 
     /**
      * One blend profile of the rig, as a tree node.

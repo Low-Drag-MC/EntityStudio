@@ -694,6 +694,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return previewRoot;
     }
 
+    @Override
+    @Nullable
+    public Skeleton skeleton() {
+        return previewedSkeleton();
+    }
+
     /**
      * The gizmo exists in this viewport only while a timeline row has something to place — a
      * montage is played, not posed — so borrowing it switches it on and handing it back switches

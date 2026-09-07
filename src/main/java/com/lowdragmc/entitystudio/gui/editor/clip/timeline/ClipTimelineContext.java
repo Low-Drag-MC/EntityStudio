@@ -153,6 +153,10 @@ public interface ClipTimelineContext {
     @Nullable
     com.lowdragmc.entitystudio.runtime.prefab.ESObject previewBody();
 
+    /** The previewed rig — see {@link TimelineHost.Preview#skeleton()}. */
+    @Nullable
+    com.lowdragmc.entitystudio.core.skeleton.Skeleton previewSkeleton();
+
     /**
      * Puts the viewport's gizmo on something a row is inspecting, or takes it off with null —
      * see {@link TimelineHost.Preview#focusTransform}. Cleared by the timeline itself whenever the

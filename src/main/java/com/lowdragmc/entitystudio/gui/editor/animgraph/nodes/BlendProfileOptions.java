@@ -61,9 +61,9 @@ public final class BlendProfileOptions {
             // warning that would otherwise have to explain it afterwards.
             @Override
             protected boolean canDropObject(Object object) {
-                return object instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.DraggedRigItem item
+                return object instanceof com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem item
                         && (wanted == null ? item.kind() == com.lowdragmc.entitystudio.gui.editor
-                                .animgraph.DraggedRigItem.Kind.PROFILE
+                                .skeleton.DraggedRigItem.Kind.PROFILE
                                 : item.isProfileFor(wanted));
             }
 
@@ -79,7 +79,7 @@ public final class BlendProfileOptions {
             @Override
             protected void onDropObject(Object object) {
                 if (canDropObject(object)) {
-                    setValue(((com.lowdragmc.entitystudio.gui.editor.animgraph
+                    setValue(((com.lowdragmc.entitystudio.gui.editor.skeleton
                             .DraggedRigItem) object).name(), true);
                 }
             }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import org.jetbrains.annotations.Nullable;
 
 /**

@@ -72,6 +72,12 @@ public interface TimelineHost {
             return null;
         }
 
+        /** The previewed rig, whose bone names a row can be checked against; null before it resolves. */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.skeleton.Skeleton skeleton() {
+            return null;
+        }
+
         /**
          * Puts the viewport's transform gizmo on {@code target}, or takes it off with null — which
          * gives the viewport back whatever it was showing before (a clip editor's focused bone).

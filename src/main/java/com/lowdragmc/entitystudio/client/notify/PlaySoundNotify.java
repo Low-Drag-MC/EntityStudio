@@ -84,7 +84,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     private boolean follow = false;
 
     @Configurable(name = "es.notify.bone", tips = "es.notify.bone.tips")
-    private String bone = "";
+    private com.lowdragmc.entitystudio.core.skeleton.BoneName bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.EMPTY;
 
     @Configurable(name = "es.notify.preview_2d", tips = "es.notify.preview_2d.tips")
     private boolean previewIgnoreAttenuation = true;
@@ -136,12 +136,14 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         this.follow = follow;
     }
 
+    @Override
     public String bone() {
-        return bone;
+        return bone.name();
     }
 
+    @Override
     public void setBone(String bone) {
-        this.bone = bone == null ? "" : bone;
+        this.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
     }
 
     public boolean previewIgnoreAttenuation() {
@@ -229,11 +231,11 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         }
         Entity host = hostOf(ctx);
         if (follow && host != null) {
-            sounds.play(new Following(event, category, volume, pitch, host, ctx.bones(), bone));
+            sounds.play(new Following(event, category, volume, pitch, host, ctx.bones(), bone.name()));
             return;
         }
         Vector3f at = new Vector3f();
-        sounds.play(locate(ctx.bones(), bone, host, at) ? at(event, at) : flat(event));
+        sounds.play(locate(ctx.bones(), bone.name(), host, at) ? at(event, at) : flat(event));
     }
 
     private SimpleSoundInstance flat(SoundEvent event) {
@@ -249,7 +251,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     /** A preview that wants attenuation plays at the bone if the preview knows it, else at the origin the model stands on. */
     private Vector3f previewAnchor(NotifyContext ctx) {
         Vector3f at = new Vector3f();
-        locate(ctx.bones(), bone, null, at);
+        locate(ctx.bones(), bone.name(), null, at);
         return at;
     }
 

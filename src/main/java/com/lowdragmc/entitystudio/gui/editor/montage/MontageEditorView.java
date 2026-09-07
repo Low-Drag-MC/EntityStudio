@@ -43,6 +43,7 @@ public class MontageEditorView extends View implements TimelineHost {
     private final MontagePreviewPanel preview;
     private final MontageTimelineView timeline;
     private final MontageBasicSettingsPanel basicSettings;
+    private final MontageSkeletonPanel skeleton;
     private final MontageDetailsPanel details;
 
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -64,6 +65,7 @@ public class MontageEditorView extends View implements TimelineHost {
         this.preview = new MontagePreviewPanel(state);
         this.timeline = new MontageTimelineView(state, this);
         this.basicSettings = new MontageBasicSettingsPanel(state, this);
+        this.skeleton = new MontageSkeletonPanel(preview);
         this.details = new MontageDetailsPanel(state);
 
         addChild(buildToolbar());
@@ -90,6 +92,9 @@ public class MontageEditorView extends View implements TimelineHost {
 
         View basicSettingsPane = pane("es.montage.pane.basic", Icons.SETTINGS, basicSettings);
         dock(leftColumn, basicSettingsPane);
+        // the previewed rig's bones, beside the settings: dragged onto a notify's Bone field
+        dock(leftColumn, pane("es.montage.pane.skeleton",
+                com.lowdragmc.entitystudio.gui.editor.ESIcons.SKELETON, skeleton));
         dock(previewWindow, pane("es.montage.pane.preview", Icons.MESH, preview));
         dock(timelineWindow, pane("es.montage.pane.timeline", Icons.NODE, timeline));
         dock(detailsWindow, pane("editor.view.inspector", Icons.SETTINGS, details));
@@ -317,6 +322,16 @@ public class MontageEditorView extends View implements TimelineHost {
 
     public MontageTimelineView timeline() {
         return timeline;
+    }
+
+    /** The Skeleton pane — a test drags a bone off it. */
+    public MontageSkeletonPanel skeletonPanel() {
+        return skeleton;
+    }
+
+    /** The Basic Settings pane — a test brings it back up after the Skeleton pane. */
+    public MontageBasicSettingsPanel basicSettings() {
+        return basicSettings;
     }
 
     /** The toolbar's Save — a test reads whether it is live. */
