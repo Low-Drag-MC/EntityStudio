@@ -37,10 +37,14 @@ public final class ObjectAnchor implements EffectAnchor {
         return treeAlive(object);
     }
 
-    /** {@code object}'s matrix in the space the particles are drawn in; false once its tree is gone. */
+    /**
+     * {@code object}'s matrix in the space the particles are drawn in; false once its tree is gone.
+     * A destroyed tree detaches its objects ({@code PrefabInstance.destroy} → {@code attachToTree(null)}),
+     * so "no tree" is the one signal and there is nothing further to ask.
+     */
     static boolean worldOf(ESObject object, Matrix4f dest, Matrix4f scratch) {
         PrefabInstance tree = object.tree();
-        if (tree == null || tree.isDestroyed()) {
+        if (tree == null) {
             return false;
         }
         dest.set(object.transform().localToWorld());
@@ -50,10 +54,10 @@ public final class ObjectAnchor implements EffectAnchor {
         return true;
     }
 
-    /** Whether the object is still in a live tree on a live host. */
+    /** Whether the object is still in a tree on a live host. */
     static boolean treeAlive(ESObject object) {
         PrefabInstance tree = object.tree();
-        if (tree == null || tree.isDestroyed()) {
+        if (tree == null) {
             return false;
         }
         Entity host = tree.host();

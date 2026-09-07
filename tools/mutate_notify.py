@@ -236,11 +236,10 @@ MUTATIONS = [
      "        return body != null && ObjectAnchor.worldOf(body, dest, scratch);\n",
      "        return false;\n"),
 
-    ("*BoneAnchorTest*",
-     "an anchor outlives its tree",
-     "src/main/java/com/lowdragmc/entitystudio/client/fx/ObjectAnchor.java",
-     "        if (tree == null || tree.isDestroyed()) {\n            return false;\n        }\n        Entity host = tree.host();\n",
-     "        if (tree == null) {\n            return false;\n        }\n        Entity host = tree.host();\n"),
+    # ⚠️ A mutation that CANNOT fail, recorded so nobody writes it again: dropping an
+    # `isDestroyed()` check beside `tree == null` in ObjectAnchor changed nothing, because
+    # PrefabInstance.destroy() detaches every object (attachToTree(null)) before anything can ask —
+    # the check was redundant and has been removed rather than kept as a guard nothing reaches.
 
     ("*LiveEffectsTest*",
      "dead handles are never pruned",

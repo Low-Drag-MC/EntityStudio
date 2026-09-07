@@ -82,6 +82,11 @@ class TimedEffectAdvancedTest {
         notify.setProgress(TimedEffectNotify.Progress.FORWARD);
         notify.pushBindings(fx, 0.5f, 1f, name -> 1f);
         assertTrue(fx.written.isEmpty(), "progress with no slot chosen has nowhere to go");
+        // a slot chosen but Progress left at None: the author's word is None, and the slot keeps its authored value
+        notify.setProgress(TimedEffectNotify.Progress.NONE);
+        notify.setProgressTarget("emitter", "rate");
+        notify.pushBindings(fx, 0.5f, 1f, name -> 1f);
+        assertTrue(fx.written.isEmpty(), "None writes nothing even with a slot picked");
     }
 
     @Test
