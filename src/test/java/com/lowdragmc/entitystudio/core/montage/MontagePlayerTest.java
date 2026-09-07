@@ -554,6 +554,42 @@ class MontagePlayerTest {
         assertTrue(player.instances().isEmpty());
     }
 
+    /**
+     * ⚠️ {@code onMontageEnded} is delivered <b>synchronously</b> from inside {@code terminateAll},
+     * and a listener is allowed to start the next montage from it — a script's On Blend Out is
+     * exactly that. The unconditional {@code instances.clear()} that used to follow the flush threw
+     * that instance away without terminating it: it never reported ended, and a branching-point
+     * window it had opened would have stayed open on a player nothing will ever advance again.
+     */
+    @Test
+    void aMontageAListenerStartsWhileEverythingIsEndingIsEndedToo() {
+        Clip attack = clip("attack", 1f);
+        Clip recover = clip("recover", 1f);
+        Montage montage = simple(attack, Montage.defaultSections());
+        // ⚠️ Another group, so the follow-up's own play cannot be what stops anything
+        Montage follow = montage("recover_m", "Face", List.of(slot("Face", recover)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(attack, recover), recorder);
+        player.addListener(new MontageListener() {
+            @Override
+            public void onMontageEnded(Montage ended, int instanceId, boolean interrupted) {
+                if (ended == montage) {
+                    player.play(follow);
+                }
+            }
+        });
+        player.play(montage);
+        advance(player, 2);
+
+        player.terminateAll();
+        assertTrue(recorder.events.contains("started:recover_m"),
+                "the listener really did start one from inside the flush: " + recorder.events);
+        assertTrue(recorder.events.contains("ended:recover_m:false"),
+                "and it was ended too, rather than dropped: " + recorder.events);
+        assertTrue(player.instances().isEmpty(), "and nothing was left behind");
+    }
+
     @Test
     void queuedNotifiesCarryTheInstanceIdAndBranchingPointsStayOutOfTheQueue() {
         Clip clip = clip("attack", 1f);
@@ -580,8 +616,7 @@ class MontagePlayerTest {
     void notifiesInsideASegmentsClipQueueInTheClipsOwnTimeAndOnlyWhenTheSlotIsRelevant() {
         Clip first = clip("first", 1f);
         Clip second = clip("second", 1f, TestNotifies.point(0.1f, "ClipFoot"));
-        Montage montage = simple(first, Montage.defaultSections());
-        montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", first, second)),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
         Library library = new Library().with(first, second);
 
@@ -663,7 +698,6 @@ class MontagePlayerTest {
         MontagePlayer player = player(library, new Recorder());
         MontageInstance instance = player.instance(player.play(simple(moving, Montage.defaultSections())));
         assertTrue(instance.hasRootMotion());
-        assertSame(instance, player.rootMotionInstance());
         advance(player, 2);
         assertTrue(player.consumeRootMotion(delta));
         assertEquals(0.25f, delta[0], EPS);
@@ -680,7 +714,31 @@ class MontagePlayerTest {
                 INSTANT, LINEAR_QUARTER, -1f, false);
         MontagePlayer other = player(library, new Recorder());
         assertFalse(other.instance(other.play(secondSlotOnly)).hasRootMotion());
-        assertNull(other.rootMotionInstance());
+    }
+
+    /**
+     * ⚠️ The rule the player keeps a root-motion instance for at all: two of them would both move
+     * the owner, so a second one stops the first ({@code MontagePlayer.play}).
+     *
+     * <p>On <b>different groups</b>, deliberately. In the same group the play's own
+     * {@code stopAllInGroup} stops the first anyway, so the test would pass with the root-motion
+     * rule deleted outright — which is exactly what the assertion it replaced could not tell apart.
+     */
+    @Test
+    void aSecondRootMotionMontageStopsTheFirstEvenInAnotherGroup() {
+        Clip moving = rootClip("moving", true);
+        Clip later = rootClip("later", true);
+        MontagePlayer player = player(new Library().with(moving, later), new Recorder());
+        MontageInstance first = player.instance(player.play(simple(moving, Montage.defaultSections())));
+        assertTrue(first.hasRootMotion());
+        assertFalse(first.isStopped());
+
+        Montage otherGroup = montage("m2", "Face", List.of(slot("Face", later)), Montage.defaultSections(),
+                INSTANT, LINEAR_QUARTER, -1f, false);
+        MontageInstance second = player.instance(player.play(otherGroup));
+        assertTrue(second.hasRootMotion());
+        assertTrue(first.isStopped(), "one root-motion montage at a time: the first was stopped");
+        assertTrue(second.isActive(), "and the new one is the one that moves the owner");
     }
 
     /**
@@ -771,8 +829,6 @@ class MontagePlayerTest {
         assertSame(montage, state.montage());
         assertEquals(0.125f, state.position(), EPS);
         assertEquals(0.25f, state.weight(), EPS);
-        assertTrue(state.playing());
-        assertTrue(state.active());
     }
 
     @Test
@@ -800,16 +856,15 @@ class MontagePlayerTest {
         assertEquals(2f, instance.position(), 1e-3f);
     }
 
+    /** The report itself is a log line now (see {@code MontagePlayer.clipMissing}); this is the behaviour. */
     @Test
-    void aMissingClipIsReportedOnceAndTheSegmentPlaysNothing() {
+    void aSegmentWhoseClipIsMissingPlaysNothingAndStillTakesItsTime() {
         Montage montage = montage("m", Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("ghost", 0f, 1f)))),
                 Montage.defaultSections(), INSTANT, LINEAR_QUARTER, -1f, false);
         MontagePlayer player = player(new Library(), new Recorder());
         MontageInstance instance = player.instance(player.play(montage));
         assertNull(instance.clip(0, 0));
-        assertEquals(List.of("m -> ghost"), player.drainMissingClips());
-        assertTrue(player.drainMissingClips().isEmpty());
         advance(player, 2);
         assertEquals(0.25f, instance.position(), EPS);       // time still passes
     }

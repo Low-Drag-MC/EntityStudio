@@ -1777,16 +1777,15 @@ public abstract class MovementComponent extends ESComponent
         }
         if (resolver != montageAssetsOf) {
             montageAssetsOf = resolver;
-            var library = resolver;
             montageAssets = new com.lowdragmc.entitystudio.core.montage.MontageAssets() {
                 @Override
                 public com.lowdragmc.entitystudio.core.montage.Montage montage(String ref) {
-                    return library.montage(ref);
+                    return resolver.montage(ref);
                 }
 
                 @Override
                 public com.lowdragmc.entitystudio.core.clip.Clip clip(String name) {
-                    return library.clip(name);
+                    return resolver.clip(name);
                 }
             };
         }

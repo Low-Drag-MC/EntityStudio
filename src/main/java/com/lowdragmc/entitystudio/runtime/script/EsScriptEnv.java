@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.exec.GraphExecutor;
 import com.lowdragmc.kilagraph.graph.exec.VariableStore;
 import org.jetbrains.annotations.Nullable;
@@ -65,5 +67,24 @@ public final class EsScriptEnv extends EvaluationEnvironment {
     @Nullable
     public static EsScriptEnv of(GraphExecutor executor) {
         return executor.getEnvironment() instanceof EsScriptEnv env ? env : null;
+    }
+
+    /**
+     * The context behind a node being run, or null. Generic script plumbing rather than anything a
+     * montage node owns — it lived on {@code EsMontageNodes} and was called from the latent and the
+     * animation-variable families, neither of which has anything to do with montages. Null both
+     * while the editor is drawing pins and when something else is running the graph.
+     */
+    @Nullable
+    public static ScriptContext contextOf(ExecContext ctx) {
+        EsScriptEnv env = of(ctx.getExecutor());
+        return env == null ? null : env.context();
+    }
+
+    /** {@link #contextOf(ExecContext)} for a pin being evaluated rather than a node being run. */
+    @Nullable
+    public static ScriptContext contextOf(EvalContext ctx) {
+        EsScriptEnv env = of(ctx.getExecutor());
+        return env == null ? null : env.context();
     }
 }

@@ -159,7 +159,11 @@ class MontageReplicationTest {
         authority.advance(0.1f);
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add);
         assertEquals("B", mine.currentSection(), "not dragged back to the stage the jump left");
-        assertTrue(mine.position() >= 0.5f, "nor rewound to its start: " + mine.position());
+        // ⚠️ Exactly where the jump left it, not merely ">= 0.5": the jump set the position to B's
+        // start and `apply` skips a copy whose section is still predicted, so any other number is
+        // the older record having moved it — which is the whole bug. A one-sided bound was equally
+        // happy with a copy flung to the end of the montage.
+        assertEquals(0.5f, mine.position(), EPS, "nor rewound, nor dragged anywhere else");
         assertTrue(mine.isSectionPredicted(), "and still waiting for the authority to get there");
 
         // the authority serves the request; its next record names B and the copy is under its rule again
@@ -329,6 +333,40 @@ class MontageReplicationTest {
         replicate();
         assertTrue(copy.instances().isEmpty());
         assertEquals(List.of("lib:elsewhere"), missing);
+    }
+
+    /**
+     * ⚠️ A count is a varInt, and a varInt carries no sign: five bytes with the high bit set decode
+     * to a negative number, which {@code Math.min(count, remaining)} passes straight through.
+     * {@code new ArrayList<>(-1)} and {@code new int[-1]} then throw out of the client's packet
+     * handling — a frame from anywhere (a truncated one, a mismatched build) killing the
+     * connection rather than being ignored.
+     */
+    @Test
+    void aFrameWhoseCountsDecodeNegativeIsReadAsEmptyRatherThanThrowing() {
+        ESStateBytes broken = new ESStateBytes(16);
+        broken.varInt(-1);
+        assertTrue(MontageReplication.read(ESStateBytes.reading(broken.toByteArray())).isEmpty(),
+                "a negative record count reads as no records");
+
+        // and the same for the per-record section count, which sizes an int[]
+        ESStateBytes frame = new ESStateBytes(64);
+        frame.varInt(1);          // one record
+        frame.utf(REF);
+        frame.varInt(3);          // instance id
+        frame.varInt(0);          // prediction key
+        frame.varInt(120);        // position, in thousandths
+        frame.f32(1f);            // play rate
+        frame.bool(false);        // stopped
+        frame.f32(0.25f);         // blend time
+        frame.varInt(1);          // section + 1
+        frame.varInt(-1);         // section count
+        List<MontageReplication.Record> records =
+                MontageReplication.read(ESStateBytes.reading(frame.toByteArray()));
+        assertEquals(1, records.size());
+        assertEquals(REF, records.get(0).ref());
+        assertEquals(0.12f, records.get(0).position(), EPS, "the fields before the broken count survived");
+        assertEquals(0, records.get(0).next().length, "and the negative section count read as no links");
     }
 
     @Test

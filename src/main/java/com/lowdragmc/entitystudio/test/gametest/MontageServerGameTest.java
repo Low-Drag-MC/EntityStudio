@@ -2,10 +2,6 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -41,16 +37,22 @@ public class MontageServerGameTest {
 
     private static final String MONTAGE_REF = "lunge_m";
 
-    private static Clip lunge(NotifyEvent... notifies) {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1f}, new float[]{0, 0, 0, 4f, 0, 0});
-        return new Clip("lunge", 1f, false, new Track[0], notifies, new RootMotionTrack(travel, 1f))
-                .withRootMotionEnabled(true);
+    /** A 1 s clip whose root travels four blocks along the model's +x. */
+    private static Clip lunge() {
+        return ESGameTestHelpers.rootMotionClip("lunge", 4f);
     }
 
-    /** A 1 s montage over the lunge with a hit window at 0.2–0.4 s on its own track, sections A@0 → B@0.5. */
-    private static Montage montageOf(Clip clip) {
-        return ESGameTestHelpers.montageOf("lunge_montage", clip,
+    /**
+     * A 1 s montage over {@code clip} with a hit window at 0.2–0.4 s on its own track, sections
+     * A@0 → B@0.5. Not a wrapper of {@link ESGameTestHelpers#montageOf} but this suite's fixture
+     * built on it — named apart from the shared helper so the two cannot be mistaken.
+     *
+     * <p>The montage is named after the clip it wraps: the fixture is used with the lunge and with
+     * a swing, and calling both of them {@code lunge_montage} made a failure message name the wrong
+     * asset.
+     */
+    private static Montage montageWithWindow(Clip clip) {
+        return ESGameTestHelpers.montageOf(clip.name() + "_montage", clip,
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.5f)),
                 new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), true,
                 NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
@@ -77,31 +79,36 @@ public class MontageServerGameTest {
     @PrefixGameTestTemplate(false)
     public static void withNoGraphAndNoFrameTheTickAdvancesAMontageFiresItsWindowAndMovesTheBody(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = montageWithWindow(lunge);
         var component = onAServerPig(helper, lunge, montage);
         var owner = component.owner();
         var pig = owner.tree().host();
         List<String> heard = new ArrayList<>();
-        // ⚠️ The position each notify fired at is collected as a NUMBER, beside the record, rather
-        // than printed into the record's strings. It used to be spliced in — {@code
-        // "begin:DamageWindow@" + position(montage)} — and compared against the literal
-        // {@code "begin:DamageWindow@0.2"}, which asserted the same float this test has already
-        // asserted a line earlier and asserted it as an exact decimal rendering of a value
-        // accumulated four ticks at a time. Two claims, one of them redundant and the other one
-        // ulp away from red; below they are one claim about the name and one about the position,
-        // and the position gets the tolerance a float that was summed deserves.
+        // ⚠️ Where each notify fired is collected as NUMBERS beside the record, rather than printed
+        // into the record's strings. It used to be spliced in — {@code "begin:DamageWindow@" +
+        // position(montage)} — and compared against the literal {@code "begin:DamageWindow@0.2"},
+        // an exact decimal rendering of a value accumulated four ticks at a time and one ulp away
+        // from red.
+        // ⚠️ And the TICK, not only the position: the position the handler reads is the same float
+        // the assertion below reads a line later, so pinning it twice is one claim, not two. Which
+        // tick the handler ran on is the thing actually in doubt — a window that opened a tick late
+        // would still report 0.2 by the time this test looked.
         List<Float> firedAt = new ArrayList<>();
+        List<Integer> firedOnTick = new ArrayList<>();
+        int[] ticks = {0};
         component.montages().addListener(new com.lowdragmc.entitystudio.core.montage.MontageListener() {
             @Override
             public void onMontageNotifyBegin(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
                 heard.add("begin:" + notifyName);
                 firedAt.add(component.montages().position(montage));
+                firedOnTick.add(ticks[0]);
             }
 
             @Override
             public void onMontageNotifyEnd(int instanceId, String notifyName, com.lowdragmc.entitystudio.core.notify.NotifyFire fire) {
                 heard.add("end:" + notifyName);
                 firedAt.add(component.montages().position(montage));
+                firedOnTick.add(ticks[0]);
             }
 
             @Override
@@ -119,23 +126,27 @@ public class MontageServerGameTest {
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
         assertTrue(helper, "the montage started", id > 0);
         for (int i = 0; i < 4; i++) {
+            ticks[0]++;
             tick(pig);
         }
         assertEq(helper, "four ticks: a fifth of a second", 0.2f, component.montages().position(montage), 1e-4f);
         assertEq(helper, "the window opened on the tick that reached it, through its handler, with no graph anywhere",
                 List.of("begin:DamageWindow"), heard);
-        assertEq(helper, "and it opened where the notify is authored, not on some later tick: " + firedAt,
-                0.2f, firedAt.getFirst(), 1e-4f);
+        assertEq(helper, "and on the fourth tick — the one that reached 0.2 s — not a later one: " + firedOnTick,
+                4, firedOnTick.getFirst());
         for (int i = 0; i < 4; i++) {
+            ticks[0]++;
             tick(pig);
         }
         assertEq(helper, "and closed on the tick that reached its end",
                 List.of("begin:DamageWindow", "end:DamageWindow"), heard);
         assertEq(helper, "at the far side of the 0.2 s window it was authored with: " + firedAt,
                 0.4f, firedAt.get(1), 1e-4f);
+        assertEq(helper, "on the eighth tick: " + firedOnTick, 8, firedOnTick.get(1));
         assertEq(helper, "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
                 1.6f, owner.transform().localPosition().x - x0, 0.05f);
         for (int i = 0; i < 12; i++) {
+            ticks[0]++;   // kept counting: a notify firing in here must not be reported as tick 8
             tick(pig);
         }
         assertTrue(helper, "section B, then the blend-out ran the montage to its end: " + heard,
@@ -156,7 +167,7 @@ public class MontageServerGameTest {
     public static void withThePoseSwitchOnTheServerPosesAMontageOverTheBindPoseWhileItPlays(GameTestHelper helper) {
         // a 1 s clip holding the spine at x = 2: where the spine is, is whether the server posed it
         Clip swing = ESGameTestHelpers.constX("swing", "spine", 2f, 1f, false);
-        Montage montage = montageOf(swing);
+        Montage montage = montageWithWindow(swing);
         var component = onAServerPig(helper, swing, montage);
         var owner = component.owner();
         var pig = owner.tree().host();

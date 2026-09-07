@@ -54,7 +54,7 @@ public record MontageSegment(String clipName, float startPos, float animStart, f
     }
 
     /** One lap of clip time. */
-    public float animLength() {
+    private float animLength() {
         return animEnd - animStart;
     }
 

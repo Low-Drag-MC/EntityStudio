@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -98,15 +97,6 @@ public final class MontageScriptGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** {@code var = from.port}. */
-    private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
-                                     float x, float y) {
-        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
-        setOption(set, "varName", var);
-        wire(model, from, port, set, "value");
-        return set;
-    }
-
     // ---- the montage and the blueprint ----
 
     /** A 1 s montage: sections A@0 → B@0.5 (B has no next, so it blends out over its last 0.25 s). */
@@ -117,20 +107,30 @@ public final class MontageScriptGameTest {
                 NotifyEvent.state(1, 0.2f, 0.2f, 0, new MontageNotifyWindow("DamageWindow")));
     }
 
-    /** {@code SequencePlayer(idle) → Slot → Output}, the Slot left at its default slot name. */
+    /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output} — the shape a montage needs. */
     private static AnimationBlueprint slotBlueprint() {
-        return clipBlueprint("idle", "");
+        return montageSlotBlueprint("idle");
     }
 
     private static int frames;
 
+    /**
+     * Ticks until {@code done}, for at most {@code limit} <b>more</b> frames.
+     *
+     * <p>⚠️ The budget is relative — a deadline read off the shared counter — and it used to be
+     * compared against that counter directly. Every call made after the count had passed the number
+     * was therefore a budget of <i>zero</i>: the loop never ran once, and the assertion tested a
+     * condition nothing had been given the chance to make true. One call site was hand-adjusted
+     * with {@code frames + 12} to work around it; the rest were quietly waiting for nothing.
+     */
     private static void until(GameTestHelper helper, net.minecraft.world.entity.Entity pig, String what,
                               java.util.function.BooleanSupplier done, int limit) {
-        while (!done.getAsBoolean() && frames < limit) {
+        int deadline = frames + limit;
+        while (!done.getAsBoolean() && frames < deadline) {
             frameThenTick(pig);
             frames++;
         }
-        assertTrue(helper, what + " (by frame " + frames + ", limit " + limit + ")", done.getAsBoolean());
+        assertTrue(helper, what + " (by frame " + frames + ", limit " + deadline + ")", done.getAsBoolean());
     }
 
     @GameTest(template = "empty")
@@ -156,9 +156,9 @@ public final class MontageScriptGameTest {
         frames = 0;
 
         // Begin Play runs on the first tick; the frame after it advances what it played
-        until(helper, pig, "Begin Play played the montage", () -> runner(scripted) != null
-                && runner(scripted).variable("played") instanceof Integer id && id > 0, 3);
-        EsScriptRunner runner = runner(scripted);
+        until(helper, pig, "Begin Play played the montage", () -> scripted.runner() != null
+                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = scripted.runner();
         assertEq(helper, "and was told its length", 1f, (Float) runner.variable("length"), 1e-3f);
         assertEq(helper, "started fired with the montage's name, at once", "attack", runner.variable("started"));
         assertTrue(helper, "an entry filtered to another montage stayed quiet", runner.variable("wrong") == null);
@@ -248,10 +248,10 @@ public final class MontageScriptGameTest {
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         ScriptComponent weaponScripted = weapon.getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "both Begin Plays ran", () -> runner(scripted) != null && runner(weaponScripted) != null
-                && runner(scripted).variable("missing") != null && runner(weaponScripted).variable("played") != null, 3);
-        EsScriptRunner runner = runner(scripted);
-        EsScriptRunner weaponRunner = runner(weaponScripted);
+        until(helper, pig, "both Begin Plays ran", () -> scripted.runner() != null && weaponScripted.runner() != null
+                && scripted.runner().variable("missing") != null && weaponScripted.runner().variable("played") != null, 3);
+        EsScriptRunner runner = scripted.runner();
+        EsScriptRunner weaponRunner = weaponScripted.runner();
         assertTrue(helper, "the character's play aimed at the weapon happened: " + runner.variable("played"),
                 runner.variable("played") instanceof Integer id && id > 0);
         assertTrue(helper, "and the weapon's own, unwired, play too: " + weaponRunner.variable("played"),
@@ -316,9 +316,9 @@ public final class MontageScriptGameTest {
         assertTrue(helper, "the root itself carries no blueprint component",
                 instance.root().getComponent(AnimationBlueprintComponent.class) == null);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> runner(scripted) != null && runner(scripted).variable("played") != null, 3);
-        assertTrue(helper, "with an id: " + runner(scripted).variable("played"),
-                runner(scripted).variable("played") instanceof Integer id && id > 0);
+        until(helper, pig, "Begin Play played", () -> scripted.runner() != null && scripted.runner().variable("played") != null, 3);
+        assertTrue(helper, "with an id: " + scripted.runner().variable("played"),
+                scripted.runner().variable("played") instanceof Integer id && id > 0);
         assertTrue(helper, "on the blueprint below the owner", below.montages().isPlaying(montage));
         helper.succeed();
     }
@@ -440,9 +440,9 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played", () -> runner(scripted) != null
-                && runner(scripted).variable("played") instanceof Integer id && id > 0, 3);
-        EsScriptRunner runner = runner(scripted);
+        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
+                && scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = scripted.runner();
         Object played = runner.variable("played");
         until(helper, pig, "the damage window opened, on the node's own pin",
                 () -> "DamageWindow".equals(runner.variable("notifyBegin")), 8);
@@ -493,9 +493,9 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "Begin Play played twice", () -> runner(scripted) != null
-                && runner(scripted).variable("playedB") instanceof Integer id && id > 0, 3);
-        EsScriptRunner runner = runner(scripted);
+        until(helper, pig, "Begin Play played twice", () -> scripted.runner() != null
+                && scripted.runner().variable("playedB") instanceof Integer id && id > 0, 3);
+        EsScriptRunner runner = scripted.runner();
         var instances = component.montages().instances();
         assertEq(helper, "with Stop All Montages off on the second, both plays are alive", 2, instances.size());
         assertEq(helper, "the first, asked for Starting Section B, is in B", "B", instances.get(0).currentSection());
@@ -512,11 +512,8 @@ public final class MontageScriptGameTest {
         // not fail, ran no matter what the montages did, and would have been just as green with
         // the stop removed. What makes "neither reported Completed" mean anything is that both
         // instances are gone — after which no callback of any kind can still arrive.
-        // ⚠️ frames + 12, not 12: `until`'s limit is the absolute frame counter this test has been
-        // sharing since it started, and the wait above has already spent six of them. A bare 12
-        // would read as a budget of twelve and be a budget of six.
         until(helper, pig, "the stopped montages left the player", () ->
-                component.montages().instances().isEmpty(), frames + 12);
+                component.montages().instances().isEmpty(), 12);
         // two frames more: an end is queued and dispatched on the next one, so a Completed that
         // was going to fire has had its chance by the time the assertion below reads the runner
         for (int i = 0; i < 2; i++) {
@@ -553,16 +550,17 @@ public final class MontageScriptGameTest {
         component.setUpdateRateOptimization(false);
         ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
         frames = 0;
-        until(helper, pig, "the first Tick ran", () -> runner(scripted) != null && runner(scripted).variable("played") != null, 3);
-        assertEq(helper, "with the variable unset, nothing played", -1, runner(scripted).variable("played"));
+        until(helper, pig, "the first Tick ran", () -> scripted.runner() != null && scripted.runner().variable("played") != null, 3);
+        assertEq(helper, "with the variable unset, nothing played", -1, scripted.runner().variable("played"));
         scripted.setVariable("attack", MONTAGE_REF);
-        assertEq(helper, "the instance keeps the asset's path", MONTAGE_REF, scripted.variableOverride("attack"));
         // the saved shape names the kind: an asset, which is what tells the Inspector to draw the
         // montage picker rather than a text box — a plain String constant would read back the same
         CompoundTag saved = (CompoundTag) scripted.serializeAdditionalNBT(Platform.getFrozenRegistry());
         assertEq(helper, "and saves it as an asset, not a plain constant", "asset",
                 saved.getCompound("attack").getString("kind"));
-        until(helper, pig, "the next Tick played it", () -> runner(scripted).variable("played") instanceof Integer id && id > 0, 3);
+        assertEq(helper, "with the path the Inspector was given", MONTAGE_REF,
+                saved.getCompound("attack").getString("value"));
+        until(helper, pig, "the next Tick played it", () -> scripted.runner().variable("played") instanceof Integer id && id > 0, 3);
         assertTrue(helper, "on the blueprint", component.montages().isPlaying(montage));
         helper.succeed();
     }
@@ -640,9 +638,5 @@ public final class MontageScriptGameTest {
         wire(model, playB, "onInterrupted", setFrom(model, "interruptedB", playB, "instanceId", 1200, 300), "trigger");
         wire(model, playB, "onCompleted", setFrom(model, "completedB", playB, "instanceId", 1200, 450), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    private static EsScriptRunner runner(ScriptComponent component) {
-        return component.runner();
     }
 }

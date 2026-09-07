@@ -2,10 +2,6 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.Track;
-import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
@@ -31,11 +27,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.rootMotionClip;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
 
 /**
@@ -51,29 +48,19 @@ public class MontageMoverGameTest {
 
     /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}: the shape a montage needs. */
     private static AnimationBlueprint slotBlueprint() {
-        return clipBlueprint("idle", MontageSlotTrack.DEFAULT_SLOT);
+        return montageSlotBlueprint("idle");
     }
 
     /** A 1 s clip whose root travels four blocks along the model's +x. */
     private static Clip lunge() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1f}, new float[]{0, 0, 0, 4f, 0, 0});
-        return new Clip("lunge", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
-                .withRootMotionEnabled(true);
-    }
-
-    private static Montage montageOf(Clip clip) {
-        return ESGameTestHelpers.montageOf("lunge_montage", clip);
+        return rootMotionClip("lunge", 4f);
     }
 
     private static net.minecraft.world.entity.Entity pigOf;
 
     /** A 1 s clip whose root travels four blocks along the model's −x — the lunge's opposite. */
     private static Clip retreat() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1f}, new float[]{0, 0, 0, -4f, 0, 0});
-        return new Clip("retreat", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
-                .withRootMotionEnabled(true);
+        return rootMotionClip("retreat", -4f);
     }
 
     /** Two sections, a lunge then a retreat, not linked: what a dodge with a forward and a back section is. */
@@ -137,7 +124,7 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMontagesRootMotionCarriesTheBodyThroughItsMover(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         var owner = component.owner();
@@ -239,7 +226,7 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void stoppingTheMontageEndsItsMove(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
@@ -324,7 +311,7 @@ public class MontageMoverGameTest {
 
     // ---- the travel riding the request stream (MontageMoveIntentBlock)
 
-    /** A request that starts the montage's travel, as the owner's client would send it. */
+    /** A request that starts the montage's travel — the block an owner's client fills in. */
     private static MoveIntent startRequest(int seq, float position) {
         MoveIntent request = new MoveIntent(seq);
         request.block(MontageMoveIntentBlock.TYPE).start(MONTAGE_REF, position, 1f);
@@ -362,7 +349,7 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMontageMoveRequestedThroughTheInputStartsAndEndsOnThoseTicks(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         double x0 = pigOf.getX();
@@ -385,11 +372,17 @@ public class MontageMoverGameTest {
         double atCancel = pigOf.getX();
         tickWith(mover, new MoveIntent(12));
         tickWith(mover, new MoveIntent(13));
-        assertEq(helper, "and the body stops", (float) atCancel, (float) pigOf.getX(), 0.05f);
+        // the difference in double, and only then narrowed: these are absolute world coordinates,
+        // and a late batch runs far enough out that one float ulp is wider than a block
+        assertEq(helper, "and the body stops", 0f, (float) (pigOf.getX() - atCancel), 0.05f);
         helper.succeed();
     }
 
-    /** One request off the wire, the way the server receives it: into the prediction queue, then a tick. */
+    /**
+     * One request handed in the way the server hands one it has decoded: into the prediction queue,
+     * then a tick. Nothing is encoded here — the batch is built in place — so this exercises the
+     * queue and the solver, not the packet.
+     */
     private static void receiveAndTick(MovementComponent mover, MoveIntent request) {
         mover.prediction().receive(new MoveBatch(List.of(request), pigOf.getX(), pigOf.getY(), pigOf.getZ()));
         tick(pigOf);
@@ -419,7 +412,7 @@ public class MontageMoverGameTest {
         receiveAndTick(mover, new MoveIntent(2));
         assertTrue(helper, "the server queued nothing for it: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
-        assertEq(helper, "and the body stood still", (float) x0, (float) pigOf.getX(), 1e-3f);
+        assertEq(helper, "and the body stood still", 0f, (float) (pigOf.getX() - x0), 1e-3f);
 
         receiveAndTick(mover, startRequest(3, 0f));
         assertTrue(helper, "the owner's request is what starts it", montageMove(mover) != null);
@@ -446,7 +439,7 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPredictedMontageBeforeAnyRequestIsCarriedHereUntilTheRequestReplacesIt(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         var component = onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         assertTrue(helper, "nobody has asked yet", !mover.isSteeredByRequests());
@@ -475,7 +468,7 @@ public class MontageMoverGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRequestedMontageMoveIsReplayedOnTheSameTick(GameTestHelper helper) {
         Clip lunge = lunge();
-        Montage montage = montageOf(lunge);
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         onAMovingPig(helper, lunge, montage);
         MovementComponent mover = ESEntityRuntime.mover(pigOf);
         ReplayBackend backend = new ReplayBackend(64);
@@ -486,8 +479,9 @@ public class MontageMoverGameTest {
         for (int i = 0; i < 4; i++) {
             tickWith(mover, new MoveIntent(seq++));
         }
+        // the backend is fresh and numbers from zero, so four ticks leave the mark on tick three
         int mark = backend.latestTick();
-        assertTrue(helper, "the ring recorded something to roll back to", mark >= 0);
+        assertEq(helper, "the ring recorded one frame per tick", 3, mark);
         tickWith(mover, new MoveIntent(seq++));
         tickWith(mover, startRequest(seq++, 0f));   // two ticks after the mark
         for (int i = 0; i < 6; i++) {
@@ -496,13 +490,19 @@ public class MontageMoverGameTest {
         double x = pigOf.getX();
         double z = pigOf.getZ();
         MoveState expected = mover.state().copy();
+        MontageRootMotionMove ran = montageMove(mover);
+        assertTrue(helper, "the request's move is running", ran != null);
+        float elapsed = ran.elapsed;
+        assertTrue(helper, "and has been for several ticks: " + elapsed, elapsed > 0.2f);
         assertTrue(helper, "it went somewhere first: " + (x - x0), Math.abs(x - x0) > 0.5);
 
         assertTrue(helper, "the mark was still in the ring", backend.replayFrom(mover, pigOf, mark));
         assertTrue(helper, "replayed to the same x: " + x + " vs " + pigOf.getX(), Math.abs(x - pigOf.getX()) < 1e-9);
         assertTrue(helper, "and z", Math.abs(z - pigOf.getZ()) < 1e-9);
         assertTrue(helper, "and to the same state, the move's elapsed included", mover.state().matches(expected));
-        assertTrue(helper, "with the move still running", montageMove(mover) != null);
+        MontageRootMotionMove replayed = montageMove(mover);
+        assertTrue(helper, "with the move still running", replayed != null);
+        assertEq(helper, "and at the same point in it", elapsed, replayed.elapsed, 1e-6f);
         helper.succeed();
     }
 }

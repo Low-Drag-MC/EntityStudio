@@ -32,7 +32,6 @@ public final class Montage {
     public static final String DEFAULT_GROUP = "DefaultGroup";
     /** The section {@code EnsureStartingSection} adds to a montage that has none. */
     public static final String DEFAULT_SECTION = "Default";
-    public static final float TIME_EPSILON = 1e-4f;
     /** {@code BlendOutTriggerTime}'s "use the blend-out time" sentinel. */
     public static final float BLEND_OUT_TRIGGER_DEFAULT = -1f;
 
@@ -242,7 +241,7 @@ public final class Montage {
         return sections[index];
     }
 
-    public boolean isValidSectionIndex(int index) {
+    private boolean isValidSectionIndex(int index) {
         return index >= 0 && index < sections.length;
     }
 
@@ -275,7 +274,7 @@ public final class Montage {
      * two section indices, except that the very end of the montage is inclusive so a position
      * sitting exactly on the last frame still belongs to the last section.
      */
-    public boolean isWithinPos(int first, int second, float position) {
+    private boolean isWithinPos(int first, int second, float position) {
         float start = isValidSectionIndex(first) ? sections[first].time() : 0f;
         float end = isValidSectionIndex(second) ? sections[second].time() : length;
         if (position >= length) {
@@ -319,15 +318,6 @@ public final class Montage {
         return sectionEnd(index) - sectionStart(index);
     }
 
-    /** {@code GetSectionTimeLeftFromPos}: to the end of the section containing {@code position}, or -1. */
-    public float sectionTimeLeftFromPos(float position) {
-        int index = sectionIndexFromPosition(position);
-        if (index < 0) {
-            return -1f;
-        }
-        return sectionEnd(index) - position;
-    }
-
     // ---- notifies and branching points ----
 
     /** Sorted by time, then track. Clamped to the montage's length. */
@@ -355,10 +345,6 @@ public final class Montage {
 
     public NotifyTrack[] notifyTracks() {
         return notifyTracks.clone();
-    }
-
-    public int branchingPointCount() {
-        return branchingPoints.length;
     }
 
     public BranchingPoint branchingPoint(int index) {

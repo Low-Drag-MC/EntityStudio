@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -64,7 +63,7 @@ public final class MontageGameTest {
 
     /** {@code SequencePlayer(idle) → Slot(DefaultSlot) → Output}, with a {@code Speed} variable. */
     private static AnimationBlueprint slotBlueprint() {
-        return withFloatVariable(clipBlueprint("idle", MontageSlotTrack.DEFAULT_SLOT), "Speed");
+        return withFloatVariable(montageSlotBlueprint("idle"), "Speed");
     }
 
     /** {@code On Anim Notify(notify) → Set Speed = value} in the Event Graph. */
@@ -79,22 +78,15 @@ public final class MontageGameTest {
     }
 
     /** Spine x runs 0 → 10 over one second. */
-    private static Clip swing(NotifyEvent... notifies) {
+    private static Clip swing() {
         Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0, 1f}, new float[]{0, 0, 0, 10f, 0, 0});
-        return new Clip("swing", 1f, false, new Track[]{track}, notifies, null);
+        return new Clip("swing", 1f, false, new Track[]{track}, Clip.NO_NOTIFIES, null);
     }
 
     /** The root travels four blocks along +x in one second, and offers that as root motion. */
     private static Clip lunge() {
-        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0, 1f}, new float[]{0, 0, 0, 4f, 0, 0});
-        return new Clip("lunge", 1f, false, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f))
-                .withRootMotionEnabled(true);
-    }
-
-    private static Montage montageOf(Clip clip, NotifyEvent... notifies) {
-        return ESGameTestHelpers.montageOf(clip.name() + "_montage", clip, notifies);
+        return rootMotionClip("lunge", 4f);
     }
 
     private static float spineX(AnimGraphInstance instance) {
@@ -121,7 +113,6 @@ public final class MontageGameTest {
         // the pig is from a viewer this test does not have, which frames count
         component.setUpdateRateOptimization(false);
         assertTrue(helper, "the blueprint resolved on the entity", component.instance() != null);
-        helper.getLevel().getServer();   // keep the entity in scope of the helper
         pigOf = pig;
         return component;
     }
@@ -154,7 +145,7 @@ public final class MontageGameTest {
         frameThenTick(pigOf);
         assertEq(helper, "before the montage the slot shows the source", 1f, spineX(instance), EPS);
 
-        Montage montage = montageOf(swing,
+        Montage montage = ESGameTestHelpers.montageOf("swing_montage", swing,
                 NotifyEvent.instant(1, 0.15f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("branch_hit"))
                         .withTickType(NotifyTickType.BRANCHING_POINT),
                 NotifyEvent.instant(2, 0.3f, 0, new com.lowdragmc.entitystudio.runtime.notify.NamedNotify("queued_hit")));
@@ -207,7 +198,7 @@ public final class MontageGameTest {
         var owner = component.owner();
         float before = owner.transform().localPosition().x;
 
-        component.montages().play(montageOf(lunge));
+        component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
         for (int i = 0; i < 10; i++) {
             frameThenTick(pigOf);   // ten ticks: half a second of montage on a server entity
         }
@@ -226,7 +217,7 @@ public final class MontageGameTest {
     public static void disablingTheComponentEndsItsMontages(GameTestHelper helper) {
         Clip swing = swing();
         var component = onAPig(helper, slotBlueprint(), swing);
-        Montage montage = montageOf(swing);
+        Montage montage = ESGameTestHelpers.montageOf("swing_montage", swing);
         component.montages().play(montage);
         for (int i = 0; i < 6; i++) {
             frameThenTick(pigOf);

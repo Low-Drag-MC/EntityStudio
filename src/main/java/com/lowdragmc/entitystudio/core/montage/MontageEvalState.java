@@ -13,15 +13,11 @@ public final class MontageEvalState {
     private MontageInstance instance;
     private float position;
     private float weight;
-    private boolean playing;
-    private boolean active;
 
     void set(MontageInstance instance) {
         this.instance = instance;
         this.position = instance.position();
         this.weight = instance.weight();
-        this.playing = instance.isPlaying();
-        this.active = instance.isActive();
     }
 
     public MontageInstance instance() {
@@ -44,13 +40,5 @@ public final class MontageEvalState {
     /** The blend's value, as of the snapshot. */
     public float weight() {
         return weight;
-    }
-
-    public boolean playing() {
-        return playing;
-    }
-
-    public boolean active() {
-        return active;
     }
 }

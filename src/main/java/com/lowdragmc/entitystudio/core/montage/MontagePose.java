@@ -42,6 +42,12 @@ public final class MontagePose {
      * to is — the slot node keeps the same per instance.
      */
     public static final class Cache {
+        /**
+         * The same cap, and the same clear-wholesale rule, as a Slot node's own binding map — see
+         * {@code SlotNode.MAX_BOUND_CLIPS}, where why it exists is written out. Kept as a second
+         * copy rather than shared because the two caches hold different things (a slot node also
+         * interns curve slots) and nothing but the number is common.
+         */
         private static final int MAX_BOUND_CLIPS = 16;
         private final Map<Clip, Bound> bound = new HashMap<>();
         @Nullable

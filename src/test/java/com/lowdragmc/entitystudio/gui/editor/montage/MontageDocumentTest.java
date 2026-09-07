@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
-import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -400,11 +399,22 @@ class MontageDocumentTest {
         doc.setPreviewIfUnset(PreviewSubject.source("other"), "other");
         assertEquals(PreviewSubject.source("model"), doc.previewSubject());   // only when unset
         assertEquals("rig", doc.previewSkeletonRef());
-        // a fresh document has no notify track of its own; the two below are what "none" is not
+    }
+
+    /** A montage's own notify track: empty until something is placed on it, then as authored. */
+    @Test
+    void aFreshDocumentHasNoNotifiesAndKeepsTheOnesAdded() {
+        MontageDocument doc = MontageDocument.empty("m");
         assertEquals(0, doc.notifies().size());
         doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
         doc.addNotify(0.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
         doc.addNotify(1.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("recover"));
+        // ⚠️ Where and what, not only how many: a document that ignored the time and the instance
+        // and inserted two defaults would answer 2 as happily
         assertEquals(2, doc.notifies().size());
+        assertEquals("hit", doc.notifies().get(0).label());
+        assertEquals(0.2f, doc.notifies().get(0).time(), EPS);
+        assertEquals("recover", doc.notifies().get(1).label());
+        assertEquals(1.2f, doc.notifies().get(1).time(), EPS);
     }
 }

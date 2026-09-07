@@ -146,7 +146,7 @@ public final class SlotNode extends AnimNode {
             }
             Bound bound = bind(instance, s, clip);
             float share = weight * state.weight() * normalise;
-            float time = sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
+            float time = MontagePose.sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
             for (int c = 0; c < bound.curveSlots.length; c++) {
                 instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
             }
@@ -208,7 +208,7 @@ public final class SlotNode extends AnimNode {
             return;
         }
         MontageSegment segment = track.segments().get(segmentIndex);
-        float time = sampleTime(clip, segment.animPositionAt(position));
+        float time = MontagePose.sampleTime(clip, segment.animPositionAt(position));
         Bound bound = bind(instance, s, clip);
         clip.sample(time, bound.binding, dest, bound.cursors);
         // The root's travel stays in the pose unless this montage is actually taking it as
@@ -229,19 +229,14 @@ public final class SlotNode extends AnimNode {
     }
 
     /**
-     * A clip time safe to hand to {@link Clip#sample}: inside the clip, and for a looping clip
-     * nudged below the end so its own wrap cannot fold the last frame back to the first.
-     */
-    private static float sampleTime(Clip clip, float animPosition) {
-        return MontagePose.sampleTime(clip, animPosition);
-    }
-
-    /**
      * How many montage clips one slot keeps bindings for. ⚠️ A cap, because the map is keyed by
      * clip and a character that plays fifty different montages over its life would otherwise hold
      * fifty bindings until its graph is rebuilt. Cleared wholesale rather than evicted one by one:
      * the cost of a miss is one bind, and a slot showing more than this many distinct clips inside
      * one session is not the case worth optimising.
+     *
+     * <p>The graph-less server path keeps the same cap for the same reason and by the same rule —
+     * see {@link MontagePose.Cache}, whose copy of this number is deliberately the same one.
      */
     private static final int MAX_BOUND_CLIPS = 16;
 

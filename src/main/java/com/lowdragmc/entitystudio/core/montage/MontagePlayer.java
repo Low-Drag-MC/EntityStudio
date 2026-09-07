@@ -10,10 +10,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 
 /**
  * The montage half of Unreal's {@code UAnimInstance} (doc 24 §4.2, §4.9.2): the list of playing
@@ -35,6 +36,9 @@ import java.util.function.Consumer;
  */
 public final class MontagePlayer {
 
+    /** How many times {@link #terminateAll} will end what a listener started while it was ending. */
+    private static final int MAX_TERMINATE_ROUNDS = 8;
+
     private final ClipResolver clips;
     private final List<MontageInstance> instances = new ArrayList<>();
     private final List<MontageListener> listeners = new ArrayList<>();
@@ -44,15 +48,15 @@ public final class MontagePlayer {
     @Nullable
     private MontageInstance rootMotionInstance;
     /**
-  * Which slots a Slot node reported as relevant during the last frame's graph update — Unreal's
-  * {@code SlotNodeWeights}, and like Unreal's it is cleared every frame
-  * ({@code ClearSlotNodeWeights}). Written on a worker, read here on the game thread, so it is
-  * concurrent; empty means nobody has reported, which is a server with no graph.
-  */
+     * Which slots a Slot node reported as relevant during the last frame's graph update — Unreal's
+     * {@code SlotNodeWeights}, and like Unreal's it is cleared every frame
+     * ({@code ClearSlotNodeWeights}). Written on a worker, read here on the game thread, so it is
+     * concurrent; empty means nobody has reported, which is a server with no graph.
+     */
     private final Map<String, Boolean> slotRelevance = new ConcurrentHashMap<>();
-    private final List<String> missingClips = new ArrayList<>();
+    /** What {@link #clipMissing} has already logged, so that it says each montage-and-clip once. */
+    private final Set<String> loggedMissingClips = new HashSet<>();
 
-    // root motion accumulated by the instances' sub-steps, [dx, dy, dz, dyaw], model space
     /**
      * Bumped by everything that changes what a replicated record would say — a play, a stop, a
      * jump, a link, a rate, an instance ending. The component that replicates the montages asks
@@ -61,6 +65,7 @@ public final class MontagePlayer {
     private int version;
     private static final java.util.concurrent.atomic.AtomicInteger PREDICTION_KEYS =
             new java.util.concurrent.atomic.AtomicInteger();
+    /** Root motion accumulated by the instances' sub-steps, {@code [dx, dy, dz, dyaw]}, model space. */
     private final float[] rootMotion = new float[4];
     private final Vector3f scratch = new Vector3f();
 
@@ -148,6 +153,15 @@ public final class MontagePlayer {
      */
     public int play(Montage montage, String assetRef, float playRate, float startAt, boolean stopAllInGroup) {
         return play(montage, assetRef, playRate, startAt, stopAllInGroup, 0);
+    }
+
+    /**
+     * <b>For tests only.</b> {@link #play(Montage, float, float, boolean)} at rate 1 from 0,
+     * stopping the group — the shorthand every suite's "just play it" line wants. Production
+     * callers name a reference, so that another copy of the entity can be told what is playing.
+     */
+    public int play(Montage montage) {
+        return play(montage, 1f, 0f, true);
     }
 
     /**
@@ -248,12 +262,8 @@ public final class MontagePlayer {
         return true;
     }
 
-    public int play(Montage montage) {
-        return play(montage, 1f, 0f, true);
-    }
-
     /** {@code StopAllMontagesByGroupName}: every instance of the group, stopping ones included. */
-    public void stopAllInGroup(String group, MontageBlend blendOut) {
+    private void stopAllInGroup(String group, MontageBlend blendOut) {
         for (int i = instances.size() - 1; i >= 0; i--) {
             MontageInstance instance = instances.get(i);
             if (instance.isValid() && instance.montage().group().equals(group)) {
@@ -444,12 +454,6 @@ public final class MontagePlayer {
         return instances;
     }
 
-    /** Which instance drives the owner's movement, if any. */
-    @Nullable
-    public MontageInstance rootMotionInstance() {
-        return rootMotionInstance != null && rootMotionInstance.isValid() ? rootMotionInstance : null;
-    }
-
     /** null → the first active instance, else the active instance of that montage. */
     @Nullable
     private MontageInstance target(@Nullable Montage montage) {
@@ -497,16 +501,30 @@ public final class MontagePlayer {
     /**
      * Ends everything now — the component is going away or the preview was reset. Active
      * branching-point windows end as not reached; every listener hears ended.
+     *
+     * <p>⚠️ A round at a time, not one pass. {@link #flushEvents} delivers {@code onMontageEnded}
+     * <b>synchronously</b>, and a listener is allowed to {@link #play} from it — a script's
+     * On Blend Out starting the next montage is exactly that. Clearing the list unconditionally
+     * dropped that instance without terminating it: no ended event of its own, and its
+     * branching-point windows left open for ever on a player nothing will advance again.
      */
     public void terminateAll() {
         if (!instances.isEmpty()) {
             version++;   // the copies must hear that everything ended, as they hear a stop
         }
-        for (int i = instances.size() - 1; i >= 0; i--) {
-            instances.get(i).terminate();
+        for (int round = 0; round < MAX_TERMINATE_ROUNDS && !instances.isEmpty(); round++) {
+            for (int i = instances.size() - 1; i >= 0; i--) {
+                instances.get(i).terminate();
+            }
+            flushEvents();
+            instances.removeIf(instance -> !instance.isValid());
         }
-        flushEvents();
-        instances.clear();
+        if (!instances.isEmpty()) {
+            LOGGER.warn("[es] terminateAll gave up after {} rounds with {} montage(s) still playing — "
+                            + "a listener keeps starting another one from onMontageEnded",
+                    MAX_TERMINATE_ROUNDS, instances.size());
+            instances.clear();
+        }
         rootMotionInstance = null;
         notifyQueue.reset();
     }
@@ -552,16 +570,6 @@ public final class MontagePlayer {
         return any;
     }
 
-    /** Clip names the resolver had nothing for, first occurrence each. Drained by the reader. */
-    public List<String> drainMissingClips() {
-        if (missingClips.isEmpty()) {
-            return List.of();
-        }
-        List<String> out = new ArrayList<>(missingClips);
-        missingClips.clear();
-        return out;
-    }
-
     // ---- what instances call back into ----
 
     /**
@@ -571,8 +579,7 @@ public final class MontagePlayer {
      */
     void clipMissing(Montage montage, String clipName) {
         String key = montage.name() + " -> " + clipName;
-        if (!missingClips.contains(key)) {
-            missingClips.add(key);
+        if (loggedMissingClips.add(key)) {
             LOGGER.warn("[es] montage '{}' plays a clip the library cannot resolve: '{}' — that segment poses nothing",
                     montage.name(), clipName);
         }

@@ -6,9 +6,6 @@ import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * One playing montage — Unreal's {@code FAnimMontageInstance}, and its {@code FMontageSubStepper},
  * ported from {@code AnimMontage.cpp} (doc 24 §4.9.2). Owned and driven by a {@link MontagePlayer};
@@ -63,7 +60,6 @@ public final class MontageInstance {
     private boolean interrupted;
     /** See {@link #isSectionPredicted()}. */
     private boolean sectionPredicted;
-    private float previousWeight;
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
     private final int[] nextSections;
@@ -73,7 +69,6 @@ public final class MontageInstance {
     // ---- FMontageSubStepper ----
     private float timeRemaining;
     private float subPlayRate;
-    private float deltaMove;
     private boolean playingForward = true;
     private int sectionIndex = -1;
     private float sectionStart;
@@ -335,7 +330,8 @@ public final class MontageInstance {
 
     /**
      * {@code JumpToSectionName}: to the start of the section (or just before its end), and tell
-     * the listeners. {@code looped} when the section under the playhead is the one jumped to.
+     * the listeners. {@code looped} when the section the last sub-step was in — -1 before the
+     * first advance — is the one jumped to.
      */
     boolean jumpToSection(String name, boolean endOfSection) {
         int index = montage.sectionIndex(name);
@@ -397,7 +393,7 @@ public final class MontageInstance {
         if (terminated) {
             return;
         }
-        previousWeight = blend.blendedValue();
+        float previousWeight = blend.blendedValue();
         boolean wasComplete = blend.isComplete();
         blend.update(deltaSeconds);
         if (!isStopped() && !wasComplete && blend.isComplete()) {
@@ -418,7 +414,7 @@ public final class MontageInstance {
                 timeRemaining += deltaSeconds;
             }
             if (deltaSeconds == 0f) {
-                // keeps branching-point states alive while paused inside one
+                // keeps branching-point states alive on a zero-length step
                 handleEvents(position, position, -1);
                 if (terminated) {
                     return;
@@ -503,7 +499,6 @@ public final class MontageInstance {
 
     /** {@code FMontageSubStepper::Advance}: one step, to the nearer of a branching point and the section end. */
     private SubStepResult subStep() {
-        deltaMove = 0f;
         lastMarker = -1;
         reachedEndOfSection = false;
         sectionIndex = montage.sectionIndexFromPosition(position);
@@ -521,7 +516,7 @@ public final class MontageInstance {
             return SubStepResult.NOT_MOVED;
         }
         playingForward = subPlayRate > 0f;
-        deltaMove = timeRemaining * subPlayRate;
+        float deltaMove = timeRemaining * subPlayRate;
 
         // stop on the first branching point in the way …
         int marker = montage.findFirstBranchingPoint(position, position + deltaMove);

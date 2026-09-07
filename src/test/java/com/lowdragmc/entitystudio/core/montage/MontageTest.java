@@ -19,7 +19,7 @@ class MontageTest {
 
     private static final float EPS = 1e-5f;
 
-    static MontageSlotTrack track(String slot, float... clipLengths) {
+    private static MontageSlotTrack track(String slot, float... clipLengths) {
         List<MontageSegment> segments = new java.util.ArrayList<>();
         float cursor = 0f;
         for (int i = 0; i < clipLengths.length; i++) {
@@ -29,7 +29,7 @@ class MontageTest {
         return new MontageSlotTrack(slot, segments);
     }
 
-    static Montage montage(List<MontageSlotTrack> slots, List<MontageSection> sections, NotifyEvent... notifies) {
+    private static Montage montage(List<MontageSlotTrack> slots, List<MontageSection> sections, NotifyEvent... notifies) {
         return new Montage("m", Montage.DEFAULT_GROUP, slots, sections, MontageBlend.DEFAULT, MontageBlend.DEFAULT,
                 Montage.BLEND_OUT_TRIGGER_DEFAULT, true, "", 0, notifies);
     }
@@ -95,9 +95,6 @@ class MontageTest {
         assertEquals(1f, montage.sectionStart(1), 0f);
         assertEquals(2f, montage.sectionEnd(1), 0f);
         assertEquals(1f, montage.sectionLength(1), EPS);
-        assertEquals(0.5f, montage.sectionTimeLeftFromPos(0.5f), EPS);
-        assertEquals(0.5f, montage.sectionTimeLeftFromPos(1.5f), EPS);
-        assertEquals(-1f, montage.sectionTimeLeftFromPos(3f), 0f);
         assertEquals(1, montage.sectionIndex("B"));
         assertEquals(-1, montage.sectionIndex("Z"));
         assertTrue(montage.isValidSectionName("A"));
@@ -141,12 +138,13 @@ class MontageTest {
                 TestNotifies.state(0.5f, 0.3f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),
                 TestNotifies.point(0.2f, "Swing").withTickType(NotifyTickType.BRANCHING_POINT),
                 TestNotifies.point(0.1f, "Queued"));
-        assertEquals(3, montage.branchingPointCount());
         assertEquals(0.2f, montage.branchingPoint(0).triggerTime(), 0f);
         assertTrue(montage.branchingPoint(0).begin());
         assertEquals(0.5f, montage.branchingPoint(1).triggerTime(), 0f);
         assertEquals(0.8f, montage.branchingPoint(2).triggerTime(), EPS);
         assertFalse(montage.branchingPoint(2).begin());
+        // exactly three: the queued notify at 0.1 is not one of them
+        assertThrows(ArrayIndexOutOfBoundsException.class, () -> montage.branchingPoint(3));
         assertEquals(montage.branchingPoint(1).notifyIndex(), montage.branchingPoint(2).notifyIndex());
         assertArrayEquals(new int[]{montage.branchingPoint(1).notifyIndex()}, montage.branchingStateNotifyIndices());
     }

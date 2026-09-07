@@ -79,8 +79,10 @@ public final class MontageReplication {
 
     public static List<Record> read(ESStateIn in) {
         // bounded by what is left to read, as every other reader is: a record is several bytes,
-        // so a count past the remaining length is a broken frame, not a list to allocate for
-        int count = Math.min(in.varInt(), in.remaining());
+        // so a count past the remaining length is a broken frame, not a list to allocate for.
+        // Clamped at zero too: varInt carries no sign, so a broken frame can decode negative and
+        // `new ArrayList<>(-n)` would throw out of the client's packet handling.
+        int count = Math.max(0, Math.min(in.varInt(), in.remaining()));
         List<Record> records = new ArrayList<>(count);
         for (int n = 0; n < count; n++) {
             String ref = in.utf();
@@ -91,7 +93,8 @@ public final class MontageReplication {
             boolean stopped = in.bool();
             float blendTime = in.f32();
             int section = in.varInt() - 1;
-            int sections = Math.min(in.varInt(), in.remaining());
+            // clamped at zero for the same reason as the count above: `new int[-n]` would throw
+            int sections = Math.max(0, Math.min(in.varInt(), in.remaining()));
             int[] next = new int[sections];
             for (int i = 0; i < sections; i++) {
                 next[i] = in.varInt() - 1;

@@ -33,22 +33,33 @@ class MontageSegmentTest {
     }
 
     /**
-     * ⚠️ The bare-field form the editor's own segment asks every frame is the <b>same</b>
-     * arithmetic as the record's, near-zero rate and all. Two copies of a formula that are only
-     * nearly the same is how a timeline draws a segment one length and plays it another.
+     * The bare-field form the editor's own segment asks every frame, and the record's, both against
+     * the <b>number</b> — near-zero rate and all. A timeline that draws a segment one length and
+     * plays it another is what this is here to catch.
+     *
+     * <p>⚠️ Against the literal, never against each other: {@code length()} is one line calling
+     * {@code lengthOf}, so comparing the two asserted nothing at all — an arithmetic slip would
+     * have moved both sides of the equals together and stayed green.
      */
     @Test
-    void theStaticLengthIsTheSameArithmeticAsTheRecords() {
+    void bothSpellingsOfTheLengthAgreeWithTheArithmetic() {
+        // animStart, animEnd, rate, laps, expected length
         float[][] cases = {
-                {0f, 2f, 1f, 1}, {0f, 2f, 2f, 1}, {0f, 2f, -2f, 1}, {0f, 2f, 1f, 3},
-                {0.5f, 2f, 1f, 1}, {0f, 2f, 0f, 1}, {0.25f, 1.75f, -0.5f, 4},
+                {0f, 2f, 1f, 1, 2f},
+                {0f, 2f, 2f, 1, 1f},
+                {0f, 2f, -2f, 1, 1f},              // backwards takes just as long
+                {0f, 2f, 1f, 3, 6f},
+                {0.5f, 2f, 1f, 1, 1.5f},
+                {0f, 2f, 0f, 1, 2f},               // a rate too small to divide by reads as one
+                {0.25f, 1.75f, -0.5f, 4, 12f},
         };
         for (float[] c : cases) {
+            String where = "animStart " + c[0] + " animEnd " + c[1] + " rate " + c[2] + " laps " + (int) c[3];
             MontageSegment segment = new MontageSegment("c", 0f, c[0], c[1], c[2], (int) c[3]);
-            assertEquals(segment.length(), MontageSegment.lengthOf(c[0], c[1], c[2], (int) c[3]), EPS,
-                    "animStart " + c[0] + " animEnd " + c[1] + " rate " + c[2] + " laps " + (int) c[3]);
+            assertEquals(c[4], segment.length(), EPS, where);
+            assertEquals(c[4], MontageSegment.lengthOf(c[0], c[1], c[2], (int) c[3]), EPS,
+                    "the bare-field spelling, " + where);
         }
-        assertEquals(2f, MontageSegment.lengthOf(0f, 2f, 0f, 1), EPS, "and a rate of zero reads as one here too");
     }
 
     @Test
@@ -125,17 +136,9 @@ class MontageSegmentTest {
         assertSame(track.segments().get(1), track.segmentAt(1f));
     }
 
-    @Test
-    void collapsePacksSegmentsFromZeroInStartOrder() {
-        MontageSlotTrack track = new MontageSlotTrack("DefaultSlot", List.of(
-                new MontageSegment("late", 5f, 0f, 1f, 1f, 1),
-                new MontageSegment("early", 0.5f, 0f, 2f, 1f, 1))).collapsed();
-        assertEquals("early", track.segments().get(0).clipName());
-        assertEquals(0f, track.segments().get(0).startPos(), 0f);
-        assertEquals("late", track.segments().get(1).clipName());
-        assertEquals(2f, track.segments().get(1).startPos(), EPS);
-        assertEquals(3f, track.length(), EPS);
-    }
+    // Packing segments end to end from 0 is the EDITOR's job — MontageDocument.collapse, covered by
+    // MontageDocumentTest. The runtime does not assume it: a gap simply plays the bind pose, which
+    // is what segmentIndexAt returning -1 above says.
 
     @Test
     void aSlotTrackNeedsAName() {

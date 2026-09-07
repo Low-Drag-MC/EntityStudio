@@ -114,7 +114,7 @@ public final class EsAnimVariableNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VAR_OPTION, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
             AnimContext vars = name == null || name.isEmpty() ? null
@@ -163,7 +163,7 @@ public final class EsAnimVariableNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             String name = ctx.getOption(VAR_OPTION, String.class, "");
             VarKind kind = ctx.getOption(TYPE_OPTION, VarKind.class, VarKind.BOOL);
             if (kind == null) {

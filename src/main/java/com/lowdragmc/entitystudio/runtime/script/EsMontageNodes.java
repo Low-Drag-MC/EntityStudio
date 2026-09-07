@@ -68,18 +68,6 @@ public final class EsMontageNodes {
         String filter();
     }
 
-    @Nullable
-    static ScriptContext contextOf(ExecContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
-    @Nullable
-    static ScriptContext contextOf(EvalContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
     /**
      * The montages of an object: its own animation blueprint component's, else the first one's
      * below it (a script on the character, the mesh and its blueprint on a child). Null when
@@ -175,7 +163,7 @@ public final class EsMontageNodes {
 
     @Nullable
     private static MontageEvent eventOf(ExecContext ctx) {
-        ScriptContext context = contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null ? null : context.extra(MontageEvent.class);
     }
 
@@ -266,7 +254,7 @@ public final class EsMontageNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontageCallback callback = context == null ? null : context.extra(MontageCallback.class);
             if (callback != null && callback.node() == ctx.getNode()) {
                 // resumed for an event of a play this node made, not asked to play again
@@ -360,7 +348,7 @@ public final class EsMontageNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Stop Montage"));
             Selection which = selectionOf(context, montageRef(ctx), "Stop Montage");
             if (player != null && which.valid()) {
@@ -393,7 +381,7 @@ public final class EsMontageNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Jump To Section"));
             Selection which = selectionOf(context, montageRef(ctx), "Montage Jump To Section");
             String section = ctx.getInput("section", String.class, "");
@@ -432,7 +420,7 @@ public final class EsMontageNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Set Next Section"));
             Selection which = selectionOf(context, montageRef(ctx), "Montage Set Next Section");
             String from = ctx.getInput("from", String.class, "");
@@ -465,7 +453,7 @@ public final class EsMontageNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Montage Is Playing"));
             Selection which = selectionOf(context, montageRef(ctx), "Montage Is Playing");
             ctx.setOutput("playing", player != null && which.valid() && player.isPlaying(which.montage()));
@@ -490,7 +478,7 @@ public final class EsMontageNodes {
 
         @Override
         public void evaluate(EvalContext ctx) {
-            ScriptContext context = contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             MontagePlayer player = playerOn(ScriptTargets.of(ctx, context, "Get Montage Position"));
             Selection which = selectionOf(context, montageRef(ctx), "Get Montage Position");
             boolean answerable = player != null && which.valid();

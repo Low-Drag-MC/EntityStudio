@@ -131,7 +131,7 @@ public final class AlphaBlend {
         needsResetBlendTime = true;
     }
 
-    public void setBlendOption(AlphaBlendOption option) {
+    private void setBlendOption(AlphaBlendOption option) {
         this.option = option;
         desiredCacheDirty = true;
     }

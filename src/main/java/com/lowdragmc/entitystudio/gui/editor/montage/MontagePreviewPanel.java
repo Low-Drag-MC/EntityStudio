@@ -2,11 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
-import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
-import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -20,9 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
-import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -39,8 +32,6 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * The montage editor's viewport (doc 24 §4.7, §4.9.4): the preview rig with an animation blueprint
@@ -443,10 +434,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     /** A delivery the preview just made, back to the document object the timeline drew. */
     private void onNotifyFired(NotifyFire fire) {
-        // by id, and only for the montage's own track: a segment clip's notify carries the clip's
-        // ids, which are another document's
-        if (fire.ref().source() != state.document.toAsset()
-                && !(fire.ref().source() instanceof com.lowdragmc.entitystudio.core.montage.Montage)) {
+        // by id, and only for a montage's own track: a segment clip's notify carries the clip's
+        // ids, which are another document's, and an id that happens to match would be the wrong row
+        if (!(fire.ref().source() instanceof Montage)) {
             return;
         }
         ClipDocument.NotifyItem notify = state.document.notifyById(fire.event().id());
@@ -622,19 +612,17 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
     }
 
-    /** The preview graph for the current preview slot; the same tag until the slot changes. */
+    /**
+     * The preview graph for the current preview slot; the same tag until the slot changes.
+     * {@code Slot(slot) → Output}, root motion from montages — see {@link MontagePreviewGraph}.
+     */
     private CompoundTag currentIr() {
         String slot = state.document.previewSlot();
         if (ir == null || !slot.equals(irSlot)) {
             irSlot = slot;
-            ir = buildIr(slot);
+            ir = MontagePreviewGraph.buildIr(slot);
         }
         return ir;
-    }
-
-    /** {@code Slot(slot) → Output}, root motion from montages — see {@link MontagePreviewGraph}. */
-    static CompoundTag buildIr(String slot) {
-        return MontagePreviewGraph.buildIr(slot);
     }
 
     /** Lets the preview go — the tab is closing. */
@@ -676,13 +664,13 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
 
     // ------------------------------------------------------------------ accessors
 
-    /** The blueprint component posing the preview, or null while no source model resolves. */
     /** The particle scene effect notifies play into here, for a test that counts what is in the air. */
     @Nullable
     public PreviewEffects previewEffects() {
         return effects;
     }
 
+    /** The blueprint component posing the preview, or null while no source model resolves. */
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;

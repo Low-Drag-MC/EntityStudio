@@ -47,18 +47,6 @@ public final class EsFxNodes {
     public static void init() {
     }
 
-    @Nullable
-    private static ScriptContext contextOf(ExecContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
-    @Nullable
-    private static ScriptContext contextOf(EvalContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
     /**
      * The FX Player a node acts on: the wired component when it is one, else the first on the
      * target object (unwired: the owner). Null where there is none — including every server, where
@@ -112,7 +100,7 @@ public final class EsFxNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            FxPlayer player = playerOf(ctx, contextOf(ctx), "Play FX");
+            FxPlayer player = playerOf(ctx, EsScriptEnv.contextOf(ctx), "Play FX");
             if (player != null) {
                 player.play();
             }
@@ -139,7 +127,7 @@ public final class EsFxNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            FxPlayer player = playerOf(ctx, contextOf(ctx), "Stop FX");
+            FxPlayer player = playerOf(ctx, EsScriptEnv.contextOf(ctx), "Stop FX");
             if (player != null) {
                 Boolean forced = ctx.getInput("force", Boolean.class, false);
                 player.stop(forced != null && forced);
@@ -212,7 +200,7 @@ public final class EsFxNodes {
         @Override
         public void execute(ExecContext ctx) {
             FxPlayback playback = FxPlaybacks.current();
-            ESObject target = ScriptTargets.of(ctx, contextOf(ctx), "Spawn FX");
+            ESObject target = ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Spawn FX");
             String fx = ctx.getInput("fx", String.class, "");
             FxHandle handle = null;
             if (playback != null && target != null && fx != null && !fx.isEmpty()) {
@@ -350,7 +338,7 @@ public final class EsFxNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             FxPlayback playback = FxPlaybacks.current();
-            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, contextOf(ctx), "Get Notify FX"));
+            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Get Notify FX"));
             String name = ctx.getInput("name", String.class, "");
             List<FxHandle> found = playback == null || tree == null || name == null ? List.of()
                     : playback.ofNotify(tree, name);
@@ -375,7 +363,7 @@ public final class EsFxNodes {
         @Override
         public void evaluate(EvalContext ctx) {
             FxPlayback playback = FxPlaybacks.current();
-            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, contextOf(ctx), "Get Tagged FX"));
+            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Get Tagged FX"));
             String tag = ctx.getInput("tag", String.class, "");
             List<FxHandle> found = playback == null || tree == null || tag == null ? List.of()
                     : playback.ofTag(tree, tag);
@@ -404,7 +392,7 @@ public final class EsFxNodes {
         @Override
         public void execute(ExecContext ctx) {
             FxPlayback playback = FxPlaybacks.current();
-            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, contextOf(ctx), "Stop All FX"));
+            PrefabInstance tree = treeOf(ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), "Stop All FX"));
             if (playback != null && tree != null) {
                 Boolean forced = ctx.getInput("force", Boolean.class, false);
                 playback.stopAll(tree, forced != null && forced);

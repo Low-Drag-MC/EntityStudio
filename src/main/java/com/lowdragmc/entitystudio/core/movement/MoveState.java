@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
@@ -321,10 +323,18 @@ public final class MoveState {
      * <p>Exact and not approximate on purpose: replay divergence starts small and compounds, so a
      * tolerance here would hide the first tick where it went wrong, which is the only tick that
      * explains anything.
+     *
+     * <p><b>Everything {@link #copyFrom} copies, including {@link #layered}.</b> The two have to
+     * agree on what a state <i>is</i>: a snapshot deep-copies the running moves "elapsed included",
+     * so a comparison that skipped them would call a replay identical while one side was still
+     * being pushed by a knockback the other had never started.
      */
     public boolean matches(MoveState other) {
         if (!modeId.equals(other.modeId) || !velocity.equals(other.velocity, 0f)
                 || yaw != other.yaw || pitch != other.pitch || roll != other.roll) {
+            return false;
+        }
+        if (!sameLayered(layered, other.layered)) {
             return false;
         }
         int width = Math.max(blocks.length, other.blocks.length);
@@ -341,6 +351,46 @@ public final class MoveState {
                 continue;
             }
             if (!mine.matches(theirs)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether two groups are running the same moves, at the same point in each.
+     *
+     * <p>Through each move's own {@link LayeredMove#write} rather than a hand-written field list:
+     * that method is contractually "everything this move needs to be reconstructed, elapsed
+     * included", so it is the one description that a new kind of move cannot forget to extend. The
+     * type is checked by identity first, because two kinds are free to serialise to the same bytes.
+     *
+     * <p>Not the group's own {@code write}: that one puts the registry index on the wire, and this
+     * comparison must work in a unit test that never bootstrapped the registry. It allocates, which
+     * is fine — the only callers are assertions.
+     */
+    private static boolean sameLayered(LayeredMoveGroup mine, LayeredMoveGroup theirs) {
+        List<LayeredMove> ours = mine.moves();
+        List<LayeredMove> others = theirs.moves();
+        if (ours.size() != others.size()) {
+            return false;
+        }
+        if (ours.isEmpty()) {
+            return true;
+        }
+        ESStateBytes left = new ESStateBytes(32);
+        ESStateBytes right = new ESStateBytes(32);
+        for (int i = 0; i < ours.size(); i++) {
+            LayeredMove a = ours.get(i);
+            LayeredMove b = others.get(i);
+            if (a.type() != b.type()) {
+                return false;
+            }
+            left.clear();
+            right.clear();
+            a.write(left);
+            b.write(right);
+            if (!left.contentEquals(right.toByteArray())) {
                 return false;
             }
         }

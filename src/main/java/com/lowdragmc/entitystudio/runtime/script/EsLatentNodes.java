@@ -161,7 +161,7 @@ public final class EsLatentNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             EventCall call = context == null ? null : context.extra(EventCall.class);
             Map<String, Object> args = call == null ? null : call.args();
             List<EventParams.Param> params = params();
@@ -226,7 +226,7 @@ public final class EsLatentNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             ESObject object = ScriptTargets.of(ctx, context, "Call Custom Event");
             String name = ctx.getOption(EVENT_OPTION, String.class, "");
             Map<String, Object> args = readParameterInputs(ctx, paramsFor(ctx.getOption(SCRIPT_OPTION, String.class, ""),
@@ -383,7 +383,7 @@ public final class EsLatentNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            ScriptContext context = EsMontageNodes.contextOf(ctx);
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
             LatentHost host = context == null ? null : context.latent();
             ESTimers timers = host == null ? null : host.timers();
             ESTimers.Handle set = ESTimers.Handle.NONE;
@@ -518,13 +518,13 @@ public final class EsLatentNodes {
     /** The tree's timers from a run's context, or null off any tree. */
     @Nullable
     private static ESTimers treeTimers(ExecContext ctx) {
-        ScriptContext context = EsMontageNodes.contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null || context.tree() == null ? null : context.tree().timers();
     }
 
     @Nullable
     private static ESTimers treeTimers(EvalContext ctx) {
-        ScriptContext context = EsMontageNodes.contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         return context == null || context.tree() == null ? null : context.tree().timers();
     }
 
@@ -595,7 +595,7 @@ public final class EsLatentNodes {
      */
     private static void awaitTimer(ExecContext ctx, @Nullable Float duration, Retrigger onRetrigger, String what) {
         NodeModel node = ctx.getNode();
-        ScriptContext context = EsMontageNodes.contextOf(ctx);
+        ScriptContext context = EsScriptEnv.contextOf(ctx);
         LatentResume resume = context == null ? null : context.extra(LatentResume.class);
         LatentHost host = context == null ? null : context.latent();
         UUID id = node.getUid();
