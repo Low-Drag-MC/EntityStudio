@@ -18,7 +18,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The rig is the <b>preview's</b>, as the clip editor's tab is: a montage names bones through
  * the skeleton its clips are bound to, and the preview is where that skeleton is resolved. Nothing
- * here edits anything; the tree ({@link SkeletonTreePanel}) is a source of names.
+ * here edits anything; the tree ({@link SkeletonTreePanel}) is a source of names — and of the
+ * bone the viewport draws white ({@link MontageEditorState#focusedBone()}).
  */
 public class MontageSkeletonPanel extends UIElement {
 
@@ -30,7 +31,7 @@ public class MontageSkeletonPanel extends UIElement {
     @Nullable
     private Skeleton counted;
 
-    public MontageSkeletonPanel(MontagePreviewPanel preview) {
+    public MontageSkeletonPanel(MontageEditorState state, MontagePreviewPanel preview) {
         this.preview = preview;
         addClass("es-montage-skeleton");
         layout(l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
@@ -44,7 +45,15 @@ public class MontageSkeletonPanel extends UIElement {
         header.textStyle(style -> style.textColor(0xFFFFFFFF));
         header.layout(l -> l.widthPercent(100).paddingHorizontal(2).paddingVertical(2));
 
-        tree = new SkeletonTreePanel(preview::previewedSkeleton, "es_montage_bone_");
+        // a click puts the viewport on the bone — the rig is drawn through the body with that bone
+        // white (PreviewSkeletonLines), the way the clip editor's tree focuses a joint. The tree
+        // reports null for a click on the bone already selected; the focus stays where it was.
+        tree = new SkeletonTreePanel(preview::previewedSkeleton, "es_montage_bone_")
+                .onSelect(bone -> {
+                    if (bone != null) {
+                        state.setFocusedBone(bone);
+                    }
+                });
 
         Label hint = new Label();
         hint.setValue(Component.translatable("es.montage.skeleton.drag_hint"));

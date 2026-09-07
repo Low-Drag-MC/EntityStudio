@@ -65,7 +65,7 @@ public class MontageEditorView extends View implements TimelineHost {
         this.preview = new MontagePreviewPanel(state);
         this.timeline = new MontageTimelineView(state, this);
         this.basicSettings = new MontageBasicSettingsPanel(state, this);
-        this.skeleton = new MontageSkeletonPanel(preview);
+        this.skeleton = new MontageSkeletonPanel(state, preview);
         this.details = new MontageDetailsPanel(state);
 
         addChild(buildToolbar());

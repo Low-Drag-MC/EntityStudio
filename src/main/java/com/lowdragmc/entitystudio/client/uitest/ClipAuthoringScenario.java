@@ -598,6 +598,40 @@ public class ClipAuthoringScenario implements UIScenario {
                     return channel == null;
                 })
                 .screenshot("94_clip_bone_selected")
+                // the focused joint is also drawn: the rig through the body, that joint white, as the
+                // montage editor and the skeleton editor draw it — and the top bar's Bones switch,
+                // pressed, takes it away and brings it back. Pixels, because the bone colour is
+                // drawn by nothing else in this viewport.
+                // ⚠️ "gone" is a handful of pixels, not zero: a few of the model's own shading fall
+                // within the colour tolerance. A drawn rig is a couple of thousand.
+                .timeoutMs(5_000).waitUntil("the viewport draws the rig for the focused joint", ctx -> {
+                    int bone = EsUiTest.countPixels(view(ctx).preview(),
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                    ctx.log("bone-coloured pixels: " + bone);
+                    return bone > 100;
+                })
+                .step("press the top bar's Bones switch", ctx -> {
+                    var toggle = ctx.el("#es_clip_show_skeleton").bounds();
+                    ctx.input().mouseDown(toggle.centerX(), toggle.centerY(), 0);
+                    ctx.input().mouseUp(toggle.centerX(), toggle.centerY(), 0);
+                })
+                .settleMs(200)
+                .check("the switch is off", ctx -> !view(ctx).state().showSkeleton())
+                .timeoutMs(5_000).waitUntil("and the rig is gone from the viewport", ctx -> {
+                    int bone = EsUiTest.countPixels(view(ctx).preview(),
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                    ctx.log("bone-coloured pixels with the switch off: " + bone);
+                    return bone < 20;
+                })
+                .step("press it again", ctx -> {
+                    var toggle = ctx.el("#es_clip_show_skeleton").bounds();
+                    ctx.input().mouseDown(toggle.centerX(), toggle.centerY(), 0);
+                    ctx.input().mouseUp(toggle.centerX(), toggle.centerY(), 0);
+                })
+                .settleMs(200)
+                .timeoutMs(5_000).waitUntil("and the rig is back", ctx -> view(ctx).state().showSkeleton()
+                        && EsUiTest.countPixels(view(ctx).preview(),
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8) > 100)
                 // ⚠️ The gizmo is on a JointPoseHandle, not on the bone's own ESTransform, and
                 // that is the whole adaptation to LDLib2's ITransform: ESTransform REFUSES a
                 // world-space write while an animation drives the bone, so aiming the gizmo at it

@@ -124,6 +124,29 @@ public final class FxPickers {
         return List.of();
     }
 
+    /**
+     * Whether any emitter of the FX loops on its own — Photon's per-emitter {@code looping}, which
+     * is <b>on by default</b> and is the only loop a Photon FX has (its timeline cannot repeat). Such
+     * an FX never finishes by itself: a {@code Play Effect} that fires it leaves it running until
+     * something stops it, which is what the Details pane warns about. False for an id no {@code .fx}
+     * answers to.
+     */
+    public static boolean hasLoopingEmitter(String fxId) {
+        com.lowdragmc.photon.client.fx.FX fx = fxOf(fxId);
+        if (fx == null) {
+            return false;
+        }
+        for (com.lowdragmc.photon.client.gameobject.IFXObject object : fx.getFxData().objects()) {
+            // the runtime layer an emitter answers through is created lazily over its config, so
+            // asking the asset's own object is asking the authored value
+            if (object instanceof com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter emitter
+                    && emitter.isLooping()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Nullable
     private static com.lowdragmc.photon.client.fx.FX fxOf(String fxId) {
         ResourceLocation id = fxId == null || fxId.isEmpty() ? null : ResourceLocation.tryParse(fxId);

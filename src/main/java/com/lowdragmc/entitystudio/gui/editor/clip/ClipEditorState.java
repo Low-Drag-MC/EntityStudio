@@ -101,6 +101,21 @@ public final class ClipEditorState extends TimelineState {
         notifyChanged();
     }
 
+    /** The viewport draws the rig's bones while a joint is focused — the "Bones" switch on its top bar. A view setting. */
+    private boolean showSkeleton = true;
+
+    public boolean showSkeleton() {
+        return showSkeleton;
+    }
+
+    public void setShowSkeleton(boolean show) {
+        if (show == showSkeleton) {
+            return;
+        }
+        showSkeleton = show;
+        notifyChanged();
+    }
+
     public PreviewSubject previewSubject() {
         return document.previewSubject();
     }

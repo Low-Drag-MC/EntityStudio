@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
@@ -56,13 +57,13 @@ public class SkeletonPreviewPanel extends UIElement {
      * failed rather than like a mask with nothing in it, and there was no way to tell "excluded"
      * from "not drawn". Legibility is the floor; the cold/warm difference carries the meaning.
      */
-    private static final int COLD_COLOR = 0xFF7C90C8;
+    private static final int COLD_COLOR = PreviewSkeletonLines.BONE_COLOR;
     /** Weight 1 — the bone is fully the layer's. */
     private static final int HOT_COLOR = 0xFF5AE08A;
     /** Above 1: only a Weight Factor table can get here, and it is worth seeing that it did. */
     private static final int OVER_COLOR = 0xFFFFD24A;
     /** The bone the tree and the details pane are on. */
-    private static final int FOCUS_COLOR = 0xFFFFFFFF;
+    private static final int FOCUS_COLOR = PreviewSkeletonLines.FOCUS_COLOR;
     /**
      * A bone of the previewed model that the edited skeleton does not have.
      *
@@ -71,8 +72,6 @@ public class SkeletonPreviewPanel extends UIElement {
      * limb in this colour is how an author finds out the Preview Model is a different rig.
      */
     private static final int FOREIGN_COLOR = 0xFFC05A72;
-    /** Half-length of a joint marker's arms, in world units. Small enough not to hide a short bone. */
-    private static final float MARKER_SIZE = 0.03f;
 
     private final SkeletonEditorState state;
     @Nullable
@@ -203,48 +202,22 @@ public class SkeletonPreviewPanel extends UIElement {
         var bones = driver.bones();
         Skeleton edited = state.skeleton();
         String focused = state.focusedBone();
-        // ⚠️ noDepthLines, not RenderType.lines(). A rig lives INSIDE its mesh, so a depth-tested
-        // skeleton is drawn perfectly and hidden completely — the first run of this panel rendered a
-        // fox with no visible bones at all and looked like an overlay that was never wired up.
+        // ⚠️ noDepthLines, not RenderType.lines() — inside PreviewSkeletonLines. A rig lives INSIDE
+        // its mesh, so a depth-tested skeleton is drawn perfectly and hidden completely — the first
+        // run of this panel rendered a fox with no visible bones at all and looked like an overlay
+        // that was never wired up.
         // ⚠️ And "no depth" is only true if the pass that flushes these has the test OFF — see
         // PrefabSceneAdapter.drawOverlay, which is where the second such fox came from.
         // Unreal's skeleton view is x-ray for the same reason. It is also 3px rather than hairline,
         // which is what makes a weight colour readable at all.
-        var consumer = buffers.getBuffer(
-                com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines());
-        var pose = poseStack.last();
-        Vector3f from = new Vector3f();
-        Vector3f to = new Vector3f();
-        for (int joint = 0; joint < shown.jointCount() && joint < bones.length; joint++) {
-            ESObject boneObject = bones[joint] == null ? null : bones[joint].resolve(root);
-            if (boneObject == null) {
-                continue;
-            }
-            String name = shown.joint(joint).name();
-            int color;
-            if (edited.indexOf(name) < 0) {
-                color = FOREIGN_COLOR;
-            } else if (name.equals(focused)) {
-                color = FOCUS_COLOR;
-            } else {
-                color = colorFor(state.weightOf(name));
-            }
-            to.set(boneObject.transform().worldPosition());
-            // A marker at every joint, whether or not it has a segment leading to it. Without it the
-            // root and every chain tip — the hand, the head, the toes, which are exactly the bones a
-            // mask is usually drawn around — would have no colour of their own on screen.
-            marker(consumer, pose, to, color);
-            int parent = shown.joint(joint).parent();
-            if (parent < 0 || parent >= bones.length) {
-                continue;   // a root joint has no segment of its own to draw
-            }
-            ESObject parentObject = bones[parent] == null ? null : bones[parent].resolve(root);
-            if (parentObject == null) {
-                continue;
-            }
-            from.set(parentObject.transform().worldPosition());
-            segment(consumer, pose, from, to, color);
-        }
+        PreviewSkeletonLines.draw(poseStack, buffers, shown,
+                joint -> joint < bones.length && bones[joint] != null ? bones[joint].resolve(root) : null,
+                (joint, name) -> {
+                    if (edited.indexOf(name) < 0) {
+                        return FOREIGN_COLOR;
+                    }
+                    return name.equals(focused) ? FOCUS_COLOR : colorFor(state.weightOf(name));
+                });
     }
 
     /**
@@ -271,31 +244,4 @@ public class SkeletonPreviewPanel extends UIElement {
         return Math.round(a + (b - a) * t);
     }
 
-    /** A three-axis cross at a joint, so a bone with no segment still has a visible colour. */
-    private static void marker(com.mojang.blaze3d.vertex.VertexConsumer consumer,
-                               PoseStack.Pose pose, Vector3f at, int color) {
-        Vector3f a = new Vector3f();
-        Vector3f b = new Vector3f();
-        for (int axis = 0; axis < 3; axis++) {
-            a.set(at);
-            b.set(at);
-            a.setComponent(axis, at.get(axis) - MARKER_SIZE);
-            b.setComponent(axis, at.get(axis) + MARKER_SIZE);
-            segment(consumer, pose, a, b, color);
-        }
-    }
-
-    /** ⚠️ The lines shader reads the normal as the line DIRECTION — see {@code PreviewGrid.vertex}. */
-    private static void segment(com.mojang.blaze3d.vertex.VertexConsumer consumer,
-                                PoseStack.Pose pose, Vector3f from, Vector3f to, int color) {
-        Vector3f direction = new Vector3f(to).sub(from);
-        if (direction.lengthSquared() < 1e-12f) {
-            return;   // two joints at the same place would hand the shader a zero normal
-        }
-        direction.normalize();
-        consumer.addVertex(pose, from.x, from.y, from.z).setColor(color)
-                .setNormal(pose, direction.x, direction.y, direction.z);
-        consumer.addVertex(pose, to.x, to.y, to.z).setColor(color)
-                .setNormal(pose, direction.x, direction.y, direction.z);
-    }
 }

@@ -142,6 +142,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         sceneEditor.scene.setRenderedCore(List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
         adapter.setAfterFrame(this::onFrame);
+        // the rig's bones through the body while the Skeleton pane is on one of them
+        adapter.setOverlay(this::drawSkeleton);
         // a montage is played, not posed: no transform gizmo, no gizmo bar (the clip editor keeps
         // its own, for keying bones) — until a timeline row borrows it for a notify, see focusTransform
         sceneEditor.disableTransformGizmo();
@@ -149,8 +151,30 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         addChild(sceneEditor);
         // in the scene editor's own header, beside the projection selector, as the clip editor does
         sceneEditor.topBar.addChild(rootMotionProcessSelector());
+        sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.toggle(
+                "es_montage_show_skeleton", state::showSkeleton, state::setShowSkeleton));
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
         addEventListener(UIEvents.TICK, e -> tick());
+    }
+
+    /**
+     * The previewed rig drawn through the body, the focused bone white — only while the Skeleton
+     * pane is on a bone and the top bar's Bones switch is on. Bone objects by joint index out of the
+     * driver's baked {@code bones[]}, as the skeleton editor reads them.
+     */
+    private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
+                              net.minecraft.client.renderer.MultiBufferSource buffers) {
+        String focused = state.focusedBone();
+        Skeleton rig = previewedSkeleton();
+        AnimationBlueprintComponent current = driver;
+        ESObject root = previewRoot;
+        if (!state.showSkeleton() || focused == null || rig == null || current == null || root == null) {
+            return;
+        }
+        var bones = current.bones();
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
+                joint -> joint < bones.length && bones[joint] != null ? bones[joint].resolve(root) : null,
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused));
     }
 
     /** Persona's Process Root Motion radio group, as the selector the clip editor already has. */

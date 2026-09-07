@@ -91,6 +91,38 @@ public final class MontageEditorState extends TimelineState {
         notifyChanged();
     }
 
+    /** The viewport draws the rig's bones while a bone is focused — the "Bones" switch on its top bar. A view setting. */
+    private boolean showSkeleton = true;
+
+    public boolean showSkeleton() {
+        return showSkeleton;
+    }
+
+    public void setShowSkeleton(boolean show) {
+        if (show == showSkeleton) {
+            return;
+        }
+        showSkeleton = show;
+        notifyChanged();
+    }
+
+    /** The bone the Skeleton pane is on, drawn white in the viewport; null when none is. */
+    @Nullable
+    private String focusedBone;
+
+    @Nullable
+    public String focusedBone() {
+        return focusedBone;
+    }
+
+    public void setFocusedBone(@Nullable String bone) {
+        if (java.util.Objects.equals(bone, focusedBone)) {
+            return;
+        }
+        focusedBone = bone;
+        notifyChanged();
+    }
+
     public String previewSlot() {
         return document.previewSlot();
     }

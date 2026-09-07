@@ -56,6 +56,8 @@ public class MontageEditorScenario implements UIScenario {
     private static final String BOX_TO = "box_to";
     private static final String DRAG_BONE = "drag_bone";
     private static final String HISTORY_BEFORE_DROP = "history_before_drop";
+    /** The user's Photon effect, the one the other FX scenarios play. */
+    private static final String TEST_FX = "photon:test";
     private static final String SLOTS_BEFORE = "slots_before";
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
@@ -375,6 +377,45 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .step("clear the filter", ctx -> view(ctx).skeletonPanel().tree().searchField().setValue("", true))
                 .settleMs(300)
+                // clicking a bone puts the viewport on it: the rig is drawn through the body with
+                // that bone white, the way the clip editor's tree focuses a joint — and the top bar's
+                // Bones switch takes the drawing away and brings it back. Counted in pixels: the bone
+                // colour is drawn by nothing else in this viewport, and the switch has to be pressed,
+                // not only exist.
+                // ⚠️ "none" is a handful, not zero: three to five pixels of the model's own shading
+                // fall within the colour tolerance. A drawn rig is a couple of thousand.
+                .check("no rig is drawn while no bone is focused", ctx -> {
+                    int bone = EsUiTest.countPixels(view(ctx).preview(),
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                    ctx.log("bone-coloured pixels before any click: " + bone + ", focused " + state(ctx).focusedBone());
+                    return bone < 20 && state(ctx).focusedBone() == null;
+                })
+                .step("click the root bone's row", ctx -> pressToggle(ctx, "#es_montage_bone_" + ctx.<String>get(DRAG_BONE)))
+                .settleMs(200)
+                .check("the Skeleton pane focused it", ctx -> {
+                    ctx.log("focused bone: " + state(ctx).focusedBone());
+                    return ctx.<String>get(DRAG_BONE).equals(state(ctx).focusedBone());
+                })
+                .timeoutMs(5_000).waitUntil("and the viewport draws the rig", ctx -> {
+                    int bone = EsUiTest.countPixels(view(ctx).preview(),
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                    ctx.log("bone-coloured pixels: " + bone);
+                    return bone > 100;
+                })
+                .step("press the top bar's Bones switch", ctx -> pressToggle(ctx, "#es_montage_show_skeleton"))
+                .settleMs(200)
+                .check("the switch is off", ctx -> !state(ctx).showSkeleton())
+                .timeoutMs(5_000).waitUntil("and the rig is gone from the viewport", ctx -> {
+                    int bone = EsUiTest.countPixels(view(ctx).preview(),
+                            com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                    ctx.log("bone-coloured pixels with the switch off: " + bone);
+                    return bone < 20;
+                })
+                .step("press it again", ctx -> pressToggle(ctx, "#es_montage_show_skeleton"))
+                .settleMs(200)
+                .timeoutMs(5_000).waitUntil("and the rig is back", ctx -> state(ctx).showSkeleton()
+                        && EsUiTest.countPixels(view(ctx).preview(),
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8) > 100)
                 .step("remember the history depth before the drop", ctx ->
                         ctx.put(HISTORY_BEFORE_DROP, EsUiTest.editor(ctx).historyView.getUndoStack().size()));
         EsUiTest.drag(s, "drag the root bone's row onto the effect's Bone field",
@@ -404,6 +445,29 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("undo stack across the drop: " + before + " -> " + now);
                     return now == before + 1;
                 })
+                // a Play Effect fires its FX and lets go of it, so an FX whose emitter loops on its
+                // own never ends — the Details pane says so in red, exactly when the chosen FX is one
+                // (Photon's emitters loop by default; Unreal refuses such a system, we warn)
+                .check("the looping line under the picker shows exactly when the FX has a looping emitter", ctx -> {
+                    var effect = playEffect(ctx);
+                    var hint = ctx.el("#es_notify_effect_looping");
+                    boolean loops = com.lowdragmc.entitystudio.client.fx.FxPickers.hasLoopingEmitter(effect.effect());
+                    ctx.log("effect '" + effect.effect() + "' looping emitter: " + loops + ", hint shown: " + hint.isVisible());
+                    return hint.isVisible() == loops;
+                })
+                .step("point it at an id no .fx answers to", ctx -> {
+                    var item = playEffectItem(ctx);
+                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setEffect("es:nothing_here");
+                })
+                .settleMs(200)
+                .check("and the line goes away", ctx -> !ctx.el("#es_notify_effect_looping").isVisible())
+                .step("and back at the test fx", ctx -> {
+                    var item = playEffectItem(ctx);
+                    ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setEffect(TEST_FX);
+                })
+                .settleMs(200)
+                .check("and it follows", ctx -> ctx.el("#es_notify_effect_looping").isVisible()
+                        == com.lowdragmc.entitystudio.client.fx.FxPickers.hasLoopingEmitter(TEST_FX))
                 .step("give it a bone no rig has", ctx -> {
                     var item = playEffectItem(ctx);
                     ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setBone("nope_bone");
@@ -1128,6 +1192,17 @@ public class MontageEditorScenario implements UIScenario {
         MontageEditorView view = EsUiTest.montageView(ctx);
         ctx.require("the montage editor is open", view != null);
         return view;
+    }
+
+    private static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorState state(TestContext ctx) {
+        return view(ctx).state();
+    }
+
+    /** A press and release on the middle of the element {@code selector} names — a toggle on the scene editor's top bar, a tree row. */
+    private static void pressToggle(TestContext ctx, String selector) {
+        var bounds = ctx.el(selector).bounds();
+        ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
+        ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
     }
 
     private static MontageDocument doc(TestContext ctx) {

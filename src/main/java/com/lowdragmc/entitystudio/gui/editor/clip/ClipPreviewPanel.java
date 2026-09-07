@@ -146,6 +146,8 @@ public class ClipPreviewPanel extends UIElement
         sceneEditor.scene.setRenderedCore(java.util.List.of(new net.minecraft.core.BlockPos(0, -1, 0)));
         adapter = new PrefabSceneAdapter(sceneEditor);
         adapter.setAfterFrame(this::onFrame);
+        // the rig's bones through the body while the skeleton tree is on one of them
+        adapter.setOverlay(this::drawSkeleton);
         addChild(sceneEditor);
         // ⚠️ In the SCENE EDITOR's own header, not in a bar of this panel's own. It already has one,
         // with the projection selector in it and the gizmo toggles below — a second strip above it
@@ -204,7 +206,25 @@ public class ClipPreviewPanel extends UIElement
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
         header.addChildren(rootMotionProcessSelector(), rootMotionShowSelector(),
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.toggle(
+                        "es_clip_show_skeleton", state::showSkeleton, state::setShowSkeleton),
                 spacer, posed, key, reset);
+    }
+
+    /**
+     * The previewed rig drawn through the body, the focused joint white — only while the skeleton
+     * tree is on a joint and the top bar's Bones switch is on. Unreal's Skeleton Tree highlights the
+     * selected bone in the viewport the same way; here it also says which bone the gizmo is on.
+     */
+    private void drawSkeleton(com.mojang.blaze3d.vertex.PoseStack poseStack,
+                              net.minecraft.client.renderer.MultiBufferSource buffers) {
+        String focused = state.focusedJoint();
+        Skeleton rig = skeleton();
+        if (!state.showSkeleton() || focused == null || rig == null) {
+            return;
+        }
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
+                this::boneObject, com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused));
     }
 
     /**
