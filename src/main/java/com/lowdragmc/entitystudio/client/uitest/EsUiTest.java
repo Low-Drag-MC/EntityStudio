@@ -952,16 +952,6 @@ public final class EsUiTest {
     // ---- pixels ----
 
     /**
-     * How many framebuffer pixels inside an element are within {@code tolerance} per channel of a
-     * colour — the one honest way to assert that something is <b>visible</b>.
-     *
-     * <p>Every other assertion this file offers asks the model: the overlay is wired, the lines are
-     * queued, the colour is right. The skeleton editor's bones passed all of those while not a
-     * single pixel of them reached the screen (a stale vertex-array binding, see
-     * {@code GpuSkinnedMesh.unbind}), which is what happens when a test about drawing never looks
-     * at what was drawn. Reads the frame back, so call it sparingly.
-     */
-    /**
      * The framebuffer pixels inside an element, as ABGR ints — for {@link #pixelsDiffering}: two
      * snapshots of the same view in the same pose, one with particles in the air and one without,
      * differ exactly where the particles were drawn.
@@ -1002,6 +992,16 @@ public final class EsUiTest {
         return count;
     }
 
+    /**
+     * How many framebuffer pixels inside an element are within {@code tolerance} per channel of a
+     * colour — the one honest way to assert that something is <b>visible</b>.
+     *
+     * <p>Every other assertion this file offers asks the model: the overlay is wired, the lines are
+     * queued, the colour is right. The skeleton editor's bones passed all of those while not a
+     * single pixel of them reached the screen (a stale vertex-array binding, see
+     * {@code GpuSkinnedMesh.unbind}), which is what happens when a test about drawing never looks
+     * at what was drawn. Reads the frame back, so call it sparingly.
+     */
     public static int countPixels(UIElement element, int argb, int tolerance) {
         var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
         try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
@@ -1029,5 +1029,234 @@ public final class EsUiTest {
                 return count;
             }
         }
+    }
+
+    // ---- menus ----
+    //
+    // The context menus of the timeline lanes are LDLib2's, so every scenario that opens one reaches
+    // it the same way; these were copied between the clip and montage scenarios and had begun to
+    // drift in their log lines.
+
+    /** Every bit of text under an element, joined — how a menu row or a track header is identified. */
+    public static String textOf(UIElement element) {
+        StringBuilder out = new StringBuilder();
+        collectText(element, out);
+        return out.toString();
+    }
+
+    private static void collectText(UIElement element, StringBuilder out) {
+        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement text) {
+            out.append(text.getText().getString());
+        }
+        for (UIElement child : element.getChildren()) {
+            collectText(child, out);
+        }
+    }
+
+    /** What the open menu's entries say — by their whole subtree's text, as {@link #clickMenuLeaf}. */
+    public static List<String> menuLeaves(TestContext ctx) {
+        List<String> said = new java.util.ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+            said.add(textOf(ref.element()));
+        }
+        return said;
+    }
+
+    /** What the open menu's submenu rows say — the branches {@link #hoverMenuBranch} opens. */
+    public static List<String> menuBranches(TestContext ctx) {
+        List<String> said = new java.util.ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
+            said.add(textOf(ref.element()));
+        }
+        return said;
+    }
+
+    /**
+     * Clicks the open menu's leaf whose text contains {@code text}.
+     *
+     * <p>⚠️ An entry's text is not on the entry: the row is a container and its label sits two
+     * levels down, and LDLib2's text lookup only looks one level in — so a text query for the entry
+     * finds nothing. This walks each row's subtree for its label and clicks the row, which is what
+     * carries the handler.
+     */
+    public static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            List<UIElement> hit = new java.util.ArrayList<>();
+            List<String> said = new java.util.ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+                String entry = textOf(ref.element());
+                said.add(entry);
+                if (entry.contains(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("menu says " + said);
+            ctx.require("exactly one entry says '" + text + "' (menu: " + said + ")", hit.size() == 1);
+            UIElement element = hit.get(0);
+            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
+            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
+    public static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
+        s.step(label, ctx -> {
+            List<UIElement> hit = new java.util.ArrayList<>();
+            List<String> said = new java.util.ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
+                String entry = textOf(ref.element());
+                said.add(entry);
+                if (entry.equals(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("branches say " + said);
+            ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
+            UIElement element = hit.get(0);
+            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
+                    element.getPositionY() + element.getSizeHeight() / 2f);
+        });
+    }
+
+    /** Two clicks inside ModularUI's double-click window, on a point resolved at step time. */
+    public static void doubleClick(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            System.arraycopy(point.apply(ctx), 0, at, 0, 2);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label + " :click 1", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+        // well under ModularUI's 300 ms double-click threshold
+        s.settleMs(30).step(label + " :click 2", ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    /**
+     * Press a button <b>inside one view</b>.
+     *
+     * <p>Two documents of a kind can be open at once and their controls carry the same ids in both,
+     * so {@code #es_clip_save} resolves to two elements and a global selector cannot say which.
+     * Through {@link #clickPointInside}, so a button laid out past the edge of the view fails here
+     * rather than several steps later as "the thing that press would have caused never happened".
+     */
+    public static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
+        ctx.require("there is a view to press " + id + " in", root != null);
+        var found = descendantsWithIdPrefix(root, id);
+        ctx.require("the view has a " + id + " button", !found.isEmpty());
+        UIElement button = found.get(0);
+        float[] point = clickPointInside(ctx, "the " + id + " button", button, root);
+        ctx.input().mouseDown(point[0], point[1], Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(point[0], point[1], Keys.MOUSE_LEFT);
+    }
+
+    // ---- reading what was saved ----
+
+    /**
+     * A clip read straight off the file a Save wrote — the only assertion that says the <i>file</i>
+     * carries something rather than that the document does.
+     */
+    @Nullable
+    public static com.lowdragmc.entitystudio.core.clip.Clip readClip(File file) {
+        try {
+            var nbt = net.minecraft.nbt.NbtIo.read(file.toPath());
+            if (nbt == null || !nbt.getString("type").equals(
+                    com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE.getName())) {
+                return null;
+            }
+            return com.lowdragmc.entitystudio.runtime.asset.ClipCodec.read(nbt.getCompound("data"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ---- the in-world subject ----
+
+    /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
+    public static int worldParticles(TestContext ctx) {
+        String counted = ctx.mc().particleEngine.countParticles();
+        String digits = counted.replaceAll("[^0-9]", "");
+        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
+    }
+
+    /**
+     * Puts the camera three-quarters on to the subject, close, and does it <b>again before every
+     * shot</b>.
+     *
+     * <p>Not tidiness. The subject walks, so a camera placed once at the start is looking at empty
+     * grass by the third screenshot — and every check still passes, because they read the state
+     * machine rather than the picture. One scenario shipped that way: three of five shots were
+     * grass. {@code SwimScenario}'s own class comment records the same failure from before.
+     *
+     * <p>More than a photograph, too: a prefab instance is only ticked while its entity is being
+     * <b>rendered</b>, so an entity that walks out of frame stops deriving its context entirely and
+     * every value read from it afterwards is whatever it froze at.
+     *
+     * <p>Three-quarter front rather than side-on, because a Minecraft character seen edge-on is a
+     * silhouette and the point of these files is that somebody looks at them.
+     */
+    public static void frameSubject(ScenarioBuilder s) {
+        frameSubject(s, 2.2, 1.7, 2.2, 135f, 12f);
+    }
+
+    /**
+     * {@link #frameSubject} from a place the caller picks — for a subject that walks along its own
+     * facing and would leave a head-on frame in a second.
+     */
+    public static void frameSubject(ScenarioBuilder s, double dx, double dy, double dz,
+                                    float yaw, float pitch) {
+        s.server("frame the subject", sc -> {
+            for (var entity : sc.level().getEntities().getAll()) {
+                if (entity instanceof StudioEntity studio) {
+                    sc.player().connection.teleport(studio.getX() + dx, studio.getY() + dy,
+                            studio.getZ() + dz, yaw, pitch);
+                    return;
+                }
+            }
+        });
+    }
+
+    /** The server's mover of the first {@link StudioEntity} that has one. */
+    public static com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover(
+            com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
+        for (var entity : sc.level().getEntities().getAll()) {
+            if (entity instanceof StudioEntity) {
+                var found = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.mover(entity);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        throw new IllegalStateException("no studio_entity with a mover on the server");
+    }
+
+    /** The mover driving the local player, which is not the subject. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.movement.MovementComponent playerMover(TestContext ctx) {
+        var player = ctx.mc().player;
+        return player == null
+                ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(player);
+    }
+
+    /** The integrated server's copy of the player's animation component — the other side of every key. */
+    @Nullable
+    public static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
+        var server = ctx.mc().getSingleplayerServer();
+        var local = ctx.mc().player;
+        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
+        return player == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(
+                        player, AnimationBlueprintComponent.class);
     }
 }

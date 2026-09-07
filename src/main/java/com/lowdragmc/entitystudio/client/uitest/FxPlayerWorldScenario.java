@@ -57,7 +57,7 @@ public class FxPlayerWorldScenario implements UIScenario {
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY() + 30, player.getZ(), 0f, 0f);
                 })
-                .step("count the particles in the air", ctx -> ctx.put(PARTICLES_BEFORE, particles(ctx)));
+                .step("count the particles in the air", ctx -> ctx.put(PARTICLES_BEFORE, EsUiTest.worldParticles(ctx)));
 
         s.server("spawn the subject and hold it in the air", sc -> {
             ResourceLocation prefab = sc.get(PREFAB);
@@ -97,7 +97,7 @@ public class FxPlayerWorldScenario implements UIScenario {
                             && player.fxInstance().isAlive();
                 })
                 .timeoutMs(15_000).waitUntil("and its particles are in the world", ctx -> {
-                    int now = particles(ctx);
+                    int now = EsUiTest.worldParticles(ctx);
                     ctx.log("particles " + ctx.<Integer>get(PARTICLES_BEFORE) + " -> " + now);
                     return now > ctx.<Integer>get(PARTICLES_BEFORE);
                 })
@@ -130,10 +130,4 @@ public class FxPlayerWorldScenario implements UIScenario {
         return found[0];
     }
 
-    /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
-    private static int particles(TestContext ctx) {
-        String counted = ctx.mc().particleEngine.countParticles();
-        String digits = counted.replaceAll("[^0-9]", "");
-        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
-    }
 }

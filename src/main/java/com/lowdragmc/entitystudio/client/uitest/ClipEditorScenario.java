@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -28,7 +27,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -164,7 +162,7 @@ public class ClipEditorScenario implements UIScenario {
 
         // ---- 5. the copy: the button is wired, cache/ is refused, and it lands where told
         s.step("ask for an editable copy",
-                        ctx -> pressIn(ctx, EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT)), "es_clip_make_copy"))
+                        ctx -> EsUiTest.pressIn(ctx, EsUiTest.clipViewFor(ctx, ctx.get(SUBJECT)), "es_clip_make_copy"))
                 .settleMs(400)
                 .check("a place-to-save dialog opened", ctx -> {
                     int dialogs = ctx.query().type(Dialog.class).count();
@@ -228,7 +226,7 @@ public class ClipEditorScenario implements UIScenario {
                     view.state().setPlayhead(NOTIFY_AT);
                     var lane = new com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyLane(0,
                             view.state().document.notifyTrackNames().get(0));
-                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor.INSTANCE.addNotify(
+                    com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor.INSTANCE.addAt(
                             view.timeline(), lane, view.timeline().stateForTest(lane), NOTIFY_AT);
                 })
                 .settleMs(400)
@@ -239,12 +237,13 @@ public class ClipEditorScenario implements UIScenario {
                     return notifies.size() == 1
                             && Math.abs(notifies.get(0).time() - NOTIFY_AT) < 1e-3f;
                 })
-                // ⚠️ Clicked at the marker's TIME, not at an element.
+                // ⚠️ Aimed at the marker's TIME rather than looked up by id.
                 //
-                // A notify has no element to select — markers are drawn each frame and hit-tested by
-                // distance, which is Photon's rule for a point marker and the reason this lane can
-                // have a marquee and a group drag at all. So the honest test is the one a person
-                // performs: put the cursor where the marker is drawn, click, and see it select.
+                // A notify IS an element of its own now ({@code es_clip_item_notify_<track>_<i>},
+                // see PointLaneEditor), but the point of this step is the gesture a person makes:
+                // put the cursor where the marker is drawn and click. The arithmetic that turns the
+                // time into an x is {@code timeToScreenX} — the same one the element's layout uses —
+                // so the click lands on the element rather than agreeing with it by luck.
                 .step("click where the marker is drawn", ctx -> {
                     float[] at = notifyPoint(ctx, copyView(ctx));
                     ctx.input().mouseDown(at[0], at[1], 0);
@@ -254,13 +253,13 @@ public class ClipEditorScenario implements UIScenario {
                 .check("it selected the notify under the cursor", ctx -> {
                     var timeline = copyView(ctx).timeline();
                     var lane = notifyRow(ctx, copyView(ctx));
-                    var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor
+                    var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
                             .selectionOf(timeline.stateForTest(lane));
                     ctx.log("selected notifies = " + selected.size());
                     return selected.size() == 1;
                 })
                 .check("the document is dirty and the tab says so", ctx -> copyView(ctx).isDirty())
-                .step("save it", ctx -> pressIn(ctx, copyView(ctx), "es_clip_save")).settleMs(500)
+                .step("save it", ctx -> EsUiTest.pressIn(ctx, copyView(ctx), "es_clip_save")).settleMs(500)
                 .check("saving cleared the dirty flag", ctx -> {
                     ctx.log("version " + copyView(ctx).documentVersion()
                             + ", saved at " + copyView(ctx).savedVersion());
@@ -277,7 +276,7 @@ public class ClipEditorScenario implements UIScenario {
                     return !copyView(ctx).isDirty();
                 })
                 .check("and the notify is in the FILE, not just in the document", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     ctx.log("on disk: " + fromDisk.notifyCount() + " notify(s), first at "
                             + (fromDisk.notifyCount() == 0 ? "-" : fromDisk.notify(0).time()));
@@ -388,7 +387,7 @@ public class ClipEditorScenario implements UIScenario {
     }
 
     /** Every material reference the renderers under a root carry, sorted. */
-    static java.util.Set<String> materialsIn(@Nullable ESObject root) {
+    private static java.util.Set<String> materialsIn(@Nullable ESObject root) {
         java.util.Set<String> found = new java.util.TreeSet<>();
         if (root == null) {
             return found;
@@ -411,7 +410,7 @@ public class ClipEditorScenario implements UIScenario {
     }
 
     /** The Notifies lane row, so a test can ask it what it has selected. */
-    static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack notifyRow(
+    private static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack notifyRow(
             TestContext ctx, ClipEditorView view) {
         for (var row : view.timeline().visibleRows()) {
             if (row.key().startsWith("notify:")) {
@@ -428,7 +427,7 @@ public class ClipEditorScenario implements UIScenario {
      * <p>Computed from its time through the timeline's own {@code timeToScreenX}, because that is
      * the same arithmetic the lane draws with — not a re-derivation that could agree by luck.
      */
-    static float[] notifyPoint(TestContext ctx, ClipEditorView view) {
+    private static float[] notifyPoint(TestContext ctx, ClipEditorView view) {
         var notifies = view.state().document.notifies();
         ctx.require("there is a notify to aim at", !notifies.isEmpty());
         var lanes = EsUiTest.descendantsWithIdPrefix(view.timeline(), "es_clip_lane_notify");
@@ -451,24 +450,6 @@ public class ClipEditorScenario implements UIScenario {
         var bounds = ctx.el(selector).bounds();
         ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
         ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
-    }
-
-    /**
-     * Press a button <b>inside one view</b>.
-     *
-     * <p>Two clips are open by the time this scenario saves, and a document editor's controls carry
-     * the same ids in both — {@code #es_clip_save} resolves to two elements and a global selector
-     * cannot say which.
-     */
-    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
-        ctx.require("there is a view to press " + id + " in", root != null);
-        var found = EsUiTest.descendantsWithIdPrefix(root, id);
-        ctx.require("the view has a " + id + " button", !found.isEmpty());
-        UIElement button = found.get(0);
-        float x = button.getPositionX() + button.getSizeWidth() / 2f;
-        float y = button.getPositionY() + button.getSizeHeight() / 2f;
-        ctx.input().mouseDown(x, y, 0);
-        ctx.input().mouseUp(x, y, 0);
     }
 
     /**
@@ -499,16 +480,4 @@ public class ClipEditorScenario implements UIScenario {
         return best;
     }
 
-    @Nullable
-    private static Clip readBack(File file) {
-        try {
-            var nbt = NbtIo.read(file.toPath());
-            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
-                return null;
-            }
-            return ClipCodec.read(nbt.getCompound("data"));
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

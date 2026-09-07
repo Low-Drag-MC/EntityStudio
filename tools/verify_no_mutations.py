@@ -10,16 +10,30 @@ missed it; the mutation tables are the only reliable list, so this reads them.
 
 Imports each script for its mutation tables only — never runs one.
 
-It reports two things:
+It reports three things:
   * STILL MUTATED  — the mutated text is in the file and the original is not.
   * DRIFTED ANCHOR — the `old` text is not in the file at all. The mutation can no longer be
     applied, so its sweep would silently SKIP it and the coverage it claims is not being checked.
+  * UNKNOWN SUITE  — a `--tests` pattern that no JUnit class under src/test answers to. Gradle
+    <b>fails the build</b> for a pattern that selects nothing, and a sweep reads a failed build as
+    the mutation having been killed — so a renamed test class turns every mutation that named it
+    into a false "killed" without a single assertion running.
 """
+import fnmatch
 import importlib.util
 import pathlib
+import re
 import sys
 
 SCRIPTS = sorted(pathlib.Path("tools").glob("mutate_*.py"))
+# ⚠️ src/test/java ONLY, deliberately: `--tests` selects within Gradle's `test` source set, and the
+# GameTest classes ship with the mod under src/main. A pattern naming one of those really would
+# select nothing, so reporting it is right rather than noise.
+TEST_ROOT = pathlib.Path("src/test/java")
+# A `--tests` pattern written straight into a runner rather than into a table — `mutate_blendprofile`
+# has one. Those are invisible to `suite_patterns`, so they are read out of the source text instead;
+# without this the whole of that file's coverage could go stale while this still printed "clean".
+HARDCODED_PATTERN = re.compile(r'"--tests"\s*,\s*"([^"]+)"')
 
 
 def table(script):
@@ -35,13 +49,67 @@ def table(script):
     return entries
 
 
+def test_classes():
+    """Every JUnit class Gradle's `test` task can run, by fully qualified name."""
+    if not TEST_ROOT.is_dir():
+        return []
+    return [".".join(file.relative_to(TEST_ROOT).with_suffix("").parts)
+            for file in TEST_ROOT.rglob("*.java")]
+
+
+def suite_patterns(entry):
+    """The `--tests` patterns an entry names, if it names any.
+
+    A five-field entry starts with the suites, but not every script means a pattern by that:
+    ``mutate_skeleton_ownership`` puts the word ``gametest`` or ``uitest`` there to pick a whole
+    task. A pattern is told from a keyword by carrying a wildcard or a package dot, which is what
+    Gradle matches a class name with.
+
+    ⚠️ So a bare simple class name — ``--tests MontagePlayerTest``, which Gradle also accepts —
+    would be read as a task keyword and skipped without a word. No table uses that form; if one
+    ever does, this is why it went unchecked.
+    """
+    if len(entry) <= 4:
+        return []
+    first = entry[0]
+    candidates = first if isinstance(first, list) else [first]
+    return [p for p in candidates if isinstance(p, str) and ("*" in p or "." in p or "?" in p)]
+
+
+def class_part(pattern):
+    """The pattern without a trailing method name — `*FooTest.bars*` selects the class `*FooTest`.
+
+    ⚠️ "Ends in a lowercase segment" also describes a bare PACKAGE pattern
+    (``com.lowdragmc.entitystudio.core.montage``), which would be cut back to its parent and then
+    match nothing. No table has one; if a package pattern is ever added, this is what to fix.
+    """
+    head, dot, tail = pattern.rpartition(".")
+    if dot and tail and tail[:1].islower():
+        return head
+    return pattern
+
+
+def matched_by(pattern, classes):
+    # ⚠️ fnmatchcase, not fnmatch: fnmatch runs os.path.normcase first, which LOWERCASES on Windows
+    # — so a rename that only changed a letter's case would match here and fail on Gradle, and this
+    # tool would answer differently on Windows and on CI.
+    wanted = class_part(pattern)
+    return any(fnmatch.fnmatchcase(name, wanted) or fnmatch.fnmatchcase(name.rsplit(".", 1)[-1], wanted)
+               for name in classes)
+
+
 def main():
     if not SCRIPTS:
         # a "clean" printed with nothing read is the worst answer this could give
         print("no tools/mutate_*.py found - run this from the repository root")
         return 1
+    classes = test_classes()
+    if not classes:
+        print("no JUnit sources under", TEST_ROOT, "- run this from the repository root")
+        return 1
     stuck = []
     drifted = []
+    unknown = []
     for script in SCRIPTS:
         for entry in table(script):
             # the scripts differ in whether a suite is named first
@@ -55,7 +123,16 @@ def main():
                 stuck.append((script, label, path))
             elif old not in text:
                 drifted.append((script, label, path))
-    if not stuck and not drifted:
+            for pattern in suite_patterns(entry):
+                if not matched_by(pattern, classes):
+                    unknown.append((script, label, pattern))
+        # and the patterns that are not in a table at all: mutate_blendprofile's runner has the one
+        # suite it uses written into the subprocess call, so every one of its entries would report
+        # as killed if that class were renamed, with nothing here to say so
+        for pattern in HARDCODED_PATTERN.findall(pathlib.Path(script).read_text(encoding="utf-8")):
+            if not matched_by(pattern, classes):
+                unknown.append((script, "(a --tests pattern written into the runner)", pattern))
+    if not stuck and not drifted and not unknown:
         print("clean — no mutation is left in the source")
         return 0
     if stuck:
@@ -66,6 +143,11 @@ def main():
         print("DRIFTED ANCHORS (the mutation no longer applies — re-anchor it against the file):")
         for script, label, path in drifted:
             print(f"  - [{script}] {label}\n      {path}")
+    if unknown:
+        print("UNKNOWN SUITES (no test class answers this --tests pattern, so Gradle would fail the "
+              "build and the sweep would read that as a kill):")
+        for script, label, pattern in unknown:
+            print(f"  - [{script}] {label}\n      {pattern}")
     return 1
 
 

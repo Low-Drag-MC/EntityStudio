@@ -17,7 +17,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -73,7 +72,7 @@ public class FxPlayerScenario implements UIScenario {
                     ctx.log("fx_player rows: " + ctx.count("#es_found_" + FXPlayerComponent.TYPE));
                     return ctx.count("#es_found_" + FXPlayerComponent.TYPE) == 1;
                 });
-        doubleClick(s, "pick it", "#es_found_" + FXPlayerComponent.TYPE);
+        EsUiTest.doubleClick(s, "pick it", EsUiTest.at("#es_found_" + FXPlayerComponent.TYPE));
         s.settleMs(600)
                 .check("picking it attached the component", ctx -> player(ctx) != null)
                 .check("its Inspector rows: the effect picker and the three switches", ctx -> {
@@ -98,7 +97,7 @@ public class FxPlayerScenario implements UIScenario {
                 .settleMs(400)
                 .check("FX Player is still on offer with one already on the object", ctx ->
                         ctx.count("#es_found_" + FXPlayerComponent.TYPE) == 1);
-        doubleClick(s, "pick it a second time", "#es_found_" + FXPlayerComponent.TYPE);
+        EsUiTest.doubleClick(s, "pick it a second time", EsUiTest.at("#es_found_" + FXPlayerComponent.TYPE));
         s.settleMs(600)
                 .check("the object carries two players", ctx -> players(ctx).size() == 2)
                 // the second header's controls have their own ids, or a test could not tell the two
@@ -245,22 +244,4 @@ public class FxPlayerScenario implements UIScenario {
         }
     }
 
-    /** Two clicks inside the double-click window, on an element resolved at step time. */
-    private static void doubleClick(ScenarioBuilder s, String label, String selector) {
-        float[] at = new float[2];
-        s.step(label + " :aim", ctx -> {
-            var bounds = ctx.el(selector).bounds();
-            at[0] = bounds.centerX();
-            at[1] = bounds.centerY();
-            ctx.input().moveTo(at[0], at[1]);
-        });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-    }
 }

@@ -56,9 +56,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
  * to make impossible to reintroduce.
  *
  * <p><b>Two steps, not one.</b> An update <i>collects</i> what the playhead crossed;
- * {@link AnimGraphInstance#dispatchNotifies} <i>delivers</i> it. Every test here calls both, in
- * that order, because that is the order the frame driver calls them in — and a notify that ran
- * from inside the update would be running on whatever thread the update was on.
+ * {@link AnimGraphInstance#dispatchNotifies} <i>delivers</i> it. Most tests here drive the two by
+ * hand through {@code frame}, in that order, because that is the order the frame driver calls them
+ * in — and a notify that ran from inside the update would be running on whatever thread the update
+ * was on. {@link #onAnEntityTheFramesJoinIsWhatDelivers} instead lets the real driver do it, which
+ * is what proves the pair is actually wired to a frame and not only to this file.
  *
  * <p>GameTests rather than JUnit for the same reason as {@link EventGraphGameTest}: building a
  * KilaGraph blueprint needs the node registry, which comes from the ModList annotation scan.
@@ -505,8 +507,13 @@ public final class AnimNotifyGameTest {
         String call = RecordingNotify.CALLS.get(0);
         assertTrue(helper, "with its own settings and the notify's label: " + call,
                 call.startsWith("sword:POINT:es_test:recorder:"));
-        assertTrue(helper, "on the dispatching thread: " + call,
-                call.endsWith(Thread.currentThread().getName()));
+        // named from the SERVER, not from Thread.currentThread(): the old form said no more than
+        // "the notify ran on whatever thread this assertion is on", which is true of any thread the
+        // harness might decide to run a test body on. Asking the server which thread is its own
+        // makes it a claim about where the delivery happened.
+        String serverThread = helper.getLevel().getServer().getRunningThread().getName();
+        assertTrue(helper, "on the server thread, not a worker: " + call + " vs " + serverThread,
+                call.endsWith(":" + serverThread));
         helper.succeed();
     }
 
@@ -593,9 +600,12 @@ public final class AnimNotifyGameTest {
         data.putString("sound", "minecraft:entity.player.attack.sweep");
         data.putFloat("volume", 0.5f);
         tag.put("data", data);
+        // ⚠️ the expectation is taken before the read: an unknown notify keeps the tag it was given,
+        // so comparing against `tag` afterwards compared the survivor with itself
+        CompoundTag asAuthored = tag.copy();
         NotifyEvent event = NotifyCodec.read(tag, NotifySource.CLIP);
         assertTrue(helper, "it loads as an unknown notify", event.instance() instanceof UnknownNotify);
-        assertEq(helper, "and writes back byte for byte", tag, NotifyCodec.write(event));
+        assertEq(helper, "and writes back byte for byte", asAuthored, NotifyCodec.write(event));
 
         List<String> heard = new ArrayList<>();
         AnimGraphInstance instance = running(helper, playerBlueprint(), "unknown type", clipWithNotifies(event));

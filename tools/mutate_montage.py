@@ -18,10 +18,20 @@ What only a real connection can judge — a copy that is not the authority — h
     python tools/mutate_montage.py --mp
 
 Each entry there is one full runMpTest of `es_mp_montage` (~70 s).
+
+The runner itself — the launcher, the compile-failure guard, the JUnit and GameTest runs, the
+sweep, and the ``--only`` parsing — is borrowed from tools/mutate_notify.py the way
+tools/mutate_script.py and tools/mutate_rpc.py borrow it. This file keeps only its three tables
+and the one runner that is its own, ``run_mp``. There used to be a copy here, and it had drifted.
 """
+import importlib.util
 import pathlib
 import subprocess
 import sys
+
+_notify = importlib.util.spec_from_file_location("_mutate_notify", pathlib.Path(__file__).with_name("mutate_notify.py"))
+_mod = importlib.util.module_from_spec(_notify)
+_notify.loader.exec_module(_mod)
 
 INSTANCE = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontageInstance.java"
 PLAYER = "src/main/java/com/lowdragmc/entitystudio/core/montage/MontagePlayer.java"
@@ -501,40 +511,20 @@ MP_MUTATIONS = [
 ]
 
 
-def launcher():
-    # ⚠️ by ABSOLUTE PATH: this machine sets NoDefaultCurrentDirectoryInExePath=1, so
-    # `cmd /c gradlew.bat` does not look in the working directory and the RUN fails, which
-    # reads as "every mutation was killed" — the baseline check in main() is the other guard
-    bat = pathlib.Path("gradlew.bat")
-    return ["cmd", "/c", str(bat.resolve())] if bat.exists() else ["bash", "gradlew"]
-
-
-def compile_failed(text):
-    return any("Compilation failed" in line or ("error:" in line and ".java" in line)
-               for line in text.splitlines())
-
-
-def run_gametests():
-    proc = subprocess.run(launcher() + ["runGameTestServer", "--console=plain", "-q"],
-                          capture_output=True, text=True, timeout=1800)
-    text = proc.stdout + proc.stderr
-    if compile_failed(text):
-        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
-    if proc.returncode == 0 and "required tests passed" in text:
-        return None
-    fails = [line.strip() for line in text.splitlines() if "required tests failed" in line or "FAILED" in line]
-    return fails[:5] or ["(build failed for another reason — read the output)"]
-
-
 def run_mp():
-    # ⚠️ No -q. The verdict line ("LDLib2 MP test: n/n scenarios passed") is written through
-    # Gradle's own lifecycle logger, which -q silences — and a runner that cannot see the verdict
-    # reads every run as a failure, which reads as "every mutation was killed".
-    # headless, as every MP run is: two real client windows are not something a sweep should open
-    proc = subprocess.run(launcher() + ["runMpTest", "-PldMpTest=es_mp_montage", "-PldTestHeadless", "--console=plain"],
+    """One run of the montage multi-client scenario — the only runner this file still owns.
+
+    ⚠️ No -q. The verdict line ("LDLib2 MP test: n/n scenarios passed") is written through
+    Gradle's own lifecycle logger, which -q silences — and a runner that cannot see the verdict
+    reads every run as a failure, which reads as "every mutation was killed".
+
+    Headless, as every MP run is: two real client windows are not something a sweep should open.
+    """
+    proc = subprocess.run(_mod.launcher()
+                          + ["runMpTest", "-PldMpTest=es_mp_montage", "-PldTestHeadless", "--console=plain"],
                           capture_output=True, text=True, timeout=1800)
     text = proc.stdout + proc.stderr
-    if compile_failed(text):
+    if _mod.compile_failed(text):
         return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
     if proc.returncode == 0 and "scenarios passed" in text and "0/1" not in text:
         return None
@@ -543,88 +533,37 @@ def run_mp():
     return fails[:5] or ["(build failed for another reason — read the output)"]
 
 
-def run_tests(suites):
-    command = launcher()
-    patterns = suites if isinstance(suites, list) else [suites]
-    args = ["test"]
-    for pattern in patterns:
-        args += ["--tests", pattern]
-    proc = subprocess.run(command + args + ["--console=plain", "-q"], capture_output=True, text=True, timeout=900)
-    if proc.returncode == 0:
-        return None
-    lines = (proc.stdout + proc.stderr).splitlines()
-    if compile_failed(proc.stdout + proc.stderr):
-        return ["(COMPILE FAILED — the mutation is invalid, not killed)"]
-    fails = [line.strip() for line in lines if "FAILED" in line and ">" in line]
-    # "1 test completed, 1 failed" for a suite of one, "N tests completed" otherwise
-    counts = [line.strip() for line in lines if "test" in line and "completed" in line]
-    return fails or counts or ["(build failed for another reason — read the output)"]
-
-
-def sweep(table, run, label_of):
-    survived = []
-    for entry in table:
-        label, path, old, new = label_of(entry)
-        target = pathlib.Path(path)
-        original = target.read_text(encoding="utf-8")
-        if old not in original:
-            print(f"SKIPPED    {label}  <- mutation no longer applies, update this script")
-            continue
-        target.write_text(original.replace(old, new, 1), encoding="utf-8")
-        try:
-            fails = run(entry)
-        finally:
-            target.write_text(original, encoding="utf-8")
-        if fails is None:
-            print(f"SURVIVED   {label}")
-            survived.append(label)
-        elif fails[0].startswith("(COMPILE FAILED"):
-            print(f"INVALID    {label}  <- did not compile; fix the mutation")
-            survived.append(label + " (invalid)")
-        else:
-            print(f"killed     {label}  ({len(fails)} failing)")
-            for line in fails[:3]:
-                print(f"             {line}")
-    print()
-    print("survivors:", len(survived))
-    for label in survived:
-        print("  -", label)
-
-
-def argv_value(flag):
-    """The argument that follows ``flag``, or None when the flag is absent — or is last, with
-    nothing after it to read (``--only`` at the end of the line used to raise IndexError)."""
-    if flag not in sys.argv:
-        return None
-    value = sys.argv.index(flag) + 1
-    return sys.argv[value] if value < len(sys.argv) else None
-
-
-def select(table, only, label_index):
-    """--only a,b,c: the entries whose label — at ``label_index``, since the tables differ in
-    whether a suite is named first — contains one of the comma-separated pieces. None takes all."""
-    if only is None:
-        return list(table)
-    pieces = only.split(",")
-    return [entry for entry in table if any(p in entry[label_index] for p in pieces)]
+def main(only=None):
+    # --only a,b,c reruns just the ones a change just added
+    table = _mod.select(MUTATIONS, only, 1)
+    if not table:
+        print("no mutation label contains", repr(only))
+        return
+    every = sorted({p for suites, *_ in table for p in (suites if isinstance(suites, list) else [suites])})
+    fails = _mod.run_tests(every)
+    if fails:
+        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
+        return
+    print("baseline   green")
+    _mod.sweep(table, lambda entry: _mod.run_tests(entry[0]), lambda entry: entry[1:])
 
 
 def main_gametest(only=None):
     # a change that added a few entries reruns those, not the whole table at a full GameTest run each
-    table = select(GAMETEST_MUTATIONS, only, 0)
+    table = _mod.select(GAMETEST_MUTATIONS, only, 0)
     if not table:
         print("no GameTest mutation label contains", repr(only))
         return
-    fails = run_gametests()
+    fails = _mod.run_gametests()
     if fails:
         print("ABORTED: GameTest does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(table, lambda entry: run_gametests(), lambda entry: entry)
+    _mod.sweep(table, lambda entry: _mod.run_gametests(), lambda entry: entry)
 
 
 def main_mp(only=None):
-    table = select(MP_MUTATIONS, only, 0)
+    table = _mod.select(MP_MUTATIONS, only, 0)
     if not table:
         print("no MP mutation label contains", repr(only))
         return
@@ -633,26 +572,11 @@ def main_mp(only=None):
         print("ABORTED: the multi-process scenario does not pass unmutated:", *fails[:5], sep="\n  ")
         return
     print("baseline   green")
-    sweep(table, lambda entry: run_mp(), lambda entry: entry)
-
-
-def main(only=None):
-    # --only a,b,c reruns just the ones a change just added
-    table = select(MUTATIONS, only, 1)
-    if not table:
-        print("no mutation label contains", repr(only))
-        return
-    every = sorted({p for suites, *_ in table for p in (suites if isinstance(suites, list) else [suites])})
-    fails = run_tests(every)
-    if fails:
-        print("ABORTED: the suites do not pass unmutated, so nothing below would mean anything:", *fails[:5], sep="\n  ")
-        return
-    print("baseline   green")
-    sweep(table, lambda entry: run_tests(entry[0]), lambda entry: entry[1:])
+    _mod.sweep(table, lambda entry: run_mp(), lambda entry: entry)
 
 
 if __name__ == "__main__":
-    only = argv_value("--only")
+    only = _mod.argv_value("--only")
     if "--gametest" in sys.argv:
         main_gametest(only)
     elif "--mp" in sys.argv:

@@ -342,26 +342,15 @@ public class InWorldScenario implements UIScenario {
     }
 
     /**
-     * Puts the camera beside the subject, looking at it.
+     * Puts the camera <b>beside</b> the subject rather than three-quarters on to it, because this
+     * subject walks along its own facing and would leave a head-on frame in a second. Six blocks
+     * out along +x, yaw 90 (which faces −x, back towards it), eye height, looking slightly down.
      *
-     * <p>Two reasons, and the second is not cosmetic. The screenshots are half of what this
-     * scenario produces, and a spawn only promises the entity is somewhere in front of the caller.
-     * More importantly, a prefab instance is only ticked while its entity is being <b>rendered</b> —
-     * so an entity that walks out of frame stops deriving its context entirely, and every value read
-     * from it afterwards is whatever it froze at. Beside rather than in front, because the subject
-     * walks along its own facing and would leave a head-on frame in a second.
+     * <p>See {@link EsUiTest#frameSubject} for why every screenshot is preceded by one of these:
+     * a prefab instance is only ticked while its entity is being <b>rendered</b>.
      */
     private static void frameSubject(ScenarioBuilder s) {
-        s.server("frame the subject", sc -> {
-            for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioEntity studio) {
-                    // yaw 90 faces -X, which is back towards the subject from +6
-                    sc.player().connection.teleport(studio.getX() + 6, studio.getY() + 1.5,
-                            studio.getZ(), 90f, 8f);
-                    return;
-                }
-            }
-        });
+        EsUiTest.frameSubject(s, 6, 1.5, 0, 90f, 8f);
     }
 
     /**

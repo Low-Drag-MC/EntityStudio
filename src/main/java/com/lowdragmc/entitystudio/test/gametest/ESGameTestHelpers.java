@@ -110,6 +110,24 @@ public final class ESGameTestHelpers {
         GraphAuthoring.wire(model, from, fromPort, to, toPort);
     }
 
+    /**
+     * {@code var = from.port} — a {@code Set Var} node wired to one output, which is how every
+     * script suite makes what a graph did observable.
+     *
+     * <p>Five suites had a byte-identical private copy of this; the others can take a static import
+     * of this one whenever they are next touched.
+     *
+     * @return the Set Var node, so the caller can chain its {@code trigger}
+     */
+    public static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from, String port,
+                                    float x, float y) {
+        NodeModel set = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode.class,
+                new org.joml.Vector2f(x, y));
+        setOption(set, "varName", var);
+        wire(model, from, port, set, "value");
+        return set;
+    }
+
     // ---- core fixtures (same shapes as the JUnit suite: root → spine → arm, identity bind)
 
     public static Skeleton skeleton3() {
@@ -122,6 +140,19 @@ public final class ESGameTestHelpers {
         Track track = new Track(joint, TrackPath.TRANSLATION, Interpolation.LINEAR,
                 new float[]{0, duration}, new float[]{value, 0, 0, value, 0, 0});
         return new Clip(name, duration, loop, new Track[]{track}, Clip.NO_NOTIFIES, null);
+    }
+
+    /**
+     * A 1 s clip with no tracks whose <b>root travels {@code dx} blocks along the model's +x</b>,
+     * offered as root motion. Three montage suites each had a byte-identical private copy of this
+     * called {@code lunge()}; only the name and the distance were ever going to differ.
+     */
+    public static Clip rootMotionClip(String name, float dx) {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1f}, new float[]{0, 0, 0, dx, 0, 0});
+        return new Clip(name, 1f, false, new Track[0], Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.clip.RootMotionTrack(travel, 1f))
+                .withRootMotionEnabled(true);
     }
 
     public static ClipResolver resolver(Clip... clips) {
@@ -174,6 +205,17 @@ public final class ESGameTestHelpers {
             wire(model, slot, "pose", output, "result");
         }
         return blueprint(main);
+    }
+
+    /**
+     * {@code SequencePlayer(clipRef) → Slot(DefaultSlot) → Output}: the shape a montage needs, in
+     * one spelling. ⚠️ Naming the slot explicitly and leaving the Slot node's option at its
+     * declared default are the same thing — {@code SlotEditorNode}'s default value <i>is</i>
+     * {@link com.lowdragmc.entitystudio.core.montage.MontageSlotTrack#DEFAULT_SLOT} — but the
+     * montage suites spelled it both ways, which read like a difference that mattered.
+     */
+    public static AnimationBlueprint montageSlotBlueprint(String clipRef) {
+        return clipBlueprint(clipRef, com.lowdragmc.entitystudio.core.montage.MontageSlotTrack.DEFAULT_SLOT);
     }
 
     /** Declares one float variable and hands the blueprint back — the Event Graph's observable. */
@@ -276,34 +318,6 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * A library holding the two clips and the skeleton the graph tests use, and nothing else.
-     *
-     * <p>Shared because two suites now build a resolved {@code AnimationBlueprintComponent} on a
-     * hand-made tree, and a second copy of this would be a second thing to keep in step with the
-     * clip names the fixtures compile against.
-     */
-    /**
-     * A pig with <b>no goals</b> — the standard movement subject and the standard control.
-     *
-     * <p>⚠️ <b>Never {@code helper.spawn(EntityType.PIG, …)} directly in a movement test.</b> A pig
-     * out of the box strolls, panics and jumps, and every one of those writes {@code deltaMovement}
-     * from outside the solver. Since the external-push channel landed
-     * ({@code MovementComponent.absorbExternalPush}) that write is <i>absorbed into the mover</i> as
-     * an additive layered move — so an idle pig does not merely add noise to a measurement, it
-     * accelerates the thing being measured. Observed as three different intermittent failures over
-     * twenty runs: a control that moved 3.63 blocks where the note said 6.61, a walk of 6.67 against
-     * an authored 4.317, and two side-by-side pigs 4.8 blocks apart when the whole assertion was
-     * that they are identical.
-     *
-     * <p>⚠️ <b>Goals, not {@code setNoAi(true)}.</b> {@code Mob.isEffectiveAi()} is
-     * {@code super.isEffectiveAi() && !isNoAi()} (Mob.java:1421) and {@code LivingEntity.aiStep}
-     * gates {@code travel()} on it — so a no-AI pig never applies {@code deltaMovement} at all. That
-     * is harmless for a pig our mover moves (the mover writes through {@code Entity.move} directly)
-     * and <b>wrong</b> for a plain vanilla control, which then cannot be knocked back and reads a
-     * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
-     * which is correct for both.
-     */
-    /**
      * <b>A library holding exactly one prefab and no assets at all.</b>
      *
      * <p>{@code PrefabAssets.Resolver} makes every asset method abstract on purpose — so that adding
@@ -360,6 +374,27 @@ public final class ESGameTestHelpers {
         };
     }
 
+    /**
+     * A pig with <b>no goals</b> — the standard movement subject and the standard control.
+     *
+     * <p>⚠️ <b>Never {@code helper.spawn(EntityType.PIG, …)} directly in a movement test.</b> A pig
+     * out of the box strolls, panics and jumps, and every one of those writes {@code deltaMovement}
+     * from outside the solver. Since the external-push channel landed
+     * ({@code MovementComponent.absorbExternalPush}) that write is <i>absorbed into the mover</i> as
+     * an additive layered move — so an idle pig does not merely add noise to a measurement, it
+     * accelerates the thing being measured. Observed as three different intermittent failures over
+     * twenty runs: a control that moved 3.63 blocks where the note said 6.61, a walk of 6.67 against
+     * an authored 4.317, and two side-by-side pigs 4.8 blocks apart when the whole assertion was
+     * that they are identical.
+     *
+     * <p>⚠️ <b>Goals, not {@code setNoAi(true)}.</b> {@code Mob.isEffectiveAi()} is
+     * {@code super.isEffectiveAi() && !isNoAi()} (Mob.java:1421) and {@code LivingEntity.aiStep}
+     * gates {@code travel()} on it — so a no-AI pig never applies {@code deltaMovement} at all. That
+     * is harmless for a pig our mover moves (the mover writes through {@code Entity.move} directly)
+     * and <b>wrong</b> for a plain vanilla control, which then cannot be knocked back and reads a
+     * flat 0.00. Removing the goals takes away the wandering and leaves vanilla's physics running,
+     * which is correct for both.
+     */
     public static net.minecraft.world.entity.animal.Pig pig(GameTestHelper helper,
                                                             net.minecraft.core.BlockPos at) {
         var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
@@ -367,15 +402,6 @@ public final class ESGameTestHelpers {
         return pig;
     }
 
-    /**
-     * One tick of an entity <b>and of the prefabs attached to it</b>.
-     *
-     * <p>In the world those are two things: {@code Entity.tick()}, and then {@code ESEntityTicker}
-     * pumping the trees on {@code EntityTickEvent.Post}. A test that drives an entity by hand only
-     * does the first, which used to be enough because the mover was a field on the entity and ticked
-     * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
-     * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
-     */
     /**
      * <b>One rendered frame, then one simulation tick</b> — the order a client actually runs them
      * in, and the only order in which an input script produces anything.
@@ -401,6 +427,15 @@ public final class ESGameTestHelpers {
     /** Monotonic, because {@code ESEntityRuntime.updateFrame} ignores a frame it already ran. */
     private static int frameId = 1_000_000;
 
+    /**
+     * One tick of an entity <b>and of the prefabs attached to it</b>.
+     *
+     * <p>In the world those are two things: {@code Entity.tick()}, and then {@code ESEntityTicker}
+     * pumping the trees on {@code EntityTickEvent.Post}. A test that drives an entity by hand only
+     * does the first, which used to be enough because the mover was a field on the entity and ticked
+     * itself. It is a component on an attached prefab now, so a hand-driven tick that skips the pump
+     * is an entity whose mover never runs — and the symptom is every movement assertion reading zero.
+     */
     public static void tick(net.minecraft.world.entity.Entity entity) {
         entity.tick();
         var handle = com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
@@ -534,6 +569,13 @@ public final class ESGameTestHelpers {
         return component;
     }
 
+    /**
+     * A library holding the two clips and the skeleton the graph tests use, and nothing else.
+     *
+     * <p>Shared because two suites now build a resolved {@code AnimationBlueprintComponent} on a
+     * hand-made tree, and a second copy of this would be a second thing to keep in step with the
+     * clip names the fixtures compile against.
+     */
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabAssets.Resolver clipLibrary() {
         return clipLibrary(ref -> "a".equals(ref) ? constX("a", "spine", 1f, 1f, true)
                 : constX("b", "spine", 3f, 1f, true));

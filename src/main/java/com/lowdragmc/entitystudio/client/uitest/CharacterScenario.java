@@ -171,7 +171,7 @@ public class CharacterScenario implements UIScenario {
         // and doing it here proves the other half of the point: the example composes with a
         // producer somebody else brings, exactly as it composes with the player's.
         s.server("give it something to steer it", sc -> {
-            MovementComponent found = mover(sc);
+            MovementComponent found = EsUiTest.mover(sc);
             if (found.owner() == null) {
                 throw new IllegalStateException("the mover is not on a tree");
             }
@@ -179,7 +179,7 @@ public class CharacterScenario implements UIScenario {
                     new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
         });
 
-        frameSubject(s);
+        EsUiTest.frameSubject(s);
 
         s.group("standing still, it is on the ground", g -> g
                 .timeoutMs(20_000)
@@ -229,7 +229,7 @@ public class CharacterScenario implements UIScenario {
                 ctx.log("travelled " + travelled(ctx));
                 return travelled(ctx) > 3.0;
             });
-            frameSubject(g);
+            EsUiTest.frameSubject(g);
             g.screenshot("61_character_walking");
         });
 
@@ -248,7 +248,7 @@ public class CharacterScenario implements UIScenario {
                 ctx.log("crouched speed " + speed);
                 return speed > 0.05f && speed < 2.5f;
             });
-            frameSubject(g);
+            EsUiTest.frameSubject(g);
             g.screenshot("62_character_crouching");
 
             EsUiTest.esCommand(g, "hold sneak false");
@@ -267,7 +267,7 @@ public class CharacterScenario implements UIScenario {
             });
             g.check("and the graph agrees it is not grounded",
                     ctx -> !graphBool(ctx, CharacterExample.GROUNDED));
-            frameSubject(g);
+            EsUiTest.frameSubject(g);
             g.screenshot("63_character_airborne");
             g.timeoutMs(20_000).waitUntil("and landing brings it back",
                     ctx -> CharacterExample.GROUND.equals(activeState(ctx)));
@@ -279,7 +279,7 @@ public class CharacterScenario implements UIScenario {
                 float speed = graphFloat(ctx, CharacterExample.SPEED);
                 return speed >= 0f && speed < 0.5f;
             });
-            frameSubject(g);
+            EsUiTest.frameSubject(g);
             g.screenshot("64_character_idle_again");
         });
 
@@ -309,8 +309,8 @@ public class CharacterScenario implements UIScenario {
 
         s.group("the same prefab drives the player", g -> {
             g.timeoutMs(20_000).waitUntil("the client takes the controls",
-                    ctx -> playerMover(ctx) != null
-                            && playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+                    ctx -> EsUiTest.playerMover(ctx) != null
+                            && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
             g.step("remember where the player was", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 ctx.put(PLAYER_START, player == null ? Double.NaN : player.getZ());
@@ -434,7 +434,7 @@ public class CharacterScenario implements UIScenario {
             // player says which notify windows open there.
             g.step("listen on the server for the damage window", ctx -> {
                 serverWindow.clear();
-                var blueprint = serverBlueprint(ctx);
+                var blueprint = EsUiTest.serverBlueprint(ctx);
                 if (blueprint != null) {
                     blueprint.montages().addListener(new MontageListener() {
                         @Override
@@ -448,7 +448,7 @@ public class CharacterScenario implements UIScenario {
                 heardSounds.clear();
                 net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                         net.neoforged.neoforge.client.event.sound.PlaySoundEvent.class, soundEar);
-                ctx.put(PARTICLES_BEFORE, worldParticles(ctx));
+                ctx.put(PARTICLES_BEFORE, EsUiTest.worldParticles(ctx));
                 ctx.log("particles in the world before the attack: " + ctx.<Integer>get(PARTICLES_BEFORE));
             });
             g.settleMs(500).step("click", ctx -> HeldKeys.raw(InputExample.ATTACK_KEY));
@@ -475,7 +475,7 @@ public class CharacterScenario implements UIScenario {
             // prediction key is that the two copies name the same play, so the comparison has to
             // be against the number this copy sent up.
             g.timeoutMs(10_000).waitUntil("the server played it under that key, not one of its own", ctx -> {
-                var blueprint = serverBlueprint(ctx);
+                var blueprint = EsUiTest.serverBlueprint(ctx);
                 var instances = blueprint == null ? null : blueprint.montages().instances();
                 int key = ctx.get(ATTACK_KEY);
                 ctx.log("server instances = " + instances + ", the key this copy predicted under = " + key);
@@ -514,7 +514,7 @@ public class CharacterScenario implements UIScenario {
             // The swing's Play Effect notify: a Photon FX spawned at the body, into the world's own
             // particle engine — counted there, because that is where a player would see it
             g.timeoutMs(5_000).waitUntil("the swing's effect put particles into the world", ctx -> {
-                int now = worldParticles(ctx);
+                int now = EsUiTest.worldParticles(ctx);
                 int before = ctx.get(PARTICLES_BEFORE);
                 ctx.log("particles in the world: " + now + ", before the attack " + before);
                 return now > before;
@@ -592,7 +592,7 @@ public class CharacterScenario implements UIScenario {
                 double dx = player.getX() - ctx.<Double>get(ROLL_TAP_X);
                 double dz = player.getZ() - ctx.<Double>get(ROLL_TAP_Z);
                 ctx.put(ROLL_TRAVEL, Math.max(ctx.<Double>get(ROLL_TRAVEL), Math.sqrt(dx * dx + dz * dz)));
-                var mover = playerMover(ctx);
+                var mover = EsUiTest.playerMover(ctx);
                 if (mover != null && mover.state().layered.moves().stream()
                         .anyMatch(move -> move instanceof MontageRootMotionMove)) {
                     ctx.put(ROLL_MOVE_SEEN, true);
@@ -609,7 +609,7 @@ public class CharacterScenario implements UIScenario {
                 // copy predicted under is already in hand: asking only for {@code != 0} would be
                 // satisfied by a key the server made up for itself, which is precisely what "under
                 // this copy's key" says did not happen.
-                var serverBlueprint = serverBlueprint(ctx);
+                var serverBlueprint = EsUiTest.serverBlueprint(ctx);
                 var serverInstances = serverBlueprint == null ? null : serverBlueprint.montages().instances();
                 int rollKey = ctx.get(ROLL_KEY);
                 if (rollKey != 0 && serverInstances != null && serverInstances.stream().anyMatch(i ->
@@ -635,7 +635,7 @@ public class CharacterScenario implements UIScenario {
             // when the montage does — asked here, the moment the roll is over.
             g.settleMs(200).step("a moment after the roll", ctx -> {});
             g.check("the roll took its root-motion move with it", ctx -> {
-                var mover = playerMover(ctx);
+                var mover = EsUiTest.playerMover(ctx);
                 var moves = mover == null ? null : mover.state().layered.moves();
                 ctx.log("layered moves after the roll = " + moves);
                 return moves != null && moves.stream().noneMatch(move -> move instanceof MontageRootMotionMove);
@@ -968,61 +968,4 @@ public class CharacterScenario implements UIScenario {
         return graphFloatOf(blueprint, variable) > 0.5f;
     }
 
-    private static MovementComponent mover(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
-        for (var entity : sc.level().getEntities().getAll()) {
-            if (entity instanceof StudioEntity) {
-                MovementComponent found = ESEntityRuntime.mover(entity);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        throw new IllegalStateException("no studio_entity with a mover on the server");
-    }
-
-    @Nullable
-    private static MovementComponent playerMover(TestContext ctx) {
-        LocalPlayer player = ctx.mc().player;
-        return player == null ? null : ESEntityRuntime.drivingMover(player);
-    }
-
-    /**
-     * Puts the camera in front of the subject, close, and does it <b>again before every shot</b>.
-     *
-     * <p>Not tidiness. The subject walks, so a camera placed once at the start is looking at empty
-     * grass by the third screenshot — and every check still passes, because they read the state
-     * machine rather than the picture. This scenario shipped that way once: three of five shots were
-     * grass. {@code SwimScenario}'s own class comment records the same failure from before.
-     *
-     * <p>Three-quarter front rather than side-on, because a Minecraft character seen edge-on is a
-     * silhouette and the point of these files is that somebody looks at them.
-     */
-    private static void frameSubject(ScenarioBuilder s) {
-        s.server("frame the subject", sc -> {
-            for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioEntity studio) {
-                    // 3 blocks out on the diagonal, eye height, looking slightly down
-                    sc.player().connection.teleport(studio.getX() + 2.2, studio.getY() + 1.7,
-                            studio.getZ() + 2.2, 135f, 12f);
-                    return;
-                }
-            }
-        });
-    }
-
-    /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
-    private static int worldParticles(TestContext ctx) {
-        String counted = ctx.mc().particleEngine.countParticles();
-        String digits = counted.replaceAll("[^0-9]", "");
-        return digits.isEmpty() ? 0 : Integer.parseInt(digits);
-    }
-
-    /** The integrated server's copy of the player's animation component — the other side of the attack. */
-    @Nullable
-    private static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
-        var server = ctx.mc().getSingleplayerServer();
-        LocalPlayer local = ctx.mc().player;
-        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
-        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
-    }
 }

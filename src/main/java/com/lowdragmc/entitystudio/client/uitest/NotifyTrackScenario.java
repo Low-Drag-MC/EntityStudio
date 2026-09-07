@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotify;
@@ -21,7 +20,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -30,7 +28,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -39,7 +36,6 @@ import org.lwjgl.glfw.GLFW;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 
 /**
  * The notify <b>tracks</b> and the typed notify menus — Persona's notify panel, driven the way an
@@ -140,7 +136,7 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("tracks = " + names + ", headers on screen = " + headers(ctx).size());
                     return names.equals(List.of("1")) && headers(ctx).size() == 1;
                 })
-                .step("press the + beside Notifies", ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_add_notifies"))
+                .step("press the + beside Notifies", ctx -> EsUiTest.pressIn(ctx, view(ctx).timeline(), "es_clip_add_notifies"))
                 .settleMs(400)
                 .check("a second track appeared, and no notify did", ctx -> {
                     List<String> names = doc(ctx).notifyTrackNames();
@@ -181,7 +177,7 @@ public class NotifyTrackScenario implements UIScenario {
                 .check("and both are back", ctx -> doc(ctx).notifyTrackNames().equals(List.of("1", "Hands")));
 
         // ---- 2. double-click the header to rename; Escape puts the old name back
-        doubleClick(s, "double-click the first track's header", ctx -> headerPoint(ctx, 0));
+        EsUiTest.doubleClick(s, "double-click the first track's header", ctx -> headerPoint(ctx, 0));
         s.settleMs(300)
                 .check("the header became a text box holding its name", ctx -> {
                     TextField field = renameField(ctx);
@@ -194,7 +190,7 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("tracks = " + doc(ctx).notifyTrackNames());
                     return doc(ctx).notifyTrackNames().equals(List.of("Feet", "Hands"));
                 });
-        doubleClick(s, "double-click the second track's header", ctx -> headerPoint(ctx, 1));
+        EsUiTest.doubleClick(s, "double-click the second track's header", ctx -> headerPoint(ctx, 1));
         s.settleMs(300)
                 .step("type into it, then press Escape", ctx -> {
                     TextField field = renameField(ctx);
@@ -215,30 +211,30 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click empty space on the second track", ctx -> lanePoint(ctx, 1, PLACE_AT));
         s.settleMs(300)
                 .check("the menu offers Add Notify..., Add Notify State... and the track operations", ctx -> {
-                    List<String> branches = menuBranches(ctx);
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> branches = EsUiTest.menuBranches(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("branches " + branches + ", leaves " + leaves);
                     return branches.contains("Add Notify...") && branches.contains("Add Notify State...")
                             && leaves.contains("Rename Notify Track") && leaves.contains("Insert Notify Track")
                             && leaves.contains("Remove Notify Track");
                 });
-        hoverMenuBranch(s, "open Add Notify...", "Add Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify...", "Add Notify...");
         s.settleMs(300)
                 .check("Add Notify... lists New Notify and Script, and no Montage Notify", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains("New Notify...") && leaves.contains("Script")
                             && leaves.stream().noneMatch(t -> t.contains("Montage"));
                 });
-        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
         s.settleMs(300)
                 .check("Add Notify State... lists New Notify State and Script State, and no Montage Notify Window", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains("New Notify State...") && leaves.contains("Script State")
                             && leaves.stream().noneMatch(t -> t.contains("Montage"));
                 });
-        clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
+        EsUiTest.clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
         s.settleMs(400)
                 .check("a window landed on the second track where the menu was opened", ctx -> {
                     ClipDocument.NotifyItem placed = null;
@@ -311,14 +307,14 @@ public class NotifyTrackScenario implements UIScenario {
         // skeleton's existing notifies, which here is the document's
         EsUiTest.rightClickPoint(s, "right-click empty space on the first track", ctx -> lanePoint(ctx, 0, PLACE_AT + 1f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify... again", "Add Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify... again", "Add Notify...");
         s.settleMs(300)
                 .check("the name just typed is offered under Add Notify...", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains(RENAMED);
                 });
-        clickMenuLeaf(s, "pick it", RENAMED);
+        EsUiTest.clickMenuLeaf(s, "pick it", RENAMED);
         s.settleMs(400)
                 .check("a named notify with that name landed on the first track", ctx -> {
                     ClipDocument.NotifyItem twin = null;
@@ -341,21 +337,21 @@ public class NotifyTrackScenario implements UIScenario {
                 ctx -> lanePoint(ctx, 1, placed(ctx).time() + placed(ctx).duration() / 2f));
         s.settleMs(300)
                 .check("a notify's own menu: Delete and the two Replace submenus", ctx -> {
-                    List<String> branches = menuBranches(ctx);
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> branches = EsUiTest.menuBranches(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("branches " + branches + ", leaves " + leaves);
                     return branches.contains("Replace with Notify...") && branches.contains("Replace with Notify State...")
                             && leaves.contains(Component.translatable("es.clip.menu.delete").getString());
                 });
-        hoverMenuBranch(s, "open Replace with Notify...", "Replace with Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Replace with Notify...", "Replace with Notify...");
         s.settleMs(300)
                 .check("it lists the instant types a clip may carry", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains("Script") && leaves.contains("Notify")
                             && leaves.stream().noneMatch(t -> t.contains("Montage"));
                 });
-        clickMenuLeaf(s, "pick Script", "Script");
+        EsUiTest.clickMenuLeaf(s, "pick Script", "Script");
         s.settleMs(400)
                 .check("it is a Script notify now: a point, still called Swing, still on its track and time", ctx -> {
                     ClipDocument.NotifyItem placed = placed(ctx);
@@ -383,14 +379,14 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further along",
                 ctx -> lanePoint(ctx, 0, PLACE_AT + 2f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify... for a sound", "Add Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify... for a sound", "Add Notify...");
         s.settleMs(300)
                 .check("the client offers Play Sound on a clip", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains(playSound);
                 });
-        clickMenuLeaf(s, "pick Play Sound", playSound);
+        EsUiTest.clickMenuLeaf(s, "pick Play Sound", playSound);
         s.settleMs(400)
                 .check("a Play Sound notify landed on the first track, labelled by its sound", ctx -> {
                     ClipDocument.NotifyItem sound = soundNotify(ctx);
@@ -407,7 +403,7 @@ public class NotifyTrackScenario implements UIScenario {
                 .step("give it a sound no button press makes, and listen to the sound engine", ctx -> {
                     ClipDocument.NotifyItem sound = soundNotify(ctx);
                     ((PlaySoundNotify) sound.instance()).setSound(PROBE_SOUND);
-                    doc(ctx).notifyEdited(sound);
+                    doc(ctx).notifyEdited();
                     heard.clear();
                     net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                             net.neoforged.neoforge.client.event.sound.PlaySoundEvent.class, ear);
@@ -448,14 +444,14 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further still",
                 ctx -> lanePoint(ctx, 0, PLACE_AT + 3f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify State... for an effect", "Add Notify State...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State... for an effect", "Add Notify State...");
         s.settleMs(300)
                 .check("the client offers Timed Effect on a clip", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.contains(timedEffect);
                 });
-        clickMenuLeaf(s, "pick Timed Effect", timedEffect);
+        EsUiTest.clickMenuLeaf(s, "pick Timed Effect", timedEffect);
         s.settleMs(400)
                 .check("a Timed Effect window landed on the first track", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
@@ -549,7 +545,7 @@ public class NotifyTrackScenario implements UIScenario {
                     TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
                     notify.setDestroyAtEnd(true);
                     doc(ctx).setNotifyDuration(effect, 1f);
-                    doc(ctx).notifyEdited(effect);
+                    doc(ctx).notifyEdited();
                     ctx.require("no particles before it plays", effects(ctx).liveParticles() == 0);
                 })
                 // ⚠️ The clean reference is taken on a pass with NO effect on the window, at a driver
@@ -600,7 +596,7 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.put(PROGRESS_LAST, -1f);
                     notify.setProgress(TimedEffectNotify.Progress.FORWARD);
                     notify.setProgressTarget(object, slot);
-                    doc(ctx).notifyEdited(effect);
+                    doc(ctx).notifyEdited();
                     float from = Math.max(0f, effect.time() - 0.3f);
                     view(ctx).state().setPlayhead(from);
                     view(ctx).preview().driver().setTime(from);
@@ -715,9 +711,9 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further along",
                 ctx -> lanePoint(ctx, 0, PLACE_AT + 2f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify... once more", "Add Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify... once more", "Add Notify...");
         s.settleMs(300);
-        clickMenuLeaf(s, "pick New Notify...", "New Notify...");
+        EsUiTest.clickMenuLeaf(s, "pick New Notify...", "New Notify...");
         s.settleMs(400)
                 .check("a second notify landed on the first track, selected alone: the other track's let go", ctx -> {
                     ClipDocument.NotifyItem second = null;
@@ -892,9 +888,9 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click free space on the first track for a window",
                 ctx -> lanePoint(ctx, 0, freeTimeOn(ctx, 0, PLACE_AT + 1f, 1f)));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
         s.settleMs(300);
-        clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
+        EsUiTest.clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
         s.settleMs(400)
                 .step("give it a second of width, and remember it", ctx -> {
                     ClipDocument.NotifyItem window = null;
@@ -1001,14 +997,14 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click the middle of the window", ctx -> windowPoint(ctx, 0.5f));
         s.settleMs(300)
                 .check("the menu is the notify's own — Delete and Replace with — not the lane's Add", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
-                    List<String> branches = menuBranches(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
+                    List<String> branches = EsUiTest.menuBranches(ctx);
                     ctx.log("leaves " + leaves + ", branches " + branches);
                     return leaves.stream().anyMatch(l -> l.startsWith("Delete"))
                             && branches.stream().anyMatch(b -> b.startsWith("Replace with"))
                             && branches.stream().noneMatch(b -> b.startsWith("Add Notify"));
                 });
-        clickMenuLeaf(s, "delete it from there", "Delete Selection");
+        EsUiTest.clickMenuLeaf(s, "delete it from there", "Delete Selection");
         s.settleMs(300)
                 .check("the window went, and the lane is back to the one placed notify", ctx ->
                         doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1
@@ -1018,11 +1014,11 @@ public class NotifyTrackScenario implements UIScenario {
         EsUiTest.rightClickPoint(s, "right-click the second track's header", ctx -> headerPoint(ctx, 1));
         s.settleMs(300)
                 .check("the header's menu says how many notifies the track would take with it", ctx -> {
-                    List<String> leaves = menuLeaves(ctx);
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
                     ctx.log("leaves " + leaves);
                     return leaves.stream().anyMatch(t -> t.startsWith("Remove Notify Track") && t.contains("1"));
                 });
-        clickMenuLeaf(s, "remove the track", "Remove Notify Track");
+        EsUiTest.clickMenuLeaf(s, "remove the track", "Remove Notify Track");
         s.settleMs(400)
                 .check("the track and its notify are gone", ctx -> {
                     ctx.log("tracks = " + doc(ctx).notifyTrackNames() + ", notifies = " + doc(ctx).notifies().size());
@@ -1044,7 +1040,7 @@ public class NotifyTrackScenario implements UIScenario {
         // ---- 6. Insert Notify Track above the first: everything below moves down one
         EsUiTest.rightClickPoint(s, "right-click the first track's header", ctx -> headerPoint(ctx, 0));
         s.settleMs(300);
-        clickMenuLeaf(s, "pick Insert Notify Track", "Insert Notify Track");
+        EsUiTest.clickMenuLeaf(s, "pick Insert Notify Track", "Insert Notify Track");
         s.settleMs(400)
                 .check("a track was inserted above, and the notify moved down with its track", ctx -> {
                     ClipDocument.NotifyItem placed = placed(ctx);
@@ -1055,11 +1051,11 @@ public class NotifyTrackScenario implements UIScenario {
                 });
 
         // ---- 7. the file carries the tracks by name, and the notify on the track it stands on
-        s.step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save"))
+        s.step("save", ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_save"))
                 .settleMs(600)
                 .check("saving cleared the dirty flag", ctx -> !view(ctx).isDirty())
                 .check("the file carries three named tracks and the notify on the third", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     List<String> names = new ArrayList<>();
                     for (int i = 0; i < fromDisk.notifyTrackCount(); i++) {
@@ -1084,24 +1080,6 @@ public class NotifyTrackScenario implements UIScenario {
     }
 
     // ---- gestures ------------------------------------------------------------------------------
-
-    /** Two clicks inside ModularUI's double-click window, on a point resolved at step time. */
-    private static void doubleClick(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
-        float[] at = new float[2];
-        s.step(label + " :aim", ctx -> {
-            System.arraycopy(point.apply(ctx), 0, at, 0, 2);
-            ctx.input().moveTo(at[0], at[1]);
-        });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        // well under ModularUI's 300 ms double-click threshold
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-    }
 
     /**
      * Retypes the open rename box: click into it, clear it with backspaces, type the name one
@@ -1149,98 +1127,7 @@ public class NotifyTrackScenario implements UIScenario {
         }
     }
 
-    /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
-    private static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
-        s.step(label, ctx -> {
-            List<UIElement> hit = new ArrayList<>();
-            List<String> said = new ArrayList<>();
-            for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
-                String entry = textOf(ref.element());
-                said.add(entry);
-                if (entry.equals(text)) {
-                    hit.add(ref.element());
-                }
-            }
-            ctx.log("branches say " + said);
-            ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
-            UIElement element = hit.get(0);
-            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
-                    element.getPositionY() + element.getSizeHeight() / 2f);
-        });
-    }
-
-    /**
-     * Clicks the open menu's leaf whose text contains {@code text}.
-     *
-     * <p>⚠️ An entry's text is not on the entry: the row is a container and its label sits two
-     * levels down, so this walks each row's subtree and clicks the row, which carries the handler.
-     */
-    private static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
-        float[] at = new float[2];
-        s.step(label + " :aim", ctx -> {
-            List<UIElement> hit = new ArrayList<>();
-            List<String> said = menuLeaves(ctx);
-            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-                if (textOf(ref.element()).contains(text)) {
-                    hit.add(ref.element());
-                }
-            }
-            ctx.log("menu says " + said);
-            ctx.require("exactly one entry says '" + text + "' (menu: " + said + ")", hit.size() == 1);
-            UIElement element = hit.get(0);
-            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
-            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
-            ctx.input().moveTo(at[0], at[1]);
-        });
-        s.step(label, ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-    }
-
-    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
-        ctx.require("there is a view to press " + id + " in", root != null);
-        var found = EsUiTest.descendantsWithIdPrefix(root, id);
-        ctx.require("the view has a " + id + " button", !found.isEmpty());
-        UIElement button = found.get(0);
-        float[] point = EsUiTest.clickPointInside(ctx, "the " + id + " button", button, root);
-        ctx.input().mouseDown(point[0], point[1], Keys.MOUSE_LEFT);
-        ctx.input().mouseUp(point[0], point[1], Keys.MOUSE_LEFT);
-    }
-
     // ---- what is on screen ---------------------------------------------------------------------
-
-    private static List<String> menuLeaves(TestContext ctx) {
-        List<String> said = new ArrayList<>();
-        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-            said.add(textOf(ref.element()));
-        }
-        return said;
-    }
-
-    private static List<String> menuBranches(TestContext ctx) {
-        List<String> said = new ArrayList<>();
-        for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
-            said.add(textOf(ref.element()));
-        }
-        return said;
-    }
-
-    /** Every bit of text under an element, joined — how a menu row or a header is identified. */
-    private static String textOf(UIElement element) {
-        StringBuilder out = new StringBuilder();
-        collectText(element, out);
-        return out.toString();
-    }
-
-    private static void collectText(UIElement element, StringBuilder out) {
-        if (element instanceof TextElement text) {
-            out.append(text.getText().getString());
-        }
-        for (UIElement child : element.getChildren()) {
-            collectText(child, out);
-        }
-    }
 
     /** The notify track headers, top to bottom. */
     private static List<UIElement> headers(TestContext ctx) {
@@ -1260,7 +1147,7 @@ public class NotifyTrackScenario implements UIScenario {
     }
 
     private static String headerText(TestContext ctx, int index) {
-        return textOf(header(ctx, index));
+        return EsUiTest.textOf(header(ctx, index));
     }
 
     private static float[] headerPoint(TestContext ctx, int index) {
@@ -1367,7 +1254,8 @@ public class NotifyTrackScenario implements UIScenario {
     private static java.util.Set<ClipDocument.NotifyItem> selectedOn(TestContext ctx, int lane) {
         for (com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack row : view(ctx).timeline().visibleRows()) {
             if (row.key().equals("notify:" + lane)) {
-                return NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row));
+                return com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                        .selectionOf(view(ctx).timeline().stateForTest(row));
             }
         }
         ctx.require("notify row " + lane + " exists", false);
@@ -1443,7 +1331,7 @@ public class NotifyTrackScenario implements UIScenario {
         String play = Component.translatable("es.notify.sound.play").getString();
         for (com.lowdragmc.lowdraglib2.gui.ui.elements.Button button
                 : rows(ctx, com.lowdragmc.lowdraglib2.gui.ui.elements.Button.class)) {
-            if (textOf(button).equals(play)) {
+            if (EsUiTest.textOf(button).equals(play)) {
                 return button;
             }
         }
@@ -1506,16 +1394,4 @@ public class NotifyTrackScenario implements UIScenario {
         return best;
     }
 
-    @Nullable
-    private static Clip readBack(File file) {
-        try {
-            var nbt = NbtIo.read(file.toPath());
-            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
-                return null;
-            }
-            return ClipCodec.read(nbt.getCompound("data"));
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

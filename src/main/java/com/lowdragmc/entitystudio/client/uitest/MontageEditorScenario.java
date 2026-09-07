@@ -69,6 +69,10 @@ public class MontageEditorScenario implements UIScenario {
     private static final String RM_SEGMENT_AT = "rm_segment_at";
     private static final String RM_HOME = "rm_home";
     private static final String ADDED_SLOT_KEY = "added_slot_key";
+    /** §5b2's window on the notify lane, and where it stood before each drag. */
+    private static final String WINDOW_ID = "window_id";
+    private static final String WINDOW_BEFORE = "window_before";
+    private static final String REBUILDS_AT = "rebuilds_at";
     /** Typed one character at a time into the section's name row. */
     private static final String RENAMED_TO = "Recover";
     /**
@@ -200,11 +204,11 @@ public class MontageEditorScenario implements UIScenario {
         s.settleMs(400)
                 .step("let the menu come up", ctx -> {})
                 .check("the lane offers exactly one entry, and it is the one that adds a section", ctx -> {
-                    List<String> said = menuEntries(ctx);
+                    List<String> said = EsUiTest.menuLeaves(ctx);
                     ctx.log("menu says " + said);
                     return said.size() == 1 && said.get(0).contains("New Montage Section at");
                 });
-        clickMenuLeaf(s, "pick New Montage Section", "New Montage Section");
+        EsUiTest.clickMenuLeaf(s, "pick New Montage Section", "New Montage Section");
         s.settleMs(400)
                 .step("let the section land and the Details pane follow it", ctx -> {})
                 .check("two sections, the first auto-linked to the new one", ctx -> {
@@ -278,7 +282,7 @@ public class MontageEditorScenario implements UIScenario {
                 .waitUntil("the preview resolved the rig", ctx -> view(ctx).preview().previewedSkeleton() != null)
                 .step("put a notify early on the first lane", ctx -> {
                     ClipTrack lane = row(ctx, "notify:0");
-                    NotifyTrackEditor.INSTANCE.addNotify(view(ctx).timeline(), lane, view(ctx).timeline().stateForTest(lane), 0.1f);
+                    NotifyTrackEditor.INSTANCE.addAt(view(ctx).timeline(), lane, view(ctx).timeline().stateForTest(lane), 0.1f);
                     ctx.put(NOTIFY, doc(ctx).notifies().get(0));
                 })
                 .settleMs(200);
@@ -288,14 +292,14 @@ public class MontageEditorScenario implements UIScenario {
         // — and whose Details hide the Branching Point switch, because it is one by nature
         EsUiTest.rightClickPoint(s, "right-click empty space on the notify lane", ctx -> notifyLanePoint(ctx, 0.4f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
         s.settleMs(300)
                 .check("Add Notify State... lists Montage Notify Window on a montage", ctx -> {
-                    List<String> said = menuEntries(ctx);
+                    List<String> said = EsUiTest.menuLeaves(ctx);
                     ctx.log("entries " + said);
                     return said.contains("Montage Notify Window") && said.contains("New Notify State...");
                 });
-        clickMenuLeaf(s, "pick Montage Notify Window", "Montage Notify Window");
+        EsUiTest.clickMenuLeaf(s, "pick Montage Notify Window", "Montage Notify Window");
         s.settleMs(400)
                 .check("it landed as a window that is a branching point by nature", ctx -> {
                     var notifies = doc(ctx).notifies();
@@ -320,9 +324,9 @@ public class MontageEditorScenario implements UIScenario {
         // viewport otherwise has not got at all — and a click on anything else hands it back
         EsUiTest.rightClickPoint(s, "right-click empty notify-lane space for an effect", ctx -> notifyLanePoint(ctx, 0.7f));
         s.settleMs(300);
-        hoverMenuBranch(s, "open Add Notify... for an effect", "Add Notify...");
+        EsUiTest.hoverMenuBranch(s, "open Add Notify... for an effect", "Add Notify...");
         s.settleMs(300);
-        clickMenuLeaf(s, "pick Play Effect", "Play Effect");
+        EsUiTest.clickMenuLeaf(s, "pick Play Effect", "Play Effect");
         s.settleMs(400)
                 .check("a Play Effect landed, and the viewport's gizmo came on for it, bar and all", ctx -> {
                     var notifies = doc(ctx).notifies();
@@ -471,7 +475,7 @@ public class MontageEditorScenario implements UIScenario {
                 .step("give it a bone no rig has", ctx -> {
                     var item = playEffectItem(ctx);
                     ((com.lowdragmc.entitystudio.client.notify.PlayEffectNotify) item.instance()).setBone("nope_bone");
-                    doc(ctx).notifyEdited(item);
+                    doc(ctx).notifyEdited();
                 })
                 .settleMs(300)
                 .check("the field says so", ctx -> {
@@ -681,7 +685,7 @@ public class MontageEditorScenario implements UIScenario {
         EsUiTest.clickPoint(s, "click the second section marker", ctx -> sectionPoint(ctx, 1));
         s.settleMs(300)
                 .check("the section took the pane over", ctx -> {
-                    var selected = com.lowdragmc.entitystudio.gui.editor.montage.SectionTrackEditor
+                    var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
                             .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "sections:0")));
                     Object now = view(ctx).details().pushedConfigurable();
                     ctx.log("sections selected = " + selected.size());
@@ -691,8 +695,8 @@ public class MontageEditorScenario implements UIScenario {
         EsUiTest.clickPoint(s, "click the notify", ctx -> notifyPoint(ctx));
         s.settleMs(300)
                 .check("and so did the notify", ctx -> {
-                    var selected = NotifyTrackEditor.selectionOf(
-                            view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
+                    var selected = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
                     Object now = view(ctx).details().pushedConfigurable();
                     return selected.size() == 1 && now != null && now != ctx.get(PUSHED);
                 })
@@ -700,7 +704,7 @@ public class MontageEditorScenario implements UIScenario {
                 // before that used to stay selected beside the notify — three things "selected" and
                 // one of them inspected, and Delete would have taken whichever row was asked first
                 .check("and a plain click let the section and the block go", ctx -> {
-                    var sections = com.lowdragmc.entitystudio.gui.editor.montage.SectionTrackEditor
+                    var sections = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
                             .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "sections:0")));
                     var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
                             .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
@@ -729,7 +733,8 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
                 }).settleMs(300)
                 .check("the notify and the block are both selected, and Details show neither", ctx -> {
-                    var notify = NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
+                    var notify = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
                     var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
                             .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
                     ctx.log("notifies selected = " + notify.size() + ", block = "
@@ -744,9 +749,141 @@ public class MontageEditorScenario implements UIScenario {
                     var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
                             .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
                     return block == null && view(ctx).details().pushedConfigurable() != null
-                            && NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0"))).size() == 1;
+                            && com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0"))).size() == 1;
                 })
                 .screenshot("66_montage_details_switching");
+
+        // ---- 5b2. On a MONTAGE the sections and the notifies are ELEMENTS too — the same
+        // PointLaneEditor the clip's lanes use, so each emits {@code es_montage_item_<track>_<i>}.
+        // Nothing here touched them: every montage assertion aimed at a time and read the document
+        // back afterwards, so a montage lane that drew no items at all — or drew them at the wrong
+        // width — read exactly like this scenario passing. The clip's half is NotifyTrackScenario
+        // §4e; this is the montage's, on the montage's own timeline.
+        EsUiTest.rightClickPoint(s, "right-click free notify-lane space for a window",
+                ctx -> notifyLanePoint(ctx, doc(ctx).duration() * 0.4f));
+        s.settleMs(300);
+        EsUiTest.hoverMenuBranch(s, "open Add Notify State... for a window", "Add Notify State...");
+        s.settleMs(300);
+        EsUiTest.clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
+        s.settleMs(400)
+                .step("give it a quarter of the montage's width, and remember it", ctx -> {
+                    ClipDocument.NotifyItem window = null;
+                    for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+                        if (item.isState()) {
+                            window = item;
+                        }
+                    }
+                    ctx.require("a window landed on the notify lane", window != null);
+                    // a fraction of the montage rather than a literal second: the fixture's length
+                    // is whatever two clips out of the user's library happen to add up to
+                    float width = doc(ctx).duration() * 0.25f;
+                    doc(ctx).setNotifyDuration(window, width);
+                    ctx.require("it took the width asked for: " + window.duration() + " vs " + width,
+                            Math.abs(window.duration() - width) < EPS);
+                    ctx.put(WINDOW_ID, window.id());
+                    ctx.log("window at " + window.time() + " for " + window.duration()
+                            + " of a " + doc(ctx).duration() + " s montage");
+                })
+                .settleMs(300)
+                .check("the montage timeline holds four items — two sections, two notifies", ctx -> {
+                    // ⚠️ FOUR, not `sections().size() + notifies().size()`. The lanes build their
+                    // items FROM the document, so an expectation read back OUT of the document is
+                    // the same number twice: a lane that drew the sections onto the notify row
+                    // would total four all the same. The scenario knows what is in the document
+                    // here — §4 added the second section, §5 the named notify, this group the
+                    // window — so the literal is the honest expectation, and the document counts
+                    // are required separately.
+                    ctx.require("two sections and two notifies at this point: "
+                                    + doc(ctx).sections().size() + " / " + doc(ctx).notifies().size(),
+                            doc(ctx).sections().size() == 2 && doc(ctx).notifies().size() == 2);
+                    var items = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_item_");
+                    var onSectionLane = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_item_sections_");
+                    var onNotifyLane = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_item_notify_");
+                    ctx.log("items " + items.size() + " = " + onSectionLane.size() + " on the section lane + "
+                            + onNotifyLane.size() + " on the notify lane");
+                    return items.size() == 4 && onSectionLane.size() == 2 && onNotifyLane.size() == 2;
+                })
+                // ⚠️ Against the QUARTER this group asked for, not against `window.duration() ×
+                // scale()`. The number on the right has to come from somewhere the lane's layout
+                // did not: reading the duration back out of the document is reading back the very
+                // value the lane laid the bar out from, so a lane that drew every window at the
+                // document's width and none of them where they belong would agree with it.
+                // (The ratio is the same arithmetic — `timeToScreenX(d) − timeToScreenX(0)` IS
+                // `d × scale` — so this does not additionally pin the zoom; what it pins is the
+                // 0.25, which is a fact about the document that the scenario itself established.)
+                .check("and the window's bar is a quarter of the montage wide, as its duration is", ctx -> {
+                    UIElement bar = windowElement(ctx);
+                    float whole = view(ctx).timeline().timeToScreenX(doc(ctx).duration())
+                            - view(ctx).timeline().timeToScreenX(0f);
+                    float fraction = bar == null || whole <= 0f ? -1f : bar.getSizeWidth() / whole;
+                    ctx.log("bar " + (bar == null ? "missing" : bar.getSizeWidth() + " px")
+                            + " of a montage drawn " + whole + " px wide = " + fraction);
+                    return bar != null && Math.abs(fraction - 0.25f) < 0.02f;
+                })
+                .step("note the rebuild count", ctx -> ctx.put(REBUILDS_AT, view(ctx).timeline().rebuildCount()));
+        EsUiTest.clickPoint(s, "click the MIDDLE of the window", ctx -> windowPoint(ctx, 0.5f));
+        s.settleMs(200)
+                .check("the middle selects it, alone, and Details show it", ctx -> {
+                    var onNotify = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
+                    var onSections = com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "sections:0")));
+                    ctx.log("selected on the notify lane = " + onNotify.size()
+                            + ", on the section lane = " + onSections.size());
+                    return onNotify.equals(java.util.Set.of(window(ctx))) && onSections.isEmpty()
+                            && view(ctx).details().pushedConfigurable() != null;
+                })
+                .step("remember where it stands", ctx -> rememberWindow(ctx));
+        EsUiTest.drag(s, "drag it by its middle later", ctx -> windowPoint(ctx, 0.5f),
+                ctx -> shifted(ctx, windowPoint(ctx, 0.5f), doc(ctx).duration() * 0.1f));
+        s.settleMs(300)
+                .check("it moved and kept its length — and the drag cost no rebuild", ctx -> {
+                    float[] before = ctx.get(WINDOW_BEFORE);
+                    ClipDocument.NotifyItem window = window(ctx);
+                    // ⚠️ By the amount dragged, not merely "further along": the drag is an exact
+                    // number of pixels, so "it moved at all" would be just as happy with a lane
+                    // that converted pixels to time ten times over
+                    float wanted = doc(ctx).duration() * 0.1f;
+                    ctx.log("time " + before[0] + " -> " + window.time() + " (wanted +" + wanted
+                            + "), duration " + before[1] + " -> " + window.duration()
+                            + ", rebuilds " + ctx.<Integer>get(REBUILDS_AT) + " -> "
+                            + view(ctx).timeline().rebuildCount());
+                    return Math.abs((window.time() - before[0]) - wanted) < wanted * 0.15f
+                            && Math.abs(window.duration() - before[1]) < EPS
+                            && view(ctx).timeline().rebuildCount() == ctx.<Integer>get(REBUILDS_AT);
+                })
+                .step("remember where it stands", ctx -> rememberWindow(ctx));
+        EsUiTest.drag(s, "drag its RIGHT end further", ctx -> windowEdgePoint(ctx),
+                ctx -> shifted(ctx, windowEdgePoint(ctx), doc(ctx).duration() * 0.1f));
+        s.settleMs(300)
+                .check("it grew from the end; the start stayed", ctx -> {
+                    float[] before = ctx.get(WINDOW_BEFORE);
+                    ClipDocument.NotifyItem window = window(ctx);
+                    float wanted = doc(ctx).duration() * 0.1f;
+                    ctx.log("time " + before[0] + " -> " + window.time() + ", duration " + before[1]
+                            + " -> " + window.duration() + " (wanted +" + wanted + ")");
+                    return Math.abs((window.duration() - before[1]) - wanted) < wanted * 0.15f
+                            && Math.abs(window.time() - before[0]) < EPS;
+                });
+        EsUiTest.rightClickPoint(s, "right-click the middle of the window", ctx -> windowPoint(ctx, 0.5f));
+        s.settleMs(300)
+                .check("the menu is the notify's own — Delete — and not the lane's Add", ctx -> {
+                    List<String> leaves = EsUiTest.menuLeaves(ctx);
+                    List<String> branches = EsUiTest.menuBranches(ctx);
+                    ctx.log("leaves " + leaves + ", branches " + branches);
+                    return leaves.stream().anyMatch(l -> l.startsWith("Delete"))
+                            && branches.stream().noneMatch(b -> b.startsWith("Add Notify"));
+                });
+        EsUiTest.clickMenuLeaf(s, "delete it from there", "Delete Selection");
+        s.settleMs(300)
+                .check("the window went, and the lane is back to the one named notify the rest of this expects", ctx -> {
+                    ctx.log("notifies = " + doc(ctx).notifies().size());
+                    return doc(ctx).notifies().size() == 1
+                            && doc(ctx).notifyById(ctx.get(WINDOW_ID)) == null;
+                })
+                // the list was rebuilt by the delete, and the checks below match the notify by identity
+                .step("hold the notify that is there now", ctx -> ctx.put(NOTIFY, doc(ctx).notifies().get(0)));
 
         // ---- 5c. a slot's own menu, and the rows a second slot brings
         EsUiTest.rightClickPoint(s, "right-click the slot row", ctx -> slotLanePoint(ctx, 0.5f));
@@ -759,7 +896,7 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .screenshot("67_montage_slot_menu");
         s.step("remember how many slots there are", ctx -> ctx.put(SLOTS_BEFORE, doc(ctx).slots().size()));
-        clickMenuLeaf(s, "pick New Slot", "New Slot");
+        EsUiTest.clickMenuLeaf(s, "pick New Slot", "New Slot");
         s.settleMs(400)
                 .check("a second slot arrived, with a row of its own", ctx -> {
                     ctx.log("rows = " + rowKeys(ctx));
@@ -776,7 +913,7 @@ public class MontageEditorScenario implements UIScenario {
                     ctx.log("menu leaves = " + entries);
                     return entries == 4;
                 });
-        clickMenuLeaf(s, "pick Delete Slot", "Delete Slot");
+        EsUiTest.clickMenuLeaf(s, "pick Delete Slot", "Delete Slot");
         s.settleMs(400)
                 .check("the slot and its row went away", ctx -> {
                     ctx.log("rows = " + rowKeys(ctx) + ", remembered " + view(ctx).timeline().stateKeysForTest());
@@ -1250,59 +1387,6 @@ public class MontageEditorScenario implements UIScenario {
                 lane.getPositionY() + lane.getSizeHeight() / 2f};
     }
 
-    /**
-     * Clicks the open menu's entry by what it says.
-     *
-     * <p>⚠️ An entry's text is not on the entry: the row is a container, its label sits two levels
-     * down, and LDLib2's text lookup only looks one level in — so a text query for the entry finds
-     * nothing. This walks each row's subtree for its label instead, and clicks the row, which is
-     * what carries the handler.
-     */
-    private static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
-        float[] at = new float[2];
-        s.step(label + " :aim", ctx -> {
-            List<UIElement> hit = new java.util.ArrayList<>();
-            List<String> said = new java.util.ArrayList<>();
-            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-                String entry = textOf(ref.element());
-                said.add(entry);
-                if (entry.contains(text)) {
-                    hit.add(ref.element());
-                }
-            }
-            ctx.log("menu says " + said);
-            ctx.require("exactly one entry says '" + text + "' (menu: " + said + ")", hit.size() == 1);
-            UIElement element = hit.get(0);
-            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
-            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
-            ctx.input().moveTo(at[0], at[1]);
-        });
-        s.step(label, ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-    }
-
-    /** Parks the cursor on the menu branch that says {@code text}, which is what opens its submenu. */
-    private static void hoverMenuBranch(ScenarioBuilder s, String label, String text) {
-        s.step(label, ctx -> {
-            List<UIElement> hit = new java.util.ArrayList<>();
-            List<String> said = new java.util.ArrayList<>();
-            for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
-                String entry = textOf(ref.element());
-                said.add(entry);
-                if (entry.equals(text)) {
-                    hit.add(ref.element());
-                }
-            }
-            ctx.log("branches say " + said);
-            ctx.require("exactly one branch says '" + text + "'", hit.size() == 1);
-            UIElement element = hit.get(0);
-            ctx.input().moveTo(element.getPositionX() + element.getSizeWidth() / 2f,
-                    element.getPositionY() + element.getSizeHeight() / 2f);
-        });
-    }
-
     /** A point on the first notify lane at {@code time}. */
     private static float[] notifyLanePoint(TestContext ctx, float time) {
         UIElement lane = lane(ctx, "es_clip_lane_notify");
@@ -1310,20 +1394,53 @@ public class MontageEditorScenario implements UIScenario {
                 lane.getPositionY() + lane.getSizeHeight() / 2f};
     }
 
-    /** Every bit of text under an element, joined — how a menu row is identified. */
-    private static String textOf(UIElement element) {
-        StringBuilder out = new StringBuilder();
-        collectText(element, out);
-        return out.toString();
+    // ---- §5b2's window on the notify lane ----
+
+    /** The window §5b2 adds, by the id it was given — the one thing a rebuild keeps. */
+    private static ClipDocument.NotifyItem window(TestContext ctx) {
+        ClipDocument.NotifyItem item = doc(ctx).notifyById(ctx.get(WINDOW_ID));
+        ctx.require("the window is in the document", item != null);
+        return item;
     }
 
-    private static void collectText(UIElement element, StringBuilder out) {
-        if (element instanceof TextElement text) {
-            out.append(text.getText().getString());
+    private static void rememberWindow(TestContext ctx) {
+        ctx.put(WINDOW_BEFORE, new float[]{window(ctx).time(), window(ctx).duration()});
+    }
+
+    /** A point inside the window, {@code fraction} of the way from its start to its end. */
+    private static float[] windowPoint(TestContext ctx, float fraction) {
+        ClipDocument.NotifyItem window = window(ctx);
+        return notifyLanePoint(ctx, window.time() + window.duration() * fraction);
+    }
+
+    /** A point inside the window's right-hand resize grab — a pixel and a half in from the end. */
+    private static float[] windowEdgePoint(TestContext ctx) {
+        float[] at = notifyLanePoint(ctx, window(ctx).endTime());
+        at[0] -= 1.5f;
+        return at;
+    }
+
+    /** {@code at}, moved {@code seconds} along the timeline at its current scale. */
+    private static float[] shifted(TestContext ctx, float[] at, float seconds) {
+        return new float[]{at[0] + seconds * view(ctx).timeline().scale(), at[1]};
+    }
+
+    /**
+     * The window's own element: the montage lane item under its middle.
+     *
+     * <p>By bounds rather than by index, because the item's id carries its position in the lane's
+     * list and a sort would move it.
+     */
+    @Nullable
+    private static UIElement windowElement(TestContext ctx) {
+        float[] middle = windowPoint(ctx, 0.5f);
+        for (UIElement item : EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_item_")) {
+            if (middle[0] >= item.getPositionX() && middle[0] <= item.getPositionX() + item.getSizeWidth()
+                    && middle[1] >= item.getPositionY() && middle[1] <= item.getPositionY() + item.getSizeHeight()) {
+                return item;
+            }
         }
-        for (UIElement child : element.getChildren()) {
-            collectText(child, out);
-        }
+        return null;
     }
 
     /** A point inside segment {@code index}'s block, {@code fraction} of the way along it. */
@@ -1376,15 +1493,6 @@ public class MontageEditorScenario implements UIScenario {
         UIElement lane = lane(ctx, "es_montage_lane_section");
         return new float[]{view(ctx).timeline().timeToScreenX(time),
                 lane.getPositionY() + lane.getSizeHeight() / 2f};
-    }
-
-    /** What the open menu's entries say — by their whole subtree's text, as {@link #clickMenuLeaf}. */
-    private static List<String> menuEntries(TestContext ctx) {
-        List<String> said = new java.util.ArrayList<>();
-        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-            said.add(textOf(ref.element()));
-        }
-        return said;
     }
 
     /**
@@ -1447,11 +1555,6 @@ public class MontageEditorScenario implements UIScenario {
                 lane.getPositionY() + lane.getSizeHeight() / 2f};
     }
 
-    /**
-     * Every string row in the Details pane. A section pushes exactly one — its name — so this both
-     * finds it and says, by its count, that the pane is showing a section and nothing else.
-     */
-    /** Every number row in the Details pane, in the order the panel added them. */
     private static final String POSE_AT_ZERO = "pose_at_zero";
 
     /**
@@ -1488,6 +1591,7 @@ public class MontageEditorScenario implements UIScenario {
         return max;
     }
 
+    /** Every number row in the Details pane, in the order the panel added them. */
     private static List<NumberConfigurator> numberRows(TestContext ctx) {
         List<NumberConfigurator> found = new java.util.ArrayList<>();
         collectRows(view(ctx).details(), NumberConfigurator.class, found);
@@ -1528,6 +1632,10 @@ public class MontageEditorScenario implements UIScenario {
         }
     }
 
+    /**
+     * Every string row in the Details pane. A section pushes exactly one — its name — so this both
+     * finds it and says, by its count, that the pane is showing a section and nothing else.
+     */
     private static List<StringConfigurator> stringRows(TestContext ctx) {
         List<StringConfigurator> found = new java.util.ArrayList<>();
         collectStringRows(view(ctx).details(), found);

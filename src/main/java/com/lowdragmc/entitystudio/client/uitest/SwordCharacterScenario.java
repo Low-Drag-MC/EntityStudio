@@ -160,7 +160,7 @@ public class SwordCharacterScenario implements UIScenario {
                 })
                 .timeoutMs(20_000)
                 .waitUntil("the entity reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null);
-        frameSubject(s);
+        EsUiTest.frameSubject(s);
 
         s.group("sheathed and standing: the skin on the body, the blade's own texture on the blade", g -> {
             g.timeoutMs(15_000).waitUntil("the graph resolves", ctx -> instance(ctx) != null);
@@ -214,7 +214,7 @@ public class SwordCharacterScenario implements UIScenario {
         });
 
         s.server("give it something to steer it", sc -> {
-            MovementComponent found = mover(sc);
+            MovementComponent found = EsUiTest.mover(sc);
             if (found.owner() == null) {
                 throw new IllegalStateException("the mover is not on a tree");
             }
@@ -243,7 +243,7 @@ public class SwordCharacterScenario implements UIScenario {
                 return entity != null && Math.abs(entity.getZ() - ctx.<Double>get(START_Z)) > 3.0;
             });
         });
-        frameSubject(s);
+        EsUiTest.frameSubject(s);
         s.screenshot("71_sword_sheathed_walk");
         EsUiTest.esCommand(s, "walk 0");
         s.server("clear the NPC", sc -> sc.server().getCommands().performPrefixedCommand(
@@ -265,7 +265,7 @@ public class SwordCharacterScenario implements UIScenario {
 
         s.group("worn: the same prefab walks the player, wearing the player's own skin", g -> {
             g.timeoutMs(20_000).waitUntil("the client takes the controls", ctx ->
-                    playerMover(ctx) != null && playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+                    EsUiTest.playerMover(ctx) != null && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
             g.timeoutMs(15_000).waitUntil("their own copy of the graph resolves", ctx -> {
                 var blueprint = playerBlueprint(ctx);
                 return blueprint != null && blueprint.instance() != null;
@@ -308,7 +308,7 @@ public class SwordCharacterScenario implements UIScenario {
             // time can tell stage 2's window from stage 1's.
             g.step("listen on the server for every window", ctx -> {
                 serverWindows.clear();
-                var blueprint = serverBlueprint(ctx);
+                var blueprint = EsUiTest.serverBlueprint(ctx);
                 if (blueprint != null) {
                     blueprint.montages().addListener(new MontageListener() {
                         @Override
@@ -349,7 +349,7 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx -> walkingUnder(ctx, NAME + SwordCharacterExample.DRAW, DRAW_FROM));
             g.step("stop walking", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
-                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.DRAW, ctx.get(DRAW_KEY)));
+                    servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.DRAW, ctx.get(DRAW_KEY)));
             g.timeoutMs(10_000).waitUntil("and both copies now say the blade is out", ctx -> {
                 float here = paramOf(playerBlueprint(ctx), SwordCharacterExample.ARMED);
                 float there = serverArmed(ctx);
@@ -390,7 +390,7 @@ public class SwordCharacterScenario implements UIScenario {
                 return "1".equals(light.currentSection());
             });
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
-                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT, ctx.get(LIGHT_KEY)));
+                    servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT, ctx.get(LIGHT_KEY)));
             // the window opens 0.38 s into the stage; the server's copy says when, and it is the one
             // that has to accept the continuation
             g.timeoutMs(10_000).waitUntil("stage 1's combo window opened on the server", ctx ->
@@ -405,7 +405,7 @@ public class SwordCharacterScenario implements UIScenario {
                         && light.instanceId() == ctx.<Integer>get(LIGHT_ID);
             });
             g.timeoutMs(10_000).waitUntil("and the server's copy is in stage 2 too", ctx -> {
-                MontageInstance light = active(serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+                MontageInstance light = active(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
                 return light != null && "2".equals(light.currentSection()) && light.predictionKey() == ctx.<Integer>get(LIGHT_KEY);
             });
             // stage 1's own damage window opened before the second click; stage 2's is the one tagged @2
@@ -436,7 +436,7 @@ public class SwordCharacterScenario implements UIScenario {
                 return SwordCharacterExample.HEAVY_SECTION.equals(heavy.currentSection());
             });
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
-                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.HEAVY, ctx.get(HEAVY_KEY)));
+                    servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.HEAVY, ctx.get(HEAVY_KEY)));
             // ⚠️ Empty, not "no active instance": a montage blending out is still listed and still
             // counts as playing to the script's gate, so a key pressed in that tail is dropped —
             // which is what the first run of this scenario did to the dodge below.
@@ -485,7 +485,7 @@ public class SwordCharacterScenario implements UIScenario {
             g.check("and nothing put the body back afterwards", ctx -> largestBackstep(ctx) < 0.25);
             g.settleMs(300).step("a moment after", ctx -> {});
             g.check("and the dodge took its root-motion move with it", ctx -> {
-                var mover = playerMover(ctx);
+                var mover = EsUiTest.playerMover(ctx);
                 return mover != null && mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove);
             });
         });
@@ -566,7 +566,7 @@ public class SwordCharacterScenario implements UIScenario {
                     ctx -> walkingUnder(ctx, NAME + SwordCharacterExample.SHEATHE, SHEATHE_FROM));
             g.step("stop walking", ctx -> release(ctx));
             g.timeoutMs(10_000).waitUntil("the server played it under that key", ctx ->
-                    servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE, ctx.get(SHEATHE_KEY)));
+                    servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.SHEATHE, ctx.get(SHEATHE_KEY)));
             // ⚠️ "away" is 0, not "anything under a half": both readers answer −1 for a copy that
             // has no blueprint at all, and a tree that was lost would otherwise pass as sheathed
             g.timeoutMs(10_000).waitUntil("both copies say the blade is away", ctx ->
@@ -628,8 +628,8 @@ public class SwordCharacterScenario implements UIScenario {
         // mover still carries the move — what tells a correction's cause once one is seen
         List<String> trace = ctx.get(DODGE_TRACE);
         if (trace != null) {
-            MontageInstance serverDodge = active(serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
-            var clientMover = playerMover(ctx);
+            MontageInstance serverDodge = active(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE);
+            var clientMover = EsUiTest.playerMover(ctx);
             var serverMover = serverPlayer == null ? null : ESEntityRuntime.mover(serverPlayer);
             trace.add(String.format("#%d client %.3f/%.3f montage %s move %b | server %s montage %s move %b",
                     trace.size(), player.getX(), player.getZ(),
@@ -642,7 +642,7 @@ public class SwordCharacterScenario implements UIScenario {
         double dx = player.getX() - ctx.<Double>get(DODGE_X);
         double dz = player.getZ() - ctx.<Double>get(DODGE_Z);
         ctx.put(DODGE_TRAVEL, Math.max(ctx.<Double>get(DODGE_TRAVEL), Math.sqrt(dx * dx + dz * dz)));
-        var mover = playerMover(ctx);
+        var mover = EsUiTest.playerMover(ctx);
         if (mover != null && mover.state().layered.moves().stream().anyMatch(m -> m instanceof MontageRootMotionMove)) {
             ctx.put(DODGE_MOVE_SEEN, true);
         }
@@ -654,7 +654,7 @@ public class SwordCharacterScenario implements UIScenario {
             }
         }
         int key = ctx.get(DODGE_KEY);
-        if (key != 0 && servedUnder(serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE, key)) {
+        if (key != 0 && servedUnder(EsUiTest.serverBlueprint(ctx), NAME + SwordCharacterExample.DODGE, key)) {
             ctx.put(DODGE_SERVED, true);
         }
         if (dodge != null) {
@@ -831,38 +831,11 @@ public class SwordCharacterScenario implements UIScenario {
      * while there is no component at all.
      */
     private static float serverArmed(TestContext ctx) {
-        var blueprint = serverBlueprint(ctx);
+        var blueprint = EsUiTest.serverBlueprint(ctx);
         if (blueprint == null) {
             return -1f;
         }
         return blueprint.animContext().getBool(SwordCharacterExample.ARMED, false) ? 1f : 0f;
-    }
-
-    /** The integrated server's copy of the player's animation component — the other side of every key. */
-    @Nullable
-    private static AnimationBlueprintComponent serverBlueprint(TestContext ctx) {
-        var server = ctx.mc().getSingleplayerServer();
-        LocalPlayer local = ctx.mc().player;
-        var player = server == null || local == null ? null : server.getPlayerList().getPlayer(local.getUUID());
-        return player == null ? null : ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
-    }
-
-    @Nullable
-    private static MovementComponent playerMover(TestContext ctx) {
-        LocalPlayer player = ctx.mc().player;
-        return player == null ? null : ESEntityRuntime.drivingMover(player);
-    }
-
-    private static MovementComponent mover(com.lowdragmc.lowdraglib2.uitest.ServerContext sc) {
-        for (var entity : sc.level().getEntities().getAll()) {
-            if (entity instanceof StudioEntity) {
-                MovementComponent found = ESEntityRuntime.mover(entity);
-                if (found != null) {
-                    return found;
-                }
-            }
-        }
-        throw new IllegalStateException("no studio_entity with a mover on the server");
     }
 
     private static void hold(TestContext ctx) {
@@ -972,16 +945,4 @@ public class SwordCharacterScenario implements UIScenario {
         return (float) Math.toDegrees(2 * Math.acos(dot));
     }
 
-    /** Puts the camera in front of the subject, close — again before every shot, see {@code CharacterScenario}. */
-    private static void frameSubject(ScenarioBuilder s) {
-        s.server("frame the subject", sc -> {
-            for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioEntity studio) {
-                    sc.player().connection.teleport(studio.getX() + 2.2, studio.getY() + 1.7,
-                            studio.getZ() + 2.2, 135f, 12f);
-                    return;
-                }
-            }
-        });
-    }
 }

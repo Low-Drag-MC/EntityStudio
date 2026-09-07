@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
-import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
@@ -22,7 +21,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.lwjgl.glfw.GLFW;
@@ -186,7 +184,7 @@ public class ClipAuthoringScenario implements UIScenario {
         // and the left column comes first in the tree, so pressing it inside the whole view pressed
         // the row's label and reported nothing at all
         s.step("flip Snap to Frames from the timeline's toggle",
-                ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_snap"))
+                ctx -> EsUiTest.pressIn(ctx, view(ctx).timeline(), "es_clip_snap"))
                 .settleMs(400)
                 .check("the setting flipped and the Basic Settings row followed", ctx -> {
                     boolean on = view(ctx).state().snapToFrames();
@@ -211,7 +209,7 @@ public class ClipAuthoringScenario implements UIScenario {
         }).settleMs(300)
                 .step("add a notify at the playhead", ctx -> {
                     ClipTrack lane = notifyRow(ctx);
-                    NotifyTrackEditor.INSTANCE.addNotify(view(ctx).timeline(), lane,
+                    NotifyTrackEditor.INSTANCE.addAt(view(ctx).timeline(), lane,
                             view(ctx).timeline().stateForTest(lane), view(ctx).state().playhead());
                 })
                 .settleMs(300)
@@ -344,7 +342,7 @@ public class ClipAuthoringScenario implements UIScenario {
         // markers are elements could not have had this at all, which is why they are drawn.
         s.step("add a second notify further along", ctx -> {
             ClipTrack lane = notifyRow(ctx);
-            NotifyTrackEditor.INSTANCE.addNotify(view(ctx).timeline(), lane,
+            NotifyTrackEditor.INSTANCE.addAt(view(ctx).timeline(), lane,
                     view(ctx).timeline().stateForTest(lane), NOTIFY_TIME + 2f);
         }).settleMs(300)
                 .check("there are two notifies and the new one is selected", ctx -> {
@@ -802,7 +800,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     return sameRotation(now, posed);
                 })
                 .screenshot("95_clip_bone_posed")
-                .step("press Key", ctx -> pressIn(ctx, view(ctx), "es_clip_key"))
+                .step("press Key", ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_key"))
                 .settleMs(400)
                 .check("Key turned it into a correction and cleared the pose", ctx -> {
                     var channel = view(ctx).state().document
@@ -913,7 +911,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     if (additiveAxisRow(ctx, ClipDocument.AdditivePath.TRANSLATION) != null) {
                         return;
                     }
-                    pressIn(ctx, view(ctx), "es_clip_expand_additive_"
+                    EsUiTest.pressIn(ctx, view(ctx), "es_clip_expand_additive_"
                             + ctx.<String>get(JOINT).replace(':', '_').replace(' ', '_'));
                 })
                 // ⚠️ Waited for rather than settled for: expanding a lane rebuilds the timeline's
@@ -1078,7 +1076,7 @@ public class ClipAuthoringScenario implements UIScenario {
         // key them all at whatever value they already had — the complaint was exactly this.
         s.step("press Add Curve", ctx -> {
             view(ctx).state().setPlayhead(CURVE_TIME);
-            pressIn(ctx, view(ctx), "es_clip_add_curves");
+            EsUiTest.pressIn(ctx, view(ctx), "es_clip_add_curves");
         }).settleMs(400)
                 .check("an EMPTY curve was added", ctx -> {
                     var curves = view(ctx).state().document.curves();
@@ -1088,7 +1086,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     return curves.size() == 1 && curves.get(0).keyCount() == 0;
                 })
                 .step("expand it into its graph", ctx ->
-                        pressIn(ctx, view(ctx), "es_clip_expand_curve_"))
+                        EsUiTest.pressIn(ctx, view(ctx), "es_clip_expand_curve_"))
                 .settleMs(400)
                 .check("expanding added a second row PAIR, not a taller row", ctx -> {
                     // both halves, because that is the structure: one extra child in the header
@@ -1167,7 +1165,7 @@ public class ClipAuthoringScenario implements UIScenario {
         // selecting a key there was no way back to the bone's rows short of clearing the timeline's
         // selection first, which is not a thing anyone would think to do.
         s.step("select a keyframe so Details is showing its rows",
-                ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
+                ctx -> EsUiTest.pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
                 .settleMs(400)
                 .check("Details is showing the key and not the bone", ctx -> {
                     var pushed = view(ctx).details().pushedConfigurable();
@@ -1213,7 +1211,7 @@ public class ClipAuthoringScenario implements UIScenario {
                 // case that has to work too, and the one a "clear it in onSelectedChanged" fix would
                 // have missed.
                 .step("select the keyframe again",
-                        ctx -> pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
+                        ctx -> EsUiTest.pressIn(ctx, view(ctx).timeline(), "es_clip_key_curve_Curve_"))
                 .settleMs(400)
                 // ⚠️ Checked before the second click, or the check after it proves nothing: if the
                 // keyframe were not selected, "Details is showing the bone" would already be true
@@ -1456,7 +1454,7 @@ public class ClipAuthoringScenario implements UIScenario {
             ctx.input().mouseDown(at[0], at[1], 0);
             ctx.input().mouseUp(at[0], at[1], 0);
         }).settleMs(200)
-                .check("hit-testing by distance selected the notify under the cursor", ctx -> {
+                .check("the click landed on the notify's element and selected it", ctx -> {
                     int selected = selectedNotifies(ctx);
                     ctx.log("selected notifies = " + selected);
                     return selected == 1;
@@ -1496,7 +1494,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     view(ctx).timeline().verticalScroller().setNormalizedValue(1f);
                 }).settleMs(300)
                 .step("press Add Sync Marker",
-                        ctx -> pressIn(ctx, view(ctx), "es_clip_add_sync_markers")).settleMs(300)
+                        ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_add_sync_markers")).settleMs(300)
                 .check("one marker landed, and the notify lane did not gain anything", ctx -> {
                     var markers = view(ctx).state().document.markers();
                     int notifies = view(ctx).state().document.notifies().size();
@@ -1575,9 +1573,9 @@ public class ClipAuthoringScenario implements UIScenario {
                     script.setName("event");
                     view(ctx).edit("es.clip.edit.replace_notify", () -> document.replaceNotify(notify, script));
                 }).settleMs(200)
-                .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
+                .step("save", ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
                 .check("the sync marker is in the FILE, with its name", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     ctx.log("on disk: " + fromDisk.syncMarkerCount() + " marker(s)"
                             + (fromDisk.syncMarkerCount() == 0 ? "" : " '"
@@ -1591,7 +1589,7 @@ public class ClipAuthoringScenario implements UIScenario {
                             && fromDisk.notifyCount() == 1;
                 })
                 .check("the notify is in the FILE at the time the drag left it", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     float expected = ctx.get(MOVED_TO);
                     ctx.log("on disk: " + fromDisk.notifyCount() + " notify(s), first at "
@@ -1602,7 +1600,7 @@ public class ClipAuthoringScenario implements UIScenario {
                             && "event".equals(fromDisk.notify(0).label());
                 })
                 .check("and the FILE carries it as a script notify, with the asset it points at", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     var placed = fromDisk.notifyCount() == 0 ? null : fromDisk.notify(0).instance();
                     ctx.log("on disk the notify is " + placed
@@ -1612,7 +1610,7 @@ public class ClipAuthoringScenario implements UIScenario {
                             && NOTIFY_SCRIPT_REF.equals(script.scriptRef());
                 })
                 .check("the curve is in the FILE, with its keys", ctx -> {
-                    Clip fromDisk = readBack(ctx.get(COPY_FILE));
+                    Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
                     ctx.require("the copy re-read from disk", fromDisk != null);
                     ctx.log("on disk: " + fromDisk.curveCount() + " curve(s)"
                             + (fromDisk.curveCount() == 0 ? "" : ", '" + fromDisk.curve(0).name()
@@ -1678,7 +1676,7 @@ public class ClipAuthoringScenario implements UIScenario {
                     ctx.log("dirty = " + view(ctx).isDirty() + ", Save active = " + active);
                     return view(ctx).isDirty() && Boolean.TRUE.equals(active);
                 })
-                .step("save", ctx -> pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
+                .step("save", ctx -> EsUiTest.pressIn(ctx, view(ctx), "es_clip_save")).settleMs(500)
                 // ⭐ the whole of complaint 2: it used to live on the view, so it lasted exactly as
                 // long as the tab and reopening put you back where you started
                 .check("and the FILE carries the preview rig", ctx -> {
@@ -1764,16 +1762,14 @@ public class ClipAuthoringScenario implements UIScenario {
     /**
      * Where the notify marker is drawn on screen.
      *
-     * <p>⚠️ Computed from its time, not read off an element — because there is no element.
-     * A point marker is drawn each frame and hit-tested by distance, which is Photon's rule
-     * ({@code SignalTrackEditor:134}: <i>"signals are drawn each frame, not built elements"</i>) and
-     * what lets this lane have a marquee, a multi-selection and a group drag at all. The previous
-     * version made each notify a {@code UIElement}, which is what a test could then count — and what
-     * made a freshly added marker unclickable for a frame, because an element has no bounds until
-     * Taffy has run.
+     * <p>Computed from its time rather than looked up by id. A point <i>is</i> an element of its
+     * own now ({@code es_clip_item_<track>_<index>}, see {@code PointLaneEditor}) — that is what
+     * gives a window a body to grab and two ends to resize — but the gesture worth testing is the
+     * one a person makes: put the cursor where the marker is drawn and click.
      *
-     * <p>The x comes from the timeline's own {@code timeToScreenX}, i.e. the same arithmetic the
-     * lane draws with, so this aims at exactly where the pixels are.
+     * <p>The x comes from the timeline's own {@code timeToScreenX}, which is the very arithmetic
+     * {@code PointLaneEditor} lays the element out with, so this aims at exactly where the pixels
+     * are rather than at a re-derivation that could agree by luck.
      */
     private static float[] notifyPoint(TestContext ctx) {
         var notifies = view(ctx).state().document.notifies();
@@ -1905,7 +1901,8 @@ public class ClipAuthoringScenario implements UIScenario {
     /** How many notifies that lane has selected. */
     private static int selectedNotifies(TestContext ctx) {
         ClipTrack row = notifyRow(ctx);
-        return NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row)).size();
+        return com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor
+                .selectionOf(view(ctx).timeline().stateForTest(row)).size();
     }
 
     /**
@@ -2023,19 +2020,6 @@ public class ClipAuthoringScenario implements UIScenario {
         return best;
     }
 
-    /** Press a button inside one view — two clip editors can be open, sharing control ids. */
-    private static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
-        ctx.require("there is a view to press " + id + " in", root != null);
-        var found = EsUiTest.descendantsWithIdPrefix(root, id);
-        ctx.require("the view has a " + id + " button", !found.isEmpty());
-        UIElement button = found.get(0);
-        float[] point = EsUiTest.clickPointInside(ctx, "the " + id + " button", button, root);
-        float x = point[0];
-        float y = point[1];
-        ctx.input().mouseDown(x, y, 0);
-        ctx.input().mouseUp(x, y, 0);
-    }
-
     /**
      * The joint's rotation in the document's <b>baked</b> asset at {@code t}.
      *
@@ -2057,16 +2041,4 @@ public class ClipAuthoringScenario implements UIScenario {
         return null;
     }
 
-    @Nullable
-    private static Clip readBack(File file) {
-        try {
-            var nbt = NbtIo.read(file.toPath());
-            if (nbt == null || !nbt.getString("type").equals(ClipResource.INSTANCE.getName())) {
-                return null;
-            }
-            return ClipCodec.read(nbt.getCompound("data"));
-        } catch (Exception e) {
-            return null;
-        }
-    }
 }

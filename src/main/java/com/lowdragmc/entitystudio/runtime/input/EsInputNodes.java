@@ -19,7 +19,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
@@ -77,18 +76,6 @@ public final class EsInputNodes {
         return env == null ? null : env.host(ScriptInputHost.class);
     }
 
-    @Nullable
-    private static ScriptContext contextOf(ExecContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
-    @Nullable
-    private static ScriptContext contextOf(EvalContext ctx) {
-        EsScriptEnv env = EsScriptEnv.of(ctx.getExecutor());
-        return env == null ? null : env.context();
-    }
-
     // ---- the target pin: whose input this node reads or writes (doc 24 §12.3) ----
 
     /**
@@ -129,13 +116,13 @@ public final class EsInputNodes {
     @Nullable
     private static Aim aimOf(ExecContext ctx, String node) {
         return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
-                ScriptTargets.of(ctx, contextOf(ctx), node), node);
+                ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), node), node);
     }
 
     @Nullable
     private static Aim aimOf(EvalContext ctx, String node) {
         return aim(hostOf(ctx), ScriptTargets.wired(ctx.getNode()),
-                ScriptTargets.of(ctx, contextOf(ctx), node), node);
+                ScriptTargets.of(ctx, EsScriptEnv.contextOf(ctx), node), node);
     }
 
     @Nullable
