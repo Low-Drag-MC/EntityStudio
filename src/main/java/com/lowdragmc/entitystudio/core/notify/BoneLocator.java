@@ -21,6 +21,16 @@ public interface BoneLocator {
      */
     boolean boneWorld(String bone, Matrix4f dest);
 
+    /**
+     * The same, <b>as the frame being drawn sees it</b>: an entity is drawn at a position and a
+     * body angle interpolated between the last tick and this one, and an effect that reads the
+     * tick's own position sits still for the frames of a tick and jumps on the next. {@code 1}
+     * is the tick itself — what the two-argument form answers, and all a tick-clock caller needs.
+     */
+    default boolean boneWorld(String bone, Matrix4f dest, float partialTicks) {
+        return boneWorld(bone, dest);
+    }
+
     /** Knows no bones. */
     BoneLocator NONE = (bone, dest) -> false;
 }

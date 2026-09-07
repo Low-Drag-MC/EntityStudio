@@ -47,16 +47,18 @@ public final class BoneAnchor implements EffectAnchor {
     }
 
     @Override
-    public boolean world(Matrix4f dest) {
-        if (!bone.isEmpty() && bones.boneWorld(bone, dest)) {
+    public boolean world(Matrix4f dest, float partialTicks) {
+        if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {
             return true;
         }
         if (host != null) {
-            Vec3 centre = host.getBoundingBox().getCenter();
-            dest.translation((float) centre.x, (float) centre.y, (float) centre.z);
+            // the body's centre where the body is drawn this frame: the interpolated position, half
+            // the height up — the bounding box itself is at the tick's position
+            Vec3 at = host.getPosition(partialTicks);
+            dest.translation((float) at.x, (float) at.y + host.getBbHeight() / 2f, (float) at.z);
             return true;
         }
-        return body != null && ObjectAnchor.worldOf(body, dest, scratch);
+        return body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks);
     }
 
     @Override

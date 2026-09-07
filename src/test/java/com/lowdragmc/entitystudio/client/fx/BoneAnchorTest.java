@@ -72,6 +72,36 @@ class BoneAnchorTest {
         assertTrue(anchor.alive(), "nothing to die: the effect plays where it was spawned");
     }
 
+    /**
+     * The frame's partial ticks reach the pose, not a constant: a body is drawn interpolated
+     * between ticks, and a bone answered at the tick sits still for the frames of one tick and
+     * jumps on the next — the in-game stutter, invisible in a preview that rides no entity.
+     */
+    @Test
+    void theFramesPartialTicksReachThePose() {
+        float[] asked = {Float.NaN};
+        BoneLocator recording = new BoneLocator() {
+            @Override
+            public boolean boneWorld(String bone, Matrix4f dest) {
+                return boneWorld(bone, dest, 1f);
+            }
+
+            @Override
+            public boolean boneWorld(String bone, Matrix4f dest, float partialTicks) {
+                asked[0] = partialTicks;
+                dest.translation(partialTicks, 0f, 0f);
+                return true;
+            }
+        };
+        BoneAnchor anchor = new BoneAnchor(recording, "Hand", null, null);
+        Matrix4f world = new Matrix4f();
+        assertTrue(anchor.world(world, 0.25f));
+        assertEquals(0.25f, asked[0], "the pose was asked about the frame, not the tick");
+        assertEquals(new Vector3f(0.25f, 0f, 0f), world.getTranslation(new Vector3f()));
+        assertTrue(anchor.world(world));
+        assertEquals(1f, asked[0], "the two-argument form is the tick itself");
+    }
+
     @Test
     void theAnchorDiesWithItsTree() {
         ESObject body = bodyAt(1f);

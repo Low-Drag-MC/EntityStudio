@@ -28,8 +28,8 @@ public final class ObjectAnchor implements EffectAnchor {
     }
 
     @Override
-    public boolean world(Matrix4f dest) {
-        return worldOf(object, dest, scratch);
+    public boolean world(Matrix4f dest, float partialTicks) {
+        return worldOf(object, dest, scratch, partialTicks);
     }
 
     @Override
@@ -38,18 +38,19 @@ public final class ObjectAnchor implements EffectAnchor {
     }
 
     /**
-     * {@code object}'s matrix in the space the particles are drawn in; false once its tree is gone.
-     * A destroyed tree detaches its objects ({@code PrefabInstance.destroy} → {@code attachToTree(null)}),
-     * so "no tree" is the one signal and there is nothing further to ask.
+     * {@code object}'s matrix in the space the particles are drawn in, as the frame being drawn
+     * sees the host; false once its tree is gone. A destroyed tree detaches its objects
+     * ({@code PrefabInstance.destroy} → {@code attachToTree(null)}), so "no tree" is the one signal
+     * and there is nothing further to ask.
      */
-    static boolean worldOf(ESObject object, Matrix4f dest, Matrix4f scratch) {
+    static boolean worldOf(ESObject object, Matrix4f dest, Matrix4f scratch, float partialTicks) {
         PrefabInstance tree = object.tree();
         if (tree == null) {
             return false;
         }
         dest.set(object.transform().localToWorld());
         if (tree.host() != null) {
-            tree.hostToWorld(scratch).mul(dest, dest);
+            tree.hostToWorld(scratch, partialTicks).mul(dest, dest);
         }
         return true;
     }

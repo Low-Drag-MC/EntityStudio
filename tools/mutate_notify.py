@@ -233,8 +233,23 @@ MUTATIONS = [
     ("*BoneAnchorTest*",
      "a bone the rig lacks leaves the effect at the origin instead of on the body",
      "src/main/java/com/lowdragmc/entitystudio/client/fx/BoneAnchor.java",
-     "        return body != null && ObjectAnchor.worldOf(body, dest, scratch);\n",
+     "        return body != null && ObjectAnchor.worldOf(body, dest, scratch, partialTicks);\n",
      "        return false;\n"),
+
+    # ---- the in-game stutter (doc 27 §9.6): the frame's partial ticks have to reach the host
+    # matrix, or an attached effect sits at the tick's position while the body is drawn between ticks
+    ("*BoneAnchorTest*",
+     "the bone anchor asks the pose about the tick instead of the frame",
+     "src/main/java/com/lowdragmc/entitystudio/client/fx/BoneAnchor.java",
+     "        if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {\n",
+     "        if (!bone.isEmpty() && bones.boneWorld(bone, dest)) {\n"),
+
+    # ⚠️ The executor handing Photon's partialTicks to the anchor (AnchoredEffectExecutor.
+    # updateFXObjectFrame: `anchor.world(anchorMatrix, partialTicks)` -> `anchor.world(anchorMatrix, 1f)`)
+    # is killed by no JUnit or GameTest: it needs a body walking under a real client. es_character's
+    # group "an attached effect rides the body between ticks" is the test — run against the 1f
+    # mutant it timed out after 947 polls with the root on one tick position or the other, and
+    # against the fix it passed on the first poll with the root strictly between (2026-09-07).
 
     # ⚠️ A mutation that CANNOT fail, recorded so nobody writes it again: dropping an
     # `isDestroyed()` check beside `tree == null` in ObjectAnchor changed nothing, because
@@ -286,6 +301,15 @@ GAMETEST_MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/AnimationBlueprintComponent.java",
      "    public void afterFrame(float deltaSeconds) {\n        if (!frameDispatchPending) {\n            return;\n        }\n",
      "    public void afterFrame(float deltaSeconds) {\n        if (true) {\n            return;\n        }\n"),
+
+    # doc 27 §9.6: the host matrix at the frame's position, not the tick's (HostToWorldGameTest)
+    ("the host matrix ignores the frame and sits on the tick",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
+     "        net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);\n"
+     "        dest.translation((float) at.x, (float) at.y, (float) at.z);\n"
+     "        dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));\n",
+     "        dest.translation((float) host.getX(), (float) host.getY(), (float) host.getZ());\n"
+     "        dest.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));\n"),
 ]
 
 

@@ -259,12 +259,27 @@ public final class PrefabInstance {
      * body it is anchored to, which no test of drawing notices.
      */
     public Matrix4f hostToWorld(Matrix4f dest) {
+        return hostToWorld(dest, 1f);
+    }
+
+    /**
+     * {@link #hostToWorld(Matrix4f)} <b>as the frame being drawn sees the host</b>: the position
+     * and the body angle interpolated between the last tick and this one by {@code partialTicks},
+     * which is where the renderer puts the body. {@code 1} is the tick itself.
+     *
+     * <p>⚠️ Anything that follows the body every frame — an attached effect — has to use this
+     * form. Anchored at the tick's own position it sits still for the frames of a tick and jumps
+     * on the first frame of the next, while the body it is attached to glides: a stutter at
+     * exactly the tick rate, plainest when walking with an effect on the hand.
+     */
+    public Matrix4f hostToWorld(Matrix4f dest, float partialTicks) {
         Entity host = this.host;
         if (host == null) {
             return dest.identity();
         }
-        dest.translation((float) host.getX(), (float) host.getY(), (float) host.getZ());
-        dest.rotate(IESEntity.of(host).esOrientation(1f, new Quaternionf()));
+        net.minecraft.world.phys.Vec3 at = host.getPosition(partialTicks);
+        dest.translation((float) at.x, (float) at.y, (float) at.z);
+        dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));
         dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         float scale = hostScale();
         if (scale != 1f) {

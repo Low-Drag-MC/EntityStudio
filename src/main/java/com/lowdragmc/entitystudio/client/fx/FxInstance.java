@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.gameobject.FXObject;
@@ -34,7 +35,7 @@ import java.util.function.Consumer;
  * is destroyed, or its engine discards it — a level change, a clear command. {@link LiveEffects}
  * keeps the handles of one tree so they can be found again and prunes the dead ones.
  */
-public final class FxInstance implements com.lowdragmc.entitystudio.runtime.fx.FxHandle {
+public final class FxInstance implements FxHandle {
 
     @Nullable
     private final AnchoredEffectExecutor executor;
@@ -145,6 +146,16 @@ public final class FxInstance implements com.lowdragmc.entitystudio.runtime.fx.F
             case BOOL -> number.floatValue() != 0f;
             default -> value;
         };
+    }
+
+    /** Where the FX's root stands right now — where the anchor last put it; false before it plays. */
+    public boolean rootPosition(org.joml.Vector3f dest) {
+        FXRuntime runtime = executor == null ? null : executor.getRuntime();
+        if (runtime == null) {
+            return false;
+        }
+        dest.set(runtime.root.transform().position());
+        return true;
     }
 
     /** The names of the running FX's objects, in the order the FX editor lists them; empty before it plays. */

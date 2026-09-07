@@ -15,15 +15,28 @@ import org.joml.Matrix4f;
  * <p>Answers are in <b>level space</b> when the tree rides an entity and in <b>tree space</b> in an
  * editor preview, whose tree rides nothing and whose tree space is the scene's world — the same
  * convention {@code PoseBoneLocator} keeps, and the same one the particles are drawn in.
+ *
+ * <p><b>Asked per frame, answered per frame.</b> An entity is drawn at a position interpolated
+ * between the last tick and this one; the anchor takes the frame's {@code partialTicks} so that it
+ * lands where the body is drawn, not where the tick left it — anchored at the tick an effect sits
+ * still for three frames and jumps on the fourth.
  */
 public interface EffectAnchor {
 
     /**
      * The anchor's world matrix — position, orientation and scale of the thing the effect hangs
-     * from. False when there is nowhere: the bone is not in this rig and there is no body to fall
-     * back to. {@code dest} is left as it was in that case.
+     * from — as the frame being drawn sees it. False when there is nowhere: the bone is not in
+     * this rig and there is no body to fall back to. {@code dest} is left as it was in that case.
+     *
+     * @param partialTicks how far the frame is into the current tick, {@code [0, 1]}; {@code 1}
+     *                     is the tick itself
      */
-    boolean world(Matrix4f dest);
+    boolean world(Matrix4f dest, float partialTicks);
+
+    /** {@link #world(Matrix4f, float)} at the tick itself. */
+    default boolean world(Matrix4f dest) {
+        return world(dest, 1f);
+    }
 
     /**
      * Whether what this is anchored to still exists. An attached effect ends when it stops being

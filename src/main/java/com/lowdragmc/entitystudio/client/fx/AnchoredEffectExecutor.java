@@ -60,7 +60,7 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
     public void start() {
         resetFinishedNotification();
         runtime = fx.createRuntime();
-        if (anchor.world(anchorMatrix)) {
+        if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
             place(runtime.getRoot());
         }
         runtime.emit(this, delay);
@@ -92,9 +92,14 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
         }
     }
 
+    /**
+     * Photon's per-frame callback, with the frame's own partial ticks — which the anchor needs:
+     * the body is drawn interpolated between ticks, and an effect placed at the tick's position
+     * stutters at the tick rate while the body glides.
+     */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
-        if (attached && runtime != null && fxObject == runtime.root && anchor.world(anchorMatrix)) {
+        if (attached && runtime != null && fxObject == runtime.root && anchor.world(anchorMatrix, partialTicks)) {
             place(fxObject);
         }
     }
