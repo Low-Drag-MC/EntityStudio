@@ -185,6 +185,30 @@ public abstract class ClipTrackEditor {
     }
 
     /**
+     * How many items this row has selected — the timeline's one selection is the sum over its
+     * rows, and the Details pane shows an item only when that sum is exactly one.
+     */
+    public int subSelectionCount(ClipTrackUIState state) {
+        return hasSubSelection(state) ? 1 : 0;
+    }
+
+    /**
+     * A marquee released over the lanes crossed this row: select what lies between the two
+     * screen x's — Persona's box select takes every notify on every track it touches.
+     *
+     * @param additive keep what was selected (Shift / Ctrl held); otherwise start from nothing
+     * @return true when the change needs a rebuild, as {@link #clearSubSelection}
+     */
+    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
+                                 float x0, float x1, boolean additive) {
+        return false;
+    }
+
+    /** Pushes this row's one selected item into the Details pane; called only when it is the only one anywhere. */
+    public void inspectSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+    }
+
+    /**
      * Whether the expanded box's child elements no longer match the data.
      *
      * <p>Polled per tick by the host, and <b>only for the expanded box</b> — the collapsed lane

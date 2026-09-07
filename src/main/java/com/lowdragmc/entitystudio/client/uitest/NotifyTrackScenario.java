@@ -77,6 +77,11 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String HELD_AT = "held_at";
     private static final String FRAME_WITH = "frame_with_particles";
     private static final String FRAME_HELD = "frame_held_before_particles";
+    private static final String SECOND_ID = "second_id";
+    private static final String TIME_BEFORE = "time_before";
+    private static final String PAIR_BEFORE = "pair_before";
+    private static final String BOX_FROM = "box_from";
+    private static final String BOX_TO = "box_to";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -242,19 +247,38 @@ public class NotifyTrackScenario implements UIScenario {
                             && NotifyTrackEditor.NEW_NAME.equals(placed.label())
                             && placed.type() == NamedNotifyState.TYPE;
                 })
-                .check("Details show its type and Name, its width, and Trigger Settings without Branching Point", ctx -> {
+                .check("Details show its Name, its colour, its width, and Trigger Settings without Branching Point", ctx -> {
                     List<String> strings = new ArrayList<>();
                     for (StringConfigurator row : rows(ctx, StringConfigurator.class)) {
                         strings.add(row.textField.getText());
                     }
                     int numbers = rows(ctx, NumberConfigurator.class).size();
                     int booleans = rows(ctx, BooleanConfigurator.class).size();
-                    ctx.log("string rows " + strings + ", number rows " + numbers + ", boolean rows " + booleans);
+                    int colours = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator.class).size();
+                    ctx.log("string rows " + strings + ", number rows " + numbers + ", boolean rows " + booleans
+                            + ", colour rows " + colours);
                     String typeName = Component.translatable(NamedNotifyState.TYPE.langKey()).getString();
+                    // the type is the group's title, not a text field anyone could type into
                     // Time, Duration, Track, Trigger Weight Threshold — no Trigger Chance for a window
-                    // Trigger On Dedicated Server, Trigger On Follower, Fire In Editor — no Branching Point on a clip
-                    return strings.contains(typeName) && strings.contains(NotifyTrackEditor.NEW_NAME)
-                            && numbers == 4 && booleans == 3;
+                    // Trigger On Dedicated Server, Trigger On Follower, Fire In Editor (Advanced) — no Branching Point on a clip
+                    return !strings.contains(typeName) && strings.contains(NotifyTrackEditor.NEW_NAME)
+                            && numbers == 4 && booleans == 3 && colours == 1;
+                })
+                .step("paint it", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    doc(ctx).setNotifyColor(placed, 0xFF33CC66);
+                })
+                .check("the colour is the event's, kept by a copy and a round trip", ctx -> {
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    var event = placed.toEvent(100f);
+                    var back = com.lowdragmc.entitystudio.runtime.asset.NotifyCodec.read(
+                            com.lowdragmc.entitystudio.runtime.asset.NotifyCodec.write(event),
+                            com.lowdragmc.entitystudio.core.notify.NotifySource.CLIP);
+                    ctx.log("colour " + Integer.toHexString(placed.effectiveColor()) + ", copy "
+                            + Integer.toHexString(placed.copy().effectiveColor()) + ", file "
+                            + Integer.toHexString(back.effectiveColor()));
+                    return placed.effectiveColor() == 0xFF33CC66 && placed.copy().effectiveColor() == 0xFF33CC66
+                            && back.effectiveColor() == 0xFF33CC66;
                 })
                 .step("retype its Name in Details, one character at a time", ctx -> {
                     StringConfigurator name = nameRow(ctx);
@@ -506,6 +530,185 @@ public class NotifyTrackScenario implements UIScenario {
                 .settleMs(300)
                 .check("and it is gone again", ctx -> effectNotify(ctx) == null
                         && doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1);
+
+        // ---- 4d. ONE selection for the whole timeline, and a box that crosses tracks — Persona's
+        // rules: a plain click replaces the selection wherever it stood, Ctrl-click adds to it
+        // across tracks, the marquee selects on every track it crosses, a drag moves all of it and
+        // Delete takes all of it. Before this every track kept a selection of its own — a click on
+        // one left the others' standing — and a box only ever selected in the lane it started in.
+        EsUiTest.clickPoint(s, "click the notify on the second track", ctx -> lanePoint(ctx, 1, placed(ctx).time()));
+        s.settleMs(200)
+                .check("it is selected there", ctx -> selectedOn(ctx, 1).contains(placed(ctx)));
+        EsUiTest.rightClickPoint(s, "right-click empty space on the first track, further along",
+                ctx -> lanePoint(ctx, 0, PLACE_AT + 2f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify... once more", "Add Notify...");
+        s.settleMs(300);
+        clickMenuLeaf(s, "pick New Notify...", "New Notify...");
+        s.settleMs(400)
+                .check("a second notify landed on the first track, selected alone: the other track's let go", ctx -> {
+                    ClipDocument.NotifyItem second = null;
+                    for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+                        if (item.track() == 0 && Math.abs(item.time() - (PLACE_AT + 2f)) < 0.1f) {
+                            second = item;
+                        }
+                    }
+                    ctx.log(second == null ? "nothing landed" : "second " + second.type() + " at " + second.time()
+                            + "; selected on track 0 = " + selectedOn(ctx, 0).size()
+                            + ", on track 1 = " + selectedOn(ctx, 1).size());
+                    if (second == null) {
+                        return false;
+                    }
+                    ctx.put(SECOND_ID, second.id());
+                    return selectedOn(ctx, 0).equals(java.util.Set.of(second)) && selectedOn(ctx, 1).isEmpty()
+                            && view(ctx).details().pushedConfigurable() != null;
+                });
+        EsUiTest.clickPoint(s, "click the notify on the second track again", ctx -> lanePoint(ctx, 1, placed(ctx).time()));
+        s.settleMs(200)
+                .check("a plain click selects it alone, and the first track's selection went", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size());
+                    return selectedOn(ctx, 1).equals(java.util.Set.of(placed(ctx))) && selectedOn(ctx, 0).isEmpty()
+                            && view(ctx).details().pushedConfigurable() != null;
+                })
+                .step("remember where it is", ctx -> ctx.put(TIME_BEFORE, placed(ctx).time()));
+        // ⚠️ The Details rows poll the document (forceUpdate). Before this they read their value
+        // once, when pushed: drag the point and Time kept showing where it had been until it was
+        // clicked again.
+        EsUiTest.drag(s, "drag it half a second later", ctx -> lanePoint(ctx, 1, placed(ctx).time()),
+                ctx -> lanePoint(ctx, 1, placed(ctx).time() + 0.5f));
+        s.settleMs(300)
+                .check("it moved, alone, and the Time row in Details followed without a re-click", ctx -> {
+                    float before = ctx.get(TIME_BEFORE);
+                    ClipDocument.NotifyItem placed = placed(ctx);
+                    NumberConfigurator time = timeRow(ctx);
+                    String reads = time == null ? "-" : time.textField.getText();
+                    ctx.log("moved " + before + " -> " + placed.time() + ", second at " + second(ctx).time()
+                            + ", Time row reads '" + reads + "'");
+                    return placed.time() - before > 0.3f && Math.abs(second(ctx).time() - (PLACE_AT + 2f)) < 0.1f
+                            && time != null && Math.abs(Float.parseFloat(reads) - placed.time()) < 0.02f;
+                });
+        s.step("ctrl-click the second notify, on the first track", ctx -> {
+                    float[] at = lanePoint(ctx, 0, second(ctx).time());
+                    ctx.input().moveTo(at[0], at[1]);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                }).settleMs(200)
+                .check("both are selected, one on each track, and Details show neither", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size()
+                            + ", pushed = " + (view(ctx).details().pushedConfigurable() != null));
+                    return selectedOn(ctx, 0).equals(java.util.Set.of(second(ctx)))
+                            && selectedOn(ctx, 1).equals(java.util.Set.of(placed(ctx)))
+                            && view(ctx).details().pushedConfigurable() == null;
+                });
+        // the box: starts on empty space on the second track, right of everything, and is dragged up
+        // and back across the first track so that it covers both notifies
+        s.step("start a box on empty space on the second track", ctx -> {
+                    float[] from = lanePoint(ctx, 1, PLACE_AT + 3f);
+                    float x = from[0];
+                    ctx.require("nothing is drawn there", doc(ctx).notifies().stream().filter(n -> n.track() == 1)
+                            .noneMatch(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x) < 8f));
+                    ctx.put(BOX_FROM, from);
+                    ctx.input().moveTo(from[0], from[1]);
+                    ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+                    ctx.input().dragTo(from[0] - 3, from[1] - 2, Keys.MOUSE_LEFT);
+                })
+                .step("drag it up across the first track and back past both notifies", ctx -> {
+                    float[] to = lanePoint(ctx, 0, PLACE_AT + 0.3f);
+                    ctx.put(BOX_TO, to);
+                    ctx.input().dragTo(to[0], to[1], Keys.MOUSE_LEFT);
+                })
+                .check("the timeline draws one box spanning both tracks", ctx -> {
+                    float[] box = view(ctx).timeline().marqueeForTest();
+                    float[] from = ctx.get(BOX_FROM);
+                    float[] to = ctx.get(BOX_TO);
+                    ctx.log("marquee = " + java.util.Arrays.toString(box) + " from " + java.util.Arrays.toString(from)
+                            + " to " + java.util.Arrays.toString(to));
+                    return box != null && Math.abs(box[3] - box[1]) > Math.abs(from[1] - to[1]) - 4f;
+                })
+                .screenshot("96b_notify_box_across_tracks")
+                .step("release it", ctx -> {
+                    float[] to = ctx.get(BOX_TO);
+                    ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
+                }).settleMs(300)
+                .check("the box selected on both tracks it crossed", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size()
+                            + ", marquee after release = " + java.util.Arrays.toString(view(ctx).timeline().marqueeForTest()));
+                    return selectedOn(ctx, 0).contains(second(ctx)) && selectedOn(ctx, 1).contains(placed(ctx))
+                            && view(ctx).details().pushedConfigurable() == null
+                            && view(ctx).timeline().marqueeForTest() == null;
+                })
+                .step("remember where both are", ctx ->
+                        ctx.put(PAIR_BEFORE, new float[]{placed(ctx).time(), second(ctx).time()}));
+        EsUiTest.drag(s, "drag the one on the first track later", ctx -> lanePoint(ctx, 0, second(ctx).time()),
+                ctx -> lanePoint(ctx, 0, second(ctx).time() + 0.4f));
+        s.settleMs(300)
+                .check("both moved, by the same amount: the selection spanning tracks is one thing", ctx -> {
+                    float[] before = ctx.get(PAIR_BEFORE);
+                    float d0 = placed(ctx).time() - before[0];
+                    float d1 = second(ctx).time() - before[1];
+                    ctx.log("moved by " + d0 + " (track 1) and " + d1 + " (track 0)");
+                    return d1 > 0.2f && Math.abs(d0 - d1) < 1e-3f;
+                });
+        EsUiTest.clickPoint(s, "click the one on the second track", ctx -> lanePoint(ctx, 1, placed(ctx).time()));
+        // Persona's mouse-up rule: the press kept the group whole so that a drag could move it;
+        // released without one, a plain click on a selected point means that point alone
+        s.settleMs(200)
+                .check("a plain click inside the selection, released without a drag, narrows it to that one", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size());
+                    return selectedOn(ctx, 1).equals(java.util.Set.of(placed(ctx))) && selectedOn(ctx, 0).isEmpty()
+                            && view(ctx).details().pushedConfigurable() != null;
+                });
+        s.step("ctrl-click the one on the first track", ctx -> {
+                    float[] at = lanePoint(ctx, 0, second(ctx).time());
+                    ctx.input().moveTo(at[0], at[1]);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                }).settleMs(200)
+                .check("exactly those two are selected", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size());
+                    return selectedOn(ctx, 0).equals(java.util.Set.of(second(ctx)))
+                            && selectedOn(ctx, 1).equals(java.util.Set.of(placed(ctx)));
+                })
+                .step("remember where both are", ctx ->
+                        ctx.put(PAIR_BEFORE, new float[]{placed(ctx).time(), second(ctx).time()}))
+                .step("press Delete", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_DELETE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_DELETE, 0);
+                }).settleMs(300)
+                .check("Delete took both", ctx -> {
+                    ctx.log("notifies = " + doc(ctx).notifies().size() + ", placed present = "
+                            + (doc(ctx).notifyById(ctx.get(PLACED_ID)) != null) + ", second present = "
+                            + (doc(ctx).notifyById(ctx.get(SECOND_ID)) != null));
+                    return doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE)
+                            && doc(ctx).notifyById(ctx.get(PLACED_ID)) == null
+                            && doc(ctx).notifyById(ctx.get(SECOND_ID)) == null;
+                })
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("one undo brought both back where they were: the delete was one edit", ctx -> {
+                    float[] before = ctx.get(PAIR_BEFORE);
+                    ClipDocument.NotifyItem placed = doc(ctx).notifyById(ctx.get(PLACED_ID));
+                    ClipDocument.NotifyItem second = doc(ctx).notifyById(ctx.get(SECOND_ID));
+                    ctx.log("notifies = " + doc(ctx).notifies().size() + ", placed "
+                            + (placed == null ? "missing" : "at " + placed.time() + " on " + placed.track())
+                            + ", second " + (second == null ? "missing" : "at " + second.time() + " on " + second.track()));
+                    return doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 2
+                            && placed != null && second != null && placed.track() == 1 && second.track() == 0
+                            && Math.abs(placed.time() - before[0]) < 1e-4f && Math.abs(second.time() - before[1]) < 1e-4f;
+                });
+        // leave the clip as the sections below expect it: the one placed notify, on the second track
+        EsUiTest.clickPoint(s, "click the second notify alone", ctx -> lanePoint(ctx, 0, second(ctx).time()));
+        s.settleMs(200)
+                .step("press Delete", ctx -> {
+                    ctx.input().keyDown(GLFW.GLFW_KEY_DELETE, 0);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_DELETE, 0);
+                }).settleMs(300)
+                .check("only it went", ctx -> doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1
+                        && doc(ctx).notifyById(ctx.get(SECOND_ID)) == null && placed(ctx).track() == 1);
 
         // ---- 5. removing an occupied track takes its notifies; undo brings both back
         EsUiTest.rightClickPoint(s, "right-click the second track's header", ctx -> headerPoint(ctx, 1));
@@ -789,6 +992,36 @@ public class NotifyTrackScenario implements UIScenario {
         ClipDocument.NotifyItem item = doc(ctx).notifyById(ctx.get(PLACED_ID));
         ctx.require("the placed notify is in the document", item != null);
         return item;
+    }
+
+    /** The second notify, the one §4d puts on the first track. */
+    private static ClipDocument.NotifyItem second(TestContext ctx) {
+        ClipDocument.NotifyItem item = doc(ctx).notifyById(ctx.get(SECOND_ID));
+        ctx.require("the second notify is in the document", item != null);
+        return item;
+    }
+
+    /** What notify track {@code lane} has selected — its own row's state, which is what a drag or Delete reads. */
+    private static java.util.Set<ClipDocument.NotifyItem> selectedOn(TestContext ctx, int lane) {
+        for (com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack row : view(ctx).timeline().visibleRows()) {
+            if (row.key().equals("notify:" + lane)) {
+                return NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row));
+            }
+        }
+        ctx.require("notify row " + lane + " exists", false);
+        throw new IllegalStateException();
+    }
+
+    /** The Time row of the inspected notify, by its label — its position shifts with the notify's kind. */
+    @Nullable
+    private static NumberConfigurator timeRow(TestContext ctx) {
+        String label = Component.translatable("es.clip.notify.time").getString();
+        for (NumberConfigurator row : rows(ctx, NumberConfigurator.class)) {
+            if (label.equals(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
     }
 
     private static <T> List<T> rows(TestContext ctx, Class<T> type) {

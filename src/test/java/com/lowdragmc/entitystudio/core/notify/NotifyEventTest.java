@@ -31,6 +31,17 @@ class NotifyEventTest {
         assertFalse(event.isBranchingPoint());
     }
 
+    /** Unreal's NotifyColor: the type's until the author picks one, and 0 hands it back. */
+    @Test
+    void theColourIsTheTypesUntilTheAuthorPicksOne() {
+        NotifyEvent event = TestNotifies.point(0.5f, "a");
+        assertEquals(0, event.color());
+        assertEquals(event.type().color(), event.effectiveColor());
+        NotifyEvent painted = event.withColor(0xFF112233);
+        assertEquals(0xFF112233, painted.effectiveColor());
+        assertEquals(event.type().color(), painted.withColor(0).effectiveColor());
+    }
+
     @Test
     void theDefaultWeightThresholdIsTheGraphsRelevancyEpsilon() {
         assertEquals(com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode.RELEVANCY_EPS,

@@ -245,7 +245,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             } else if (st.resizing != null) {
                 endResize(ctx, st);
             } else if (st.dragging) {
-                endDrag(ctx, st);
+                endDrag(ctx, track, st);
             }
         });
         return lane;
@@ -379,8 +379,6 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (e.button != 0) {
             return;
         }
-        ctx.setActiveTrack(track);
-        st.explicitSelection = true;
         T hit = hitPoint(ctx, track, e.x);
         if (hit == null && !e.isShiftDown() && !e.isCtrlDown()) {
             // the end of a window is grabbed before empty space is: it is the one handle a bar
@@ -397,19 +395,31 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             }
         }
         if (hit != null) {
-            if (e.isShiftDown() || e.isCtrlDown()) {   // toggle membership, no drag
+            if (e.isShiftDown() || e.isCtrlDown()) {
+                // toggle membership, no drag — and every other row keeps its own: this is how a
+                // selection comes to span tracks, as Persona's does
+                ctx.setActiveTrack(track);
                 if (!st.selected.remove(hit)) {
                     st.selected.add(hit);
                 }
-                inspect(ctx, track, st);
+                st.explicitSelection = !st.selected.isEmpty();
+                ctx.inspectSelection();
                 e.stopPropagation();
                 return;
             }
             if (!st.selected.contains(hit)) {
+                // a plain click on something new: the timeline's ONE selection is replaced, on
+                // every row — a section, a segment or a notify on another track lets go
+                ctx.selectItemIn(track);
                 st.selected.clear();
                 st.selected.add(hit);
+            } else {
+                // a plain click inside the selection keeps it whole (it may span rows): the drag
+                // that follows moves all of it
+                ctx.setActiveTrack(track);
             }
-            inspect(ctx, track, st);
+            st.explicitSelection = true;
+            ctx.inspectSelection();
             if (!ctx.writable()) {
                 // selecting a read-only clip's point is fine; moving it is not, and it must not
                 // half-work — the document would change and only Save would refuse
@@ -420,8 +430,9 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             e.currentElement.startDrag(null, null);
             e.stopPropagation();
         } else {
+            ctx.setActiveTrack(track);
             st.marquee = true;
-            st.marqueeAdditive = e.isShiftDown();
+            st.marqueeAdditive = e.isShiftDown() || e.isCtrlDown();
             st.mX0 = e.x;
             st.mX1 = e.x;
             st.mY0 = e.y;
@@ -441,11 +452,70 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     }
 
     private void selectOnly(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point) {
+        ctx.selectItemIn(track);
         st.selected.clear();
         st.selected.add(point);
         st.explicitSelection = true;
-        ctx.setActiveTrack(track);
-        inspect(ctx, track, st);
+        ctx.inspectSelection();
+    }
+
+    /**
+     * This row's selection <b>and its sibling rows'</b> — the rows this same editor serves, which
+     * share one document list (every notify track, whatever their number, is one notify list).
+     * A drag moves all of it and Delete takes all of it, which is what a selection spanning
+     * tracks means in Persona.
+     */
+    @SuppressWarnings("unchecked")
+    private List<T> selectedAcrossSiblings(ClipTimelineContext ctx) {
+        List<T> all = new java.util.ArrayList<>();
+        for (ClipTrack row : ctx.rows()) {
+            if (row.editor() == this) {
+                all.addAll(((PointUIState<T>) ctx.stateOf(row)).selected);
+            }
+        }
+        return all;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void clearSiblingSelections(ClipTimelineContext ctx) {
+        for (ClipTrack row : ctx.rows()) {
+            if (row.editor() == this) {
+                PointUIState<T> sibling = (PointUIState<T>) ctx.stateOf(row);
+                sibling.selected.clear();
+                sibling.explicitSelection = false;
+            }
+        }
+    }
+
+    // ---- the timeline-wide selection: what the host asks of every row ----------------------------
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
+                                 float x0, float x1, boolean additive) {
+        PointUIState<T> st = (PointUIState<T>) state;
+        if (!additive) {
+            st.selected.clear();
+        }
+        for (T point : points(ctx, track)) {
+            float sx = ctx.timeToScreenX(timeOf(point));
+            if (sx >= x0 && sx <= x1) {
+                st.selected.add(point);
+            }
+        }
+        st.explicitSelection = !st.selected.isEmpty();
+        return false;   // drawn, not built
+    }
+
+    @Override
+    public int subSelectionCount(ClipTrackUIState state) {
+        return ((PointUIState<?>) state).selected.size();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public void inspectSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        inspect(ctx, track, (PointUIState<T>) state);
     }
 
     // ---- drag ----------------------------------------------------------------------------------
@@ -455,7 +525,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         st.dragAnchor = anchor;
         st.grabOffset = ctx.xToTime(e.x) - timeOf(anchor);
         st.dragOrigins.clear();
-        for (T point : st.selected) {
+        // the whole selection, across every track of this kind: dragging one of five moves five
+        for (T point : selectedAcrossSiblings(ctx)) {
             st.dragOrigins.put(point, timeOf(point));
         }
         st.dragSnapshot = snapshot(ctx.state().timelineDocument());
@@ -491,7 +562,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         e.stopPropagation();
     }
 
-    private void endDrag(ClipTimelineContext ctx, PointUIState<T> st) {
+    private void endDrag(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st) {
+        T anchor = st.dragAnchor;
         st.dragging = false;
         st.dragAnchor = null;
         st.dragOrigins.clear();
@@ -504,9 +576,25 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         TimelineDocument document = ctx.state().timelineDocument();
         Object after = snapshot(document);
         if (sameTimes(before, after)) {
-            return;   // a click, not a drag — no history entry
+            // a click, not a drag — no history entry. And Persona's mouse-up rule
+            // (SAnimNotifyTrack::OnMouseButtonUp, SAnimNotifyPanel.cpp:1420-1440): the press kept a
+            // selected point's whole group so that a drag could move it; released without one, a
+            // plain click means this point alone, whatever else — on any row — was selected with it
+            if (anchor != null && totalSelected(ctx) > 1) {
+                selectOnly(ctx, track, st, anchor);
+            }
+            return;
         }
         ctx.pushApplied(moveKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
+    }
+
+    /** Everything selected on the whole timeline, of every kind. */
+    private static int totalSelected(ClipTimelineContext ctx) {
+        int total = 0;
+        for (ClipTrack row : ctx.rows()) {
+            total += row.editor().subSelectionCount(ctx.stateOf(row));
+        }
+        return total;
     }
 
     // ---- end-handle drag (a window's duration) ------------------------------------------------
@@ -563,17 +651,9 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
             }
             return;
         }
-        if (!st.marqueeAdditive) {
-            st.selected.clear();
-        }
-        for (T point : points(ctx, track)) {
-            float sx = ctx.timeToScreenX(timeOf(point));
-            if (sx >= x0 && sx <= x1) {
-                st.selected.add(point);
-            }
-        }
-        st.explicitSelection = !st.selected.isEmpty();
-        inspect(ctx, track, st);
+        // every row the rectangle crossed selects what lies in it — not only the row it started
+        // in, which is the difference between a box select and a per-lane one
+        ctx.marqueeSelect(st.mX0, st.mY0, st.mX1, st.mY1, st.marqueeAdditive);
     }
 
     // ---- mutations -----------------------------------------------------------------------------
@@ -587,25 +667,26 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         T created = addPoint(document, track, Math.max(0f, time));
         Object after = snapshot(document);
         ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
+        ctx.selectItemIn(track);
         st.selected.clear();
         st.selected.add(created);
         st.explicitSelection = true;
-        ctx.setActiveTrack(track);
-        inspect(ctx, track, st);
+        ctx.inspectSelection();
         ctx.refreshPreview();
     }
 
+    /** Removes the selection — this row's and its siblings' — as one history entry. */
     private void removeSelected(ClipTimelineContext ctx, PointUIState<T> st) {
-        if (!ctx.writable() || st.selected.isEmpty()) {
+        List<T> doomed = selectedAcrossSiblings(ctx);
+        if (!ctx.writable() || doomed.isEmpty()) {
             return;
         }
         TimelineDocument document = ctx.state().timelineDocument();
         Object before = snapshot(document);
-        for (T point : List.copyOf(st.selected)) {
+        for (T point : doomed) {
             removePoint(document, point);
         }
-        st.selected.clear();
-        st.explicitSelection = false;
+        clearSiblingSelections(ctx);
         Object after = snapshot(document);
         ctx.pushApplied(removeKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.clearInspection();
@@ -616,7 +697,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     @SuppressWarnings("unchecked")
     public boolean deleteSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         PointUIState<T> st = (PointUIState<T>) state;
-        if (st.selected.isEmpty()) {
+        if (st.selected.isEmpty() && selectedAcrossSiblings(ctx).isEmpty()) {
             return false;
         }
         removeSelected(ctx, st);
@@ -704,6 +785,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         TimelineDocument document = ctx.state().timelineDocument();
         Object before = snapshot(document);
         float at = Math.max(0f, ctx.playhead());
+        ctx.selectItemIn(track);
         st.selected.clear();
         for (Copied entry : copied) {
             T created = addPoint(document, track, at + entry.offset());
@@ -717,8 +799,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         // addAt's job, and this deliberately does not call addAt: pasting three markers has to
         // undo as one action, not three.
         ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
-        ctx.setActiveTrack(track);
-        inspect(ctx, track, st);
+        ctx.inspectSelection();
         ctx.refreshPreview();
         return true;
     }

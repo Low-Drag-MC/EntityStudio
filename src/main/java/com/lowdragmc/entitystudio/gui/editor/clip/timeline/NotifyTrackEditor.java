@@ -14,10 +14,10 @@ import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -148,10 +148,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         ((NotifyDocument) document).removeNotify(point);
     }
 
-    /** The type's colour — Unreal's {@code NotifyColor} — and the firing highlight over it. */
+    /** The notify's colour — the author's, else the type's ({@code NotifyColor}) — and the firing highlight over it. */
     @Override
     protected int pointColour(ClipTimelineContext ctx, NotifyItem point) {
-        return ctx.state().isNotifyFiring(point) ? MARKER_FIRING : point.type().color();
+        return ctx.state().isNotifyFiring(point) ? MARKER_FIRING : point.effectiveColor();
     }
 
     @Override
@@ -267,10 +267,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         Object after = snapshot(document);
         ctx.pushApplied(addKey(), () -> restoreAndRefresh(ctx, document, after),
                 () -> restoreAndRefresh(ctx, document, before));
+        ctx.selectItemIn(track);
         st.selected.clear();
         st.selected.add(created);
         st.explicitSelection = true;
-        ctx.setActiveTrack(track);
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectOne(ctx, track, created, group)));
         ctx.refreshPreview();
         return created;
@@ -475,24 +475,24 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
     // ---- details -------------------------------------------------------------------------------
 
     /**
-     * The notify's own fields first — what Persona shows under the class name — then where it
-     * sits, then "Trigger Settings" folded away. Read-only clips take no edit; the setters are
-     * gated rather than the rows, or a read-only clip would take every edit and only Save refuse.
+     * The notify's own fields first, under its type's name — what Persona shows under the class
+     * name — then its colour, then where it sits, then "Trigger Settings" and "Advanced" folded
+     * away. Read-only clips take no edit; the setters are gated rather than the rows, or a
+     * read-only clip would take every edit and only Save refuse.
+     *
+     * <p>⚠️ Every row that a lane gesture can change is built with {@code forceUpdate}: a notify is
+     * dragged along its track and its window's end is dragged, and the Time and Duration rows have
+     * to follow the cursor. LDLib2 polls the supplier only under that flag.
      */
     @Override
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, NotifyItem notify, ConfiguratorGroup group) {
         NotifyDocument document = document(ctx);
         boolean readOnly = !ctx.writable();
-        // the type, by name — the one line that says what this is
-        var type = new StringConfigurator("es.clip.notify.type",
-                () -> Component.translatable(notify.type().langKey()).getString(), value -> {
-                }, "", false);
-        group.addConfigurator(type);
-        // the notify's own rows, live on the object; the document hears about each change. Through
-        // the type's own buildConfigurator, so a type may draw a row the annotations cannot — a
-        // registry search over sounds, a Play button
+        // the notify's own rows, live on the object, under the type's name; the document hears
+        // about each change. Through the type's own buildConfigurator, so a type may draw a row
+        // the annotations cannot — a registry search over sounds, a Play button
         if (notify.instance() instanceof IConfigurable configurable) {
-            ConfiguratorGroup props = new ConfiguratorGroup("es.clip.notify.properties", false);
+            ConfiguratorGroup props = new ConfiguratorGroup(notify.type().langKey(), false);
             configurable.buildConfigurator(props);
             Object[] last = {snapshot(document)};
             props.addEventListener(Configurator.CHANGE_EVENT, event -> {
@@ -509,17 +509,24 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             });
             group.addConfigurator(props);
         }
+        // Unreal's NotifyColor: the bar's colour, the type's until the author picks one
+        ColorConfigurator colour = new ColorConfigurator("es.clip.notify.color",
+                notify::effectiveColor, value -> edit(ctx, "es.clip.edit.notify",
+                        () -> document.setNotifyColor(notify, value == null ? 0 : value)),
+                notify.type().color(), true);
+        colour.setTips(Component.translatable("es.clip.notify.color.tips"));
+        group.addConfigurator(colour);
         NumberConfigurator at = new NumberConfigurator("es.clip.notify.time",
                 notify::time, value -> edit(ctx, "es.clip.edit.notify",
                         () -> document.moveNotify(notify, value.floatValue())),
-                notify.time(), false);
+                notify.time(), true);
         at.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(at);
         if (notify.isState()) {
             NumberConfigurator duration = new NumberConfigurator("es.clip.notify.duration",
                     notify::duration, value -> edit(ctx, "es.clip.edit.notify",
                             () -> document.setNotifyDuration(notify, value.floatValue())),
-                    notify.duration(), false);
+                    notify.duration(), true);
             duration.setRange(NotifyEvent.MIN_STATE_DURATION, Float.MAX_VALUE);
             group.addConfigurator(duration);
         }
@@ -527,10 +534,23 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                 notify::track, value -> {
                     edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTrack(notify, value.intValue()));
                     ctx.requestRebuild();   // it moved tracks, and tracks are rows
-                }, notify.track(), false);
+                }, notify.track(), true);
         lane.setRange(0, Math.max(0, document.notifyTrackCount() - 1));
         group.addConfigurator(lane);
         group.addConfigurator(triggerRows(ctx, document, notify));
+        group.addConfigurator(advancedRows(ctx, document, notify));
+    }
+
+    /** Persona's "Advanced" expander on the notify: {@code bShouldFireInEditor}. */
+    private Configurator advancedRows(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
+        ConfiguratorGroup advanced = new ConfiguratorGroup("es.clip.notify.advanced", true);
+        var inEditor = new BooleanConfigurator("es.clip.notify.fire_in_editor",
+                notify::fireInEditor,
+                value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFireInEditor(notify, value)),
+                true, true);
+        inEditor.setTips(Component.translatable("es.clip.notify.fire_in_editor.tips"));
+        advanced.addConfigurator(inEditor);
+        return advanced;
     }
 
     /** Persona's "Trigger Settings" — when it fires, and where ({@code AnimNotifyDetails.cpp:419-435}). */
@@ -540,7 +560,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                 notify::triggerWeightThreshold,
                 value -> edit(ctx, "es.clip.edit.notify",
                         () -> document.setNotifyWeightThreshold(notify, value.floatValue())),
-                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, false);
+                NotifyEvent.DEFAULT_WEIGHT_THRESHOLD, true);
         threshold.setRange(0f, 1f);
         threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
         trigger.addConfigurator(threshold);
@@ -549,7 +569,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             NumberConfigurator chance = new NumberConfigurator("es.clip.notify.chance",
                     notify::triggerChance, value -> edit(ctx, "es.clip.edit.notify",
                             () -> document.setNotifyChance(notify, value.floatValue())),
-                    1f, false);
+                    1f, true);
             chance.setRange(0f, 1f);
             chance.setTips(Component.translatable("es.clip.notify.chance.tips"));
             trigger.addConfigurator(chance);
@@ -557,13 +577,13 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         var dedicated = new BooleanConfigurator("es.clip.notify.dedicated_server",
                 notify::triggerOnDedicatedServer,
                 value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyDedicatedServer(notify, value)),
-                true, false);
+                true, true);
         dedicated.setTips(Component.translatable("es.clip.notify.dedicated_server.tips"));
         trigger.addConfigurator(dedicated);
         var follower = new BooleanConfigurator("es.clip.notify.follower",
                 notify::triggerOnFollower,
                 value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFollower(notify, value)),
-                false, false);
+                false, true);
         follower.setTips(Component.translatable("es.clip.notify.follower.tips"));
         trigger.addConfigurator(follower);
         if (document.notifySource() == NotifySource.MONTAGE && !notify.type().isNativeBranchingPoint()) {
@@ -572,16 +592,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
                     () -> notify.tickType() == NotifyTickType.BRANCHING_POINT,
                     value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTickType(notify,
                             value ? NotifyTickType.BRANCHING_POINT : NotifyTickType.QUEUED)),
-                    false, false);
+                    false, true);
             branching.setTips(Component.translatable("es.clip.notify.branching_point.tips"));
             trigger.addConfigurator(branching);
         }
-        var inEditor = new BooleanConfigurator("es.clip.notify.fire_in_editor",
-                notify::fireInEditor,
-                value -> edit(ctx, "es.clip.edit.notify", () -> document.setNotifyFireInEditor(notify, value)),
-                true, false);
-        inEditor.setTips(Component.translatable("es.clip.notify.fire_in_editor.tips"));
-        trigger.addConfigurator(inEditor);
         return trigger;
     }
 
@@ -612,6 +626,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         lanes.setNotifyFollower(point, copied.triggerOnFollower());
         lanes.setNotifyTickType(point, copied.tickType());
         lanes.setNotifyFireInEditor(point, copied.fireInEditor());
+        lanes.setNotifyColor(point, copied.color());
     }
 
     // ---- undo snapshot -------------------------------------------------------------------------

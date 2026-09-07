@@ -207,6 +207,32 @@ public interface ClipTimelineContext {
      */
     void setActiveTrack(@Nullable ClipTrack track);
 
+    /**
+     * <b>A plain click on an item.</b> The row becomes the active one and every <i>other</i> row
+     * drops its selection: the timeline has one selection, not one per row, and a click that is
+     * not Ctrl or Shift replaces it — a section and a notify were never both "the selected thing".
+     */
+    void selectItemIn(ClipTrack track);
+
+    /**
+     * A marquee released over the lanes, in screen coordinates. Every row it crosses selects what
+     * lies in its x-range ({@link ClipTrackEditor#selectInRange}); every row it does not crosses
+     * lets go, unless {@code additive}. Then the Details pane follows the result.
+     */
+    void marqueeSelect(float x0, float y0, float x1, float y1, boolean additive);
+
+    /**
+     * Puts the Details pane where the selection is: on the one selected item when there is exactly
+     * one across every row, and on nothing when there is none or several.
+     */
+    void inspectSelection();
+
+    /** Every row on screen, top to bottom — for a row whose selection acts together with its siblings'. */
+    java.util.List<ClipTrack> rows();
+
+    /** A row's UI state, for the same reason. */
+    ClipTrackUIState stateOf(ClipTrack track);
+
     boolean isTrackSelected(ClipTrack track);
 
     /**

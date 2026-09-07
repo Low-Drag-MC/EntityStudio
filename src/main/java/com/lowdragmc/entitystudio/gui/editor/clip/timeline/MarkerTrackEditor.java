@@ -109,19 +109,17 @@ public class MarkerTrackEditor extends PointLaneEditor<ClipDocument.Marker> {
     protected void inspectOne(ClipTimelineContext ctx, ClipTrack track, ClipDocument.Marker marker,
                               ConfiguratorGroup group) {
         ClipDocument document = ClipTimelineContext.clipDocument(ctx);
-        boolean readOnly = !ctx.writable();
+        // ⚠️ The 5th argument is forceUpdate, not read-only — it used to be handed the read-only
+        // flag, which made the rows LIVE only on a clip nobody could edit. Read-only is the
+        // setters' business; live is what a marker dragged on the lane needs of its Time row.
         StringConfigurator name = new StringConfigurator("es.clip.marker.name",
-                marker::name, value -> {
-                    document.setMarkerName(marker, value);
-                    ctx.refreshPreview();
-                }, marker.name(), readOnly);
+                marker::name, value -> edit(ctx, "es.clip.edit.marker", () -> document.setMarkerName(marker, value)),
+                marker.name(), false);
         name.setTips(Component.translatable("es.clip.marker.name.tips"));
         group.addConfigurator(name);
         NumberConfigurator at = new NumberConfigurator("es.clip.marker.time",
-                marker::time, value -> {
-                    document.moveMarker(marker, value.floatValue());
-                    ctx.refreshPreview();
-                }, marker.time(), readOnly);
+                marker::time, value -> edit(ctx, "es.clip.edit.move_marker", () -> document.moveMarker(marker, value.floatValue())),
+                marker.time(), true);
         at.setRange(0f, Float.MAX_VALUE);
         group.addConfigurator(at);
     }

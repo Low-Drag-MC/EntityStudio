@@ -59,6 +59,9 @@ public interface NotifyDocument extends TimelineDocument {
 
     void setNotifyFireInEditor(NotifyItem notify, boolean on);
 
+    /** The bar's colour, ARGB; {@code 0} is the type's own — {@code FAnimNotifyEvent::NotifyColor}. */
+    void setNotifyColor(NotifyItem notify, int argb);
+
     /** One more track, below the last. @return its index */
     int addNotifyTrack();
 

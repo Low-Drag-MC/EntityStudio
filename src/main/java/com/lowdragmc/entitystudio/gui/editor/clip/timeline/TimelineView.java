@@ -1083,6 +1083,13 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         ClipTrack active = activeTrack;
         if (active != null && rows.contains(active)
                 && active.editor().deleteSelection(this, active, stateFor(active))) {
+            // a selection that spans rows of one kind went with the active row (PointLaneEditor
+            // gathers its siblings'); rows of other kinds that still hold something go too
+            for (ClipTrack track : List.copyOf(rows)) {
+                if (track != active && track.editor().hasSubSelection(stateFor(track))) {
+                    track.editor().deleteSelection(this, track, stateFor(track));
+                }
+            }
             return;
         }
         ClipTrack selected = selectedTrack;
@@ -1165,6 +1172,73 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     public void setActiveTrack(@Nullable ClipTrack track) {
         activeTrack = track;
         selectedTrack = null;   // what is selected is an item inside it, not the row
+    }
+
+    @Override
+    public void selectItemIn(ClipTrack track) {
+        boolean rebuild = false;
+        for (ClipTrack other : rows) {
+            if (other != track) {
+                rebuild |= other.editor().clearSubSelection(stateFor(other));
+            }
+        }
+        if (rebuild) {
+            requestRebuild();
+        }
+        setActiveTrack(track);
+    }
+
+    @Override
+    public void marqueeSelect(float x0, float y0, float x1, float y1, boolean additive) {
+        float top = Math.min(y0, y1);
+        float bottom = Math.max(y0, y1);
+        float left = Math.min(x0, x1);
+        float right = Math.max(x0, x1);
+        boolean rebuild = false;
+        for (ClipTrack track : rows) {
+            UIElement lane = laneViews.get(track);
+            boolean crossed = lane != null && lane.isDisplayed()
+                    && lane.getPositionY() + lane.getSizeHeight() >= top && lane.getPositionY() <= bottom;
+            if (crossed) {
+                rebuild |= track.editor().selectInRange(this, track, stateFor(track), left, right, additive);
+            } else if (!additive) {
+                rebuild |= track.editor().clearSubSelection(stateFor(track));
+            }
+        }
+        selectedTrack = null;
+        if (rebuild) {
+            requestRebuild();
+        }
+        inspectSelection();
+    }
+
+    @Override
+    public void inspectSelection() {
+        ClipTrack only = null;
+        int total = 0;
+        for (ClipTrack track : rows) {
+            int count = track.editor().subSelectionCount(stateFor(track));
+            if (count > 0) {
+                total += count;
+                only = track;
+            }
+        }
+        if (total == 1) {
+            activeTrack = only;
+            only.editor().inspectSubSelection(this, only, stateFor(only));
+        } else {
+            clearInspection();
+        }
+    }
+
+    @Override
+    public List<ClipTrack> rows() {
+        return rows;
+    }
+
+    @Override
+    public ClipTrackUIState stateOf(ClipTrack track) {
+        return stateFor(track);
     }
 
     /**

@@ -241,6 +241,15 @@ public final class NotifyList {
         touched.run();
     }
 
+    /** The bar's colour; {@code 0} hands it back to the type. */
+    public void setColor(NotifyItem notify, int argb) {
+        if (argb == notify.color) {
+            return;
+        }
+        notify.color = argb;
+        touched.run();
+    }
+
     // ---- tracks ----
 
     /** One more track, below the last — Persona's "Add Notify Track". */

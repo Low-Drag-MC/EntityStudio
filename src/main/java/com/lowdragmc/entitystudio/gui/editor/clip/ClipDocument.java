@@ -322,6 +322,8 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         boolean triggerOnFollower;
         NotifyTickType tickType = NotifyTickType.QUEUED;
         boolean fireInEditor = true;
+        /** ARGB; {@code 0} = the type's colour. */
+        int color;
 
         NotifyItem(int id, float time, float duration, int track, com.lowdragmc.entitystudio.core.notify.Notify notify) {
             this.id = id;
@@ -339,6 +341,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             triggerOnFollower = from.triggerOnFollower();
             tickType = from.tickType();
             fireInEditor = from.fireInEditor();
+            color = from.color();
         }
 
         /**
@@ -350,7 +353,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             float at = Math.min(time, clipDuration);
             float length = Math.min(duration, Math.max(0f, clipDuration - at));
             return new NotifyEvent(id, at, length, track, notify, triggerWeightThreshold, triggerChance,
-                    triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor);
+                    triggerOnDedicatedServer, triggerOnFollower, tickType, fireInEditor, color);
         }
 
         /** An independent copy — what an undo snapshot holds. */
@@ -362,6 +365,7 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
             made.triggerOnFollower = triggerOnFollower;
             made.tickType = tickType;
             made.fireInEditor = fireInEditor;
+            made.color = color;
             return made;
         }
 
@@ -385,6 +389,10 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
         public boolean triggerOnFollower() { return triggerOnFollower; }
         public NotifyTickType tickType() { return tickType; }
         public boolean fireInEditor() { return fireInEditor; }
+        /** The author's colour, or {@code 0} for the type's. */
+        public int color() { return color; }
+        /** What the bar is drawn in — see {@link NotifyEvent#effectiveColor()}. */
+        public int effectiveColor() { return color != 0 ? color : notify.type().color(); }
     }
 
     // ------------------------------------------------------------------ construction
@@ -1364,6 +1372,9 @@ public final class ClipDocument implements com.lowdragmc.entitystudio.gui.editor
 
     @Override
     public void setNotifyFireInEditor(NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
+
+    @Override
+    public void setNotifyColor(NotifyItem notify, int argb) { notifyLanes.setColor(notify, argb); }
 
     @Override
     public int addNotifyTrack() { return notifyLanes.addTrack(); }

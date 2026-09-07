@@ -135,12 +135,13 @@ public class SectionTrackEditor extends PointLaneEditor<MontageDocument.Section>
                 section::name, value -> edit(ctx, "es.montage.edit.section",
                         () -> document.renameSection(section, value)),
                 section.name(), false));
+        // forceUpdate: the marker is dragged on the lane, and the row has to follow it
         NumberConfigurator at = new NumberConfigurator("es.montage.section.time",
                 section::time, value -> {
                     if (!first) {
                         edit(ctx, "es.montage.edit.section", () -> document.moveSection(section, value.floatValue()));
                     }
-                }, section.time(), false);
+                }, section.time(), true);
         at.setRange(0f, Float.MAX_VALUE);
         if (first) {
             at.setTips(Component.translatable("es.montage.section.time.first"));

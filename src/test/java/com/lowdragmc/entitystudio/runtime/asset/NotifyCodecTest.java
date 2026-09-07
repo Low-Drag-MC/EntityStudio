@@ -85,7 +85,8 @@ class NotifyCodecTest {
                 .withTriggerOnDedicatedServer(false)
                 .withTriggerOnFollower(true)
                 .withTickType(NotifyTickType.BRANCHING_POINT)
-                .withFireInEditor(false);
+                .withFireInEditor(false)
+                .withColor(0xFF336699);
         NotifyEvent back = NotifyCodec.read(NotifyCodec.write(full), NotifySource.MONTAGE);
         assertEquals(9, back.id());
         assertEquals(0.3f, back.time(), 1e-6f);
@@ -99,6 +100,8 @@ class NotifyCodecTest {
         assertTrue(back.triggerOnFollower());
         assertEquals(NotifyTickType.BRANCHING_POINT, back.tickType());
         assertFalse(back.fireInEditor());
+        assertEquals(0xFF336699, back.color(), "the author's colour");
+        assertEquals(0xFF336699, back.effectiveColor());
     }
 
     @Test

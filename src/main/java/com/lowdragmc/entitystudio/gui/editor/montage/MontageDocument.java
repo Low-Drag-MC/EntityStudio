@@ -808,6 +808,9 @@ public final class MontageDocument implements NotifyDocument {
     public void setNotifyFireInEditor(ClipDocument.NotifyItem notify, boolean on) { notifyLanes.setFireInEditor(notify, on); }
 
     @Override
+    public void setNotifyColor(ClipDocument.NotifyItem notify, int argb) { notifyLanes.setColor(notify, argb); }
+
+    @Override
     public int insertNotifyTrack(int at) { return notifyLanes.insertTrack(at); }
 
     @Override

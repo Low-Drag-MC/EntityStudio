@@ -76,6 +76,9 @@ public final class NotifyCodec {
         if (!notify.fireInEditor()) {
             tag.putBoolean("fireInEditor", false);
         }
+        if (notify.color() != 0) {
+            tag.putInt("color", notify.color());
+        }
         return tag;
     }
 
@@ -111,6 +114,9 @@ public final class NotifyCodec {
         }
         if (tag.contains("fireInEditor", Tag.TAG_BYTE)) {
             event = event.withFireInEditor(tag.getBoolean("fireInEditor"));
+        }
+        if (tag.contains("color", Tag.TAG_INT)) {
+            event = event.withColor(tag.getInt("color"));
         }
         return event;
     }

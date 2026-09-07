@@ -51,6 +51,8 @@ public class MontageEditorScenario implements UIScenario {
     private static final String PLAYHEAD_SEEN = "playhead_seen";
     private static final String NOTIFY = "notify";
     private static final String PUSHED = "details_pushed";
+    private static final String BOX_FROM = "box_from";
+    private static final String BOX_TO = "box_to";
     private static final String SLOTS_BEFORE = "slots_before";
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
@@ -503,6 +505,56 @@ public class MontageEditorScenario implements UIScenario {
                             view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
                     Object now = view(ctx).details().pushedConfigurable();
                     return selected.size() == 1 && now != null && now != ctx.get(PUSHED);
+                })
+                // ⚠️ ONE selection for the whole timeline. The section clicked before and the block
+                // before that used to stay selected beside the notify — three things "selected" and
+                // one of them inspected, and Delete would have taken whichever row was asked first
+                .check("and a plain click let the section and the block go", ctx -> {
+                    var sections = com.lowdragmc.entitystudio.gui.editor.montage.SectionTrackEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "sections:0")));
+                    var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
+                    ctx.log("sections still selected = " + sections.size() + ", block still selected = " + (block != null));
+                    return sections.isEmpty() && block == null;
+                })
+                // and the one box selects across rows of different kinds: a notify and a block
+                .step("start a box on empty notify-lane space, before the notify", ctx -> {
+                    UIElement lane = lane(ctx, "es_clip_lane_notify");
+                    float x = view(ctx).timeline().timeToScreenX(0.05f);
+                    float y = lane.getPositionY() + lane.getSizeHeight() / 2f;
+                    ctx.require("no notify is drawn there", doc(ctx).notifies().stream()
+                            .noneMatch(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x) < 8f));
+                    ctx.put(BOX_FROM, new float[]{x, y});
+                    ctx.input().moveTo(x, y);
+                    ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+                    ctx.input().dragTo(x + 3, y + 2, Keys.MOUSE_LEFT);
+                })
+                .step("drag it into the first block on the slot row", ctx -> {
+                    float[] to = blockPoint(ctx, 0, 0.6f);
+                    ctx.put(BOX_TO, to);
+                    ctx.input().dragTo(to[0], to[1], Keys.MOUSE_LEFT);
+                })
+                .step("release it", ctx -> {
+                    float[] to = ctx.get(BOX_TO);
+                    ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
+                }).settleMs(300)
+                .check("the notify and the block are both selected, and Details show neither", ctx -> {
+                    var notify = NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0")));
+                    var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
+                    ctx.log("notifies selected = " + notify.size() + ", block = "
+                            + (block == null ? "none" : block.clipRef()) + ", pushed = "
+                            + (view(ctx).details().pushedConfigurable() != null));
+                    return notify.size() == 1 && block == segments(ctx).get(0)
+                            && view(ctx).details().pushedConfigurable() == null;
+                });
+        EsUiTest.clickPoint(s, "click the notify once more", ctx -> notifyPoint(ctx));
+        s.settleMs(300)
+                .check("and it alone is selected again", ctx -> {
+                    var block = com.lowdragmc.entitystudio.gui.editor.montage.SlotTrackEditor
+                            .selectionOf(view(ctx).timeline().stateForTest(row(ctx, "slot:DefaultSlot")));
+                    return block == null && view(ctx).details().pushedConfigurable() != null
+                            && NotifyTrackEditor.selectionOf(view(ctx).timeline().stateForTest(row(ctx, "notify:0"))).size() == 1;
                 })
                 .screenshot("66_montage_details_switching");
 

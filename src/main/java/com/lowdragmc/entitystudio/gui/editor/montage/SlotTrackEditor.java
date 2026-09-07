@@ -259,8 +259,39 @@ public class SlotTrackEditor extends ClipTrackEditor {
 
     private void select(ClipTimelineContext ctx, ClipTrack track, SlotUIState st, MontageDocument.Segment segment) {
         st.selected = segment;
-        ctx.setActiveTrack(track);
+        ctx.selectItemIn(track);   // a plain click: the notify or the section that was selected lets go
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
+    }
+
+    /** The box select crossed this row: the first block inside the range is the one (a slot selects one block). */
+    @Override
+    public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
+                                 float x0, float x1, boolean additive) {
+        SlotUIState st = (SlotUIState) state;
+        MontageDocument.Slot slot = slotOf(ctx, track);
+        if (slot == null) {
+            return false;
+        }
+        for (MontageDocument.Segment segment : slot.segments()) {
+            float start = ctx.timeToScreenX(segment.startPos());
+            float end = ctx.timeToScreenX(segment.endPos());
+            if (end >= x0 && start <= x1) {
+                st.selected = segment;
+                return false;
+            }
+        }
+        if (!additive) {
+            st.selected = null;
+        }
+        return false;
+    }
+
+    @Override
+    public void inspectSubSelection(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        MontageDocument.Segment segment = ((SlotUIState) state).selected;
+        if (segment != null) {
+            ctx.inspectProperty(track, IConfigurable.create(group -> inspectSegment(ctx, track, segment, group)));
+        }
     }
 
     private void updateDrag(ClipTimelineContext ctx, SlotUIState st, UIEvent e) {
