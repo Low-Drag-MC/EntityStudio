@@ -84,6 +84,9 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String SECOND_ID = "second_id";
     private static final String HISTORY_BEFORE = "history_before";
     private static final String DRAGGED_TO = "dragged_to";
+    private static final String PROGRESS_OBJECT = "progress_object";
+    private static final String PROGRESS_SLOT = "progress_slot";
+    private static final String PROGRESS_LAST = "progress_last";
     private static final String TIME_BEFORE = "time_before";
     private static final String PAIR_BEFORE = "pair_before";
     private static final String BOX_FROM = "box_from";
@@ -457,12 +460,14 @@ public class NotifyTrackScenario implements UIScenario {
                     return effect != null && effect.isState() && effect.track() == 0
                             && Math.abs(effect.time() - (PLACE_AT + 3f)) < 0.1f;
                 })
-                .check("its Details draw the effect as a search over the fx files, with Attached and Destroy At End", ctx -> {
+                .check("its Details draw the effect as a search over the fx files, with Attached and Destroy At End, and the Advanced fold's two slot pickers", ctx -> {
                     int pickers = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class).size();
                     int booleans = rows(ctx, BooleanConfigurator.class).size();
-                    ctx.log("fx pickers " + pickers + ", boolean rows " + booleans);
-                    // attached, destroy at end; dedicated server, follower, fire in editor
-                    return pickers == 1 && booleans == 5;
+                    int selectors = rows(ctx, com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator.class).size();
+                    ctx.log("search pickers " + pickers + ", boolean rows " + booleans + ", selectors " + selectors);
+                    // the effect, the progress object and the progress slot; attached, destroy at end,
+                    // dedicated server, follower, fire in editor; the Notify Progress selector
+                    return pickers == 3 && booleans == 5 && selectors == 1;
                 })
                 // a notify with a transform of its own gets the viewport's gizmo while it alone is
                 // inspected: the gizmo shows bone × offset and writes the offset back, so the author
@@ -568,9 +573,28 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.require("nothing is playing with no effect chosen", effects(ctx).liveParticles() == 0);
                     ctx.put(FRAME_CLEAN, EsUiTest.pixelSnapshot(view(ctx).preview()));
                 })
-                .step("now point it at the test fx, rewind to just before it and play", ctx -> {
+                .step("now point it at the test fx, bind the window's progress to one of its float slots, rewind to just before it and play", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);
-                    ((TimedEffectNotify) effect.instance()).setEffect(TEST_FX);
+                    TimedEffectNotify notify = (TimedEffectNotify) effect.instance();
+                    notify.setEffect(TEST_FX);
+                    // the first object of the fx with a float slot — whatever the author called them
+                    String object = "";
+                    String slot = "";
+                    for (String candidate : com.lowdragmc.entitystudio.client.fx.FxPickers.objectNames(TEST_FX)) {
+                        var slots = com.lowdragmc.entitystudio.client.fx.FxPickers.floatSlotPaths(TEST_FX, candidate);
+                        if (!slots.isEmpty()) {
+                            object = candidate;
+                            slot = slots.get(0);
+                            break;
+                        }
+                    }
+                    ctx.log("progress bound to " + object + " / " + slot);
+                    ctx.require("the test fx has an object with a float slot", !slot.isEmpty());
+                    ctx.put(PROGRESS_OBJECT, object);
+                    ctx.put(PROGRESS_SLOT, slot);
+                    ctx.put(PROGRESS_LAST, -1f);
+                    notify.setProgress(TimedEffectNotify.Progress.FORWARD);
+                    notify.setProgressTarget(object, slot);
                     doc(ctx).notifyEdited(effect);
                     float from = Math.max(0f, effect.time() - 0.3f);
                     view(ctx).state().setPlayhead(from);
@@ -583,6 +607,24 @@ public class NotifyTrackScenario implements UIScenario {
             ClipDocument.NotifyItem effect = effectNotify(ctx);
             ctx.log("playhead " + at + ", window [" + effect.time() + ", " + effect.endTime() + "), particles " + live);
             return live > 0 && at >= effect.time() && at < effect.endTime();
+        });
+        // Unreal's TimedNiagaraEffectAdvanced: the window's normalized progress is written into the
+        // fx's slot on every tick of the window, so two samples apart read as rising within [0, 1]
+        s.timeoutMs(5_000).waitUntil("the window's progress is being written into the fx's slot, and rising", ctx -> {
+            var effects = liveEffects(ctx);
+            if (effects == null || effects.all().isEmpty()) {
+                return false;
+            }
+            var instance = effects.all().get(0);
+            String object = ctx.get(PROGRESS_OBJECT);
+            String slot = ctx.get(PROGRESS_SLOT);
+            Object value = instance.slotValue(object, slot);
+            float last = ctx.get(PROGRESS_LAST);
+            float now = value instanceof Number number ? number.floatValue() : Float.NaN;
+            ctx.log("slot " + object + "/" + slot + " (" + instance.slotType(object, slot) + ") reads " + value + ", last " + last);
+            boolean rising = !Float.isNaN(now) && now > last && now >= 0f && now <= 1f;
+            ctx.put(PROGRESS_LAST, now);
+            return rising && last >= 0f;
         });
         // ⚠️ Pause FIRST, then photograph the frozen pose, then WAIT for the effect to show. The
         // count above says the fx's objects were emitted, not that a single particle has been drawn

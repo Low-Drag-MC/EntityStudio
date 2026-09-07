@@ -5,8 +5,11 @@ import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
+import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -124,8 +127,64 @@ public final class FxInstance implements com.lowdragmc.entitystudio.runtime.fx.F
         if (binding == null) {
             return false;
         }
-        binding.slot(target(object)).setRaw(value);
+        binding.slot(target(object)).setRaw(coerce(binding.type, value));
         return true;
+    }
+
+    /**
+     * A number arriving for a slot is given the slot's own numeric type: a script's float into an
+     * int slot would otherwise sit in the slot as a Float and fail the first read.
+     */
+    private static Object coerce(ConfigValueType type, Object value) {
+        if (!(value instanceof Number number)) {
+            return value;
+        }
+        return switch (type) {
+            case INT -> number.intValue();
+            case FLOAT -> number.floatValue();
+            case BOOL -> number.floatValue() != 0f;
+            default -> value;
+        };
+    }
+
+    /** The names of the running FX's objects, in the order the FX editor lists them; empty before it plays. */
+    public List<String> objectNames() {
+        FXRuntime runtime = executor == null ? null : executor.getRuntime();
+        if (runtime == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (IFXObject object : runtime.objects.values()) {
+            names.add(object.name());
+        }
+        return names;
+    }
+
+    /** The runtime slots {@code object}'s kind offers, as the dotted keys {@link #set} takes; empty for no such object. */
+    public List<String> slotPaths(String object) {
+        FXObject target = target(object);
+        if (target == null) {
+            return List.of();
+        }
+        List<String> paths = new ArrayList<>();
+        for (RuntimeBinding binding : target.getFXObjectType().runtimeBindings()) {
+            paths.add(binding.path);
+        }
+        return paths;
+    }
+
+    /** The slot's kind, or null for no such slot. */
+    @Nullable
+    public ConfigValueType slotType(String object, String path) {
+        RuntimeBinding binding = binding(object, path);
+        return binding == null ? null : binding.type;
+    }
+
+    /** What the slot reads right now — the override if one is set, else the authored value; null for no such slot. */
+    @Nullable
+    public Object slotValue(String object, String path) {
+        RuntimeBinding binding = binding(object, path);
+        return binding == null ? null : binding.slot(target(object)).get();
     }
 
     /** Hands the slot back to its authored value. */

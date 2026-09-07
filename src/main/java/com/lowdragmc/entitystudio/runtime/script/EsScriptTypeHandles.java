@@ -26,11 +26,15 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle COMPONENT = TypeHandleHelpers.fromType(ESComponent.class, "ESComponent");
     /** A timer on the tree, by handle — what {@code Set Timer by Event} returns and {@code Clear Timer} takes. */
     public static final TypeHandle TIMER = TypeHandleHelpers.fromType(ESTimers.Handle.class, "Timer Handle");
+    /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
+    public static final TypeHandle FX = TypeHandleHelpers.fromType(
+            com.lowdragmc.entitystudio.runtime.fx.FxHandle.class, "FX Instance");
 
     static {
         TypeHandleHelpers.setCustomColor(OBJECT, 0xFF6FB3E8);
         TypeHandleHelpers.setCustomColor(COMPONENT, 0xFF8FD18F);
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
+        TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
     }
 
     /** Forces the class to load, so the colours are set before the first graph is drawn — and the asset handles with it. */

@@ -1168,10 +1168,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
                 isDedicatedServer());
         var env = current.instance().notifyEnvironment();
         env.setClientSide(host != null && host.level().isClientSide());
-        // where the bones are, for a notify that attaches something to one; and whatever a preview
-        // installed for its notifies — re-applied here because the instance, and so its
-        // environment, is rebuilt whenever the blueprint is
+        // where the bones are, for a notify that attaches something to one; the graph's named
+        // curves, for one that forwards them; and whatever a preview installed for its notifies —
+        // re-applied here because the instance, and so its environment, is rebuilt whenever the
+        // blueprint is
         env.setBones(bones);
+        var graph = current.instance();
+        env.setCurves(name -> graph.curveIndex(name) < 0 ? Float.NaN : graph.curveValue(name));
         for (var service : notifyServices.entrySet()) {
             putServiceInto(env, service.getKey(), service.getValue());
         }

@@ -259,6 +259,25 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/runtime/prefab/PrefabInstance.java",
      "            for (Runnable listener : listeners) {\n                listener.run();\n            }\n",
      ""),
+
+    # ---- the advanced timed effect (doc 27 §9.5): what the window writes into the fx every tick
+    ("*TimedEffectAdvancedTest*",
+     "the progress is written whether or not anyone asked for it",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "        if (progress != Progress.NONE && !progressPath.isEmpty()) {\n",
+     "        if (!progressPath.isEmpty()) {\n"),
+
+    ("*TimedEffectAdvancedTest*",
+     "a curve the pose has not got is written as NaN",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "            if (!Float.isNaN(value)) {\n                fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n            }\n",
+     "            fx.set(i < curveObjects.length ? curveObjects[i] : \"\", path, value);\n"),
+
+    ("*TimedEffectAdvancedTest*",
+     "reverse progress counts up like forward",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
+     "        return mode == Progress.REVERSE ? 1f - progress : progress;\n",
+     "        return progress;\n"),
 ]
 
 

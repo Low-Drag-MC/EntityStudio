@@ -102,6 +102,11 @@ public final class NotifyContext {
         return env;
     }
 
+    /** Shorthand for {@code env().curves().curve(name)}: the pose's curve, or {@code NaN} when it has none by that name. */
+    public float curve(String name) {
+        return env.curves().curve(name);
+    }
+
     /** Shorthand for {@code env().bones()}. */
     public BoneLocator bones() {
         return env.bones();
