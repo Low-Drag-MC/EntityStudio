@@ -101,6 +101,19 @@ public class InspectorComponentScenario implements UIScenario {
 
         // ---- the switch is on the bar ----
         s.group("the component switch lives on the header bar", g -> g
+                // Unity's header order: the kind's icon first, then the switch, then the name — the
+                // icon is the same picture the Add Component library shows for the kind
+                .check("the bar opens with the kind's icon, before the switch", ctx -> {
+                    var icon = ctx.el("#es_component_icon_" + PRESENT).element();
+                    var toggle = ctx.el("#es_component_enabled_" + PRESENT).element();
+                    var bar = icon.getParent();
+                    int iconAt = bar.getChildren().indexOf(icon);
+                    int toggleAt = bar.getChildren().indexOf(toggle);
+                    ctx.log("icon at " + iconAt + ", switch at " + toggleAt + " of " + bar.getChildren().size()
+                            + ", icon " + icon.getSizeWidth() + "x" + icon.getSizeHeight());
+                    return iconAt == 1 && toggleAt == 2 && bar == toggle.getParent()
+                            && icon.isDisplayed() && icon.getSizeWidth() > 0 && icon.getSizeHeight() > 0;
+                })
                 .check("it starts on", ctx -> component(ctx, PRESENT).isEnabled())
                 .step("remember how many groups are unfolded", ctx ->
                         ctx.put(UNFOLDED, unfoldedGroups(ctx)))

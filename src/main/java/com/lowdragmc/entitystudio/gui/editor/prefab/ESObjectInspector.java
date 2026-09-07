@@ -159,12 +159,17 @@ public class ESObjectInspector implements IConfigurable {
      * <p>⚠️ <b>The bar itself listens for MOUSE_DOWN and folds the group.</b> Anything put on it must
      * stop that event, or pressing the switch also folds away the component you were about to look at.
      *
-     * <p>The ids are keyed by component type, which is unique per object for every type that ships —
-     * a kind that declares {@link ESComponentType#allowMultiple()} would produce two rows with one id.
-     * That is a loud failure rather than a quiet one: the UI test's element query rejects a selector
-     * that matches more than one thing.
+     * <p>The ids are keyed by component type, and for a kind that declares
+     * {@link ESComponentType#allowMultiple()} the second and later of that kind on the object take
+     * an ordinal ({@code _2}, {@code _3}…) — a script, an input context, an FX player. The first keeps
+     * the bare id, so a test of a single component reads as before.
+     *
+     * <p>The bar opens with the kind's icon, the way Unity's component header does: the same picture
+     * the Add Component library and the Hierarchy row show for it, so a component is recognised by
+     * shape before its name is read.
      */
     private void decorateComponentBar(ConfiguratorGroup group, ESComponent component) {
+        String idKey = componentIdKey(component);
         // ⚠️ The name has to give way, or it pushes the trailing button off the pane. A group's label
         // sizes to its text, so in a narrow Inspector "Skinned Mesh Renderer" ran past the right edge
         // and took the "..." with it — the menu was not merely hard to hit, it was outside the panel.
@@ -206,6 +211,17 @@ public class ESObjectInspector implements IConfigurable {
             }
         });
 
+        // [arrow][icon][switch][name] — Unity's order. The icon is the kind's, as the Hierarchy row
+        // draws it; square, as tall as the bar's row
+        UIElement icon = new UIElement().layout(layout -> {
+            layout.setAspectRatio(1);
+            layout.height(10);
+            layout.marginRight(2);
+        }).style(style -> style.backgroundTexture(
+                com.lowdragmc.entitystudio.client.prefab.ComponentIcons.of(component.componentType())));
+        icon.setId("es_component_icon_" + idKey);
+        group.lineContainer.addChildAt(icon, 1);
+
         var toggle = new Toggle()
                 .setOn(component.isEnabled(), false)
                 .setText("");
@@ -215,9 +231,9 @@ public class ESObjectInspector implements IConfigurable {
         toggle.style(style -> style.appendTooltipsString(
                 "es.component.enabled", "es.component.enabled.tips"));
         // addressable, so a UI test presses the actual switch rather than calling setEnabled
-        toggle.setId("es_component_enabled_" + component.type());
+        toggle.setId("es_component_enabled_" + idKey);
         stopFoldingTheGroup(toggle);
-        group.lineContainer.addChildAt(toggle, 1);
+        group.lineContainer.addChildAt(toggle, 2);
 
         var overflow = new Button().setText("...", false);
         overflow.layout(layout -> {
@@ -225,9 +241,30 @@ public class ESObjectInspector implements IConfigurable {
             layout.height(12);
         });
         overflow.setOnClick(e -> showComponentMenu(overflow, component, e.x, e.y));
-        overflow.setId("es_component_menu_" + component.type());
+        overflow.setId("es_component_menu_" + idKey);
         stopFoldingTheGroup(overflow);
         group.lineContainer.addChild(overflow);
+    }
+
+    /**
+     * The type id, plus an ordinal for the second and later component of that type on the object —
+     * what tells two FX players' switches apart. Position among its own kind, not among all
+     * components, so moving an unrelated component above it does not rename it.
+     */
+    static String componentIdKey(ESComponent component) {
+        ESObject owner = component.owner();
+        int ordinal = 0;
+        if (owner != null) {
+            for (ESComponent other : owner.components()) {
+                if (other == component) {
+                    break;
+                }
+                if (other.componentType() == component.componentType()) {
+                    ordinal++;
+                }
+            }
+        }
+        return ordinal == 0 ? component.type() : component.type() + "_" + (ordinal + 1);
     }
 
     private static void stopFoldingTheGroup(UIElement element) {

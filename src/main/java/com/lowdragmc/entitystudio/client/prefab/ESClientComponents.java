@@ -41,10 +41,14 @@ public final class ESClientComponents {
         // Idempotent, so saying it here costs a boolean.
         com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents.register();
         // the client-only types: presentation, and nothing a server could do with them
+        // several per object, as Unreal hangs several Niagara components off one actor: one player
+        // per effect, each with its own switch — the registry of live effects is keyed by the
+        // component instance, so nothing merges them
         ESComponents.register(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.of(
                         com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE,
                         com.lowdragmc.entitystudio.client.fx.FXPlayerComponent::new)
-                .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING));
+                .category(com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.RENDERING)
+                .allowMultiple());
         ComponentIcons.register(ESComponents.of(com.lowdragmc.entitystudio.client.fx.FXPlayerComponent.TYPE),
                 Icons.GRADIENT);
         // by type object, not by string: a typo used to mean "silently never drawn", and the two

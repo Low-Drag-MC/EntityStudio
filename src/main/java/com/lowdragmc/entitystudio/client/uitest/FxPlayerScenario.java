@@ -88,6 +88,37 @@ public class FxPlayerScenario implements UIScenario {
                     return player.isPlaying() && player.fxInstance() == null;
                 });
 
+        // ---- 1b. and a second one beside it: several effects on one object are several players,
+        // as Unreal hangs several Niagara components off one actor. The library used to hide a kind
+        // once the object had one, with no greyed entry and no explanation.
+        EsUiTest.clickPoint(s, "open the Add Component library again", EsUiTest.at("#es_add_component"));
+        s.settleMs(400)
+                .awaitElement("#es_add_component_search")
+                .typeInto("#es_add_component_search", "fx")
+                .settleMs(400)
+                .check("FX Player is still on offer with one already on the object", ctx ->
+                        ctx.count("#es_found_" + FXPlayerComponent.TYPE) == 1);
+        doubleClick(s, "pick it a second time", "#es_found_" + FXPlayerComponent.TYPE);
+        s.settleMs(600)
+                .check("the object carries two players", ctx -> players(ctx).size() == 2)
+                // the second header's controls have their own ids, or a test could not tell the two
+                // switches apart — and the Inspector's element query rejects a selector that matches two
+                .check("and the Inspector tells their headers apart", ctx -> {
+                    int first = ctx.count("#es_component_enabled_" + FXPlayerComponent.TYPE);
+                    int second = ctx.count("#es_component_enabled_" + FXPlayerComponent.TYPE + "_2");
+                    int icons = ctx.count("#es_component_icon_" + FXPlayerComponent.TYPE)
+                            + ctx.count("#es_component_icon_" + FXPlayerComponent.TYPE + "_2");
+                    ctx.log("switch ids: first " + first + ", second " + second + ", icons " + icons);
+                    return first == 1 && second == 1 && icons == 2;
+                });
+        EsUiTest.clickPoint(s, "open the second player's menu", EsUiTest.at("#es_component_menu_" + FXPlayerComponent.TYPE + "_2"));
+        s.settleMs(300).awaitElement("#es_menu_remove_component");
+        EsUiTest.clickPoint(s, "remove it", EsUiTest.at("#es_menu_remove_component"));
+        s.settleMs(500)
+                .check("one player is left, the first", ctx -> players(ctx).size() == 1
+                        && ctx.count("#es_component_enabled_" + FXPlayerComponent.TYPE) == 1
+                        && ctx.count("#es_component_enabled_" + FXPlayerComponent.TYPE + "_2") == 0);
+
         // ---- 2. play a real FX at the object in the preview
         s.step("point it at the test fx and play", ctx -> {
             FXPlayerComponent player = player(ctx);
@@ -184,13 +215,19 @@ public class FxPlayerScenario implements UIScenario {
 
     @Nullable
     private static FXPlayerComponent player(TestContext ctx) {
+        List<FXPlayerComponent> players = players(ctx);
+        return players.isEmpty() ? null : players.get(0);
+    }
+
+    private static List<FXPlayerComponent> players(TestContext ctx) {
         ESObject emitter = ctx.get(EMITTER);
+        List<FXPlayerComponent> out = new ArrayList<>();
         for (ESComponent component : emitter.components()) {
             if (component instanceof FXPlayerComponent player) {
-                return player;
+                out.add(player);
             }
         }
-        return null;
+        return out;
     }
 
     private static <T> List<T> rows(TestContext ctx, Class<T> type) {
