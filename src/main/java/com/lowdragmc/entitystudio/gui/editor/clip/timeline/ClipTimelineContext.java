@@ -29,9 +29,9 @@ public interface ClipTimelineContext {
     /** Height the expanded row pair opens to by default. */
     float EXPANDED_HEIGHT = 64f;
     /**
-     * Pixel radius that counts as a hit on a point marker — a notify, a keyframe dot, a tangent
-     * handle. Photon's {@code KEY_HIT_PX}: point markers are drawn and hit-tested by distance from
-     * the cursor, not turned into elements with bounds.
+     * Pixel radius that counts as a hit on a keyframe dot or a tangent handle inside an expanded
+     * curve box — Photon's {@code KEY_HIT_PX}. A lane's notifies, sections and markers are elements
+     * with bounds of their own ({@link PointLaneEditor#POINT_WIDTH}).
      */
     float KEY_HIT_PX = 4f;
     /** A collapsed lane's background, and the tint laid over it while its row is selected. */
@@ -208,9 +208,8 @@ public interface ClipTimelineContext {
      * re-run the same callbacks instead of tearing the tree down and building it again — which is
      * also the only way the element under the cursor survives the drag it is in the middle of.
      *
-     * <p>Only things that are elements register here: keyframes and tangent handles inside an
-     * expanded curve box. Point markers on a collapsed lane are drawn, so they have nothing to
-     * reposition.
+     * <p>Every lane item registers here: a notify, a window, a section, a marker, and the keyframes
+     * and tangent handles inside an expanded curve box. Registrations are dropped on every rebuild.
      */
     void registerLaneItem(UIElement element, Runnable reposition);
 

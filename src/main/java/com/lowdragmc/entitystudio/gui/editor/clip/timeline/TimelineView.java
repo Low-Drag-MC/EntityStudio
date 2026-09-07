@@ -462,9 +462,10 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * the UI's back; ours are <b>derived</b> from the document, so record mode writing a correction
      * on a joint that had none adds a row nobody asked for.
      *
-     * <p>⚠️ Neither of them looks at a lane's <i>contents</i>. A lane draws its notifies and its
-     * keyframe dots straight from the model every frame, so adding one changes nothing structural
-     * and costs no rebuild — which is the whole reason point markers are drawn rather than built.
+     * <p>A lane's <i>contents</i> are the row's own business, through the same {@code isBoxStale}:
+     * a point lane answers true when its item set is not the document's (an add, a delete, a
+     * paste, an undo) and false for a drag, which only moves what is already there — so a drag
+     * costs no rebuild and an add costs exactly one.
      */
     private void syncRowStructure() {
         String keys = rowKeys();

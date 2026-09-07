@@ -3,11 +3,17 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -19,31 +25,44 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import static com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext.safeKey;
+
 /**
- * A lane of <b>named points in time</b> — and, for a lane that has them, <b>windows</b> with a
- * draggable end — that can be selected, marquee-selected, dragged as a group and deleted: the
+ * A lane of <b>named points in time</b> — and, for a lane that has them, <b>windows</b> with two
+ * draggable ends — that can be selected, marquee-selected, dragged as a group and deleted: the
  * widget the Notifies lanes, the Sync Markers lane and the montage's Sections lane all are.
  *
- * <p><b>Copied from Photon's {@code SignalTrackEditor}</b>: structure, hit testing, drag
- * bookkeeping and undo shape all follow it. The end-handle drag is Photon's clip edge resize
- * ({@code AnimationTrackEditor.edgeMode} / {@code onClipDrag}, mode 2) applied to a drawn bar:
- * grab within {@code KEY_HIT_PX} of the end, snap the new end against everything but the bar
- * itself, never shorter than zero. ⚠️ A deliberate departure from Photon's "a thing with a size is
- * an element" rule: a window here shares one lane with points and has to take part in the same
- * multi-select, marquee, group drag and copy/paste — its only extra affordance is the end handle,
- * which is a distance hit like the point's own.
+ * <p><b>Every point and every window is an element</b>, laid out absolutely in the lane and
+ * repositioned through {@link ClipTimelineContext#registerLaneItem} — Photon's clip
+ * ({@code ClipTrackEditor.createClipElement}), and Persona's {@code SAnimNotifyNode}. The rules are
+ * theirs:
  *
- * <p>⚠️ <b>Points are drawn, not elements.</b> An earlier version made each notify a
- * {@code UIElement}; that is what cost it multi-select, marquee and group drag, and gave it a marker
- * that could not be clicked on the frame a rebuild happened, because it had not been laid out yet.
- * Photon says so in one line: <i>"signals are drawn each frame, not built elements → no rebuild
- * needed"</i>. The consequence for tests is that a scenario has to ask the model what is selected
- * rather than count elements — see {@link #selectionOf}.
+ * <ul>
+ *   <li>a window's two ends, {@link #EDGE_PX} wide, change its length — the left end moves the
+ *       start with the end fixed, the right end the end with the start fixed
+ *       ({@code SAnimNotifyNode::DurationHandleHitTest}); the body between them <b>selects and
+ *       moves</b>; a point is all body;</li>
+ *   <li>selection happens on mouse-down; Ctrl / Shift toggle membership and start no drag; a
+ *       plain click inside a multi-selection keeps it whole for the drag and narrows to the one
+ *       point on release (Persona's mouse-up rule);</li>
+ *   <li>a box select starts on the lane's empty space only — an item stops the press — and takes
+ *       every item whose extent it crosses, on every row it crosses;</li>
+ *   <li>the right button on an item is the item's menu, on empty space the lane's "add here".</li>
+ * </ul>
+ *
+ * <p>An earlier version drew the points instead and hit-tested them by distance from the cursor,
+ * which made the middle of a window nothing at all: a press there fell through to the lane, became
+ * an empty box select and cleared the selection. It was drawn because a first element version had
+ * lost multi-select, marquee and group drag, and had a marker that could not be clicked on the
+ * frame a rebuild made it. Those are answered here without giving the elements up: the selection
+ * lives in the model ({@link PointUIState#selected}), the marquee is the lane's, a drag moves
+ * every selected item by repositioning — never rebuilding — and the lane rebuilds itself only when
+ * its item <b>set</b> changes ({@link #isBoxStale}), not on a drag.
  *
  * <h2>Why this is a base class rather than two files</h2>
  *
  * <p>Because it was two files for about an hour, and this project has already paid once for two
- * copies of one composition. Everything below is lane mechanics — pixels, hit radii, drag anchors,
+ * copies of one composition. Everything below is lane mechanics — pixels, grab zones, drag anchors,
  * marquee rectangles, undo snapshots — and none of it knows or cares whether the point it is moving
  * makes something happen when the playhead crosses it. That difference lives entirely in the
  * handful of abstract methods, and it is the only difference there is.
@@ -56,6 +75,16 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     protected static final int TICK_LINE = 0x66FFFFFF;
     protected static final int TICK_LINE_SELECTED = 0xFFFFFFFF;
     protected static final int POINT_SELECTED = 0xFFFFFFFF;
+    /** A point marker's element: the 5px square with two pixels of grab either side. */
+    public static final float POINT_WIDTH = 9f;
+    /** Photon's {@code EDGE_PX}: pixels from a window's end that count as a resize grab. */
+    public static final float EDGE_PX = 4f;
+    /** A window is never narrower than this on screen, or it could not be grabbed at all. */
+    private static final float MIN_WINDOW_WIDTH = 2f;
+
+    private static final int DRAG_MOVE = 0;
+    private static final int DRAG_LEFT = 1;
+    private static final int DRAG_RIGHT = 2;
 
     /** Everything a lane of draggable points has to remember between frames. */
     public static class PointUIState<T> extends ClipTrackUIState {
@@ -77,9 +106,14 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         final Map<T, Float> dragOrigins = new HashMap<>();
         @Nullable
         Object dragSnapshot;
-        // end-handle drag (a window's duration)
+        // an end drag (a window's start or end)
         @Nullable
         T resizing;
+        int resizeMode;
+        float resizeFixedEnd;
+        float resizeGrabOffset;
+        /** The points the lane's elements were built for — a different set means a rebuild. */
+        final Set<T> built = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     }
 
     @Override
@@ -99,8 +133,13 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         return 0f;
     }
 
-    /** Sets a window's length — the far end of an end-handle drag. Only a lane with windows overrides. */
+    /** Sets a window's length — the far end of an end drag. Only a lane with windows overrides. */
     protected void resizePoint(TimelineDocument document, T point, float duration) {
+    }
+
+    /** The shortest a window may be dragged to — what the document itself clamps at. */
+    protected float minDuration() {
+        return 0f;
     }
 
     /** Extra entries for the lane's right-click menu — lane management, for a lane that has any. */
@@ -108,7 +147,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
                                   ClipTrackUIState state) {
     }
 
-    /** Shown beside the point while Ctrl is held, and as the first tooltip line. */
+    /** Inside a window; beside a point while Ctrl is held; the first tooltip line. */
     protected abstract String labelOf(T point);
 
     /**
@@ -123,7 +162,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         return labelOf(point);
     }
 
-    /** Whether the label is drawn without Ctrl — a lane whose points are known by name, like sections. */
+    /** Whether a point's label is drawn without Ctrl — a lane whose points are known by name, like sections. */
     protected boolean alwaysLabelled() {
         return false;
     }
@@ -195,7 +234,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     protected abstract String moveKey();
 
-    /** History label for an end-handle drag. Only meaningful for a lane with windows. */
+    /** History label for an end drag. Only meaningful for a lane with windows. */
     protected String resizeKey() {
         return moveKey();
     }
@@ -215,6 +254,10 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     // ---- lane ----------------------------------------------------------------------------------
 
+    /**
+     * The lane: empty space that starts a box select, takes the "add here" menu and adds on a
+     * double click — and one child element per point, which stop every press of their own.
+     */
     @Override
     @SuppressWarnings("unchecked")
     public UIElement buildLane(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
@@ -223,154 +266,295 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         // overlay texture escapes its own element's overflow scissor, so a rectangle dragged past
         // the bottom of this lane spilled out and was painted over by the rows below it. See
         // ClipTimelineContext.setMarquee.
-        UIElement lane = laneShell(ctx, track, laneId(),
-                (graphics, x, y, w, h) -> drawPoints(ctx, graphics, track, st, x, y, w, h));
-        lane.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onHoverTooltips(ctx, track, lane, e));
-        lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onMouseDown(ctx, track, st, e));
-        lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onDoubleClick(ctx, track, st, e));
+        UIElement lane = laneShell(ctx, track, laneId(), (graphics, x, y, w, h) -> { });
+        lane.addEventListener(UIEvents.MOUSE_DOWN, e -> onLaneMouseDown(ctx, track, st, e));
+        lane.addEventListener(UIEvents.DOUBLE_CLICK, e -> onLaneDoubleClick(ctx, track, st, e));
         lane.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
             if (st.marquee) {
                 st.mX1 = e.x;
                 st.mY1 = e.y;
                 ctx.setMarquee(st.mX0, st.mY0, st.mX1, st.mY1);
-            } else if (st.resizing != null) {
-                updateResize(ctx, st, e);
-            } else if (st.dragging) {
-                updateDrag(ctx, st, e);
             }
         });
         lane.addEventListener(UIEvents.DRAG_END, e -> {
             if (st.marquee) {
                 finishMarquee(ctx, track, st);
-            } else if (st.resizing != null) {
-                endResize(ctx, st);
+            }
+        });
+        st.built.clear();
+        int index = 0;
+        for (T point : points(ctx, track)) {
+            lane.addChild(createItem(ctx, track, st, point, index++));
+            st.built.add(point);
+        }
+        return lane;
+    }
+
+    /**
+     * The lane is stale when its item <b>set</b> is not the document's — a point added by the menu,
+     * a paste, a Delete, an undo, a notify moved to another track. Polled by the host every tick;
+     * a drag re-sorts the list without changing the set, so it costs no rebuild.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public boolean isBoxStale(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
+        PointUIState<T> st = (PointUIState<T>) state;
+        List<T> now = points(ctx, track);
+        if (now.size() != st.built.size()) {
+            return true;
+        }
+        for (T point : now) {
+            if (!st.built.contains(point)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---- an item ------------------------------------------------------------------------------
+
+    /**
+     * One point or window as an element: absolutely positioned, repositioned by the host on zoom,
+     * pan and drag, drawn every frame from the model so a selection or a colour change costs no
+     * rebuild either.
+     */
+    private UIElement createItem(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point, int index) {
+        UIElement element = new UIElement();
+        // ⚠️ NOT under the lane's own id: a test finds the lanes by that prefix, and an item id
+        // that started with it read as one more lane
+        element.setId(ctx.idPrefix() + "_item_" + safeKey(track) + "_" + index);
+        element.addClass("es-clip-lane-item");
+        element.setOverflowVisible(false);
+        element.layout(l -> {
+            l.positionType(TaffyPosition.ABSOLUTE);
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+        });
+        Runnable reposition = () -> layoutItem(ctx, element, point);
+        reposition.run();
+        ctx.registerLaneItem(element, reposition);
+        element.style(style -> style
+                .backgroundTexture((graphics, mx, my, x, y, w, h, partialTick) ->
+                        drawItem(ctx, st, point, graphics, x, y, w, h))
+                .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) ->
+                        drawItemOverlay(ctx, point, graphics, mx, my, x, y, w, h, partialTick)));
+        if (durationOf(point) > 0f) {
+            // the name inside the bar, as Photon's clip label and Persona's state node: live on the
+            // model, clipped by the bar, rolled on hover when it does not fit
+            Label label = new Label();
+            label.bindDataSource(SupplierDataSource.of(() -> Component.literal(labelOf(point))));
+            label.textStyle(style -> style.textColor(ColorPattern.WHITE.color));
+            ClipTimelineContext.styleLabel(label);
+            label.layout(l -> l.flex(1).heightPercent(100).marginLeft(3));
+            element.addChild(label);
+        }
+        element.addEventListener(UIEvents.HOVER_TOOLTIPS, e -> onItemTooltips(point, e));
+        element.addEventListener(UIEvents.MOUSE_DOWN, e -> onItemMouseDown(ctx, track, st, point, element, e));
+        // a double click on an item is not a double click on the lane's empty space
+        element.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
+        element.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, e -> {
+            if (st.resizing != null) {
+                updateResize(ctx, st, e);
+            } else if (st.dragging) {
+                updateDrag(ctx, st, e);
+            }
+        });
+        element.addEventListener(UIEvents.DRAG_END, e -> {
+            if (st.resizing != null) {
+                endResize(ctx, track, st);
             } else if (st.dragging) {
                 endDrag(ctx, track, st);
             }
         });
-        return lane;
+        return element;
     }
 
-    // ---- drawing -------------------------------------------------------------------------------
+    /**
+     * Where the element sits, from the model: a window from its start to its end, a point centred
+     * on its time. Lane-local x, which is what {@code layout.left} wants.
+     */
+    private void layoutItem(ClipTimelineContext ctx, UIElement element, T point) {
+        float duration = durationOf(point);
+        float start = ctx.timeToLocalX(timeOf(point));
+        if (duration > 0f) {
+            float width = Math.max(MIN_WINDOW_WIDTH, duration * ctx.scale());
+            element.layout(l -> {
+                l.left(start);
+                l.top(2f);
+                l.width(width);
+                l.height(ClipTimelineContext.ROW_HEIGHT - 4f);
+            });
+        } else {
+            element.layout(l -> {
+                l.left(start - POINT_WIDTH / 2f);
+                l.top(1f);
+                l.width(POINT_WIDTH);
+                l.height(ClipTimelineContext.ROW_HEIGHT - 2f);
+            });
+        }
+    }
 
     /**
-     * A 1px vertical tick plus a 5×5 square — exactly Photon's signal marker.
+     * A window: a bar in the point's colour at a third of its alpha with a 1px border, and a white
+     * border over it while selected (Photon's clip). A point: a 1px tick plus a 5×5 square — exactly
+     * Photon's signal marker.
      *
      * <p>All {@code drawSolidRect}: a 1-pixel rectangle is one pixel wide at any GUI scale, whereas
      * {@code drawLines} with a width of 1 is a quad that lands across two pixel rows as often as
      * one. That is the whole of "线好粗".
      */
-    private void drawPoints(ClipTimelineContext ctx, GuiGraphics graphics, ClipTrack track,
-                            PointUIState<T> st, float x, float y, float width, float height) {
-        boolean ctrl = Screen.hasControlDown();
-        float cy = y + height / 2f;
-        for (T point : points(ctx, track)) {
-            float sx = ctx.timeToScreenX(timeOf(point));
-            float duration = durationOf(point);
-            float ex = duration > 0f ? ctx.timeToScreenX(timeOf(point) + duration) : sx;
-            if (ex < x - 4 || sx > x + width + 4) {
-                continue;
+    private void drawItem(ClipTimelineContext ctx, PointUIState<T> st, T point, GuiGraphics graphics,
+                          float x, float y, float width, float height) {
+        boolean selected = st.selected.contains(point);
+        int colour = selected ? POINT_SELECTED : pointColour(ctx, point);
+        if (durationOf(point) > 0f) {
+            int fill = (pointColour(ctx, point) & 0x00FFFFFF) | 0x55000000;
+            DrawerHelper.drawSolidRect(graphics, x, y, width, height, fill);
+            DrawerHelper.drawBorder(graphics, x, y, width, height, pointColour(ctx, point), 1);
+            if (selected) {
+                DrawerHelper.drawBorder(graphics, x, y, width, height, POINT_SELECTED, 1);
             }
-            boolean selected = st.selected.contains(point);
-            int colour = selected ? POINT_SELECTED : pointColour(ctx, point);
-            if (duration > 0f) {
-                // the window: a bar the marker's colour at a third of its alpha, and an end tick
-                // an author can grab — Unreal draws a state notify the same way, as a filled span
-                // with its name at the start and a handle at the end
-                DrawerHelper.drawSolidRect(graphics, sx, cy - 3, Math.max(1f, ex - sx), 6,
-                        (colour & 0x00FFFFFF) | 0x55000000);
-                DrawerHelper.drawSolidRect(graphics, ex - 0.5f, y + 3, 1, height - 6,
-                        selected ? TICK_LINE_SELECTED : TICK_LINE);
-            }
-            DrawerHelper.drawSolidRect(graphics, sx - 0.5f, y + 2, 1, height - 4,
-                    selected ? TICK_LINE_SELECTED : TICK_LINE);
-            DrawerHelper.drawSolidRect(graphics, sx - 2.5f, cy - 2.5f, 5, 5, colour);
-            if (ctrl || alwaysLabelled()) {
-                DrawerHelper.drawText(graphics, labelOf(point), sx + 4, cy - 4, 1f, ColorPattern.WHITE.color);
-            }
+            return;
         }
+        float cx = x + width / 2f;
+        float cy = y + height / 2f;
+        DrawerHelper.drawSolidRect(graphics, cx - 0.5f, y + 1, 1, height - 2,
+                selected ? TICK_LINE_SELECTED : TICK_LINE);
+        DrawerHelper.drawSolidRect(graphics, cx - 2.5f, cy - 2.5f, 5, 5, colour);
     }
 
     /**
-     * The hovered point's name and time, through LDLib2's own tooltip layer.
+     * Over the item: a point's label beside it (with Ctrl, or always for a lane that says so), and
+     * Photon's left-right arrow at the cursor while it is over one of a window's ends.
+     */
+    private void drawItemOverlay(ClipTimelineContext ctx, T point, GuiGraphics graphics,
+                                 float mx, float my, float x, float y, float width, float height, float partialTick) {
+        if (durationOf(point) <= 0f) {
+            if (Screen.hasControlDown() || alwaysLabelled()) {
+                DrawerHelper.drawText(graphics, labelOf(point), x + width / 2f + 4, y + height / 2f - 4, 1f,
+                        ColorPattern.WHITE.color);
+            }
+            return;
+        }
+        if (!ctx.writable() || mx < x || mx > x + width || my < y || my > y + height) {
+            return;
+        }
+        float edge = edgeWidth(width);
+        if (mx <= x + edge || mx >= x + width - edge) {
+            Icons.ARROW_LEFT_RIGHT.draw(graphics, mx, my, mx - 5, my - 5, 10, 10, partialTick);
+        }
+    }
+
+    /** {@link #EDGE_PX}, or a third of a narrow window so its middle can always be grabbed. */
+    private static float edgeWidth(float width) {
+        return Math.min(EDGE_PX, width / 3f);
+    }
+
+    /**
+     * The item's name and time, through LDLib2's own tooltip layer.
      *
      * <p>⚠️ <b>Not drawn by hand in the overlay.</b> Photon draws its signal tooltip that way
-     * ({@code SignalTrackEditor.drawSignalTooltip}) and it has two faults this inherited verbatim.
-     * An overlay is painted by the element itself, so anything drawn later — the rows below, a
-     * floating panel — covers it. And an {@code overlayTexture} callback runs <b>every frame with
-     * the current cursor position whether or not the cursor is anywhere near this element</b>, so a
-     * hit test on x alone lit the tooltip from the far side of the editor. {@code HOVER_TOOLTIPS}
-     * fires only while this lane is the hovered element, which fixes the second by construction and
-     * hands the text to the tooltip layer, which fixes the first.
+     * ({@code SignalTrackEditor.drawSignalTooltip}) and it has two faults: an overlay is painted by
+     * the element itself, so anything drawn later covers it, and an {@code overlayTexture} callback
+     * runs every frame whether or not the cursor is near. {@code HOVER_TOOLTIPS} fires only while
+     * this item is the hovered element and hands the text to the tooltip layer.
      */
-    private void onHoverTooltips(ClipTimelineContext ctx, ClipTrack track, UIElement lane, UIEvent event) {
-        var ui = lane.getModularUI();
-        if (ui == null) {
-            return;
-        }
-        T hit = hitPoint(ctx, track, ui.getLastMouseX());
-        if (hit == null) {
-            hit = hitEnd(ctx, track, ui.getLastMouseX());
-        }
-        if (hit == null) {
-            return;
-        }
+    private void onItemTooltips(T point, UIEvent event) {
         event.hoverTooltips = new com.lowdragmc.lowdraglib2.gui.ui.event.HoverTooltips(
-                List.of(Component.literal(labelOf(hit)),
-                        Component.translatable(atKey(), String.format(Locale.ROOT, "%.3f", timeOf(hit)))),
+                List.of(Component.literal(labelOf(point)),
+                        Component.translatable(atKey(), String.format(Locale.ROOT, "%.3f", timeOf(point)))),
                 null, null, null);
     }
 
-    /** The point within {@link ClipTimelineContext#KEY_HIT_PX} of the cursor's x. */
-    @Nullable
-    protected T hitPoint(ClipTimelineContext ctx, ClipTrack track, float mouseX) {
-        T best = null;
-        float bestDist = ClipTimelineContext.KEY_HIT_PX + 1;
-        for (T point : points(ctx, track)) {
-            float d = Math.abs(mouseX - ctx.timeToScreenX(timeOf(point)));
-            if (d < bestDist) {
-                bestDist = d;
-                best = point;
+    // ---- interaction: an item -------------------------------------------------------------------
+
+    /**
+     * Photon's clip press ({@code ClipTrackEditor.createClipElement}): the right button is the
+     * item's menu; Ctrl / Shift toggle membership and start nothing; a plain press selects on the
+     * way down and then decides, from where in the element it landed, whether the drag that follows
+     * moves the item or one of a window's ends.
+     */
+    private void onItemMouseDown(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, T point,
+                                 UIElement element, UIEvent e) {
+        if (e.button == 1) {
+            if (ctx.writable()) {
+                selectOnly(ctx, track, st, point);
+                TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+                hitMenuEntries(menu, ctx, track, st, point);
+                extendLaneMenu(menu, ctx, track, st);
+                ctx.openMenu(e.x, e.y, menu);
             }
+            e.stopPropagation();
+            return;
         }
-        return best;
+        if (e.button != 0) {
+            return;
+        }
+        if (e.isShiftDown() || e.isCtrlDown()) {
+            // toggle membership, no drag — and every other row keeps its own: this is how a
+            // selection comes to span tracks, as Persona's does
+            ctx.setActiveTrack(track);
+            if (!st.selected.remove(point)) {
+                st.selected.add(point);
+            }
+            st.explicitSelection = !st.selected.isEmpty();
+            ctx.inspectSelection();
+            e.stopPropagation();
+            return;
+        }
+        if (!st.selected.contains(point)) {
+            // a plain click on something new: the timeline's ONE selection is replaced, on
+            // every row — a section, a segment or a notify on another track lets go
+            ctx.selectItemIn(track);
+            st.selected.clear();
+            st.selected.add(point);
+        } else {
+            // a plain click inside the selection keeps it whole (it may span rows): the drag
+            // that follows moves all of it
+            ctx.setActiveTrack(track);
+        }
+        st.explicitSelection = true;
+        ctx.inspectSelection();
+        if (!ctx.writable()) {
+            // selecting a read-only clip's point is fine; moving it is not, and it must not
+            // half-work — the document would change and only Save would refuse
+            e.stopPropagation();
+            return;
+        }
+        int mode = dragModeAt(element, point, e.x);
+        if (mode == DRAG_MOVE) {
+            beginDrag(ctx, st, point, e);
+        } else {
+            beginResize(ctx, st, point, mode, e);
+        }
+        element.startDrag(null, null);
+        e.stopPropagation();
     }
 
-    /** The window whose <b>end</b> is within {@link ClipTimelineContext#KEY_HIT_PX} of the cursor's x. */
-    @Nullable
-    protected T hitEnd(ClipTimelineContext ctx, ClipTrack track, float mouseX) {
-        T best = null;
-        float bestDist = ClipTimelineContext.KEY_HIT_PX + 1;
-        for (T point : points(ctx, track)) {
-            float duration = durationOf(point);
-            if (duration <= 0f) {
-                continue;
-            }
-            float d = Math.abs(mouseX - ctx.timeToScreenX(timeOf(point) + duration));
-            if (d < bestDist) {
-                bestDist = d;
-                best = point;
-            }
+    /** Photon's {@code dragMode}: the left {@link #EDGE_PX} of a window, its right, or the body. A point is all body. */
+    private int dragModeAt(UIElement element, T point, float mouseX) {
+        if (durationOf(point) <= 0f) {
+            return DRAG_MOVE;
         }
-        return best;
+        float width = element.getSizeWidth();
+        float local = mouseX - element.getPositionX();
+        float edge = edgeWidth(width);
+        if (local <= edge) {
+            return DRAG_LEFT;
+        }
+        return local >= width - edge ? DRAG_RIGHT : DRAG_MOVE;
     }
 
-    // ---- interaction ---------------------------------------------------------------------------
+    // ---- interaction: the lane's empty space ---------------------------------------------------
 
-    private void onMouseDown(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, UIEvent e) {
+    private void onLaneMouseDown(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, UIEvent e) {
         if (e.button == 1) {
             if (!ctx.writable()) {
                 return;
             }
-            T hit = hitPoint(ctx, track, e.x);
             TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-            if (hit != null) {
-                selectOnly(ctx, track, st, hit);
-                hitMenuEntries(menu, ctx, track, st, hit);
-            } else {
-                float at = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown());
-                addMenuEntries(menu, ctx, track, st, at);
-            }
+            float at = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown());
+            addMenuEntries(menu, ctx, track, st, at);
             extendLaneMenu(menu, ctx, track, st);
             ctx.openMenu(e.x, e.y, menu);
             e.stopPropagation();
@@ -379,72 +563,20 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         if (e.button != 0) {
             return;
         }
-        T hit = hitPoint(ctx, track, e.x);
-        if (hit == null && !e.isShiftDown() && !e.isCtrlDown()) {
-            // the end of a window is grabbed before empty space is: it is the one handle a bar
-            // has that a point does not, and it lives where a marquee would otherwise start
-            T end = hitEnd(ctx, track, e.x);
-            if (end != null) {
-                selectOnly(ctx, track, st, end);
-                if (ctx.writable()) {
-                    beginResize(ctx, st, end);
-                    e.currentElement.startDrag(null, null);
-                }
-                e.stopPropagation();
-                return;
-            }
-        }
-        if (hit != null) {
-            if (e.isShiftDown() || e.isCtrlDown()) {
-                // toggle membership, no drag — and every other row keeps its own: this is how a
-                // selection comes to span tracks, as Persona's does
-                ctx.setActiveTrack(track);
-                if (!st.selected.remove(hit)) {
-                    st.selected.add(hit);
-                }
-                st.explicitSelection = !st.selected.isEmpty();
-                ctx.inspectSelection();
-                e.stopPropagation();
-                return;
-            }
-            if (!st.selected.contains(hit)) {
-                // a plain click on something new: the timeline's ONE selection is replaced, on
-                // every row — a section, a segment or a notify on another track lets go
-                ctx.selectItemIn(track);
-                st.selected.clear();
-                st.selected.add(hit);
-            } else {
-                // a plain click inside the selection keeps it whole (it may span rows): the drag
-                // that follows moves all of it
-                ctx.setActiveTrack(track);
-            }
-            st.explicitSelection = true;
-            ctx.inspectSelection();
-            if (!ctx.writable()) {
-                // selecting a read-only clip's point is fine; moving it is not, and it must not
-                // half-work — the document would change and only Save would refuse
-                e.stopPropagation();
-                return;
-            }
-            beginDrag(ctx, st, hit, e);
-            e.currentElement.startDrag(null, null);
-            e.stopPropagation();
-        } else {
-            ctx.setActiveTrack(track);
-            st.marquee = true;
-            st.marqueeAdditive = e.isShiftDown() || e.isCtrlDown();
-            st.mX0 = e.x;
-            st.mX1 = e.x;
-            st.mY0 = e.y;
-            st.mY1 = e.y;
-            e.currentElement.startDrag(null, null);
-            e.stopPropagation();
-        }
+        ctx.setActiveTrack(track);
+        st.marquee = true;
+        st.marqueeAdditive = e.isShiftDown() || e.isCtrlDown();
+        st.mX0 = e.x;
+        st.mX1 = e.x;
+        st.mY0 = e.y;
+        st.mY1 = e.y;
+        e.currentElement.startDrag(null, null);
+        e.stopPropagation();
     }
 
     /** Double-clicking empty lane space adds a point there — Photon's discovery path. */
-    private void onDoubleClick(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, UIEvent e) {
-        if (!ctx.writable() || hitPoint(ctx, track, e.x) != null || hitEnd(ctx, track, e.x) != null) {
+    private void onLaneDoubleClick(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st, UIEvent e) {
+        if (!ctx.writable()) {
             return;
         }
         addAt(ctx, track, st, ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown()));
@@ -489,6 +621,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     // ---- the timeline-wide selection: what the host asks of every row ----------------------------
 
+    /** The box crossed this row: every window whose span and every point whose marker lies in it. */
     @Override
     @SuppressWarnings("unchecked")
     public boolean selectInRange(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state,
@@ -499,12 +632,15 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         for (T point : points(ctx, track)) {
             float sx = ctx.timeToScreenX(timeOf(point));
-            if (sx >= x0 && sx <= x1) {
+            float duration = durationOf(point);
+            float from = duration > 0f ? sx : sx - POINT_WIDTH / 2f;
+            float to = duration > 0f ? ctx.timeToScreenX(timeOf(point) + duration) : sx + POINT_WIDTH / 2f;
+            if (to >= x0 && from <= x1) {
                 st.selected.add(point);
             }
         }
         st.explicitSelection = !st.selected.isEmpty();
-        return false;   // drawn, not built
+        return false;   // selection is drawn from the model every frame; nothing to rebuild
     }
 
     @Override
@@ -535,7 +671,8 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
 
     /**
      * Moves the <b>whole selection</b> by the anchor's delta, clamped so the earliest stays at or
-     * after zero. Selecting five and dragging one has to move five.
+     * after zero, and repositions every item — no rebuild, which would destroy the element under
+     * the mouse. Selecting five and dragging one has to move five.
      */
     private void updateDrag(ClipTimelineContext ctx, PointUIState<T> st, UIEvent e) {
         T anchor = st.dragAnchor;
@@ -558,6 +695,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         for (var entry : st.dragOrigins.entrySet()) {
             movePoint(ctx.state().timelineDocument(), entry.getKey(), Math.max(0f, entry.getValue() + delta));
         }
+        ctx.refreshLaneLayout();
         ctx.refreshPreview();
         e.stopPropagation();
     }
@@ -597,31 +735,45 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         return total;
     }
 
-    // ---- end-handle drag (a window's duration) ------------------------------------------------
+    // ---- an end drag (a window's start or end) ----------------------------------------------------
 
-    private void beginResize(ClipTimelineContext ctx, PointUIState<T> st, T point) {
+    private void beginResize(ClipTimelineContext ctx, PointUIState<T> st, T point, int mode, UIEvent e) {
         st.resizing = point;
+        st.resizeMode = mode;
+        st.resizeFixedEnd = timeOf(point) + durationOf(point);
+        st.resizeGrabOffset = ctx.xToTime(e.x) - timeOf(point);
         st.dragSnapshot = snapshot(ctx.state().timelineDocument());
         ctx.beginScrub();
     }
 
     /**
-     * Moves the window's end to the cursor — Photon's resize-end ({@code onClipDrag}, mode 2):
-     * the start stays, the new end snaps against everything but this window's own edges, and the
-     * length never goes below zero, where a window becomes a point again.
+     * Photon's {@code onClipDrag}: the right end follows the cursor with the start fixed; the left
+     * end follows it with the <b>end</b> fixed, so the window shortens from the front — the new
+     * edge snaps against everything but this window's own edges, and the length never goes below
+     * what the document allows ({@link #minDuration}).
      */
     private void updateResize(ClipTimelineContext ctx, PointUIState<T> st, UIEvent e) {
         T point = st.resizing;
         if (point == null) {
             return;
         }
-        float end = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), Set.of(point));
-        resizePoint(ctx.state().timelineDocument(), point, Math.max(0f, end - timeOf(point)));
+        TimelineDocument document = ctx.state().timelineDocument();
+        if (st.resizeMode == DRAG_RIGHT) {
+            float end = ctx.snapKeyTime(ctx.xToTime(e.x), e.isCtrlDown(), Set.of(point));
+            resizePoint(document, point, Math.max(minDuration(), end - timeOf(point)));
+        } else {
+            float start = ctx.snapKeyTime(ctx.xToTime(e.x) - st.resizeGrabOffset, e.isCtrlDown(), Set.of(point));
+            start = Math.max(0f, Math.min(start, st.resizeFixedEnd - minDuration()));
+            movePoint(document, point, start);
+            resizePoint(document, point, Math.max(minDuration(), st.resizeFixedEnd - start));
+        }
+        ctx.refreshLaneLayout();
         ctx.refreshPreview();
         e.stopPropagation();
     }
 
-    private void endResize(ClipTimelineContext ctx, PointUIState<T> st) {
+    private void endResize(ClipTimelineContext ctx, ClipTrack track, PointUIState<T> st) {
+        T point = st.resizing;
         st.resizing = null;
         Object before = st.dragSnapshot;
         st.dragSnapshot = null;
@@ -632,7 +784,12 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         TimelineDocument document = ctx.state().timelineDocument();
         Object after = snapshot(document);
         if (sameTimes(before, after)) {
-            return;   // grabbed and let go
+            // grabbed and let go: a click on one of the window's ends, which is a click on the
+            // window — Persona's mouse-up rule applies as it does to a click on the body
+            if (point != null && totalSelected(ctx) > 1) {
+                selectOnly(ctx, track, st, point);
+            }
+            return;
         }
         ctx.pushApplied(resizeKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
     }
@@ -673,6 +830,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         st.explicitSelection = true;
         ctx.inspectSelection();
         ctx.refreshPreview();
+        ctx.requestRebuild();   // a new item is a new element
     }
 
     /** Removes the selection — this row's and its siblings' — as one history entry. */
@@ -691,6 +849,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         ctx.pushApplied(removeKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.clearInspection();
         ctx.refreshPreview();
+        ctx.requestRebuild();
     }
 
     @Override
@@ -714,7 +873,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         PointUIState<?> st = (PointUIState<?>) state;
         st.selected.clear();
         st.explicitSelection = false;
-        return false;   // points are drawn, so nothing has to be rebuilt
+        return false;   // the items draw their selection from the model, so nothing has to be rebuilt
     }
 
     // ---- copy / paste --------------------------------------------------------------------------
@@ -801,6 +960,7 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         ctx.pushApplied(addKey(), () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
         ctx.inspectSelection();
         ctx.refreshPreview();
+        ctx.requestRebuild();
         return true;
     }
 
@@ -866,12 +1026,9 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
     // ---- test hooks ----------------------------------------------------------------------------
 
     /**
-     * What this lane has selected — <b>the</b> way a scenario can ask, because the points are drawn.
-     *
-     * <p>An earlier version's tests counted marker <i>elements</i>, which is exactly what a test can
-     * do when point markers are elements, and exactly what made "is it selected" answerable by
-     * looking at the tree. Drawing them is the right call for the editor and it means a test has to
-     * ask the model instead. This is that seam, and it is the only reason it is public.
+     * What this lane has selected — the model's answer, which is the one that counts: the items
+     * draw their selected look from this set every frame, so an element that looks selected and
+     * is not in it cannot exist.
      */
     @SuppressWarnings("unchecked")
     public static <P> Set<P> selectionOf(ClipTrackUIState state) {

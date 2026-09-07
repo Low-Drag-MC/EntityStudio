@@ -91,6 +91,9 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String PAIR_BEFORE = "pair_before";
     private static final String BOX_FROM = "box_from";
     private static final String BOX_TO = "box_to";
+    private static final String WINDOW_ID = "window_id";
+    private static final String WINDOW_BEFORE = "window_before";
+    private static final String REBUILDS_AT = "rebuilds_at";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -525,7 +528,9 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("gizmo target with two selected = " + (target == null ? null : target.getClass().getSimpleName()));
                     return !(target instanceof NotifyOffsetHandle);
                 });
-        EsUiTest.clickPoint(s, "click the effect window alone again", ctx -> lanePoint(ctx, 0, effectNotify(ctx).time()));
+        // by its middle: the window is an element whose two ends are its resize grabs (§4e)
+        EsUiTest.clickPoint(s, "click the effect window alone again",
+                ctx -> lanePoint(ctx, 0, effectNotify(ctx).time() + effectNotify(ctx).duration() / 2f));
         s.settleMs(300)
                 .check("and the gizmo is back on it", ctx -> {
                     var target = view(ctx).preview().gizmoTarget();
@@ -878,6 +883,137 @@ public class NotifyTrackScenario implements UIScenario {
                 .check("only it went", ctx -> doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1
                         && doc(ctx).notifyById(ctx.get(SECOND_ID)) == null && placed(ctx).track() == 1);
 
+        // ---- 4e. A window is an ELEMENT — Persona's SAnimNotifyNode, Photon's clip: its body
+        // selects and moves it, its two ends change its length (the left with the end fixed), and
+        // the right button, a double click and a box over it are the item's, not the lane's. The
+        // earlier lane hit-tested by distance from the head, so a press on the middle of a window
+        // fell through to the lane, became an empty box select and CLEARED the selection — the
+        // user's "点击中间不行".
+        EsUiTest.rightClickPoint(s, "right-click free space on the first track for a window",
+                ctx -> lanePoint(ctx, 0, freeTimeOn(ctx, 0, PLACE_AT + 1f, 1f)));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify State...", "Add Notify State...");
+        s.settleMs(300);
+        clickMenuLeaf(s, "pick New Notify State...", "New Notify State...");
+        s.settleMs(400)
+                .step("give it a second of width, and remember it", ctx -> {
+                    ClipDocument.NotifyItem window = null;
+                    for (ClipDocument.NotifyItem item : doc(ctx).notifies()) {
+                        if (item.track() == 0 && item.isState() && item.id() != ctx.<Integer>get(PLACED_ID)) {
+                            window = item;
+                        }
+                    }
+                    ctx.require("a state landed on the first track", window != null);
+                    doc(ctx).setNotifyDuration(window, 1f);
+                    ctx.put(WINDOW_ID, window.id());
+                })
+                .settleMs(300)
+                .check("the timeline holds one element per notify, and the window's is as wide as its second", ctx -> {
+                    var items = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_item_notify");
+                    UIElement bar = windowElement(ctx);
+                    float expected = view(ctx).timeline().scale();
+                    ctx.log("items " + items.size() + " for " + doc(ctx).notifies().size() + " notifies; bar "
+                            + (bar == null ? "missing" : bar.getSizeWidth() + " wide, expected " + expected));
+                    return items.size() == doc(ctx).notifies().size() && bar != null
+                            && Math.abs(bar.getSizeWidth() - expected) < 2f;
+                })
+                .step("note the rebuild count", ctx -> ctx.put(REBUILDS_AT, view(ctx).timeline().rebuildCount()));
+        EsUiTest.clickPoint(s, "click the MIDDLE of the window", ctx -> windowPoint(ctx, 0.5f));
+        s.settleMs(200)
+                .check("the middle selects it, alone, and Details show it", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size()
+                            + ", pushed = " + (view(ctx).details().pushedConfigurable() != null));
+                    return selectedOn(ctx, 0).equals(java.util.Set.of(window(ctx))) && selectedOn(ctx, 1).isEmpty()
+                            && view(ctx).details().pushedConfigurable() != null;
+                })
+                .step("remember where it stands", ctx -> rememberWindow(ctx));
+        EsUiTest.drag(s, "drag it by its middle a quarter second later", ctx -> windowPoint(ctx, 0.5f),
+                ctx -> shifted(ctx, windowPoint(ctx, 0.5f), 0.25f));
+        s.settleMs(300)
+                .check("it moved and kept its length — and the drag cost no rebuild", ctx -> {
+                    float[] before = ctx.get(WINDOW_BEFORE);
+                    ClipDocument.NotifyItem window = window(ctx);
+                    ctx.log("time " + before[0] + " -> " + window.time() + ", duration " + before[1] + " -> " + window.duration()
+                            + ", rebuilds " + ctx.<Integer>get(REBUILDS_AT) + " -> " + view(ctx).timeline().rebuildCount());
+                    return window.time() - before[0] > 0.15f && Math.abs(window.duration() - before[1]) < 1e-3f
+                            && view(ctx).timeline().rebuildCount() == ctx.<Integer>get(REBUILDS_AT);
+                })
+                .step("remember where it stands", ctx -> rememberWindow(ctx));
+        EsUiTest.drag(s, "drag its RIGHT end half a second further", ctx -> windowEdgePoint(ctx, true),
+                ctx -> shifted(ctx, windowEdgePoint(ctx, true), 0.5f));
+        s.settleMs(300)
+                .check("it grew from the end; the start stayed", ctx -> {
+                    float[] before = ctx.get(WINDOW_BEFORE);
+                    ClipDocument.NotifyItem window = window(ctx);
+                    ctx.log("time " + before[0] + " -> " + window.time() + ", duration " + before[1] + " -> " + window.duration());
+                    return window.duration() - before[1] > 0.3f && Math.abs(window.time() - before[0]) < 1e-3f;
+                })
+                .step("remember where it stands", ctx -> rememberWindow(ctx));
+        EsUiTest.drag(s, "drag its LEFT end a quarter second later", ctx -> windowEdgePoint(ctx, false),
+                ctx -> shifted(ctx, windowEdgePoint(ctx, false), 0.25f));
+        s.settleMs(300)
+                .check("its start moved and its end stayed: the window shortened from the front", ctx -> {
+                    float[] before = ctx.get(WINDOW_BEFORE);
+                    ClipDocument.NotifyItem window = window(ctx);
+                    float endBefore = before[0] + before[1];
+                    ctx.log("time " + before[0] + " -> " + window.time() + ", end " + endBefore + " -> " + window.endTime());
+                    return window.time() - before[0] > 0.15f && Math.abs(window.endTime() - endBefore) < 1e-3f;
+                })
+                .step("double-click the middle of the window", ctx -> {
+                    float[] at = windowPoint(ctx, 0.5f);
+                    ctx.input().moveTo(at[0], at[1]);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                })
+                .settleMs(300)
+                .check("a double click on the window adds nothing on top of it", ctx -> {
+                    ctx.log("notifies = " + doc(ctx).notifies().size());
+                    return doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 2;
+                });
+        // a box that crosses the window's BODY and not its head still takes it: what a box select
+        // means for a thing with a size
+        s.step("start a box on empty space on the second track, under the window's far end", ctx -> {
+                    ClipDocument.NotifyItem window = window(ctx);
+                    float[] from = lanePoint(ctx, 1, window.time() + window.duration() * 0.9f);
+                    float x = from[0];
+                    ctx.require("nothing is drawn there", doc(ctx).notifies().stream().filter(n -> n.track() == 1)
+                            .noneMatch(n -> Math.abs(view(ctx).timeline().timeToScreenX(n.time()) - x) < 8f));
+                    ctx.put(BOX_FROM, from);
+                    ctx.input().moveTo(from[0], from[1]);
+                    ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+                    ctx.input().dragTo(from[0] - 3, from[1] - 2, Keys.MOUSE_LEFT);
+                })
+                .step("drag it up over the window's body, short of its head", ctx -> {
+                    float[] to = windowPoint(ctx, 0.6f);
+                    ctx.put(BOX_TO, to);
+                    ctx.input().dragTo(to[0], to[1], Keys.MOUSE_LEFT);
+                })
+                .step("release it", ctx -> {
+                    float[] to = ctx.get(BOX_TO);
+                    ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
+                }).settleMs(300)
+                .check("the box took the window by its body", ctx -> {
+                    ctx.log("selected on track 0 = " + selectedOn(ctx, 0).size() + ", on track 1 = " + selectedOn(ctx, 1).size());
+                    return selectedOn(ctx, 0).equals(java.util.Set.of(window(ctx))) && selectedOn(ctx, 1).isEmpty();
+                });
+        EsUiTest.rightClickPoint(s, "right-click the middle of the window", ctx -> windowPoint(ctx, 0.5f));
+        s.settleMs(300)
+                .check("the menu is the notify's own — Delete and Replace with — not the lane's Add", ctx -> {
+                    List<String> leaves = menuLeaves(ctx);
+                    List<String> branches = menuBranches(ctx);
+                    ctx.log("leaves " + leaves + ", branches " + branches);
+                    return leaves.stream().anyMatch(l -> l.startsWith("Delete"))
+                            && branches.stream().anyMatch(b -> b.startsWith("Replace with"))
+                            && branches.stream().noneMatch(b -> b.startsWith("Add Notify"));
+                });
+        clickMenuLeaf(s, "delete it from there", "Delete Selection");
+        s.settleMs(300)
+                .check("the window went, and the lane is back to the one placed notify", ctx ->
+                        doc(ctx).notifies().size() == ctx.<Integer>get(NOTIFIES_BEFORE) + 1
+                                && doc(ctx).notifyById(ctx.get(WINDOW_ID)) == null && placed(ctx).track() == 1);
+
         // ---- 5. removing an occupied track takes its notifies; undo brings both back
         EsUiTest.rightClickPoint(s, "right-click the second track's header", ctx -> headerPoint(ctx, 1));
         s.settleMs(300)
@@ -1153,6 +1289,64 @@ public class NotifyTrackScenario implements UIScenario {
         float y = row.getPositionY() + row.getSizeHeight() / 2f;
         ctx.log("track " + lane + " at " + time + "s draws at " + x + "," + y);
         return new float[]{x, y};
+    }
+
+    /** The window §4e adds on the first track. */
+    private static ClipDocument.NotifyItem window(TestContext ctx) {
+        ClipDocument.NotifyItem item = doc(ctx).notifyById(ctx.get(WINDOW_ID));
+        ctx.require("the window is in the document", item != null);
+        return item;
+    }
+
+    private static void rememberWindow(TestContext ctx) {
+        ctx.put(WINDOW_BEFORE, new float[]{window(ctx).time(), window(ctx).duration()});
+    }
+
+    /** A point inside the window, {@code fraction} of the way from its start to its end. */
+    private static float[] windowPoint(TestContext ctx, float fraction) {
+        ClipDocument.NotifyItem window = window(ctx);
+        return lanePoint(ctx, window.track(), window.time() + window.duration() * fraction);
+    }
+
+    /** A point inside one of the window's {@link PointLaneEditor#EDGE_PX} grab zones — a pixel and a half in from the end. */
+    private static float[] windowEdgePoint(TestContext ctx, boolean end) {
+        ClipDocument.NotifyItem window = window(ctx);
+        float[] at = lanePoint(ctx, window.track(), end ? window.endTime() : window.time());
+        at[0] += end ? -1.5f : 1.5f;
+        return at;
+    }
+
+    /** {@code at}, moved {@code seconds} along the timeline at its current scale. */
+    private static float[] shifted(TestContext ctx, float[] at, float seconds) {
+        return new float[]{at[0] + seconds * view(ctx).timeline().scale(), at[1]};
+    }
+
+    /** The window's own element: the lane item under its middle. */
+    @Nullable
+    private static UIElement windowElement(TestContext ctx) {
+        float[] middle = windowPoint(ctx, 0.5f);
+        for (UIElement item : EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_clip_item_notify")) {
+            if (middle[0] >= item.getPositionX() && middle[0] <= item.getPositionX() + item.getSizeWidth()
+                    && middle[1] >= item.getPositionY() && middle[1] <= item.getPositionY() + item.getSizeHeight()) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /** A time at or after {@code from} on track {@code lane} with nothing within {@code clear} seconds either side of the second after it. */
+    private static float freeTimeOn(TestContext ctx, int lane, float from, float clear) {
+        float t = from;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            float candidate = t;
+            boolean free = doc(ctx).notifies().stream().filter(n -> n.track() == lane)
+                    .noneMatch(n -> n.endTime() > candidate - clear && n.time() < candidate + 1f + clear);
+            if (free) {
+                return candidate;
+            }
+            t += 0.5f;
+        }
+        return t;
     }
 
     /** The notify this scenario placed, found by the id it was given — the one thing undo keeps. */

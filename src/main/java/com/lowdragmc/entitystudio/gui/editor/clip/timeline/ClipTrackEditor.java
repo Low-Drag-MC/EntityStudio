@@ -27,16 +27,17 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>What is an element and what is drawn</h2>
  *
- * <p>Photon's actual rule, which is narrower than "anything clickable is an element":
+ * <p>Anything an author grabs — a notify, a window, a section, a marker, a keyframe in an expanded
+ * curve box — is an <b>element</b>, absolutely positioned in its lane and repositioned through
+ * {@link ClipTimelineContext#registerLaneItem} on zoom, pan and drag, so a drag never rebuilds the
+ * thing under the mouse ({@link PointLaneEditor}). A window is Photon's clip: its two ends change
+ * its length and its body moves it. The one drawn thing left is a slot's block
+ * ({@code SlotTrackEditor}), whose only affordance is a move.
  *
- * <blockquote><b>A point marker is drawn and hit-tested by distance. Only a thing with a size an
- * author drags the edges of — a clip — or a thing that needs 2-D precision inside a graph — a
- * keyframe in an expanded curve box — is an element.</b></blockquote>
- *
- * <p>{@code SignalTrackEditor} says so in as many words: <i>"signals are drawn each frame, not built
- * elements → no rebuild needed"</i>. Making point markers elements is what cost the first version
- * its multi-select, its marquee, its group drag, and gave it a marker that flickers because it has
- * to be laid out before it can be clicked.
+ * <p>Point markers were once drawn and hit-tested by distance instead (Photon's
+ * {@code SignalTrackEditor} rule), which made the middle of a window nothing at all — a press there
+ * cleared the selection. Selection, marquee and group drag do not depend on the choice: the
+ * selection lives in each row's state and the marquee starts on the lane's empty space.
  */
 public abstract class ClipTrackEditor {
 

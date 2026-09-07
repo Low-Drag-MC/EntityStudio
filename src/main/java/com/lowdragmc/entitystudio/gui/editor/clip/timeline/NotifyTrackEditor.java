@@ -143,6 +143,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         ((NotifyDocument) document).setNotifyDuration(point, duration);
     }
 
+    /** A state never shrinks below a frame at 30 — the document clamps there too ({@code NotifyList.setDuration}). */
+    @Override
+    protected float minDuration() {
+        return NotifyEvent.MIN_STATE_DURATION;
+    }
+
     @Override
     protected void removePoint(TimelineDocument document, NotifyItem point) {
         ((NotifyDocument) document).removeNotify(point);
@@ -273,6 +279,7 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         st.explicitSelection = true;
         ctx.inspectProperty(track, IConfigurable.create(group -> inspectOne(ctx, track, created, group)));
         ctx.refreshPreview();
+        ctx.requestRebuild();   // a new item is a new element
         return created;
     }
 

@@ -43,9 +43,9 @@ import java.util.Locale;
  * dropping it from the library onto the row; the clip range, rate and loops are in the Details.
  * A block turns orange when its range runs past the clip it names ({@code IsPlayLengthOutOfDate}).
  *
- * <p>Blocks are drawn, not elements, like the notify lane's points: the only affordance is the
- * move, which is a distance hit and a drag, and a rebuild mid-drag would destroy the element under
- * the mouse.
+ * <p>Blocks are drawn, not elements — the one lane left that way: the only affordance is the move,
+ * which is a range hit and a drag. The notify, section and marker lanes are elements
+ * ({@code PointLaneEditor}); a block could follow the same shape if it ever grows a second gesture.
  */
 public class SlotTrackEditor extends ClipTrackEditor {
 
