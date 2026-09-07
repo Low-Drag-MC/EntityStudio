@@ -74,6 +74,10 @@ public final class ESClientRuntime {
                 // and the notify types only this side has — a sound, an effect. Not in the common
                 // bootstrap on purpose: a dedicated server must never learn their ids (doc 27 §6-5)
                 com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes.bootstrap();
+                // and what a script's FX nodes reach on this side — a dedicated server installs
+                // nothing, and the nodes there do nothing (doc 27 §9.5)
+                com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(
+                        com.lowdragmc.entitystudio.client.fx.ClientFxPlayback.INSTANCE);
             });
         }
 

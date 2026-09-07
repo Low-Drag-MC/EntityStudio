@@ -576,6 +576,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // not the subject's own
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         component.putNotifyService(PreviewEffects.class, effects);
+        if (effects != null) {
+            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+        }
         // the body root motion moves, and where it stands now — Loop and Reset brings it back here
         host = built.driverHost();
         hostHomePosition.set(host.transform().localPosition());

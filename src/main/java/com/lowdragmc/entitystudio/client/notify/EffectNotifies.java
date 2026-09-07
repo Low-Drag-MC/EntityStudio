@@ -10,11 +10,8 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -22,9 +19,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -45,35 +39,14 @@ final class EffectNotifies {
     private EffectNotifies() {
     }
 
-    /** The FX picker: a search over every {@code .fx} the client can see, as Photon's own sub-emitter setting draws it. */
+    /** The FX picker — the one every FX-playing thing draws, see {@link com.lowdragmc.entitystudio.client.fx.FxPickers}. */
     static void addEffectPicker(ConfiguratorGroup father, Supplier<String> current, Consumer<String> chosen) {
-        List<String> candidates = new ArrayList<>();
-        for (ResourceLocation fx : FXHelper.listAllFX()) {
-            candidates.add(fx.toString());
-        }
-        var picker = new SearchComponentConfigurator<>("es.notify.effect", current,
-                value -> chosen.accept(value == null ? "" : value), "", true,
-                (word, handler) -> {
-                    String search = word.toLowerCase(Locale.ROOT);
-                    for (String candidate : candidates) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            return;   // the search runs off-thread and is cancelled when the query moves on
-                        }
-                        if (candidate.toLowerCase(Locale.ROOT).contains(search)) {
-                            handler.accept(candidate);
-                        }
-                    }
-                },
-                value -> value,
-                UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
-        picker.setTips(Component.translatable("es.notify.effect.tips"));
-        father.addConfigurator(picker);
+        com.lowdragmc.entitystudio.client.fx.FxPickers.addEffectPicker(father, "es.notify.effect", current, chosen);
     }
 
     /** {@code effect}'s last path segment — what fits on a bar. */
     static String labelOf(String effect) {
-        ResourceLocation id = ResourceLocation.tryParse(effect);
-        return id == null ? effect : ScriptPath.lastSegment(id.getPath());
+        return com.lowdragmc.entitystudio.client.fx.FxPickers.labelOf(effect);
     }
 
     /**
@@ -124,16 +97,5 @@ final class EffectNotifies {
             LiveEffects.of(tree).register(instance);
         }
         return instance;
-    }
-
-    /** {@code a/b/c} → {@code c}. */
-    static final class ScriptPath {
-        private ScriptPath() {
-        }
-
-        static String lastSegment(String path) {
-            int slash = path.lastIndexOf('/');
-            return slash < 0 ? path : path.substring(slash + 1);
-        }
     }
 }

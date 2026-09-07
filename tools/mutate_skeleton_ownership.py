@@ -193,10 +193,12 @@ MUTATIONS = [
      "        if (!blueprint.targetSkeleton().isEmpty()) {",
      "        if (false) {"),
 
+    # re-anchored 2026-09-07: the bone tree is the shared SkeletonTreePanel now, so this is where
+    # every editor's bone rows become a drag source
     (UITEST, "the bones are not a drag source",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/abp/AbpSkeletonPanel.java",
-     "        bones.setDraggable(true)",
-     "        bones.setDraggable(false)"),
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/SkeletonTreePanel.java",
+     "        tree.setDraggable(true)",
+     "        tree.setDraggable(false)"),
 
     # ---- the lists have to follow the document while a field holds the keyboard --------------
     (UITEST, "the lists only refresh when the pane is rebuilt",
@@ -253,9 +255,9 @@ MUTATIONS = [
     # the dropdown went on reading "None", and the test passed because it read the option too.
     (UITEST, "a dropped table is written but the dropdown is never told",
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/nodes/BlendProfileOptions.java",
-     "                    setValue(((com.lowdragmc.entitystudio.gui.editor.animgraph\n"
+     "                    setValue(((com.lowdragmc.entitystudio.gui.editor.skeleton\n"
      "                            .DraggedRigItem) object).name(), true);",
-     "                    updateValueActively(((com.lowdragmc.entitystudio.gui.editor.animgraph\n"
+     "                    updateValueActively(((com.lowdragmc.entitystudio.gui.editor.skeleton\n"
      "                            .DraggedRigItem) object).name());"),
 
     (UITEST, "the + button builds a row but never tells the node",

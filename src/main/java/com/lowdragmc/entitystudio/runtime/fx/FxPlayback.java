@@ -1,0 +1,50 @@
+package com.lowdragmc.entitystudio.runtime.fx;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.List;
+
+/**
+ * <b>What a side that draws offers scripts about FX</b> — spawning one, finding the ones a body is
+ * playing, stopping them all. Installed by the client ({@link FxPlaybacks#install}); absent on a
+ * dedicated server, where {@link FxPlaybacks#current()} is null and every FX node does nothing.
+ *
+ * <p>An interface in common code so that the nodes can be common code too: a script graph is one
+ * asset that runs on the server and on every client, and the nodes in it must load everywhere. The
+ * client's implementation is {@code ClientFxPlayback}, over {@code LiveEffects}.
+ */
+public interface FxPlayback {
+
+    /**
+     * Plays {@code fx} at an object of a tree — it follows the object while {@code attached}.
+     * Null when the FX does not exist or the tree has no level to play into.
+     */
+    @Nullable
+    FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
+                     Vector3f rotationDegrees, Vector3f scale, String tag);
+
+    /**
+     * Plays {@code fx} at a bone of the body an animated object belongs to — the pose's bone by
+     * name, the body when it has none. Null as above.
+     */
+    @Nullable
+    FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
+                         Vector3f rotationDegrees, Vector3f scale, String tag);
+
+    /** The effects a notify with this label started on the tree and still playing. */
+    List<FxHandle> ofNotify(PrefabInstance tree, String label);
+
+    /** The effects a script started under this tag on the tree and still playing. */
+    List<FxHandle> ofTag(PrefabInstance tree, String tag);
+
+    /** The effect this component owns right now, or null. */
+    @Nullable
+    FxHandle ofComponent(ESComponent component);
+
+    /** Stops every effect on the tree. */
+    void stopAll(PrefabInstance tree, boolean force);
+}

@@ -33,8 +33,26 @@ public final class LiveEffects {
     private static final Map<PrefabInstance, LiveEffects> BY_TREE = new WeakHashMap<>();
 
     private final List<FxInstance> live = new ArrayList<>();
+    /** The level an editor preview plays this tree's effects into; null for a tree that rides an entity. */
+    @Nullable
+    private net.minecraft.world.level.Level previewLevel;
 
     private LiveEffects() {
+    }
+
+    /**
+     * The level a preview draws this tree in — a {@code TrackedDummyWorld} carrying a Photon
+     * particle manager ({@code PreviewEffects.attach}). A tree that rides an entity has the
+     * entity's level and needs none; a preview's tree rides nothing, and whoever built the
+     * preview says here where its effects go.
+     */
+    public void bindLevel(@Nullable net.minecraft.world.level.Level level) {
+        previewLevel = level;
+    }
+
+    @Nullable
+    public net.minecraft.world.level.Level previewLevel() {
+        return previewLevel;
     }
 
     /** The registry of {@code tree}, made on first use. */
@@ -79,6 +97,11 @@ public final class LiveEffects {
     /** The effects a notify with this label started — every window and every crossing still playing. */
     public List<FxInstance> ofNotify(String label) {
         return matching(source -> source instanceof EffectSource.Notify notify && notify.label().equals(label));
+    }
+
+    /** The effects a script started under this tag. */
+    public List<FxInstance> ofTag(String tag) {
+        return matching(source -> source instanceof EffectSource.Script script && script.tag().equals(tag));
     }
 
     /** The one effect this component owns right now, or null. */

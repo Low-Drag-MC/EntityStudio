@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  * is destroyed, or its engine discards it — a level change, a clear command. {@link LiveEffects}
  * keeps the handles of one tree so they can be found again and prunes the dead ones.
  */
-public final class FxInstance {
+public final class FxInstance implements com.lowdragmc.entitystudio.runtime.fx.FxHandle {
 
     @Nullable
     private final AnchoredEffectExecutor executor;
@@ -72,6 +72,7 @@ public final class FxInstance {
     }
 
     /** Whether the runtime exists and has not ended — finished, destroyed, or discarded by its engine. */
+    @Override
     public boolean isAlive() {
         if (executor != null) {
             return executor.isRunning();
@@ -80,6 +81,7 @@ public final class FxInstance {
     }
 
     /** Stops it: {@code force} drops what is visible at once, otherwise what is in the air drains. */
+    @Override
     public void stop(boolean force) {
         if (executor != null) {
             executor.stop(force);
@@ -89,6 +91,7 @@ public final class FxInstance {
     }
 
     /** Drops what is playing and emits the FX again from its start — the same anchor, offset and scale. */
+    @Override
     public void restart() {
         if (executor != null) {
             executor.stop(true);
@@ -97,6 +100,7 @@ public final class FxInstance {
     }
 
     /** The FX timeline's length in ticks, once it is playing; 0 before that or for an empty timeline. */
+    @Override
     public int durationTicks() {
         FXRuntime runtime = executor == null ? null : executor.getRuntime();
         return runtime == null ? 0 : (int) runtime.timelinePlayer.getDuration();
@@ -114,6 +118,7 @@ public final class FxInstance {
      * timeline's control track uses ({@code "physics.friction"}); the slots an object kind offers
      * are its type's {@code runtimeBindings()}. False when there is no such object or slot.
      */
+    @Override
     public boolean set(String object, String path, Object value) {
         RuntimeBinding binding = binding(object, path);
         if (binding == null) {
@@ -124,6 +129,7 @@ public final class FxInstance {
     }
 
     /** Hands the slot back to its authored value. */
+    @Override
     public boolean clear(String object, String path) {
         RuntimeBinding binding = binding(object, path);
         if (binding == null) {

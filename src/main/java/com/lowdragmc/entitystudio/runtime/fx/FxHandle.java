@@ -1,0 +1,35 @@
+package com.lowdragmc.entitystudio.runtime.fx;
+
+/**
+ * <b>One playing FX, as both sides may speak of it.</b>
+ *
+ * <p>The client's {@code FxInstance} is the only implementation, and it wraps a Photon runtime that
+ * a dedicated server never has. Scripts and components that live on both sides hold this instead:
+ * on a client it is the real thing, on a server nothing ever hands one out ({@link FxPlayback} is
+ * absent there) and every node that would ask for one answers null. What the interface offers is
+ * exactly what Photon offers a running FX and nothing invented over it — see {@code FxInstance}.
+ */
+public interface FxHandle {
+
+    /** Whether the runtime exists and has not ended — finished, destroyed, or discarded by its engine. */
+    boolean isAlive();
+
+    /** Stops it: {@code force} drops what is visible at once, otherwise what is in the air drains. */
+    void stop(boolean force);
+
+    /** Drops what is playing and emits the FX again from its start. */
+    void restart();
+
+    /** The FX timeline's length in ticks, once it is playing; 0 before that or for an empty timeline. */
+    int durationTicks();
+
+    /**
+     * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,
+     * {@code path} the same dotted key its timeline uses ({@code "physics.friction"}). False when
+     * there is no such object or slot.
+     */
+    boolean set(String object, String path, Object value);
+
+    /** Hands the slot back to its authored value. */
+    boolean clear(String object, String path);
+}

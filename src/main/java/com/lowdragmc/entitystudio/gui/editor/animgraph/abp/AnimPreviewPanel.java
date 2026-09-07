@@ -371,6 +371,9 @@ public class AnimPreviewPanel extends UIElement {
         // ITS PLACE, and its rig with it — re-bound by name when the Target Skeleton is another rig.
         AnimationBlueprintComponent component = PreviewRig.takeOver(built, new AnimationBlueprintComponent());
         component.putNotifyService(PreviewEffects.class, effects);
+        if (effects != null) {
+            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+        }
         host = built.driverHost();
         hostHomePosition.set(host.transform().localPosition());
         hostHomeRotation.set(host.transform().localRotation());

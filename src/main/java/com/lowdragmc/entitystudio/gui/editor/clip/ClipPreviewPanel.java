@@ -524,6 +524,9 @@ public class ClipPreviewPanel extends UIElement
         component.setLiveClip(state.document::toAsset);
         component.setNotifyListener(this::onNotifyFired);
         component.notifyEnvironment().putService(PreviewEffects.class, effects);
+        if (effects != null) {
+            com.lowdragmc.entitystudio.client.fx.LiveEffects.of(built.tree()).bindLevel(effects.level());
+        }
         previewTree = built.tree();
         previewRoot = built.root();
         driver = component;
