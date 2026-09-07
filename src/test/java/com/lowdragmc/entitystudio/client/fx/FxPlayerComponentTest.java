@@ -71,7 +71,7 @@ class FxPlayerComponentTest {
         root.addComponent(player);
         assertFalse(player.isPlaying());
         assertNull(player.instance());
-        assertNull(FXPlayerComponent.levelOf(tree), "a tree that rides nothing and that no preview bound has no level");
+        assertNull(FxSpawns.levelOf(tree), "a tree that rides nothing and that no preview bound has no level");
 
         player.setEffect("photon:test");
         player.play();
@@ -83,7 +83,9 @@ class FxPlayerComponentTest {
         player.stop(true);
         assertFalse(player.isPlaying());
         assertNull(player.instance());
-        assertEquals(0, LiveEffects.of(tree).size(), "nothing was ever registered");
+        // ⚠️ existing(), not of(): of() would MAKE the registry and then report it empty, which is
+        // the same answer for "nothing registered" and for "nothing ever asked"
+        assertNull(LiveEffects.existing(tree), "no registry was ever made for this tree");
     }
 
     @Test

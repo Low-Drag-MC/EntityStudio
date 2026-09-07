@@ -16,8 +16,8 @@ import org.joml.Vector3f;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * {@link PrefabInstance#hostToWorld(Matrix4f, float)}: the tree's place in the level <b>as a frame
- * sees it</b> — the host's position and body angle interpolated between the last tick and this one.
+ * {@link PrefabInstance#hostToWorld}: the tree's place in the level <b>as a frame sees it</b> — the
+ * host's position and body angle interpolated between the last tick and this one.
  *
  * <p>Why it exists: an effect attached to a hand was smooth in the editor and stuttered in the game.
  * The pose and the objects' transforms were fine and per frame; the matrix that lifted them into the
@@ -65,8 +65,6 @@ public final class HostToWorldGameTest {
         assertTrue(helper, "0 is the last tick" + seen, Math.abs(lastTick.x - (pig.getX() - 1.0)) < 1e-4f);
         assertTrue(helper, "half way through the tick the matrix is half a block back — where the body is drawn" + seen,
                 Math.abs(midFrame.x - (pig.getX() - 0.5)) < 1e-4f);
-        assertTrue(helper, "the one-argument form is the tick",
-                tree.hostToWorld(new Matrix4f()).getTranslation(new Vector3f()).distance(atTick) < 1e-6f);
 
         // the body angle interpolates too: a quarter turn over the tick reads as an eighth mid-frame
         Quaternionf tick = tree.hostToWorld(new Matrix4f(), 1f).getNormalizedRotation(new Quaternionf());
@@ -74,6 +72,9 @@ public final class HostToWorldGameTest {
         float turned = (float) Math.toDegrees(tick.difference(mid, new Quaternionf()).angle());
         assertTrue(helper, "the body angle is the frame's, not the tick's (45 degrees expected, " + turned + " seen)",
                 Math.abs(turned - 45f) < 1f);
+        // ⚠️ pigMidStride moved it to an absolute position, which is outside this structure — the
+        // batch's next test would find a stray pig standing in its bounds and take it for its own
+        pig.discard();
         helper.succeed();
     }
 }

@@ -20,9 +20,6 @@ public interface FxHandle {
     /** Drops what is playing and emits the FX again from its start. */
     void restart();
 
-    /** The FX timeline's length in ticks, once it is playing; 0 before that or for an empty timeline. */
-    int durationTicks();
-
     /**
      * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,
      * {@code path} the same dotted key its timeline uses ({@code "physics.friction"}). False when

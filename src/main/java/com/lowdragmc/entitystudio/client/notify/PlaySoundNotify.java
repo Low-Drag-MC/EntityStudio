@@ -96,40 +96,12 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         setSound(sound);
     }
 
-    public String sound() {
-        return sound;
-    }
-
     public void setSound(String sound) {
         this.sound = sound == null ? "" : sound;
     }
 
-    public float volume() {
-        return volume;
-    }
-
-    public void setVolume(float volume) {
-        this.volume = volume;
-    }
-
-    public float pitch() {
-        return pitch;
-    }
-
     public void setPitch(float pitch) {
         this.pitch = pitch;
-    }
-
-    public SoundSource category() {
-        return category;
-    }
-
-    public void setCategory(SoundSource category) {
-        this.category = category == null ? SoundSource.NEUTRAL : category;
-    }
-
-    public boolean follow() {
-        return follow;
     }
 
     public void setFollow(boolean follow) {
@@ -144,14 +116,6 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     @Override
     public void setBone(String bone) {
         this.bone = com.lowdragmc.entitystudio.core.skeleton.BoneName.of(bone);
-    }
-
-    public boolean previewIgnoreAttenuation() {
-        return previewIgnoreAttenuation;
-    }
-
-    public void setPreviewIgnoreAttenuation(boolean on) {
-        this.previewIgnoreAttenuation = on;
     }
 
     @Override
@@ -193,7 +157,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
 
     /** The registered event behind {@link #sound}, or null when no such sound is registered. */
     @Nullable
-    public SoundEvent registered() {
+    private SoundEvent registered() {
         ResourceLocation id = ResourceLocation.tryParse(sound);
         return id == null ? null : BuiltInRegistries.SOUND_EVENT.get(id);
     }
@@ -205,7 +169,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     }
 
     /** The Play button: once, flat, at the camera — hearing what was picked, not where it will play. */
-    public void playPreview() {
+    private void playPreview() {
         SoundEvent event = registered();
         if (event != null) {
             Minecraft.getInstance().getSoundManager().play(flat(event));
@@ -257,7 +221,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
 
     /** The entity the animated object rides on, or null in a preview or a hand-driven test. */
     @Nullable
-    static Entity hostOf(NotifyContext ctx) {
+    private static Entity hostOf(NotifyContext ctx) {
         if (ctx.host() instanceof ESObject object) {
             PrefabInstance tree = object.tree();
             return tree == null ? null : tree.host();

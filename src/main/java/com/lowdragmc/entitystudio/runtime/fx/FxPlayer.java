@@ -5,11 +5,17 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>A component that plays one FX at its object</b> — what a script's Play / Stop FX nodes drive.
  *
- * <p>Implemented by the client's {@code FXPlayerComponent}, which is registered on the client
- * alone; a server loads the same prefab with an {@code UnknownComponent} in its place, which is
- * not one of these, so a node that asks {@code instanceof FxPlayer} does nothing there. That is the
- * whole of the split: the server neither knows the runtime nor pretends to, and a server-side
- * script that wants an effect asks a client through {@code es_client_rpc}.
+ * <p>Implemented by the client's {@code FXPlayerComponent}. A server tree carries an
+ * {@code UnknownComponent} in its place, which is not one of these, so a node that asks
+ * {@code instanceof FxPlayer} does nothing there — the server neither knows the runtime nor
+ * pretends to, and a server-side script that wants an effect asks a client through
+ * {@code es_client_rpc}.
+ *
+ * <p>⚠️ <b>Registering it on the client alone is not what does that.</b> An integrated server
+ * shares the client's process and the client's component registry. The stand-in comes from the
+ * type's {@code ESComponentType.clientOnly()} flag and the swap
+ * {@code PrefabInstance.demoteClientOnly} / {@code ESObject.addComponent} make when the tree's host
+ * is on a server level — a decision taken from the level, not from which classes are loaded.
  */
 public interface FxPlayer {
 

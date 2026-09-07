@@ -30,14 +30,17 @@ public final class RigDrop {
     }
 
     /**
-     * The bone name a dragged object offers a branch filter, or {@code null}.
+     * The bone name a dragged object offers a branch filter, or {@code null} — {@link
+     * DraggedRigItem#boneOf}, which is the one rule every bone-taking control applies. Kept as a
+     * name here because the branch filter's controls read as {@code RigDrop.boneOf} beside
+     * {@link #maskOf}, and because {@code SkeletonProfileGameTest} guards this class by reflection.
      *
      * <p>⚠️ A blend profile is refused. Its name written into a branch filter would be read as a
      * bone no rig has — accepted, silent, and wrong.
      */
     @Nullable
     public static String boneOf(@Nullable Object dragged) {
-        return dragged instanceof DraggedRigItem item && item.isBone() ? item.name() : null;
+        return DraggedRigItem.boneOf(dragged);
     }
 
     /**

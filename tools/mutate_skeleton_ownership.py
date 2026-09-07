@@ -170,8 +170,11 @@ MUTATIONS = [
     # re-anchored 2026-09-05: RigDrop is not told the node any more (the node-wide drop is gone,
     # and a GameTest cannot reach the row that now decides the mode). What survives of this claim
     # is the bone target refusing a table -- the same mistake, minus the mode.
+    # re-anchored 2026-09-07: RigDrop.boneOf now delegates to DraggedRigItem.boneOf, which is where
+    # the rule lives (it was written out twice). SkeletonProfileGameTest still calls RigDrop.boneOf,
+    # so it reaches this line through the delegation; BoneNameConfigurator reaches it directly.
     (GAMETEST, "a node in blend mask mode still takes a dropped bone",
-     "src/main/java/com/lowdragmc/entitystudio/gui/editor/animgraph/RigDrop.java",
+     "src/main/java/com/lowdragmc/entitystudio/gui/editor/skeleton/DraggedRigItem.java",
      "        return dragged instanceof DraggedRigItem item && item.isBone() ? item.name() : null;",
      "        return dragged instanceof DraggedRigItem item ? item.name() : null;"),
 

@@ -11,9 +11,14 @@ import com.lowdragmc.photon.client.PhotonParticleManager;
  * way ({@code gui/editor/view/scene/SceneView.java:64-130}): the manager goes onto the dummy level
  * <b>before</b> {@code Scene.createScene}, which copies it into the renderer; {@code play()} is
  * what lets it tick; an effect emitted with the level as its executor's level lands in it by
- * itself ({@code IFXObject.emit} routes to a {@code DummyWorld}'s manager). The preview's driver
- * offers this under {@code NotifyEnvironment.service(PreviewEffects.class)}, and the effect notify
- * uses the level it names when it finds one — a real client level otherwise.
+ * itself ({@code IFXObject.emit} routes to a {@code DummyWorld}'s manager).
+ *
+ * <p><b>How an effect finds this level is not this record.</b> Every preview that makes one also
+ * binds it to the tree ({@code LiveEffects.bindLevel}), and that is the single lookup a notify, a
+ * script and an FX Player all go through ({@code FxSpawns.levelOf}) — one answer rather than one
+ * per caller. The preview's driver still offers this under
+ * {@code NotifyEnvironment.service(PreviewEffects.class)}, and what it is for now is
+ * {@link #liveParticles()}: a test counting what is actually in the air.
  *
  * @param level     the preview's world, the one its scene was created with
  * @param particles the manager the level ticks and the scene draws
@@ -31,11 +36,5 @@ public record PreviewEffects(TrackedDummyWorld level, PhotonParticleManager part
     /** How many particles are alive in the preview right now — what a test asks. */
     public int liveParticles() {
         return particles.getParticleAmount();
-    }
-
-    /** Drops every particle — a preview that was reset or rewound. */
-    public void clear() {
-        particles.clear();
-        particles.play();
     }
 }

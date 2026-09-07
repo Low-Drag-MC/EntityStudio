@@ -205,8 +205,10 @@ public class PrefabSceneAdapter {
 
     /**
      * Something drawn <b>through</b> the tree, after its meshes, in the same pass and buffer — the
-     * skeleton editor's bone-weight lines. Drawn before the meshes instead (in the world's
-     * before-render slot), an x-ray line is simply painted over by the opaque mesh that follows it.
+     * skeleton editor's bone-weight lines, and the rig the clip and montage editors draw for a
+     * focused bone: three viewports through one slot. Drawn before the meshes instead (in the
+     * world's before-render slot), an x-ray line is simply painted over by the opaque mesh that
+     * follows it.
      */
     public void setOverlay(@Nullable BiConsumer<PoseStack, MultiBufferSource> overlay) {
         this.overlay = overlay;

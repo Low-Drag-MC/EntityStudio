@@ -29,11 +29,6 @@ public record BoneName(String name) {
         return name == null || name.isEmpty() ? EMPTY : new BoneName(name);
     }
 
-    /** Whether this names no bone — the body. */
-    public boolean isBody() {
-        return name.isEmpty();
-    }
-
     @Override
     public String toString() {
         return name;

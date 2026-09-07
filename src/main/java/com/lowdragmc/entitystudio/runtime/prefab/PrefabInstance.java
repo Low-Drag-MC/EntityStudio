@@ -275,29 +275,24 @@ public final class PrefabInstance {
     }
 
     /**
-     * <b>The matrix from this tree's space to the level's</b>, when the tree rides an entity: the
-     * entity's position, its body orientation ({@link IESEntity#esOrientation}), the half turn of
-     * {@link #toHostSpace} and the host scale — the four operations {@code ESMountRenderer.drawMounts}
-     * pushes before it draws, in that order. Identity when there is no host: a preview's tree space
-     * is its scene's world.
+     * <b>The matrix from this tree's space to the level's</b>, when the tree rides an entity, <b>as
+     * the frame being drawn sees the host</b>: the entity's position, its body orientation
+     * ({@link IESEntity#esOrientation}), the half turn of {@link #toHostSpace} and the host scale.
+     * Identity when there is no host: a preview's tree space is its scene's world.
      *
-     * <p>One place for it because there are several readers now — a bone locator, an effect anchor,
-     * a camera — and a transcription that drifts from the renderer's puts a thing a metre from the
-     * body it is anchored to, which no test of drawing notices.
-     */
-    public Matrix4f hostToWorld(Matrix4f dest) {
-        return hostToWorld(dest, 1f);
-    }
-
-    /**
-     * {@link #hostToWorld(Matrix4f)} <b>as the frame being drawn sees the host</b>: the position
-     * and the body angle interpolated between the last tick and this one by {@code partialTicks},
-     * which is where the renderer puts the body. {@code 1} is the tick itself.
+     * <p>The position is the host's own; the three that follow are exactly what
+     * {@code ESMountRenderer.drawMounts} pushes onto the pose stack before it draws, in this order —
+     * the renderer gets the position from the stack it is handed instead, which is the same place.
+     * One transcription of it for all of them because there are several readers now — a bone
+     * locator, an effect anchor, a camera — and a copy that drifts from the renderer's puts a thing
+     * a metre from the body it is anchored to, which no test of drawing notices.
      *
-     * <p>⚠️ Anything that follows the body every frame — an attached effect — has to use this
-     * form. Anchored at the tick's own position it sits still for the frames of a tick and jumps
-     * on the first frame of the next, while the body it is attached to glides: a stutter at
-     * exactly the tick rate, plainest when walking with an effect on the hand.
+     * <p>⚠️ {@code partialTicks} interpolates the position and the body angle between the last tick
+     * and this one, which is where the renderer puts the body; {@code 1} is the tick itself.
+     * Anything that follows the body every frame — an attached effect — must pass the frame's own.
+     * Anchored at the tick's position it sits still for the frames of a tick and jumps on the first
+     * frame of the next, while the body it is attached to glides: a stutter at exactly the tick
+     * rate, plainest when walking with an effect on the hand.
      */
     public Matrix4f hostToWorld(Matrix4f dest, float partialTicks) {
         Entity host = this.host;

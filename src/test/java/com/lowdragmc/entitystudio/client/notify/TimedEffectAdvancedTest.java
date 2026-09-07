@@ -34,7 +34,6 @@ class TimedEffectAdvancedTest {
         @Override public boolean isAlive() { return true; }
         @Override public void stop(boolean force) { }
         @Override public void restart() { }
-        @Override public int durationTicks() { return 50; }
         @Override public boolean set(String object, String path, Object value) {
             written.put(object + "/" + path, value);
             return true;

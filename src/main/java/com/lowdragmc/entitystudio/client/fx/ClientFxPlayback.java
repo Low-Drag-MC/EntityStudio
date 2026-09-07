@@ -3,17 +3,13 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.photon.client.fx.FX;
-import com.lowdragmc.photon.client.fx.FXHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -60,29 +56,22 @@ public final class ClientFxPlayback implements FxPlayback {
     @Nullable
     private static FxHandle spawn(PrefabInstance tree, String fx, EffectAnchor anchor, boolean attached,
                                   Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag) {
-        // ⚠️ The tree's side first, Photon second. This playback is installed process-wide, so a
-        // script on the INTEGRATED server reaches it too; a server tree gets the dedicated server's
-        // answer — nothing here draws — rather than an FX loaded on the server thread, which
-        // compiles shaders off the render thread and breaks every Photon material for the session.
-        Level level = FXPlayerComponent.levelOf(tree);
+        // ⚠️ The tree's side FIRST, before anything else here is touched. This playback is installed
+        // process-wide, so a script on the INTEGRATED server reaches it too; a server tree gets the
+        // dedicated server's answer — nothing here draws — rather than an FX loaded on the server
+        // thread, which compiles shaders off the render thread and breaks every Photon material for
+        // the session. Before LiveEffects too: asking that map to make a registry would be the
+        // server thread writing the client's static state, which is the same bug one door along.
+        Entity host = tree.host();
+        if (host != null && !host.level().isClientSide()) {
+            return null;
+        }
+        Level level = FxSpawns.levelOf(tree);
         if (level == null || !level.isClientSide()) {
             return null;
         }
-        ResourceLocation id = fx == null || fx.isEmpty() ? null : ResourceLocation.tryParse(fx);
-        FX effect = id == null ? null : FXHelper.getFX(id);
-        if (effect == null) {
-            return null;
-        }
-        AnchoredEffectExecutor executor = new AnchoredEffectExecutor(effect, level, anchor, attached);
-        executor.setOffset(new Vector3f(offset));
-        executor.setRotation(new Quaternionf().rotationXYZ(
-                (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y),
-                (float) Math.toRadians(rotationDegrees.z)));
-        executor.setScale(new Vector3f(scale));
-        FxInstance instance = new FxInstance(executor, new EffectSource.Script(tag == null ? "" : tag));
-        executor.start();
-        LiveEffects.of(tree).register(instance);
-        return instance;
+        return FxSpawns.spawn(level, fx, anchor, attached, offset, rotationDegrees, scale,
+                new EffectSource.Script(tag == null ? "" : tag), tree);
     }
 
     @Override
@@ -95,15 +84,6 @@ public final class ClientFxPlayback implements FxPlayback {
     public List<FxHandle> ofTag(PrefabInstance tree, String tag) {
         LiveEffects effects = LiveEffects.existing(tree);
         return effects == null ? List.of() : new ArrayList<>(effects.ofTag(tag));
-    }
-
-    @Override
-    @Nullable
-    public FxHandle ofComponent(ESComponent component) {
-        ESObject owner = component.owner();
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        LiveEffects effects = tree == null ? null : LiveEffects.existing(tree);
-        return effects == null ? null : effects.ofComponent(component);
     }
 
     @Override

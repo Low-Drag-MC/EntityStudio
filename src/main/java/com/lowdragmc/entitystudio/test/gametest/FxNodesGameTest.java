@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsFxNodes;
@@ -55,15 +54,27 @@ public final class FxNodesGameTest {
     private static final String SCRIPT_REF = "estest:fx_nodes";
     private static final String TAG = "swing";
 
+    /**
+     * What the script tells {@code Spawn FX} to place the effect with. ⚠️ None of it is a default
+     * and none of it survives being truncated to an int: a node that dropped the fraction, forgot
+     * the rotation or forgot the scale would be caught by exactly one of these numbers.
+     */
+    private static final Vector3f OFFSET = new Vector3f(0.25f, 1.5f, -0.5f);
+    private static final Vector3f ROTATION = new Vector3f(0f, 90f, 0f);
+    private static final Vector3f SCALE = new Vector3f(2f, 2f, 2f);
+    private static final String PLACED = "(0.25,1.5,-0.5) r(0.0,90.0,0.0) s(2.0,2.0,2.0)";
+
     private FxNodesGameTest() {
     }
 
     /**
-     * Begin Play: Spawn FX(photon:test, tag) → spawned = ok; Play FX → played = ok;
+     * Begin Play: Spawn FX(photon:test, bone, tag) → spawned = ok; Play FX → played = ok;
      * Get Tagged FX(tag) → tagged = count; Set FX Float(instance, "emitter", "rate", 0.5) → setOk = ok;
      * Stop FX Instance(instance, force) → Stop All FX.
+     *
+     * @param bone empty for the {@code spawnAt} branch, a name for the {@code spawnAtBone} one
      */
-    private static CompoundTag script() {
+    private static CompoundTag script(String bone) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -71,7 +82,10 @@ public final class FxNodesGameTest {
         NodeModel spawn = GraphAuthoring.addNode(model, EsFxNodes.SpawnFx.class, new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(spawn, "fx", "photon:test");
         GraphAuthoring.setInputConstant(spawn, "tag", TAG);
-        GraphAuthoring.setInputConstant(spawn, "offset", new Vector3f(0f, 1f, 0f));
+        GraphAuthoring.setInputConstant(spawn, "bone", bone);
+        GraphAuthoring.setInputConstant(spawn, "offset", new Vector3f(OFFSET));
+        GraphAuthoring.setInputConstant(spawn, "rotation", new Vector3f(ROTATION));
+        GraphAuthoring.setInputConstant(spawn, "scale", new Vector3f(SCALE));
         GraphAuthoring.wire(model, begin, "next", spawn, "trigger");
         NodeModel spawned = setFrom(model, "spawned", spawn, "ok", 600, 0);
         GraphAuthoring.wire(model, spawn, "next", spawned, "trigger");
@@ -112,8 +126,9 @@ public final class FxNodesGameTest {
         return set;
     }
 
-    private static EsScriptRunner runScript(GameTestHelper helper) {
-        CompoundTag script = script();
+    /** The script component the graph is running on — its {@code owner()} is what an unwired target means. */
+    private static ScriptComponent runScript(GameTestHelper helper, String bone) {
+        CompoundTag script = script(bone);
         buildFloor(helper);
         var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
         var component = giveBlueprint(pig, clipBlueprint("idle"),
@@ -129,9 +144,8 @@ public final class FxNodesGameTest {
         for (int i = 0; i < 3; i++) {
             frameThenTick(pig);
         }
-        EsScriptRunner runner = scripted.runner();
-        assertTrue(helper, "the script ran", runner != null);
-        return runner;
+        assertTrue(helper, "the script ran", scripted.runner() != null);
+        return scripted;
     }
 
     /** The shape a dedicated server has: no playback installed, so every FX node answers "nothing". */
@@ -141,7 +155,7 @@ public final class FxNodesGameTest {
         FxPlayback before = FxPlaybacks.current();
         FxPlaybacks.install(null);
         try {
-            EsScriptRunner runner = runScript(helper);
+            EsScriptRunner runner = runScript(helper, "").runner();
             assertEq(helper, "Spawn FX handed back nothing", false, runner.variable("spawned"));
             assertEq(helper, "Play FX found no FX Player — a server has an UnknownComponent there", false, runner.variable("played"));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
@@ -161,17 +175,47 @@ public final class FxNodesGameTest {
         Recording playback = new Recording();
         FxPlaybacks.install(playback);
         try {
-            EsScriptRunner runner = runScript(helper);
+            ScriptComponent scripted = runScript(helper, "");
+            EsScriptRunner runner = scripted.runner();
             assertEq(helper, "Spawn FX spawned", true, runner.variable("spawned"));
-            assertEq(helper, "with the fx, the tag and the offset the script gave", "photon:test|" + TAG + "|(0,1,0)|attached",
-                    playback.spawned);
-            assertEq(helper, "at the script's owner, since no target was wired", true, playback.spawnedAtOwner);
-            assertEq(helper, "Play FX still finds no FX Player: that component is not on this side", false, runner.variable("played"));
+            assertEq(helper, "with the fx, the tag and the follow flag the script gave",
+                    "photon:test|" + TAG + "|attached", playback.spawned);
+            assertEq(helper, "and the offset, the rotation and the scale, to the number", PLACED, playback.placed);
+            assertTrue(helper, "at the script's own object, since no target was wired (" + playback.spawnedAt + ")",
+                    playback.spawnedAt == scripted.owner());
             assertEq(helper, "Get Tagged FX found the one it spawned", 1, runner.variable("tagged"));
             assertEq(helper, "Set FX Float reached the handle", true, runner.variable("setOk"));
             assertEq(helper, "with the object, the path and the value", "emitter|rate|0.5", playback.handle.set);
             assertEq(helper, "Stop FX Instance stopped it, dropping what was in the air", "force", playback.handle.stopped);
             assertEq(helper, "and Stop All FX went to the body", "drain", playback.stoppedAll);
+            assertTrue(helper, "the script never gave up", !runner.hasFailed());
+        } finally {
+            FxPlaybacks.install(before);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The other branch of {@code Spawn FX}: a bone name means the pose's bone rather than the
+     * object, and it is the node that chooses — the playback is told which one it is being asked
+     * for. Left unexercised, {@code spawnAtBone} was a stub nothing in this file could reach.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBoneNameSendsTheSpawnToTheBoneBranch(GameTestHelper helper) {
+        FxPlayback before = FxPlaybacks.current();
+        Recording playback = new Recording();
+        FxPlaybacks.install(playback);
+        try {
+            ScriptComponent scripted = runScript(helper, "spine");
+            EsScriptRunner runner = scripted.runner();
+            assertEq(helper, "Spawn FX spawned", true, runner.variable("spawned"));
+            assertEq(helper, "the bone branch, with the bone the script named",
+                    "bone:spine|photon:test|" + TAG + "|attached", playback.spawned);
+            assertEq(helper, "placed the same way as the object branch", PLACED, playback.placed);
+            assertTrue(helper, "off the script's own object (" + playback.spawnedAt + ")",
+                    playback.spawnedAt == scripted.owner());
+            assertEq(helper, "and it is found back by its tag like any other", 1, runner.variable("tagged"));
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
         } finally {
             FxPlaybacks.install(before);
@@ -202,11 +246,6 @@ public final class FxNodesGameTest {
         }
 
         @Override
-        public int durationTicks() {
-            return 50;
-        }
-
-        @Override
         public boolean set(String object, String path, Object value) {
             set = object + "|" + path + "|" + value;
             return true;
@@ -218,11 +257,19 @@ public final class FxNodesGameTest {
         }
     }
 
-    /** A playback that remembers what the nodes asked of it, and keeps the one handle it hands out. */
+    /**
+     * A playback that remembers what the nodes asked of it, and keeps the one handle it hands out.
+     *
+     * <p>⚠️ The vectors are recorded <b>verbatim</b>. They used to be truncated to int, which made
+     * every offset between −1 and 1 read as {@code (0,0,0)} — a node that dropped the fraction, or
+     * one that handed the playback a zero vector, would have passed.
+     */
     private static final class Recording implements FxPlayback {
         final Handle handle = new Handle();
         String spawned = "";
-        boolean spawnedAtOwner;
+        String placed = "";
+        @Nullable
+        ESObject spawnedAt;
         String stoppedAll = "";
         @Nullable
         PrefabInstance tree;
@@ -230,9 +277,9 @@ public final class FxNodesGameTest {
         @Override
         public FxHandle spawnAt(ESObject object, String fx, boolean attached, Vector3f offset,
                                 Vector3f rotationDegrees, Vector3f scale, String tag) {
-            spawned = fx + "|" + tag + "|(" + (int) offset.x + "," + (int) offset.y + "," + (int) offset.z + ")|"
-                    + (attached ? "attached" : "loose");
-            spawnedAtOwner = object.getComponent(ScriptComponent.class) != null;
+            spawned = fx + "|" + tag + "|" + (attached ? "attached" : "loose");
+            placed = place(offset, rotationDegrees, scale);
+            spawnedAt = object;
             tree = object.tree();
             return handle;
         }
@@ -240,8 +287,19 @@ public final class FxNodesGameTest {
         @Override
         public FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
                                     Vector3f rotationDegrees, Vector3f scale, String tag) {
-            spawned = "bone:" + bone;
+            spawned = "bone:" + bone + "|" + fx + "|" + tag + "|" + (attached ? "attached" : "loose");
+            placed = place(offset, rotationDegrees, scale);
+            spawnedAt = body;
+            tree = body.tree();
             return handle;
+        }
+
+        private static String place(Vector3f offset, Vector3f rotationDegrees, Vector3f scale) {
+            return vec(offset) + " r" + vec(rotationDegrees) + " s" + vec(scale);
+        }
+
+        private static String vec(Vector3f v) {
+            return "(" + v.x + "," + v.y + "," + v.z + ")";
         }
 
         @Override
@@ -256,11 +314,6 @@ public final class FxNodesGameTest {
                 found.add(handle);
             }
             return found;
-        }
-
-        @Override
-        public FxHandle ofComponent(ESComponent component) {
-            return null;
         }
 
         @Override

@@ -30,6 +30,15 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
  * compiled shaders off the render thread and broke every Photon material for the session. A
  * dedicated server never had the class and always got an {@link UnknownComponent}; this pins that
  * the integrated one gets the same, and that the client kind's {@code onEnable} never runs there.
+ *
+ * <p>Both doors: the one {@code PrefabInstance} closes as it builds a tree, and the one
+ * {@link ESObject#addComponent} closes for a tree that is <b>already live</b> — an importer, a
+ * script or the Inspector adding one afterwards would otherwise walk straight past the first.
+ *
+ * <p>The probe stands in for the real registration on purpose (a test may not depend on the client
+ * having been set up). What pins {@code fx_player} itself, end to end, is the {@code es_fx_player_world}
+ * uitest: its server-side check went <b>red</b> against a mutant with the demotion removed, so the
+ * production type really is wired to this mechanism and not only the probe.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ClientOnlyComponentGameTest {
@@ -90,6 +99,39 @@ public final class ClientOnlyComponentGameTest {
         assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
         assertEq(helper, "with the data intact", "keep me", standIn.serialize().getString("note"));
         assertEq(helper, "and the client kind's onEnable never ran on the server", 0, ClientProbe.enabledOnThisThread);
+        helper.succeed();
+    }
+
+    /**
+     * The same, one step later: the tree is already riding the pig and running when the component
+     * is added. {@code PrefabInstance}'s constructor is long past, so if {@code addComponent} did
+     * not close the door too, the real class would be attached here and
+     * {@code setTreeActive(isActiveInTree())} would enable it on the server thread — the exact
+     * failure, arrived at by the other road.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void addingOneToALiveServerTreeStandsInForItToo(GameTestHelper helper) {
+        ESComponents.register(ESComponentType.of(ClientProbe.TYPE, ClientProbe::new).clientOnly());
+        ClientProbe.enabledOnThisThread = 0;
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2));
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, () -> new ESObject("Root"));
+        assertTrue(helper, "the tree rides the pig", tree != null && tree.host() == pig);
+        assertEq(helper, "and starts empty", 0, tree.root().components().size());
+
+        ClientProbe probe = new ClientProbe();
+        probe.note = "added late";
+        tree.root().addComponent(probe);
+
+        List<ESComponent> components = tree.root().components();
+        assertEq(helper, "the object took something", 1, components.size());
+        ESComponent standIn = components.get(0);
+        assertTrue(helper, "and it is the stand-in, not the client's class (" + standIn.getClass().getSimpleName() + ")",
+                standIn instanceof UnknownComponent);
+        assertEq(helper, "under the client kind's own id", ClientProbe.TYPE, standIn.type());
+        assertEq(helper, "with the data intact", "added late", standIn.serialize().getString("note"));
+        assertTrue(helper, "the probe itself was never attached", probe.owner() == null);
+        assertEq(helper, "and its onEnable never ran on the server", 0, ClientProbe.enabledOnThisThread);
         helper.succeed();
     }
 }

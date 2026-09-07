@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
-import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXRuntime;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
@@ -9,8 +8,6 @@ import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -24,11 +21,15 @@ import java.util.function.Consumer;
  * back to the script.
  *
  * <p>The API is exactly what Photon already offers a running FX and nothing invented over it:
- * stop (drain or drop), restart (a fresh emit), the objects by name, and the named runtime slots
- * on those objects — the same {@code RuntimeValue} layer Photon's own control track writes
- * through, so an authored value is overridden rather than replaced and {@link #clear} hands it
- * back. There is no seek and no playback rate: Photon's timeline clock is one tick per tick
+ * stop (drain or drop), restart (a fresh emit), an object by name, and the named runtime slots on
+ * that object — the same {@code RuntimeValue} layer Photon's own control track writes through, so
+ * an authored value is overridden rather than replaced and {@link #clear} hands it back. There is
+ * no seek and no playback rate: Photon's timeline clock is one tick per tick
  * ({@code TimelinePlayer.tick}) and a rate would have to be added there first (doc 27 §9.5).
+ *
+ * <p>What an <i>author</i> browses — the names of an FX's objects, the slots one of them offers —
+ * is asked of the asset rather than of a playback, because an editor row is drawn before anything
+ * is playing: {@code FxPickers.objectNames} / {@code FxPickers.slotPaths}.
  *
  * <p><b>Ownership.</b> The particle engine owns the particles and is the only thing that ticks
  * them; this handle owns nothing and goes dead ({@link #isAlive} false) when the runtime finishes,
@@ -70,11 +71,6 @@ public final class FxInstance implements FxHandle {
         return executor == null ? null : executor.anchor();
     }
 
-    @Nullable
-    public FX fx() {
-        return executor == null ? null : executor.getFx();
-    }
-
     /** Whether the runtime exists and has not ended — finished, destroyed, or discarded by its engine. */
     @Override
     public boolean isAlive() {
@@ -101,13 +97,6 @@ public final class FxInstance implements FxHandle {
             executor.stop(true);
             executor.start();
         }
-    }
-
-    /** The FX timeline's length in ticks, once it is playing; 0 before that or for an empty timeline. */
-    @Override
-    public int durationTicks() {
-        FXRuntime runtime = executor == null ? null : executor.getRuntime();
-        return runtime == null ? 0 : (int) runtime.timelinePlayer.getDuration();
     }
 
     /** An object of the running FX by the name the author gave it in the FX editor, or null. */
@@ -158,32 +147,6 @@ public final class FxInstance implements FxHandle {
         return true;
     }
 
-    /** The names of the running FX's objects, in the order the FX editor lists them; empty before it plays. */
-    public List<String> objectNames() {
-        FXRuntime runtime = executor == null ? null : executor.getRuntime();
-        if (runtime == null) {
-            return List.of();
-        }
-        List<String> names = new ArrayList<>();
-        for (IFXObject object : runtime.objects.values()) {
-            names.add(object.name());
-        }
-        return names;
-    }
-
-    /** The runtime slots {@code object}'s kind offers, as the dotted keys {@link #set} takes; empty for no such object. */
-    public List<String> slotPaths(String object) {
-        FXObject target = target(object);
-        if (target == null) {
-            return List.of();
-        }
-        List<String> paths = new ArrayList<>();
-        for (RuntimeBinding binding : target.getFXObjectType().runtimeBindings()) {
-            paths.add(binding.path);
-        }
-        return paths;
-    }
-
     /** The slot's kind, or null for no such slot. */
     @Nullable
     public ConfigValueType slotType(String object, String path) {
@@ -207,13 +170,6 @@ public final class FxInstance implements FxHandle {
         }
         binding.slot(target(object)).clear();
         return true;
-    }
-
-    /** Runs once when the runtime ends — finished, destroyed, or discarded. */
-    public void onFinished(Runnable action) {
-        if (executor != null) {
-            executor.setOnFinished(runtime -> action.run());
-        }
     }
 
     @Nullable

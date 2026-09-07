@@ -52,10 +52,6 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
         return anchor;
     }
 
-    public boolean attached() {
-        return attached;
-    }
-
     @Override
     public void start() {
         resetFinishedNotification();

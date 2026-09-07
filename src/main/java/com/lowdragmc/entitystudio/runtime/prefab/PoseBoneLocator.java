@@ -12,10 +12,11 @@ import org.joml.Matrix4f;
  *
  * <p>Two compositions, the same ones the renderer makes. In the tree: {@code rig.world ×
  * modelPose.matrix(joint)}, exactly {@link ESTransform#localToWorld()} for a driven bone. From the
- * tree to the world, when the tree rides an entity: the entity's position, its body orientation
- * ({@link IESEntity#esOrientation}), the half turn Minecraft's models need and the host scale —
- * the four operations {@code ESMountRenderer.drawMounts} pushes before it draws, in that order.
- * An editor preview's tree rides nothing, and its tree space is the scene's world.
+ * tree to the world, when the tree rides an entity: {@link PrefabInstance#hostToWorld} — the
+ * entity's position, then the three operations {@code ESMountRenderer.drawMounts} pushes before it
+ * draws, in that order (the body orientation {@link IESEntity#esOrientation}, the half turn
+ * Minecraft's models need, the host scale); the renderer takes the position from the pose stack it
+ * is handed. An editor preview's tree rides nothing, and its tree space is the scene's world.
  *
  * <p>Answers off the <b>last evaluated</b> pose. A notify fires after the update that crossed it,
  * so that pose is the one the frame is about to draw; asking mid-update would be asking a worker.

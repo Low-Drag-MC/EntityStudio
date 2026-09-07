@@ -677,6 +677,19 @@ public class ESObject {
             EntityStudio.LOGGER.warn("Not adding '{}' to object '{}': {}", component.type(), name, refusal);
             return component;
         }
+        // ⚠️ A client-only kind never runs on a server tree, whether it arrived with the prefab or
+        // afterwards. {@code PrefabInstance.demoteClientOnly} does this swap for a tree being built;
+        // this is the same swap for a tree that is already live — an importer, a script, the
+        // Inspector's Add Component. It has to be here as well, because the integrated server shares
+        // the client's registry: without it the real component would be attached and enabled on the
+        // server thread. The caller's component is left unattached, as a refused one is, and the
+        // object gets the stand-in with its data.
+        if (!(component instanceof UnknownComponent) && component.componentType().isClientOnly() && onAServerTree()) {
+            UnknownComponent standIn = new UnknownComponent(component.type());
+            standIn.deserialize(component.serialize());
+            addComponent(standIn);
+            return component;
+        }
         component.setOwner(this);
         components.add(component);
         // AFTER the refusals, not before them. Both of the returns above leave the object exactly as
@@ -691,6 +704,16 @@ public class ESObject {
         // already running gets it in the same breath
         component.setTreeActive(isActiveInTree());
         return component;
+    }
+
+    /**
+     * Whether this object belongs to a tree riding an entity on a <b>server</b> level. The side is
+     * read from the host's own level, as {@link PrefabInstance} reads it: which classes happen to
+     * be loaded says nothing in a single-player game, where one process holds both sides.
+     */
+    private boolean onAServerTree() {
+        net.minecraft.world.entity.Entity host = tree == null ? null : tree.host();
+        return host != null && !host.level().isClientSide();
     }
 
     /**

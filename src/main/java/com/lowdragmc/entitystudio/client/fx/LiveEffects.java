@@ -5,9 +5,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -25,12 +25,17 @@ import java.util.function.Predicate;
  * effect when the tree is destroyed ({@link PrefabInstance#onDestroyed}). Nothing here runs per
  * frame on its own account.
  *
- * <p>Client only, one per tree, kept weakly: a tree that was dropped without {@code destroy()}
- * takes its list with it, and its effects — held by nobody — play out or are wiped with the level.
+ * <p>Client only, one per tree. <b>{@link PrefabInstance#destroy()} is what releases it</b> — the
+ * listener registered below stops every effect and drops the entry. It used to be said here that
+ * the map was weak and a tree dropped without {@code destroy()} took its list with it; that was
+ * false, and quietly so. The value reaches the key: an entry holds an {@link FxInstance}, which
+ * holds its {@link AnchoredEffectExecutor}, which holds its {@link EffectAnchor}, which holds the
+ * {@code ESObject} whose {@code tree()} is the key. A weak map cannot collect a key its own value
+ * points at, so nothing was ever released that way. The map is plain now and says what it does.
  */
 public final class LiveEffects {
 
-    private static final Map<PrefabInstance, LiveEffects> BY_TREE = new WeakHashMap<>();
+    private static final Map<PrefabInstance, LiveEffects> BY_TREE = new IdentityHashMap<>();
 
     private final List<FxInstance> live = new ArrayList<>();
     /** The level an editor preview plays this tree's effects into; null for a tree that rides an entity. */
@@ -55,7 +60,11 @@ public final class LiveEffects {
         return previewLevel;
     }
 
-    /** The registry of {@code tree}, made on first use. */
+    /**
+     * The registry of {@code tree}, made on first use — and, on that first use, the release: the
+     * tree's own end stops every effect registered here and forgets this registry. Nothing else
+     * removes an entry, so anything that only wants to <i>look</i> asks {@link #existing}.
+     */
     public static LiveEffects of(PrefabInstance tree) {
         LiveEffects found = BY_TREE.get(tree);
         if (found == null) {
@@ -113,7 +122,7 @@ public final class LiveEffects {
     }
 
     /** The effects whose source passes {@code test}. */
-    public List<FxInstance> matching(Predicate<EffectSource> test) {
+    private List<FxInstance> matching(Predicate<EffectSource> test) {
         prune();
         List<FxInstance> found = new ArrayList<>();
         for (FxInstance instance : live) {

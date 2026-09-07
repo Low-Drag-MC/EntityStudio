@@ -84,8 +84,13 @@ public final class ESComponentType {
      * have quietly made every off-screen entity evaluate — 1726 of them cost 5.98 ms of the 6.17 ms
      * frame — so the saving had to become something a kind of component declares.
      *
-     * <p>Two values rather than Unreal's five because we have no montages yet; it is an enum so the
-     * third one does not change the shape of anything that reads it.
+     * <p><b>Still two values rather than Unreal's five, montages and all.</b> Unreal's extra values
+     * exist because a mesh nothing has drawn recently must keep advancing its montages; ours does
+     * that without a third value here, because the component that owns them notices for itself —
+     * {@code AnimationBlueprintComponent.tickMontages} reads the same "drawn recently" window and
+     * advances the montages on the tick when no frame is coming. It is an enum so that a value
+     * which genuinely needs its own shape can still be added without changing anything that reads
+     * this one.
      */
     public enum FrameVisibility {
         /** Skip the frame update while nothing has drawn the owner recently. The default. */

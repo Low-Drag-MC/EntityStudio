@@ -71,18 +71,13 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         }
     }
 
-    /** What an open window holds: its playback, and how long it has been open. */
+    /** What an open window holds: its playback, and how long it has been open by the dispatch clock. */
     public static final class Running {
         public final FxInstance instance;
         float elapsed;
 
         Running(FxInstance instance) {
             this.instance = instance;
-        }
-
-        /** Seconds the window has been open, by the dispatch clock. */
-        public float elapsed() {
-            return elapsed;
         }
     }
 
@@ -152,10 +147,6 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
 
     public void setAttached(boolean attached) {
         this.attached = attached;
-    }
-
-    public boolean destroyAtEnd() {
-        return destroyAtEnd;
     }
 
     public void setDestroyAtEnd(boolean destroyAtEnd) {
@@ -245,14 +236,14 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
 
     @Override
     public String label() {
-        return EffectNotifies.labelOf(effect);
+        return FxPickers.labelOf(effect);
     }
 
     // ---- inspector
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        EffectNotifies.addEffectPicker(father, () -> effect, this::setEffect);
+        FxPickers.addEffectPicker(father, "es.notify.effect", () -> effect, this::setEffect);
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(advancedRows());
     }
@@ -267,8 +258,11 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         group.addConfigurator(mode);
         FxPickers.addObjectPicker(group, "es.notify.progress_object", () -> effect,
                 () -> progressObject, value -> progressObject = value);
+        // FLOAT only, both here and on a curve row: what these rows write is a fraction, and an INT
+        // slot offered one turns a 0..1 ramp into a step function that reads as an FX that ignores
+        // the window (doc 27 §9.5)
         FxPickers.addSlotPicker(group, "es.notify.progress_slot", () -> effect, () -> progressObject,
-                () -> progressPath, value -> progressPath = value);
+                FxPickers.FLOAT_ONLY, () -> progressPath, value -> progressPath = value);
         group.addConfigurator(curveRows());
         return group;
     }
@@ -293,10 +287,12 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
                 () -> get.get().curve(), value -> set.accept(new CurveBinding(value, get.get().object(), get.get().path())),
                 "", false);
         curve.textField.setId("es_notify_curve_name");
+        curve.setTips(net.minecraft.network.chat.Component.translatable("es.notify.curve_name.tips"));
         row.addConfigurator(curve);
         FxPickers.addObjectPicker(row, "es.notify.curve_object", () -> effect,
                 () -> get.get().object(), value -> set.accept(new CurveBinding(get.get().curve(), value, get.get().path())));
         FxPickers.addSlotPicker(row, "es.notify.curve_slot", () -> effect, () -> get.get().object(),
+                FxPickers.FLOAT_ONLY,
                 () -> get.get().path(), value -> set.accept(new CurveBinding(get.get().curve(), get.get().object(), value)));
         return row;
     }

@@ -76,6 +76,11 @@ class BoneAnchorTest {
      * The frame's partial ticks reach the pose, not a constant: a body is drawn interpolated
      * between ticks, and a bone answered at the tick sits still for the frames of one tick and
      * jumps on the next — the in-game stutter, invisible in a preview that rides no entity.
+     *
+     * <p>⚠️ The double's <b>one</b>-argument form records {@code -1} rather than forwarding
+     * {@code 1f}. It used to forward, and then "the one-argument form is the tick" was a claim about
+     * the double and not about {@link BoneLocator}: whatever the interface's own default did, the
+     * recorded value was 1. The marker makes the default the only thing that can put a 1 there.
      */
     @Test
     void theFramesPartialTicksReachThePose() {
@@ -83,7 +88,9 @@ class BoneAnchorTest {
         BoneLocator recording = new BoneLocator() {
             @Override
             public boolean boneWorld(String bone, Matrix4f dest) {
-                return boneWorld(bone, dest, 1f);
+                asked[0] = -1f;   // reached without going through the interface's default
+                dest.translation(-1f, 0f, 0f);
+                return true;
             }
 
             @Override
@@ -99,7 +106,8 @@ class BoneAnchorTest {
         assertEquals(0.25f, asked[0], "the pose was asked about the frame, not the tick");
         assertEquals(new Vector3f(0.25f, 0f, 0f), world.getTranslation(new Vector3f()));
         assertTrue(anchor.world(world));
-        assertEquals(1f, asked[0], "the two-argument form is the tick itself");
+        assertEquals(1f, asked[0], "the one-argument anchor asks the pose about the tick — 1, not the double's marker");
+        assertEquals(new Vector3f(1f, 0f, 0f), world.getTranslation(new Vector3f()));
     }
 
     @Test

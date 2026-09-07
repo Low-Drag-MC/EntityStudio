@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.fx;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.jetbrains.annotations.Nullable;
@@ -40,10 +39,6 @@ public interface FxPlayback {
 
     /** The effects a script started under this tag on the tree and still playing. */
     List<FxHandle> ofTag(PrefabInstance tree, String tag);
-
-    /** The effect this component owns right now, or null. */
-    @Nullable
-    FxHandle ofComponent(ESComponent component);
 
     /** Stops every effect on the tree. */
     void stopAll(PrefabInstance tree, boolean force);

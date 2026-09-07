@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -109,5 +110,21 @@ class LiveEffectsTest {
         tree.destroy();
         assertEquals(List.of(true), a.stops, "dropped at once: there is no body left to drain from");
         assertNull(LiveEffects.existing(tree), "the registry went with the tree");
+    }
+
+    /**
+     * ⚠️ <b>{@code destroy()} is the only release.</b> The map used to be a {@code WeakHashMap} and
+     * the class said a tree dropped without {@code destroy()} took its list with it — which was
+     * false, because a registered handle reaches its anchor's object and so its own key, and a weak
+     * map cannot collect a key its value points at. It is a plain map now, so this is the whole of
+     * the release and it has to hold even for a registry that never held anything.
+     */
+    @Test
+    void anEmptyRegistryIsReleasedByTheTreesEndToo() {
+        PrefabInstance tree = tree();
+        assertNotNull(LiveEffects.of(tree), "asking made one");
+        assertNotNull(LiveEffects.existing(tree));
+        tree.destroy();
+        assertNull(LiveEffects.existing(tree), "and the tree's end took it, with nothing in it");
     }
 }

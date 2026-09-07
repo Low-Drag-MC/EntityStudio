@@ -9,10 +9,6 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
-import com.lowdragmc.photon.client.fx.FX;
-import com.lowdragmc.photon.client.fx.FXHelper;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,11 +17,16 @@ import org.jetbrains.annotations.Nullable;
  * on a GameObject, Unreal's {@code UNiagaraComponent} on an actor. The object's transform is the
  * effect's; there is no offset here because there is no need for one — move the object.
  *
- * <p><b>Client only.</b> Registered by {@link ESClientComponents} alone; a server loads the same
- * prefab with an {@code UnknownComponent} standing in, data intact, and never learns what a
- * runtime is. Nothing on it replicates: a server-side script that wants an effect on a body asks a
- * client through {@code es_client_rpc}, and the client's script calls {@link #play()}. That is the
- * split the notify types keep too (doc 27 §9.5).
+ * <p><b>Client only</b>, and <b>not because of where it is registered</b>. A dedicated server never
+ * has the class, but an integrated server shares the client's process and the client's registry,
+ * so "only the client registers it" would leave a single-player world building the real thing on
+ * the server thread. What keeps it off a server tree is
+ * {@link com.lowdragmc.entitystudio.runtime.prefab.ESComponentType#clientOnly()} on its
+ * registration plus {@code PrefabInstance.demoteClientOnly} / {@code ESObject.addComponent}, which
+ * put an {@code UnknownComponent} in its slot — data intact — whenever the tree's host is on a
+ * server level. Nothing on it replicates: a server-side script that wants an effect on a body asks
+ * a client through {@code es_client_rpc}, and the client's script calls {@link #play()}. That is
+ * the split the notify types keep too (doc 27 §9.5).
  *
  * <p>The component owns at most one {@link FxInstance} at a time and is that instance's
  * {@link EffectSource.Component source} in the tree's {@link LiveEffects}, so a script's
@@ -179,7 +180,7 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
         if (tree == null || effect.isEmpty()) {
             return;
         }
-        Level level = levelOf(tree);
+        Level level = FxSpawns.levelOf(tree);
         if (level == null) {
             if (!warnedNoLevel) {
                 warnedNoLevel = true;
@@ -190,32 +191,15 @@ public final class FXPlayerComponent extends ESComponent implements FxPlayer {
             return;
         }
         // ⚠️ The level is asked BEFORE Photon is: a server tree never carries this component
-        // (PrefabInstance demotes a client-only kind), and this is the second lock on the same door
-        // — Photon loading an FX compiles shaders, and off the render thread that poisons every
-        // material it has. An editor preview's dummy level counts as the client, which it is.
+        // (a client-only kind is demoted to an UnknownComponent), and this is the second lock on
+        // the same door — Photon loading an FX compiles shaders, and off the render thread that
+        // poisons every material it has. An editor preview's dummy level counts as the client,
+        // which it is.
         if (!level.isClientSide()) {
             return;
         }
-        ResourceLocation id = ResourceLocation.tryParse(effect);
-        FX fx = id == null ? null : FXHelper.getFX(id);
-        if (fx == null) {
-            return;
-        }
-        AnchoredEffectExecutor executor = new AnchoredEffectExecutor(fx, level, new ObjectAnchor(object), attached);
-        FxInstance started = new FxInstance(executor, new EffectSource.Component(this));
-        executor.start();
-        instance = started;
-        LiveEffects.of(tree).register(started);
-    }
-
-    /** The host entity's level in a world; the level a preview bound to the tree in an editor; else none. */
-    @Nullable
-    static Level levelOf(PrefabInstance tree) {
-        Entity host = tree.host();
-        if (host != null) {
-            return host.level();
-        }
-        return LiveEffects.of(tree).previewLevel();
+        instance = FxSpawns.spawn(level, effect, new ObjectAnchor(object), attached,
+                new EffectSource.Component(this), tree);
     }
 
     // ---- inspector
