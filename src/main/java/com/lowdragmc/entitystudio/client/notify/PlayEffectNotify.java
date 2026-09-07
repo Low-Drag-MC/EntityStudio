@@ -23,7 +23,8 @@ import org.joml.Vector3f;
  * {@link PlaySoundNotify} for why the environment is asked which side is delivering, and
  * {@link EffectNotifies#spawn} for where the effect goes.
  */
-public final class PlayEffectNotify extends ConfiguredInstantNotify {
+public final class PlayEffectNotify extends ConfiguredInstantNotify
+        implements com.lowdragmc.entitystudio.core.notify.PlacedNotify {
 
     public static final String ID = "es:play_effect";
     public static final NotifyType<PlayEffectNotify> TYPE = NotifyTypes.register(
@@ -63,10 +64,12 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify {
         this.effect = effect == null ? "" : effect;
     }
 
+    @Override
     public String bone() {
         return bone;
     }
 
+    @Override
     public void setBone(String bone) {
         this.bone = bone == null ? "" : bone;
     }
@@ -79,16 +82,34 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify {
         this.attached = attached;
     }
 
+    @Override
     public Vector3f locationOffset() {
         return locationOffset;
     }
 
+    @Override
     public Vector3f rotationOffset() {
         return rotationOffset;
     }
 
+    @Override
     public Vector3f scale() {
         return scale;
+    }
+
+    @Override
+    public void setLocationOffset(Vector3f offset) {
+        locationOffset.set(offset);
+    }
+
+    @Override
+    public void setRotationOffset(Vector3f degrees) {
+        rotationOffset.set(degrees);
+    }
+
+    @Override
+    public void setScale(Vector3f scale) {
+        this.scale.set(scale);
     }
 
     @Override

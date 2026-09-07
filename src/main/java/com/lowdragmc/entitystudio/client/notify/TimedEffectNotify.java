@@ -28,7 +28,8 @@ import org.joml.Vector3f;
  * <p>Unreal's <i>Advanced</i> variant, which pushes the window's progress into the system's user
  * parameters, is the next round (doc 27 §6-4): {@link FxInstance#set} is the slot it would write.
  */
-public final class TimedEffectNotify extends ConfiguredStateNotify<FxInstance> {
+public final class TimedEffectNotify extends ConfiguredStateNotify<FxInstance>
+        implements com.lowdragmc.entitystudio.core.notify.PlacedNotify {
 
     public static final String ID = "es:timed_effect";
     public static final NotifyType<TimedEffectNotify> TYPE = NotifyTypes.register(
@@ -70,10 +71,12 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<FxInstance> {
         this.effect = effect == null ? "" : effect;
     }
 
+    @Override
     public String bone() {
         return bone;
     }
 
+    @Override
     public void setBone(String bone) {
         this.bone = bone == null ? "" : bone;
     }
@@ -94,16 +97,34 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<FxInstance> {
         this.destroyAtEnd = destroyAtEnd;
     }
 
+    @Override
     public Vector3f locationOffset() {
         return locationOffset;
     }
 
+    @Override
     public Vector3f rotationOffset() {
         return rotationOffset;
     }
 
+    @Override
     public Vector3f scale() {
         return scale;
+    }
+
+    @Override
+    public void setLocationOffset(Vector3f offset) {
+        locationOffset.set(offset);
+    }
+
+    @Override
+    public void setRotationOffset(Vector3f degrees) {
+        rotationOffset.set(degrees);
+    }
+
+    @Override
+    public void setScale(Vector3f scale) {
+        this.scale.set(scale);
     }
 
     @Override

@@ -539,6 +539,57 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         group.addConfigurator(lane);
         group.addConfigurator(triggerRows(ctx, document, notify));
         group.addConfigurator(advancedRows(ctx, document, notify));
+        placeInViewport(ctx, document, notify);
+    }
+
+    /**
+     * A notify with a transform of its own gets the viewport's gizmo while it is the one thing
+     * inspected — the timeline takes the gizmo away again whenever the inspection changes.
+     *
+     * <p>The handle writes the notify's fields live and tells the document; the drag is made one
+     * history step by the viewport's bracket, before and after compared so a click that moved
+     * nothing records nothing — the same rule {@code ClipRecorder} keeps for a bone.
+     */
+    private void placeInViewport(ClipTimelineContext ctx, NotifyDocument document, NotifyItem notify) {
+        if (!(notify.instance() instanceof com.lowdragmc.entitystudio.core.notify.PlacedNotify placed)) {
+            return;
+        }
+        com.lowdragmc.entitystudio.core.notify.BoneLocator bones = ctx.previewBones();
+        if (bones == null) {
+            return;   // no preview driver: nothing to place against
+        }
+        NotifyOffsetHandle handle = new NotifyOffsetHandle(placed, bones, ctx.previewBody(), ctx::writable, () -> {
+            document.notifyEdited(notify);
+            ctx.refreshPreview();
+        });
+        ctx.focusTransform(handle, new TimelineHost.GizmoDrag() {
+            @Nullable
+            private Object before;
+            private final org.joml.Vector3f offset = new org.joml.Vector3f();
+            private final org.joml.Vector3f rotation = new org.joml.Vector3f();
+            private final org.joml.Vector3f scale = new org.joml.Vector3f();
+
+            @Override
+            public void began() {
+                before = snapshot(document);
+                offset.set(placed.locationOffset());
+                rotation.set(placed.rotationOffset());
+                scale.set(placed.scale());
+            }
+
+            @Override
+            public void ended() {
+                Object was = before;
+                before = null;
+                if (was == null || (offset.equals(placed.locationOffset()) && rotation.equals(placed.rotationOffset())
+                        && scale.equals(placed.scale()))) {
+                    return;   // a click, not a drag
+                }
+                Object after = snapshot(document);
+                ctx.pushApplied("es.clip.edit.notify", () -> restoreAndRefresh(ctx, document, after),
+                        () -> restoreAndRefresh(ctx, document, was));
+            }
+        });
     }
 
     /** Persona's "Advanced" expander on the notify: {@code bShouldFireInEditor}. */

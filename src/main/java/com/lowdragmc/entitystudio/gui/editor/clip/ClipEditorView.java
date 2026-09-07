@@ -98,6 +98,8 @@ public class ClipEditorView extends View
         this.recorder = ClipRecorder.attach(state, preview);
         // a pose is not in the document snapshot, so it needs its own kind of history entry
         this.recorder.setPoseHistory(this::pushPoseEdit);
+        // a notify that borrows the gizmo hands it back to the focused bone
+        preview.setGizmoFallback(recorder::handle);
         // the viewport's Key / Reset, wired once the recorder exists
         preview.setPoseActions(this::keyPosedBones,
                 () -> {

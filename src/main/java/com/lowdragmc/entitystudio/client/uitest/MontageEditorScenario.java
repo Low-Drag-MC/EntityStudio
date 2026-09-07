@@ -310,7 +310,36 @@ public class MontageEditorScenario implements UIScenario {
                 .step("undo it, so the play below meets the one notify it expects",
                         ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .settleMs(300)
-                .check("one notify again", ctx -> doc(ctx).notifies().size() == 1)
+                .check("one notify again", ctx -> doc(ctx).notifies().size() == 1);
+        // a notify with a transform of its own borrows the viewport's gizmo — which a montage's
+        // viewport otherwise has not got at all — and a click on anything else hands it back
+        EsUiTest.rightClickPoint(s, "right-click empty notify-lane space for an effect", ctx -> notifyLanePoint(ctx, 0.7f));
+        s.settleMs(300);
+        hoverMenuBranch(s, "open Add Notify... for an effect", "Add Notify...");
+        s.settleMs(300);
+        clickMenuLeaf(s, "pick Play Effect", "Play Effect");
+        s.settleMs(400)
+                .check("a Play Effect landed, and the viewport's gizmo came on for it, bar and all", ctx -> {
+                    var notifies = doc(ctx).notifies();
+                    var target = view(ctx).preview().gizmoTarget();
+                    boolean bar = view(ctx).preview().sceneEditor().gizmoBar.isDisplayed();
+                    ctx.log("notifies " + notifies.size() + ", gizmo "
+                            + (target == null ? null : target.getClass().getSimpleName()) + ", bar shown " + bar);
+                    return notifies.size() == 2
+                            && target instanceof com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle
+                            && bar;
+                });
+        EsUiTest.clickPoint(s, "click the second section marker instead", ctx -> sectionPoint(ctx, 1));
+        s.settleMs(300)
+                .check("the gizmo went with the selection, bar and all", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    boolean bar = view(ctx).preview().sceneEditor().gizmoBar.isDisplayed();
+                    ctx.log("gizmo " + target + ", bar shown " + bar);
+                    return target == null && !bar;
+                })
+                .step("undo the effect notify", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("one notify again, the effect gone", ctx -> doc(ctx).notifies().size() == 1)
                 // ⚠️ the undo rebuilt the list, and the lit-notify check below matches by identity
                 .step("hold the notify that is there now", ctx -> ctx.put(NOTIFY, doc(ctx).notifies().get(0)));
         EsUiTest.clickPoint(s, "click the named notify", ctx -> notifyPoint(ctx));

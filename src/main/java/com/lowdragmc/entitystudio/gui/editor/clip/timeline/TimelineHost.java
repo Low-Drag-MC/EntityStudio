@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -56,6 +59,34 @@ public interface TimelineHost {
 
         default void setLooping(boolean looping) {
         }
+
+        /** Where the previewed body's bones are, off its last evaluated pose; null with no driver. */
+        @Nullable
+        default BoneLocator bones() {
+            return null;
+        }
+
+        /** The previewed body's root object — what an empty bone name falls back to; null with no tree. */
+        @Nullable
+        default ESObject body() {
+            return null;
+        }
+
+        /**
+         * Puts the viewport's transform gizmo on {@code target}, or takes it off with null — which
+         * gives the viewport back whatever it was showing before (a clip editor's focused bone).
+         * {@code drag} hears each gizmo drag begin and end while the target is on, so the timeline
+         * can make one history step of it; see {@code GizmoDragBracket}.
+         */
+        default void focusTransform(@Nullable ITransform target, @Nullable GizmoDrag drag) {
+        }
+    }
+
+    /** The two ends of a gizmo drag, as a viewport reports them. */
+    interface GizmoDrag {
+        void began();
+
+        void ended();
     }
 
     /** The Details pane: shows what a row pushed, or its own default view. */

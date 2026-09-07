@@ -1184,6 +1184,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent implements 
         tickNotifies.env().setBones(bones);
     }
 
+    /** Where this body's bones are, off the last evaluated pose — what an editor places a notify against. */
+    public com.lowdragmc.entitystudio.core.notify.BoneLocator boneLocator() {
+        return bones;
+    }
+
     /**
      * Side-specific things a notify may ask the environment for — an editor preview's scene, say.
      * Kept on the component rather than put straight into an environment, because the graph's

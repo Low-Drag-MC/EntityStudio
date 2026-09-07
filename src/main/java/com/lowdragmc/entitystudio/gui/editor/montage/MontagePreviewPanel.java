@@ -96,6 +96,12 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
     private int framesPending;
     private int lastObjectCount = -1;
 
+    /** What a timeline row last put the gizmo on, or null — a montage's gizmo exists only for that. */
+    @Nullable
+    private com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget;
+    @Nullable
+    private com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket gizmoBracket;
+
     /** The object the driver moves with root motion, and where it was put down — so Loop and Reset, a stop and a change of mode can put it back. */
     @Nullable
     private ESObject host;
@@ -137,8 +143,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         adapter = new PrefabSceneAdapter(sceneEditor);
         adapter.setAfterFrame(this::onFrame);
         // a montage is played, not posed: no transform gizmo, no gizmo bar (the clip editor keeps
-        // its own, for keying bones)
+        // its own, for keying bones) — until a timeline row borrows it for a notify, see focusTransform
         sceneEditor.disableTransformGizmo();
+        gizmoBracket = new com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket(sceneEditor);
         addChild(sceneEditor);
         // in the scene editor's own header, beside the projection selector, as the clip editor does
         sceneEditor.topBar.addChild(rootMotionProcessSelector());
@@ -672,4 +679,53 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         return previewRoot;
     }
 
+    // ---- TimelineHost.Preview: what a timeline row places against, and the gizmo it may borrow
+
+    @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
+        AnimationBlueprintComponent current = driver;
+        return current == null ? null : current.boneLocator();
+    }
+
+    @Override
+    @Nullable
+    public ESObject body() {
+        return previewRoot;
+    }
+
+    /**
+     * The gizmo exists in this viewport only while a timeline row has something to place — a
+     * montage is played, not posed — so borrowing it switches it on and handing it back switches
+     * it off, bar and all.
+     */
+    @Override
+    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
+                               @Nullable TimelineHost.GizmoDrag drag) {
+        if (sceneEditor == null) {
+            return;
+        }
+        gizmoTarget = target;
+        if (gizmoBracket != null) {
+            gizmoBracket.listen(target == null ? null : drag);
+        }
+        if (target != null) {
+            sceneEditor.enableTransformGizmo();
+            sceneEditor.setTransformGizmoTarget(target);
+        } else {
+            sceneEditor.setTransformGizmoTarget((com.lowdragmc.lowdraglib2.math.ITransform) null);
+            sceneEditor.disableTransformGizmo();
+        }
+    }
+
+    /** What the gizmo was last put on, or null — a test hook. */
+    @Nullable
+    public com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget() {
+        return gizmoTarget;
+    }
+
+    @Nullable
+    public SceneEditor sceneEditor() {
+        return sceneEditor;
+    }
 }

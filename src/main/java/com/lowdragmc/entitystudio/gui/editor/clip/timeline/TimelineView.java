@@ -1286,11 +1286,15 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
 
     @Override
     public void inspectProperty(ClipTrack track, IConfigurable configurable) {
+        // whatever the previous inspection put the gizmo on goes first; the pane builds the new
+        // rows on its next tick, and a row that wants the gizmo asks for it then
+        host.preview().focusTransform(null, null);
         host.details().inspect(configurable);
     }
 
     @Override
     public void clearInspection() {
+        host.preview().focusTransform(null, null);
         host.details().inspectDefault();
     }
 
@@ -1299,6 +1303,24 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     @Override
     public void refreshPreview() {
         host.preview().refresh();
+    }
+
+    @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.core.notify.BoneLocator previewBones() {
+        return host.preview().bones();
+    }
+
+    @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.prefab.ESObject previewBody() {
+        return host.preview().body();
+    }
+
+    @Override
+    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
+                               @Nullable TimelineHost.GizmoDrag drag) {
+        host.preview().focusTransform(target, drag);
     }
 
     @Override

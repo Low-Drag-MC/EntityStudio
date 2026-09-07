@@ -145,6 +145,22 @@ public interface ClipTimelineContext {
     /** Re-pose the preview from the current document (a drag that changed a curve must show). */
     void refreshPreview();
 
+    /** The previewed rig's bones — see {@link TimelineHost.Preview#bones()}. */
+    @Nullable
+    com.lowdragmc.entitystudio.core.notify.BoneLocator previewBones();
+
+    /** The previewed body's root — see {@link TimelineHost.Preview#body()}. */
+    @Nullable
+    com.lowdragmc.entitystudio.runtime.prefab.ESObject previewBody();
+
+    /**
+     * Puts the viewport's gizmo on something a row is inspecting, or takes it off with null —
+     * see {@link TimelineHost.Preview#focusTransform}. Cleared by the timeline itself whenever the
+     * inspection changes, so a row only ever has to set it.
+     */
+    void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
+                        @Nullable TimelineHost.GizmoDrag drag);
+
     /**
      * Pause playback for the length of a drag, remembering whether it was playing.
      *

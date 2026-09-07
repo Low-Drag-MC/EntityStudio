@@ -55,7 +55,8 @@ import org.joml.Vector3f;
  * Photon's audio track chooses its ({@code AudioTrackEditor.java:104-120}), so the row is a search
  * box over registered ids and a Play button rather than a text field.
  */
-public final class PlaySoundNotify extends ConfiguredInstantNotify {
+public final class PlaySoundNotify extends ConfiguredInstantNotify
+        implements com.lowdragmc.entitystudio.core.notify.AttachedNotify {
 
     public static final String ID = "es:play_sound";
     public static final NotifyType<PlaySoundNotify> TYPE = NotifyTypes.register(

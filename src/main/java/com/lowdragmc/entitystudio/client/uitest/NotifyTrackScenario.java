@@ -8,8 +8,10 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyOffsetHandle;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotifyState;
@@ -31,6 +33,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
@@ -79,6 +82,8 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String FRAME_WITH = "frame_with_particles";
     private static final String FRAME_HELD = "frame_held_before_particles";
     private static final String SECOND_ID = "second_id";
+    private static final String HISTORY_BEFORE = "history_before";
+    private static final String DRAGGED_TO = "dragged_to";
     private static final String TIME_BEFORE = "time_before";
     private static final String PAIR_BEFORE = "pair_before";
     private static final String BOX_FROM = "box_from";
@@ -458,6 +463,76 @@ public class NotifyTrackScenario implements UIScenario {
                     ctx.log("fx pickers " + pickers + ", boolean rows " + booleans);
                     // attached, destroy at end; dedicated server, follower, fire in editor
                     return pickers == 1 && booleans == 5;
+                })
+                // a notify with a transform of its own gets the viewport's gizmo while it alone is
+                // inspected: the gizmo shows bone × offset and writes the offset back, so the author
+                // places the effect on the body instead of typing three vectors
+                .settleMs(200)
+                .check("the viewport's gizmo is on the notify's own offset, at the body since no bone is named", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    ESObject body = view(ctx).preview().previewRoot();
+                    ctx.log("gizmo target = " + (target == null ? null : target.getClass().getSimpleName()));
+                    if (!(target instanceof NotifyOffsetHandle handle) || body == null) {
+                        return false;
+                    }
+                    Vector3f at = handle.position();
+                    Vector3f bodyAt = body.transform().localToWorld().getTranslation(new Vector3f());
+                    ctx.log("gizmo at " + at + ", body at " + bodyAt);
+                    return handle.placed() == effectNotify(ctx).instance() && at.distance(bodyAt) < 1e-3f;
+                })
+                .step("drag it half a block along +x, exactly as the gizmo does: mouse down on the viewport, one setter, mouse up", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    ctx.require("the gizmo has a target", target != null);
+                    ctx.put(HISTORY_BEFORE, EsUiTest.editor(ctx).historyView.getUndoStack().size());
+                    Vector3f to = target.position().add(0.5f, 0f, 0f);
+                    ctx.put(DRAGGED_TO, to);
+                    // down in the corner, where the view axes sit and no gizmo handle can be under it
+                    var scene = view(ctx).preview().sceneEditor().scene;
+                    float x = scene.getPositionX() + 6f;
+                    float y = scene.getPositionY() + scene.getSizeHeight() - 6f;
+                    ctx.input().mouseDown(x, y, 0);
+                    target.position(to);
+                    ctx.input().mouseUp(x, y, 0);
+                })
+                .settleMs(300)
+                .check("the offset moved by that half block in the body's frame, the document is dirty, and the drag is one history step", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    TimedEffectNotify notify = (TimedEffectNotify) effectNotify(ctx).instance();
+                    Vector3f to = ctx.get(DRAGGED_TO);
+                    int before = ctx.get(HISTORY_BEFORE);
+                    int now = EsUiTest.editor(ctx).historyView.getUndoStack().size();
+                    ctx.log("offset " + notify.locationOffset() + ", gizmo at " + (target == null ? null : target.position())
+                            + ", history " + before + " -> " + now + ", dirty " + view(ctx).isDirty());
+                    return target != null && target.position().distance(to) < 1e-3f
+                            && Math.abs(notify.locationOffset().length() - 0.5f) < 1e-3f
+                            && view(ctx).isDirty() && now == before + 1;
+                });
+        s.step("ctrl-click the Script notify on the second track as well", ctx -> {
+                    float[] at = lanePoint(ctx, 1, placed(ctx).time());
+                    ctx.input().moveTo(at[0], at[1]);
+                    ctx.input().keyDown(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                    ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+                    ctx.input().keyUp(GLFW.GLFW_KEY_LEFT_CONTROL, 0);
+                }).settleMs(300)
+                .check("two selected: the gizmo let go", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    ctx.log("gizmo target with two selected = " + (target == null ? null : target.getClass().getSimpleName()));
+                    return !(target instanceof NotifyOffsetHandle);
+                });
+        EsUiTest.clickPoint(s, "click the effect window alone again", ctx -> lanePoint(ctx, 0, effectNotify(ctx).time()));
+        s.settleMs(300)
+                .check("and the gizmo is back on it", ctx -> {
+                    var target = view(ctx).preview().gizmoTarget();
+                    ctx.log("gizmo target = " + (target == null ? null : target.getClass().getSimpleName()));
+                    return target instanceof NotifyOffsetHandle handle && handle.placed() == effectNotify(ctx).instance();
+                })
+                .step("undo the drag", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .settleMs(300)
+                .check("undo put the offset back", ctx -> {
+                    Vector3f offset = ((TimedEffectNotify) effectNotify(ctx).instance()).locationOffset();
+                    ctx.log("offset after undo " + offset);
+                    return offset.length() < 1e-4f;
                 })
                 .step("point it at the test fx, a second long, removed when the window closes", ctx -> {
                     ClipDocument.NotifyItem effect = effectNotify(ctx);

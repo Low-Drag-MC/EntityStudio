@@ -81,6 +81,11 @@ public class ClipPreviewPanel extends UIElement
     /** What {@link #focusJoint} last put the gizmo on; see {@link #gizmoTarget()}. */
     @Nullable
     private com.lowdragmc.lowdraglib2.math.ITransform gizmoTarget;
+    /** What the gizmo goes back to when a timeline row lets go of it — the recorder's bone handle. */
+    private java.util.function.Supplier<com.lowdragmc.lowdraglib2.math.ITransform> gizmoFallback = () -> null;
+    /** The begin/end of a gizmo drag, for whichever timeline row holds the gizmo; null headless. */
+    @Nullable
+    private com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket gizmoBracket;
 
     /** @see #weightedJoints() */
     @Nullable
@@ -110,6 +115,7 @@ public class ClipPreviewPanel extends UIElement
             layout.widthPercent(100);
             layout.flex(1);
         });
+        gizmoBracket = new com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket(sceneEditor);
         // Photon's particle manager goes onto the level BEFORE createScene, which copies it into the
         // renderer; an effect notify crossed by this preview plays into it (PreviewEffects)
         TrackedDummyWorld level = new TrackedDummyWorld();
@@ -697,6 +703,39 @@ public class ClipPreviewPanel extends UIElement
         }
         gizmoTarget = target;
         sceneEditor.setTransformGizmoTarget(target);
+    }
+
+    /** What the gizmo returns to when a timeline row lets go of it — installed by the view that owns the recorder. */
+    public void setGizmoFallback(java.util.function.Supplier<com.lowdragmc.lowdraglib2.math.ITransform> fallback) {
+        gizmoFallback = fallback;
+    }
+
+    // ---- TimelineHost.Preview: what a timeline row places against, and the gizmo it may borrow
+
+    @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
+        AnimationComponent current = driver;
+        return current == null ? null : current.notifyEnvironment().bones();
+    }
+
+    @Override
+    @Nullable
+    public ESObject body() {
+        return previewRoot;
+    }
+
+    /**
+     * A timeline row borrowing the gizmo, or handing it back. Handing it back restores the recorder's
+     * bone handle, so selecting and then deselecting a notify leaves the viewport as it was.
+     */
+    @Override
+    public void focusTransform(@Nullable com.lowdragmc.lowdraglib2.math.ITransform target,
+                               @Nullable com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost.GizmoDrag drag) {
+        if (gizmoBracket != null) {
+            gizmoBracket.listen(target == null ? null : drag);
+        }
+        focusJoint(target != null ? target : gizmoFallback.get());
     }
 
     /**
