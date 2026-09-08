@@ -249,9 +249,9 @@ public final class MoveEnvSampler {
             env.speedFactor = 1f;
         }
         if (entity instanceof Player player) {
-            // The double tap that toggles this, the packet that replicates it and the landing that
-            // clears it are all vanilla's, and all outside travel. See MoveEnv.flying.
-            env.flying = player.getAbilities().flying;
+            // Permission only. Whether the body IS flying is CharacterMoveBlock.flying, which an
+            // action toggles and this mover writes back into Abilities.flying — see MoveEnv.mayFly.
+            env.mayFly = player.getAbilities().mayfly;
         }
         if (entity.isNoGravity()) {
             env.gravity = 0f;

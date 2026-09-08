@@ -136,11 +136,15 @@ public class WorldPushScenario implements UIScenario {
             // Vanilla clears the flight ability the moment a player is on the ground, and
             // `onGround()` is still true on the tick the teleport lands. Granting flight in the same
             // step therefore granted it and had it taken away again before the client heard.
-            g.settleMs(800).server("now grant flight, in the air", sc -> {
+            // ⚠️ The permission, not the flight. Setting Abilities.flying used to be the whole of
+            // it; the toggle is an action now (doc 28 §4), so the game mode grants permission here
+            // and the double tap below is what actually takes off.
+            g.settleMs(800).server("grant flight, in the air", sc -> {
                 var player = sc.player();
-                player.getAbilities().flying = true;
+                player.getAbilities().mayfly = true;
                 player.onUpdateAbilities();
             });
+            HeldKeys.doubleTapJump(g, "double-tap to take off");
             // ⚠️ Waited for, not assumed. The first version of this went straight to sampling and
             // measured a body in free fall at 2.5 blocks a tick — which passed "it went down at
             // all" and would have been read as a stutter in flight. A measurement that cannot tell

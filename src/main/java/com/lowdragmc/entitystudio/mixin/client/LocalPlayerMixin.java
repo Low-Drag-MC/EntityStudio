@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.mixin.client;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -48,6 +50,57 @@ public abstract class LocalPlayerMixin {
     private void entitystudio$moverDrivesTheBody(CallbackInfoReturnable<Boolean> callback) {
         if (ESClientInput.isDrivingLocalPlayer()) {
             callback.setReturnValue(false);
+        }
+    }
+
+    /**
+     * <b>The double tap on jump is not vanilla's to answer any more.</b>
+     *
+     * <p>{@code aiStep} asks {@code mayFly()} and, if so, watches for the second tap and flips
+     * {@code Abilities.flying} — a toggle that runs on the keyboard, outside {@code travel}, and
+     * therefore survived every suppression this project has made. That is exactly the thing doc 28
+     * §4 says must move: a prefab's mover should have creative flight because it <b>bound an
+     * action</b> to it ({@code es_toggle_fly}), not because the body happens to be a player.
+     *
+     * <p><b>Wrapping {@code mayFly()} rather than cancelling anything</b>, because the flag is still
+     * true and every other reader of it must go on seeing it — the permission has not gone away, only
+     * vanilla's opinion about how it is switched. Answering false here takes out the whole
+     * {@code if} that contains the double tap and the always-flying branch, and nothing else in the
+     * method calls it.
+     *
+     * <p>⚠️ <b>The value itself is still written by us, every tick</b>
+     * ({@code MovementComponent.publishVanillaFlags}), so fall damage, swimming and the flight speed
+     * keep reading a field that agrees with the simulation. This stops the client from <i>deciding</i>
+     * it — including the packet the decision would have sent.
+     */
+    @WrapOperation(method = "aiStep",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;mayFly()Z"))
+    private boolean entitystudio$flightIsToggledByAnAction(LocalPlayer self, Operation<Boolean> original) {
+        return !ESClientInput.isDrivingLocalPlayer() && original.call(self);
+    }
+
+    /**
+     * <b>"Is it sneaking" is the mover's answer, not the shift key's.</b>
+     *
+     * <p>⚠️ <b>{@code LocalPlayer} overrides this to read the key directly</b> — {@code input.shiftKeyDown},
+     * not the shared flag every other entity answers from. So publishing our stance onto the entity
+     * ({@code MovementComponent.publishVanillaFlags}) fixes the server and every watching client and
+     * leaves the steering client reading the keyboard, which is the copy that matters most: the
+     * ledge protection runs <i>inside</i> {@code Entity.move}
+     * ({@code Player.maybeBackOffFromEdge}, gated on {@code isStayingOnGroundSurface()} =
+     * this method), and the mover calls {@code move} on this very object.
+     *
+     * <p>The visible symptom without it: a dragon whose mover has no crouch at all still refuses to
+     * walk off a one-block drop while its rider holds shift — a body obeying a key its own movement
+     * never heard of.
+     */
+    @Inject(method = "isShiftKeyDown", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$sneakingIsTheMoversAnswer(CallbackInfoReturnable<Boolean> callback) {
+        LocalPlayer self = (LocalPlayer) (Object) this;
+        var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self);
+        if (mover != null) {
+            callback.setReturnValue(mover.stance()
+                    == com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING);
         }
     }
 

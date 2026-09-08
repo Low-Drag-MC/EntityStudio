@@ -27,15 +27,22 @@ class ModePriorityTest {
 
     private static MoveEnv world(boolean flying, boolean water, boolean gliding, boolean ladder) {
         MoveEnv env = new MoveEnv();
-        env.flying = flying;
+        env.mayFly = flying;
         env.fluidHeight = water ? 1.5f : 0f;
         env.gliding = gliding;
         env.climbable = ladder;
         return env;
     }
 
+    /**
+     * ⚠️ The flying body has to <b>have decided to</b>, as well as be allowed to: the permission and
+     * the decision are two different owners now (vanilla's game mode, and this mover's own state).
+     * The {@code flying} argument above stands for both, because every case here is about priority
+     * between modes rather than about how flight is switched on.
+     */
     private static String settleIn(String start, MoveEnv env, int ticks) {
         MoveState state = Worlds.in(start);
+        state.block(CharacterMoveBlock.TYPE).flying = env.mayFly;
         Worlds.run(state, new MoveInput().set(MoveFlags.LOOK, true), env, Worlds.characterTable(),
                 Worlds.NOWHERE, ticks);
         return state.modeId;

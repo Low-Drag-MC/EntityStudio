@@ -52,6 +52,21 @@ public final class MoveFlags {
      */
     public static final int LOOK = 1 << 5;
 
+    /**
+     * <b>Flip flight on or off</b> — an edge, not a level.
+     *
+     * <p>The one request here that asks for a <i>change</i> rather than stating what is held, and it
+     * is a request because the decision is the author's: a prefab that binds nothing to it has no
+     * flight toggle at all, which is what makes a dragon's mover silent about creative flight
+     * without saying so anywhere (doc 28 §4).
+     *
+     * <p>Vanilla's double tap on jump is switched off for a driven player ({@code LocalPlayerMixin}),
+     * so this is the only way the flag moves; {@code CharacterMoveBlock.flying} is what it moves, and
+     * that is state, replicated and rolled back. Whether flight is <i>allowed</i> is still vanilla's
+     * ({@code MoveEnv.mayFly}).
+     */
+    public static final int TOGGLE_FLY = 1 << 6;
+
     /** First bit a third-party movement mode may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 16;
 

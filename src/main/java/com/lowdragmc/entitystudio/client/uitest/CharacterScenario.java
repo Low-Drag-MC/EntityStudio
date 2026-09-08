@@ -859,11 +859,16 @@ public class CharacterScenario implements UIScenario {
                 }
                 player.setGameMode(GameType.CREATIVE);
                 // No teleport needed: the shaft has just gone, so the player is falling — and
-                // LocalPlayer.aiStep only takes flight back off a player who is standing on
-                // something, which is why double-tapping space in game jumps at the same time.
-                player.getAbilities().flying = true;
+                // flight only ends when the body touches down, which is why double-tapping space in
+                // game jumps at the same time.
+                //
+                // ⚠️ Creative mode is the PERMISSION now; the take-off is the double tap below,
+                // because the toggle belongs to the character's own script (doc 28 §4). This
+                // scenario is about the flight animation, so what matters here is only that it does
+                // fly — that it flies BECAUSE the prefab bound the action is es_flight_toggle's.
                 player.onUpdateAbilities();
             });
+            HeldKeys.doubleTapJump(g, "double-tap to take off");
             g.settleMs(1000).step("hold W", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 if (player != null) {
@@ -893,7 +898,9 @@ public class CharacterScenario implements UIScenario {
                 return speed > 8f;
             });
             g.screenshot("67_character_flying");
-            g.server("stop flying", sc -> {
+            HeldKeys.doubleTapJump(g, "double-tap to stop flying");
+            g.server("and take the permission away too", sc -> {
+                sc.player().getAbilities().mayfly = false;
                 sc.player().getAbilities().flying = false;
                 sc.player().onUpdateAbilities();
             });

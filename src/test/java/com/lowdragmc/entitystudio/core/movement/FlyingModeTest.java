@@ -9,16 +9,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Creative flight, against the speeds a creative player already has in their hands.
  *
- * <p>The toggle is not tested here and cannot be: it is vanilla's, in {@code LocalPlayer.aiStep},
- * and this mode only ever reads the flag it sets. What is tested is the physics that
- * {@code Player.travel} used to do and that cancelling {@code travel} took away.
+ * <p>What is tested is the physics that {@code Player.travel} used to do and that cancelling
+ * {@code travel} took away. The <i>toggle</i> is tested in {@link FlightToggleTest}: it is a request
+ * now rather than vanilla's double tap, so it is reachable from here in a way it never was.
  */
 class FlyingModeTest {
 
+    /** Permitted to fly, and having decided to — the two halves are separate now. */
     private static MoveEnv flying() {
         MoveEnv env = new MoveEnv();
-        env.flying = true;
+        env.mayFly = true;
         return env;
+    }
+
+    /** A state already flying, which is what every physics test below starts from. */
+    private static MoveState flyingIn() {
+        MoveState state = Worlds.in(MovementModes.FLYING);
+        state.block(CharacterMoveBlock.TYPE).flying = true;
+        return state;
     }
 
     private static MoveInput forward() {
@@ -33,7 +41,7 @@ class FlyingModeTest {
      */
     @Test
     void aFlyingBodyHoldsItsHeight() {
-        MoveState state = Worlds.in(MovementModes.FLYING);
+        MoveState state = flyingIn();
 
         Vector3f moved = Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(),
                 Worlds.NOWHERE, 100);
@@ -44,10 +52,10 @@ class FlyingModeTest {
     /** 10.9 blocks a second, and 21.8 sprinting — vanilla's, to within a tenth. */
     @Test
     void levelFlightReachesVanillasSpeed() {
-        MoveState cruise = Worlds.in(MovementModes.FLYING);
+        MoveState cruise = flyingIn();
         Worlds.run(cruise, forward(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
 
-        MoveState sprint = Worlds.in(MovementModes.FLYING);
+        MoveState sprint = flyingIn();
         MoveInput fast = forward().set(MoveFlags.SPRINT, true);
         Worlds.run(sprint, fast, flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
 
@@ -65,11 +73,11 @@ class FlyingModeTest {
      */
     @Test
     void jumpAndDescendAreUpAndDown() {
-        MoveState up = Worlds.in(MovementModes.FLYING);
+        MoveState up = flyingIn();
         Worlds.run(up, new MoveInput().set(MoveFlags.JUMP, true), flying(),
                 Worlds.characterTable(), Worlds.NOWHERE, 60);
 
-        MoveState down = Worlds.in(MovementModes.FLYING);
+        MoveState down = flyingIn();
         Worlds.run(down, new MoveInput().set(MoveFlags.DESCEND, true), flying(),
                 Worlds.characterTable(), Worlds.NOWHERE, 60);
 
@@ -85,12 +93,12 @@ class FlyingModeTest {
      */
     @Test
     void losingThePermissionHandsBackToTheRightMode() {
-        MoveState airborne = Worlds.in(MovementModes.FLYING);
+        MoveState airborne = flyingIn();
         Worlds.run(airborne, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
                 Worlds.NOWHERE, 1);
         assertEquals(MovementModes.FALLING, airborne.modeId);
 
-        MoveState resting = Worlds.in(MovementModes.FLYING);
+        MoveState resting = flyingIn();
         Worlds.run(resting, new MoveInput(), new MoveEnv(), Worlds.characterTable(),
                 Worlds.FLOOR, 1);
         assertEquals(MovementModes.WALKING, resting.modeId);
@@ -114,6 +122,7 @@ class FlyingModeTest {
     void takingOffRefreshesTheJumpBudget() {
         MoveState state = Worlds.in(MovementModes.FALLING);
         state.block(CharacterMoveBlock.TYPE).jumpCount = 1;
+        state.block(CharacterMoveBlock.TYPE).flying = true;   // the toggle was flipped mid-air
 
         Worlds.run(state, new MoveInput(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 1);
 

@@ -21,6 +21,12 @@ import org.jetbrains.annotations.Nullable;
  * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.FlyingMode}'s, because only
  * the mode that is flying can notice the permission went away.
  *
+ * <p>⚠️ <b>Two things have to be true, and they have different owners.</b> {@code MoveEnv.mayFly} is
+ * vanilla's permission (the game mode); {@code CharacterMoveBlock.flying} is this mover's own answer,
+ * flipped by the {@code TOGGLE_FLY} request an author bound an action to. A prefab that binds
+ * nothing has the second one permanently false and therefore no creative flight — which is the whole
+ * point of moving the toggle here (doc 28 §4).
+ *
  * <p>⚠️ One deliberate divergence: in vanilla a creative player inside a ladder block is still
  * clamped to the ladder's 0.15 blocks per tick, because {@code handleOnClimbable} sits in the branch
  * flight also runs through. Here flight wins outright. That is a wart of vanilla's control flow
@@ -39,6 +45,11 @@ public class EnterFlightTransition implements MoveTransition {
     @Nullable
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, MoveSettings settings) {
-        return env.flying ? MovementModes.FLYING : null;
+        if (!env.mayFly) {
+            return null;
+        }
+        var legs = state.peek(
+                com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+        return legs != null && legs.flying ? MovementModes.FLYING : null;
     }
 }

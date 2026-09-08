@@ -68,16 +68,21 @@ public final class MoveEnv {
     public boolean scaffolding;
 
     /**
-     * The world says this body is <b>flying under its own power with gravity switched off</b> —
-     * a creative-mode player's {@code abilities.flying}.
+     * The world says this body is <b>allowed</b> to fly under its own power — a creative or
+     * spectator player's {@code Abilities.mayfly}.
      *
-     * <p>Sampled rather than decided here, and that is the division the rest of this class keeps:
-     * whether a player may fly, whether they have asked to, and the double-tap that toggles it are
-     * all vanilla's, replicated by vanilla ({@code ServerboundPlayerAbilitiesPacket}) and persisted
-     * by vanilla. Re-implementing the toggle would give the same body two answers about whether it
-     * is flying, and the loser would be whichever one a given system happened to read.
+     * <p>⚠️ <b>Permission, not state, and the difference is a decision that was reversed.</b> This
+     * field used to be {@code flying}, sampled from {@code Abilities.flying}, which made vanilla's
+     * double tap on jump the authority: a mover that had never heard of flight flew anyway, and a
+     * dragon whose author wanted no creative flight had no way to say so. The toggle is an action
+     * now ({@link MoveFlags#TOGGLE_FLY}) and the answer is state
+     * ({@code CharacterMoveBlock.flying}); what stays vanilla's is whether the game mode allows it
+     * at all, because that is replicated and saved by vanilla and nothing here should own it.
+     *
+     * <p>False for anything that is not a player, so a mob or a {@code StudioEntity} never enters
+     * {@code es:flying} — a creature that flies does it with a mode of its own.
      */
-    public boolean flying;
+    public boolean mayFly;
 
     /**
      * The world says this body is <b>gliding</b> — vanilla's fall-flying flag, i.e. an open elytra.
@@ -152,7 +157,7 @@ public final class MoveEnv {
         inLava = false;
         climbable = false;
         scaffolding = false;
-        flying = false;
+        mayFly = false;
         gliding = false;
         levitating = false;
         levitationSpeed = 0f;
@@ -186,7 +191,7 @@ public final class MoveEnv {
         inLava = other.inLava;
         climbable = other.climbable;
         scaffolding = other.scaffolding;
-        flying = other.flying;
+        mayFly = other.mayFly;
         gliding = other.gliding;
         levitating = other.levitating;
         levitationSpeed = other.levitationSpeed;

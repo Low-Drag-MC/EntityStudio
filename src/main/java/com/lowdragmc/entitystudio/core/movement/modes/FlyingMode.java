@@ -21,12 +21,16 @@ import java.util.List;
  * Free flight with gravity switched off — <b>creative mode</b>, and anything else that flies the
  * same way.
  *
- * <p><b>Nothing here decides that the body is flying.</b> Vanilla owns that: the double tap on jump
- * is in {@code LocalPlayer.aiStep}, the flag is {@code Abilities.flying}, it is replicated by
- * {@code ServerboundPlayerAbilitiesPacket} and saved with the player, and touching down clears it.
- * None of that runs through {@code travel}, so cancelling {@code travel} left every bit of it
- * working and took away only the physics — which is exactly this class. Re-implementing the toggle
- * would give one body two answers to "is it flying" and let them disagree.
+ * <p><b>Nothing here decides that the body is flying</b> — {@code CharacterMoveBlock.flying} does,
+ * flipped by the {@code TOGGLE_FLY} request an author bound an action to. What this class decides is
+ * when flight <i>ends</i>: on touchdown, as vanilla's does, and when the game mode stops permitting
+ * it.
+ *
+ * <p>⚠️ <b>That used to be vanilla's decision and is not any more.</b> The double tap in
+ * {@code LocalPlayer.aiStep} is switched off for a driven player and {@code Abilities.flying} is
+ * written <i>from</i> our state, so the vanilla systems that read it (fall damage, swimming, the
+ * flying speed) still agree with us — but a prefab that binds no toggle simply cannot fly, which is
+ * what "an empty mover does nothing" has to mean.
  *
  * <p>Getting in is {@link com.lowdragmc.entitystudio.core.movement.transitions.EnterFlightTransition},
  * a rule on the table, so a mode written later inherits it. Getting out is here, because only the
@@ -184,8 +188,15 @@ public class FlyingMode implements MovementMode {
         legs.airTicks = 0;
         legs.jumpCount = 0;
 
-        // The permission went away — either the player toggled it off or vanilla did on touchdown.
-        if (!env.flying) {
+        // Touching down ends the flight, as vanilla's does (LocalPlayer.aiStep clears
+        // Abilities.flying on the ground). Cleared HERE rather than by that line, because the state
+        // is ours now and this is the half of the tick a rollback replays.
+        if (scratch.onGround) {
+            legs.flying = false;
+        }
+        // …or the toggle went off, or the game mode stopped allowing it at all.
+        if (!env.mayFly || !legs.flying) {
+            legs.flying = false;
             proposed.requestMode(scratch.onGround ? MovementModes.WALKING : MovementModes.FALLING,
                     0f);
         }

@@ -225,13 +225,23 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * <b>A creative-mode player driven by a mover flies.</b>
+     * <b>A creative-mode player driven by a mover flies — once something asks it to.</b>
      *
-     * <p>Nothing here toggles anything: {@code abilities.flying} is set the way the game sets it,
-     * and the whole of our contribution is reading it and switching gravity off. The double tap that
-     * would normally set it lives in {@code LocalPlayer.aiStep}, which cancelling {@code travel}
-     * never touched — which is exactly why the mode reads the flag instead of re-implementing the
-     * toggle.
+     * <p>⚠️ <b>This test used to say "the ability is the whole trigger", and that is what changed.</b>
+     * Setting {@code Abilities.flying} was enough, because the mode read it; the double tap that set
+     * it was vanilla's, in {@code LocalPlayer.aiStep}, and a mover that had never heard of flight
+     * flew anyway. Now the permission ({@code Abilities.mayfly}) and the decision
+     * ({@code CharacterMoveBlock.flying}, flipped by a {@code TOGGLE_FLY} request) are separate, so
+     * this test grants the first and asks for the second — and the flag it used to set is now an
+     * <i>output</i>, asserted at the end.
+     *
+     * <p>The request is set straight on the mover, because there is no client here to press a key.
+     *
+     * <p>⚠️ <b>{@code setIntentFlag} and not {@code pulseIntentFlag}</b>, and the difference is a
+     * trap worth naming: a pulse is held in {@code commandedFlags}, which {@code gatherAndApply}
+     * folds into the request — and {@code StandaloneBackend.tick} never calls it. A hand-made mover
+     * with no producers therefore drops every pulsed flag silently, which is exactly how this test
+     * first read "asked for flight, still walking".
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
@@ -240,27 +250,52 @@ public final class VanillaMovementGameTest {
         var player = helper.makeMockServerPlayerInLevel();
         try {
             player.setPos(helper.absolutePos(new BlockPos(1, 6, 1)).getCenter());
-            player.getAbilities().flying = true;
+            player.getAbilities().mayfly = true;
             CharacterMovementComponent mover = new CharacterMovementComponent();
             mover.setTarget(new EntityMovementTarget(player));
 
+            // permission alone is not flight any more — the half of this that is new
+            mover.tickMovement();
+            assertTrue(helper, "permission alone does not fly, got " + mover.modeId(),
+                    !MovementModes.FLYING.equals(mover.modeId()));
+
+            mover.setIntentFlag(MoveFlags.TOGGLE_FLY, true);
+            mover.tickMovement();
+            mover.setIntentFlag(MoveFlags.TOGGLE_FLY, false);   // and let go, or it is a hold
+            var legs = mover.state().peek(
+                    com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock.TYPE);
+            assertTrue(helper, "the ask reached the state (legs=" + (legs == null ? "unallocated"
+                            : String.valueOf(legs.flying)) + ", mode=" + mover.modeId()
+                            + ", mayfly=" + player.getAbilities().mayfly + ")",
+                    legs != null && legs.flying);
+            // ⚠️ Let the descent it arrived with be arrested first. This body took off while
+            // falling, and flight damps the vertical rather than zeroing it — vanilla's own
+            // 0.6-per-tick retention, which FlyingMode keeps. Measuring from the instant of
+            // take-off would be measuring that arrest, which is 0.07 blocks and reads exactly like
+            // gravity still being on.
+            for (int i = 0; i < 10; i++) {
+                mover.tickMovement();
+            }
             double startY = player.getY();
             for (int i = 0; i < 40; i++) {
                 mover.tickMovement();
             }
 
-            assertEq(helper, "the ability is the whole trigger", MovementModes.FLYING,
-                    mover.modeId());
+            assertEq(helper, "asking for it takes off", MovementModes.FLYING, mover.modeId());
             assertTrue(helper, "and the mover says so", mover.isFlying());
             assertEq(helper, "gravity is off", (float) startY, (float) player.getY(), 0.05f);
+            assertTrue(helper, "and vanilla's own flag was written from our state",
+                    player.getAbilities().flying);
 
-            // and it comes back the moment the ability does
-            player.getAbilities().flying = false;
+            // and it comes back the moment the permission does
+            player.getAbilities().mayfly = false;
             for (int i = 0; i < 5; i++) {
                 mover.tickMovement();
             }
             assertTrue(helper, "letting go drops it, got " + mover.modeId(),
                     !MovementModes.FLYING.equals(mover.modeId()));
+            assertTrue(helper, "and vanilla's flag came off with it",
+                    !player.getAbilities().flying);
             assertTrue(helper, "and it really fell, got " + (startY - player.getY()),
                     startY - player.getY() > 0.05);
         } finally {
@@ -361,17 +396,27 @@ public final class VanillaMovementGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
-        pig.setSprinting(true);
+        // ⚠️ Asked for through the MOVER, not by setting the entity's flag. A driven body's sprint
+        // is published from the simulation now (MovementComponent.publishVanillaFlags), so a flag
+        // set from outside is overwritten on the next tick — and this test would be measuring a body
+        // that vanilla had quietly stopped sprinting.
+        mover.setSprinting(true);
 
         for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
             mover.addInputVector(1f, 0f, 0f);
             ESGameTestHelpers.tick(pig);
         }
 
-        assertTrue(helper, "vanilla really did hang its modifier on", pig.isSprinting());
-        assertEq(helper, "but the walk is the authored one", mover.settings().maxWalkSpeed,
-                mover.horizontalSpeed(), 0.1f);
-        assertTrue(helper, "and the stance is still not sprinting", !mover.isSprinting());
+        assertTrue(helper, "the stance reached vanilla, which hangs its modifier on it",
+                pig.isSprinting());
+        assertTrue(helper, "and the mover is the one sprinting", mover.isSprinting());
+        // The point of the test: ONE multiplier, not two. Vanilla's own ADD_MULTIPLIED_TOTAL 0.3 is
+        // divided back out by MoveEnvSampler, so what is left is the mode's own sprint multiplier —
+        // maxSpeed() for a walking mover. Counting both would be 1.69x, which is what this catches.
+        assertEq(helper, "the sprint is the mode's multiplier and not vanilla's on top of it",
+                mover.maxSpeed(), mover.horizontalSpeed(), 0.15f);
+        assertTrue(helper, "which is well short of 1.69x the walk, got " + mover.horizontalSpeed(),
+                mover.horizontalSpeed() < mover.settings().maxWalkSpeed * 1.6f);
         helper.succeed();
     }
 

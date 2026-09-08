@@ -949,6 +949,50 @@ public final class EsFixtures {
         return writePrefab("PlayerControl", root);
     }
 
+    public static final String NO_FLY_PREFAB = "es.no_fly_prefab";
+
+    /**
+     * <b>The same controls with the flight toggle taken out</b> — a body that cannot fly however
+     * creative the player is.
+     *
+     * <p>This is the fixture doc 28 §4's claim lives or dies on. Everything else about it is
+     * {@link #createPlayerPrefab()}: the same mover, the same script, the same context. The one
+     * difference is the binding, and if creative flight still worked with it gone then the toggle
+     * would not really have moved out of vanilla.
+     */
+    public static ResourceLocation createNoFlyPrefab() {
+        var input = playerControls();
+        ESObject root = new ESObject("NoFlyControl");
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        controls.setContextRef(noFlyContextRef());
+        root.addComponent(controls);
+        return writePrefab("NoFlyControl", root);
+    }
+
+    /** The player's context with every {@code es_toggle_fly} binding removed, written once. */
+    private static String noFlyContextRef() {
+        if (noFlyContext == null) {
+            var context = com.lowdragmc.entitystudio.runtime.input.InputCodecs.readContext(
+                    com.lowdragmc.entitystudio.runtime.input.InputCodecs.writeContext(
+                            com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.context(
+                                    com.lowdragmc.entitystudio.runtime.input.BuiltinInputs.DEFAULT_CONTROLS)));
+            context.bindings().removeIf(binding -> com.lowdragmc.entitystudio.runtime.input
+                    .BuiltinInputs.TOGGLE_FLY.equals(binding.mapping().actionId()));
+            noFlyContext = com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset(
+                    com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource.INSTANCE,
+                    "NoFlyControls", context);
+        }
+        return noFlyContext;
+    }
+
+    @Nullable
+    private static String noFlyContext;
+
     public static final String BODY_PREFAB = "es.body_prefab";
 
     /** The standing box the body-shape fixture wears — taller than any player. */

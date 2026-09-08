@@ -223,6 +223,13 @@ public final class InputExample {
         flagEvent(model, BuiltinInputs.JUMP, "JUMP", 180);
         flagEvent(model, BuiltinInputs.SPRINT, "SPRINT", 360);
 
+        // ⚠️ Creative flight is HERE, in the character's own script, and nowhere else. Vanilla's
+        // double tap is switched off for a driven player, so a prefab that does not wire this line
+        // has no creative flight at all — which is the whole point: a dragon's mover says nothing
+        // about flying by not saying it. The request is an edge (the flag flips a replicated state
+        // bit), so a Triggered pin is exactly right and a Held one would flicker.
+        flagEvent(model, BuiltinInputs.TOGGLE_FLY, "TOGGLE_FLY", 270);
+
         // ⚠️ ONE event, TWO flags. One key, two requests, and which one a mode reads is the mode's
         // business: shift is SNEAK to a body on the ground and DESCEND to one that is flying or
         // swimming. The first version of this script set only SNEAK, so a creative player holding

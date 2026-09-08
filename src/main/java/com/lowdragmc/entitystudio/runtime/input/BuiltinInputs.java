@@ -88,6 +88,17 @@ public final class BuiltinInputs {
     public static final String SPRINT = "es_sprint";
 
     /**
+     * <b>Flip creative flight</b> — the double tap on jump, as an action.
+     *
+     * <p>Vanilla's own double tap is switched off for a driven player, so this is where it lives
+     * now: a prefab binds it and can fly, a prefab that does not simply has no flight. Declared here
+     * rather than left to each author because it is one of the things "the controls" means, and
+     * because the trigger is not obvious — {@code es:repeated_tap} with two taps is what makes it a
+     * double tap rather than a jump.
+     */
+    public static final String TOGGLE_FLY = "es_toggle_fly";
+
+    /**
      * The context binding the movement keys, Jump, Sneak and Sprint to the player's own key
      * mappings — everything except {@link #LOOK}, which is the author's to bind.
      */
@@ -158,6 +169,11 @@ public final class BuiltinInputs {
         ACTIONS.put(JUMP, button());
         ACTIONS.put(SNEAK, button());
         ACTIONS.put(SPRINT, button());
+        // ⚠️ The one built-in action with a trigger on it. Everything else here fires while its key
+        // is down; this one has to fire once, on the second tap, or "toggle" would mean "flip twenty
+        // times a second while jumping".
+        ACTIONS.put(TOGGLE_FLY, button().trigger(
+                new com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger()));
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }
@@ -193,6 +209,11 @@ public final class BuiltinInputs {
                 new InputMappingDef(MOVE).modifier(negateX()).modifier(swizzle())));
 
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(JUMP)));
+        // ⚠️ The SAME key as JUMP, and that is not a conflict: one key may feed several actions, and
+        // these two want different things from it — a level ("space is down") and an edge ("space
+        // was tapped twice"). Vanilla does exactly this too; the double tap and the jump are both on
+        // it. A body that jumps but must not fly binds only the first.
+        context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(TOGGLE_FLY)));
         context.bind(new InputBinding(KeySpec.vanilla("key.sneak"), new InputMappingDef(SNEAK)));
         context.bind(new InputBinding(KeySpec.vanilla("key.sprint"), new InputMappingDef(SPRINT)));
         return context;

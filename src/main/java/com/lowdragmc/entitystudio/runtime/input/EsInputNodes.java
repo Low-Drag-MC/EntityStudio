@@ -667,7 +667,15 @@ public final class EsInputNodes {
     @NodeAttribute(name = "es_set_flag", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class SetFlag extends AnnotatedNode {
 
-        /** {@code JUMP}, {@code SPRINT}, {@code SNEAK}, {@code DESCEND}. */
+        /**
+         * {@code JUMP}, {@code SPRINT}, {@code SNEAK}, {@code DESCEND}, {@code TOGGLE_FLY}.
+         *
+         * <p>⚠️ The last one is the odd one: every other name states what is <b>held</b> this tick,
+         * while {@code TOGGLE_FLY} asks the mover to <b>flip</b> its flight. Wire it to a
+         * {@code Triggered} pin of an action that fires once (the built-in {@code es_toggle_fly} is
+         * a double tap); a key held down would set it every tick and the mover would flip once — the
+         * edge is detected in {@code CharacterMoveBlock} — but the intent would be a lie.
+         */
         @Option
         public String flag = "JUMP";
 
@@ -759,6 +767,9 @@ public final class EsInputNodes {
             case "SPRINT" -> MoveFlags.SPRINT;
             case "SNEAK" -> MoveFlags.SNEAK;
             case "DESCEND" -> MoveFlags.DESCEND;
+            // an edge rather than a level: it asks the mover to FLIP its flight state, which is why
+            // an author wires it to a Triggered pin and not to a key being held
+            case "TOGGLE_FLY" -> MoveFlags.TOGGLE_FLY;
             default -> 0;
         };
     }

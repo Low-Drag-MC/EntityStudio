@@ -1,0 +1,267 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>Creative flight belongs to the prefab now, not to the player</b> — doc 28 §4.
+ *
+ * <p>The double tap on jump used to live in {@code LocalPlayer.aiStep}: it ran on the keyboard,
+ * outside {@code travel}, so every suppression this project ever made left it working. A body whose
+ * mover had never heard of flight flew anyway, and an author had no way to say "this dragon does not
+ * do that". It is an action now, and this scenario is the proof — in both directions:
+ *
+ * <ol>
+ *   <li>a prefab that <b>binds</b> {@code es_toggle_fly} flies when the player double-taps, and the
+ *       vanilla flag the rest of the game reads agrees;</li>
+ *   <li>the <b>same prefab with that one binding removed</b> does not fly, however creative the
+ *       player is — and the vanilla toggle does not quietly do it instead.</li>
+ * </ol>
+ *
+ * <p>The second is the one that matters, and it is the one that could not exist before: with the
+ * toggle in vanilla there was no binding to remove.
+ */
+@LDLRegisterClient(name = "es_flight_toggle", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class FlightToggleScenario implements UIScenario {
+
+    private static final String MOUNT = "control";
+    private static final String HEIGHT = "es.flight.height";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "movement")
+                .guiScale(2).scenarioTimeoutMs(240_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(600)
+                .step("author the two prefabs: one that binds the toggle, one that does not", ctx -> {
+                    ctx.put(EsFixtures.PLAYER_PREFAB, EsFixtures.createPlayerPrefab());
+                    ctx.log("no-fly " + ctx.put(EsFixtures.NO_FLY_PREFAB,
+                            EsFixtures.createNoFlyPrefab()));
+                })
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
+
+        // Creative is the PERMISSION. Everything below turns on what the prefab does with it.
+        s.setGameMode(GameType.CREATIVE)
+                .server("put the player in the air, out of contact with the ground", sc -> {
+                    ServerPlayer player = sc.player();
+                    player.getAbilities().flying = false;
+                    player.onUpdateAbilities();
+                    player.connection.teleport(player.getX(), player.getY() + 12, player.getZ(),
+                            0f, 0f);
+                })
+                .settleMs(600);
+
+        s.group("the prefab that binds it flies", g -> {
+            mount(g, EsFixtures.PLAYER_PREFAB);
+            g.timeoutMs(15_000).waitUntil("the client is driving", ctx -> mover(ctx) != null);
+            g.check("and is not flying yet", ctx -> {
+                MovementComponent mover = mover(ctx);
+                return mover != null && !MovementModes.FLYING.equals(mover.modeId());
+            });
+
+            HeldKeys.doubleTapJump(g, "double-tap space");
+
+            g.timeoutMs(15_000).waitUntil("it takes off", ctx -> {
+                MovementComponent mover = mover(ctx);
+                if (mover != null) {
+                    ctx.log("mode " + mover.modeId());
+                }
+                return mover != null && MovementModes.FLYING.equals(mover.modeId());
+            });
+            // the server is the one that decides where the body is; a client-only take-off would be
+            // corrected away a moment later
+            g.checkServer("the server agrees", sc -> {
+                MovementComponent mover = serverMover(sc);
+                return mover != null && MovementModes.FLYING.equals(mover.modeId());
+            });
+            // ⚠️ Vanilla's own flag, written FROM our state — this is what keeps fall damage,
+            // swimming and the flight speed agreeing with the simulation.
+            g.checkServer("and vanilla's flag was published from it", sc ->
+                    sc.player().getAbilities().flying);
+
+            g.step("note the height", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(HEIGHT, player == null ? Double.NaN : player.getY());
+            }).settleMs(1200);
+            g.check("and it holds it — gravity is off", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double fell = ctx.<Double>get(HEIGHT) - (player == null ? 0 : player.getY());
+                ctx.log("fell " + fell + " blocks in 1.2 s of flight");
+                return Math.abs(fell) < 1.0;
+            });
+
+            HeldKeys.doubleTapJump(g, "double-tap again");
+            g.timeoutMs(15_000).waitUntil("and the second tap drops it", ctx -> {
+                MovementComponent mover = mover(ctx);
+                return mover != null && !MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.checkServer("vanilla's flag came off with it", sc ->
+                    !sc.player().getAbilities().flying);
+        });
+
+        s.group("the prefab that does not bind it cannot fly", g -> {
+            unmount(g);
+            g.server("back into the air", sc -> {
+                ServerPlayer player = sc.player();
+                player.connection.teleport(player.getX(), player.getY() + 12, player.getZ(), 0f, 0f);
+            }).settleMs(400);
+            mount(g, EsFixtures.NO_FLY_PREFAB);
+            g.timeoutMs(15_000).waitUntil("the client is driving again", ctx -> mover(ctx) != null);
+            g.step("note the height it starts from", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                ctx.put(HEIGHT, player == null ? Double.NaN : player.getY());
+            });
+
+            HeldKeys.doubleTapJump(g, "double-tap space, twice over");
+            HeldKeys.doubleTapJump(g, "and again, in case one was missed");
+
+            // ⚠️ A settle and a check rather than a waitUntil: this asserts that something does NOT
+            // happen, and a waitUntil for the negative would pass on its first poll.
+            g.settleMs(1200).check("no flight, however creative the player is", ctx -> {
+                MovementComponent mover = mover(ctx);
+                if (mover == null) {
+                    return false;
+                }
+                ctx.log("mode after four taps: " + mover.modeId());
+                return !MovementModes.FLYING.equals(mover.modeId());
+            });
+            g.checkServer("the server did not fly either", sc -> {
+                MovementComponent mover = serverMover(sc);
+                return mover != null && !MovementModes.FLYING.equals(mover.modeId());
+            });
+            // and vanilla's own double tap did not quietly do it behind our back
+            g.checkServer("and vanilla's flag stayed off", sc ->
+                    !sc.player().getAbilities().flying);
+            // ⚠️ Measured, not read off the mode. By now the body has fallen the twelve blocks it
+            // was lifted and is walking again, so asserting FALLING here fails on a body that did
+            // exactly the right thing — which is how this check first went red. What "it did not
+            // fly" means is that it went down.
+            g.check("and it fell instead, which is what not flying looks like", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                double fell = ctx.<Double>get(HEIGHT) - (player == null ? 0 : player.getY());
+                ctx.log("fell " + fell + " blocks while asking to fly");
+                return fell > 2.0;
+            });
+        });
+
+        // ---- and the same rule for the other bit vanilla still read off the keyboard ----
+
+        s.group("shift is the mover's stance, not the key", g -> {
+            g.server("stand the no-fly body on the edge of a one-block drop", sc -> {
+                ServerPlayer player = sc.player();
+                var level = sc.level();
+                var ground = level.getHeightmapPos(
+                        net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        player.blockPosition());
+                // a small plinth to step off, so "walked off" is unambiguous
+                for (int x = -1; x <= 1; x++) {
+                    for (int z = -1; z <= 1; z++) {
+                        level.setBlock(ground.offset(x, 0, z),
+                                net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+                    }
+                }
+                player.connection.teleport(ground.getX() + 0.5, ground.getY() + 1,
+                        ground.getZ() + 0.5, 0f, 0f);
+                sc.put(HEIGHT, (double) (ground.getY() + 1));
+            }).settleMs(800);
+
+            // ⚠️ This body's mover has no crouch bound at all (the no-fly prefab's script binds
+            // SNEAK, so it does — which is the point: shift means what the SCRIPT says, and the
+            // script says crouch). What is being proved is that vanilla is no longer reading the key
+            // behind the mover's back: hold shift, and the ledge protection follows the STANCE.
+            // ⚠️ The settle belongs to THIS step: a scenario's settle runs after the step it is
+            // attached to, so `.step(...).settleMs(300)` waits after the CHECK rather than before
+            // it, and the assertion fires on the frame the key changed. That is what made the
+            // release check below read a body that had not yet stood up.
+            g.settleMs(300).step("hold shift and walk at the edge", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.descend(player);
+                }
+            });
+            g.check("the mover crouched, and vanilla was told", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                MovementComponent mover = mover(ctx);
+                if (player == null || mover == null) {
+                    return false;
+                }
+                ctx.log("stance " + mover.stance() + ", isShiftKeyDown " + player.isShiftKeyDown()
+                        + ", isCrouching " + player.isCrouching());
+                return mover.stance() == com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING
+                        && player.isShiftKeyDown();
+            });
+            g.settleMs(300).step("let go", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                if (player != null) {
+                    HeldKeys.release(player);
+                }
+            });
+            // and the other direction: no crouch requested, so vanilla must not think there is one
+            g.check("letting go takes it off vanilla too", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                MovementComponent mover = mover(ctx);
+                return player != null && mover != null
+                        && mover.stance() == com.lowdragmc.entitystudio.core.movement.Stance.STANDING
+                        && !player.isShiftKeyDown();
+            });
+        });
+
+        s.teardown("give the keyboard back", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.release(player);
+            }
+        });
+        s.teardownServer("and take the mount off whatever happened above", sc -> {
+            var source = sc.player().createCommandSourceStack().withPermission(4)
+                    .withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
+            sc.player().getAbilities().flying = false;
+            sc.player().onUpdateAbilities();
+        });
+    }
+
+    private static void mount(ScenarioBuilder g, String prefabKey) {
+        g.server("mount " + prefabKey, sc -> {
+            ResourceLocation prefab = sc.get(prefabKey);
+            sc.server().getCommands().performPrefixedCommand(
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                    "es mount @s " + MOUNT + " " + prefab + " control");
+        });
+    }
+
+    private static void unmount(ScenarioBuilder g) {
+        g.server("unmount", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s " + MOUNT));
+    }
+
+    @Nullable
+    private static MovementComponent mover(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player == null ? null : ESEntityRuntime.drivingMover(player);
+    }
+
+    @Nullable
+    private static MovementComponent serverMover(ServerContext sc) {
+        return ESEntityRuntime.drivingMover(sc.player());
+    }
+}

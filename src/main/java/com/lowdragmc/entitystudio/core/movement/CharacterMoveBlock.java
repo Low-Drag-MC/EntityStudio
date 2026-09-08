@@ -61,6 +61,13 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                     // NET like the other two: a watcher across the map has to animate it, and there
                     // is nothing it could derive it from
                     .bool("prone", ESStateField.NET, b -> b.prone, (b, v) -> b.prone = v)
+                    // NET: a watcher has to draw a flying body and cannot derive this from anything
+                    // it is sent — and SAVE, because vanilla saves Abilities.flying and a player who
+                    // logs out flying has to come back flying rather than fall out of the sky
+                    .bool("flying", ESStateField.NET | ESStateField.SAVE,
+                            b -> b.flying, (b, v) -> b.flying = v)
+                    .bool("flyToggleWasHeld", 0,
+                            b -> b.flyToggleWasHeld, (b, v) -> b.flyToggleWasHeld = v)
                     .build();
 
     public static final MoveStateBlockType<CharacterMoveBlock> TYPE =
@@ -137,6 +144,32 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public boolean prone;
 
     /**
+     * <b>Flying under its own power, gravity off</b> — creative flight, as a decision this mover
+     * made rather than one it read off the entity.
+     *
+     * <p>It used to be {@code MoveEnv.flying}, sampled from {@code Abilities.flying} every tick, and
+     * that made vanilla the authority: the double tap on jump was vanilla's, so a body whose mover
+     * had never heard of flight flew anyway. Now the toggle is an action
+     * ({@link MoveFlags#TOGGLE_FLY}) and this is what it moves — so a prefab that binds nothing to it
+     * cannot fly, and {@code Abilities.flying} is written <i>from</i> here for the vanilla systems
+     * that read it (fall damage, swimming, the flight speed).
+     *
+     * <p>Still gated on permission, which stays vanilla's: {@code MoveEnv.mayFly} is
+     * {@code Abilities.mayfly}, so a survival player toggling this gets nothing.
+     */
+    public boolean flying;
+
+    /**
+     * Whether the toggle was already being asked for last tick — the edge detector.
+     *
+     * <p>The same shape as {@link #jumpWasHeld}, and needed for the same reason: an author may bind
+     * the toggle to a Hold trigger, which fires every frame, and a toggle applied per tick would
+     * flicker rather than flip. Not replicated (a watcher has the answer, not the request) but
+     * rolled back with everything else, so a replay flips it exactly once.
+     */
+    public boolean flyToggleWasHeld;
+
+    /**
      * Turns this tick's request into a stance. Called by the solver before any mode runs.
      *
      * <p>Sneak beats sprint, which is the order walking already applied to its speed multipliers and
@@ -144,6 +177,13 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     @Override
     public void observeInput(MoveInput input) {
+        // the toggle first, so a mode running this tick already sees the answer it flipped to
+        boolean asked = input.has(MoveFlags.TOGGLE_FLY);
+        if (asked && !flyToggleWasHeld) {
+            flying = !flying;
+        }
+        flyToggleWasHeld = asked;
+
         prone = input.has(PRONE);
         // prone beats crouch beats sprint, which is the order the speed multipliers apply in and is
         // now stated once rather than three times
@@ -163,6 +203,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         crouching = source.crouching;
         prone = source.prone;
         sprinting = source.sprinting;
+        flying = source.flying;
+        flyToggleWasHeld = source.flyToggleWasHeld;
     }
 
     @Override
@@ -177,6 +219,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && crouching == source.crouching
                 && prone == source.prone
                 && sprinting == source.sprinting
+                && flying == source.flying
+                && flyToggleWasHeld == source.flyToggleWasHeld
                 && groundNormal.equals(source.groundNormal, 0f);
     }
 
@@ -190,6 +234,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         crouching = false;
         prone = false;
         sprinting = false;
+        flying = false;
+        flyToggleWasHeld = false;
     }
 
     /** Landed: refresh what touching the ground refreshes. */

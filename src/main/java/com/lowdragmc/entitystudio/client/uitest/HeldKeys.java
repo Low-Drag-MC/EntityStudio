@@ -97,6 +97,31 @@ public final class HeldKeys {
         ClientKeys.hold(KeySpec.raw(inputConstantsName), 1f);
     }
 
+    /**
+     * <b>Space, tapped twice</b> — the double tap that toggles creative flight, as steps.
+     *
+     * <p>A sequence rather than one call, because the gaps are the point: {@code es_toggle_fly} is a
+     * {@code RepeatedTapTrigger} with two taps, so it needs a press, a release and a second press
+     * inside its half-second window, and each of those has to be a separate scenario step or they
+     * all land on the same frame and read as one long hold.
+     *
+     * <p>⚠️ <b>Through the keyboard on purpose.</b> Reaching into the mover and pulsing
+     * {@code TOGGLE_FLY} would flip the client's copy and never reach the server:
+     * {@code gatherAndApply} ORs commanded flags in <i>after</i> the request that goes upstream has
+     * been built, so the two ends would disagree about whether the body is flying and the correction
+     * would fight it. A key is the one path that arrives at both.
+     */
+    public static void doubleTapJump(com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder s, String label) {
+        s.step(label + " :tap", ctx -> ClientKeys.hold(JUMP, 1f))
+                .settleMs(80)
+                .step(label + " :let go", ctx -> ClientKeys.clearOverrides())
+                .settleMs(80)
+                .step(label + " :tap again", ctx -> ClientKeys.hold(JUMP, 1f))
+                .settleMs(80)
+                .step(label + " :let go again", ctx -> ClientKeys.clearOverrides())
+                .settleMs(200);
+    }
+
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */
     public static void release(LocalPlayer player) {
         player.input = new KeyboardInput(Minecraft.getInstance().options);

@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
@@ -1313,6 +1314,7 @@ public abstract class MovementComponent extends ESComponent
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
             clearFallDistanceIfTheModeSaysSo(entity);
             settleStance(entity);
+            publishVanillaFlags(entity);
 
         }
         if (pulsedFlags != 0) {
@@ -1993,6 +1995,46 @@ public abstract class MovementComponent extends ESComponent
         BodyShapes.applyIfChanged(entity);
         // the step height goes through the attribute vanilla's move() reads — see BodyShapes
         BodyShapes.applyStepHeight(entity, shape);
+    }
+
+    /**
+     * <b>Tells vanilla what this body is doing</b>, for the systems that read its own flags.
+     *
+     * <p>The mirror image of {@code MoveEnvSampler}: that reads the world into the simulation, this
+     * writes the simulation's answer back out to the four bits vanilla keeps on the entity. Neither
+     * is an authority on the other — each of these is a value <i>we</i> decided, being published to
+     * the code that already reads it.
+     *
+     * <p>Why it has to happen at all: these bits are set from the keyboard, outside {@code travel},
+     * so suppressing the integrator never touched them (doc 28 §1.3). A driven dragon whose mover
+     * has no crouch still crouched when its rider held shift — {@code Player.maybeBackOffFromEdge}
+     * reads {@code isShiftKeyDown()} <i>inside</i> {@code Entity.move}, so it would not walk off a
+     * ledge either.
+     *
+     * <p>Each is a re-assert rather than a suppression, which is this project's rule for vanilla
+     * state it wants to own: the vanilla writes still happen and are simply overwritten by the
+     * answer the simulation reached, so anything vanilla does <i>besides</i> setting the bit —
+     * sending the sneak packet, its own bookkeeping — carries on.
+     */
+    private void publishVanillaFlags(Entity entity) {
+        if (!(entity instanceof net.minecraft.world.entity.LivingEntity living)) {
+            return;
+        }
+        Stance stance = stance();
+        // shift: what Entity.move's edge protection, the nametag and the scaffolding read
+        living.setShiftKeyDown(stance == Stance.CROUCHING);
+        living.setSwimming(stance == Stance.SWIMMING);
+        if (this instanceof CharacterMovementView legs) {
+            living.setSprinting(legs.isSprinting());
+        }
+        if (entity instanceof net.minecraft.world.entity.player.Player player) {
+            // ⚠️ Written every tick from our state, which is what switches vanilla's own toggle off
+            // in practice: LocalPlayer.aiStep's double tap and its clear-on-landing both write this
+            // field, and both are simply overwritten here on the tick that follows. The mixin stops
+            // the toggle from being SENT; this is what makes the value right on both sides.
+            var legs = state.peek(CharacterMoveBlock.TYPE);
+            player.getAbilities().flying = legs != null && legs.flying && player.getAbilities().mayfly;
+        }
     }
 
     /**
