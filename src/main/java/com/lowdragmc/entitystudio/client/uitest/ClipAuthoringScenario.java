@@ -72,6 +72,15 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String KEYS_BEFORE = "keys_before";
     private static final String TRANSLATION_KEYS_BEFORE = "translation_keys_before";
     private static final String PLAYING_BEFORE = "playing_before";
+    /**
+     * How many focus-coloured pixels selecting the rig's longest bone has to add to the viewport.
+     *
+     * <p>⚠️ Measured at both widths rather than guessed: this rig's longest bone adds ~245 pixels
+     * drawn at the hairline width the rest of the rig uses, and ~490 at the heavier one. Halfway
+     * between, so the check fails against a viewport that draws the selection like everything else.
+     */
+    private static final int THICK_BONE_PIXELS = 370;
+    private static final String WHITE_BEFORE = "white_pixels_before_focus";
     /** Where the curve's first key goes — clear of the notify and of the recorded correction. */
     private static final float CURVE_TIME = 4f;
     /** Where the sync marker goes — clear of the notify so a drag of one cannot snap onto it. */
@@ -546,6 +555,9 @@ public class ClipAuthoringScenario implements UIScenario {
         // `state.setRecording(true)` and `setTransformGizmoMode(ROTATE)` itself — and passed, while
         // the editor shipped with no gizmo-mode control at all and a record toggle two tabs from the
         // bone. A test that reaches past the controls cannot notice that they are missing.
+        // ⚠️ Bones is an EDITOR setting now (EditorPrefs) and survives the run, so this says what it
+        // starts from rather than trusting a default.
+        s.step("start with the bones drawn", ctx -> view(ctx).state().setShowSkeleton(true));
         s.step("pick a joint to pose", ctx -> {
             ClipEditorView view = view(ctx);
             SceneEditor sceneEditor = view.preview().sceneEditor();
@@ -1711,6 +1723,103 @@ public class ClipAuthoringScenario implements UIScenario {
                 })
                 .settleMs(600);
 
+        // ---- 7. clicking no bone selects no bone, and the transport keys are the EDITOR's
+        //
+        // Two complaints in one section, because they are the same click: the Skeleton pane had no
+        // way to let go of a bone (only picking the same row again did it, which nobody guesses),
+        // and pressing Space anywhere but on the timeline widget did nothing at all.
+        s.group("the Skeleton pane lets go of a bone, and Space plays from anywhere in the tab", g -> {
+            g.step("select a bone again", ctx -> {
+                float[] at = jointRowPoint(ctx);
+                ctx.input().mouseDown(at[0], at[1], 0);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            }).settleMs(400)
+                    .check("it is focused and its rig is drawn", ctx -> {
+                        int bone = EsUiTest.countPixels(view(ctx).preview(),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                        ctx.log("focused " + view(ctx).state().focusedJoint() + ", bone pixels " + bone);
+                        return view(ctx).state().focusedJoint() != null && bone > 100;
+                    });
+            g.step("click the empty space under the last bone row", ctx -> {
+                float[] at = emptyTreePoint(ctx);
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], 0);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            }).settleMs(400)
+                    .check("nothing is selected any more", ctx -> {
+                        ctx.log("focused " + view(ctx).state().focusedJoint()
+                                + ", tree selection " + view(ctx).skeletonTree().selectionForTest());
+                        return view(ctx).state().focusedJoint() == null
+                                && view(ctx).skeletonTree().selectionForTest().isEmpty();
+                    })
+                    .timeoutMs(5_000).waitUntil("and the viewport stopped drawing the rig", ctx -> {
+                        int bone = EsUiTest.countPixels(view(ctx).preview(),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                        ctx.log("bone pixels after deselecting: " + bone);
+                        return bone < 20;
+                    });
+            // ⚠️ The selected bone is drawn in a HEAVIER line, not only a different colour: white on
+            // a blue rig reads on a thigh and not on a finger. Measured as the DIFFERENCE this one
+            // bone makes to the scene, because the viewport is full of near-white pixels that have
+            // nothing to do with it — and measured on the rig's longest bone, because the first one
+            // that came to hand was the root, which draws a 3-pixel marker and no segment at all.
+            g.step("focus the longest bone in the rig", ctx -> {
+                ctx.put(WHITE_BEFORE, EsUiTest.countPixels(scene(ctx),
+                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8));
+                view(ctx).state().setFocusedJoint(longestBone(ctx));
+            }).settleMs(500)
+                    .check("it stands out from the hairline the rest of the rig is drawn with", ctx -> {
+                        int now = EsUiTest.countPixels(scene(ctx),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8);
+                        int before = ctx.get(WHITE_BEFORE);
+                        ctx.log("focus-coloured pixels " + before + " -> " + now
+                                + " for '" + view(ctx).state().focusedJoint() + "'");
+                        return now - before > THICK_BONE_PIXELS;
+                    })
+                    .step("let go of it again", ctx -> view(ctx).skeletonTree().tree().clearSelection())
+                    .settleMs(300);
+            // ⚠️ The focus is on the Skeleton pane, NOT on the timeline — the click above put it
+            // there. That is the whole point: before this, Space here did nothing.
+            g.step("press Space with the Skeleton pane focused", ctx -> {
+                ctx.put(PLAYING_BEFORE, view(ctx).state().isPlaying());
+                ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+            }).settleMs(300)
+                    .check("it started playback from over there", ctx -> {
+                        ctx.log("playing " + ctx.<Boolean>get(PLAYING_BEFORE) + " -> " + view(ctx).state().isPlaying());
+                        return view(ctx).state().isPlaying() && !ctx.<Boolean>get(PLAYING_BEFORE);
+                    });
+            g.step("press it again", ctx -> {
+                ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+            }).settleMs(300)
+                    .check("and stopped it", ctx -> !view(ctx).state().isPlaying());
+            // ⚠️ And the other half, which is the reason this is a guard and not a global hotkey:
+            // a focused text field is being typed into. LDLib2's TextField does not stop KEY_DOWN
+            // from bubbling — it does not even see Space there — so without the guard this would
+            // type a space AND start playback.
+            g.step("click into the tree's filter box and type a space", ctx -> {
+                var box = ctx.el("#es_clip_joint_search").bounds();
+                ctx.input().mouseDown(box.centerX(), box.centerY(), 0);
+                ctx.input().mouseUp(box.centerX(), box.centerY(), 0);
+            }).settleMs(300)
+                    .check("the box has the focus", ctx -> view(ctx).skeletonTree().tree().searchField().isFocused());
+            g.step("type it", ctx -> {
+                ctx.put(PLAYING_BEFORE, view(ctx).state().isPlaying());
+                ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                ctx.input().charTyped(' ', 0);
+                ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+            }).settleMs(400)
+                    .check("the space went into the box and NOT into the transport", ctx -> {
+                        String text = view(ctx).skeletonTree().tree().searchField().getValue();
+                        ctx.log("filter box = '" + text + "', playing " + view(ctx).state().isPlaying());
+                        return text.contains(" ") && !view(ctx).state().isPlaying();
+                    })
+                    .step("clear the filter", ctx ->
+                            view(ctx).skeletonTree().tree().searchField().setValue("", true))
+                    .settleMs(300);
+        });
+
         s.teardown("remove the clip this scenario wrote", ctx -> {
             File copy = ctx.get(COPY_FILE);
             if (copy != null && copy.isFile() && !copy.delete()) {
@@ -1823,6 +1932,62 @@ public class ClipAuthoringScenario implements UIScenario {
     }
 
     /** Where the tree row for {@link #TREE_JOINT} is drawn. */
+    /** The viewport's 3D scene alone — the panel around it is full of near-white UI. */
+    private static UIElement scene(TestContext ctx) {
+        var sceneEditor = view(ctx).preview().sceneEditor();
+        ctx.require("the preview has a scene editor", sceneEditor != null);
+        return sceneEditor.scene;
+    }
+
+    /** The rig's longest bone, in world space — the one whose line is worth counting pixels of. */
+    private static String longestBone(TestContext ctx) {
+        var preview = view(ctx).preview();
+        var rig = preview.skeleton();
+        ctx.require("the preview resolved a rig", rig != null);
+        String best = "";
+        float bestLength = -1f;
+        for (int joint = 0; joint < rig.jointCount(); joint++) {
+            int parent = rig.joint(joint).parent();
+            if (parent < 0) {
+                continue;
+            }
+            var child = preview.boneObject(joint);
+            var above = preview.boneObject(parent);
+            if (child == null || above == null) {
+                continue;
+            }
+            float length = new org.joml.Vector3f(child.transform().worldPosition())
+                    .sub(above.transform().worldPosition()).length();
+            if (length > bestLength) {
+                bestLength = length;
+                best = rig.joint(joint).name();
+            }
+        }
+        ctx.require("the rig has a bone with a parent", !best.isEmpty());
+        ctx.log("longest bone: " + best + " at " + bestLength);
+        return best;
+    }
+
+    /**
+     * A point in the Skeleton pane where there is no bone row — below the last one.
+     *
+     * <p>⚠️ Measured off the rows rather than "the bottom of the pane": a rig with enough joints to
+     * fill it would put that point on a row, and the test would then be clicking a bone while
+     * claiming to click nothing.
+     */
+    private static float[] emptyTreePoint(TestContext ctx) {
+        UIElement pane = view(ctx).skeletonTree();
+        float lowest = pane.getPositionY();
+        for (UIElement row : EsUiTest.descendantsWithIdPrefix(pane, "es_clip_joint_")) {
+            if (row.isDisplayed()) {
+                lowest = Math.max(lowest, row.getPositionY() + row.getSizeHeight());
+            }
+        }
+        float bottom = pane.getPositionY() + pane.getSizeHeight();
+        ctx.require("the pane has empty space below its rows", lowest + 8f < bottom);
+        return new float[]{pane.getPositionX() + pane.getSizeWidth() / 2f, lowest + 6f};
+    }
+
     private static float[] jointRowPoint(TestContext ctx) {
         String joint = ctx.get(TREE_JOINT);
         var rows = EsUiTest.descendantsWithIdPrefix(view(ctx).skeletonTree(), "es_clip_joint_" + joint);

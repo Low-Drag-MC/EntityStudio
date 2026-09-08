@@ -232,7 +232,8 @@ public class ClipPreviewPanel extends UIElement
             return;
         }
         com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
-                this::boneObject, com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused));
+                this::boneObject, com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.emphasising(focused));
     }
 
     /**

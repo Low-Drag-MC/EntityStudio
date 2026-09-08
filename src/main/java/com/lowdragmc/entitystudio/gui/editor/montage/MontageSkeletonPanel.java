@@ -53,7 +53,11 @@ public class MontageSkeletonPanel extends UIElement {
                     if (bone != null) {
                         state.setFocusedBone(bone);
                     }
-                });
+                })
+                // and a click where there is no bone lets go of the one there was, which is how the
+                // viewport goes back to showing the model unobstructed
+                .onClear(() -> state.setFocusedBone(null))
+                .clearOnEmptyClickIn(this);
 
         Label hint = new Label();
         hint.setValue(Component.translatable("es.montage.skeleton.drag_hint"));

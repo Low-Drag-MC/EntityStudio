@@ -235,10 +235,19 @@ public class PrefabSceneAdapter {
             return;
         }
         source.endBatch();   // the meshes go out first, under the pass's own state
-        overlay.accept(poseStack, buffers);
+        // ⚠️ The test goes off AROUND the overlay, not only around the flush at the end. A buffer
+        // source has one builder: the moment an overlay asks for a second render type — which the
+        // skeleton lines now do, one width for the rig and a heavier one for the selected bone — the
+        // source ends and DRAWS the first batch right there. Flushed with the test still on, those
+        // lines are depth-tested against the body they live inside and lose every pixel that
+        // matters: the bones inside the mesh vanished and the ones sticking out of it did not.
         RenderSystem.disableDepthTest();
-        source.endBatch();
-        RenderSystem.enableDepthTest();
+        try {
+            overlay.accept(poseStack, buffers);
+            source.endBatch();
+        } finally {
+            RenderSystem.enableDepthTest();
+        }
     }
 
     /** The transport's playback rate: every second the viewport sees becomes this many for the tree. */

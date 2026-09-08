@@ -1009,23 +1009,42 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      * listener on a non-focusable element, so not one key ever reached it.
      */
     private void onKeyDown(UIEvent event) {
-        if (event.keyCode == GLFW.GLFW_KEY_SPACE) {
-            togglePlay();
-            event.stopPropagation();
-        } else if (event.keyCode == GLFW.GLFW_KEY_DELETE) {
+        if (event.keyCode == GLFW.GLFW_KEY_DELETE) {
+            // ⚠️ Only while this widget itself has the focus, unlike the transport keys below.
+            // Delete means "delete what is selected", and what is selected depends entirely on where
+            // you are: an editor-wide Delete would empty a timeline selection an author had
+            // forgotten about while they were working in another pane.
             deleteSelection();
             event.stopPropagation();
+        } else {
+            handleTransportKey(event);
+        }
+    }
+
+    /**
+     * The transport keys — Space, Home, End and the frame steps — wherever they were pressed.
+     *
+     * <p>Called both from this widget's own {@code KEY_DOWN} and from the editor's, so that pressing
+     * Space works while the focus is on the viewport, the Details pane or nothing in particular.
+     * Unreal's asset editors are the same: the transport is the editor's, not one panel's.
+     *
+     * @return true if the key was one of them, in which case propagation has been stopped
+     */
+    public boolean handleTransportKey(UIEvent event) {
+        if (event.keyCode == GLFW.GLFW_KEY_SPACE) {
+            togglePlay();
         } else if (event.keyCode == GLFW.GLFW_KEY_HOME) {
             setPlayhead(0f);
-            event.stopPropagation();
         } else if (event.keyCode == GLFW.GLFW_KEY_END) {
             setPlayhead(state.timelineDocument().duration());
-            event.stopPropagation();
         } else if (event.keyCode == GLFW.GLFW_KEY_LEFT || event.keyCode == GLFW.GLFW_KEY_RIGHT) {
             float frame = 1f / state.frameRate();
             setPlayhead(state.playhead() + (event.keyCode == GLFW.GLFW_KEY_LEFT ? -frame : frame));
-            event.stopPropagation();
+        } else {
+            return false;
         }
+        event.stopPropagation();
+        return true;
     }
 
     private void onCommand(UIEvent event) {

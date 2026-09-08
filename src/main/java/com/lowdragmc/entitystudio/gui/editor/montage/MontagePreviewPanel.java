@@ -174,7 +174,8 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         var bones = current.bones();
         com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.draw(poseStack, buffers, rig,
                 joint -> joint < bones.length && bones[joint] != null ? bones[joint].resolve(root) : null,
-                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused));
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.focusing(focused),
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.emphasising(focused));
     }
 
     /** Persona's Process Root Motion radio group, as the selector the clip editor already has. */

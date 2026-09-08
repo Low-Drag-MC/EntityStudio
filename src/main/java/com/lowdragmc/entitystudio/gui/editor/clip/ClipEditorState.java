@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.clip;
 
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineState;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -101,57 +102,56 @@ public final class ClipEditorState extends TimelineState {
         notifyChanged();
     }
 
+    // ------------------------------------------------------------------ the View menu
+    //
+    // ⚠️ Read straight out of EditorPrefs rather than copied into a field: they are the editor's
+    // settings and not this clip's, so they outlive the tab and every open tab agrees with every
+    // other one. Nothing here is saved with the clip.
+
     /**
      * The viewport's effects stand for the playhead rather than for wall-clock time — the "FX Scrub"
-     * option on its View menu. Off by default: it pauses and re-simulates the particle scene on
-     * every move of a paused playhead, which is work an author only wants while looking at an
-     * effect. A view setting, not saved with the clip.
+     * option on the View menu. On by default: an author scrubbing over an effect notify is looking
+     * at the effect, and a scene running on wall-clock time shows them a different one each time.
      */
-    private boolean scrubFx;
-
     public boolean scrubFx() {
-        return scrubFx;
+        return EditorPrefs.flag(EditorPrefs.FX_SCRUB, true);
     }
 
     public void setScrubFx(boolean scrub) {
-        if (scrub == scrubFx) {
+        if (scrub == scrubFx()) {
             return;
         }
-        scrubFx = scrub;
+        EditorPrefs.setFlag(EditorPrefs.FX_SCRUB, scrub);
         notifyChanged();
     }
 
     /**
-     * Each time round the clip takes the last round's effects with it — "Clear FX On Loop". Off by
-     * default, because an effect that outlives its clip on purpose (a lingering trail) is the
-     * author's choice; on, ten loops show one of everything rather than ten.
+     * Each time round the clip takes the last round's effects with it — "Clear FX On Loop". On by
+     * default: without it a looping preview stacks one copy of every effect per round, which is
+     * never what the clip does in a game.
      */
-    private boolean clearFxOnLoop;
-
     public boolean clearFxOnLoop() {
-        return clearFxOnLoop;
+        return EditorPrefs.flag(EditorPrefs.FX_CLEAR_ON_LOOP, true);
     }
 
     public void setClearFxOnLoop(boolean clear) {
-        if (clear == clearFxOnLoop) {
+        if (clear == clearFxOnLoop()) {
             return;
         }
-        clearFxOnLoop = clear;
+        EditorPrefs.setFlag(EditorPrefs.FX_CLEAR_ON_LOOP, clear);
         notifyChanged();
     }
 
-    /** The viewport draws the rig's bones while a joint is focused — the "Bones" switch on its top bar. A view setting. */
-    private boolean showSkeleton = true;
-
+    /** The viewport draws the rig's bones while a joint is focused — the "Bones" option on the View menu. */
     public boolean showSkeleton() {
-        return showSkeleton;
+        return EditorPrefs.flag(EditorPrefs.SHOW_SKELETON, true);
     }
 
     public void setShowSkeleton(boolean show) {
-        if (show == showSkeleton) {
+        if (show == showSkeleton()) {
             return;
         }
-        showSkeleton = show;
+        EditorPrefs.setFlag(EditorPrefs.SHOW_SKELETON, show);
         notifyChanged();
     }
 

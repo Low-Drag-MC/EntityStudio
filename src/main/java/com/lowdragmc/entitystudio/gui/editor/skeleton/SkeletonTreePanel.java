@@ -67,7 +67,11 @@ public class SkeletonTreePanel extends UIElement {
     @Nullable
     private Consumer<String> onSelect;
     @Nullable
+    private Runnable onClear;
+    @Nullable
     private BoneMenu menu;
+    /** True while {@link #clearSelection()} is emptying the tree — see the selection listener. */
+    private boolean clearing;
 
     /** The rig the rows were built from, so nothing rebuilds until it changes. */
     @Nullable
@@ -105,7 +109,11 @@ public class SkeletonTreePanel extends UIElement {
         // is still a click on a bone — TreeList removes a node that was already selected and fires
         // anyway — so the owner hears null rather than nothing.
         tree.setOnSelectedChanged(selected -> {
-            if (rebuilding || onSelect == null) {
+            // ⚠️ Not while clearing either. An empty selection reaching onSelect means "the row you
+            // clicked was the selected one" — which the clip pane answers by keeping the bone and
+            // putting its rows back. A click on no bone means the opposite, so it goes to onClear;
+            // routing both through one hook made deselecting impossible.
+            if (rebuilding || clearing || onSelect == null) {
                 return;
             }
             onSelect.accept(selected.stream().findFirst().map(BoneTreeNode::getKey).orElse(null));
@@ -241,6 +249,52 @@ public class SkeletonTreePanel extends UIElement {
             element = element.getParent();
         }
         return null;
+    }
+
+    /** Told when a click landed on no bone at all, which is how an author lets go of one. */
+    public SkeletonTreePanel onClear(@Nullable Runnable onClear) {
+        this.onClear = onClear;
+        return this;
+    }
+
+    /**
+     * A click anywhere in {@code pane} that lands on no bone row lets go of the selected bone.
+     *
+     * <p>⚠️ On the PANE, not on this element. A tree is only as tall as its rows, and it is put
+     * inside a scroller by whoever owns it — so the empty space an author actually clicks in belongs
+     * to neither this nor the {@code TreeList}, and a listener on either of them never hears it. The
+     * filter box is excluded: clicking into it is starting a search, not letting go of a bone.
+     */
+    public SkeletonTreePanel clearOnEmptyClickIn(UIElement pane) {
+        pane.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button != 0 || tree.getHoveredNode() != null || isInside(e.target, search)) {
+                return;
+            }
+            clearSelection();
+        });
+        return this;
+    }
+
+    private static boolean isInside(@Nullable UIElement element, UIElement ancestor) {
+        for (UIElement walk = element; walk != null; walk = walk.getParent()) {
+            if (walk == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Nothing is selected — a click that landed on no bone. */
+    public void clearSelection() {
+        clearing = true;
+        try {
+            tree.setSelected(List.of(), true);
+        } finally {
+            clearing = false;
+        }
+        if (onClear != null) {
+            onClear.run();
+        }
     }
 
     // ------------------------------------------------------------------ test hooks

@@ -103,6 +103,14 @@ public class MontageEditorScenario implements UIScenario {
                         EsUiTest.addAndOpen(ctx, MontageResource.INSTANCE, "UiTestMontage",
                                 MontageResource.empty("UiTestMontage"))))
                 .waitUntil("the montage editor opened", ctx -> EsUiTest.montageView(ctx) != null);
+        // ⚠️ The View options are the EDITOR's settings now (EditorPrefs), so they survive the tab,
+        // the scenario and the run. Every scenario that reads one has to say what it starts from
+        // rather than trusting a default — §10 turns them on itself.
+        s.step("start from a known viewport", ctx -> {
+            state(ctx).setScrubFx(false);
+            state(ctx).setClearFxOnLoop(false);
+            state(ctx).setShowSkeleton(true);
+        });
         EsUiTest.collapseScene(s, EsUiTest::montageView);
         s.group("a fresh montage", g -> g
                 .check("is writable", ctx -> view(ctx).state().writable)
@@ -1320,8 +1328,33 @@ public class MontageEditorScenario implements UIScenario {
                         ctx.log("particles before the switch: " + particles(ctx));
                         return particles(ctx) == 0;
                     });
-            EsUiTest.pickViewOption(g, "turn FX Scrub on", "#es_montage_view_options", "FX Scrub");
-            g.settleMs(400)
+            // ⚠️ Opened by hand rather than through pickViewOption, because what is being checked
+            // here is the MENU: picking an entry leaves it open, so several can be ticked in one go,
+            // and it is the click outside that puts it away.
+            EsUiTest.openViewOptions(g, "open the View menu", "#es_montage_view_options");
+            EsUiTest.clickMenuLeaf(g, "tick FX Scrub", "FX Scrub");
+            g.settleMs(200)
+                    .check("it stayed open, with all three entries still on it", ctx -> {
+                        List<String> said = EsUiTest.menuLeaves(ctx);
+                        ctx.log("menu after the click: " + said);
+                        return said.size() == 3 && said.contains("FX Scrub");
+                    });
+            EsUiTest.clickMenuLeaf(g, "tick Clear FX On Loop from the same menu", "Clear FX On Loop");
+            g.settleMs(200)
+                    .check("both were written without reopening it", ctx -> {
+                        ctx.log("scrubFx " + state(ctx).scrubFx() + ", clearFxOnLoop " + state(ctx).clearFxOnLoop());
+                        return state(ctx).scrubFx() && state(ctx).clearFxOnLoop();
+                    });
+            EsUiTest.clickMenuLeaf(g, "untick Clear FX On Loop again", "Clear FX On Loop");
+            g.settleMs(200)
+                    .check("the same entry unticked it, so the entry reads the live value", ctx ->
+                            !state(ctx).clearFxOnLoop());
+            EsUiTest.closeViewOptions(g, "click the empty end of the bar", "#es_montage_view_options");
+            g.settleMs(200)
+                    .check("and that put the menu away", ctx -> {
+                        ctx.log("menu leaves after clicking outside: " + EsUiTest.menuLeaves(ctx));
+                        return EsUiTest.menuLeaves(ctx).isEmpty();
+                    })
                     .check("the menu entry wrote the setting", ctx -> state(ctx).scrubFx())
                     .step("count what that frame shows", ctx -> ctx.put(FX_AT_EARLY, particles(ctx)))
                     .check("and the effect appears, at the age this playhead calls for", ctx -> {

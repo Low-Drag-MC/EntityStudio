@@ -217,7 +217,8 @@ public class SkeletonPreviewPanel extends UIElement {
                         return FOREIGN_COLOR;
                     }
                     return name.equals(focused) ? FOCUS_COLOR : colorFor(state.weightOf(name));
-                });
+                },
+                PreviewSkeletonLines.emphasising(focused));
     }
 
     /**

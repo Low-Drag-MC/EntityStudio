@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -33,8 +34,9 @@ public final class PreviewOptionsMenu {
     /**
      * One entry: a label key, whether it is ticked now, and what to do when it is picked.
      *
-     * <p>{@code on} is read when the menu is <b>opened</b>, so an option changed from anywhere else
-     * shows the truth rather than this menu's last click.
+     * <p>{@code on} is asked <b>every frame the menu is drawn</b>, not once when it opens: the menu
+     * stays open across a click, so an entry that showed its state as of opening would tick nothing
+     * when picked. It also means an option changed from anywhere else shows the truth.
      */
     public record Option(String nameKey, BooleanSupplier on, Consumer<Boolean> set) {
     }
@@ -55,11 +57,14 @@ public final class PreviewOptionsMenu {
         }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         for (Option option : options) {
-            boolean on = option.on().getAsBoolean();
-            // the tick is the entry's icon — the toolkit's menu has no checkbox of its own, and an
-            // icon in that slot is exactly where Unreal draws one
-            menu.leaf(on ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
-                    Component.translatable(option.nameKey()), () -> option.set().accept(!on));
+            // ⚠️ The tick is the entry's icon and the icon is DYNAMIC — the toolkit's menu has no
+            // checkbox of its own, and an icon in that slot is where Unreal draws one. Dynamic
+            // because the menu no longer closes when an entry is picked: a texture chosen while
+            // building would keep showing the state the menu opened with.
+            menu.leaf(DynamicTexture.of(() -> option.on().getAsBoolean()
+                            ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK),
+                    Component.translatable(option.nameKey()),
+                    () -> option.set().accept(!option.on().getAsBoolean()));
         }
         var root = ui.ui.rootElement;
         // under the button rather than at the cursor: it belongs to the button, and a menu that
@@ -69,6 +74,10 @@ public final class PreviewOptionsMenu {
         root.addChild(new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
                 .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
+                // ⚠️ Several ticks in one go, which is what a menu of switches is for — LDLib2's own
+                // note on this flag says exactly that. It still closes when it loses focus, so
+                // clicking anywhere else puts it away.
+                .setCloseOnClick(false)
                 .layout(layout -> {
                     layout.left(at.x);
                     layout.top(at.y);

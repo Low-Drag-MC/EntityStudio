@@ -79,6 +79,10 @@ public class ClipSkeletonTreePanel extends UIElement {
                         selectJoint(pick);
                     }
                 })
+                // clicking where there is no bone lets go of the one there was — the viewport then
+                // draws no rig, which is the only way to see the model unobstructed again
+                .onClear(() -> state.setFocusedJoint(null))
+                .clearOnEmptyClickIn(this)
                 .menu(this::openMenu);
 
         ScrollerView scroller = new ScrollerView();

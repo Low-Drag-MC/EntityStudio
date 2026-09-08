@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
@@ -91,57 +92,56 @@ public final class MontageEditorState extends TimelineState {
         notifyChanged();
     }
 
+    // ------------------------------------------------------------------ the View menu
+    //
+    // ⚠️ Read straight out of EditorPrefs rather than copied into a field — the editor's settings,
+    // not this montage's: they outlive the tab, and a clip editor open beside this one is looking at
+    // the same three answers. Nothing here is saved with the montage.
+
     /**
      * The viewport's effects stand for the playhead rather than for wall-clock time — the "FX Scrub"
-     * switch on its top bar. Off by default: it pauses and re-simulates the particle scene on every
-     * move of a paused playhead, which is work an author only wants while they are looking at an
-     * effect. A view setting, not saved with the montage.
+     * option on the View menu. On by default: an author scrubbing over an effect notify is looking at
+     * the effect, and a scene running on wall-clock time shows a different one every time.
      */
-    private boolean scrubFx;
-
     public boolean scrubFx() {
-        return scrubFx;
+        return EditorPrefs.flag(EditorPrefs.FX_SCRUB, true);
     }
 
     public void setScrubFx(boolean scrub) {
-        if (scrub == scrubFx) {
+        if (scrub == scrubFx()) {
             return;
         }
-        scrubFx = scrub;
+        EditorPrefs.setFlag(EditorPrefs.FX_SCRUB, scrub);
         notifyChanged();
     }
 
     /**
-     * Each time round the montage takes the last round's effects with it — the "Clear FX On Loop"
-     * switch. Off by default, because an effect that outlives its montage on purpose (a lingering
-     * trail) is an author's choice; on, three loops show one of everything rather than three.
+     * Each time round the montage takes the last round's effects with it — "Clear FX On Loop". On by
+     * default: without it a looping preview stacks one copy of every effect per round, which is never
+     * what the montage does in a game.
      */
-    private boolean clearFxOnLoop;
-
     public boolean clearFxOnLoop() {
-        return clearFxOnLoop;
+        return EditorPrefs.flag(EditorPrefs.FX_CLEAR_ON_LOOP, true);
     }
 
     public void setClearFxOnLoop(boolean clear) {
-        if (clear == clearFxOnLoop) {
+        if (clear == clearFxOnLoop()) {
             return;
         }
-        clearFxOnLoop = clear;
+        EditorPrefs.setFlag(EditorPrefs.FX_CLEAR_ON_LOOP, clear);
         notifyChanged();
     }
 
-    /** The viewport draws the rig's bones while a bone is focused — the "Bones" switch on its top bar. A view setting. */
-    private boolean showSkeleton = true;
-
+    /** The viewport draws the rig's bones while a bone is focused — the "Bones" option on the View menu. */
     public boolean showSkeleton() {
-        return showSkeleton;
+        return EditorPrefs.flag(EditorPrefs.SHOW_SKELETON, true);
     }
 
     public void setShowSkeleton(boolean show) {
-        if (show == showSkeleton) {
+        if (show == showSkeleton()) {
             return;
         }
-        showSkeleton = show;
+        EditorPrefs.setFlag(EditorPrefs.SHOW_SKELETON, show);
         notifyChanged();
     }
 

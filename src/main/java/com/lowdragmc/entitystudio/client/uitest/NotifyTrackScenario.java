@@ -124,6 +124,13 @@ public class NotifyTrackScenario implements UIScenario {
                 })
                 .waitUntil("the copy opened", ctx -> view(ctx) != null);
 
+        // ⚠️ The View options are the EDITOR's settings now (EditorPrefs) and survive the run, so
+        // §4c is told what it starts from rather than trusting a default. §8 turns them on itself.
+        s.step("start from a known viewport", ctx -> {
+            view(ctx).state().setScrubFx(false);
+            view(ctx).state().setClearFxOnLoop(false);
+        });
+
         EsUiTest.collapseScene(s, NotifyTrackScenario::view);
 
         s.waitUntil("the preview resolved a rig", ctx -> view(ctx) != null && view(ctx).preview().skeleton() != null)
@@ -1089,6 +1096,7 @@ public class NotifyTrackScenario implements UIScenario {
         s.group("the clip viewport's FX Scrub holds the effects to the playhead", g -> {
             g.step("stop, and put a timed effect window on the clip", ctx -> {
                 view(ctx).preview().stop();
+                view(ctx).state().setScrubFx(false);   // this group is about turning it ON
                 ClipDocument document = doc(ctx);
                 float length = document.duration();
                 ctx.require("the clip is long enough to scrub inside a window", length > 1f);
@@ -1155,6 +1163,7 @@ public class NotifyTrackScenario implements UIScenario {
         // be there on the way round without this.
         s.group("the clip viewport's Clear FX On Loop empties the scene each round", g -> {
             g.step("put a window just before the end of a looping clip and play into it", ctx -> {
+                view(ctx).state().setClearFxOnLoop(false);   // this group is about turning it ON
                 ClipDocument document = doc(ctx);
                 document.setLoop(true);
                 float length = document.duration();

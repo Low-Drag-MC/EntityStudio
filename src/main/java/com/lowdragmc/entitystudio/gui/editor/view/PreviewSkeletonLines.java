@@ -9,6 +9,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 /**
  * <b>The previewed rig, drawn as lines through the body</b> — one segment per bone from its
@@ -54,8 +55,36 @@ public final class PreviewSkeletonLines {
      */
     public static void draw(PoseStack poseStack, MultiBufferSource buffers, Skeleton rig,
                             IntFunction<@Nullable ESObject> boneObject, JointColour colour) {
-        VertexConsumer consumer = buffers.getBuffer(
-                com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines());
+        draw(poseStack, buffers, rig, boneObject, colour, name -> false);
+    }
+
+    /**
+     * The same, drawing the bones {@code emphasise} names in a heavier line.
+     *
+     * <p>⚠️ Colour alone was not enough. The selected bone is white against a blue rig, which reads
+     * at a glance on a hand but not on a finger — a one-pixel white line inside a mesh is a
+     * one-pixel white line. Unreal draws the selected bone thicker for the same reason, and it is
+     * the one thing a viewport can say about a selection that a list cannot.
+     */
+    public static void draw(PoseStack poseStack, MultiBufferSource buffers, Skeleton rig,
+                            IntFunction<@Nullable ESObject> boneObject, JointColour colour,
+                            Predicate<String> emphasise) {
+        // ⚠️ TWO PASSES, and the second buffer is asked for only after the first one is finished
+        // with. A MultiBufferSource.BufferSource has one builder: getBuffer for a second render type
+        // ENDS the batch the first one was writing into, so holding both at once crashes the frame
+        // with "Not building!" the moment the older consumer is written to again. It did.
+        pass(poseStack, buffers.getBuffer(
+                        com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes.noDepthLines()),
+                rig, boneObject, colour, name -> !emphasise.test(name));
+        pass(poseStack, buffers.getBuffer(
+                        com.lowdragmc.entitystudio.client.render.ESRenderTypes.thickNoDepthLines()),
+                rig, boneObject, colour, emphasise);
+    }
+
+    /** One width's worth of the rig: every joint {@code include} accepts. */
+    private static void pass(PoseStack poseStack, VertexConsumer consumer, Skeleton rig,
+                             IntFunction<@Nullable ESObject> boneObject, JointColour colour,
+                             Predicate<String> include) {
         PoseStack.Pose pose = poseStack.last();
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();
@@ -64,7 +93,11 @@ public final class PreviewSkeletonLines {
             if (object == null) {
                 continue;
             }
-            int color = colour.of(joint, rig.joint(joint).name());
+            String name = rig.joint(joint).name();
+            if (!include.test(name)) {
+                continue;
+            }
+            int color = colour.of(joint, name);
             to.set(object.transform().worldPosition());
             // A marker at every joint, whether or not it has a segment leading to it. Without it the
             // root and every chain tip — the hand, the head, the toes — would have no colour of
@@ -79,8 +112,15 @@ public final class PreviewSkeletonLines {
                 continue;
             }
             from.set(parentObject.transform().worldPosition());
+            // ⚠️ The segment belongs to the CHILD joint, which is what a bone is in the tree: the
+            // row an author clicked is the row this segment leads to.
             segment(consumer, pose, from, to, color);
         }
+    }
+
+    /** Emphasises one bone by name — what the three Skeleton trees have selected. */
+    public static Predicate<String> emphasising(@Nullable String focused) {
+        return focused == null || focused.isEmpty() ? name -> false : focused::equals;
     }
 
     /** A three-axis cross at a joint, so a bone with no segment still has a visible colour. */

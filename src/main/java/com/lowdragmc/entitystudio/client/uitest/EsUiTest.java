@@ -1083,12 +1083,39 @@ public final class EsUiTest {
      * @param buttonId the button's selector, e.g. {@code "#es_montage_view_options"}
      */
     public static void pickViewOption(ScenarioBuilder s, String label, String buttonId, String option) {
+        openViewOptions(s, label, buttonId);
+        clickMenuLeaf(s, label, option);
+        closeViewOptions(s, label + " :close", buttonId);
+    }
+
+    /** Opens the View menu and leaves it open — picking an entry does not close it. */
+    public static void openViewOptions(ScenarioBuilder s, String label, String buttonId) {
         s.step(label + " :open", ctx -> {
             var bounds = ctx.el(buttonId).bounds();
             ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
             ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
         });
-        clickMenuLeaf(s, label, option);
+    }
+
+    /**
+     * Puts the View menu away by clicking the empty end of the bar it hangs from — which is how an
+     * author closes it, since picking entries no longer does.
+     *
+     * <p>⚠️ The far right of the button's own row, not "somewhere else on screen": the menu is drawn
+     * over the viewport, so a click aimed past it lands on the menu instead, and a click on another
+     * control would do whatever that control does.
+     */
+    public static void closeViewOptions(ScenarioBuilder s, String label, String buttonId) {
+        s.step(label, ctx -> {
+            UIElement button = ctx.query().select(buttonId).one().element();
+            UIElement bar = button.getParent();
+            ctx.require("the View button sits in a bar", bar != null);
+            float x = bar.getPositionX() + bar.getSizeWidth() - 4f;
+            float y = button.getPositionY() + button.getSizeHeight() / 2f;
+            ctx.input().moveTo(x, y);
+            ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+        });
     }
 
     /**
