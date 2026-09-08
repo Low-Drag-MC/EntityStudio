@@ -1098,24 +1098,60 @@ public final class EsUiTest {
     }
 
     /**
-     * Puts the View menu away by clicking the empty end of the bar it hangs from — which is how an
-     * author closes it, since picking entries no longer does.
+     * Puts the View menu away by clicking the gap beside it on the bar it hangs from — which is how
+     * an author closes it, since picking entries no longer does.
      *
-     * <p>⚠️ The far right of the button's own row, not "somewhere else on screen": the menu is drawn
-     * over the viewport, so a click aimed past it lands on the menu instead, and a click on another
-     * control would do whatever that control does.
+     * <p>⚠️ The gap after the button, <b>not</b> the far end of the bar. The clip editor's header is
+     * {@code … | View | spacer | Posed | Key | Reset}, so "four pixels in from the right edge" was
+     * the Reset button: every close pressed it, and every one of them silently threw away whatever
+     * pose was pending. It was harmless only because the steps around it happened to have none.
+     *
+     * <p>⚠️ Nor anywhere else on screen: the menu is drawn over the viewport, so a click aimed past
+     * it lands on the menu itself.
      */
     public static void closeViewOptions(ScenarioBuilder s, String label, String buttonId) {
         s.step(label, ctx -> {
             UIElement button = ctx.query().select(buttonId).one().element();
             UIElement bar = button.getParent();
             ctx.require("the View button sits in a bar", bar != null);
-            float x = bar.getPositionX() + bar.getSizeWidth() - 4f;
+            float right = button.getPositionX() + button.getSizeWidth();
+            float x = -1f;
+            // the layout spacer, if this bar has one — an element with no id, no handler and room to
+            // spare, which is precisely "empty bar" (the clip editor's header is the one with a
+            // spacer, between View and Posed/Key/Reset)
+            float widest = 8f;
+            float furthest = bar.getPositionX();
+            for (UIElement sibling : bar.getChildren()) {
+                furthest = Math.max(furthest, sibling.getPositionX() + sibling.getSizeWidth());
+                if (sibling != button && sibling.getPositionX() >= right
+                        && (sibling.getId() == null || sibling.getId().isEmpty())
+                        && sibling.getSizeWidth() > widest) {
+                    widest = sibling.getSizeWidth();
+                    x = sibling.getPositionX() + sibling.getSizeWidth() / 2f;
+                }
+            }
+            if (x < 0f) {
+                // no spacer: the bar's own tail, past its last child (the montage editor's header)
+                float end = bar.getPositionX() + bar.getSizeWidth();
+                ctx.require("there is empty bar beside the View button to click", end - furthest > 6f);
+                x = (furthest + end) / 2f;
+            }
             float y = button.getPositionY() + button.getSizeHeight() / 2f;
             ctx.input().moveTo(x, y);
             ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
             ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
         });
+    }
+
+    /** The open menu's leaf whose text contains {@code text} — for looking at one rather than clicking it. */
+    public static UIElement menuLeaf(TestContext ctx, String text) {
+        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+            if (textOf(ref.element()).contains(text)) {
+                return ref.element();
+            }
+        }
+        ctx.require("the open menu has an entry saying '" + text + "'", false);
+        throw new IllegalStateException();
     }
 
     /**

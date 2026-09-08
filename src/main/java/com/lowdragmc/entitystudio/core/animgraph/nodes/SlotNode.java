@@ -52,12 +52,26 @@ public final class SlotNode extends AnimNode {
         }
     }
 
+    /** One montage's own curves against this instance: where each lands, and where each was last read. */
+    static final class MontageCurves {
+        final int[] slots;
+        final int[] cursors;
+
+        MontageCurves(int count) {
+            slots = new int[count];
+            cursors = new int[count];
+            java.util.Arrays.fill(cursors, -1);
+        }
+    }
+
     static final class State {
         float slotWeight;
         float sourceWeight;
         final Map<Clip, Bound> bound = new HashMap<>();
-        /** Each montage's own curve names, resolved to this instance's curve table. Same cap as {@link #bound}. */
-        final Map<Montage, int[]> montageCurves = new HashMap<>();
+        /** Each montage's own curves, resolved to this instance's curve table. Same cap as {@link #bound}. */
+        final Map<Montage, MontageCurves> montageCurves = new HashMap<>();
+        /** Scratch for one curve sample — this runs every update and must not allocate. */
+        final float[] curveSample = new float[1];
         final Vector3f travel = new Vector3f();
     }
 
@@ -129,12 +143,18 @@ public final class SlotNode extends AnimNode {
      * The named curves each montage contributes, by its share of this node's weight — the segment
      * clip's, and the montage's own on top of them.
      *
-     * <p>⚠️ <b>On top of, not beside.</b> Unreal evaluates the sequence's curves and then folds the
-     * montage's in with {@code FBlendedCurve::Combine} ({@code UAnimMontage::EvaluateCurveData}),
-     * and Combine <i>overwrites</i> an element it already has rather than adding to it. So a
+     * <p>⚠️ <b>On top of, not beside.</b> Unreal extracts the slot's pose — which carries the segment
+     * clip's curves — and then folds the montage's own in with {@code FBlendedCurve::Combine}
+     * ({@code AnimInstanceProxy.cpp:1636-1641}, and again at {@code :1969-1973} for the additive
+     * pass), and Combine <i>overwrites</i> an element it already has rather than adding to it. So a
      * montage curve called {@code FootIK} replaces what the clip playing under it says {@code FootIK}
      * is, for as long as that montage is the one being asked — and two montages still blend against
      * each other by weight, because each contributes its own share.
+     *
+     * <p>⚠️ <b>The montage's own curves do not depend on there being a segment here.</b> Unreal's
+     * Combine sits outside the pose extraction and runs for any valid slot; the gap between two
+     * segments is a hole in the <i>animation</i>, not in the montage's curve. Nesting it inside the
+     * segment lookup made a curve go silent for the length of the gap.
      */
     private void contributeCurves(AnimGraphInstance instance, State s, MontagePlayer montages, float weight,
                                   float total) {
@@ -146,49 +166,57 @@ public final class SlotNode extends AnimNode {
             if (slotIndex < 0 || !montage.isValidSlot(slotName)) {
                 continue;
             }
+            float share = weight * state.weight() * normalise;
             MontageSlotTrack track = montage.slotTrack(slotIndex);
             float position = clampToTrack(state.position(), track);
             int segmentIndex = track.segmentIndexAt(position);
-            if (segmentIndex < 0) {
-                continue;
-            }
-            float share = weight * state.weight() * normalise;
-            Clip clip = state.instance().clip(slotIndex, segmentIndex);
-            if (clip != null && clip.curveCount() > 0) {
-                Bound bound = bind(instance, s, clip);
-                float time = MontagePose.sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
-                for (int c = 0; c < bound.curveSlots.length; c++) {
-                    if (montage.curve(clip.curve(c).name()) != null) {
-                        continue;   // the montage overrides this one — Combine, not accumulate
+            if (segmentIndex >= 0) {
+                Clip clip = state.instance().clip(slotIndex, segmentIndex);
+                if (clip != null && clip.curveCount() > 0) {
+                    Bound bound = bind(instance, s, clip);
+                    float time = MontagePose.sampleTime(clip,
+                            track.segments().get(segmentIndex).animPositionAt(position));
+                    for (int c = 0; c < bound.curveSlots.length; c++) {
+                        if (montage.curve(clip.curve(c).name()) != null) {
+                            continue;   // the montage overrides this one — Combine, not accumulate
+                        }
+                        instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
                     }
-                    instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
                 }
             }
             contributeMontageCurves(instance, s, montage, state.position(), share);
         }
     }
 
-    /** One montage's own curves, sampled in MONTAGE time — they are authored against its timeline. */
+    /**
+     * One montage's own curves, sampled in MONTAGE time — they are authored against its timeline.
+     *
+     * <p>⚠️ Nothing here allocates. This runs once per playing montage per update, on the animation
+     * path: the slot table and the sample cursors are cached per montage beside the clip bindings
+     * ({@link Bound}), and the one float the sampler writes into is the state's own. The cursors are
+     * what make a curve sample O(1) rather than a scan from the first key — the same trick
+     * {@code SampleCursors} plays for a clip's curves.
+     */
     private void contributeMontageCurves(AnimGraphInstance instance, State s, Montage montage,
                                          float position, float share) {
         if (montage.curveCount() == 0) {
             return;
         }
-        int[] slots = s.montageCurves.get(montage);
-        if (slots == null) {
+        MontageCurves bound = s.montageCurves.get(montage);
+        if (bound == null) {
             if (s.montageCurves.size() >= MAX_BOUND_CLIPS) {
                 s.montageCurves.clear();
             }
-            slots = new int[montage.curveCount()];
-            for (int c = 0; c < slots.length; c++) {
-                slots[c] = instance.internCurve(montage.curve(c).name());
+            bound = new MontageCurves(montage.curveCount());
+            for (int c = 0; c < bound.slots.length; c++) {
+                bound.slots[c] = instance.internCurve(montage.curve(c).name());
             }
-            s.montageCurves.put(montage, slots);
+            s.montageCurves.put(montage, bound);
         }
-        float[] out = new float[1];
-        for (int c = 0; c < slots.length; c++) {
-            montage.curve(c).sample(Math.max(0f, position), -1, out);
-            instance.accumulateCurve(slots[c], share * out[0]);
+        float at = Math.max(0f, position);
+        for (int c = 0; c < bound.slots.length; c++) {
+            bound.cursors[c] = montage.curve(c).sample(at, bound.cursors[c], s.curveSample);
+            instance.accumulateCurve(bound.slots[c], share * s.curveSample[0]);
         }
     }
 

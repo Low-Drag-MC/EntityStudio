@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -20,7 +19,6 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;

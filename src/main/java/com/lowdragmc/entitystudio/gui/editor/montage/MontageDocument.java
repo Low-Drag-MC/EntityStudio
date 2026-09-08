@@ -9,7 +9,6 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
-import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.NotifyList;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.NotifyDocument;
@@ -48,7 +47,8 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         implements NotifyDocument {
 
     public static final String EDITOR_TAG = "esEditor";
-    public static final float TIME_EPSILON = 1e-4f;
+    // ⚠️ TIME_EPSILON is KeyedDocument's — inherited, not redeclared. Two constants of the same
+    // name and the same value in a class and its base is where a later drift starts.
 
     // ------------------------------------------------------------------ nested types
 

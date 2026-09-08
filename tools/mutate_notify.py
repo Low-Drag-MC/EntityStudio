@@ -302,6 +302,16 @@ MUTATIONS = [
      "        return simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n",
      "        return Math.abs(playhead - simTime) > EPSILON;\n"),
 
+    # ⚠️ The door the reported bug came in by: a gizmo drag and every Details row write the notify's
+    # own fields and then call this, and nothing else — no other document method is involved. The
+    # uitest watches the whole chain (es_montage_editor §10 edits a notify in place and the preview
+    # follows); this pins the door itself.
+    ("*MontageDocumentTest*",
+     "an in-place edit of a notify never reaches the document",
+     LIST,
+     "    public void notifyEdited() {\n        touched.run();\n    }\n",
+     "    public void notifyEdited() {\n    }\n"),
+
     ("*PreviewFxTimelineTest*",
      "a scene that has never been replayed counts as up to date",
      "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",

@@ -52,11 +52,6 @@ public final class EditorPrefs {
         save();
     }
 
-    /** Forgets what was loaded, so the next read goes back to the file — for tests. */
-    public static void reloadForTest() {
-        loaded = null;
-    }
-
     private static CompoundTag tag() {
         if (loaded == null) {
             loaded = read();

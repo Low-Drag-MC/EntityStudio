@@ -418,6 +418,23 @@ class MontageDocumentTest {
         assertEquals(1.2f, doc.notifies().get(1).time(), EPS);
     }
 
+    /**
+     * The door every in-place notify edit goes through — a gizmo drag on an effect notify, and every
+     * row of the Details pane. The notify object has already changed by then; all the document has
+     * to do is count it, and the preview watches the version to know it must re-read.
+     */
+    @Test
+    void tellingTheDocumentANotifyWasEditedIsAnEdit() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        doc.addNotify(0.2f, 0, new com.lowdragmc.entitystudio.core.notify.TestNotifies.Named("hit"));
+        int version = doc.version();
+
+        doc.notifyEdited();
+
+        assertNotEquals(version, doc.version());
+    }
+
     // ------------------------------------------------------------------ the montage's own curves
 
     /**
@@ -479,9 +496,32 @@ class MontageDocumentTest {
         assertEquals("Hit", reopened.curves().get(0).name());
         assertEquals(2f, reopened.sampleCurve(reopened.curves().get(0), 0.5f), EPS);
 
+        // ⚠️ Restoring INTO a document that already has curves of its own, which is the shape an
+        // undo has: going back to a state with fewer of them. Restoring into an empty document would
+        // pass without the clear, and the first thing anyone undoes is the curve they just added.
         MontageDocument live = MontageDocument.empty("m");
+        var stale = live.addCurve("Stale", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        live.insertKey(stale, 0.25f, new float[]{9f});
         live.restore(saved);
         assertEquals(1, live.curves().size());
+        assertEquals("Hit", live.curves().get(0).name());
         assertEquals(2f, live.sampleCurve(live.curves().get(0), 0.5f), EPS);
+    }
+
+    /**
+     * ⚠️ A montage's length is its segments', and a curve keyed past the last one does NOT stretch
+     * it — {@code UAnimMontage::CalculateSequenceLength} counts animation, not curves, and the
+     * playhead never reaches such a key. Pinned because {@link ClipDocument} does the opposite (a
+     * clip's own curve does extend it), so "which one is it" has to be written down somewhere.
+     */
+    @Test
+    void aCurveKeyedPastTheLastSegmentDoesNotStretchTheMontage() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        doc.insertKey(curve, 5f, new float[]{1f});
+
+        assertEquals(2f, doc.duration(), EPS);
+        assertEquals(2f, doc.toAsset().length(), EPS);
     }
 }

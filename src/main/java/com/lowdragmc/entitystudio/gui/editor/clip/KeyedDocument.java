@@ -13,8 +13,8 @@ import java.util.List;
  * too, so that both editors' timelines can share one Curves track and one curve box.
  *
  * <p>A montage carries curves of its own in Unreal exactly as a sequence does — {@code UAnimMontage}
- * inherits {@code RawCurveData} from {@code UAnimSequenceBase} — and Persona edits them in the same
- * widget. Rather than write that widget twice, or make it talk to an interface with fifteen methods
+ * inherits {@code RawCurveData} (and its {@code EvaluateCurveData}) from {@code UAnimSequenceBase} —
+ * and Persona edits them in the same widget. Rather than write that widget twice, or make it talk to an interface with fifteen methods
  * on it, the machinery lives here and both documents extend it: {@code CurveTrackEditor} and
  * {@code CurveRowEditor} then work against a {@code KeyedDocument} and neither knows nor cares which
  * kind of asset is open.
@@ -267,7 +267,7 @@ public abstract class KeyedDocument {
         return null;
     }
 
-    static int insertionIndex(KeyChannel channel, float time) {
+    private static int insertionIndex(KeyChannel channel, float time) {
         int i = 0;
         while (i < channel.keys.size() && channel.keys.get(i).time < time) {
             i++;
@@ -373,7 +373,7 @@ public abstract class KeyedDocument {
      * That was reported as "cubic and linear look identical", and it was true. A central difference
      * is the thing that makes a corner into a curve.
      */
-    static float autoTangent(KeyChannel channel, int index, int component) {
+    private static float autoTangent(KeyChannel channel, int index, int component) {
         if (index <= 0 || index >= channel.keys.size() - 1) {
             return 0f;   // flat ends, so a curve does not shoot off past its first and last key
         }
@@ -449,7 +449,7 @@ public abstract class KeyedDocument {
 
     // ------------------------------------------------------------------ to and from the asset
 
-    ClipCurve buildCurve(Curve curve) {
+    private ClipCurve buildCurve(Curve curve) {
         float[][] packed = packKeys(curve, false);
         return new ClipCurve(curve.name, curve.interp, packed[0], packed[1]);
     }
@@ -540,7 +540,15 @@ public abstract class KeyedDocument {
         }
     }
 
-    /** The last moment any curve has a key at — part of what a document's duration must cover. */
+    /**
+     * The last moment any curve has a key at.
+     *
+     * <p>⚠️ Whether that extends the document is the document's own business, and the two answer
+     * differently: a clip's duration is derived from its content and a curve is content, so a clip
+     * counts this; a montage's length is its segments' and nothing else
+     * ({@code CalculateSequenceLength} counts animation), so it does not, and a montage curve keyed
+     * past the last segment is simply never reached — as in Unreal.
+     */
     protected float curvesEndTime() {
         float end = 0f;
         for (Curve curve : curves) {

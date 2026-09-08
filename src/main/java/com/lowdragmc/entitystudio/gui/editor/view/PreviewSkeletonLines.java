@@ -48,18 +48,12 @@ public final class PreviewSkeletonLines {
     }
 
     /**
-     * Draws {@code rig}. {@code boneObject} answers the object a joint drives — the driver's baked
-     * {@code bones[]} by <b>index</b>, which is the importer's own statement of which object is which
-     * joint; matching by name would be a second, guessing answer that disagrees on any rig with two
-     * objects of one name. A joint with no object is skipped, and so is the segment to a child of it.
-     */
-    public static void draw(PoseStack poseStack, MultiBufferSource buffers, Skeleton rig,
-                            IntFunction<@Nullable ESObject> boneObject, JointColour colour) {
-        draw(poseStack, buffers, rig, boneObject, colour, name -> false);
-    }
-
-    /**
-     * The same, drawing the bones {@code emphasise} names in a heavier line.
+     * Draws {@code rig}, with the bones {@code emphasise} names in a heavier line.
+     *
+     * <p>{@code boneObject} answers the object a joint drives — the driver's baked {@code bones[]} by
+     * <b>index</b>, which is the importer's own statement of which object is which joint; matching by
+     * name would be a second, guessing answer that disagrees on any rig with two objects of one name.
+     * A joint with no object is skipped, and so is the segment to a child of it.
      *
      * <p>⚠️ Colour alone was not enough. The selected bone is white against a blue rig, which reads
      * at a glance on a hand but not on a finger — a one-pixel white line inside a mesh is a

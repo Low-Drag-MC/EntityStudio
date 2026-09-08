@@ -1,12 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Tuple;
 import org.joml.Vector2f;
 
 import java.util.List;
@@ -22,9 +24,13 @@ import java.util.function.Consumer;
  * projection selector, the root-motion selectors and the clip editor's Key / Reset buttons. One
  * button costs one slot however many options there are.
  *
- * <p>A click toggles one entry and closes the menu, which is what LDLib2's menu does; the button is
- * pressed again for the next one. That is the cost of using the toolkit's menu rather than writing a
- * popup that stays open, and it is the right trade for something an author touches rarely.
+ * <p>A click ticks one entry and <b>leaves the menu open</b>, so several can be set in one go; it
+ * closes when it loses the focus, which is to say when you click anywhere else. That is what
+ * {@code Menu.setCloseOnClick(false)} is for, in LDLib2's own words.
+ *
+ * <p>Each entry carries its option's {@code .tips} — a menu row is where those sentences live now
+ * that the switches they used to hang off are gone, and FX Scrub's is the only place that explains
+ * what it costs and why an Editor Seed exists.
  */
 public final class PreviewOptionsMenu {
 
@@ -71,8 +77,9 @@ public final class PreviewOptionsMenu {
         // opens over the header hides the very switch it is about
         var at = root.worldToLocalLayoutOffset(
                 new Vector2f(button.getPositionX(), button.getPositionY() + button.getSizeHeight()));
-        root.addChild(new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
+        Menu<Tuple<IGuiTexture, Component>, Runnable> opened =
+                new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider);
+        opened.setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
                 .setOnNodeClicked(TreeBuilder.Menu::handle)
                 // ⚠️ Several ticks in one go, which is what a menu of switches is for — LDLib2's own
                 // note on this flag says exactly that. It still closes when it loses focus, so
@@ -81,6 +88,28 @@ public final class PreviewOptionsMenu {
                 .layout(layout -> {
                     layout.left(at.x);
                     layout.top(at.y);
-                }));
+                });
+        root.addChild(opened);
+        explain(opened, options);
+    }
+
+    /**
+     * Hangs each option's {@code .tips} on its row.
+     *
+     * <p>⚠️ Afterwards, off the built rows, because the toolkit's menu takes a name and an icon per
+     * entry and has nowhere to put a tooltip. Without this the three sentences an author needs — most
+     * of all FX Scrub's, which is the only place that says it re-simulates on every move and that an
+     * Editor Seed is what makes two frames comparable — are in the language file with nothing showing
+     * them: the switches that used to carry them are gone.
+     */
+    private static void explain(Menu<Tuple<IGuiTexture, Component>, Runnable> menu, List<Option> options) {
+        int index = 0;
+        for (UIElement row : menu.getNodeUIs().values()) {
+            if (index >= options.size()) {
+                break;
+            }
+            String tips = options.get(index++).nameKey() + ".tips";
+            row.style(style -> style.tooltips(Component.translatable(tips)));
+        }
     }
 }

@@ -1167,6 +1167,12 @@ public class NotifyTrackScenario implements UIScenario {
                 ClipDocument document = doc(ctx);
                 document.setLoop(true);
                 float length = document.duration();
+                // ⚠️ Required, not assumed: the check below is "the scene is empty while the playhead
+                // is still in the clip's first second", and it only means anything while the effect
+                // (fifty ticks) would still be alive at that point. On a clip under ~3 s the wrap and
+                // the effect's natural death would coincide and the group would pass regardless.
+                ctx.require("the clip is long enough for the wrap to beat the effect's own death",
+                        length > 3f);
                 var window = document.addNotify(length - 0.5f, 0, new TimedEffectNotify(TEST_FX));
                 document.setNotifyDuration(window, 0.4f);
                 ctx.put(SCRUB_WINDOW_ID, window.id());

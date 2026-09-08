@@ -230,16 +230,30 @@ MUTATIONS = [
     ("*SlotNodeTest*",
      "a montage curve adds to the clip's of the same name instead of replacing it",
      SLOT,
-     "                    if (montage.curve(clip.curve(c).name()) != null) {\n"
-     "                        continue;   // the montage overrides this one — Combine, not accumulate\n"
-     "                    }\n",
+     "                        if (montage.curve(clip.curve(c).name()) != null) {\n"
+     "                            continue;   // the montage overrides this one — Combine, not accumulate\n"
+     "                        }\n",
      ""),
 
     ("*SlotNodeTest*",
      "the montage's own curves are sampled at zero rather than at its position",
      SLOT,
-     "            montage.curve(c).sample(Math.max(0f, position), -1, out);\n",
-     "            montage.curve(c).sample(0f, -1, out);\n"),
+     "            bound.cursors[c] = montage.curve(c).sample(at, bound.cursors[c], s.curveSample);\n",
+     "            bound.cursors[c] = montage.curve(c).sample(0f, bound.cursors[c], s.curveSample);\n"),
+
+    ("*SlotNodeTest*",
+     "the montage's own curves go silent in a gap between segments",
+     SLOT,
+     "            contributeMontageCurves(instance, s, montage, state.position(), share);\n",
+     "            if (segmentIndex >= 0) {\n"
+     "                contributeMontageCurves(instance, s, montage, state.position(), share);\n"
+     "            }\n"),
+
+    ("*SlotNodeTest*",
+     "the montage's own curves ignore the montage's weight",
+     SLOT,
+     "            instance.accumulateCurve(bound.slots[c], share * s.curveSample[0]);\n",
+     "            instance.accumulateCurve(bound.slots[c], s.curveSample[0]);\n"),
 
     ("*MontageDocumentTest*",
      "the document's curves never reach the asset",

@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Scroller;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -262,12 +263,19 @@ public class SkeletonTreePanel extends UIElement {
      *
      * <p>⚠️ On the PANE, not on this element. A tree is only as tall as its rows, and it is put
      * inside a scroller by whoever owns it — so the empty space an author actually clicks in belongs
-     * to neither this nor the {@code TreeList}, and a listener on either of them never hears it. The
-     * filter box is excluded: clicking into it is starting a search, not letting go of a bone.
+     * to neither this nor the {@code TreeList}, and a listener on either of them never hears it.
+     *
+     * <p>⚠️⚠️ Which is exactly why the <b>scrollbars</b> have to be excluded by hand. LDLib2's
+     * {@link Scroller} only stops the event for a drag of the bar itself ({@code Scroller:144-147});
+     * a click on the track or on either arrow button bubbles on up to here, where no row is hovered
+     * — so scrolling a long rig one notch would have thrown away the selected bone, at random, since
+     * dragging the bar would not. The filter box is excluded for its own reason: clicking into it is
+     * starting a search, not letting go of a bone.
      */
     public SkeletonTreePanel clearOnEmptyClickIn(UIElement pane) {
         pane.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            if (e.button != 0 || tree.getHoveredNode() != null || isInside(e.target, search)) {
+            if (e.button != 0 || tree.getHoveredNode() != null
+                    || isInside(e.target, search) || isInsideScrollbar(e.target)) {
                 return;
             }
             clearSelection();
@@ -278,6 +286,16 @@ public class SkeletonTreePanel extends UIElement {
     private static boolean isInside(@Nullable UIElement element, UIElement ancestor) {
         for (UIElement walk = element; walk != null; walk = walk.getParent()) {
             if (walk == ancestor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the click landed on a scrollbar — its track and arrows do not stop the event. */
+    private static boolean isInsideScrollbar(@Nullable UIElement element) {
+        for (UIElement walk = element; walk != null; walk = walk.getParent()) {
+            if (walk instanceof Scroller) {
                 return true;
             }
         }

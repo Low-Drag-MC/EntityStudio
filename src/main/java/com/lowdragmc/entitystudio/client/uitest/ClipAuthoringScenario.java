@@ -72,15 +72,8 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String KEYS_BEFORE = "keys_before";
     private static final String TRANSLATION_KEYS_BEFORE = "translation_keys_before";
     private static final String PLAYING_BEFORE = "playing_before";
-    /**
-     * How many focus-coloured pixels selecting the rig's longest bone has to add to the viewport.
-     *
-     * <p>⚠️ Measured at both widths rather than guessed: this rig's longest bone adds ~245 pixels
-     * drawn at the hairline width the rest of the rig uses, and ~490 at the heavier one. Halfway
-     * between, so the check fails against a viewport that draws the selection like everything else.
-     */
-    private static final int THICK_BONE_PIXELS = 370;
     private static final String WHITE_BEFORE = "white_pixels_before_focus";
+    private static final String BLUE_WITH_LONG_THIN = "blue_pixels_with_the_long_bone_thin";
     /** Where the curve's first key goes — clear of the notify and of the recorded correction. */
     private static final float CURVE_TIME = 4f;
     /** Where the sync marker goes — clear of the notify so a drag of one cannot snap onto it. */
@@ -557,7 +550,14 @@ public class ClipAuthoringScenario implements UIScenario {
         // bone. A test that reaches past the controls cannot notice that they are missing.
         // ⚠️ Bones is an EDITOR setting now (EditorPrefs) and survives the run, so this says what it
         // starts from rather than trusting a default.
-        s.step("start with the bones drawn", ctx -> view(ctx).state().setShowSkeleton(true));
+        s.step("start from a known viewport", ctx -> {
+            view(ctx).state().setShowSkeleton(true);
+            // ⚠️ These two default to ON now and are remembered between runs, so this says what the
+            // scenario runs under: FX Scrub pauses the particle scene and replays it on every
+            // document change, which is a lot of work for a scenario that never looks at a particle.
+            view(ctx).state().setScrubFx(false);
+            view(ctx).state().setClearFxOnLoop(false);
+        });
         s.step("pick a joint to pose", ctx -> {
             ClipEditorView view = view(ctx);
             SceneEditor sceneEditor = view.preview().sceneEditor();
@@ -1759,25 +1759,84 @@ public class ClipAuthoringScenario implements UIScenario {
                         return bone < 20;
                     });
             // ⚠️ The selected bone is drawn in a HEAVIER line, not only a different colour: white on
-            // a blue rig reads on a thigh and not on a finger. Measured as the DIFFERENCE this one
-            // bone makes to the scene, because the viewport is full of near-white pixels that have
-            // nothing to do with it — and measured on the rig's longest bone, because the first one
-            // that came to hand was the root, which draws a 3-pixel marker and no segment at all.
-            g.step("focus the longest bone in the rig", ctx -> {
-                ctx.put(WHITE_BEFORE, EsUiTest.countPixels(scene(ctx),
-                        com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8));
-                view(ctx).state().setFocusedJoint(longestBone(ctx));
-            }).settleMs(500)
-                    .check("it stands out from the hairline the rest of the rig is drawn with", ctx -> {
-                        int now = EsUiTest.countPixels(scene(ctx),
-                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8);
-                        int before = ctx.get(WHITE_BEFORE);
-                        ctx.log("focus-coloured pixels " + before + " -> " + now
-                                + " for '" + view(ctx).state().focusedJoint() + "'");
-                        return now - before > THICK_BONE_PIXELS;
+            // a blue rig reads on a thigh and not on a finger.
+            //
+            // ⚠️⚠️ Measured as a RATIO between the same bone drawn both ways, not against a pixel
+            // count written into this file. The rig's longest bone is first drawn like the rest of it
+            // (a short bone is selected instead) and its blue pixels counted, then selected and its
+            // white pixels counted. A magic number would have been a number for one window size, and
+            // this suite runs at two.
+            g.step("select a short bone, so the long one is drawn like the rest of the rig", ctx ->
+                            view(ctx).state().setFocusedJoint(ctx.get(TREE_JOINT)))
+                    .settleMs(500)
+                    .step("count the long bone while it is a hairline", ctx -> {
+                        ctx.put(WHITE_BEFORE, EsUiTest.countPixels(scene(ctx),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8));
+                        ctx.put(BLUE_WITH_LONG_THIN, EsUiTest.countPixels(scene(ctx),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8));
                     })
-                    .step("let go of it again", ctx -> view(ctx).skeletonTree().tree().clearSelection())
+                    .step("now select the longest bone in the rig", ctx ->
+                            view(ctx).state().setFocusedJoint(longestBone(ctx)))
+                    .settleMs(500)
+                    .check("it stands out from the hairline the rest of the rig is drawn with", ctx -> {
+                        int white = EsUiTest.countPixels(scene(ctx),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.FOCUS_COLOR, 8);
+                        int blue = EsUiTest.countPixels(scene(ctx),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
+                        int thick = white - ctx.<Integer>get(WHITE_BEFORE);
+                        int thin = ctx.<Integer>get(BLUE_WITH_LONG_THIN) - blue;
+                        ctx.log("'" + view(ctx).state().focusedJoint() + "' drawn thin = " + thin
+                                + " blue px, drawn selected = " + thick + " white px");
+                        // the floor keeps the ratio honest: two handfuls of noise also divide nicely
+                        return thin > 40 && thick > thin * 1.6f;
+                    });
+            // ⚠️ The filter box WITH a bone still selected — the guard that says "clicking into the
+            // search box is not letting go of a bone" is only reachable when there is one to let go of.
+            g.step("click into the tree's filter box", ctx -> {
+                var box = ctx.el("#es_clip_joint_search").bounds();
+                ctx.input().mouseDown(box.centerX(), box.centerY(), 0);
+                ctx.input().mouseUp(box.centerX(), box.centerY(), 0);
+            }).settleMs(300)
+                    .check("the box has the focus and the bone is still selected", ctx -> {
+                        ctx.log("focused joint " + view(ctx).state().focusedJoint() + ", box focused "
+                                + view(ctx).skeletonTree().tree().searchField().isFocused());
+                        return view(ctx).skeletonTree().tree().searchField().isFocused()
+                                && view(ctx).state().focusedJoint() != null;
+                    });
+            // ⚠️ And the other half, which is the reason this is a guard and not a global hotkey:
+            // a focused text field is being typed into. LDLib2's TextField does not stop KEY_DOWN
+            // from bubbling — it does not even see Space there — so without the guard this would
+            // type a space AND start playback.
+            g.step("type a space into it", ctx -> {
+                ctx.put(PLAYING_BEFORE, view(ctx).state().isPlaying());
+                ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
+                ctx.input().charTyped(' ', 0);
+                ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
+            }).settleMs(400)
+                    .check("the space went into the box and NOT into the transport", ctx -> {
+                        String text = view(ctx).skeletonTree().tree().searchField().getValue();
+                        ctx.log("filter box = '" + text + "', playing " + view(ctx).state().isPlaying());
+                        return text.contains(" ") && !view(ctx).state().isPlaying();
+                    })
+                    .step("clear the filter and let go of the bone", ctx -> {
+                        view(ctx).skeletonTree().tree().searchField().setValue("", true);
+                        view(ctx).skeletonTree().tree().clearSelection();
+                    })
                     .settleMs(300);
+            // ⚠️ The focus goes to the Skeleton pane and NOT to the timeline — asserted, because that
+            // is the entire claim: with the timeline widget still focused, Space would go through its
+            // own KEY_DOWN and prove nothing about TimelineShortcuts.
+            g.step("click the empty space in the Skeleton pane again", ctx -> {
+                float[] at = emptyTreePoint(ctx);
+                ctx.input().moveTo(at[0], at[1]);
+                ctx.input().mouseDown(at[0], at[1], 0);
+                ctx.input().mouseUp(at[0], at[1], 0);
+            }).settleMs(300)
+                    .check("the timeline does not have the focus", ctx -> {
+                        boolean timeline = view(ctx).timeline().isFocused();
+                        ctx.log("timeline focused = " + timeline);
+                        return !timeline;
+                    });
             // ⚠️ The focus is on the Skeleton pane, NOT on the timeline — the click above put it
             // there. That is the whole point: before this, Space here did nothing.
             g.step("press Space with the Skeleton pane focused", ctx -> {
@@ -1794,30 +1853,6 @@ public class ClipAuthoringScenario implements UIScenario {
                 ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
             }).settleMs(300)
                     .check("and stopped it", ctx -> !view(ctx).state().isPlaying());
-            // ⚠️ And the other half, which is the reason this is a guard and not a global hotkey:
-            // a focused text field is being typed into. LDLib2's TextField does not stop KEY_DOWN
-            // from bubbling — it does not even see Space there — so without the guard this would
-            // type a space AND start playback.
-            g.step("click into the tree's filter box and type a space", ctx -> {
-                var box = ctx.el("#es_clip_joint_search").bounds();
-                ctx.input().mouseDown(box.centerX(), box.centerY(), 0);
-                ctx.input().mouseUp(box.centerX(), box.centerY(), 0);
-            }).settleMs(300)
-                    .check("the box has the focus", ctx -> view(ctx).skeletonTree().tree().searchField().isFocused());
-            g.step("type it", ctx -> {
-                ctx.put(PLAYING_BEFORE, view(ctx).state().isPlaying());
-                ctx.input().keyDown(GLFW.GLFW_KEY_SPACE, 0);
-                ctx.input().charTyped(' ', 0);
-                ctx.input().keyUp(GLFW.GLFW_KEY_SPACE, 0);
-            }).settleMs(400)
-                    .check("the space went into the box and NOT into the transport", ctx -> {
-                        String text = view(ctx).skeletonTree().tree().searchField().getValue();
-                        ctx.log("filter box = '" + text + "', playing " + view(ctx).state().isPlaying());
-                        return text.contains(" ") && !view(ctx).state().isPlaying();
-                    })
-                    .step("clear the filter", ctx ->
-                            view(ctx).skeletonTree().tree().searchField().setValue("", true))
-                    .settleMs(300);
         });
 
         s.teardown("remove the clip this scenario wrote", ctx -> {

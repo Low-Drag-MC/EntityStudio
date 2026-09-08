@@ -370,7 +370,7 @@ public final class AdditiveBake {
         float[][] packed = ClipDocument.packKeys(channel, false);
         for (int c = 0; c < 3; c++) {
             out[c] = new ClipCurve("c", channel.interp(), packed[0],
-                    ClipDocument.componentValues(packed[1], channel, c)).valueAt(t);
+                    KeyedDocument.componentValues(packed[1], channel, c)).valueAt(t);
         }
     }
 

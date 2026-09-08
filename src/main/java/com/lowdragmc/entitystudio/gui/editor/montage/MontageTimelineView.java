@@ -13,8 +13,9 @@ import java.util.List;
 /**
  * The montage editor's timeline: {@link TimelineView} with the montage's rows, in Persona's order
  * ({@code FAnimModel_AnimMontage::RefreshTracks}) — the <b>Montage</b> root holding the section row
- * and one row per slot, then <b>Notifies</b>. Persona's third root, Curves, has nothing to show
- * here yet (montage-level curves are not done, doc 24 §9-10) and is left out rather than shown empty.
+ * and one row per slot, then <b>Notifies</b>, then Persona's third root <b>Curves</b> — a montage
+ * carries named curves of its own ({@code UAnimSequenceBase::RawCurveData}, doc 24 §4.14), authored
+ * against this timeline and edited in the clip editor's own curve box.
  */
 public class MontageTimelineView extends TimelineView {
 
@@ -51,11 +52,11 @@ public class MontageTimelineView extends TimelineView {
                 "es.clip.timeline.add_notify_track", 0, notifyLanes,
                 writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
 
-        // ⚠️ A montage has curves of its own — {@code UAnimMontage} inherits RawCurveData from
-        // UAnimSequenceBase, and Persona shows the same Curves track here as on a sequence. They are
-        // not the segments' curves: those belong to the clips and are edited in the clip editor,
-        // while these are authored against THIS timeline and win where the names collide
-        // (FBlendedCurve::Combine — see SlotNode).
+        // ⚠️ A montage has curves of its own — it inherits RawCurveData from UAnimSequenceBase, and
+        // Persona shows the same Curves track here as on a sequence. They are not the segments'
+        // curves: those belong to the clips and are edited in the clip editor, while these are
+        // authored against THIS timeline and win where the names collide (FBlendedCurve::Combine —
+        // see SlotNode).
         List<ClipTrack> curveRows = new ArrayList<>();
         for (var curve : document.curves()) {
             curveRows.add(new com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrack(curve));

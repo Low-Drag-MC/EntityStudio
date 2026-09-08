@@ -1341,6 +1341,12 @@ public class MontageEditorScenario implements UIScenario {
             // and it is the click outside that puts it away.
             EsUiTest.openViewOptions(g, "open the View menu", "#es_montage_view_options");
             EsUiTest.clickMenuLeaf(g, "tick FX Scrub", "FX Scrub");
+            // ⚠️ The tick GLYPH is not asserted, and a pixel comparison of the row does not do it:
+            // measured, 4568 of the row's 5592 pixels differ between two frames either side of a
+            // click whatever the icon does, so such a check passes against a texture chosen once when
+            // the menu was built — the very thing DynamicTexture is there to prevent. What is
+            // asserted instead is the behaviour behind the tick: the entry reads the live value, so
+            // clicking it twice puts the option back (below).
             g.settleMs(200)
                     .check("it stayed open, with all three entries still on it", ctx -> {
                         List<String> said = EsUiTest.menuLeaves(ctx);
@@ -1431,6 +1437,33 @@ public class MontageEditorScenario implements UIScenario {
                         ctx.log("particles after moving it back: " + now + ", playhead " + state(ctx).playhead());
                         return now > 0 && Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
                     });
+            // ⚠️⚠️ And now the door the author's own examples actually go through. Dragging the
+            // gizmo and typing in the Details pane both write the notify's own fields and then call
+            // NotifyList.notifyEdited() — nothing else; the steps above went through moveNotify,
+            // which is a different way to reach touch(). Emptying notifyEdited's body would leave
+            // every check above green and put the reported bug straight back.
+            g.step("clear the effect on the notify itself, then say it was edited", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ctx.require("the window is still there", window != null);
+                ((com.lowdragmc.entitystudio.client.notify.TimedEffectNotify) window.instance()).setEffect("");
+                doc(ctx).notifyEdited();
+            }).settleMs(500)
+                    .check("the scene follows an edit that moved nothing on the timeline", ctx -> {
+                        int now = particles(ctx);
+                        ctx.log("particles after editing the notify in place: " + now
+                                + ", playhead " + state(ctx).playhead());
+                        return now == 0 && Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
+                    });
+            g.step("point it back at the test effect the same way", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(FX_WINDOW_ID));
+                ((com.lowdragmc.entitystudio.client.notify.TimedEffectNotify) window.instance()).setEffect(TEST_FX);
+                doc(ctx).notifyEdited();
+            }).settleMs(500)
+                    .check("and it comes back, still at the same playhead", ctx -> {
+                        int now = particles(ctx);
+                        ctx.log("particles after pointing it back: " + now + ", playhead " + state(ctx).playhead());
+                        return now > 0 && Math.abs(state(ctx).playhead() - 0.4f) < 1e-3f;
+                    });
             g.screenshot("99_montage_fx_scrub");
             // the author's other example: a force-remove empties the scene where it stands
             g.step("delete the notify outright", ctx ->
@@ -1445,52 +1478,28 @@ public class MontageEditorScenario implements UIScenario {
             g.settleMs(300).check("it is off", ctx -> !state(ctx).scrubFx());
         });
 
-        // ---- 10b. Clear FX On Loop: each round takes the last round's effects with it.
+        // ---- 10b. Clear FX On Loop, from this menu.
         //
-        // The discriminator is the gap between the montage coming round and the window opening
-        // again: the effect this FX leaves in the air outlives a round, so without the switch the
-        // scene is never empty once it has played, and with it the loop empties it every time.
-        s.group("the viewport's Clear FX On Loop switch empties the scene each round", g -> {
-            // its own window: the FX Scrub group ends by deleting the one it made, which is the
-            // check that a force-remove is seen
-            g.step("put a timed effect window back at 0.2 s", ctx -> {
-                var document = doc(ctx);
-                var window = document.addNotify(0.2f, 0,
-                        new com.lowdragmc.entitystudio.client.notify.TimedEffectNotify(TEST_FX));
-                document.setNotifyDuration(window, 0.8f);
-                ctx.put(FX_WINDOW_ID, window.id());
-            }).settleMs(300);
+        // ⚠️⚠️ What is NOT asserted here, and why. "The scene is empty after a round" cannot be this
+        // switch's doing on a montage transport loop: coming round goes through
+        // MontagePreviewPanel.restartAt, which calls MontagePlayer.terminateAll(), and terminating
+        // the montage takes its effects with it — the scene is empty at the wrap whatever the switch
+        // says. Three versions of an end-state check were written here and all three stayed green
+        // with the clear disabled (a Timed Effect stops when its window closes; an instant one fired
+        // half a second from the end is on its last particle by the wrap; one fired a sixth of a
+        // second from the end never reaches the air at all, for the reason above).
+        //
+        // So the switch is proven where it does the work — a CLIP's loop, which is the animation
+        // component wrapping its own time with nothing terminated: es_notify_tracks §8b, where
+        // disabling the clear makes the check time out. Here the menu entry is checked, and nothing
+        // is claimed that this editor cannot show.
+        s.group("Clear FX On Loop is set from the View menu", g -> {
             EsUiTest.pickViewOption(g, "turn Clear FX On Loop on", "#es_montage_view_options", "Clear FX On Loop");
-            g.step("and set the transport looping", ctx -> {
-                state(ctx).setLoopPlayback(true);
-                view(ctx).timeline().setPlayhead(0f);
-            }).settleMs(200)
+            g.settleMs(200)
                     .check("the menu entry wrote the setting", ctx -> state(ctx).clearFxOnLoop());
-            g.step("play", ctx -> view(ctx).preview().play());
-            g.timeoutMs(20_000).waitUntil("the window puts an effect in the air", ctx -> {
-                int now = particles(ctx);
-                ctx.log("particles while playing: " + now);
-                return now > 0;
-            });
-            // ⚠️ The effect is 50 ticks long and the montage is shorter, so a round that did NOT
-            // clear would hand the next one everything it left behind and this would never be seen.
-            g.timeoutMs(30_000).waitUntil("and a round comes round to an empty scene", ctx -> {
-                int now = particles(ctx);
-                ctx.log("particles at this frame: " + now + ", playhead " + view(ctx).state().playhead());
-                return now == 0;
-            });
-            g.step("stop", ctx -> view(ctx).preview().stop()).settleMs(200);
             EsUiTest.pickViewOption(g, "turn it off again", "#es_montage_view_options", "Clear FX On Loop");
-            g.step("and put the document back as it was", ctx -> {
-                var document = doc(ctx);
-                var window = document.notifyById(ctx.get(FX_WINDOW_ID));
-                if (window != null) {
-                    document.removeNotify(window);
-                }
-                view(ctx).timeline().setPlayhead(0f);
-            }).settleMs(300)
-                    .check("both are back as they were", ctx -> !state(ctx).clearFxOnLoop()
-                            && doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)) == null);
+            g.settleMs(200)
+                    .check("and back off again", ctx -> !state(ctx).clearFxOnLoop());
         });
 
         // ---- 11. the montage's OWN curves. A UAnimMontage inherits RawCurveData from

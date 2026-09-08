@@ -354,6 +354,56 @@ class SlotNodeTest {
         assertEquals(4f, instance.curveValue("Speed"), EPS);
     }
 
+    /**
+     * ⚠️ A gap between two segments is a hole in the ANIMATION, not in the montage's curve. Unreal's
+     * {@code Combine} sits outside the pose extraction and runs for any valid slot
+     * ({@code AnimInstanceProxy.cpp:1636-1641}); nesting it inside the segment lookup made a curve go
+     * silent for the length of the gap — and a curve is most often exactly the thing an author uses
+     * to bridge one.
+     */
+    @Test
+    void aMontagesOwnCurveKeepsGoingInAGapBetweenSegments() {
+        Clip swing = new Clip("swing", 0.5f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[0], null);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, swing);
+        // 0 .. 0.5 animated, 0.5 .. 1.0 nothing, 1.0 .. 1.5 animated; the curve runs the whole way
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(
+                        new MontageSegment("swing", 0f, 0.5f),
+                        new MontageSegment("swing", 1f, 0.5f)))),
+                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0,
+                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new ClipCurve[]{flat("Hit", 3f)});
+        player.play(montage);
+
+        frame(player, instance, 0.75f);   // in the gap: no segment, and the curve still speaks
+
+        assertEquals(3f, instance.curveValue("Hit"), EPS);
+    }
+
+    /**
+     * The montage's own curve is blended in by the montage's WEIGHT, like everything else it
+     * contributes — a montage half blended in says half of what its curve says, and one blending out
+     * fades rather than cutting.
+     */
+    @Test
+    void aMontagesOwnCurveIsScaledByItsWeight() {
+        Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[0], null);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, swing);
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("swing", 0f, 1f)))),
+                Montage.defaultSections(), new MontageBlend(0.5f, AlphaBlendOption.LINEAR, ""), INSTANT,
+                -1f, true, "", 0, Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0], new ClipCurve[]{flat("Hit", 2f)});
+        player.play(montage);
+
+        frame(player, instance, 0.25f);                     // half blended in
+        assertEquals(1f, instance.curveValue("Hit"), EPS);
+        frame(player, instance, 0.25f);                     // all the way in
+        assertEquals(2f, instance.curveValue("Hit"), EPS);
+    }
+
     /** And a curve the montage does not carry still comes through from the clip playing under it. */
     @Test
     void aClipCurveTheMontageDoesNotCarryIsUntouched() {

@@ -58,10 +58,14 @@ public final class Montage {
      * {@code RawCurveData} from {@code UAnimSequenceBase} exactly as a sequence does.
      *
      * <p>They do not replace the segments' curves: a montage plays clips that carry curves of their
-     * own and both are evaluated. Where the two carry a curve of the <b>same name</b>, Unreal's
-     * {@code UAnimMontage::EvaluateCurveData} folds the montage's in through
-     * {@code FBlendedCurve::Combine}, which <i>overwrites</i> rather than adds — so the montage's
-     * value wins. {@code SlotNode} keeps that rule.
+     * own and both are evaluated. Where the two carry a curve of the <b>same name</b>, Unreal folds
+     * the montage's in over the slot pose's with {@code FBlendedCurve::Combine}
+     * ({@code AnimInstanceProxy.cpp:1969-1973}), and Combine <i>overwrites</i> an element it already
+     * has rather than adding to it ({@code AnimCurveTypes.h:896}) — so the montage's value wins.
+     * {@code SlotNode} keeps that rule.
+     *
+     * <p>⚠️ There is no {@code UAnimMontage::EvaluateCurveData} override to look up: a montage
+     * inherits {@code UAnimSequenceBase}'s, and the Combine is the caller's doing.
      */
     private final ClipCurve[] curves;
     private final float length;
