@@ -949,6 +949,42 @@ public final class EsFixtures {
         return writePrefab("PlayerControl", root);
     }
 
+    public static final String BODY_PREFAB = "es.body_prefab";
+
+    /** The standing box the body-shape fixture wears — taller than any player. */
+    public static final float BODY_STANDING_HEIGHT = 2.6f;
+    public static final float BODY_STANDING_EYE = 2.3f;
+    /** Its crouch: lower, but nothing like vanilla's 1.5, so a vanilla crouch cannot pass for ours. */
+    public static final float BODY_CROUCH_HEIGHT = 2.0f;
+    public static final float BODY_CROUCH_EYE = 1.8f;
+
+    /**
+     * {@link #createPlayerPrefab()} plus a {@code body_shape}: the same controls, on a body that is
+     * not player-sized (doc 28 §3).
+     *
+     * <p>Every number here is deliberately unlike the vanilla player's table
+     * ({@code Player.POSES}: 1.8 standing, 1.5 crouching), so an assertion that the player wears
+     * <i>these</i> cannot be satisfied by vanilla having decided the pose on its own.
+     */
+    public static ResourceLocation createBodyShapePrefab() {
+        var input = playerControls();
+        ESObject root = new ESObject("BodyControl");
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent()
+                .set(com.lowdragmc.entitystudio.core.movement.Stance.STANDING, 1.0f,
+                        BODY_STANDING_HEIGHT, BODY_STANDING_EYE)
+                .set(com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING, 1.0f,
+                        BODY_CROUCH_HEIGHT, BODY_CROUCH_EYE));
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(input.scriptRef());
+        root.addComponent(script);
+        var controls = new com.lowdragmc.entitystudio.runtime.input.InputContextComponent();
+        controls.setContextRef(input.contextRef());
+        root.addComponent(controls);
+        return writePrefab("BodyControl", root);
+    }
+
     /**
      * A prefab whose only content is a {@link FollowCameraComponent}, authored by the caller.
      *

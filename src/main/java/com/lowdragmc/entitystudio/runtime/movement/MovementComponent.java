@@ -12,6 +12,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveSolver;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
 import com.lowdragmc.entitystudio.core.movement.MoveTransition;
 import com.lowdragmc.entitystudio.core.movement.MovementMode;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
@@ -1309,6 +1312,7 @@ public abstract class MovementComponent extends ESComponent
         if (ownsTarget) {
             ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
             clearFallDistanceIfTheModeSaysSo(entity);
+            settleStance(entity);
 
         }
         if (pulsedFlags != 0) {
@@ -1926,6 +1930,97 @@ public abstract class MovementComponent extends ESComponent
         }
         return tree() == null ? null : tree().host();
     }
+
+    // ---- the body's stance, and the shape it wears (doc 28 §4) ----
+
+    /**
+     * What the modes want the body to be doing with itself this tick.
+     *
+     * <p>The base mover has no legs and asks for nothing but to stand; a body that never leaves
+     * {@link Stance#STANDING} is a body with no crouch, and it did not have to declare that anywhere.
+     * {@code CharacterMovementComponent} reads its answer off the state its modes wrote.
+     */
+    protected Stance requestedStance() {
+        return Stance.STANDING;
+    }
+
+    /**
+     * The stance the body is actually in — the request, unless growing into it had no room.
+     *
+     * <p>Null until the first {@link #settleStance}, which is how that first settle knows the body
+     * is still wearing whatever box it had before this mover arrived. Not replicated: both sides
+     * derive it from the same replicated state against the same world, so a watcher's copy reaches
+     * the same answer on its own; the one place they could differ — a ceiling exactly at the boundary
+     * — heals on the next tick.
+     */
+    @Nullable
+    private transient Stance effectiveStance;
+
+    @Override
+    public Stance stance() {
+        return effectiveStance == null ? Stance.STANDING : effectiveStance;
+    }
+
+    /**
+     * The stance once this mover has decided one, or null before its first tick.
+     *
+     * <p>The difference from {@link #stance()} matters to exactly one reader: the box. Until the
+     * first settle has asked whether there is room, nobody knows what the body may wear, and the
+     * honest answer is "what it already had" — not the standing box, which is what a mount under a
+     * low ceiling would otherwise spend one tick inside the ceiling in.
+     */
+    @Nullable
+    public Stance settledStance() {
+        return effectiveStance;
+    }
+
+    /**
+     * Decides this tick's stance and, when the box it means differs from the one the entity is
+     * wearing, refreshes the entity. Runs after the simulation, on the copy that owns the body —
+     * every copy of a driving mount does, so a watcher's entity wears the same box as the driver's.
+     *
+     * <p>With no shape on the tree the stance is simply what was asked: it still decides the pose a
+     * driven player shows (see {@code PlayerMixin}), just not the box.
+     */
+    private void settleStance(Entity entity) {
+        BodyShapeComponent shape = bodyShape();
+        if (shape == null || !shape.isActive()) {
+            effectiveStance = requestedStance();
+        } else {
+            effectiveStance = BodyShapes.settle(requestedStance(), effectiveStance, shape,
+                    dims -> BodyShapes.fits(entity, dims));
+        }
+        BodyShapes.applyIfChanged(entity);
+        // the step height goes through the attribute vanilla's move() reads — see BodyShapes
+        BodyShapes.applyStepHeight(entity, shape);
+    }
+
+    /**
+     * The {@code body_shape} on this mover's tree, or null — the authored answer to how much room
+     * the body takes up, which {@link BodyShapes} resolves against the mover's stance.
+     *
+     * <p>The reference is cached by structure epoch like {@link #producers()}, and <b>not</b>
+     * filtered by {@code isActive} on the way in: a component switched off in the Inspector changes
+     * no structure, so the filter would have gone stale. Callers ask {@code isActive()} at the moment
+     * they use it.
+     */
+    @Nullable
+    public BodyShapeComponent bodyShape() {
+        ESObject root = owner();
+        if (root == null) {
+            return null;
+        }
+        int epoch = root.structureEpoch();
+        if (epoch != bodyShapeEpoch) {
+            bodyShape = root.getComponentInChildren(BodyShapeComponent.class);
+            bodyShapeEpoch = epoch;
+        }
+        return bodyShape;
+    }
+
+    @Nullable
+    private transient BodyShapeComponent bodyShape;
+    private transient int bodyShapeEpoch = -1;
 
     // ---- inspector and NBT for the modes ----
 

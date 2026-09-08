@@ -45,6 +45,19 @@ public interface MovementView {
      */
     boolean hasBody();
 
+    /**
+     * <b>How the body is holding itself</b>, which decides the box it wears (doc 28 §4).
+     *
+     * <p>On the base view rather than on {@link CharacterMovementView} because everything that has a
+     * body has an answer — it is just that for most of them the answer never changes. A mover that
+     * never writes anything but {@code STANDING} is a body with no crouch, and it did not have to say
+     * so: this is what makes the vocabulary additive rather than a list of vanilla behaviours to opt
+     * out of.
+     */
+    default com.lowdragmc.entitystudio.core.movement.Stance stance() {
+        return com.lowdragmc.entitystudio.core.movement.Stance.STANDING;
+    }
+
     /** Blocks per second, world space. */
     Vector3f velocity(Vector3f dest);
 

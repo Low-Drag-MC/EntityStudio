@@ -80,6 +80,13 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
+        // How much room the body takes up, per stance — the one box Minecraft moves and pushes,
+        // sized by the prefab rather than by the host's class (doc 28 §3). Does not tick: the mover
+        // reads it after its own simulation and the size event reads it when the entity refreshes.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent::new)
+                .category(ESComponentType.MOVEMENT));
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
         // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
         // it on the client alone would mean a dedicated server silently dropped the component — and

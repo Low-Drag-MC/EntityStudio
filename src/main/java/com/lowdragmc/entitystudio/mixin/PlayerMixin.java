@@ -82,4 +82,44 @@ public abstract class PlayerMixin {
             ((Player) (Object) this).setDeltaMovement(ours);
         }
     }
+
+    /**
+     * <b>A driven player's stance is its mover's, whatever the shift key says.</b>
+     *
+     * <p>{@code Player.updatePlayerPose} decides between standing, crouching, swimming and
+     * fall-flying from the shift key, the sprint flag and the elytra flag — none of which a mover
+     * reads, and all of which keep being set for a driven player because they sit outside
+     * {@code travel} ({@code LocalPlayer.aiStep:737}, {@code Entity.baseTick:457}). So without this,
+     * a dragon whose mover has no crouch still crouched when its rider held shift.
+     *
+     * <p><b>A re-assert on the tail, not a cancel</b> — the same shape as the body angle in
+     * {@code LivingEntityMixin}, and for the same reason: the method also decides the poses a mover
+     * has no opinion about. Sleeping, dying and the riptide spin are left exactly as vanilla chose
+     * them; only when vanilla landed on one of the four <i>movement</i> poses is it replaced by the
+     * pose the mover's stance draws as (doc 28 §4.4). An early return — another mod's
+     * {@code forcedPose} — never reaches the tail, and so is respected too.
+     *
+     * <p>The box does not depend on this: {@code BodyShapes} sizes it from the stance directly, so
+     * a wrong pose here would be a wrong picture, not a wrong hitbox. What this fixes is everything
+     * that reads the pose as gameplay — {@code isCrouching()}, the scaffolding descent, the nametag
+     * — and the vanilla model of a mount that keeps the host's look.
+     */
+    @Inject(method = "updatePlayerPose", at = @At("TAIL"))
+    private void entitystudio$moverOwnsTheStance(CallbackInfo callback) {
+        Player self = (Player) (Object) this;
+        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover =
+                DrivenEntities.drivingMover(self);
+        if (mover == null) {
+            return;
+        }
+        net.minecraft.world.entity.Pose current = self.getPose();
+        if (!com.lowdragmc.entitystudio.runtime.body.BodyShapes.isMovementPose(current)) {
+            return;
+        }
+        net.minecraft.world.entity.Pose ours =
+                com.lowdragmc.entitystudio.runtime.body.BodyShapes.poseOf(mover.stance());
+        if (ours != current) {
+            self.setPose(ours);
+        }
+    }
 }

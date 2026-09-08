@@ -95,6 +95,37 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return state.block(CharacterMoveBlock.TYPE).jumpCount;
     }
 
+    /**
+     * What a thing with legs is doing with them, read off the state the solver wrote.
+     *
+     * <p>The modes first: a body on a wing or under water is shaped by that whatever its legs say.
+     * Then the legs — prone beats crouch, the same order {@code CharacterMoveBlock.observeInput}
+     * applies the speed multipliers in. This is the <i>request</i>; whether there is room for it is
+     * {@code MovementComponent}'s to decide.
+     */
+    @Override
+    protected com.lowdragmc.entitystudio.core.movement.Stance requestedStance() {
+        var mode = modes().get(state.modeId);
+        if (mode != null) {
+            if (mode.isGliding()) {
+                return com.lowdragmc.entitystudio.core.movement.Stance.GLIDING;
+            }
+            if (mode.isSwimming()) {
+                return com.lowdragmc.entitystudio.core.movement.Stance.SWIMMING;
+            }
+        }
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        if (legs != null) {
+            if (legs.prone) {
+                return com.lowdragmc.entitystudio.core.movement.Stance.PRONE;
+            }
+            if (legs.crouching) {
+                return com.lowdragmc.entitystudio.core.movement.Stance.CROUCHING;
+            }
+        }
+        return com.lowdragmc.entitystudio.core.movement.Stance.STANDING;
+    }
+
     // ---- CharacterMovementView: the questions only a thing with legs has ----
 
     /**

@@ -1,0 +1,226 @@
+package com.lowdragmc.entitystudio.runtime.body;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.function.Predicate;
+
+/**
+ * <b>Where a driven body's box comes from, and when it changes.</b> One place answers both, on
+ * both sides, so the two cannot drift apart.
+ *
+ * <h2>The answer</h2>
+ *
+ * <p>{@link #dimensionsFor}: the driving mover's {@link BodyShapeComponent}, at the mover's
+ * {@link Stance}, scaled by the entity's own scale — or null, meaning "vanilla's". Null is also the
+ * answer for a pose that is not a movement stance at all: a sleeping or dying player keeps vanilla's
+ * box, because {@code Pose} carries those alongside crouching and swimming, and taking the whole
+ * field would take the bed with it (doc 28 §4.4, and the sixth time that shape has been met).
+ *
+ * <h2>The hook</h2>
+ *
+ * <p>NeoForge fires {@code EntityEvent.Size} from {@code Entity.refreshDimensions()} — for a player
+ * exactly as for a pig — and lets a listener replace the size. So the entity is never told what its
+ * box is; it is asked again whenever it refreshes, and this listener answers. What is ours is to
+ * <i>cause</i> a refresh when the answer changes: {@link #applyIfChanged} compares the answer with
+ * what the entity is wearing and refreshes only on a difference, which is what makes it safe to call
+ * every tick.
+ *
+ * <h2>Growing needs room</h2>
+ *
+ * <p>{@link #settle} is Mover 2.0's {@code FStanceModifier::CanExpand()} as a pure function: a
+ * stance whose box would not fit where the body stands is not entered until it would, while
+ * shrinking is always allowed. Pure so a test can hand it a world of its own choosing.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID)
+public final class BodyShapes {
+
+    private BodyShapes() {
+    }
+
+    // ---- the poses a stance owns ----
+
+    /**
+     * Whether a vanilla pose is one a stance decides. The others — sleeping, dying, the riptide spin
+     * — are vanilla's and stay so on a driven body.
+     */
+    public static boolean isMovementPose(Pose pose) {
+        return pose == Pose.STANDING || pose == Pose.CROUCHING || pose == Pose.SWIMMING
+                || pose == Pose.FALL_FLYING;
+    }
+
+    /** The vanilla pose that draws a stance. Prone has no pose of its own; vanilla crawls in SWIMMING. */
+    public static Pose poseOf(Stance stance) {
+        return switch (stance) {
+            case STANDING -> Pose.STANDING;
+            case CROUCHING -> Pose.CROUCHING;
+            case PRONE, SWIMMING -> Pose.SWIMMING;
+            case GLIDING -> Pose.FALL_FLYING;
+        };
+    }
+
+    // ---- the answer ----
+
+    /**
+     * The box this entity should be wearing in {@code pose}, or null for vanilla's own.
+     *
+     * <p>Through {@link DrivenEntities} rather than the entity's mover, so a passenger — moved by its
+     * vehicle, not by its mover — keeps vanilla's box like it keeps vanilla's movement.
+     */
+    @Nullable
+    public static EntityDimensions dimensionsFor(Entity entity, Pose pose) {
+        if (!isMovementPose(pose)) {
+            return null;
+        }
+        MovementComponent mover = DrivenEntities.drivingMover(entity);
+        if (mover == null) {
+            return null;
+        }
+        BodyShapeComponent shape = mover.bodyShape();
+        if (shape == null || !shape.isActive()) {
+            return null;
+        }
+        // before the mover's first settle nothing has asked whether there is room, so the body keeps
+        // the box it had: a mount under a low ceiling must not spend a tick inside the ceiling
+        Stance stance = mover.settledStance();
+        if (stance == null) {
+            return null;
+        }
+        EntityDimensions base = shape.dimensions(stance);
+        float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
+        return base.scale(scale);
+    }
+
+    @SubscribeEvent
+    public static void onSize(EntityEvent.Size event) {
+        EntityDimensions ours = dimensionsFor(event.getEntity(), event.getPose());
+        if (ours != null) {
+            event.setNewSize(ours);
+        }
+    }
+
+    /**
+     * Refreshes the entity's box if the answer has changed since it was last asked.
+     *
+     * <p>Three floats compared against what the entity is wearing, so this can run once a tick per
+     * driven body; the refresh itself — vanilla's {@code refreshDimensions}, which re-fires the size
+     * event and repositions the box — runs only when something moved.
+     */
+    public static void applyIfChanged(Entity entity) {
+        Pose pose = entity.getPose();
+        EntityDimensions want = dimensionsFor(entity, pose);
+        if (want == null) {
+            want = entity.getDimensions(pose);   // vanilla's own, which the event leaves alone
+        }
+        if (want.width() != entity.getBbWidth()
+                || want.height() != entity.getBbHeight()
+                || want.eyeHeight() != entity.getEyeHeight()) {
+            entity.refreshDimensions();
+        }
+    }
+
+    // ---- the step height, through the attribute vanilla's collision reads ----
+
+    /** Our modifier on {@code STEP_HEIGHT}; one per entity, replaced in place when the shape changes. */
+    private static final net.minecraft.resources.ResourceLocation STEP_MODIFIER =
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "body_shape_step");
+
+    /**
+     * Makes the shape's step height the one the body actually steps with, or takes ours back off.
+     *
+     * <p>⚠️ Through the {@code STEP_HEIGHT} attribute and not through {@code MoveEnv.stepHeight},
+     * because the latter is <b>read by nothing</b>: stepping up is done inside {@code Entity.move},
+     * which the solver deliberately keeps ({@code collide} uses {@code maxUpStep()}), and that reads
+     * the attribute. The env field is the third "sampled every tick, consumed by nobody" field this
+     * project has found in the sampler (after {@code climbable} and {@code maxSpeed}). The attribute
+     * is synced, so the predicting client steps the same height the server does.
+     *
+     * <p>Written only when the amount changes: {@code addOrUpdateTransientModifier} marks the
+     * attribute dirty, and dirty means a packet — once a tick per driven player would be a stream.
+     */
+    public static void applyStepHeight(Entity entity, @Nullable BodyShapeComponent shape) {
+        if (!(entity instanceof LivingEntity living)) {
+            return;   // a plain Entity has no attributes and no step to speak of
+        }
+        var step = living.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT);
+        if (step == null) {
+            return;
+        }
+        var current = step.getModifier(STEP_MODIFIER);
+        if (shape == null || !shape.isActive() || !shape.overridesStepHeight()) {
+            if (current != null) {
+                step.removeModifier(STEP_MODIFIER);
+            }
+            return;
+        }
+        double amount = shape.stepHeight() - step.getBaseValue();
+        if (current != null && current.amount() == amount) {
+            return;
+        }
+        step.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                STEP_MODIFIER, amount,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE));
+    }
+
+    // ---- growing needs room ----
+
+    /** Whether {@code dims} would sit in the world where the entity stands without overlapping anything. */
+    public static boolean fits(Entity entity, EntityDimensions dims) {
+        float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
+        return entity.level().noCollision(entity,
+                dims.scale(scale).makeBoundingBox(entity.position()).deflate(1.0E-7));
+    }
+
+    /** Whether going from one stance's box to another's needs more room in any direction. */
+    public static boolean grows(BodyShapeComponent shape, Stance from, Stance to) {
+        StanceShape a = shape.shape(from);
+        StanceShape b = shape.shape(to);
+        return b.height > a.height + 1e-4f || b.width > a.width + 1e-4f;
+    }
+
+    /** Smaller stances to fall back to when the wanted one has no room and there is no current one to hold. */
+    private static final Stance[] SMALLER = {Stance.CROUCHING, Stance.PRONE};
+
+    /**
+     * The stance a body may actually be in this tick.
+     *
+     * @param wanted  what the modes asked for
+     * @param current what the body was in last tick; null on the first settle, when the body is still
+     *                wearing whatever box it had before the shape arrived
+     * @param fits    whether a box has room where the body stands — the world, or a test's stand-in
+     * @return {@code wanted} when it fits or is no bigger than {@code current}; otherwise
+     *         {@code current}, held until there is room (UE's {@code CanExpand}); on a first settle
+     *         with no room, the largest smaller stance that fits, and failing all of that
+     *         {@code wanted} — stuck exactly as vanilla would be
+     */
+    public static Stance settle(Stance wanted, @Nullable Stance current, BodyShapeComponent shape,
+                                Predicate<EntityDimensions> fits) {
+        if (wanted == current) {
+            return wanted;
+        }
+        if (fits.test(shape.dimensions(wanted))) {
+            return wanted;
+        }
+        if (current != null) {
+            // shrinking never needs room; growing waits for it
+            return grows(shape, current, wanted) ? current : wanted;
+        }
+        for (Stance smaller : SMALLER) {
+            if (smaller != wanted && !grows(shape, wanted, smaller)
+                    && fits.test(shape.dimensions(smaller))) {
+                return smaller;
+            }
+        }
+        return wanted;
+    }
+}

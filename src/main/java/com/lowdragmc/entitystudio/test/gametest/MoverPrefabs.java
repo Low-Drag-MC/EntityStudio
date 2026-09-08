@@ -128,8 +128,15 @@ public final class MoverPrefabs {
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
             Entity entity, java.util.function.Supplier<ESObject> build) {
+        return giveBody(entity, ESMountFlags.CONTROL_ONLY, build);
+    }
+
+    /** The same, under whatever {@link ESMountFlags} the test is about — see {@link #give(Entity, int, Consumer)}. */
+    @Nullable
+    public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveBody(
+            Entity entity, int flags, java.util.function.Supplier<ESObject> build) {
         PrefabAssets.installServer(new BuiltResolver(build));
-        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);
     }
