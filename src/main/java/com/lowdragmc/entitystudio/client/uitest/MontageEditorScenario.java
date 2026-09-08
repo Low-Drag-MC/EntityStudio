@@ -58,6 +58,9 @@ public class MontageEditorScenario implements UIScenario {
     private static final String HISTORY_BEFORE_DROP = "history_before_drop";
     /** The user's Photon effect, the one the other FX scenarios play. */
     private static final String TEST_FX = "photon:test";
+    private static final String FX_WINDOW_ID = "fx_window_id";
+    private static final String FX_AT_EARLY = "fx_at_early";
+    private static final String FX_AT_LATE = "fx_at_late";
     private static final String SLOTS_BEFORE = "slots_before";
     private static final String LENGTH_BEFORE = "length_before";
     private static final String BLOCK_WIDTH = "block_width";
@@ -1291,6 +1294,116 @@ public class MontageEditorScenario implements UIScenario {
                 })
                 .step("stop", ctx -> view(ctx).preview().stop()));
 
+        // ---- 10. FX Scrub: the effects stand for the playhead, not for the time since they fired
+        //
+        // ⚠️ The claim that matters is REPRODUCIBILITY, not "something is on screen". A scrub into a
+        // window already showed particles before this switch existed — the dispatcher opens the
+        // window and the effect spawns, aged zero — so a check that only counts them passes either
+        // way. What was wrong is that the count depended on how long ago you dragged: the scene kept
+        // running while the playhead stood still, and coming back to a frame showed something else.
+        s.group("the viewport's FX Scrub switch makes the effects a function of the playhead", g -> {
+            g.step("put a timed effect window at 0.2 s and stop the transport", ctx -> {
+                var document = doc(ctx);
+                var window = document.addNotify(0.2f, 0,
+                        new com.lowdragmc.entitystudio.client.notify.TimedEffectNotify(TEST_FX));
+                document.setNotifyDuration(window, 0.8f);
+                ctx.put(FX_WINDOW_ID, window.id());
+                view(ctx).preview().stop();
+                view(ctx).timeline().setPlayhead(0f);
+            }).settleMs(400);
+            g.step("turn FX Scrub on", ctx -> pressToggle(ctx, "#es_montage_fx_scrub"))
+                    .settleMs(200)
+                    .check("the switch wrote the setting", ctx -> state(ctx).scrubFx());
+            g.step("scrub to a quarter into the window", ctx -> view(ctx).timeline().setPlayhead(0.4f))
+                    .settleMs(400)
+                    .step("count what that frame shows", ctx -> ctx.put(FX_AT_EARLY, particles(ctx)))
+                    .check("an effect is on screen there", ctx -> {
+                        ctx.log("particles at 0.4 s: " + ctx.<Integer>get(FX_AT_EARLY));
+                        return ctx.<Integer>get(FX_AT_EARLY) > 0;
+                    });
+            // the scene is paused, so standing still changes nothing — this is the half that fails
+            // without the switch, where the particle scene ages on wall-clock time
+            // ⚠️ {@code > 0} as well as "the same": an empty scene is trivially the same as an empty
+            // scene, so without this the check would pass against a preview that shows no effect at
+            // all — which is exactly what a scrub did before the switch existed.
+            g.settleMs(900).check("waiting a second at the same playhead changes nothing", ctx -> {
+                int now = particles(ctx);
+                ctx.log("particles after a second of standing still: " + ctx.<Integer>get(FX_AT_EARLY) + " -> " + now);
+                return now > 0 && now == ctx.<Integer>get(FX_AT_EARLY);
+            });
+            // ⚠️ Deliberately NOT "further in shows more particles": this FX is at its steady two
+            // from the first tick, so a count cannot tell 0.4 s from 0.95 s and a check that claimed
+            // it would be measuring nothing. What "integrated from its own notify" means in ticks is
+            // pinned exactly in PreviewFxTimelineTest; what is worth asserting here is that the scene
+            // still holds the window's effect deeper in, and that going back reproduces the frame.
+            g.step("scrub to the end of the window", ctx -> view(ctx).timeline().setPlayhead(0.95f))
+                    .settleMs(400)
+                    .check("the window's effect is still the one on screen deeper in", ctx -> {
+                        int late = particles(ctx);
+                        ctx.put(FX_AT_LATE, late);
+                        ctx.log("particles at 0.95 s: " + late + " (0.4 s was " + ctx.<Integer>get(FX_AT_EARLY) + ")");
+                        return late > 0;
+                    });
+            // ⚠️ The one that could not pass before: going back to a frame shows that frame again.
+            g.step("scrub back to where we were", ctx -> view(ctx).timeline().setPlayhead(0.4f))
+                    .settleMs(400)
+                    .check("the same playhead shows the same frame again", ctx -> {
+                        int again = particles(ctx);
+                        ctx.log("particles back at 0.4 s: " + again + " (was " + ctx.<Integer>get(FX_AT_EARLY) + ")");
+                        return again > 0 && again == ctx.<Integer>get(FX_AT_EARLY);
+                    });
+            g.step("scrub past the end of the window", ctx -> view(ctx).timeline().setPlayhead(1.4f))
+                    .settleMs(400)
+                    .check("a closed window shows nothing: it stopped its own effect", ctx -> {
+                        int after = particles(ctx);
+                        ctx.log("particles past the window: " + after);
+                        return after == 0;
+                    });
+            g.screenshot("99_montage_fx_scrub");
+            g.step("turn FX Scrub off again", ctx -> pressToggle(ctx, "#es_montage_fx_scrub"))
+                    .settleMs(300)
+                    .check("it is off", ctx -> !state(ctx).scrubFx());
+        });
+
+        // ---- 10b. Clear FX On Loop: each round takes the last round's effects with it.
+        //
+        // The discriminator is the gap between the montage coming round and the window opening
+        // again: the effect this FX leaves in the air outlives a round, so without the switch the
+        // scene is never empty once it has played, and with it the loop empties it every time.
+        s.group("the viewport's Clear FX On Loop switch empties the scene each round", g -> {
+            g.step("turn it on, with the transport looping", ctx -> {
+                pressToggle(ctx, "#es_montage_fx_clear_on_loop");
+                state(ctx).setLoopPlayback(true);
+                view(ctx).timeline().setPlayhead(0f);
+            }).settleMs(200)
+                    .check("the switch wrote the setting", ctx -> state(ctx).clearFxOnLoop());
+            g.step("play", ctx -> view(ctx).preview().play());
+            g.timeoutMs(20_000).waitUntil("the window puts an effect in the air", ctx -> {
+                int now = particles(ctx);
+                ctx.log("particles while playing: " + now);
+                return now > 0;
+            });
+            // ⚠️ The effect is 50 ticks long and the montage is shorter, so a round that did NOT
+            // clear would hand the next one everything it left behind and this would never be seen.
+            g.timeoutMs(30_000).waitUntil("and a round comes round to an empty scene", ctx -> {
+                int now = particles(ctx);
+                ctx.log("particles at this frame: " + now + ", playhead " + view(ctx).state().playhead());
+                return now == 0;
+            });
+            g.step("stop, and put the viewport back as it was", ctx -> {
+                view(ctx).preview().stop();
+                pressToggle(ctx, "#es_montage_fx_clear_on_loop");
+                var document = doc(ctx);
+                var window = document.notifyById(ctx.get(FX_WINDOW_ID));
+                if (window != null) {
+                    document.removeNotify(window);
+                }
+                view(ctx).timeline().setPlayhead(0f);
+            }).settleMs(300)
+                    .check("both are back as they were", ctx -> !state(ctx).clearFxOnLoop()
+                            && doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)) == null);
+        });
+
         s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
@@ -1333,6 +1446,12 @@ public class MontageEditorScenario implements UIScenario {
 
     private static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorState state(TestContext ctx) {
         return view(ctx).state();
+    }
+
+    /** How many particles the montage preview's own scene holds — not the world's. */
+    private static int particles(TestContext ctx) {
+        var effects = view(ctx).preview().previewEffects();
+        return effects == null ? 0 : effects.liveParticles();
     }
 
     /** A press and release on the middle of the element {@code selector} names — a toggle on the scene editor's top bar, a tree row. */

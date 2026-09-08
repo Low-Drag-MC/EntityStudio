@@ -49,7 +49,7 @@ import java.util.function.Supplier;
  * which every body playing the clip shares; the body's {@code LiveEffects} holds the instance too,
  * under the notify's name, for anything that asks.
  */
-public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNotify.Running> implements PlacedNotify {
+public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNotify.Running> implements PlaysEffect {
 
     public static final String ID = "es:timed_effect";
     public static final NotifyType<TimedEffectNotify> TYPE = NotifyTypes.register(
@@ -102,6 +102,10 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Configurable(name = "es.notify.destroy_at_end", tips = "es.notify.destroy_at_end.tips")
     private boolean destroyAtEnd = false;
 
+    /** Editor only, 0 = a fresh one every time — see {@link PlaysEffect#editorSeed()}. */
+    @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
+    private int editorSeed = 0;
+
     // ---- advanced: drawn by hand under their own fold, not by the parser
     @Persisted
     private Progress progress = Progress.NONE;
@@ -123,6 +127,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         setEffect(effect);
     }
 
+    @Override
     public String effect() {
         return effect;
     }
@@ -141,12 +146,22 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
         this.bone = BoneName.of(bone);
     }
 
+    @Override
     public boolean attached() {
         return attached;
     }
 
     public void setAttached(boolean attached) {
         this.attached = attached;
+    }
+
+    @Override
+    public int editorSeed() {
+        return editorSeed;
+    }
+
+    public void setEditorSeed(int editorSeed) {
+        this.editorSeed = editorSeed;
     }
 
     public void setDestroyAtEnd(boolean destroyAtEnd) {
@@ -302,7 +317,7 @@ public final class TimedEffectNotify extends ConfiguredStateNotify<TimedEffectNo
     @Override
     @Nullable
     public Running begin(NotifyContext ctx) {
-        FxInstance instance = EffectNotifies.spawn(ctx, effect, bone.name(), attached, locationOffset, rotationOffset, scale);
+        FxInstance instance = EffectNotifies.spawn(ctx, this);
         if (instance == null) {
             return null;
         }

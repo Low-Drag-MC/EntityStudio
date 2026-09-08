@@ -45,8 +45,7 @@ final class EffectNotifies {
      * (the uitest {@code es_notify_tracks} caught it — "particles 0" for the whole window).
      */
     @Nullable
-    static FxInstance spawn(NotifyContext ctx, String effect, String bone, boolean attached,
-                            Vector3f offset, Vector3f rotationDegrees, Vector3f scale) {
+    static FxInstance spawn(NotifyContext ctx, PlaysEffect notify) {
         NotifyEnvironment env = ctx.env();
         if (!ClientNotifies.deliversHere(env)) {
             return null;
@@ -61,7 +60,12 @@ final class EffectNotifies {
         if (level == null) {
             return null;
         }
-        return FxSpawns.spawn(level, effect, new BoneAnchor(ctx.bones(), bone, tree == null ? null : tree.host(), body),
-                attached, offset, rotationDegrees, scale, EffectSource.notify(ctx), tree);
+        // the seed is the editor's business only: in a world every playback should draw a little
+        // differently, and an author who pinned one wants the same picture twice while scrubbing
+        long seed = env.editorPreview() ? notify.editorSeed() : 0L;
+        return FxSpawns.spawn(level, notify.effect(),
+                new BoneAnchor(ctx.bones(), notify.bone(), tree == null ? null : tree.host(), body),
+                notify.attached(), notify.locationOffset(), notify.rotationOffset(), notify.scale(),
+                EffectSource.notify(ctx), tree, seed);
     }
 }

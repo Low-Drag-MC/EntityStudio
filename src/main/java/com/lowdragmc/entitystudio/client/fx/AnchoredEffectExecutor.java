@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -37,6 +39,9 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
     private final Matrix4f anchorMatrix = new Matrix4f();
     private final Vector3f position = new Vector3f();
     private final Quaternionf orientation = new Quaternionf();
+    /** Set by {@link #setRandomSeed}; null means the level's own random, which is what a world uses. */
+    @Nullable
+    private RandomSource random;
 
     /**
      * @param anchor   what the effect hangs from
@@ -50,6 +55,25 @@ public final class AnchoredEffectExecutor extends FXEffectExecutor {
 
     public EffectAnchor anchor() {
         return anchor;
+    }
+
+    /**
+     * Starts this effect's randomness from {@code seed} instead of the level's.
+     *
+     * <p>Photon seeds every object of the FX from the executor's random source
+     * ({@code FXObject.setEffect}), so this is the whole of "the same effect twice" — what an editor
+     * needs to scrub a timeline back and forth and see one picture rather than a new draw each time.
+     * A world never sets one: there, two swings that look identical is the complaint.
+     *
+     * <p>Call before {@link #start()}; the seeding happens as the runtime is emitted.
+     */
+    public void setRandomSeed(long seed) {
+        this.random = RandomSource.create(seed);
+    }
+
+    @Override
+    public RandomSource getRandomSource() {
+        return random != null ? random : getLevel().random;
     }
 
     @Override

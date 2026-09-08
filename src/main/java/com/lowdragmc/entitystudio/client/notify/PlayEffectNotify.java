@@ -35,7 +35,7 @@ import java.util.Objects;
  * {@link EffectNotifies#spawn} for where the effect goes.
  */
 public final class PlayEffectNotify extends ConfiguredInstantNotify
-        implements com.lowdragmc.entitystudio.core.notify.PlacedNotify {
+        implements PlaysEffect {
 
     public static final String ID = "es:play_effect";
     public static final NotifyType<PlayEffectNotify> TYPE = NotifyTypes.register(
@@ -60,6 +60,10 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
     @Configurable(name = "es.notify.attached", tips = "es.notify.attached.tips")
     private boolean attached = true;
 
+    /** Editor only, 0 = a fresh one every time — see {@link PlaysEffect#editorSeed()}. */
+    @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
+    private int editorSeed = 0;
+
     public PlayEffectNotify() {
     }
 
@@ -67,6 +71,7 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
         setEffect(effect);
     }
 
+    @Override
     public String effect() {
         return effect;
     }
@@ -85,12 +90,22 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
         this.bone = BoneName.of(bone);
     }
 
+    @Override
     public boolean attached() {
         return attached;
     }
 
     public void setAttached(boolean attached) {
         this.attached = attached;
+    }
+
+    @Override
+    public int editorSeed() {
+        return editorSeed;
+    }
+
+    public void setEditorSeed(int editorSeed) {
+        this.editorSeed = editorSeed;
     }
 
     @Override
@@ -183,6 +198,6 @@ public final class PlayEffectNotify extends ConfiguredInstantNotify
 
     @Override
     public void notify(NotifyContext ctx) {
-        EffectNotifies.spawn(ctx, effect, bone.name(), attached, locationOffset, rotationOffset, scale);
+        EffectNotifies.spawn(ctx, this);
     }
 }

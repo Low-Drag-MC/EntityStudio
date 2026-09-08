@@ -91,6 +91,45 @@ public final class MontageEditorState extends TimelineState {
         notifyChanged();
     }
 
+    /**
+     * The viewport's effects stand for the playhead rather than for wall-clock time — the "FX Scrub"
+     * switch on its top bar. Off by default: it pauses and re-simulates the particle scene on every
+     * move of a paused playhead, which is work an author only wants while they are looking at an
+     * effect. A view setting, not saved with the montage.
+     */
+    private boolean scrubFx;
+
+    public boolean scrubFx() {
+        return scrubFx;
+    }
+
+    public void setScrubFx(boolean scrub) {
+        if (scrub == scrubFx) {
+            return;
+        }
+        scrubFx = scrub;
+        notifyChanged();
+    }
+
+    /**
+     * Each time round the montage takes the last round's effects with it — the "Clear FX On Loop"
+     * switch. Off by default, because an effect that outlives its montage on purpose (a lingering
+     * trail) is an author's choice; on, three loops show one of everything rather than three.
+     */
+    private boolean clearFxOnLoop;
+
+    public boolean clearFxOnLoop() {
+        return clearFxOnLoop;
+    }
+
+    public void setClearFxOnLoop(boolean clear) {
+        if (clear == clearFxOnLoop) {
+            return;
+        }
+        clearFxOnLoop = clear;
+        notifyChanged();
+    }
+
     /** The viewport draws the rig's bones while a bone is focused — the "Bones" switch on its top bar. A view setting. */
     private boolean showSkeleton = true;
 

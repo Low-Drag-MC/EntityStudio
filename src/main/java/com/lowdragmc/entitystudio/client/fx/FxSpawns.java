@@ -68,11 +68,25 @@ public final class FxSpawns {
     public static FxInstance spawn(Level level, String fx, EffectAnchor anchor, boolean attached,
                                    Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
                                    EffectSource source, @Nullable PrefabInstance tree) {
+        return spawn(level, fx, anchor, attached, offset, rotationDegrees, scale, source, tree, 0L);
+    }
+
+    /**
+     * The same, starting from a fixed random seed — {@code 0} for the level's own, which is what a
+     * world always wants. See {@link AnchoredEffectExecutor#setRandomSeed}.
+     */
+    @Nullable
+    public static FxInstance spawn(Level level, String fx, EffectAnchor anchor, boolean attached,
+                                   Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
+                                   EffectSource source, @Nullable PrefabInstance tree, long seed) {
         FX effect = FxPickers.fxOf(fx);
         if (effect == null) {
             return null;
         }
         AnchoredEffectExecutor executor = new AnchoredEffectExecutor(effect, level, anchor, attached);
+        if (seed != 0L) {
+            executor.setRandomSeed(seed);
+        }
         executor.setOffset(new Vector3f(offset));
         executor.setRotation(new Quaternionf().rotationXYZ(
                 (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y),
