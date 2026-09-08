@@ -56,6 +56,8 @@ public final class SlotNode extends AnimNode {
         float slotWeight;
         float sourceWeight;
         final Map<Clip, Bound> bound = new HashMap<>();
+        /** Each montage's own curve names, resolved to this instance's curve table. Same cap as {@link #bound}. */
+        final Map<Montage, int[]> montageCurves = new HashMap<>();
         final Vector3f travel = new Vector3f();
     }
 
@@ -123,7 +125,17 @@ public final class SlotNode extends AnimNode {
         return total;
     }
 
-    /** The montage clips' named curves, by the share each montage has of this node's weight. */
+    /**
+     * The named curves each montage contributes, by its share of this node's weight — the segment
+     * clip's, and the montage's own on top of them.
+     *
+     * <p>⚠️ <b>On top of, not beside.</b> Unreal evaluates the sequence's curves and then folds the
+     * montage's in with {@code FBlendedCurve::Combine} ({@code UAnimMontage::EvaluateCurveData}),
+     * and Combine <i>overwrites</i> an element it already has rather than adding to it. So a
+     * montage curve called {@code FootIK} replaces what the clip playing under it says {@code FootIK}
+     * is, for as long as that montage is the one being asked — and two montages still blend against
+     * each other by weight, because each contributes its own share.
+     */
     private void contributeCurves(AnimGraphInstance instance, State s, MontagePlayer montages, float weight,
                                   float total) {
         float normalise = total > 1f ? 1f / total : 1f;
@@ -140,16 +152,43 @@ public final class SlotNode extends AnimNode {
             if (segmentIndex < 0) {
                 continue;
             }
-            Clip clip = state.instance().clip(slotIndex, segmentIndex);
-            if (clip == null || clip.curveCount() == 0) {
-                continue;
-            }
-            Bound bound = bind(instance, s, clip);
             float share = weight * state.weight() * normalise;
-            float time = MontagePose.sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
-            for (int c = 0; c < bound.curveSlots.length; c++) {
-                instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
+            Clip clip = state.instance().clip(slotIndex, segmentIndex);
+            if (clip != null && clip.curveCount() > 0) {
+                Bound bound = bind(instance, s, clip);
+                float time = MontagePose.sampleTime(clip, track.segments().get(segmentIndex).animPositionAt(position));
+                for (int c = 0; c < bound.curveSlots.length; c++) {
+                    if (montage.curve(clip.curve(c).name()) != null) {
+                        continue;   // the montage overrides this one — Combine, not accumulate
+                    }
+                    instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
+                }
             }
+            contributeMontageCurves(instance, s, montage, state.position(), share);
+        }
+    }
+
+    /** One montage's own curves, sampled in MONTAGE time — they are authored against its timeline. */
+    private void contributeMontageCurves(AnimGraphInstance instance, State s, Montage montage,
+                                         float position, float share) {
+        if (montage.curveCount() == 0) {
+            return;
+        }
+        int[] slots = s.montageCurves.get(montage);
+        if (slots == null) {
+            if (s.montageCurves.size() >= MAX_BOUND_CLIPS) {
+                s.montageCurves.clear();
+            }
+            slots = new int[montage.curveCount()];
+            for (int c = 0; c < slots.length; c++) {
+                slots[c] = instance.internCurve(montage.curve(c).name());
+            }
+            s.montageCurves.put(montage, slots);
+        }
+        float[] out = new float[1];
+        for (int c = 0; c < slots.length; c++) {
+            montage.curve(c).sample(Math.max(0f, position), -1, out);
+            instance.accumulateCurve(slots[c], share * out[0]);
         }
     }
 

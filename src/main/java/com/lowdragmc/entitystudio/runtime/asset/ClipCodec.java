@@ -124,7 +124,11 @@ public final class ClipCodec {
                 .withRootMotionEnabled(tag.getBoolean("enableRootMotion"));
     }
 
-    private static CompoundTag writeCurve(ClipCurve curve) {
+    /**
+     * ⚠️ Package-private rather than private: {@code MontageCodec} writes a montage's own curves
+     * with it. One spelling of the format, so a curve reads back the same whichever asset carries it.
+     */
+    static CompoundTag writeCurve(ClipCurve curve) {
         CompoundTag tag = new CompoundTag();
         tag.putString("name", curve.name());
         tag.putByte("interp", (byte) curve.interp().ordinal());
@@ -133,7 +137,7 @@ public final class ClipCodec {
         return tag;
     }
 
-    private static ClipCurve readCurve(CompoundTag tag) {
+    static ClipCurve readCurve(CompoundTag tag) {
         return new ClipCurve(
                 tag.getString("name"),
                 Interpolation.values()[tag.getByte("interp")],

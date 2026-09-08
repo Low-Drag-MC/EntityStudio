@@ -132,4 +132,41 @@ class MontageCodecTest {
         assertEquals(2, listed.sectionCount());
         assertEquals("Start", listed.sectionName(0));
     }
+
+    /** The montage's own curves — {@code UAnimMontage}'s {@code RawCurveData}, in the file it lives in. */
+    @Test
+    void aMontagesOwnCurvesSurviveTheRoundTrip() {
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack("DefaultSlot", List.of(new MontageSegment("a", 0f, 2f)))),
+                Montage.defaultSections(), MontageBlend.DEFAULT, MontageBlend.DEFAULT, -1f, true, "", 0,
+                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0],
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[]{
+                        new com.lowdragmc.entitystudio.core.clip.ClipCurve("Hit",
+                                com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC,
+                                new float[]{0f, 1f}, new float[]{0f, 0f, 1f, 0f, 4f, 0f}),
+                        new com.lowdragmc.entitystudio.core.clip.ClipCurve("FootIK",
+                                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                                new float[]{0.5f}, new float[]{0.25f})});
+
+        Montage back = MontageCodec.read(MontageCodec.write(montage));
+
+        assertEquals(2, back.curveCount());
+        assertEquals("Hit", back.curve(0).name());
+        assertEquals(com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC, back.curve(0).interp());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new float[]{0f, 0f, 1f, 0f, 4f, 0f},
+                back.curve(0).copyValues(), EPS);
+        assertEquals("FootIK", back.curve(1).name());
+        assertEquals(0.25f, back.curve(1).copyValues()[0], EPS);
+    }
+
+    /** A montage saved before montages had curves reads back as one with none — no converter needed. */
+    @Test
+    void aFileWithNoCurveListReadsAsAMontageWithNoCurves() {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("name", "m");
+
+        assertEquals(0, MontageCodec.read(tag).curveCount());
+        assertFalse(MontageCodec.write(MontageCodec.read(tag)).contains("curves"),
+                "and it is not written back either, so a file does not grow a key by being opened");
+    }
 }

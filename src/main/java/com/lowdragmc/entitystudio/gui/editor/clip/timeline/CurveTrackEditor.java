@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -56,7 +57,7 @@ public class CurveTrackEditor extends CurveRowEditor {
     @Nullable
     private ClipDocument.Curve curveOf(ClipTimelineContext ctx, ClipTrack track) {
         if (track instanceof CurveTrack row) {
-            return ClipTimelineContext.clipDocument(ctx).curve(row.curve().name());
+            return ClipTimelineContext.curveDocument(ctx).curve(row.curve().name());
         }
         return null;
     }
@@ -65,17 +66,17 @@ public class CurveTrackEditor extends CurveRowEditor {
 
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
-        UIElement row = labelHeader("es_clip_curve_header_" + safeKey(track), "es-clip-track-curve",
+        UIElement row = labelHeader(ctx.idPrefix() + "_curve_header_" + safeKey(track), "es-clip-track-curve",
                 track.displayName(), ColorPattern.LIGHT_GRAY.color);
 
         // Unreal shows a curve's value at the playhead right in the outliner row, and it is the one
         // number an author actually wants from a curve they are not editing.
         Label value = new Label();
-        value.setId("es_clip_curve_value_" + safeKey(track));
+        value.setId(ctx.idPrefix() + "_curve_value_" + safeKey(track));
         value.bindDataSource(SupplierDataSource.of(() -> {
             ClipDocument.Curve curve = curveOf(ctx, track);
             return Component.literal(curve == null ? "-" : String.format(Locale.ROOT, "%.3f",
-                    ClipTimelineContext.clipDocument(ctx).sampleCurve(curve, ctx.playhead())));
+                    ClipTimelineContext.curveDocument(ctx).sampleCurve(curve, ctx.playhead())));
         }));
         value.textStyle(style -> style.textColor(ColorPattern.GRAY.color));
         ClipTimelineContext.styleLabel(value);
@@ -95,7 +96,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         remove.noText()
                 .buttonStyle(style -> style.baseTexture(Icons.REMOVE_FILE))
                 .setOnClick(e -> removeCurve(ctx, track))
-                .setId("es_clip_curve_remove_" + safeKey(track))
+                .setId(ctx.idPrefix() + "_curve_remove_" + safeKey(track))
                 .layout(l -> {
                     l.width(9);
                     l.height(9);
@@ -128,7 +129,7 @@ public class CurveTrackEditor extends CurveRowEditor {
             StringConfigurator rename = new StringConfigurator("es.clip.curve.name",
                     curve::name, value -> {
                 String previous = curve.name();
-                if (ClipTimelineContext.clipDocument(ctx).renameCurve(curve, value)) {
+                if (ClipTimelineContext.curveDocument(ctx).renameCurve(curve, value)) {
                     // the row's key IS the name, so its UI state is a different row afterwards
                     ctx.pushApplied("es.clip.edit.rename_curve",
                             () -> renameTo(ctx, curve, value), () -> renameTo(ctx, curve, previous));
@@ -142,7 +143,7 @@ public class CurveTrackEditor extends CurveRowEditor {
     }
 
     private void renameTo(ClipTimelineContext ctx, ClipDocument.Curve curve, String name) {
-        ClipTimelineContext.clipDocument(ctx).renameCurve(curve, name);
+        ClipTimelineContext.curveDocument(ctx).renameCurve(curve, name);
         ctx.requestRebuild();
     }
 
@@ -169,7 +170,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         if (!ctx.writable()) {
             return;
         }
-        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
+        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
         ClipDocument.Curve created = document.addCurve("Curve", Interpolation.LINEAR);
         ctx.pushApplied("es.clip.edit.add_curve",
                 () -> {
@@ -191,7 +192,7 @@ public class CurveTrackEditor extends CurveRowEditor {
         if (curve == null || !ctx.writable()) {
             return;
         }
-        ClipDocument document = ClipTimelineContext.clipDocument(ctx);
+        KeyedDocument document = ClipTimelineContext.curveDocument(ctx);
         document.removeCurve(curve);
         ctx.pushApplied("es.clip.edit.remove_curve",
                 () -> {

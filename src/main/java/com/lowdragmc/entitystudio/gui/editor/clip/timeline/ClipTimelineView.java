@@ -108,15 +108,6 @@ public class ClipTimelineView extends TimelineView {
         }
     }
 
-    private static void considerKeys(float[] best, float raw, float tolerance,
-                                     ClipDocument.KeyChannel channel, @Nullable java.util.Set<?> exclude) {
-        for (ClipDocument.Key key : channel.keys()) {
-            if (exclude == null || !exclude.contains(key)) {
-                consider(best, raw, tolerance, key.time());
-            }
-        }
-    }
-
     @Override
     public boolean hasPosedBones() {
         return clipState.document.hasPosedBones();

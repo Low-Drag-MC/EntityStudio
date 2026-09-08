@@ -86,6 +86,14 @@ public class MontageEditorScenario implements UIScenario {
      */
     private static final String ADDED_SECTION_NAME = "Section2";
     private static final float EPS = 1e-3f;
+    /** Where the montage's own curve gets its first key — inside the montage, clear of the notify at 0.1. */
+    private static final float CURVE_TIME = 0.6f;
+    /**
+     * What a click a quarter down the graph must produce: the default range is {@code [-1, 1]}, so a
+     * quarter down is {@code -1 + 2 * 0.75}. Halfway would be 0, which an implementation that ignored
+     * the cursor's y would also produce.
+     */
+    private static final float CURVE_VALUE = 0.5f;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1485,6 +1493,79 @@ public class MontageEditorScenario implements UIScenario {
                             && doc(ctx).notifyById(ctx.get(FX_WINDOW_ID)) == null);
         });
 
+        // ---- 11. the montage's OWN curves. A UAnimMontage inherits RawCurveData from
+        // UAnimSequenceBase, so Persona shows a Curves track here exactly as it does on a sequence —
+        // and the widget is the clip editor's, because the thing being edited is the same thing.
+        // What differs is whose timeline the keys are in and who wins a name clash (SlotNode).
+        s.group("a montage carries curves of its own", g -> {
+            g.step("press Add Curve", ctx -> {
+                view(ctx).timeline().setPlayhead(CURVE_TIME);
+                EsUiTest.pressIn(ctx, view(ctx), "es_montage_add_curves");
+            }).settleMs(400)
+                    .check("an EMPTY curve was added to the montage document", ctx -> {
+                        var curves = doc(ctx).curves();
+                        ctx.log("curves = " + curves.size()
+                                + (curves.isEmpty() ? "" : " named '" + curves.get(0).name()
+                                + "' with " + curves.get(0).keyCount() + " key(s)"));
+                        return curves.size() == 1 && curves.get(0).keyCount() == 0;
+                    })
+                    .step("expand it into its graph", ctx ->
+                            EsUiTest.pressIn(ctx, view(ctx), "es_montage_expand_curve_"))
+                    .settleMs(400)
+                    .waitUntil("the graph is laid out", ctx -> {
+                        var box = EsUiTest.descendantsWithIdPrefix(
+                                view(ctx).timeline(), "es_montage_curve_box_curve_");
+                        return !box.isEmpty() && box.get(0).getSizeHeight() > 8f;
+                    })
+                    .step("double-click in the graph, at the playhead, a quarter down", ctx -> {
+                        float[] at = curveGraphPoint(ctx);
+                        ctx.input().mouseDown(at[0], at[1], 0);
+                        ctx.input().mouseUp(at[0], at[1], 0);
+                        ctx.input().mouseDown(at[0], at[1], 0);
+                        ctx.input().mouseUp(at[0], at[1], 0);
+                    }).settleMs(400)
+                    // ⚠️ A QUARTER down, not halfway: the graph's default range is symmetric about
+                    // zero, so a click in the middle produces 0 — and so does an implementation that
+                    // ignores the cursor's y entirely.
+                    .check("a key appeared at the time AND the value the cursor was on", ctx -> {
+                        var curve = doc(ctx).curves().get(0);
+                        ctx.log("curve keys = " + curve.keyCount()
+                                + (curve.keyCount() == 0 ? "" : " first at " + curve.key(0).time()
+                                + "s = " + curve.key(0).value()[0] + ", expected " + CURVE_VALUE));
+                        return curve.keyCount() == 1
+                                && Math.abs(curve.key(0).time() - CURVE_TIME) < 0.05f
+                                && Math.abs(curve.key(0).value()[0] - CURVE_VALUE) < 0.08f;
+                    })
+                    .step("give it a second key so the curve has a shape", ctx -> {
+                        var document = doc(ctx);
+                        var curve = document.curves().get(0);
+                        view(ctx).edit("es.clip.edit.add_key",
+                                () -> document.insertKey(curve, CURVE_TIME + 0.5f, new float[]{1f}));
+                    }).settleMs(400)
+                    .check("the montage samples its own curve between the two", ctx -> {
+                        var document = doc(ctx);
+                        var curve = document.curves().get(0);
+                        float mid = document.sampleCurve(curve, CURVE_TIME + 0.25f);
+                        ctx.log("curve at the midpoint = " + mid);
+                        return mid > CURVE_VALUE + 0.05f && mid < 1f;
+                    });
+            g.screenshot("100_montage_curve");
+            EsUiTest.clickPoint(g, "save it", EsUiTest.at("#es_montage_save"));
+            g.waitUntil("the tab is clean", ctx -> !view(ctx).isDirty())
+                    .check("and the file carries the curve, with its keys", ctx -> {
+                        IResourcePath path = ctx.get(PATH);
+                        ctx.require("the montage lives in a file", path instanceof FilePath);
+                        MontageDocument fromDisk = MontageFiles.read(((FilePath) path).file);
+                        ctx.require("it read back", fromDisk != null);
+                        ctx.log("disk curves = " + fromDisk.curves().stream()
+                                .map(c -> c.name() + "×" + c.keyCount()).toList());
+                        return fromDisk.curves().size() == 1
+                                && fromDisk.curves().get(0).keyCount() == 2
+                                && Math.abs(fromDisk.sampleCurve(fromDisk.curves().get(0), CURVE_TIME)
+                                - CURVE_VALUE) < 0.08f;
+                    });
+        });
+
         s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
@@ -1540,6 +1621,18 @@ public class MontageEditorScenario implements UIScenario {
         var bounds = ctx.el(selector).bounds();
         ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), 0);
         ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), 0);
+    }
+
+    /** The point in the expanded curve graph at {@link #CURVE_TIME}, a quarter down its height. */
+    private static float[] curveGraphPoint(TestContext ctx) {
+        var boxes = EsUiTest.descendantsWithIdPrefix(view(ctx).timeline(), "es_montage_curve_box_curve_");
+        ctx.require("the curve graph is on screen", !boxes.isEmpty());
+        UIElement box = boxes.get(0);
+        float x = view(ctx).timeline().timeToScreenX(CURVE_TIME);
+        float y = box.getPositionY() + box.getSizeHeight() * 0.25f;
+        ctx.log("graph box at " + box.getPositionX() + "," + box.getPositionY()
+                + " size " + box.getSizeWidth() + "x" + box.getSizeHeight() + "; aiming at " + x + "," + y);
+        return new float[]{x, y};
     }
 
     private static MontageDocument doc(TestContext ctx) {

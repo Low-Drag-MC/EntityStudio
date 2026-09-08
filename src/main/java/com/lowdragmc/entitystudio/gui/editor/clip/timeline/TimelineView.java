@@ -953,6 +953,17 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         }
     }
 
+    /** Every key of a channel as a snap candidate — a clip's curves and corrections, a montage's curves. */
+    protected static void considerKeys(float[] best, float raw, float tolerance,
+                                       com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument.KeyChannel channel,
+                                       @Nullable Set<?> exclude) {
+        for (var key : channel.keys()) {
+            if (exclude == null || !exclude.contains(key)) {
+                consider(best, raw, tolerance, key.time());
+            }
+        }
+    }
+
     private void scrubTo(UIEvent event) {
         setPlayhead(snap(xToTime(event.x), event.isCtrlDown()));
     }

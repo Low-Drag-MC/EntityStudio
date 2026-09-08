@@ -417,4 +417,71 @@ class MontageDocumentTest {
         assertEquals("recover", doc.notifies().get(1).label());
         assertEquals(1.2f, doc.notifies().get(1).time(), EPS);
     }
+
+    // ------------------------------------------------------------------ the montage's own curves
+
+    /**
+     * A montage carries named curves of its own, edited with the clip editor's curve box and written
+     * into the asset — {@code UAnimMontage} inherits {@code RawCurveData} from
+     * {@code UAnimSequenceBase}, which is what makes its own timeline the place to author them.
+     */
+    @Test
+    void curvesAreAuthoredOnTheDocumentAndReachTheAsset() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        assertEquals(0, doc.toAsset().curveCount());
+
+        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        doc.insertKey(curve, 0.5f, new float[]{1f});
+        doc.insertKey(curve, 1.5f, new float[]{3f});
+
+        Montage asset = doc.toAsset();
+        assertEquals(1, asset.curveCount());
+        assertEquals("Hit", asset.curve(0).name());
+        assertEquals(2, asset.curve(0).keyCount());
+        assertEquals(2f, doc.sampleCurve(curve, 1.0f), EPS, "and it samples the way a clip's does");
+    }
+
+    /** ⚠️ A row with no keys is not a curve — the rule a channel with no keys already obeys. */
+    @Test
+    void anEmptyCurveIsNotWrittenIntoTheAsset() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        doc.addCurve("Empty", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+
+        assertEquals(1, doc.curves().size(), "the row stays: an author has just added it");
+        assertEquals(0, doc.toAsset().curveCount());
+    }
+
+    /** Editing a curve is an edit: the version moves, so the preview and the dirty flag both notice. */
+    @Test
+    void aCurveEditBumpsTheVersion() {
+        MontageDocument doc = MontageDocument.empty("m");
+        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        int version = doc.version();
+
+        doc.insertKey(curve, 0.5f, new float[]{1f});
+
+        assertNotEquals(version, doc.version());
+    }
+
+    /** They travel in the file and back out of it, and through the in-place restore an undo uses. */
+    @Test
+    void curvesSurviveSaveAndRestore() {
+        MontageDocument doc = MontageDocument.empty("m");
+        doc.addSegment(doc.slots().get(0), "a", 2f, 0f);
+        var curve = doc.addCurve("Hit", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR);
+        doc.insertKey(curve, 0.5f, new float[]{2f});
+        CompoundTag saved = doc.toFileTag();
+
+        MontageDocument reopened = MontageDocument.fromFileTag(saved);
+        assertEquals(1, reopened.curves().size());
+        assertEquals("Hit", reopened.curves().get(0).name());
+        assertEquals(2f, reopened.sampleCurve(reopened.curves().get(0), 0.5f), EPS);
+
+        MontageDocument live = MontageDocument.empty("m");
+        live.restore(saved);
+        assertEquals(1, live.curves().size());
+        assertEquals(2f, live.sampleCurve(live.curves().get(0), 0.5f), EPS);
+    }
 }

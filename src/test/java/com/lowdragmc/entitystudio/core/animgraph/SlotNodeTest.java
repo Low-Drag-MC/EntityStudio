@@ -306,6 +306,68 @@ class SlotNodeTest {
         assertTrue(instance.notifyQueue().isEmpty());
     }
 
+    /** A montage of one clip on {@code slot}, carrying curves of its own. */
+    static Montage withCurves(String slot, Clip clip, ClipCurve... curves) {
+        return new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), INSTANT, INSTANT, -1f, true, "", 0,
+                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[0], curves);
+    }
+
+    /** A flat curve of {@code value} for a second. */
+    static ClipCurve flat(String name, float value) {
+        return new ClipCurve(name, Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{value, value});
+    }
+
+    /**
+     * The montage's own curves reach the graph, sampled in MONTAGE time — a {@code UAnimMontage}
+     * carries {@code RawCurveData} like any sequence, authored against its own timeline.
+     */
+    @Test
+    void aMontagesOwnCurvesFlowIntoTheGraphsCurveTable() {
+        Clip swing = new Clip("swing", 1f, false, new Track[0], Clip.NO_NOTIFIES, new ClipCurve[0], null);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, swing);
+        ClipCurve ramp = new ClipCurve("Hit", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{0f, 4f});
+        player.play(withCurves("DefaultSlot", swing, ramp));
+
+        frame(player, instance, 0.25f);
+        assertEquals(1f, instance.curveValue("Hit"), EPS);
+        frame(player, instance, 0.5f);
+        assertEquals(3f, instance.curveValue("Hit"), EPS);
+    }
+
+    /**
+     * ⚠️ Unreal's {@code Combine}, not an addition: for a curve of the same name the montage's value
+     * REPLACES the clip's ({@code UAnimMontage::EvaluateCurveData} → {@code FBlendedCurve::Combine}).
+     * Added together these two would read 6, and an author would have no way to override anything.
+     */
+    @Test
+    void aMontageCurveOverridesItsClipsCurveOfTheSameName() {
+        Clip swing = spineAndCurve("swing", 0f, "Speed", 2f);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, swing);
+        player.play(withCurves("DefaultSlot", swing, flat("Speed", 4f)));
+
+        frame(player, instance, 0.25f);
+
+        assertEquals(4f, instance.curveValue("Speed"), EPS);
+    }
+
+    /** And a curve the montage does not carry still comes through from the clip playing under it. */
+    @Test
+    void aClipCurveTheMontageDoesNotCarryIsUntouched() {
+        Clip swing = spineAndCurve("swing", 0f, "Speed", 2f);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, swing);
+        player.play(withCurves("DefaultSlot", swing, flat("Hit", 1f)));
+
+        frame(player, instance, 0.25f);
+
+        assertEquals(2f, instance.curveValue("Speed"), EPS);
+        assertEquals(1f, instance.curveValue("Hit"), EPS);
+    }
+
     @Test
     void aMontageClipsCurvesFlowIntoTheGraphsCurveTableByWeight() {
         ClipCurve speed = new ClipCurve("Speed", Interpolation.LINEAR, new float[]{0f, 1f}, new float[]{2f, 2f});

@@ -44,11 +44,23 @@ public interface ClipTimelineContext {
     TimelineState state();
 
     /**
-     * The clip, for a row that only exists on a clip timeline — curves, corrections, sync markers.
+     * The clip, for a row that only exists on a clip timeline — corrections and sync markers.
      * A notify lane must not call this: it is on both timelines and reads {@link NotifyDocument}.
+     * Nor may a curve row — see {@link #curveDocument}.
      */
     static ClipDocument clipDocument(ClipTimelineContext ctx) {
         return ((ClipEditorState) ctx.state()).document;
+    }
+
+    /**
+     * The document a curve row edits — a clip's or a montage's.
+     *
+     * <p>Both are {@link com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument}s because both
+     * carry named curves: {@code UAnimMontage} inherits {@code RawCurveData} the way a sequence
+     * does, and Persona edits them in the same widget. One curve box, two kinds of asset.
+     */
+    static com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument curveDocument(ClipTimelineContext ctx) {
+        return (com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument) ctx.state().timelineDocument();
     }
 
     /** False for a clip that lives where nothing can write — every editor must honour it. */

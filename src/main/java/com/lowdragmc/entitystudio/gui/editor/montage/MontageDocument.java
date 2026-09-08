@@ -44,7 +44,8 @@ import java.util.List;
  * select them by identity and drag them without a rebuild — the same reason {@link ClipDocument}'s
  * notifies are.
  */
-public final class MontageDocument implements NotifyDocument {
+public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument
+        implements NotifyDocument {
 
     public static final String EDITOR_TAG = "esEditor";
     public static final float TIME_EPSILON = 1e-4f;
@@ -153,8 +154,6 @@ public final class MontageDocument implements NotifyDocument {
     /** What a pre-subject file recorded under {@code previewMesh}; read for migration, never written. */
     private String legacyPreviewMeshRef = "";
 
-    /** Bumped by every mutation; {@link #toAsset()} rebuilds only when it moved. */
-    private int version;
     @Nullable
     private Montage cachedAsset;
     private int cachedVersion = -1;
@@ -191,6 +190,7 @@ public final class MontageDocument implements NotifyDocument {
             doc.notifyLanes.addFromEvent(montage.notify(n));
         }
         doc.notifyLanes.setTracks(montage.notifyTracks());
+        doc.readCurves(montage.curveCount(), montage::curve);
         doc.ensureSlot();
         doc.ensureStartingSection();
         return doc;
@@ -210,7 +210,7 @@ public final class MontageDocument implements NotifyDocument {
      * tell "did anything change" with an identity comparison.
      */
     public Montage toAsset() {
-        if (cachedAsset != null && cachedVersion == version) {
+        if (cachedAsset != null && cachedVersion == version()) {
             return cachedAsset;
         }
         List<MontageSlotTrack> tracks = new ArrayList<>(slots.size());
@@ -228,8 +228,9 @@ public final class MontageDocument implements NotifyDocument {
         float length = duration();
         NotifyEvent[] events = notifyLanes.toEvents(length);
         cachedAsset = new Montage(name, group, tracks, built, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, events, notifyLanes.toTracks());
-        cachedVersion = version;
+                autoBlendOut, syncGroup, syncSlotIndex, events, notifyLanes.toTracks(),
+                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]));
+        cachedVersion = version();
         return cachedAsset;
     }
 
@@ -245,14 +246,6 @@ public final class MontageDocument implements NotifyDocument {
         return end;
     }
 
-    @Override
-    public int version() {
-        return version;
-    }
-
-    private void touch() {
-        version++;
-    }
 
     // ------------------------------------------------------------------ identity and blends
 
@@ -780,6 +773,10 @@ public final class MontageDocument implements NotifyDocument {
         syncGroup = other.syncGroup;
         syncSlotIndex = other.syncSlotIndex;
         notifyLanes.copyFrom(other.notifyLanes);
+        // ⚠️ The curves as well, or an undo would put everything else back and leave a curve edit
+        // standing: the rows sit in the same timeline and go into the same history entry.
+        curves().clear();
+        curves().addAll(other.curves());
         previewSubject = other.previewSubject;
         previewSkeletonRef = other.previewSkeletonRef;
         previewSlot = other.previewSlot;

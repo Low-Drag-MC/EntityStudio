@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +53,17 @@ public final class Montage {
     private final NotifyEvent[] notifies;
     /** Covers every {@link NotifyEvent#track()}; at least one. See {@link NotifyTrack}. */
     private final NotifyTrack[] notifyTracks;
+    /**
+     * The montage's <b>own</b> named curves, in montage time — {@code UAnimMontage} inherits
+     * {@code RawCurveData} from {@code UAnimSequenceBase} exactly as a sequence does.
+     *
+     * <p>They do not replace the segments' curves: a montage plays clips that carry curves of their
+     * own and both are evaluated. Where the two carry a curve of the <b>same name</b>, Unreal's
+     * {@code UAnimMontage::EvaluateCurveData} folds the montage's in through
+     * {@code FBlendedCurve::Combine}, which <i>overwrites</i> rather than adds — so the montage's
+     * value wins. {@code SlotNode} keeps that rule.
+     */
+    private final ClipCurve[] curves;
     private final float length;
     private final BranchingPoint[] branchingPoints;
     private final int[] branchingStateNotifyIndices;
@@ -68,6 +80,16 @@ public final class Montage {
                    MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
                    boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
                    NotifyTrack[] notifyTracks) {
+        this(name, group, slotTracks, sections, blendIn, blendOut, blendOutTriggerTime, enableAutoBlendOut,
+                syncGroup, syncSlotIndex, notifies, notifyTracks, new ClipCurve[0]);
+    }
+
+    /** And the montage's own curves. */
+    public Montage(String name, String group, List<MontageSlotTrack> slotTracks, List<MontageSection> sections,
+                   MontageBlend blendIn, MontageBlend blendOut, float blendOutTriggerTime,
+                   boolean enableAutoBlendOut, String syncGroup, int syncSlotIndex, NotifyEvent[] notifies,
+                   NotifyTrack[] notifyTracks, ClipCurve[] curves) {
+        this.curves = curves == null ? new ClipCurve[0] : curves.clone();
         this.name = name == null ? "" : name;
         this.group = group == null || group.isEmpty() ? DEFAULT_GROUP : group;
         this.slotTracks = slotTracks.toArray(new MontageSlotTrack[0]);
@@ -163,6 +185,27 @@ public final class Montage {
     /** Derived: the furthest segment end. 0 for a montage with no segments, which cannot be played. */
     public float length() {
         return length;
+    }
+
+    // ---- the montage's own curves ----
+
+    public int curveCount() {
+        return curves.length;
+    }
+
+    public ClipCurve curve(int index) {
+        return curves[index];
+    }
+
+    /** The one called {@code name}, or null — how the override rule finds a clip curve's twin. */
+    @Nullable
+    public ClipCurve curve(String name) {
+        for (ClipCurve curve : curves) {
+            if (curve.name().equals(name)) {
+                return curve;
+            }
+        }
+        return null;
     }
 
     public MontageBlend blendIn() {

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.montage.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -84,6 +85,15 @@ public final class MontageCodec {
                 NotifyTrack.tracksInUse(montage.notifyCount(), montage::notify))) {
             tag.put("notifyTracks", NotifyCodec.writeTracks(montage.notifyTracks()));
         }
+        // Written only when there are any, so every montage saved before montages had curves reads
+        // back unchanged and needs no converter — ClipCodec's shape, for the same reason.
+        if (montage.curveCount() > 0) {
+            ListTag curves = new ListTag();
+            for (int i = 0; i < montage.curveCount(); i++) {
+                curves.add(ClipCodec.writeCurve(montage.curve(i)));
+            }
+            tag.put("curves", curves);
+        }
         return tag;
     }
 
@@ -124,8 +134,13 @@ public final class MontageCodec {
 
         NotifyEvent[] notifies = NotifyCodec.readAll(tag.getList("notifies", Tag.TAG_COMPOUND), NotifySource.MONTAGE);
         NotifyTrack[] notifyTracks = NotifyCodec.readTracks(tag.getList("notifyTracks", Tag.TAG_COMPOUND));
+        ListTag curvesTag = tag.getList("curves", Tag.TAG_COMPOUND);
+        ClipCurve[] curves = new ClipCurve[curvesTag.size()];
+        for (int i = 0; i < curves.length; i++) {
+            curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));
+        }
         return new Montage(name, group, slots, sections, blendIn, blendOut, blendOutTriggerTime,
-                autoBlendOut, syncGroup, syncSlotIndex, notifies, notifyTracks);
+                autoBlendOut, syncGroup, syncSlotIndex, notifies, notifyTracks, curves);
     }
 
     private static CompoundTag writeSlot(MontageSlotTrack track) {

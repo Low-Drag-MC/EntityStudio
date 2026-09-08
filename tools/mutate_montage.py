@@ -225,6 +225,33 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/gui/editor/clip/NotifyList.java",
      "        if (occupied && !withNotifies) {\n            return false;\n        }\n",
      ""),
+
+    # ---- the montage's own curves (UAnimMontage's RawCurveData, doc 24 §4.14) -------------------
+    ("*SlotNodeTest*",
+     "a montage curve adds to the clip's of the same name instead of replacing it",
+     SLOT,
+     "                    if (montage.curve(clip.curve(c).name()) != null) {\n"
+     "                        continue;   // the montage overrides this one — Combine, not accumulate\n"
+     "                    }\n",
+     ""),
+
+    ("*SlotNodeTest*",
+     "the montage's own curves are sampled at zero rather than at its position",
+     SLOT,
+     "            montage.curve(c).sample(Math.max(0f, position), -1, out);\n",
+     "            montage.curve(c).sample(0f, -1, out);\n"),
+
+    ("*MontageDocumentTest*",
+     "the document's curves never reach the asset",
+     DOCUMENT,
+     "                buildCurves().toArray(new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]));\n",
+     "                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0]);\n"),
+
+    ("*MontageCodecTest*",
+     "a montage's curves are written but never read back",
+     "src/main/java/com/lowdragmc/entitystudio/runtime/asset/MontageCodec.java",
+     "            curves[i] = ClipCodec.readCurve(curvesTag.getCompound(i));\n",
+     "            curves[i] = ClipCodec.readCurve(new CompoundTag());\n"),
 ]
 
 

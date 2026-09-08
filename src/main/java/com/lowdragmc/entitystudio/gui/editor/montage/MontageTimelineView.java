@@ -50,6 +50,21 @@ public class MontageTimelineView extends TimelineView {
                 Component.translatable("es.clip.timeline.notifies"),
                 "es.clip.timeline.add_notify_track", 0, notifyLanes,
                 writable() ? () -> NotifyTrackEditor.INSTANCE.addTrack(this) : null));
+
+        // ⚠️ A montage has curves of its own — {@code UAnimMontage} inherits RawCurveData from
+        // UAnimSequenceBase, and Persona shows the same Curves track here as on a sequence. They are
+        // not the segments' curves: those belong to the clips and are edited in the clip editor,
+        // while these are authored against THIS timeline and win where the names collide
+        // (FBlendedCurve::Combine — see SlotNode).
+        List<ClipTrack> curveRows = new ArrayList<>();
+        for (var curve : document.curves()) {
+            curveRows.add(new com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrack(curve));
+        }
+        roots.add(new ClipTrack.Group("curves",
+                Component.translatable("es.clip.timeline.curves"),
+                "es.clip.timeline.add_curve", 0, curveRows,
+                writable() ? () -> com.lowdragmc.entitystudio.gui.editor.clip.timeline.CurveTrackEditor.INSTANCE
+                        .addCurve(this) : null));
         return roots;
     }
 
@@ -69,6 +84,11 @@ public class MontageTimelineView extends TimelineView {
             if (exclude == null || !exclude.contains(section)) {
                 consider(best, raw, tolerance, section.time());
             }
+        }
+        // and the montage's own curve keys, the way a clip timeline offers its curves' — a notify
+        // an author lines up with a curve key is the whole reason both rows are on one timeline
+        for (var curve : montageState.document.curves()) {
+            considerKeys(best, raw, tolerance, curve, exclude);
         }
     }
 }
