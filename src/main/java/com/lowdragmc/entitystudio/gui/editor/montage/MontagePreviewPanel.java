@@ -23,7 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.entitystudio.client.notify.PreviewEffects;
-import com.lowdragmc.entitystudio.client.notify.PreviewFxTimeline;
+import com.lowdragmc.entitystudio.client.notify.PreviewFxScrub;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.client.Minecraft;
@@ -143,13 +143,16 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         addChild(sceneEditor);
         // in the scene editor's own header, beside the projection selector, as the clip editor does
         sceneEditor.topBar.addChild(rootMotionProcessSelector());
-        sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewToggles.toggle(
-                "es_montage_fx_scrub", "es.montage.fx_scrub", state::scrubFx, state::setScrubFx));
-        sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewToggles.toggle(
-                "es_montage_fx_clear_on_loop", "es.montage.fx_clear_on_loop",
-                state::clearFxOnLoop, state::setClearFxOnLoop));
-        sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.toggle(
-                "es_montage_show_skeleton", state::showSkeleton, state::setShowSkeleton));
+        // ⚠️ One button, not three switches: their labels overlapped into a smear on a header that
+        // already holds the projection and root-motion selectors — see PreviewOptionsMenu
+        sceneEditor.topBar.addChild(com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.button(
+                "es_montage_view_options", "es.preview.options", java.util.List.of(
+                        new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                "es.preview.skeleton", state::showSkeleton, state::setShowSkeleton),
+                        new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                "es.preview.fx_scrub", state::scrubFx, state::setScrubFx),
+                        new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop))));
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
         addEventListener(UIEvents.TICK, e -> tick());
     }
@@ -281,123 +284,33 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         // ⚠️ After the transport, and after the tree's own frame — which is where the notify
         // dispatch spawned whatever the new playhead opened, with no age at all. The replay below
         // clears that along with everything else and puts back what the time actually calls for.
-        followFxToPlayhead();
+        fxScrub.follow(state.scrubFx(), state.isPlaying(), state.playhead(),
+                state.document.version(), state.document.notifies());
     }
 
-    /**
-     * <b>Makes the effects stand for the playhead rather than for wall-clock time</b>, while the
-     * viewport's FX Scrub switch is on.
-     *
-     * <p>An effect notify fires and lets go, so a dragged playhead re-poses the body exactly and
-     * leaves the particles showing whatever they had reached. Photon's own timeline answers this by
-     * re-simulating ({@code SceneView.simulateTo}), and this is that for a montage: while paused the
-     * particle scene is paused too and every move of the playhead replays the effects that should be
-     * alive, each started at its own notify and ticked from there ({@link PreviewFxTimeline}).
-     *
-     * <p>While <b>playing</b> the scene runs on its own, which is already right — the playhead and
-     * the particles advance together — so this only takes the wheel when the transport is not.
-     */
-    private void followFxToPlayhead() {
-        PreviewEffects fx = effects;
-        if (fx == null) {
-            return;
+    /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
+    private final PreviewFxScrub fxScrub = new PreviewFxScrub(new PreviewFxScrub.Scene() {
+        @Override
+        public PreviewEffects effects() {
+            return effects;
         }
-        if (!state.scrubFx()) {
-            if (fxPaused) {
-                fx.particles().play();
-                fxPaused = false;
-            }
-            fxSimTime = state.playhead();
-            return;
+
+        @Override
+        public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
+            return MontagePreviewPanel.this.bones();
         }
-        if (state.isPlaying()) {
-            if (fxPaused) {
-                fx.particles().play();
-                fxPaused = false;
-            }
-            fxSimTime = state.playhead();
-            return;
+
+        @Override
+        public ESObject body() {
+            return previewRoot;
         }
-        if (!fxPaused) {
-            // ⚠️ Paused, or the scene would go on ageing the particles while the playhead stands
-            // still: the whole point is that their age is a function of the playhead and nothing else
-            fx.particles().pause();
-            fxPaused = true;
+
+        @Override
+        public PrefabInstance tree() {
+            return previewTree;
         }
-        float target = state.playhead();
-        if (Math.abs(target - fxSimTime) <= MontageDocument.TIME_EPSILON) {
-            return;
-        }
-        fxSimTime = target;
-        // Always a replay, never "tick the difference forward": dragging forward past a notify has
-        // to start it, and the difference alone would not. The replay begins at the earliest effect
-        // that is still alive rather than at zero, so one effect costs the ticks since its own notify.
-        PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(state.document.notifies(), target), target, fxSim(fx));
-    }
+    });
 
-    /** What the scene does for a replay: drop everything, tick, start one effect. */
-    private PreviewFxTimeline.Sim fxSim(PreviewEffects fx) {
-        return new PreviewFxTimeline.Sim() {
-            @Override
-            public void clear() {
-                fx.particles().clear();
-            }
-
-            @Override
-            public void tick(int ticks) {
-                try {
-                    for (int i = 0; i < ticks; i++) {
-                        // Photon's own seek: the intermediate ticks skip the per-tick visual
-                        // recomputes, the last two run in full so the frame that is drawn is honest
-                        com.lowdragmc.photon.client.PhotonParticleManager.setFastSimulation(i < ticks - 2);
-                        fx.particles().tickInternal();
-                    }
-                } finally {
-                    com.lowdragmc.photon.client.PhotonParticleManager.setFastSimulation(false);
-                }
-            }
-
-            @Override
-            public void spawn(PreviewFxTimeline.Spawn spawn) {
-                var effect = spawn.effect();
-                var bones = bones();
-                if (bones == null) {
-                    return;
-                }
-                com.lowdragmc.entitystudio.client.fx.FxSpawns.spawn(fx.level(), effect.effect(),
-                        new com.lowdragmc.entitystudio.client.fx.BoneAnchor(bones, effect.bone(), null, previewRoot),
-                        effect.attached(), effect.locationOffset(), effect.rotationOffset(), effect.scale(),
-                        new com.lowdragmc.entitystudio.client.fx.EffectSource.Script(FX_SCRUB_TAG),
-                        previewTree, PreviewFxTimeline.seedOf(spawn));
-            }
-        };
-    }
-
-    /**
-     * The montage came round again. With the viewport's switch on, the effects the last round left
-     * in the air go with it — an effect that outlives its own montage is otherwise still there on
-     * top of the new round's, and three loops of a two-second montage show three of everything.
-     */
-    private void onLooped() {
-        PreviewEffects fx = effects;
-        if (fx != null && state.clearFxOnLoop()) {
-            fx.particles().clear();
-            fxSimTime = 0f;
-        }
-    }
-
-    /**
-     * The tag the scrub replay's effects are registered under, so a script asking for a tagged
-     * effect never picks one of these up.
-     *
-     * <p>⚠️ No dots: {@code LangCoverageTest} reads a dotted string literal as a translation key an
-     * author would be shown, and this one is a registry tag. It caught this exact line.
-     */
-    private static final String FX_SCRUB_TAG = "preview-scrub";
-
-    /** The playhead the particle scene currently stands for, and whether this panel paused it. */
-    private float fxSimTime;
-    private boolean fxPaused;
 
     /**
      * Keeps the transport and the instance in step: the playhead follows a playing instance; a
@@ -417,7 +330,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 if (playingAsset != null) {
                     if (state.loopPlayback()) {
                         // Persona's transport loop: a chain that leads nowhere starts over
-                        onLooped();
+                        fxScrub.looped(state.clearFxOnLoop());
                         restartAt(montages, asset, 0f, false);
                         return;
                     }
@@ -437,7 +350,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
             }
             if (cameRound) {
                 // a section link led backwards — the same round again, as far as the effects care
-                onLooped();
+                fxScrub.looped(state.clearFxOnLoop());
             }
             lastInstancePosition = instance.position();
             lastPlacedPosition = instance.position();   // the driver carried the body here itself

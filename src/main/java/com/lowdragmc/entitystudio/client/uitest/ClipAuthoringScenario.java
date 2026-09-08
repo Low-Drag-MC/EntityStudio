@@ -607,26 +607,20 @@ public class ClipAuthoringScenario implements UIScenario {
                             com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
                     ctx.log("bone-coloured pixels: " + bone);
                     return bone > 100;
-                })
-                .step("press the top bar's Bones switch", ctx -> {
-                    var toggle = ctx.el("#es_clip_show_skeleton").bounds();
-                    ctx.input().mouseDown(toggle.centerX(), toggle.centerY(), 0);
-                    ctx.input().mouseUp(toggle.centerX(), toggle.centerY(), 0);
-                })
-                .settleMs(200)
-                .check("the switch is off", ctx -> !view(ctx).state().showSkeleton())
+                });
+        // through the top bar's View menu — one button and a ticked entry each, since a strip of
+        // switches overlapped into a smear on a header this narrow
+        EsUiTest.pickViewOption(s, "turn Bones off from the View menu", "#es_clip_view_options", "Bones");
+        s.settleMs(200)
+                .check("the option is off", ctx -> !view(ctx).state().showSkeleton())
                 .timeoutMs(5_000).waitUntil("and the rig is gone from the viewport", ctx -> {
                     int bone = EsUiTest.countPixels(view(ctx).preview(),
                             com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8);
-                    ctx.log("bone-coloured pixels with the switch off: " + bone);
+                    ctx.log("bone-coloured pixels with the option off: " + bone);
                     return bone < 20;
-                })
-                .step("press it again", ctx -> {
-                    var toggle = ctx.el("#es_clip_show_skeleton").bounds();
-                    ctx.input().mouseDown(toggle.centerX(), toggle.centerY(), 0);
-                    ctx.input().mouseUp(toggle.centerX(), toggle.centerY(), 0);
-                })
-                .settleMs(200)
+                });
+        EsUiTest.pickViewOption(s, "pick it again", "#es_clip_view_options", "Bones");
+        s.settleMs(200)
                 .timeoutMs(5_000).waitUntil("and the rig is back", ctx -> view(ctx).state().showSkeleton()
                         && EsUiTest.countPixels(view(ctx).preview(),
                         com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.BONE_COLOR, 8) > 100)

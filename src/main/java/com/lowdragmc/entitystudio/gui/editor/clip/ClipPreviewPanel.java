@@ -205,9 +205,17 @@ public class ClipPreviewPanel extends UIElement
                 .layout(l -> l.height(14));
         reset.style(style -> style.tooltips(Component.translatable("es.clip.key.reset.tips")));
 
+        // ⚠️ One button rather than a switch each: this header already holds two selectors and two
+        // buttons, and switches with labels overlapped into a smear — see PreviewOptionsMenu
         header.addChildren(rootMotionProcessSelector(), rootMotionShowSelector(),
-                com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines.toggle(
-                        "es_clip_show_skeleton", state::showSkeleton, state::setShowSkeleton),
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.button(
+                        "es_clip_view_options", "es.preview.options", java.util.List.of(
+                                new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                        "es.preview.skeleton", state::showSkeleton, state::setShowSkeleton),
+                                new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                        "es.preview.fx_scrub", state::scrubFx, state::setScrubFx),
+                                new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
+                                        "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop))),
                 spacer, posed, key, reset);
     }
 
@@ -429,7 +437,47 @@ public class ClipPreviewPanel extends UIElement
         // AFTER the playhead is settled for this frame, or LOOP integrates against last frame's
         // time and the travel lags the pose by one frame at every speed.
         applyRootMotionToPreview();
+        // a looping clip's playhead wraps rather than counting on, so a jump backwards while
+        // playing is the clip coming round — the same signal the montage preview reads
+        if (state.isPlaying() && state.playhead() + 1e-4f < lastPlayhead) {
+            fxScrub.looped(state.clearFxOnLoop());
+        }
+        lastPlayhead = state.playhead();
+        // ⚠️ After the tree's frame, which is where the notify dispatch spawned whatever the new
+        // playhead opened, aged zero: the replay clears that too and puts back what the moment
+        // calls for. The document's version is part of the trigger, so an effect notify moved with
+        // the gizmo or edited in the Details pane updates without touching the timeline.
+        fxScrub.follow(state.scrubFx(), state.isPlaying(), state.playhead(),
+                state.document.version(), state.document.notifies());
     }
+
+    /** The playhead the frame before — a wrap while playing is a loop. */
+    private float lastPlayhead;
+
+    /** Holds the effects to the playhead while the viewport's FX Scrub option is on. */
+    private final com.lowdragmc.entitystudio.client.notify.PreviewFxScrub fxScrub =
+            new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub(
+                    new com.lowdragmc.entitystudio.client.notify.PreviewFxScrub.Scene() {
+                        @Override
+                        public PreviewEffects effects() {
+                            return effects;
+                        }
+
+                        @Override
+                        public com.lowdragmc.entitystudio.core.notify.BoneLocator bones() {
+                            return ClipPreviewPanel.this.bones();
+                        }
+
+                        @Override
+                        public ESObject body() {
+                            return previewRoot;
+                        }
+
+                        @Override
+                        public PrefabInstance tree() {
+                            return previewTree;
+                        }
+                    });
 
     /**
      * A delivery the preview just made, back to the document object the timeline drew.

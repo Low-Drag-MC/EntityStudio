@@ -101,6 +101,45 @@ public final class ClipEditorState extends TimelineState {
         notifyChanged();
     }
 
+    /**
+     * The viewport's effects stand for the playhead rather than for wall-clock time — the "FX Scrub"
+     * option on its View menu. Off by default: it pauses and re-simulates the particle scene on
+     * every move of a paused playhead, which is work an author only wants while looking at an
+     * effect. A view setting, not saved with the clip.
+     */
+    private boolean scrubFx;
+
+    public boolean scrubFx() {
+        return scrubFx;
+    }
+
+    public void setScrubFx(boolean scrub) {
+        if (scrub == scrubFx) {
+            return;
+        }
+        scrubFx = scrub;
+        notifyChanged();
+    }
+
+    /**
+     * Each time round the clip takes the last round's effects with it — "Clear FX On Loop". Off by
+     * default, because an effect that outlives its clip on purpose (a lingering trail) is the
+     * author's choice; on, ten loops show one of everything rather than ten.
+     */
+    private boolean clearFxOnLoop;
+
+    public boolean clearFxOnLoop() {
+        return clearFxOnLoop;
+    }
+
+    public void setClearFxOnLoop(boolean clear) {
+        if (clear == clearFxOnLoop) {
+            return;
+        }
+        clearFxOnLoop = clear;
+        notifyChanged();
+    }
+
     /** The viewport draws the rig's bones while a joint is focused — the "Bones" switch on its top bar. A view setting. */
     private boolean showSkeleton = true;
 

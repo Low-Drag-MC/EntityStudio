@@ -1,0 +1,165 @@
+package com.lowdragmc.entitystudio.client.notify;
+
+import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
+import com.lowdragmc.entitystudio.client.fx.EffectSource;
+import com.lowdragmc.entitystudio.client.fx.FxSpawns;
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.photon.client.PhotonParticleManager;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * <b>Holds a preview's effects to its playhead</b> — the viewport half of {@link PreviewFxTimeline},
+ * shared by the clip editor's preview and the montage editor's because the problem is the same in
+ * both: an effect notify fires and lets go, so a dragged playhead re-poses the body exactly and
+ * leaves the particles showing whatever they had reached.
+ *
+ * <p>While the transport is <b>playing</b> this does nothing: the scene runs on its own clock and
+ * the two advance together, which is already right. While it is <b>paused</b> the particle scene is
+ * paused with it and every change replays the effects that belong to the new moment.
+ *
+ * <p><b>What counts as a change</b> is the playhead <i>and the document's version</i>. Dragging the
+ * gizmo on an effect notify, typing an offset into the Details pane, pointing it at another FX or
+ * deleting it outright all leave the playhead where it was — and an author who has just moved an
+ * effect is looking straight at it, so "it did not move until I nudged the timeline" is the whole
+ * complaint. Every one of those bumps the version.
+ */
+public final class PreviewFxScrub {
+
+    /** What the preview can tell this about the body the effects hang from. */
+    public interface Scene {
+        @Nullable
+        PreviewEffects effects();
+
+        /** The pose an effect's bone is read from, or null while nothing resolves. */
+        @Nullable
+        BoneLocator bones();
+
+        /** The animated object — what an effect with no bone falls back to. */
+        @Nullable
+        ESObject body();
+
+        /** The tree the effects are registered with, so the preview can stop them all. */
+        @Nullable
+        PrefabInstance tree();
+    }
+
+    /**
+     * The tag the replay's effects are registered under, so a script asking for a tagged effect
+     * never picks one up.
+     *
+     * <p>⚠️ No dots: {@code LangCoverageTest} reads a dotted string literal as a translation key an
+     * author would be shown, and this one is a registry tag. It caught this exact line.
+     */
+    private static final String SCRUB_TAG = "preview-scrub";
+
+    private final Scene scene;
+    /** The playhead and document the scene currently stands for; -1 means "nothing yet". */
+    private float simTime;
+    private int simVersion = -1;
+    private boolean paused;
+
+    public PreviewFxScrub(Scene scene) {
+        this.scene = scene;
+    }
+
+    /**
+     * Call once per frame, after the tree has been advanced — which is where the notify dispatch
+     * spawned whatever the new playhead opened, aged zero. A replay clears that along with
+     * everything else and puts back what the moment actually calls for.
+     */
+    public void follow(boolean enabled, boolean playing, float playhead, int documentVersion,
+                       List<ClipDocument.NotifyItem> notifies) {
+        PreviewEffects fx = scene.effects();
+        if (fx == null) {
+            return;
+        }
+        if (!enabled || playing) {
+            resume(fx);
+            // ⚠️ NOT "remember where we are". While the switch is off, or while the transport plays,
+            // the scene stands for nothing in particular — it is running on its own clock. Recording
+            // the playhead here made the first paused frame look up to date, so turning the switch on
+            // over an open window showed nothing at all until the playhead was nudged, and pausing
+            // mid-play left whatever the effects had reached on screen.
+            simVersion = -1;
+            return;
+        }
+        if (!paused) {
+            // ⚠️ Paused, or the scene goes on ageing the particles while the playhead stands still:
+            // the whole point is that their age is a function of the playhead and nothing else
+            fx.particles().pause();
+            paused = true;
+        }
+        if (!PreviewFxTimeline.stale(simTime, simVersion, playhead, documentVersion)) {
+            return;
+        }
+        simTime = playhead;
+        simVersion = documentVersion;
+        // Always a replay, never "tick the difference forward": dragging forward past a notify has
+        // to start it, and the difference alone would not. The replay begins at the earliest effect
+        // still alive rather than at zero, so one effect costs the ticks since its own notify.
+        PreviewFxTimeline.replay(PreviewFxTimeline.spawnsAt(notifies, playhead), playhead, sim(fx));
+    }
+
+    /**
+     * The preview came round again. With the switch on, whatever the last round left in the air goes
+     * with it — an effect that outlives its own clip is otherwise still there on top of the new
+     * round's, and three loops show three of everything.
+     */
+    public void looped(boolean clearOnLoop) {
+        PreviewEffects fx = scene.effects();
+        if (fx != null && clearOnLoop) {
+            fx.particles().clear();
+            simTime = 0f;
+        }
+    }
+
+    /** Hands the scene back its own clock — when the switch goes off, or the transport starts. */
+    public void resume(PreviewEffects fx) {
+        if (paused) {
+            fx.particles().play();
+            paused = false;
+        }
+    }
+
+    /** What the scene does for a replay: drop everything, tick, start one effect. */
+    private PreviewFxTimeline.Sim sim(PreviewEffects fx) {
+        return new PreviewFxTimeline.Sim() {
+            @Override
+            public void clear() {
+                fx.particles().clear();
+            }
+
+            @Override
+            public void tick(int ticks) {
+                try {
+                    for (int i = 0; i < ticks; i++) {
+                        // Photon's own seek: the intermediate ticks skip the per-tick visual
+                        // recomputes, the last two run in full so the frame that is drawn is honest
+                        PhotonParticleManager.setFastSimulation(i < ticks - 2);
+                        fx.particles().tickInternal();
+                    }
+                } finally {
+                    PhotonParticleManager.setFastSimulation(false);
+                }
+            }
+
+            @Override
+            public void spawn(PreviewFxTimeline.Spawn spawn) {
+                BoneLocator bones = scene.bones();
+                if (bones == null) {
+                    return;
+                }
+                PlaysEffect effect = spawn.effect();
+                FxSpawns.spawn(fx.level(), effect.effect(),
+                        new BoneAnchor(bones, effect.bone(), null, scene.body()),
+                        effect.attached(), effect.locationOffset(), effect.rotationOffset(), effect.scale(),
+                        new EffectSource.Script(SCRUB_TAG), scene.tree(), PreviewFxTimeline.seedOf(spawn));
+            }
+        };
+    }
+}

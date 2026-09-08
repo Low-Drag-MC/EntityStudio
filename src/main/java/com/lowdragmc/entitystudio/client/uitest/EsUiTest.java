@@ -1072,6 +1072,26 @@ public final class EsUiTest {
     }
 
     /**
+     * Presses one entry of a preview viewport's <b>View</b> menu — the button on the scene editor's
+     * top bar, then the entry that says {@code option}.
+     *
+     * <p>⚠️ Two clicks, because the switches became a menu: a strip of them overlapped into an
+     * unreadable smear on a 16-pixel header (see {@code PreviewOptionsMenu}). Pressing the button is
+     * still pressing the real control — the menu is built from the same suppliers the entries write
+     * back to, so an option changed elsewhere shows the truth when it opens.
+     *
+     * @param buttonId the button's selector, e.g. {@code "#es_montage_view_options"}
+     */
+    public static void pickViewOption(ScenarioBuilder s, String label, String buttonId, String option) {
+        s.step(label + " :open", ctx -> {
+            var bounds = ctx.el(buttonId).bounds();
+            ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+        });
+        clickMenuLeaf(s, label, option);
+    }
+
+    /**
      * Clicks the open menu's leaf whose text contains {@code text}.
      *
      * <p>⚠️ An entry's text is not on the entry: the row is a container and its label sits two

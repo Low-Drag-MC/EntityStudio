@@ -292,6 +292,21 @@ MUTATIONS = [
      "src/main/java/com/lowdragmc/entitystudio/client/notify/TimedEffectNotify.java",
      "        return mode == Progress.REVERSE ? 1f - progress : progress;\n",
      "        return progress;\n"),
+
+    # ⚠️ The half a viewport cannot show on its own: an edit moves nothing on the timeline, so a
+    # scrub that only watches the playhead goes on showing the old effect for a notify the author has
+    # just dragged, retargeted or deleted. That was the reported bug.
+    ("*PreviewFxTimelineTest*",
+     "an edit at an unmoved playhead is not a change",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
+     "        return simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n",
+     "        return Math.abs(playhead - simTime) > EPSILON;\n"),
+
+    ("*PreviewFxTimelineTest*",
+     "a scene that has never been replayed counts as up to date",
+     "src/main/java/com/lowdragmc/entitystudio/client/notify/PreviewFxTimeline.java",
+     "        return simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n",
+     "        return simVersion > 0 && simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;\n"),
 ]
 
 

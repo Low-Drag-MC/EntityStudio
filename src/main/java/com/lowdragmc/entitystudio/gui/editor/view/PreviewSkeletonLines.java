@@ -2,18 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 /**
@@ -113,20 +107,5 @@ public final class PreviewSkeletonLines {
                 .setNormal(pose, direction.x, direction.y, direction.z);
         consumer.addVertex(pose, to.x, to.y, to.z).setColor(color)
                 .setNormal(pose, direction.x, direction.y, direction.z);
-    }
-
-    /**
-     * The viewport's "Bones" switch for the scene editor's top bar: on, the rig is drawn while a
-     * bone is selected. Read back every tick, so a second control over the same setting would agree.
-     */
-    public static UIElement toggle(String id, BooleanSupplier shown, Consumer<Boolean> show) {
-        Toggle toggle = new Toggle();
-        toggle.setText("es.preview.skeleton").setOn(shown.getAsBoolean(), false)
-                .setOnToggleChanged(show::accept)
-                .setId(id)
-                .layout(l -> l.height(14));
-        toggle.addEventListener(UIEvents.TICK, e -> toggle.setOn(shown.getAsBoolean(), false));
-        toggle.style(style -> style.tooltips(Component.translatable("es.preview.skeleton.tips")));
-        return toggle;
     }
 }

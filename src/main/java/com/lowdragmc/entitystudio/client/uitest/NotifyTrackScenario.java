@@ -90,6 +90,9 @@ public class NotifyTrackScenario implements UIScenario {
     private static final String WINDOW_ID = "window_id";
     private static final String WINDOW_BEFORE = "window_before";
     private static final String REBUILDS_AT = "rebuilds_at";
+    private static final String SCRUB_WINDOW_ID = "scrub_window_id";
+    private static final String SCRUB_AT = "scrub_at";
+    private static final String SCRUB_PARTICLES = "scrub_particles";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1077,6 +1080,122 @@ public class NotifyTrackScenario implements UIScenario {
                             && placed.instance() instanceof ScriptNotify && RENAMED.equals(placed.label());
                 })
                 .screenshot("96_notify_tracks");
+
+        // ---- 8. the clip viewport's View menu, and FX Scrub in it: a clip editor scrubs effects
+        // the same way a montage editor does. The replay itself is pinned in PreviewFxTimelineTest
+        // and end to end in the montage scenario; what this proves is that this editor is wired to
+        // it at all — the switch was only ever on the montage's top bar, and the author asked for
+        // both.
+        s.group("the clip viewport's FX Scrub holds the effects to the playhead", g -> {
+            g.step("stop, and put a timed effect window on the clip", ctx -> {
+                view(ctx).preview().stop();
+                ClipDocument document = doc(ctx);
+                float length = document.duration();
+                ctx.require("the clip is long enough to scrub inside a window", length > 1f);
+                float at = length * 0.2f;
+                TimedEffectNotify effect = new TimedEffectNotify(TEST_FX);
+                ClipDocument.NotifyItem window = document.addNotify(at, 0, effect);
+                document.setNotifyDuration(window, length * 0.6f);
+                ctx.put(SCRUB_WINDOW_ID, window.id());
+                // ⚠️ A fixed 0.3 s into the window, not a fraction of the clip: this FX is fifty
+                // ticks long and this clip is sixteen seconds, so "15% of the way in" landed 2.5 s
+                // after the notify — a replay that correctly showed an effect which had already died.
+                float scrubTo = at + 0.3f;
+                ctx.put(SCRUB_AT, scrubTo);
+                view(ctx).state().setPlayhead(scrubTo);
+                view(ctx).preview().driver().setTime(scrubTo);
+            }).settleMs(400)
+                    .check("nothing is on screen: a stopped preview shows no effect for a window it stands in", ctx -> {
+                        ctx.log("particles before the switch: " + effects(ctx).liveParticles());
+                        return effects(ctx).liveParticles() == 0;
+                    });
+            EsUiTest.pickViewOption(g, "turn FX Scrub on", "#es_clip_view_options", "FX Scrub");
+            g.settleMs(400)
+                    .check("the menu entry wrote the setting, and the moment shows its effect", ctx -> {
+                        int live = effects(ctx).liveParticles();
+                        ctx.put(SCRUB_PARTICLES, live);
+                        var window = doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID));
+                        ctx.log("scrubFx = " + view(ctx).state().scrubFx() + ", particles " + live
+                                + ", playhead " + view(ctx).state().playhead()
+                                + ", window " + (window == null ? "gone"
+                                : "[" + window.time() + ", " + window.endTime() + ")"));
+                        return view(ctx).state().scrubFx() && live > 0;
+                    });
+            // ⚠️ > 0 as well as "the same": an empty scene is trivially the same as an empty scene,
+            // and that is exactly what a preview whose effects are not held to the playhead shows.
+            g.settleMs(900).check("a second of standing still changes nothing: the scene is paused with the playhead", ctx -> {
+                int now = effects(ctx).liveParticles();
+                ctx.log("particles after a second of standing still: " + ctx.<Integer>get(SCRUB_PARTICLES) + " -> " + now);
+                return now > 0 && now == ctx.<Integer>get(SCRUB_PARTICLES);
+            });
+            g.step("move the window past the playhead, leaving the playhead alone", ctx ->
+                            doc(ctx).moveNotify(doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID)),
+                                    ctx.<Float>get(SCRUB_AT) + 0.1f))
+                    .settleMs(500)
+                    .check("the effect goes: at this playhead its window has not opened yet", ctx -> {
+                        int now = effects(ctx).liveParticles();
+                        ctx.log("particles after the edit: " + now + ", playhead " + view(ctx).state().playhead());
+                        return now == 0;
+                    });
+            g.step("take the window away and put the viewport back", ctx -> {
+                var window = doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID));
+                if (window != null) {
+                    doc(ctx).removeNotify(window);
+                }
+            }).settleMs(300);
+            EsUiTest.pickViewOption(g, "turn FX Scrub off again", "#es_clip_view_options", "FX Scrub");
+            g.settleMs(300)
+                    .check("it is off and the window is gone", ctx -> !view(ctx).state().scrubFx()
+                            && doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID)) == null);
+        });
+
+        // ---- 8b. and Clear FX On Loop beside it: coming round takes the last round's effects with
+        // it. The window sits at the very end of the clip, so the effect it leaves in the air —
+        // fifty ticks, far longer than the second the playhead needs to pass the wrap — would still
+        // be there on the way round without this.
+        s.group("the clip viewport's Clear FX On Loop empties the scene each round", g -> {
+            g.step("put a window just before the end of a looping clip and play into it", ctx -> {
+                ClipDocument document = doc(ctx);
+                document.setLoop(true);
+                float length = document.duration();
+                var window = document.addNotify(length - 0.5f, 0, new TimedEffectNotify(TEST_FX));
+                document.setNotifyDuration(window, 0.4f);
+                ctx.put(SCRUB_WINDOW_ID, window.id());
+                view(ctx).state().setPlayhead(length - 0.7f);
+                view(ctx).preview().driver().setTime(length - 0.7f);
+            }).settleMs(300);
+            EsUiTest.pickViewOption(g, "turn Clear FX On Loop on", "#es_clip_view_options", "Clear FX On Loop");
+            g.settleMs(200)
+                    .check("the menu entry wrote the setting", ctx -> view(ctx).state().clearFxOnLoop())
+                    .step("play", ctx -> view(ctx).preview().play());
+            g.timeoutMs(20_000).waitUntil("the window puts an effect in the air", ctx -> {
+                int now = effects(ctx).liveParticles();
+                ctx.log("particles while playing: " + now + ", playhead " + view(ctx).state().playhead());
+                return now > 0;
+            });
+            // ⚠️ Judged BEFORE the effect could have died of old age: the playhead runs at one second
+            // per second, so while it is still in the clip's first second at most a second has passed
+            // since the wrap and a fifty-tick effect is only half spent. Without the switch this
+            // scene is not empty here.
+            g.timeoutMs(30_000).waitUntil("and the round comes round to an empty scene", ctx -> {
+                float at = view(ctx).state().playhead();
+                int now = effects(ctx).liveParticles();
+                ctx.log("playhead " + at + ", particles " + now);
+                return at < 1f && now == 0;
+            });
+            g.step("stop and put the clip back as it was", ctx -> {
+                view(ctx).preview().stop();
+                var window = doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID));
+                if (window != null) {
+                    doc(ctx).removeNotify(window);
+                }
+                doc(ctx).setLoop(false);
+            }).settleMs(200);
+            EsUiTest.pickViewOption(g, "turn it off again", "#es_clip_view_options", "Clear FX On Loop");
+            g.settleMs(300)
+                    .check("both are back as they were", ctx -> !view(ctx).state().clearFxOnLoop()
+                            && doc(ctx).notifyById(ctx.get(SCRUB_WINDOW_ID)) == null);
+        });
     }
 
     // ---- gestures ------------------------------------------------------------------------------

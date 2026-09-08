@@ -111,6 +111,24 @@ public final class PreviewFxTimeline {
         }
     }
 
+    /**
+     * Whether a paused preview's effects no longer stand for the moment it is showing — the playhead
+     * moved, <b>or the document changed under it</b>.
+     *
+     * <p>⚠️ The version half is not an optimisation, it is half the feature. Dragging an effect
+     * notify's gizmo, typing an offset into the Details pane, pointing it at another FX or deleting
+     * it outright all leave the playhead exactly where it was, and an author who has just moved an
+     * effect is looking straight at it: "it did not move until I nudged the timeline" was the
+     * complaint. Every one of those edits bumps the document's version
+     * ({@code NotifyList.notifyEdited}), which is what makes them a change here.
+     *
+     * @param simTime    the playhead the scene currently stands for
+     * @param simVersion the document version it was replayed from; -1 for "nothing yet"
+     */
+    public static boolean stale(float simTime, int simVersion, float playhead, int documentVersion) {
+        return simVersion != documentVersion || Math.abs(playhead - simTime) > EPSILON;
+    }
+
     /** Seconds to whole ticks, never negative. */
     public static int ticksOf(float seconds) {
         return Math.max(0, Math.round(seconds * TICKS_PER_SECOND));

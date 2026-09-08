@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -191,5 +192,36 @@ class PreviewFxTimelineTest {
         ((PlayEffectNotify) item.instance()).setEditorSeed(4242);
 
         assertEquals(4242L, PreviewFxTimeline.seedOf(PreviewFxTimeline.spawnsAt(document.notifies(), 1.5f).get(0)));
+    }
+
+    // ---- what counts as "the scene is out of date" ----
+
+    @Test
+    void aSceneThatStandsForThisPlayheadAndThisDocumentIsLeftAlone() {
+        assertFalse(PreviewFxTimeline.stale(0.4f, 7, 0.4f, 7));
+        assertFalse(PreviewFxTimeline.stale(0.4f, 7, 0.40001f, 7),
+                "a float wobble on a playhead nobody touched is not a move");
+    }
+
+    @Test
+    void aMovedPlayheadIsStale() {
+        assertTrue(PreviewFxTimeline.stale(0.4f, 7, 0.5f, 7));
+        assertTrue(PreviewFxTimeline.stale(0.4f, 7, 0.3f, 7), "backwards counts too — a replay, not a fast-forward");
+    }
+
+    /**
+     * ⚠️ The one that was missing: an edit moves nothing on the timeline. Dragging an effect notify's
+     * gizmo, typing an offset or deleting it leaves the playhead exactly where it was, and the author
+     * doing it is looking straight at the effect.
+     */
+    @Test
+    void anEditedDocumentIsStaleAtTheVerySamePlayhead() {
+        assertTrue(PreviewFxTimeline.stale(0.4f, 7, 0.4f, 8));
+    }
+
+    /** -1 is "nothing has been replayed yet", so the first frame builds even at a playhead of zero. */
+    @Test
+    void aSceneThatHasNeverBeenReplayedIsStale() {
+        assertTrue(PreviewFxTimeline.stale(0f, -1, 0f, 0));
     }
 }
