@@ -224,6 +224,21 @@ public final class CollisionWorld {
         return world.overlap(shape, origin, rotation, queryChannel, targetMask);
     }
 
+    /**
+     * Every volume in the way, reported to the sink, which says per hit whether the cast stops.
+     *
+     * <p>What {@code BLOCK} needs — see {@link CollisionBackend.World#castAll}. {@code shape} may be
+     * null for a bare ray. Most callers want {@link CollisionQueries} rather than this.
+     */
+    public void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
+                        Vector3f translation, long queryChannel, long targetMask,
+                        CollisionBackend.CastSink sink) {
+        if (closed || !onOurThread("casting through a world")) {
+            return;
+        }
+        world.castAll(shape, origin, rotation, translation, queryChannel, targetMask, sink);
+    }
+
     private void close() {
         if (closed) {
             return;

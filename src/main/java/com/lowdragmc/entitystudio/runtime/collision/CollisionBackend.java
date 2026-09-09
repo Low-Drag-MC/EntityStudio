@@ -84,8 +84,39 @@ public interface CollisionBackend {
         java.util.List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
                                        long queryChannel, long targetMask);
 
+        /**
+         * Casts and reports <b>every</b> volume in the way, letting the caller decide per hit
+         * whether the cast stops there.
+         *
+         * <p>⚠️ This is what {@code BLOCK} needs and what a nearest-hit cast cannot give. Whether a
+         * volume blocks is a property of <i>that volume's response to this query</i>, and two
+         * volumes on the same channel may answer differently — so no filter mask can separate them
+         * and the decision has to be made per hit, with the owner in hand.
+         *
+         * <p>{@code shape} may be null for a bare ray. Hits arrive roughly nearest-first and the
+         * cast is clipped as the sink accepts them, so a sink that stops on the first blocker sees
+         * only what was in front of it.
+         *
+         * <p>⚠️ The sink runs <b>inside</b> the native call. It must not query this world again.
+         */
+        void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
+                     Vector3f translation, long queryChannel, long targetMask, CastSink sink);
+
         @Override
         void close();
+    }
+
+    /** Told about one volume a cast met. */
+    @FunctionalInterface
+    interface CastSink {
+
+        /**
+         * @param owner    whatever was handed to {@code add} — a collider component
+         * @param fraction how far along the cast, {@code [0, 1]}
+         * @return whether this hit <b>stops</b> the cast. False carries on past it, which is what
+         *         an overlapping volume does.
+         */
+        boolean hit(Object owner, Vector3f point, Vector3f normal, float fraction);
     }
 
     /**

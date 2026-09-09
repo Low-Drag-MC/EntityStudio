@@ -253,6 +253,9 @@ public class ColliderComponent extends ESComponent {
     /** The level {@link #volume} belongs to, so a body that changed dimension is rebuilt rather than lost. */
     @Nullable
     private transient Level registeredIn;
+    /** The filter {@link #volume} was made with — see the note in {@link #updateTick}. */
+    private transient long registeredChannel;
+    private transient long registeredMask;
     /** What was last written to the backend, so a volume that has not moved costs no native call. */
     private final transient Matrix4f world = new Matrix4f();
     private final transient Vector3f position = new Vector3f();
@@ -273,9 +276,17 @@ public class ColliderComponent extends ESComponent {
             release();
             return;
         }
-        if (volume == null || registeredIn != level) {
+        // ⚠️ The filter is fixed when the volume is made, so a change to either half of it has to
+        // remake the volume. Without this, editing the response table in the Inspector — or a
+        // script switching a hurt box off a channel — changes the numbers this component reports
+        // and nothing about what the world actually finds. Recreation only happens on a change, so
+        // a collider nobody is editing costs the two comparisons below.
+        long wantChannel = channelBit();
+        long wantMask = queryMask();
+        if (volume == null || registeredIn != level
+                || registeredChannel != wantChannel || registeredMask != wantMask) {
             release();
-            long bit = channelBit();
+            long bit = wantChannel;
             if (bit == 0L) {
                 // an asset naming a channel nothing registered: inert, and said once rather than
                 // every tick. Zero would match nothing anyway; this is so somebody can find out why
@@ -284,8 +295,10 @@ public class ColliderComponent extends ESComponent {
                                 + "be found. Registered: {}", channel, CollisionChannels.ids());
                 return;
             }
-            volume = CollisionWorld.of(level).add(shape, bit, queryMask(), this);
+            volume = CollisionWorld.of(level).add(shape, bit, wantMask, this);
             registeredIn = level;
+            registeredChannel = wantChannel;
+            registeredMask = wantMask;
         }
         if (!placeInWorld(world)) {
             volume.setEnabled(false);
@@ -329,11 +342,22 @@ public class ColliderComponent extends ESComponent {
 
     private final transient Quaternionf localTurn = new Quaternionf();
 
+    /**
+     * The entity this volume belongs to, or null for a tree riding nothing — an editor preview.
+     *
+     * <p>What a query hands back instead of a native handle: "who did I hit" is an entity question,
+     * and this is the only step between the two.
+     */
+    @Nullable
+    public Entity host() {
+        PrefabInstance tree = tree();
+        return tree == null ? null : tree.host();
+    }
+
     /** The level this collider's body rides in, or null when it is not on one — an editor preview. */
     @Nullable
     private Level level() {
-        PrefabInstance tree = tree();
-        Entity host = tree == null ? null : tree.host();
+        Entity host = host();
         return host == null ? null : host.level();
     }
 
@@ -355,5 +379,7 @@ public class ColliderComponent extends ESComponent {
             volume = null;
         }
         registeredIn = null;
+        registeredChannel = 0L;
+        registeredMask = 0L;
     }
 }

@@ -312,6 +312,89 @@ public final class Box3DBackend implements CollisionBackend {
             return found;
         }
 
+        @Override
+        public void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
+                            Vector3f translation, long queryChannel, long targetMask,
+                            CastSink sink) {
+            if (closed) {
+                return;
+            }
+            tmpA.Set(origin.x, origin.y, origin.z);
+            tmpB.Set(translation.x, translation.y, translation.z);
+            aim(queryChannel, targetMask);
+            caster.into(sink, owners);
+            try {
+                if (shape == null) {
+                    world.CastRay(tmpA, tmpB, queryFilter, caster);
+                    return;
+                }
+                B3ShapeProxy proxy = proxyOf(shape, rotation);
+                try {
+                    world.CastShape(tmpA, proxy, tmpB, queryFilter, caster);
+                } finally {
+                    proxy.dispose();
+                }
+            } finally {
+                caster.into(null, null);
+            }
+        }
+
+        /** The one multi-hit caster, reused for the same reason as {@link Collector}. */
+        private final Caster caster = new Caster();
+
+        private static final class Caster extends com.github.xpenatan.box3d.B3CastResultCallbackEm {
+
+            @Nullable
+            private CastSink sink;
+            @Nullable
+            private Map<Long, Object> owners;
+            private final Vector3f point = new Vector3f();
+            private final Vector3f normal = new Vector3f();
+
+            void into(@Nullable CastSink sink, @Nullable Map<Long, Object> owners) {
+                this.sink = sink;
+                this.owners = owners;
+            }
+
+            /**
+             * Box3D's cast callback: the <b>return value steers the cast</b>, it is not a boolean.
+             *
+             * <pre>
+             *   -1  ignore this one entirely and carry on at full range
+             *    0  stop here
+             *    f  carry on, but no further than fraction f
+             *    1  carry on unclipped
+             * </pre>
+             *
+             * <p>⚠️ That contract is Box2D v3's, which this is a port of, and it is not written down
+             * in the IDL — so it is <b>asserted</b> rather than assumed:
+             * {@code anOverlappingVolumeDoesNotStopACast} would go red if {@code -1} turned out to
+             * mean something else.
+             */
+            @Override
+            protected float ReportHit(com.github.xpenatan.box3d.B3CastResult result) {
+                if (sink == null || owners == null) {
+                    return 0f;
+                }
+                Object owner = owners.get(result.GetShapeId());
+                if (owner == null) {
+                    return -1f;   // a volume we no longer know: not a hit, and not a reason to stop
+                }
+                B3Vec3 p = result.GetPoint();
+                B3Vec3 n = result.GetNormal();
+                point.set(p.GetX(), p.GetY(), p.GetZ());
+                normal.set(n.GetX(), n.GetY(), n.GetZ());
+                float fraction = result.GetFraction();
+                if (sink.hit(owner, point, normal, fraction)) {
+                    return 0f;   // it blocks: nothing behind it is in the cast
+                }
+                // ⚠️ -1, not the fraction. Reporting an overlap must not clip the ray, or the
+                // blocking volume behind it would never be reached — which is the whole reason
+                // this call exists rather than the nearest-hit one.
+                return -1f;
+            }
+        }
+
         /**
          * The one overlap collector, reused.
          *
@@ -440,6 +523,8 @@ public final class Box3DBackend implements CollisionBackend {
             }
             bodies.clear();
             owners.clear();
+            caster.dispose();
+            collector.dispose();
             proxyPoints.dispose();
             queryFilter.dispose();
             tmpPoint.dispose();

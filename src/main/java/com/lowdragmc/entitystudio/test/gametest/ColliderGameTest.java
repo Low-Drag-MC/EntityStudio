@@ -55,8 +55,8 @@ public final class ColliderGameTest {
      * of a component that follows its object every tick would then be testing an object that never
      * moves — the twentieth entry in this project's list of ways to be green without testing.
      */
-    private static ColliderComponent mounted(GameTestHelper helper, Pig pig,
-                                             Consumer<ColliderComponent> setup) {
+    static ColliderComponent mounted(GameTestHelper helper, Pig pig,
+                                     Consumer<ColliderComponent> setup) {
         var tree = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("body");
             ESObject carrier = new ESObject("HurtBox");

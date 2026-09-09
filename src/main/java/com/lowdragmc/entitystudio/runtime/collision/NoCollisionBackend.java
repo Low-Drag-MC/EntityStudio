@@ -85,6 +85,12 @@ public final class NoCollisionBackend implements CollisionBackend {
         }
 
         @Override
+        public void castAll(@Nullable EsShape shape, Vector3f origin, Quaternionf rotation,
+                            Vector3f translation, long queryChannel, long targetMask,
+                            CastSink sink) {
+        }
+
+        @Override
         public void close() {
         }
     }
