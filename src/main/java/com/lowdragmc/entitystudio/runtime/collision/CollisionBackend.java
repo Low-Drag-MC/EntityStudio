@@ -1,0 +1,99 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * <b>Where the collision maths happens</b>, behind an interface this project owns.
+ *
+ * <p>The implementation is Box3D (doc 28 §6) and nothing above this line knows that. Two reasons,
+ * and neither is taste:
+ *
+ * <ul>
+ *   <li><b>{@code core} may not name a native type.</b> {@code core/movement} and {@code core/state}
+ *       are replayed packages and the architecture guard keeps them clean; a shape that carried a
+ *       {@code B3Capsule} could not be authored there.</li>
+ *   <li><b>The natives may not load.</b> There is no linux-arm64 build upstream, and a JNI failure
+ *       is a dead process rather than an exception. A body whose colliders cannot be tested must
+ *       degrade — no hits, one warning — rather than take the game with it.</li>
+ * </ul>
+ *
+ * <p>⚠️ <b>Everything here is main-thread.</b> Transforms may be computed in parallel (the pose
+ * evaluation already is), but the world is native, mutable and not concurrent: the write happens
+ * once the frame has joined. See {@code CollisionWorld}.
+ */
+public interface CollisionBackend {
+
+    /** Whether this backend can actually answer anything — false for the degraded one. */
+    boolean isAvailable();
+
+    /**
+     * A world of query volumes, one per level per side.
+     *
+     * <p>Never stepped: the broad-phase tree is updated when a body's transform is written, so a
+     * cast is answerable without simulating anything. That is what makes the query world free when
+     * nobody is fighting, and what keeps contact solving — the one part of a physics engine with
+     * persistent state — out of a path that has to agree between two machines.
+     */
+    interface World extends AutoCloseable {
+
+        /**
+         * Adds a volume and hands back the handle that moves it.
+         *
+         * @param categoryBits what this volume <i>is</i>  — one {@code CollisionChannels} bit
+         * @param maskBits     what it is willing to be tested against
+         * @param owner        opaque, handed back on every hit — the collider component
+         */
+        Body add(EsShape shape, long categoryBits, long maskBits, Object owner);
+
+        /** Casts a ray, nearest hit first, against everything the filter admits. */
+        @Nullable
+        Hit castRay(Vector3f origin, Vector3f translation, long maskBits);
+
+        /**
+         * Sweeps a shape along {@code translation} — what an attack window does between two poses,
+         * so a fast swing cannot step over a body.
+         */
+        @Nullable
+        Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation, Vector3f translation,
+                      long maskBits);
+
+        /** Everything the shape overlaps where it stands. */
+        java.util.List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
+                                       long maskBits);
+
+        @Override
+        void close();
+    }
+
+    /**
+     * One volume in a world.
+     *
+     * <p>⚠️ <b>{@link #setEnabled} is the pose-validity rule, not an optimisation.</b> A collider
+     * bound to a bone only has a place to be while a pose exists — and on a server that is only
+     * while a montage plays ({@code ServerPoseEvaluation}). A body left in the world the rest of the
+     * time sits at the bind pose, and an arrow hits a sword that is not there. So the rule is: no
+     * valid transform this tick, no body in the world this tick.
+     */
+    interface Body extends AutoCloseable {
+
+        void setTransform(Vector3f position, Quaternionf rotation);
+
+        void setEnabled(boolean enabled);
+
+        boolean isEnabled();
+
+        @Override
+        void close();
+    }
+
+    /** What a query found: whose volume, where, and how far along the cast. */
+    record Hit(Object owner, Vector3f point, Vector3f normal, float fraction) {
+    }
+
+    /** Opens a world, or returns null when this backend has none to give. */
+    @Nullable
+    World createWorld();
+}

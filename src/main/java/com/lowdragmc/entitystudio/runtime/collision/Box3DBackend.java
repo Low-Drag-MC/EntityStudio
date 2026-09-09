@@ -1,0 +1,399 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.github.xpenatan.box3d.B3;
+import com.github.xpenatan.box3d.B3Body;
+import com.github.xpenatan.box3d.B3BodyDef;
+import com.github.xpenatan.box3d.B3Capsule;
+import com.github.xpenatan.box3d.B3Filter;
+import com.github.xpenatan.box3d.B3Hull;
+import com.github.xpenatan.box3d.B3QueryFilter;
+import com.github.xpenatan.box3d.B3RayResult;
+import com.github.xpenatan.box3d.B3Shape;
+import com.github.xpenatan.box3d.B3ShapeDef;
+import com.github.xpenatan.box3d.B3ShapeProxy;
+import com.github.xpenatan.box3d.B3Sphere;
+import com.github.xpenatan.box3d.B3Vec3;
+import com.github.xpenatan.box3d.B3Quat;
+import com.github.xpenatan.box3d.B3World;
+import com.github.xpenatan.box3d.B3WorldDef;
+import com.github.xpenatan.box3d.JBox3DLoader;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * <b>The only class in this project that names a native type.</b> Box3D behind
+ * {@link CollisionBackend} (doc 28 §6).
+ *
+ * <h2>The world is never stepped</h2>
+ *
+ * <p>Everything here is a <b>query</b>: the broad-phase tree is updated when a body's transform is
+ * written, so a cast is answerable without simulating anything. Not stepping is what keeps the one
+ * part of a physics engine with persistent state — contact solving, islands, sleeping — out of a
+ * path two machines have to agree on, and it is why the settings below switch off everything that
+ * only matters while stepping. Gravity is zero for the same reason: every body here is kinematic,
+ * placed from a pose, and a body that could fall would be a bug rather than a feature.
+ *
+ * <p>The physics-bone world (doc 28 §7, P3) is the opposite of this one — real gravity, stepped
+ * every frame — which is why it will be a second world rather than a second mode of this one.
+ *
+ * <h2>⚠️ Main thread only</h2>
+ *
+ * <p>Transforms may be computed in parallel; the write may not. Box3D's world is not safe against
+ * concurrent mutation, and a native data race is a dead process rather than a wrong answer.
+ */
+public final class Box3DBackend implements CollisionBackend {
+
+    private static Boolean nativesLoaded;
+
+    /**
+     * Loads the natives once, and never lets a failure out.
+     *
+     * <p>⚠️ <b>Both sides.</b> Hits are decided by the server, so a dedicated server needs this as
+     * much as a client — and a dedicated server is the machine most likely not to have a native for
+     * its platform (there is no linux-arm64 build). Failure is a {@code false} here and a degraded
+     * backend upstairs, never a throw.
+     */
+    public static synchronized boolean ensureLoaded() {
+        if (nativesLoaded != null) {
+            return nativesLoaded;
+        }
+        nativesLoaded = false;
+        try {
+            // ⚠️ Ours, not JBox3DLoader's: its loader reads the library through Class.getResource,
+            // which a named module does not expose. See Box3DNatives for the measurement.
+            if (!Box3DNatives.load()) {
+                return false;
+            }
+            installCallbacks();
+            // 1 block = 1 metre. Every tolerance inside Box3D is scaled by this, so saying it once
+            // here is what makes "0.01" mean a centimetre in the places we never look at.
+            B3.SetLengthUnitsPerMeter(1f);
+            nativesLoaded = true;
+            EntityStudio.LOGGER.info("[es] Box3D {}.{}.{} loaded for collision queries",
+                    B3.GetVersionMajor(), B3.GetVersionMinor(), B3.GetVersionRevision());
+        } catch (Throwable t) {
+            // Throwable: an UnsatisfiedLinkError is an Error, and it is the likely one
+            EntityStudio.LOGGER.warn("[es] Box3D natives are unusable; collision queries are off", t);
+        }
+        return nativesLoaded;
+    }
+
+    /**
+     * Sends Box3D's own asserts and logs into ours.
+     *
+     * <p>⚠️ <b>The point is the assert.</b> A native assertion's default is to abort the process —
+     * no stack, no crash report, the game simply gone. This project met that failure once already
+     * this month from a different native (doc 27 §9.8's GL abort), and the fix is the same: take
+     * the callback so the thing that goes wrong is a log line.
+     */
+    private static void installCallbacks() {
+        // ⚠️ Subclasses, not lambdas: the generated callbacks are native objects with a protected
+        // method to override, and they must be held alive — a local that went out of scope would be
+        // collected and the native side would call into freed memory.
+        logCallback = new com.github.xpenatan.box3d.B3LogCallbackEm() {
+            @Override
+            protected void Log(String message) {
+                EntityStudio.LOGGER.info("[box3d] {}", message);
+            }
+        };
+        assertCallback = new com.github.xpenatan.box3d.B3AssertCallbackEm() {
+            @Override
+            protected boolean Assert(String condition, String file, int line) {
+                EntityStudio.LOGGER.error("[box3d] assertion failed: {} at {}:{}",
+                        condition, file, line);
+                return false;   // false = do not break into the debugger; carry on
+            }
+        };
+        B3.SetLogCallback(logCallback);
+        B3.SetAssertCallback(assertCallback);
+    }
+
+    /**
+     * ⚠️ <b>Built here and not in a field initialiser.</b> These are native objects: constructing
+     * one calls into the library, so a {@code static final} would run at class-initialisation time —
+     * which is <i>before</i> the loader in {@link #ensureLoaded()} has had a chance to run, and
+     * fails with {@code UnsatisfiedLinkError} on the first touch of this class. Held afterwards
+     * because the native side keeps the pointer: a local would be collected and called into.
+     */
+    private static com.github.xpenatan.box3d.B3LogCallbackEm logCallback;
+    private static com.github.xpenatan.box3d.B3AssertCallbackEm assertCallback;
+
+    @Override
+    public boolean isAvailable() {
+        return ensureLoaded();
+    }
+
+    @Nullable
+    @Override
+    public World createWorld() {
+        if (!ensureLoaded()) {
+            return null;
+        }
+        return new Box3DWorld();
+    }
+
+    /** A query world: no gravity, no stepping, no sleeping, one thread. */
+    private static final class Box3DWorld implements World {
+
+        private final B3World world;
+        /** shape id → the collider that owns it. Box3D hands back an id and nothing else. */
+        private final Map<Long, Object> owners = new HashMap<>();
+        /** Scratch, because a query on a hot path must not allocate — see the spike's numbers. */
+        private final B3Vec3 tmpA = new B3Vec3();
+        private final B3Vec3 tmpB = new B3Vec3();
+        private final B3Quat tmpQ = new B3Quat();
+        private final B3QueryFilter queryFilter = new B3QueryFilter();
+        private boolean closed;
+
+        Box3DWorld() {
+            B3WorldDef def = new B3WorldDef();
+            def.SetGravity(new B3Vec3(0f, 0f, 0f));
+            def.SetWorkerCount(1);
+            def.SetEnableSleep(false);
+            def.SetEnableContinuous(false);
+            world = new B3World(def);
+        }
+
+        @Override
+        public Body add(EsShape shape, long categoryBits, long maskBits, Object owner) {
+            B3BodyDef bodyDef = new B3BodyDef();
+            // kinematic: moved by us, never by the solver, and unaffected by a gravity that is zero
+            // anyway. Static would be cheaper and is the wrong word — these move every tick.
+            bodyDef.SetType(B3.KinematicBody());
+            B3Body body = world.CreateBody(bodyDef);
+
+            B3ShapeDef shapeDef = new B3ShapeDef();
+            B3Filter filter = new B3Filter();
+            filter.SetCategoryBits(categoryBits);
+            filter.SetMaskBits(maskBits);
+            shapeDef.SetFilter(filter);
+            // a sensor takes part in queries and generates no contacts — which is the whole of what
+            // a hurt box is, and it stays true even if this world were ever stepped
+            shapeDef.SetIsSensor(true);
+
+            B3Hull hull = null;
+            B3Shape created = switch (shape.kind) {
+                case SPHERE -> body.CreateSphereShape(shapeDef,
+                        new B3Sphere(new B3Vec3(0f, 0f, 0f), shape.radius));
+                case CAPSULE -> body.CreateCapsuleShape(shapeDef, capsuleOf(shape));
+                case BOX -> {
+                    // ⚠️ Box3D has no box primitive: a box is a hull, and a hull is a NEW_OBJECT
+                    // that has to be destroyed with the body rather than rebuilt per tick.
+                    hull = B3Hull.CreateBox(shape.halfExtents.x, shape.halfExtents.y,
+                            shape.halfExtents.z);
+                    yield body.CreateHullShape(shapeDef, hull);
+                }
+            };
+            owners.put(created.GetId(), owner);
+            return new Box3DBody(this, body, created.GetId(), hull);
+        }
+
+        private static B3Capsule capsuleOf(EsShape shape) {
+            // ours is "a radius swept along local Y, halfHeight either way"; Box3D wants the two
+            // segment ends
+            return new B3Capsule(new B3Vec3(0f, -shape.halfHeight, 0f),
+                    new B3Vec3(0f, shape.halfHeight, 0f), shape.radius);
+        }
+
+        @Nullable
+        @Override
+        public Hit castRay(Vector3f origin, Vector3f translation, long maskBits) {
+            if (closed) {
+                return null;
+            }
+            tmpA.Set(origin.x, origin.y, origin.z);
+            tmpB.Set(translation.x, translation.y, translation.z);
+            queryFilter.SetCategoryBits(~0L);
+            queryFilter.SetMaskBits(maskBits);
+            B3RayResult result = world.CastRayClosest(tmpA, tmpB, queryFilter);
+            return hitOf(result);
+        }
+
+        @Nullable
+        @Override
+        public Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation,
+                             Vector3f translation, long maskBits) {
+            if (closed) {
+                return null;
+            }
+            tmpA.Set(origin.x, origin.y, origin.z);
+            tmpB.Set(translation.x, translation.y, translation.z);
+            queryFilter.SetCategoryBits(~0L);
+            queryFilter.SetMaskBits(maskBits);
+            B3ShapeProxy proxy = proxyOf(shape, rotation);
+            try {
+                // initialOverlap = true: a sweep that starts already inside a body has hit it. The
+                // alternative reads as "the sword was inside you when the window opened, so no".
+                return hitOf(world.CastShapeClosest(tmpA, proxy, tmpB, queryFilter, true));
+            } finally {
+                proxy.dispose();
+            }
+        }
+
+        @Override
+        public List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
+                                    long maskBits) {
+            if (closed) {
+                return List.of();
+            }
+            tmpA.Set(origin.x, origin.y, origin.z);
+            queryFilter.SetCategoryBits(~0L);
+            queryFilter.SetMaskBits(maskBits);
+            B3ShapeProxy proxy = proxyOf(shape, rotation);
+            List<Object> found = new ArrayList<>(2);
+            try {
+                collector.into(found, owners);
+                world.OverlapShapeWithCallback(tmpA, proxy, queryFilter, collector);
+            } finally {
+                collector.into(null, null);
+                proxy.dispose();
+            }
+            return found;
+        }
+
+        /**
+         * The one overlap collector, reused.
+         *
+         * <p>⚠️ A fresh callback per query would be a native object per query — the binding's
+         * callbacks are {@code NEW_OBJECT}s, not lambdas — so this is held and re-aimed instead.
+         * Aimed at {@code null} between queries so a stray native call cannot append to a list
+         * somebody else is now reading.
+         */
+        private final Collector collector = new Collector();
+
+        private static final class Collector
+                extends com.github.xpenatan.box3d.B3OverlapResultCallbackEm {
+
+            @Nullable
+            private List<Object> into;
+            @Nullable
+            private Map<Long, Object> owners;
+
+            void into(@Nullable List<Object> into, @Nullable Map<Long, Object> owners) {
+                this.into = into;
+                this.owners = owners;
+            }
+
+            @Override
+            protected boolean ReportShape(long shapeId) {
+                if (into != null && owners != null) {
+                    Object owner = owners.get(shapeId);
+                    if (owner != null) {
+                        into.add(owner);
+                    }
+                }
+                return true;   // keep going: an overlap wants everything, not the nearest
+            }
+        }
+
+        /** The swept/overlapped geometry as Box3D's proxy — a hull plus a rounding radius. */
+        private B3ShapeProxy proxyOf(EsShape shape, Quaternionf rotation) {
+            return switch (shape.kind) {
+                case SPHERE -> new B3ShapeProxy(B3Hull.CreateCube(1.0E-4f), shape.radius);
+                case CAPSULE -> new B3ShapeProxy(
+                        B3Hull.CreateBox(1.0E-4f, shape.halfHeight, 1.0E-4f), shape.radius);
+                case BOX -> new B3ShapeProxy(B3Hull.CreateBox(shape.halfExtents.x,
+                        shape.halfExtents.y, shape.halfExtents.z), 0f);
+            };
+        }
+
+        @Nullable
+        private Hit hitOf(@Nullable B3RayResult result) {
+            if (result == null || result.GetFraction() < 0f) {
+                return null;
+            }
+            Object owner = owners.get(result.GetShapeId());
+            if (owner == null) {
+                return null;   // a shape we no longer know: it was removed between query and answer
+            }
+            B3Vec3 point = result.GetPoint();
+            B3Vec3 normal = result.GetNormal();
+            return new Hit(owner,
+                    new Vector3f(point.GetX(), point.GetY(), point.GetZ()),
+                    new Vector3f(normal.GetX(), normal.GetY(), normal.GetZ()),
+                    result.GetFraction());
+        }
+
+        void forget(long shapeId) {
+            owners.remove(shapeId);
+        }
+
+        @Override
+        public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            owners.clear();
+            world.Destroy();
+        }
+    }
+
+    /** One volume. Its transform is written every tick; its enabled flag is the pose-validity rule. */
+    private static final class Box3DBody implements Body {
+
+        private final Box3DWorld owner;
+        private final B3Body body;
+        private final long shapeId;
+        @Nullable
+        private final B3Hull hull;
+        private final B3Vec3 position = new B3Vec3();
+        private final B3Quat rotation = new B3Quat();
+        private boolean destroyed;
+
+        Box3DBody(Box3DWorld owner, B3Body body, long shapeId, @Nullable B3Hull hull) {
+            this.owner = owner;
+            this.body = body;
+            this.shapeId = shapeId;
+            this.hull = hull;
+        }
+
+        @Override
+        public void setTransform(Vector3f p, Quaternionf q) {
+            if (destroyed) {
+                return;
+            }
+            position.Set(p.x, p.y, p.z);
+            rotation.Set(q.x, q.y, q.z, q.w);
+            body.SetTransform(position, rotation);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            if (destroyed || enabled == body.IsEnabled()) {
+                return;   // Enable/Disable rebuild broad-phase proxies; saying it twice is not free
+            }
+            if (enabled) {
+                body.Enable();
+            } else {
+                body.Disable();
+            }
+        }
+
+        @Override
+        public boolean isEnabled() {
+            return !destroyed && body.IsEnabled();
+        }
+
+        @Override
+        public void close() {
+            if (destroyed) {
+                return;
+            }
+            destroyed = true;
+            owner.forget(shapeId);
+            body.Destroy();
+            if (hull != null) {
+                hull.Destroy();   // NEW_OBJECT, and nothing else will free it
+            }
+        }
+    }
+}
