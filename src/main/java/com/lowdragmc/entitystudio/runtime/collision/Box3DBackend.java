@@ -242,29 +242,41 @@ public final class Box3DBackend implements CollisionBackend {
 
         @Nullable
         @Override
-        public Hit castRay(Vector3f origin, Vector3f translation, long maskBits) {
+        public Hit castRay(Vector3f origin, Vector3f translation, long queryChannel, long targetMask) {
             if (closed) {
                 return null;
             }
             tmpA.Set(origin.x, origin.y, origin.z);
             tmpB.Set(translation.x, translation.y, translation.z);
-            queryFilter.SetCategoryBits(~0L);
-            queryFilter.SetMaskBits(maskBits);
+            aim(queryChannel, targetMask);
             B3RayResult result = world.CastRayClosest(tmpA, tmpB, queryFilter);
             return hitOf(result);
+        }
+
+        /**
+         * Points the reusable filter at one question.
+         *
+         * <p>⚠️ Box3D tests <b>both</b> directions — {@code (a.category & b.mask) && (b.category &
+         * a.mask)} — which is exactly the pair of questions a collision query has: does the volume
+         * respond to this kind of query, and did the query want this kind of volume. Passing
+         * {@code ~0} for the category, as this did at first, throws the first one away and makes
+         * every collider's response table decorative.
+         */
+        private void aim(long queryChannel, long targetMask) {
+            queryFilter.SetCategoryBits(queryChannel);
+            queryFilter.SetMaskBits(targetMask);
         }
 
         @Nullable
         @Override
         public Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation,
-                             Vector3f translation, long maskBits) {
+                             Vector3f translation, long queryChannel, long targetMask) {
             if (closed) {
                 return null;
             }
             tmpA.Set(origin.x, origin.y, origin.z);
             tmpB.Set(translation.x, translation.y, translation.z);
-            queryFilter.SetCategoryBits(~0L);
-            queryFilter.SetMaskBits(maskBits);
+            aim(queryChannel, targetMask);
             if (shape.kind == EsShape.Kind.SPHERE) {
                 // a sphere has no orientation and Box3D has a sweep for it that needs no proxy at
                 // all — the one query shape that allocates nothing
@@ -282,13 +294,12 @@ public final class Box3DBackend implements CollisionBackend {
 
         @Override
         public List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
-                                    long maskBits) {
+                                    long queryChannel, long targetMask) {
             if (closed) {
                 return List.of();
             }
             tmpA.Set(origin.x, origin.y, origin.z);
-            queryFilter.SetCategoryBits(~0L);
-            queryFilter.SetMaskBits(maskBits);
+            aim(queryChannel, targetMask);
             B3ShapeProxy proxy = proxyOf(shape, rotation);
             List<Object> found = new ArrayList<>(2);
             try {

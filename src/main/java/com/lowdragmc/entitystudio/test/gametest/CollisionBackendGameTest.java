@@ -73,6 +73,15 @@ public final class CollisionBackendGameTest {
 
     private static final Quaternionf UPRIGHT = new Quaternionf();
 
+    /**
+     * A query that is nothing in particular.
+     *
+     * <p>The first half of the filter — "does the volume respond to this kind of query" — turned
+     * off, so these tests are about the half they name. The other half is asserted on its own in
+     * {@link #channelsFilterTheQuery}.
+     */
+    private static final long ANY = ~0L;
+
     /** A ray straight down the +X axis from well outside whatever is being tested. */
     private static final Vector3f FROM_X = new Vector3f(-5f, 0f, 0f);
     private static final Vector3f ALONG_X = new Vector3f(10f, 0f, 0f);
@@ -103,14 +112,14 @@ public final class CollisionBackendGameTest {
             CollisionBackend.Body body = world.add(EsShape.sphere(0.5f), hurt(), hurt(), owner);
             body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
 
-            CollisionBackend.Hit hit = world.castRay(FROM_X, ALONG_X, hurt());
+            CollisionBackend.Hit hit = world.castRay(FROM_X, ALONG_X, ANY, hurt());
             assertTrue(helper, "the ray should have found the sphere", hit != null);
             assertEq(helper, "and it is ours, not a native handle", owner, hit.owner());
             // -5 → +5 across a sphere of radius 0.5 at the origin: the surface is at x = -0.5,
             // which is 4.5 of the 10 travelled
             assertEq(helper, "at the sphere's surface", 0.45f, hit.fraction(), 0.02f);
 
-            CollisionBackend.Hit miss = world.castRay(new Vector3f(-5f, 4f, 0f), ALONG_X, hurt());
+            CollisionBackend.Hit miss = world.castRay(new Vector3f(-5f, 4f, 0f), ALONG_X, ANY, hurt());
             assertTrue(helper, "and a ray four blocks above it finds nothing", miss == null);
             body.close();
         }
@@ -136,15 +145,15 @@ public final class CollisionBackendGameTest {
         try (CollisionBackend.World world = backend.createWorld()) {
             CollisionBackend.Body body = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "x");
             body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
-            assertTrue(helper, "hit while enabled", world.castRay(FROM_X, ALONG_X, hurt()) != null);
+            assertTrue(helper, "hit while enabled", world.castRay(FROM_X, ALONG_X, ANY, hurt()) != null);
 
             body.setEnabled(false);
             assertTrue(helper, "and it says so", !body.isEnabled());
             assertTrue(helper, "no hit while disabled",
-                    world.castRay(FROM_X, ALONG_X, hurt()) == null);
+                    world.castRay(FROM_X, ALONG_X, ANY, hurt()) == null);
 
             body.setEnabled(true);
-            assertTrue(helper, "and it comes back", world.castRay(FROM_X, ALONG_X, hurt()) != null);
+            assertTrue(helper, "and it comes back", world.castRay(FROM_X, ALONG_X, ANY, hurt()) != null);
             body.close();
         }
         helper.succeed();
@@ -175,9 +184,22 @@ public final class CollisionBackendGameTest {
             body.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
 
             assertTrue(helper, "a query for its own channel finds it",
-                    world.castRay(FROM_X, ALONG_X, hurt) != null);
+                    world.castRay(FROM_X, ALONG_X, ANY, hurt) != null);
             assertTrue(helper, "a query for another channel does not",
-                    world.castRay(FROM_X, ALONG_X, trigger) == null);
+                    world.castRay(FROM_X, ALONG_X, ANY, trigger) == null);
+
+            // ...and the other direction of the same filter: the volume's own mask decides which
+            // kinds of query may find it, which is what a collider's response table writes
+            CollisionBackend.Body picky =
+                    world.add(EsShape.sphere(0.5f), hurt, trigger, "answers-triggers-only");
+            picky.setTransform(new Vector3f(0f, 3f, 0f), UPRIGHT);
+            Vector3f abovePicky = new Vector3f(-5f, 3f, 0f);
+            assertTrue(helper, "a trigger-flavoured query finds a volume that answers triggers",
+                    world.castRay(abovePicky, ALONG_X, trigger, hurt) != null);
+            assertTrue(helper, "and an attack-flavoured one does not",
+                    world.castRay(abovePicky, ALONG_X,
+                            CollisionChannels.bit(CollisionChannels.ATTACK_ID), hurt) == null);
+            picky.close();
             body.close();
         }
         helper.succeed();
@@ -207,17 +229,17 @@ public final class CollisionBackendGameTest {
 
             // a ray along +X at y = 0.9: inside the upright capsule's straight section
             assertTrue(helper, "upright, the ray at y=0.9 hits it",
-                    world.castRay(new Vector3f(-5f, 0.9f, 0f), ALONG_X, hurt()) != null);
+                    world.castRay(new Vector3f(-5f, 0.9f, 0f), ALONG_X, ANY, hurt()) != null);
             // ...and one at x = 0.9 along +Z misses, because the capsule is thin across
             assertTrue(helper, "upright, a ray 0.9 to the side misses",
-                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), hurt())
+                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), ANY, hurt())
                             == null);
 
             // now lie it down about Z: its length runs along X
             Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
             body.setTransform(new Vector3f(0f, 0f, 0f), onItsSide);
             assertTrue(helper, "on its side, the ray 0.9 to the side now hits",
-                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), hurt())
+                    world.castRay(new Vector3f(0.9f, 0f, -5f), new Vector3f(0f, 0f, 10f), ANY, hurt())
                             != null);
             body.close();
         }
@@ -253,17 +275,17 @@ public final class CollisionBackendGameTest {
             Vector3f atOrigin = new Vector3f(0f, 0f, 0f);
 
             assertTrue(helper, "upright, the stick does not reach 1.2 blocks to the side",
-                    world.overlap(stick, atOrigin, UPRIGHT, hurt()).isEmpty());
+                    world.overlap(stick, atOrigin, UPRIGHT, ANY, hurt()).isEmpty());
 
             Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
             assertEq(helper, "turned flat, its length now lies across the target",
-                    1, world.overlap(stick, atOrigin, onItsSide, hurt()).size());
+                    1, world.overlap(stick, atOrigin, onItsSide, ANY, hurt()).size());
             assertEq(helper, "and it is ours",
-                    "head", world.overlap(stick, atOrigin, onItsSide, hurt()).get(0));
+                    "head", world.overlap(stick, atOrigin, onItsSide, ANY, hurt()).get(0));
 
             // the swept form of the same question: the sweep starts clear and moves onto the target
             CollisionBackend.Hit swept = world.castShape(EsShape.sphere(0.1f),
-                    new Vector3f(-1f, 0f, 0f), UPRIGHT, new Vector3f(4f, 0f, 0f), hurt());
+                    new Vector3f(-1f, 0f, 0f), UPRIGHT, new Vector3f(4f, 0f, 0f), ANY, hurt());
             assertTrue(helper, "a sphere swept along +X finds it", swept != null);
             assertEq(helper, "and reports the target", "head", swept.owner());
             target.close();
@@ -301,7 +323,7 @@ public final class CollisionBackendGameTest {
         box.close();
         sphere.close();
         assertTrue(helper, "a closed world answers nothing rather than reading freed memory",
-                world.castRay(FROM_X, ALONG_X, hurt()) == null);
+                world.castRay(FROM_X, ALONG_X, ANY, hurt()) == null);
         world.close();
         helper.succeed();
     }

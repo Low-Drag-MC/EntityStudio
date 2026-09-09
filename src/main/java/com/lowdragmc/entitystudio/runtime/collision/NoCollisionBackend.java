@@ -67,20 +67,20 @@ public final class NoCollisionBackend implements CollisionBackend {
 
         @Nullable
         @Override
-        public Hit castRay(Vector3f origin, Vector3f translation, long maskBits) {
+        public Hit castRay(Vector3f origin, Vector3f translation, long queryChannel, long targetMask) {
             return null;
         }
 
         @Nullable
         @Override
         public Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation,
-                             Vector3f translation, long maskBits) {
+                             Vector3f translation, long queryChannel, long targetMask) {
             return null;
         }
 
         @Override
         public List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
-                                    long maskBits) {
+                                    long queryChannel, long targetMask) {
             return List.of();
         }
 

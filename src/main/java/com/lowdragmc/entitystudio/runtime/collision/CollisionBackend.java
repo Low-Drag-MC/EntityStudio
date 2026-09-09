@@ -48,21 +48,41 @@ public interface CollisionBackend {
          */
         Body add(EsShape shape, long categoryBits, long maskBits, Object owner);
 
-        /** Casts a ray, nearest hit first, against everything the filter admits. */
+        /**
+         * Casts a ray, nearest hit first, against everything both filters admit.
+         *
+         * <p>⚠️ <b>Two masks, and a query that passes only one of them is half a filter.</b> A hit
+         * needs both directions to agree, exactly as Unreal's does:
+         *
+         * <pre>
+         *   queryChannel &amp; volume.maskBits   — the volume responds to this kind of query
+         *   volume.categoryBits &amp; targetMask — the query wanted this kind of volume
+         * </pre>
+         *
+         * <p>Without the first, a collider's response table has no effect on anything: every query
+         * would admit every volume that merely wanted admitting, and "this hurt box ignores camera
+         * traces" would be a setting that did nothing. That was true here until a test asked for it
+         * from the other side.
+         *
+         * @param queryChannel what is doing the asking — a sword's {@code es:attack}. {@code ~0} for
+         *                     a query that is nothing in particular and wants no response filtering.
+         * @param targetMask   which channels of volume to consider — an attack looking for
+         *                     {@code es:hurt}
+         */
         @Nullable
-        Hit castRay(Vector3f origin, Vector3f translation, long maskBits);
+        Hit castRay(Vector3f origin, Vector3f translation, long queryChannel, long targetMask);
 
         /**
          * Sweeps a shape along {@code translation} — what an attack window does between two poses,
-         * so a fast swing cannot step over a body.
+         * so a fast swing cannot step over a body. Filtered as {@link #castRay}.
          */
         @Nullable
         Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation, Vector3f translation,
-                      long maskBits);
+                      long queryChannel, long targetMask);
 
-        /** Everything the shape overlaps where it stands. */
+        /** Everything the shape overlaps where it stands. Filtered as {@link #castRay}. */
         java.util.List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
-                                       long maskBits);
+                                       long queryChannel, long targetMask);
 
         @Override
         void close();
