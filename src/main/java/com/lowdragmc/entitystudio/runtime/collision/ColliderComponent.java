@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -263,11 +264,9 @@ public class ColliderComponent extends ESComponent {
     private final transient Matrix4f local = new Matrix4f();
 
     /**
-     * Follows the object, every tick, on both sides.
-     *
-     * <p>{@link #updateTick} rather than {@link #updateFrame}: a hit is decided by the server, which
-     * has no frames, and a client that placed its volumes on a different clock from the server's
-     * would be predicting against a shape the server never had.
+     * Follows the object, every tick, on both sides. This is the placement everything else agrees
+     * with: the server has no other, and a client that predicted against a different one would be
+     * predicting a shape the server never had.
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -276,31 +275,94 @@ public class ColliderComponent extends ESComponent {
             release();
             return;
         }
-        // ⚠️ The filter is fixed when the volume is made, so a change to either half of it has to
-        // remake the volume. Without this, editing the response table in the Inspector — or a
-        // script switching a hurt box off a channel — changes the numbers this component reports
-        // and nothing about what the world actually finds. Recreation only happens on a change, so
-        // a collider nobody is editing costs the two comparisons below.
+        ensureVolume(level);
+        writeTransform(1f);
+    }
+
+    /**
+     * <b>Moves the volume to where the body is being drawn</b> — the client only; a dedicated
+     * server never calls this.
+     *
+     * <p>Not a replacement for {@link #updateTick} and deliberately not: below twenty frames a
+     * second a tick can contain no frame at all, so the tick is the floor. What this adds is that
+     * between two ticks the volume follows the pose the client is actually evaluating (which it does
+     * per frame) and the position the body is actually drawn at — so a debug wireframe sits on the
+     * model rather than three frames behind it, and a client-side check agrees with what the player
+     * can see.
+     *
+     * <p>A frame's placement is interpolated and is nobody's authority. Anything that needs the
+     * authoritative one asks {@link #syncNow()}, which recomputes at the tick.
+     */
+    @Override
+    public void updateFrame(float deltaSeconds) {
+        if (volume != null) {
+            writeTransform(FrameTime.partialTicks());
+        }
+    }
+
+    /**
+     * <b>Puts this volume where it belongs right now</b>, before somebody asks it a question.
+     *
+     * <p>⚠️ Why a query has to pull rather than trust the tick order: a collider ticks <i>after</i>
+     * the animation that moves it ({@code TickOrder.COLLISION} = 200), and the things that ask it
+     * questions run earlier — a script component ticks at {@code DEFAULT} = 0, and an attack notify
+     * fires from inside the animation update itself. Both are before 200, so without this every
+     * query would be answered against <b>last tick's</b> volume: a hurt box permanently one tick
+     * behind the blade, which nobody notices standing still and everybody feels in a fight.
+     *
+     * <p>⚠️ <b>Unconditional, rather than skipped when this tick already placed it.</b> Keying that
+     * on {@code level.getGameTime()} was the obvious version and it is a trap: a test that drives
+     * ticks by hand does not advance game time, so the guard would make this a no-op there and the
+     * component would behave differently under test than in the game — this project's own list of
+     * ways to be green without testing anything. Recomputing is three matrix multiplies and one
+     * native write, which is not worth a stamp that can lie.
+     */
+    public void syncNow() {
+        Level level = level();
+        if (level == null) {
+            return;
+        }
+        ensureVolume(level);
+        writeTransform(1f);
+    }
+
+    /**
+     * Makes sure there is a volume, and that its filter is the one the component currently says.
+     *
+     * <p>⚠️ The filter is fixed when the volume is made, so a change to either half of it has to
+     * remake the volume. Without this, editing the response table in the Inspector — or a script
+     * switching a hurt box off a channel — changes the numbers this component reports and nothing
+     * about what the world actually finds. Recreation only happens on a change, so a collider
+     * nobody is editing costs the two comparisons below.
+     */
+    private void ensureVolume(Level level) {
         long wantChannel = channelBit();
         long wantMask = queryMask();
-        if (volume == null || registeredIn != level
-                || registeredChannel != wantChannel || registeredMask != wantMask) {
-            release();
-            long bit = wantChannel;
-            if (bit == 0L) {
-                // an asset naming a channel nothing registered: inert, and said once rather than
-                // every tick. Zero would match nothing anyway; this is so somebody can find out why
-                WarnOnce.warn("collider-channel-" + channel,
-                        "[es] collider names channel '{}', which nothing registered — it will never "
-                                + "be found. Registered: {}", channel, CollisionChannels.ids());
-                return;
-            }
-            volume = CollisionWorld.of(level).add(shape, bit, wantMask, this);
-            registeredIn = level;
-            registeredChannel = wantChannel;
-            registeredMask = wantMask;
+        if (volume != null && registeredIn == level
+                && registeredChannel == wantChannel && registeredMask == wantMask) {
+            return;
         }
-        if (!placeInWorld(world)) {
+        release();
+        if (wantChannel == 0L) {
+            // an asset naming a channel nothing registered: inert, and said once rather than every
+            // tick. Zero would match nothing anyway; this is so somebody can find out why
+            WarnOnce.warn("collider-channel-" + channel,
+                    "[es] collider names channel '{}', which nothing registered — it will never "
+                            + "be found. Registered: {}", channel, CollisionChannels.ids());
+            return;
+        }
+        volume = CollisionWorld.of(level).add(shape, wantChannel, wantMask, this);
+        registeredIn = level;
+        registeredChannel = wantChannel;
+        registeredMask = wantMask;
+    }
+
+    /** Computes this collider's place and writes it, or takes the volume out of the world. */
+    private void writeTransform(float partialTicks) {
+        if (volume == null) {
+            return;
+        }
+        if (!placeInWorld(world, partialTicks)) {
             volume.setEnabled(false);
             return;
         }
@@ -317,7 +379,7 @@ public class ColliderComponent extends ESComponent {
      * before every write rather than cached, because "is this bone being posed" changes on the tick
      * a montage starts and ends, which is precisely when a hit matters.
      */
-    private boolean placeInWorld(Matrix4f dest) {
+    private boolean placeInWorld(Matrix4f dest, float partialTicks) {
         ESObject owner = owner();
         PrefabInstance tree = tree();
         if (owner == null || tree == null || tree.host() == null) {
@@ -326,9 +388,9 @@ public class ColliderComponent extends ESComponent {
         if (owner.transform().isBoundToJoint() && !owner.transform().isDrivenByPose()) {
             return false;   // a reference pose is a matrix, not a place
         }
-        // ⚠️ At the tick, not at a partial tick. Both sides have to agree on where this volume was,
-        // and a server has no partial ticks to agree about.
-        tree.hostToWorld(dest, 1f).mul(owner.transform().localToWorld());
+        // ⚠️ 1 from the tick path, and only the frame path passes anything else — see updateFrame.
+        // Both sides have to agree on where this volume was, and a server has no partial ticks.
+        tree.hostToWorld(dest, partialTicks).mul(owner.transform().localToWorld());
         // YXZ, the order the rest of this project turns things in
         localTurn.identity()
                 .rotateY((float) Math.toRadians(rotation.y))

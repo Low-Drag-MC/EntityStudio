@@ -150,6 +150,13 @@ class ESCommonComponentsTest {
      *   <li>{@code player_input} runs the handlers an author put on the frame clock — the camera and
      *       anything else whose rate is the display's. ⚠️ Added deliberately when the input clocks
      *       were separated; a script with no frame entries costs one {@code isEmpty()}.</li>
+     *   <li>{@code collider} moves its query volume to where the body is being <b>drawn</b>. ⚠️ An
+     *       addition, not a move: the tick placement is still the authoritative one and is what every
+     *       query and the whole server use. This is so that between two ticks the volume follows the
+     *       pose the client is evaluating (which it does per frame) — a debug wireframe on the model
+     *       instead of three frames behind it. The default {@code WHEN_DRAWN} visibility is the right
+     *       one here for once: a body nobody drew needs no draw-accurate volume, and it falls back to
+     *       the tick placement, which is correct rather than degraded.</li>
      * </ul>
      */
     @Test
@@ -162,7 +169,7 @@ class ESCommonComponentsTest {
                 framing.add(type.id());
             }
         }
-        assertEquals(List.of("animation", "animation_blueprint", "player_input"),
+        assertEquals(List.of("animation", "animation_blueprint", "collider", "player_input"),
                 framing.stream().sorted().toList());
     }
 

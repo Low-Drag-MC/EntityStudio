@@ -78,6 +78,10 @@ public final class ESClientRuntime {
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFxPlayback.INSTANCE);
+                // and how far into the tick a frame is, for the components that move on the frame
+                // clock and are common code. A dedicated server installs nothing and gets 1.
+                com.lowdragmc.entitystudio.runtime.prefab.FrameTime.install(
+                        com.lowdragmc.entitystudio.client.fx.ClientFrames::partialTicks);
             });
         }
 

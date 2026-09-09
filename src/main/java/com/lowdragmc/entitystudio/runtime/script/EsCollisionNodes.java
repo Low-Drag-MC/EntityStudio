@@ -134,6 +134,13 @@ public final class EsCollisionNodes {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             ColliderComponent volume = colliderOf(ctx, context, "Overlap Collider");
             List<Entity> found = new ArrayList<>(1);
+            if (volume != null) {
+                // ⚠️ Before asking, not after. A collider ticks after the animation that moves it,
+                // and this node runs earlier — from a script component at DEFAULT order, or from an
+                // attack notify fired inside the animation update. Without the pull, every swing
+                // would be tested against last tick's blade.
+                volume.syncNow();
+            }
             if (volume != null && volume.isInWorld()) {
                 Entity host = volume.host();
                 Level level = host == null ? null : host.level();

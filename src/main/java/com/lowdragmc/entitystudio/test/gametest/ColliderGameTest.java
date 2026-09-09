@@ -255,6 +255,46 @@ public final class ColliderGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A query that arrives before the collider's own tick still gets this tick's place.</b>
+     *
+     * <p>The ordering this fixes is real and invisible: a collider ticks at {@code COLLISION} = 200,
+     * <i>after</i> the animation that moves it — and everything that asks it questions runs earlier.
+     * A script component ticks at {@code DEFAULT} = 0; an attack notify fires from inside the
+     * animation update. Both are before 200, so a query that trusted the tick order would be
+     * answered against last tick's blade, every time, for ever.
+     *
+     * <p>Asserted in both directions on purpose: stale first, fresh after the pull. Only the second
+     * half would pass against a component that simply re-placed on every call for no reason.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aQueryBeforeTheColliderTicksStillSeesThisTicksPlace(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
+        ColliderComponent collider = mounted(helper, pig, c -> {
+        });
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "placed where it started", rayAt(pig, 1.0, ANY, hurt()) != null);
+
+        // the body has moved this tick; the collider's own tick has not run yet
+        pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 3);
+
+        assertTrue(helper, "and until something asks, the volume is still where it was",
+                rayAt(pig, 1.0, ANY, hurt()) == null);
+
+        collider.syncNow();   // what a script node does before querying
+
+        assertTrue(helper, "the pull brings it to where the body is now",
+                rayAt(pig, 1.0, ANY, hurt()) != null);
+        helper.succeed();
+    }
+
+    /**
      * <b>Destroying the tree takes its volumes out of the world</b>, and the world survives it.
      *
      * <p>The lifetime half of rule two. A volume left behind is a hit box belonging to an entity
