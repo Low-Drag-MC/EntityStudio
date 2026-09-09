@@ -15,7 +15,7 @@ package com.lowdragmc.entitystudio.core.collision;
  */
 public enum ChannelResponse {
 
-    /** Not seen at all. The default for every pair nobody spoke about. */
+    /** Not seen at all — invisible to that channel's queries, and it to this volume. */
     IGNORE,
 
     /** Reported, and the query carries on past it. What a hurt box wants from an attack. */

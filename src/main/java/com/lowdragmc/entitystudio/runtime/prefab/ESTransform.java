@@ -160,6 +160,20 @@ public final class ESTransform implements ITransform, IConfigurable {
         return livePose() != null;
     }
 
+    /**
+     * True when this object <b>is a joint</b> of some rig, whether or not anything is posing it.
+     *
+     * <p>The difference from {@link #isDrivenByPose()} is the whole of the question "is this
+     * object's position real right now": a bound joint with no live pose falls back to its reference
+     * pose, which is a perfectly good matrix and completely wrong as a place to be. A collider needs
+     * to tell those apart — a hurt box left at the bind pose is a sword an arrow hits where the
+     * sword is not (doc 28 §5.4) — and {@code isDrivenByPose} alone cannot, because it is also false
+     * for every object that was never a joint at all.
+     */
+    public boolean isBoundToJoint() {
+        return jointSource != null && jointIndex >= 0;
+    }
+
     @Nullable
     private ModelPose livePose() {
         if (jointSource == null || jointIndex < 0) {

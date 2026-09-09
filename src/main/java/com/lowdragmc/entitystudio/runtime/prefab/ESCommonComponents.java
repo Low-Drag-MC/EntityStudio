@@ -87,6 +87,14 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent::new)
                 .category(ESComponentType.MOVEMENT));
+        // A query volume — layer two, and any number of them (doc 28 §2). Ticks on both sides,
+        // after the pose it follows, and never takes part in walking: terrain collision is the one
+        // body_shape box going through Entity.move and no collider is in it.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.collision.ColliderComponent::new)
+                .category(ESComponentType.COLLISION)
+                .tickOrder(ESComponentType.TickOrder.COLLISION));
         // Input producers. Both sides, including the keyboard one: it holds numbers and produces a
         // request, and the object that reads a KeyMapping is somewhere else entirely. Registering
         // it on the client alone would mean a dedicated server silently dropped the component — and

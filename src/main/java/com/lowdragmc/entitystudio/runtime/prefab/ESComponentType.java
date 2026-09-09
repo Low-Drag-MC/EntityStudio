@@ -46,6 +46,12 @@ public final class ESComponentType {
     public static final String ANIMATION = "es.category.animation";
     public static final String MOVEMENT = "es.category.movement";
     public static final String CONTROL = "es.category.control";
+    /**
+     * Query volumes. <b>Not movement</b>, and its own category for that reason: the one box that
+     * moves a body is {@code body_shape} and lives under Movement, while everything a collider does
+     * is answer questions (doc 28 §2).
+     */
+    public static final String COLLISION = "es.category.collision";
 
     /**
      * Where a kind of component sits in a tick, lower first — Unreal's {@code ETickingGroup} with the
@@ -68,6 +74,15 @@ public final class ESComponentType {
         public static final int DEFAULT = 0;
         /** Anything that reads the result: blueprints, and whatever a pose feeds. */
         public static final int ANIMATION = 100;
+        /**
+         * Query volumes, which follow a bone and therefore run after the pose that moved it.
+         *
+         * <p>⚠️ After {@link #ANIMATION} rather than beside it, and the difference is a whole tick:
+         * a collider that read the pose before it was evaluated would be a hurt box permanently one
+         * tick behind the thing it belongs to — which nobody would see standing still and everybody
+         * would feel in a fight.
+         */
+        public static final int COLLISION = 200;
 
         private TickOrder() {
         }

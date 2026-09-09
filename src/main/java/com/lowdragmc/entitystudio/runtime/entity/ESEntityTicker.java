@@ -129,6 +129,10 @@ public final class ESEntityTicker {
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof net.minecraft.world.level.Level level) {
             ESLevelRuntime.unload(level);
+            // ⚠️ Here rather than in its own handler, so the two cannot get out of step — and
+            // because this one owns NATIVE memory: a level whose collision world is not released
+            // leaks off-heap, where no heap dump will name this mod.
+            com.lowdragmc.entitystudio.runtime.collision.CollisionWorld.unload(level);
         }
     }
 }

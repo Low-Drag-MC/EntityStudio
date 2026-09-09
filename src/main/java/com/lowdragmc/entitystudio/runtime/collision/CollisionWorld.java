@@ -1,0 +1,306 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * <b>The query volumes of one level, on one side</b> — doc 28 §6.
+ *
+ * <p>Layer two of the three shapes. The body's own box is layer one and belongs to the entity
+ * ({@code BodyShapeComponent}); this is every <i>other</i> volume a body carries — a hurt box on a
+ * head, the swept arc of a claw, a trigger region — none of which ever blocks movement. Unreal
+ * draws the line in the same place: the capsule a character walks with is one shape, and the mesh's
+ * bodies are a separate, query-only affair.
+ *
+ * <h2>One world per level per side, and it is persistent</h2>
+ *
+ * <p>Not rebuilt per query. The broad-phase tree is what makes "what did this ray hit" cost a
+ * descent rather than a scan over every volume in the level, and a tree is only worth having if it
+ * survives between questions. A body's transform is written when it moves; the tree updates itself
+ * on that write, and nothing is ever stepped (see {@link Box3DBackend}).
+ *
+ * <p>Both sides have one. Hits are decided by the server, so a server that had no volumes would be
+ * a server that could not answer the only question that matters; a client has one because it
+ * predicts, and because the editor draws them.
+ *
+ * <h2>⚠️ Three rules, all of them here rather than in each caller</h2>
+ *
+ * <ol>
+ *   <li><b>A volume with nowhere to be is switched off, not left behind.</b> A collider bound to a
+ *       bone has no world position until something has posed that bone — on a dedicated server that
+ *       is most of the time. The alternative is a hurt box sitting at the bind pose, and an arrow
+ *       that hits a sword which is not there. {@link Volume#setEnabled} is that switch, and
+ *       {@code ColliderComponent} flips it from whether the locator answered.</li>
+ *   <li><b>The lifecycle is central.</b> A level that unloads takes its volumes with it
+ *       ({@link #unload}) — the same discipline, in the same event, as {@code ESLevelRuntime}, and
+ *       for a sharper reason: these handles own native memory, and a leaked one is not collectable
+ *       by anything the JVM knows about.</li>
+ *   <li><b>Writes happen on the level's own thread.</b> Poses are evaluated in parallel in this
+ *       project, so "write the volume where the bone is" is exactly the line somebody will one day
+ *       move onto a worker. A native world is not safe against that, and the failure is not a wrong
+ *       answer — it is a process that disappears. So a write from the wrong thread is refused and
+ *       said once, rather than being allowed to be intermittently fatal.</li>
+ * </ol>
+ */
+public final class CollisionWorld {
+
+    /**
+     * One per level. Identity is the right key and {@code Level} does not override {@code equals},
+     * so the concurrent map is identity-keyed already — the same arrangement as
+     * {@code ESLevelRuntime}, whose note on why a weak key would buy nothing applies here too.
+     */
+    private static final Map<Level, CollisionWorld> WORLDS = new ConcurrentHashMap<>();
+
+    @Nullable
+    private static CollisionBackend backend;
+
+    /**
+     * The backend this machine has, decided once.
+     *
+     * <p>{@link Box3DBackend} when its natives loaded, and {@link NoCollisionBackend} when they did
+     * not — which is a supported state rather than a failure, because the bindings ship no
+     * linux-arm64 build and that is an ordinary machine to run a server on.
+     */
+    public static synchronized CollisionBackend backend() {
+        if (backend == null) {
+            Box3DBackend box3d = new Box3DBackend();
+            backend = box3d.isAvailable() ? box3d
+                    : new NoCollisionBackend("no Box3D native loaded for this platform");
+        }
+        return backend;
+    }
+
+    /** Whether volumes on this machine can actually be queried. */
+    public static boolean isAvailable() {
+        return backend().isAvailable();
+    }
+
+    private final Level level;
+    private final CollisionBackend.World world;
+    /**
+     * The thread that made this world — the level's own.
+     *
+     * <p>Taken rather than named, because the two sides name it differently and the rule is the
+     * same on both: a level is ticked by one thread, this is created from that tick, and everything
+     * else has to be on it.
+     */
+    private final Thread thread;
+    private int volumes;
+    private boolean closed;
+
+    private CollisionWorld(Level level) {
+        this.level = level;
+        this.thread = Thread.currentThread();
+        CollisionBackend.World made = backend().createWorld();
+        // ⚠️ The backend is allowed to answer null for "not me" and Box3D does when its natives are
+        // missing. It should not be reachable — backend() only picks Box3D when it says it is
+        // available — but a null here would be an NPE at the first query rather than a level with
+        // no volumes, which is the answer this project already has a name for.
+        this.world = made != null ? made : new NoCollisionBackend.EmptyWorld();
+    }
+
+    /** This level's world, made on first use. */
+    public static CollisionWorld of(Level level) {
+        return WORLDS.computeIfAbsent(level, CollisionWorld::new);
+    }
+
+    /**
+     * This level's world if anything ever made one; null otherwise.
+     *
+     * <p>What a <i>query</i> asks. A level in which nothing has ever placed a volume has no world
+     * and needs none, and building one to be told it is empty is how a feature nobody uses starts
+     * costing something.
+     */
+    @Nullable
+    public static CollisionWorld existing(Level level) {
+        return WORLDS.get(level);
+    }
+
+    /**
+     * A level that unloaded takes its volumes with it.
+     *
+     * <p>⚠️ <b>The only thing that removes an entry</b>, which makes it the one call standing
+     * between us and leaked native memory — memory no heap dump will attribute to this mod. Fired
+     * from the same handler as {@code ESLevelRuntime.unload}, so the two cannot get out of step.
+     */
+    public static void unload(Level level) {
+        CollisionWorld found = WORLDS.remove(level);
+        if (found != null) {
+            found.close();
+        }
+    }
+
+    /** Every level's world dropped — leaving a world, and what a test resets between cases. */
+    public static void unloadAll() {
+        for (Level level : List.copyOf(WORLDS.keySet())) {
+            unload(level);
+        }
+    }
+
+    public Level level() {
+        return level;
+    }
+
+    /** How many volumes this level is holding. Nothing in production reads it; a test and a debug overlay do. */
+    public int volumeCount() {
+        return volumes;
+    }
+
+    /**
+     * Whether the caller is on the thread that owns this world, having said so once if it is not.
+     *
+     * @param what what the caller was about to do, for the one log line
+     */
+    private boolean onOurThread(String what) {
+        if (Thread.currentThread() == thread) {
+            return true;
+        }
+        WarnOnce.warn("collision-thread",
+                "[es] {} from {} instead of the level's own thread ({}) — refused. A native "
+                        + "collision world is not safe against concurrent writes, and the failure "
+                        + "mode is a dead process rather than a wrong answer.",
+                what, Thread.currentThread().getName(), thread.getName());
+        return false;
+    }
+
+    /**
+     * Places a volume in this world.
+     *
+     * @param categoryBits what this volume <i>is</i> — one {@code CollisionChannels} bit
+     * @param maskBits     what may find it
+     * @param owner        handed straight back by a query that hits it; a collider component
+     */
+    public Volume add(EsShape shape, long categoryBits, long maskBits, Object owner) {
+        if (closed || !onOurThread("placing a collider")) {
+            return DEAD;
+        }
+        volumes++;
+        return new Volume(this, world.add(shape, categoryBits, maskBits, owner));
+    }
+
+    /**
+     * The nearest volume a ray meets, or null. {@code translation} is the whole ray, not a
+     * direction.
+     *
+     * @param queryChannel what is asking — a sword's {@code es:attack}, so that a volume ignoring
+     *                     that channel is not found. {@code ~0} to be nothing in particular.
+     * @param targetMask   which channels of volume are wanted — an attack looking for
+     *                     {@code es:hurt}
+     */
+    @Nullable
+    public CollisionBackend.Hit castRay(Vector3f origin, Vector3f translation,
+                                        long queryChannel, long targetMask) {
+        if (closed || !onOurThread("casting a ray")) {
+            return null;
+        }
+        return world.castRay(origin, translation, queryChannel, targetMask);
+    }
+
+    /** The nearest volume a swept shape meets, or null. The shape's own rotation is honoured. */
+    @Nullable
+    public CollisionBackend.Hit castShape(EsShape shape, Vector3f origin, Quaternionf rotation,
+                                          Vector3f translation, long queryChannel, long targetMask) {
+        if (closed || !onOurThread("sweeping a shape")) {
+            return null;
+        }
+        return world.castShape(shape, origin, rotation, translation, queryChannel, targetMask);
+    }
+
+    /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
+    public List<Object> overlap(EsShape shape, Vector3f origin, Quaternionf rotation,
+                                long queryChannel, long targetMask) {
+        if (closed || !onOurThread("overlapping a shape")) {
+            return List.of();
+        }
+        return world.overlap(shape, origin, rotation, queryChannel, targetMask);
+    }
+
+    private void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        // ⚠️ Not conditional on the thread. This runs from the unload event, which is the level's
+        // thread; refusing it if it somehow were not would leak the native world instead, which is
+        // the worse of the two failures.
+        world.close();
+        volumes = 0;
+        EntityStudio.LOGGER.debug("[es] collision world released for {}", level.dimension().location());
+    }
+
+    /**
+     * One volume, and the writes it accepts.
+     *
+     * <p>A handle rather than the backend's own, so that the thread rule is enforced at the write
+     * that will actually be moved onto a worker one day — following a bone is the hot one — rather
+     * than only where a volume is created.
+     */
+    public static final class Volume implements AutoCloseable {
+
+        @Nullable
+        private final CollisionWorld owner;
+        @Nullable
+        private final CollisionBackend.Body body;
+        private boolean closed;
+
+        private Volume(@Nullable CollisionWorld owner, @Nullable CollisionBackend.Body body) {
+            this.owner = owner;
+            this.body = body;
+        }
+
+        /** Where the volume is now, in level space. */
+        public void setTransform(Vector3f position, Quaternionf rotation) {
+            if (closed || body == null || !owner.onOurThread("moving a collider")) {
+                return;
+            }
+            body.setTransform(position, rotation);
+        }
+
+        /**
+         * Whether this volume takes part in queries at all — rule one.
+         *
+         * <p>Off is the honest answer for a collider whose bone has not been posed: a volume that
+         * cannot say where it is must not be found anywhere.
+         */
+        public void setEnabled(boolean enabled) {
+            if (closed || body == null || !owner.onOurThread("enabling a collider")) {
+                return;
+            }
+            body.setEnabled(enabled);
+        }
+
+        public boolean isEnabled() {
+            return !closed && body != null && body.isEnabled();
+        }
+
+        @Override
+        public void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            if (body != null) {
+                body.close();
+            }
+            if (owner != null) {
+                owner.volumes--;
+            }
+        }
+    }
+
+    /**
+     * What a caller gets when there was no world to put a volume in — a closed level, or a write
+     * from the wrong thread. Accepts everything and holds nothing, so a caller never has to decide
+     * what to do about it.
+     */
+    private static final Volume DEAD = new Volume(null, null);
+}
