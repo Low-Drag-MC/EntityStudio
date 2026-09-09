@@ -343,6 +343,31 @@ public class ColliderComponent extends ESComponent {
     private final transient Quaternionf localTurn = new Quaternionf();
 
     /**
+     * Whether this volume is in the world right now — see the class note on unposed joints.
+     *
+     * <p>False also means {@link #worldPosition()} is stale, which is why a query built on this
+     * volume asks here first rather than sweeping from wherever it last was.
+     */
+    public boolean isInWorld() {
+        return volume != null && volume.isEnabled();
+    }
+
+    /**
+     * Where this volume was last put, in level space — the same value the backend has.
+     *
+     * <p>Live and reused, not a copy: this is read once per query by a script node, on the tick
+     * thread, immediately after {@link #updateTick} wrote it. Anything keeping it must copy.
+     */
+    public Vector3f worldPosition() {
+        return position;
+    }
+
+    /** How it is turned, in level space. Live and reused — see {@link #worldPosition()}. */
+    public Quaternionf worldRotation() {
+        return orientation;
+    }
+
+    /**
      * The entity this volume belongs to, or null for a tree riding nothing — an editor preview.
      *
      * <p>What a query hands back instead of a native handle: "who did I hit" is an entity question,

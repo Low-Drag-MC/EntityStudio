@@ -1,0 +1,222 @@
+package com.lowdragmc.entitystudio.runtime.script;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionQueries;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
+import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
+import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>What a script asks the query layer</b> — doc 28 §6, at the level an author works in.
+ *
+ * <h2>An attack volume is a collider, so a swing asks its own collider</h2>
+ *
+ * <p>{@link OverlapCollider} takes no shape pins, and that is the design rather than an economy: the
+ * blade's arc is authored as a {@code collider} on the blade's bone, with the channel and the
+ * response table an author already filled in, and it is already in the world following that bone.
+ * Asking it what it currently touches needs no second description of the same shape — which is
+ * Unreal's arrangement too, where an {@code AnimNotifyState} sweeps the weapon's own collision
+ * primitive rather than one typed into the notify.
+ *
+ * <p>{@link Trace} is the other shape of question: a line between two points, for the cases with no
+ * volume of their own — an arrow's flight, a camera looking for something in the way, a check that
+ * there is line of sight.
+ *
+ * <h2>⚠️ Asking is not deciding</h2>
+ *
+ * <p>Both run wherever the script runs, both sides included, because a client predicting its own
+ * swing has to be able to ask. <b>Acting</b> on the answer — damage, knockback, anything another
+ * player can see — is the server's, and a graph that applies damage from a client's answer is a
+ * graph that lets a client decide everyone else's health. The usual {@code Has Authority} gate
+ * belongs between the question and the consequence, not around the question.
+ */
+public final class EsCollisionNodes {
+
+    public static final String GROUP = "es_collision";
+
+    private EsCollisionNodes() {
+    }
+
+    public static void init() {
+    }
+
+    /**
+     * The collider a node acts on: the wired component when it is one, else the first on the target
+     * object (unwired: the owner).
+     */
+    @Nullable
+    private static ColliderComponent colliderOf(ExecContext ctx, @Nullable ScriptContext context,
+                                                String node) {
+        ESComponent given = ctx.getInput("collider", ESComponent.class, null);
+        if (given != null) {
+            return given instanceof ColliderComponent collider ? collider : null;
+        }
+        ESObject target = ScriptTargets.of(ctx, context, node);
+        if (target == null) {
+            return null;
+        }
+        for (ESComponent component : target.components()) {
+            if (component instanceof ColliderComponent collider) {
+                return collider;
+            }
+        }
+        return null;
+    }
+
+    private static String channel(ExecContext ctx, String port, String fallback) {
+        String value = ctx.getInput(port, String.class, fallback);
+        return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private static Vector3f vec(ExecContext ctx, String port) {
+        Vector3f value = ctx.getInput(port, Vector3f.class, null);
+        return value == null ? new Vector3f() : value;
+    }
+
+    private static boolean flag(ExecContext ctx, String port) {
+        Boolean value = ctx.getInput(port, Boolean.class, false);
+        return value != null && value;
+    }
+
+    private static final Quaternionf UPRIGHT = new Quaternionf();
+
+    // ---- the two questions ----
+
+    /**
+     * <b>Everything an attack volume is touching right now.</b>
+     *
+     * <p>Called from inside a montage's attack window, once a tick, with the blade's own collider.
+     * Answers nothing while the volume is out of the world — a bone-mounted collider outside a
+     * posed window, which on a server is most of the time and is exactly the state
+     * {@code ServerPoseEvaluation} decides.
+     */
+    @NodeAttribute(name = "es_overlap_collider", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class OverlapCollider extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The volume to ask with; unwired, the first collider on the target (unwired: the owner). */
+        @InputPort
+        public ESComponent collider;
+        @InputPort
+        public ESObject target;
+        /** What kind of volume to look for. The other body's hurt boxes, ordinarily. */
+        @InputPort
+        public String targetChannel = CollisionChannels.HURT_ID;
+        /** Off, so a swing does not begin by hitting the body it is swung from. */
+        @InputPort
+        public boolean includeSelf = false;
+        @OutputPort
+        public List<Entity> entities;
+        /** False when nothing was touched — <b>and</b> when the volume was not in the world at all. */
+        @OutputPort
+        public boolean hit;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ColliderComponent volume = colliderOf(ctx, context, "Overlap Collider");
+            List<Entity> found = new ArrayList<>(1);
+            if (volume != null && volume.isInWorld()) {
+                Entity host = volume.host();
+                Level level = host == null ? null : host.level();
+                if (level != null) {
+                    found.addAll(CollisionQueries.overlap(level, volume.shape(),
+                            volume.worldPosition(), volume.worldRotation(),
+                            volume.channel(), channel(ctx, "targetChannel", CollisionChannels.HURT_ID),
+                            flag(ctx, "includeSelf") ? null : host));
+                }
+            }
+            ctx.setOutput("entities", found);
+            ctx.setOutput("hit", !found.isEmpty());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>A line between two points, and what is in the way.</b>
+     *
+     * <p>Everything met is reported in order; the first volume whose response to {@code queryChannel}
+     * is {@code Block} ends the trace and comes out of {@code blocker}. An arrow that should not
+     * pass through a shield and a camera that should not see through a wing are the same question.
+     */
+    @NodeAttribute(name = "es_trace", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class Trace extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Both ends, in world space. */
+        @InputPort
+        public Vector3f from;
+        @InputPort
+        public Vector3f to;
+        /** What the trace <i>is</i>, which is what each volume's response table answers about. */
+        @InputPort
+        public String queryChannel = CollisionChannels.ATTACK_ID;
+        @InputPort
+        public String targetChannel = CollisionChannels.HURT_ID;
+        @InputPort
+        public boolean includeSelf = false;
+        /** Everything met, nearest first — including whatever blocked it. */
+        @OutputPort
+        public List<Entity> entities;
+        /** The one that stopped the trace, or null when nothing did. */
+        @OutputPort
+        public Entity blocker;
+        /** Where the trace first met something. Zero when it met nothing. */
+        @OutputPort
+        public Vector3f point;
+        @OutputPort
+        public boolean hit;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            Entity self = context == null ? null : context.hostEntity();
+            List<Entity> entities = new ArrayList<>(1);
+            Entity blocker = null;
+            Vector3f point = new Vector3f();
+            if (self != null) {
+                List<CollisionQueries.Contact> contacts = CollisionQueries.cast(self.level(), null,
+                        vec(ctx, "from"), UPRIGHT, vec(ctx, "to"),
+                        channel(ctx, "queryChannel", CollisionChannels.ATTACK_ID),
+                        channel(ctx, "targetChannel", CollisionChannels.HURT_ID),
+                        flag(ctx, "includeSelf") ? null : self);
+                for (CollisionQueries.Contact contact : contacts) {
+                    if (contact.entity() != null && !entities.contains(contact.entity())) {
+                        entities.add(contact.entity());
+                    }
+                }
+                CollisionQueries.Contact first = CollisionQueries.first(contacts);
+                if (first != null) {
+                    point.set(first.point());
+                }
+                CollisionQueries.Contact stopped = CollisionQueries.blocker(contacts);
+                blocker = stopped == null ? null : stopped.entity();
+            }
+            ctx.setOutput("entities", entities);
+            ctx.setOutput("blocker", blocker);
+            ctx.setOutput("point", point);
+            ctx.setOutput("hit", !entities.isEmpty());
+            ctx.flow("next");
+        }
+    }
+}
