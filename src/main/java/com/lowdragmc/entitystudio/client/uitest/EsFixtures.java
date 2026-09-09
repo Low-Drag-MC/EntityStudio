@@ -1133,6 +1133,32 @@ public final class EsFixtures {
         return writePrefab("FxSubject", root);
     }
 
+    /**
+     * A body carrying one capsule collider, a block above its feet.
+     *
+     * <p>⚠️ <b>A capsule</b>, not the default box. The capsule is the shape with an axis and rounded
+     * caps — the arcs are hand-written in two different classes — and a fixture that used the
+     * default would leave every line of that unexercised while looking like collider coverage.
+     *
+     * <p>No mover and no input: this is for looking at, and a body that walked away would make a
+     * pixel count depend on where it walked.
+     */
+    public static ResourceLocation createColliderPrefab() {
+        // ⚠️ No model. An import brings its own scale — the fox's shrank a one-block offset to two
+        // centimetres and made this fixture's first assertion about the volume's height a lie — and
+        // what this is for is looking at the lines WE draw, which need no mesh to hang off.
+        ESObject root = new ESObject("ColliderSubject");
+        ESObject volume = new ESObject("HurtBox");
+        root.addChild(volume);
+        volume.transform().localPosition().set(0f, 1f, 0f);
+        var collider = new com.lowdragmc.entitystudio.runtime.collision.ColliderComponent();
+        collider.shape().kind = com.lowdragmc.entitystudio.core.collision.EsShape.Kind.CAPSULE;
+        collider.shape().radius = 0.45f;
+        collider.shape().halfHeight = 0.7f;
+        volume.addComponent(collider);
+        return writePrefab("ColliderSubject", root);
+    }
+
     private static ESObject importFox(String name) {
         String sourceRef = EsUiTest.firstRef(SourceModelResource.INSTANCE, "fox");
         var source = sourceRef == null ? null : AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);

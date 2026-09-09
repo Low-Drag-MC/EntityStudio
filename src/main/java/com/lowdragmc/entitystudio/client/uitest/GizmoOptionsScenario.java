@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ColliderGizmo;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ComponentGizmos;
 import com.lowdragmc.entitystudio.gui.editor.prefab.FollowCameraGizmo;
@@ -33,6 +34,45 @@ public class GizmoOptionsScenario implements UIScenario {
 
     private static final String WITH_COLLIDER = "es.gizmo_collider_object";
     private static final String BUTTON = "#" + GizmoOptions.BUTTON_ID;
+    private static final String BOX_PIXELS = "es.gizmo_box_pixels";
+    private static final String SPHERE_PIXELS = "es.gizmo_sphere_pixels";
+    private static final String CAPSULE_PIXELS = "es.gizmo_capsule_pixels";
+
+    /** {@code ColliderGizmo.SELECTED} — the object under test is the selected one throughout. */
+    private static final int IDLE_OR_SELECTED = 0xFFC83C;
+
+    /** The 3D viewport alone — the panel around it is full of near-white UI a colour count would eat. */
+    private static com.lowdragmc.lowdraglib2.gui.ui.UIElement scenePanel(
+            com.lowdragmc.lowdraglib2.uitest.TestContext ctx) {
+        return EsUiTest.editor(ctx).sceneView.sceneEditor.scene;
+    }
+
+    /**
+     * Switches the collider's shape and measures what gets drawn.
+     *
+     * <p>⚠️ The shape is changed on the live component rather than by building a second object, so
+     * the camera, the light and the panel are identical between the three measurements — which is
+     * what makes comparing their pixel counts mean anything at all.
+     */
+    private static void shape(ScenarioBuilder s, String what, EsShape.Kind kind, String key,
+                              String shot) {
+        s.step("make it " + what, ctx -> {
+            ColliderComponent collider = ctx.<ESObject>get(WITH_COLLIDER)
+                    .getComponent(ColliderComponent.class);
+            collider.shape().kind = kind;
+            collider.shape().radius = 0.5f;
+            collider.shape().halfHeight = 0.7f;
+        }).settleMs(500);
+        s.group(what + " is drawn", g -> {
+            g.check("its outline is on screen", ctx -> {
+                int drawn = EsUiTest.countPixels(scenePanel(ctx), IDLE_OR_SELECTED, 20);
+                ctx.put(key, drawn);
+                ctx.log(what + " outline pixels = " + drawn);
+                return drawn > 20;
+            });
+            g.screenshot(shot);
+        });
+    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -68,7 +108,33 @@ public class GizmoOptionsScenario implements UIScenario {
                 ctx.log("pick shape = " + (shape.isEmpty() ? "empty" : shape.bounds()));
                 return !shape.isEmpty();
             });
+            g.check("and the outline is on screen", ctx -> {
+                int drawn = EsUiTest.countPixels(scenePanel(ctx), IDLE_OR_SELECTED, 20);
+                ctx.put(BOX_PIXELS, drawn);
+                ctx.log("box outline pixels = " + drawn);
+                return drawn > 20;
+            });
             g.screenshot("10_collider_gizmo");
+        });
+
+        // ⚠️⚠️ The three shapes are three different pieces of hand-written geometry, and only the
+        // box was ever drawn above. A sphere is three great circles and a capsule is two rings, four
+        // sides and four cap arcs — none of which any other check in this project reaches. Asserted
+        // by pixels because the failure mode is "the maths is wrong and it draws a smear", which a
+        // count of line segments would happily report as fine.
+        shape(s, "a sphere", EsShape.Kind.SPHERE, SPHERE_PIXELS, "14_sphere");
+        shape(s, "a capsule", EsShape.Kind.CAPSULE, CAPSULE_PIXELS, "15_capsule");
+
+        s.group("each shape draws its own outline", g -> {
+            g.check("a sphere draws more than a small box", ctx ->
+                    ctx.<Integer>get(SPHERE_PIXELS) > ctx.<Integer>get(BOX_PIXELS));
+            // the capsule is 1.4 blocks of straight section plus two caps against a 0.5 sphere:
+            // if the caps or the sides were missing it would not be the biggest of the three
+            g.check("and a capsule more than the sphere", ctx -> {
+                ctx.log("box=" + ctx.get(BOX_PIXELS) + " sphere=" + ctx.get(SPHERE_PIXELS)
+                        + " capsule=" + ctx.get(CAPSULE_PIXELS));
+                return ctx.<Integer>get(CAPSULE_PIXELS) > ctx.<Integer>get(SPHERE_PIXELS);
+            });
         });
 
         // ⚠️ The list is the registry, and this is what catches a kind that was registered without

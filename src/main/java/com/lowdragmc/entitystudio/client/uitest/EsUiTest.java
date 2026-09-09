@@ -1031,6 +1031,35 @@ public final class EsUiTest {
         }
     }
 
+    /**
+     * The same count over the <b>whole screen</b>, for a scenario with no element to bound.
+     *
+     * <p>A test that is about the world — a wireframe drawn into the level rather than into a panel
+     * — has no {@code UIElement} whose bounds mean anything, and cropping to the one that happens to
+     * be there would be measuring the wrong rectangle. Reads the frame back, so call it sparingly.
+     */
+    public static int countPixelsOnScreen(int argb, int tolerance) {
+        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
+            int wantR = (argb >> 16) & 0xFF;
+            int wantG = (argb >> 8) & 0xFF;
+            int wantB = argb & 0xFF;
+            int count = 0;
+            for (int y = 0; y < frame.getHeight(); y++) {
+                for (int x = 0; x < frame.getWidth(); x++) {
+                    int abgr = frame.getPixelRGBA(x, y);   // NativeImage packs ABGR
+                    int r = abgr & 0xFF;
+                    int g = (abgr >> 8) & 0xFF;
+                    int b = (abgr >> 16) & 0xFF;
+                    if (Math.abs(r - wantR) <= tolerance && Math.abs(g - wantG) <= tolerance
+                            && Math.abs(b - wantB) <= tolerance) {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        }
+    }
+
     // ---- menus ----
     //
     // The context menus of the timeline lanes are LDLib2's, so every scenario that opens one reaches

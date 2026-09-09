@@ -372,16 +372,48 @@ public class ColliderComponent extends ESComponent {
     /** Computes this collider's place and writes it, or takes the volume out of the world. */
     private void writeTransform(float partialTicks) {
         if (volume == null) {
+            inWorld = false;
             return;
         }
         if (!placeInWorld(world, partialTicks)) {
             volume.setEnabled(false);
+            inWorld = false;
             return;
         }
         world.getTranslation(position);
-        world.getNormalizedRotation(orientation);
+        // ⚠️ getUnnormalizedRotation + normalize, NOT getNormalizedRotation. The latter is only
+        // correct for a matrix whose upper 3×3 is already orthonormal, and this one is not: an
+        // imported model carries a scale, so the composed matrix is scaled and the quaternion comes
+        // out longer than one. Box3D checks — b3IsValidQuat — and asserts on every write, which is a
+        // log line only because the assert callback is installed and would otherwise be an abort.
+        world.getUnnormalizedRotation(orientation);
+        if (orientation.lengthSquared() > 1.0E-12f) {
+            orientation.normalize();
+        }
+        if (!finite(position) || !finite(orientation)) {
+            // ⚠️ A degenerate matrix — a zero scale somewhere up the chain, or a pose read while a
+            // worker was still writing it — makes getNormalizedRotation produce NaN, and native code
+            // handed a NaN quaternion asserts and would abort the process if the assert callback
+            // were not installed. "I cannot say where this is" is the same answer as an unposed
+            // joint, so it gets the same treatment rather than a guess.
+            WarnOnce.warn("collider-nan", "[es] a collider's transform came out not-a-number and "
+                    + "the volume was taken out of the world for this frame");
+            volume.setEnabled(false);
+            inWorld = false;
+            return;
+        }
         volume.setTransform(position, orientation);
         volume.setEnabled(true);
+        inWorld = true;
+    }
+
+    private static boolean finite(Vector3f v) {
+        return Float.isFinite(v.x) && Float.isFinite(v.y) && Float.isFinite(v.z);
+    }
+
+    private static boolean finite(Quaternionf q) {
+        return Float.isFinite(q.x) && Float.isFinite(q.y)
+                && Float.isFinite(q.z) && Float.isFinite(q.w);
     }
 
     /**
@@ -417,14 +449,25 @@ public class ColliderComponent extends ESComponent {
     private final transient Quaternionf localTurn = new Quaternionf();
 
     /**
-     * Whether this volume is in the world right now — see the class note on unposed joints.
+     * Whether the last placement put this volume in the world — see the class note on unposed
+     * joints.
+     *
+     * <p>⚠️ <b>A cached flag, not a question for the backend</b>, and that is not an optimisation.
+     * Asking the volume means a native read, and this is read from the <b>render thread</b> by the
+     * in-world outlines while the server thread is creating and destroying bodies in the same
+     * world — which is a use-after-free, and it took the JVM down with an access violation the
+     * first time anything drew them. A boolean written on the tick is the same answer and cannot
+     * do that.
      *
      * <p>False also means {@link #worldPosition()} is stale, which is why a query built on this
-     * volume asks here first rather than sweeping from wherever it last was.
+     * volume calls {@link #syncNow()} first rather than trusting wherever it last was.
      */
     public boolean isInWorld() {
-        return volume != null && volume.isEnabled();
+        return inWorld;
     }
+
+    /** What the last {@link #writeTransform} decided. See {@link #isInWorld()} for why it is cached. */
+    private transient boolean inWorld;
 
     /**
      * Where this volume was last put, in level space — the same value the backend has.
@@ -480,5 +523,6 @@ public class ColliderComponent extends ESComponent {
         registeredIn = null;
         registeredChannel = 0L;
         registeredMask = 0L;
+        inWorld = false;
     }
 }

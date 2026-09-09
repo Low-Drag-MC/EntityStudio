@@ -137,7 +137,11 @@ public final class Box3DBackend implements CollisionBackend {
         if (!ensureLoaded()) {
             return null;
         }
-        return new Box3DWorld();
+        // ⚠️ Every call into this library is serialised — see CollisionBackend.NATIVE for the two
+        // crashes that established that, both of which need a client and a server in one process.
+        synchronized (NATIVE) {
+            return new Box3DWorld();
+        }
     }
 
     /** A query world: no gravity, no stepping, no sleeping, one thread. */

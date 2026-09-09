@@ -184,7 +184,9 @@ public final class CollisionWorld {
             return DEAD;
         }
         volumes++;
-        return new Volume(this, world.add(shape, categoryBits, maskBits, owner));
+        synchronized (CollisionBackend.NATIVE) {
+            return new Volume(this, world.add(shape, categoryBits, maskBits, owner));
+        }
     }
 
     /**
@@ -202,7 +204,9 @@ public final class CollisionWorld {
         if (closed || !onOurThread("casting a ray")) {
             return null;
         }
-        return world.castRay(origin, translation, queryChannel, targetMask);
+        synchronized (CollisionBackend.NATIVE) {
+            return world.castRay(origin, translation, queryChannel, targetMask);
+        }
     }
 
     /** The nearest volume a swept shape meets, or null. The shape's own rotation is honoured. */
@@ -212,7 +216,9 @@ public final class CollisionWorld {
         if (closed || !onOurThread("sweeping a shape")) {
             return null;
         }
-        return world.castShape(shape, origin, rotation, translation, queryChannel, targetMask);
+        synchronized (CollisionBackend.NATIVE) {
+            return world.castShape(shape, origin, rotation, translation, queryChannel, targetMask);
+        }
     }
 
     /** Every volume a shape sitting still overlaps — an attack window, an aura, a trigger. */
@@ -221,7 +227,9 @@ public final class CollisionWorld {
         if (closed || !onOurThread("overlapping a shape")) {
             return List.of();
         }
-        return world.overlap(shape, origin, rotation, queryChannel, targetMask);
+        synchronized (CollisionBackend.NATIVE) {
+            return world.overlap(shape, origin, rotation, queryChannel, targetMask);
+        }
     }
 
     /**
@@ -236,7 +244,9 @@ public final class CollisionWorld {
         if (closed || !onOurThread("casting through a world")) {
             return;
         }
-        world.castAll(shape, origin, rotation, translation, queryChannel, targetMask, sink);
+        synchronized (CollisionBackend.NATIVE) {
+            world.castAll(shape, origin, rotation, translation, queryChannel, targetMask, sink);
+        }
     }
 
     private void close() {
@@ -247,7 +257,9 @@ public final class CollisionWorld {
         // ⚠️ Not conditional on the thread. This runs from the unload event, which is the level's
         // thread; refusing it if it somehow were not would leak the native world instead, which is
         // the worse of the two failures.
-        world.close();
+        synchronized (CollisionBackend.NATIVE) {
+            world.close();
+        }
         volumes = 0;
         EntityStudio.LOGGER.debug("[es] collision world released for {}", level.dimension().location());
     }
@@ -277,7 +289,9 @@ public final class CollisionWorld {
             if (closed || body == null || !owner.onOurThread("moving a collider")) {
                 return;
             }
-            body.setTransform(position, rotation);
+            synchronized (CollisionBackend.NATIVE) {
+                body.setTransform(position, rotation);
+            }
         }
 
         /**
@@ -290,11 +304,18 @@ public final class CollisionWorld {
             if (closed || body == null || !owner.onOurThread("enabling a collider")) {
                 return;
             }
-            body.setEnabled(enabled);
+            synchronized (CollisionBackend.NATIVE) {
+                body.setEnabled(enabled);
+            }
         }
 
         public boolean isEnabled() {
-            return !closed && body != null && body.isEnabled();
+            if (closed || body == null) {
+                return false;
+            }
+            synchronized (CollisionBackend.NATIVE) {
+                return body.isEnabled();
+            }
         }
 
         @Override
@@ -304,7 +325,9 @@ public final class CollisionWorld {
             }
             closed = true;
             if (body != null) {
-                body.close();
+                synchronized (CollisionBackend.NATIVE) {
+                    body.close();
+                }
             }
             if (owner != null) {
                 owner.volumes--;

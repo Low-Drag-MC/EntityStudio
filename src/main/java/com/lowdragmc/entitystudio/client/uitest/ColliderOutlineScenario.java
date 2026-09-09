@@ -1,0 +1,166 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>F3+B draws the colliders too</b>, in the world, on a real body — and they are the shape and in
+ * the place they are supposed to be.
+ *
+ * <h2>⚠️ Why this cannot be the editor's scenario</h2>
+ *
+ * <p>{@code es_gizmo_options} exercises {@code ColliderGizmo}, which draws in the <b>editor</b>, from
+ * the authored offset, in the object's own space. {@code ColliderOutlines} is a different class
+ * drawing in <b>level</b> space from where the volume actually is this frame, hooked to vanilla's
+ * hitbox switch, in a running game. Everything it can get wrong — the camera offset, the level-space
+ * transform, the render stage, the switch — is invisible to the editor's test, and until this file
+ * existed not one line of it was ever executed.
+ *
+ * <h2>⚠️ Pixels, and a capsule</h2>
+ *
+ * <p>The assertion reads the frame back rather than asking the model. A wireframe that is queued and
+ * never reaches the screen is this project's own worst case — the skeleton editor's bones passed
+ * every model-level check while drawing nothing, because a stale vertex-array binding ate them — and
+ * "is a line buffer non-empty" would have passed that too.
+ *
+ * <p>The subject carries a <b>capsule</b> rather than the default box, because the capsule is the
+ * shape whose outline is hand-written trigonometry — two rings, four sides and four cap arcs — and a
+ * box would have left all of it unrun while looking like coverage.
+ */
+@LDLRegisterClient(name = "es_collider_outline", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ColliderOutlineScenario implements UIScenario {
+
+    private static final String PREFAB = "es.outline.prefab";
+    private static final String OFF = "es.outline.pixels_off";
+    private static final String ON = "es.outline.pixels_on";
+
+    /** {@code ColliderOutlines.IN_WORLD} — the colour a live volume is drawn in. */
+    private static final int LIVE = 0x56C271;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "collision").guiScale(2).scenarioTimeoutMs(300_000);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.settleMs(1200).step("author a body carrying a capsule collider", ctx ->
+                        ctx.log("prefab " + ctx.put(PREFAB, EsFixtures.createColliderPrefab())))
+                .step("close the editor", ctx -> ctx.mc().setScreen(null));
+
+        EsUiTest.clearSubjects(s);
+        // ⚠️ Spectator and hitboxes off to begin with: the baseline has to be a frame with no
+        // outline in it, or "there are green pixels" would be measuring the fox's own colours
+        s.setGameMode(GameType.SPECTATOR)
+                .step("hitboxes off to start", ctx ->
+                        ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+
+        s.server("spawn the subject and hold it still", sc -> {
+            ResourceLocation prefab = sc.get(PREFAB);
+            var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
+            sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+        }).timeoutMs(20_000).waitUntil("the entity reaches the client",
+                ctx -> EsUiTest.studioEntity(ctx) != null);
+
+        s.settleMs(400).server("stand the camera in front of it", sc -> {
+            var player = sc.player();
+            Entity subject = null;
+            for (Entity entity : sc.level().getAllEntities()) {
+                if (entity instanceof StudioEntity studio) {
+                    subject = studio;
+                }
+            }
+            if (subject != null) {
+                player.connection.teleport(subject.getX(), subject.getY() + 1.0,
+                        subject.getZ() + 4.0, 180f, 0f);
+            }
+        }).settleMs(800);
+
+        s.group("the client's tree really carries the capsule", g -> {
+            g.check("one collider, and it is a capsule", ctx -> {
+                List<ColliderComponent> found = colliders(ctx);
+                ctx.log("colliders on the client = " + found.size());
+                return found.size() == 1 && found.get(0).shape().kind == EsShape.Kind.CAPSULE;
+            });
+            // ⚠️ In the world, not merely constructed. A collider whose volume never reached the
+            // collision world would draw an outline at the origin and this is what says so.
+            g.check("and it is in the collision world, where the body is", ctx -> {
+                ColliderComponent collider = colliders(ctx).get(0);
+                var subject = EsUiTest.studioEntity(ctx);
+                var at = collider.worldPosition();
+                ctx.log("volume at " + at + ", body at " + subject.position());
+                return collider.isInWorld()
+                        && Math.abs(at.x - subject.getX()) < 0.5f
+                        && Math.abs(at.z - subject.getZ()) < 0.5f
+                        && at.y > subject.getY() + 0.5f;
+            });
+        });
+
+        s.group("with hitboxes off, nothing of ours is drawn", g -> {
+            g.settleMs(400).step("count the outline's colour on screen", ctx ->
+                    ctx.log("baseline green = " + ctx.put(OFF,
+                            EsUiTest.countPixelsOnScreen(LIVE, 12))));
+            g.screenshot("20_hitboxes_off");
+        });
+
+        // ⚠️⚠️ THE assertion, and the reason this file is a world scenario: the switch is vanilla's
+        // own, and the drawing goes through RenderLevelStageEvent with the camera offset applied.
+        // Neither of those exists in the editor's viewport.
+        s.group("F3+B draws the capsule", g -> {
+            g.step("turn hitboxes on, as F3+B does", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true));
+            g.settleMs(800).check("the outline's colour appears on screen", ctx -> {
+                int on = EsUiTest.countPixelsOnScreen(LIVE, 12);
+                int before = ctx.get(OFF);
+                ctx.put(ON, on);
+                ctx.log("green pixels: " + before + " -> " + on);
+                return on > before + 40;
+            });
+            g.screenshot("21_hitboxes_on");
+        });
+
+        // ...and back off, which is what stops "the fox happens to be greenish" from passing the
+        // check above — the same pixels have to go away again
+        s.group("and stops when it is switched off", g -> {
+            g.step("hitboxes off again", ctx ->
+                    ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false));
+            g.settleMs(800).check("the colour goes back to the baseline", ctx -> {
+                int off = EsUiTest.countPixelsOnScreen(LIVE, 12);
+                ctx.log("green pixels back to " + off + " (was " + ctx.get(ON) + ")");
+                return off < ctx.<Integer>get(ON) - 40;
+            });
+            g.screenshot("22_hitboxes_off_again");
+        });
+    }
+
+    private static List<ColliderComponent> colliders(TestContext ctx) {
+        List<ColliderComponent> found = new ArrayList<>();
+        StudioEntity subject = EsUiTest.studioEntity(ctx);
+        ESEntityRuntime runtime = subject == null ? null : ESEntityRuntime.of(subject);
+        if (runtime != null) {
+            for (PrefabInstance tree : runtime.all()) {
+                tree.root().getComponentsInChildren(ColliderComponent.class, found);
+            }
+        }
+        return found;
+    }
+}

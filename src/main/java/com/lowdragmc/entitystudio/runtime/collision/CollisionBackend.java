@@ -27,6 +27,25 @@ import org.joml.Vector3f;
 public interface CollisionBackend {
 
     /** Whether this backend can actually answer anything — false for the degraded one. */
+    /**
+     * <b>Every call into a backend holds this.</b>
+     *
+     * <p>⚠️ <b>Measured, not assumed, and it is a correction.</b> The design said each world could be
+     * used from the thread that owns it, on the reading that a physics library keeps its state per
+     * world. Box3D does not: a single-player game — one process, a client level on the render thread
+     * and a server level on the server thread, one world each — took the JVM down with an access
+     * violation inside {@code b2CreateWorld}, and then again inside {@code SetTransform} on two
+     * different worlds at once. Whatever is shared (the world table at least, and evidently more) is
+     * not guarded on the native side.
+     *
+     * <p>The cost is nothing this layer will notice: a query world is a few hundred kinematic bodies
+     * written once a tick and asked a question when somebody swings, not a solver running flat out.
+     * {@code CollisionWorld}'s per-thread rule stays as well — it catches the <i>logic</i> error of
+     * writing a volume from a worker, which a lock would silently make "work" while still being a
+     * body placed from the wrong pose.
+     */
+    Object NATIVE = new Object();
+
     boolean isAvailable();
 
     /**
