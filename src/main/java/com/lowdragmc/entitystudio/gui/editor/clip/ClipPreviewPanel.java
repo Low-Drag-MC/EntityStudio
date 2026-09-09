@@ -154,6 +154,10 @@ public class ClipPreviewPanel extends UIElement
         // was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
         com.lowdragmc.entitystudio.gui.editor.view.ViewAxes.attachTo(sceneEditor.scene);
+        com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.attachTo(sceneEditor.scene,
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.of(
+                        adapter, this::previewRoot, this::skeleton, this::previewEffects),
+                com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay::isShown);
 
         addEventListener(UIEvents.TICK, e -> tick());
     }
@@ -215,7 +219,8 @@ public class ClipPreviewPanel extends UIElement
                                 new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
                                         "es.preview.fx_scrub", state::scrubFx, state::setScrubFx),
                                 new com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu.Option(
-                                        "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop))),
+                                        "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay.option())),
                 spacer, posed, key, reset);
     }
 

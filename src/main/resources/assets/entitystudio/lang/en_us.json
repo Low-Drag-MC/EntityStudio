@@ -374,6 +374,8 @@
   "es.preview.fx_scrub.tips": "Effects stand for the playhead, not for the time since they fired: while paused, moving the playhead replays them from their own notify so a window shows the effect at the age that moment calls for. Costs a re-simulation on every move; pin an Editor Seed on a notify to get the same picture twice.",
   "es.preview.fx_clear_on_loop": "Clear FX On Loop",
   "es.preview.fx_clear_on_loop.tips": "Each time round, whatever the last round left in the air goes with it. Off, an effect that outlives the animation piles up one copy per loop.",
+  "es.preview.stats": "Display Info",
+  "es.preview.stats.tips": "A readout in the corner of the viewport - Persona's Mesh Info, with what this preview costs beside it. Triangles and vertices are counted as they are DRAWN, so a mesh shown twice counts twice. The frame rate is the whole game's, because an editor shares its frame with it; the milliseconds beside it are this preview's own pose evaluation, which is the part your asset decides. 8 ms of animation at 30 fps is a heavy rig; 0.2 ms at 30 fps is something else on the machine.",
   "es.notify.editor_seed": "Editor Seed",
   "es.notify.editor_seed.tips": "The random seed this effect starts from in the editor preview; 0 is a fresh one every time, as it always is in a world. Pin one to see the same particles each time you scrub back over the same frame.",
   "es.preview.skeleton": "Bones",

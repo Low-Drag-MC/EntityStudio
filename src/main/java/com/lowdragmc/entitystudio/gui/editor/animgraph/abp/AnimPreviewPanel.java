@@ -5,8 +5,11 @@ import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewGrid;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewAxes;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
@@ -126,6 +129,15 @@ public class AnimPreviewPanel extends UIElement {
      *                      is a row of buttons that can only do nothing.
      */
     public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport) {
+        this(blueprint, withTransport, "es_abp_view_options");
+    }
+
+    /**
+     * @param viewOptionsId what to call the View button, for an editor that opens this viewport
+     *                      <b>beside</b> a blueprint's own — the skeleton editor does, and two
+     *                      buttons under one name is a UI test aiming at whichever it finds first.
+     */
+    public AnimPreviewPanel(AnimationBlueprint blueprint, boolean withTransport, String viewOptionsId) {
         this.blueprint = blueprint;
         addClass("es-abp-preview");
         Style.defaultPipeline(getLayout(), l -> l.widthPercent(100).heightPercent(100)
@@ -160,8 +172,16 @@ public class AnimPreviewPanel extends UIElement {
             // a viewport that does not play has no root motion to process either
             sceneEditor.topBar.addChild(rootMotionProcessSelector());
         }
+        // ⚠️ Whatever the transport says: a viewport that does not play still costs what it costs,
+        // and the skeleton editor — the one built without a transport — is a viewport an author opens
+        // precisely to look at a body. The clip and montage editors carry the same entry.
+        sceneEditor.topBar.addChild(PreviewOptionsMenu.button(viewOptionsId, "es.preview.options",
+                List.of(PreviewStatsOverlay.option())));
         ViewAxes.attachTo(sceneEditor.scene);
         adapter = new PrefabSceneAdapter(sceneEditor);
+        PreviewStatsOverlay.attachTo(sceneEditor.scene,
+                PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewEffects),
+                PreviewStatsOverlay::isShown);
         addChild(sceneEditor);
         if (withTransport) {
             addChild(new TransportBar(transport, "es_abp_preview").layout(l -> {
@@ -487,6 +507,13 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     public ESObject previewRoot() {
         return previewTree == null ? null : previewTree.root();
+    }
+
+    /** The rig the body on screen is posed on — what the viewport's statistics count bones from. */
+    @Nullable
+    public Skeleton previewedSkeleton() {
+        AnimationBlueprintComponent current = driver;
+        return current == null ? null : current.poseSkeleton();
     }
 
     /** The viewport itself — its projection selector and header are the scene editor's. */

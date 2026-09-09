@@ -33,6 +33,8 @@ public final class EditorPrefs {
     public static final String FX_SCRUB = "preview.fx_scrub";
     /** Each time round takes the last round's effects with it. */
     public static final String FX_CLEAR_ON_LOOP = "preview.fx_clear_on_loop";
+    /** The viewport draws what it is costing and what it is drawing — Unreal's viewport statistics. */
+    public static final String SHOW_STATS = "preview.stats";
 
     private static final String FILE_NAME = "entitystudio_editor.nbt";
 

@@ -77,6 +77,9 @@ public class SkeletonEditorScenario implements UIScenario {
     private static final String TIMING = "FastArm";
     /** A second character, so "the preview is a different rig" is a real difference and not a nuance. */
     private static final String OTHER_MODEL = "mc_man";
+    /** Light pixels in the viewport's top-left corner with Display Info switched off, and with it on. */
+    private static final String STATS_PIXELS_OFF = "stats_pixels_off";
+    private static final String STATS_PIXELS_ON = "stats_pixels_on";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -573,6 +576,9 @@ public class SkeletonEditorScenario implements UIScenario {
                 .screenshot("53_skel_saved");
 
         boneFilterSteps(s);
+        // ⚠️ Before the tab is closed a few lines down — everything after that point in this
+        // scenario is about the blueprint editor, and this viewport no longer exists there.
+        displayInfoSteps(s);
 
         // ⚠️ Closing has to hand the viewport's private rig back. An undestroyed tree gets no
         // onDisable and no onDestroy, so its pose source never releases its bones — and nothing
@@ -943,6 +949,58 @@ public class SkeletonEditorScenario implements UIScenario {
         transitionProfileSteps(s);
         clipRigWarningSteps(s);
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    /**
+     * <b>Display Info in this viewport</b> — Persona's Mesh Info, off a View button this editor did
+     * not have at all until it was one of the three that had to carry it.
+     *
+     * <p>The counting is proven in {@code es_clip_authoring} §8. What is asserted here is that this
+     * editor has the button, that it drives this viewport's readout, and that the readout is about
+     * the rig on screen — this is the one preview whose body and whose document are routinely two
+     * different rigs, so "which one does it count" is a real question here and nowhere else.
+     */
+    private static void displayInfoSteps(ScenarioBuilder s) {
+        s.group("the skeleton viewport says what it is drawing", g -> {
+            // saved setting: forced off rather than assumed off — see es_clip_authoring §8
+            g.step("make sure it starts off", ctx -> com.lowdragmc.entitystudio.gui.editor.EditorPrefs
+                            .setFlag(com.lowdragmc.entitystudio.gui.editor.EditorPrefs.SHOW_STATS, false))
+                    .settleMs(400)
+                    // the corner is a viewport, not a blank: measured with it off, so what is
+                    // asserted below is what the readout ADDS — see es_clip_authoring §8
+                    .step("count the corner while it is off", ctx -> {
+                        int off = statsPixels(ctx);
+                        ctx.put(STATS_PIXELS_OFF, off);
+                        ctx.log("light pixels in the corner with it off: " + off);
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info on", "#es_skeleton_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("it is drawn, and it counts the body on screen", ctx -> {
+                        var lines = statsOverlay(ctx).lines();
+                        int on = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        ctx.put(STATS_PIXELS_ON, on);
+                        var shown = view(ctx).preview().previewedSkeleton();
+                        ctx.log(String.join("  |  ", lines) + "; light pixels " + off + " -> " + on
+                                + ", previewed rig "
+                                + (shown == null ? "none" : shown.jointCount() + " joints")
+                                + ", edited rig " + skeleton(ctx).jointCount() + " joints");
+                        ctx.require("the skeleton preview resolved a rig", shown != null);
+                        return on > off + 60 && on > off * 1.3f
+                                && !lines.get(1).startsWith("0 tris")
+                                && lines.get(2).endsWith(shown.jointCount() + " bones");
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_skeleton_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("and the corner goes back to being the viewport", ctx -> {
+                        int now = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        int on = ctx.get(STATS_PIXELS_ON);
+                        ctx.log("light pixels after switching it off: " + now
+                                + " (off " + off + ", on " + on + ")");
+                        return now < off + (on - off) / 3;
+                    });
+        });
     }
 
     /**
@@ -1699,6 +1757,28 @@ public class SkeletonEditorScenario implements UIScenario {
             throw new IllegalStateException("no skeleton editor is open");
         }
         return view;
+    }
+
+    /**
+     * The Display Info readout of THIS viewport.
+     *
+     * <p>⚠️ Looked up under the skeleton preview panel and not by a bare id: the blueprint editor is
+     * open behind this one and its viewport has a readout of its own.
+     */
+    private static com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay statsOverlay(TestContext ctx) {
+        for (UIElement element : EsUiTest.descendantsWithIdPrefix(view(ctx).preview(), "es_preview_stats")) {
+            if (element instanceof com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay overlay) {
+                return overlay;
+            }
+        }
+        ctx.require("the skeleton viewport has a Display Info readout", false);
+        throw new IllegalStateException();
+    }
+
+    /** Near-white pixels where the readout is drawn — nothing else up there is that colour. */
+    private static int statsPixels(TestContext ctx) {
+        // wide tolerance: text at 0.7 scale is mostly antialiased — see es_clip_authoring §8
+        return EsUiTest.countPixels(statsOverlay(ctx), 0xFFE6E6E6, 30);
     }
 
     /**

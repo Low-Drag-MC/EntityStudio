@@ -93,7 +93,10 @@ public class SkeletonPreviewPanel extends UIElement {
             preview = null;
             return;
         }
-        preview = new AnimPreviewPanel(previewBlueprint, false);
+        // ⚠️ Its own View button id: this editor puts a preview on screen while the blueprint editor
+        // has one of its own open behind it, and two buttons under one name is a UI test pressing
+        // whichever it happens to find first.
+        preview = new AnimPreviewPanel(previewBlueprint, false, "es_skeleton_view_options");
         preview.layout(l -> l.widthPercent(100).flex(1));
         preview.setOverlayRenderer(this::drawBoneWeights);
         addChild(preview);

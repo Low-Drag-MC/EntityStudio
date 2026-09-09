@@ -86,6 +86,9 @@ public class MontageEditorScenario implements UIScenario {
      */
     private static final String ADDED_SECTION_NAME = "Section2";
     private static final float EPS = 1e-3f;
+    /** Light pixels in the viewport's top-left corner with Display Info switched off, and with it on. */
+    private static final String STATS_PIXELS_OFF = "stats_pixels_off";
+    private static final String STATS_PIXELS_ON = "stats_pixels_on";
     /** Where the montage's own curve gets its first key — inside the montage, clear of the notify at 0.1. */
     private static final float CURVE_TIME = 0.6f;
     /**
@@ -1348,10 +1351,11 @@ public class MontageEditorScenario implements UIScenario {
             // asserted instead is the behaviour behind the tick: the entry reads the live value, so
             // clicking it twice puts the option back (below).
             g.settleMs(200)
-                    .check("it stayed open, with all three entries still on it", ctx -> {
+                    .check("it stayed open, with every entry still on it", ctx -> {
                         List<String> said = EsUiTest.menuLeaves(ctx);
                         ctx.log("menu after the click: " + said);
-                        return said.size() == 3 && said.contains("FX Scrub");
+                        return said.size() == 4 && said.contains("FX Scrub")
+                                && said.contains("Display Info");
                     });
             EsUiTest.clickMenuLeaf(g, "tick Clear FX On Loop from the same menu", "Clear FX On Loop");
             g.settleMs(200)
@@ -1575,6 +1579,50 @@ public class MontageEditorScenario implements UIScenario {
                     });
         });
 
+        // ---- 12. Display Info in this viewport too — Persona's Mesh Info is a property of a
+        // preview scene, not of one editor. The counting itself is proven in es_clip_authoring §8;
+        // what is asserted here is that this editor's menu drives this editor's readout, and that
+        // the readout describes the montage preview's own body and its own particle scene.
+        s.group("the montage viewport has the same Display Info readout", g -> {
+            g.step("make sure it starts off", ctx -> com.lowdragmc.entitystudio.gui.editor.EditorPrefs
+                            .setFlag(com.lowdragmc.entitystudio.gui.editor.EditorPrefs.SHOW_STATS, false))
+                    .settleMs(400)
+                    // the corner is a viewport, not a blank: measured with it off, so what is
+                    // asserted below is what the readout ADDS — see es_clip_authoring §8
+                    .step("count the corner while it is off", ctx -> {
+                        int off = statsPixels(ctx);
+                        ctx.put(STATS_PIXELS_OFF, off);
+                        ctx.log("light pixels in the corner with it off: " + off);
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info on", "#es_montage_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("it is drawn, and it is about this preview", ctx -> {
+                        var lines = statsOverlay(ctx).lines();
+                        int on = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        ctx.put(STATS_PIXELS_ON, on);
+                        var rig = view(ctx).preview().previewedSkeleton();
+                        ctx.log(String.join("  |  ", lines) + "; light pixels " + off + " -> " + on
+                                + ", rig " + (rig == null ? "none" : rig.jointCount() + " joints"));
+                        ctx.require("the montage preview resolved a rig", rig != null);
+                        return on > off + 60 && on > off * 1.3f
+                                && !lines.get(1).startsWith("0 tris")
+                                && lines.get(2).endsWith(rig.jointCount() + " bones")
+                                // this viewport HAS a particle scene of its own, so it says so
+                                && lines.get(3).endsWith(" particles");
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_montage_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("and the corner goes back to being the viewport", ctx -> {
+                        int now = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        int on = ctx.get(STATS_PIXELS_ON);
+                        ctx.log("light pixels after switching it off: " + now
+                                + " (off " + off + ", on " + on + ")");
+                        return now < off + (on - off) / 3;
+                    });
+        });
+
         s.step("close the tab", ctx -> view(ctx).closeForTest())
                 .settleMs(300)
                 .check("it is gone", ctx -> EsUiTest.montageView(ctx) == null);
@@ -1617,6 +1665,27 @@ public class MontageEditorScenario implements UIScenario {
 
     private static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorState state(TestContext ctx) {
         return view(ctx).state();
+    }
+
+    /** The Display Info readout hanging off this viewport's scene. */
+    private static com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay statsOverlay(TestContext ctx) {
+        var sceneEditor = view(ctx).preview().sceneEditor();
+        ctx.require("the montage preview has a scene editor", sceneEditor != null);
+        // ⚠️ Found under THIS viewport's scene rather than by id: every preview in the editor has
+        // one, and this session has had more than one open.
+        for (UIElement child : sceneEditor.scene.getChildren()) {
+            if (child instanceof com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay overlay) {
+                return overlay;
+            }
+        }
+        ctx.require("the montage viewport has a Display Info readout", false);
+        throw new IllegalStateException();
+    }
+
+    /** Near-white pixels where the readout is drawn — nothing else up there is that colour. */
+    private static int statsPixels(TestContext ctx) {
+        // wide tolerance: text at 0.7 scale is mostly antialiased — see es_clip_authoring §8
+        return EsUiTest.countPixels(statsOverlay(ctx), 0xFFE6E6E6, 30);
     }
 
     /** How many particles the montage preview's own scene holds — not the world's. */

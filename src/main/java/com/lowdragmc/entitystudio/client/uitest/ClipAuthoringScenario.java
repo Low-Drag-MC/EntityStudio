@@ -104,6 +104,9 @@ public class ClipAuthoringScenario implements UIScenario {
     private static final String SNAP_TARGET = "snap_target";
     private static final String RIG_BEFORE = "rig_before";
     private static final String RIG_AFTER = "rig_after";
+    /** Light pixels in the viewport's top-left corner with Display Info switched off, and with it on. */
+    private static final String STATS_PIXELS_OFF = "stats_pixels_off";
+    private static final String STATS_PIXELS_ON = "stats_pixels_on";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1855,6 +1858,69 @@ public class ClipAuthoringScenario implements UIScenario {
                     .check("and stopped it", ctx -> !view(ctx).state().isPlaying());
         });
 
+        // ---- 8. Display Info — Persona's Mesh Info, off the same View menu.
+        //
+        // ⚠️ Two halves, and it needs both. The numbers are read off the readout and compared with
+        // a walk of the tree done here, so a counter that quietly answers about something else
+        // fails; and the pixels are counted, because a readout that is right and never reaches the
+        // screen is exactly the bug the skeleton lines had (see EsUiTest.countPixels).
+        s.group("the viewport says what it is drawing and what it costs", g -> {
+            // ⚠️ Forced off first rather than assumed off: this setting is SAVED (EditorPrefs), so
+            // whether the entry starts ticked depends on what the last run left behind, and a
+            // toggle from an unknown state would be turning it OFF half the time.
+            g.step("make sure it starts off", ctx -> com.lowdragmc.entitystudio.gui.editor.EditorPrefs
+                            .setFlag(com.lowdragmc.entitystudio.gui.editor.EditorPrefs.SHOW_STATS, false))
+                    .settleMs(400)
+                    // ⚠️ The corner is not empty and this is not a fixed number: it is a viewport,
+                    // and the ground grid runs through it. So it is measured, and what is asserted
+                    // is what the readout ADDS to it — measured, 210 with it off and 433 with it on.
+                    .step("count the corner while it is off", ctx -> {
+                        int off = statsPixels(ctx);
+                        ctx.put(STATS_PIXELS_OFF, off);
+                        ctx.log("light pixels in the corner with it off: " + off);
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info on", "#es_clip_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("the readout is drawn in the corner", ctx -> {
+                        int on = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        ctx.put(STATS_PIXELS_ON, on);
+                        ctx.log("light pixels: " + off + " off -> " + on + " on");
+                        return on > off + 60 && on > off * 1.3f;
+                    })
+                    .check("and it says what this viewport is actually drawing", ctx -> {
+                        var lines = statsOverlay(ctx).lines();
+                        int triangles = trianglesByHand(ctx);
+                        var preview = view(ctx).preview();
+                        var rig = preview.skeleton();
+                        ctx.log(String.join("  |  ", lines) + "; walked " + triangles + " triangles, "
+                                + preview.meshCount() + " renderers, "
+                                + (rig == null ? "no rig" : rig.jointCount() + " joints"));
+                        ctx.require("the preview resolved a rig and a mesh", rig != null && triangles > 0);
+                        return lines.get(1).startsWith(
+                                com.lowdragmc.entitystudio.gui.editor.view.PreviewStats.compact(triangles) + " tris")
+                                && lines.get(2).equals(preview.meshCount() + " mesh  " + rig.jointCount() + " bones");
+                    })
+                    // ⚠️ The cost is a MEASUREMENT and not a placeholder: "-" is what an unmeasured
+                    // viewport says, and a readout stuck on it would look perfectly reasonable.
+                    .check("the animation cost is a real reading", ctx -> {
+                        var lines = statsOverlay(ctx).lines();
+                        float millis = view(ctx).preview().adapter().animationMillis();
+                        ctx.log("first line '" + lines.get(0) + "', the adapter measured " + millis + " ms");
+                        return millis > 0f && lines.get(0).contains(" ms") && !lines.get(0).contains("anim -");
+                    });
+            EsUiTest.pickViewOption(g, "turn Display Info off again", "#es_clip_view_options", "Display Info");
+            g.settleMs(600)
+                    .check("and the corner goes back to being the viewport", ctx -> {
+                        int now = statsPixels(ctx);
+                        int off = ctx.get(STATS_PIXELS_OFF);
+                        int on = ctx.get(STATS_PIXELS_ON);
+                        ctx.log("light pixels after switching it off: " + now
+                                + " (off " + off + ", on " + on + ")");
+                        return now < off + (on - off) / 3;
+                    });
+        });
+
         s.teardown("remove the clip this scenario wrote", ctx -> {
             File copy = ctx.get(COPY_FILE);
             if (copy != null && copy.isFile() && !copy.delete()) {
@@ -1967,6 +2033,55 @@ public class ClipAuthoringScenario implements UIScenario {
     }
 
     /** Where the tree row for {@link #TREE_JOINT} is drawn. */
+    /** The Display Info readout hanging off this viewport's scene. */
+    private static com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay statsOverlay(TestContext ctx) {
+        // ⚠️ Found under THIS viewport's scene rather than by id: every preview in the editor has
+        // one, and the editor has more than one preview open by the end of a session.
+        for (UIElement child : scene(ctx).getChildren()) {
+            if (child instanceof com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay overlay) {
+                return overlay;
+            }
+        }
+        ctx.require("the clip viewport has a Display Info readout", false);
+        throw new IllegalStateException();
+    }
+
+    /** Near-white pixels where the readout is drawn — nothing else up there is that colour. */
+    private static int statsPixels(TestContext ctx) {
+        // ⚠️ A wide tolerance on purpose: text drawn at 0.7 scale is mostly antialiased pixels, and
+        // an exact match would count only the few solid ones. Nothing else in this corner is light —
+        // the viewport behind it is #151515 and the readout's own plate is black.
+        return EsUiTest.countPixels(statsOverlay(ctx), 0xFFE6E6E6, 30);
+    }
+
+    /**
+     * The preview's triangles, walked here.
+     *
+     * <p>⚠️ Deliberately a second implementation and not a call to {@code PreviewStats}: comparing
+     * the readout with the very function that fills it would pass whatever that function did. The
+     * walk is {@code forEachInSubtree}, which is a different route through the tree than the
+     * recursion being checked — everything in a preview is switched on, so the two must agree.
+     */
+    private static int trianglesByHand(TestContext ctx) {
+        var root = view(ctx).preview().previewRoot();
+        if (root == null) {
+            return 0;
+        }
+        int[] triangles = {0};
+        root.forEachInSubtree(object -> {
+            var renderer = object.getComponent(
+                    com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+            var mesh = renderer == null ? null : renderer.mesh();
+            if (mesh == null) {
+                return;
+            }
+            for (int i = 0; i < mesh.submeshCount(); i++) {
+                triangles[0] += mesh.submesh(i).indices().length / 3;
+            }
+        });
+        return triangles[0];
+    }
+
     /** The viewport's 3D scene alone — the panel around it is full of near-white UI. */
     private static UIElement scene(TestContext ctx) {
         var sceneEditor = view(ctx).preview().sceneEditor();

@@ -178,15 +178,30 @@ public class PrefabSceneAdapter {
      */
     void updateFrame(float deltaSeconds) {
         if (tree != null) {
+            long started = System.nanoTime();
             float scaled = deltaSeconds * timeScale;
             tree.updateFrame(scaled, true);
             // the worker halves ran inline, so the frame's end follows at once — a document's
             // notifies light up the timeline on the frame they cross
             tree.afterFrame(scaled);
+            // ⚠️ Measured around the tree's own two calls and nothing else: this is the number the
+            // viewport's readout shows as "anim", and what makes it worth showing is that it
+            // separates a heavy rig from a busy machine. The editor drives this itself and at full
+            // rate — a preview is never throttled by the update-rate optimisation, because nothing
+            // has measured how big it is on screen.
+            animationTime.sample(System.nanoTime() - started);
             if (afterFrame != null) {
                 afterFrame.run();
             }
         }
+    }
+
+    private final com.lowdragmc.entitystudio.gui.editor.view.PreviewStats.Smoothed animationTime =
+            new com.lowdragmc.entitystudio.gui.editor.view.PreviewStats.Smoothed();
+
+    /** Milliseconds the last frames' pose evaluation took, smoothed; negative before the first one. */
+    public float animationMillis() {
+        return animationTime.millis();
     }
 
     @Nullable
