@@ -44,6 +44,13 @@ public class PreviewSceneView extends View {
                 .setTickWorld(true)
                 .useCacheBuffer();
         buildPlatform();
+        // ⚠️ After the gizmos have registered, and that is why it is built here rather than in a
+        // field initialiser: the menu's entries ARE the registry, so one built before
+        // ESEditorGizmos.register() ran would be permanently empty.
+        var gizmos = GizmoOptions.button();
+        if (gizmos != null) {
+            sceneEditor.topBar.addChild(gizmos);
+        }
         addChild(sceneEditor);
         // structure changes register scene objects, and the scene registers into the very map it
         // iterates while rendering — so the mirror is reconciled on the UI tick, never mid-frame

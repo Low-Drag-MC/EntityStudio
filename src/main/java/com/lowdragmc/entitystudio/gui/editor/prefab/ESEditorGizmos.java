@@ -29,6 +29,10 @@ public final class ESEditorGizmos {
         // ⚠️ By type object rather than by string, like the drawers: registering against an
         // unregistered id throws here instead of being filed under a name nothing looks up.
         ComponentGizmos.register(ESComponents.of(FollowCameraComponent.TYPE),
-                new FollowCameraGizmo());
+                FollowCameraGizmo.KIND, new FollowCameraGizmo());
+        // The one component that IS a shape and draws nothing on its own.
+        ComponentGizmos.register(
+                ESComponents.of(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.TYPE),
+                ColliderGizmo.KIND, new ColliderGizmo());
     }
 }

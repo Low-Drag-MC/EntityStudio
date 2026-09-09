@@ -40,6 +40,9 @@ import java.util.List;
  */
 public class FollowCameraGizmo implements IComponentGizmo<FollowCameraComponent> {
 
+    /** The kind's name in the viewport's gizmo menu. */
+    public static final String KIND = "es.gizmo.cameras";
+
     /** Vanilla's own default, for a camera whose author has expressed no opinion about FOV. */
     private static final float ASSUMED_FOV = 70f;
     /** How far in front of the pivot the near rectangle is drawn, in blocks. */

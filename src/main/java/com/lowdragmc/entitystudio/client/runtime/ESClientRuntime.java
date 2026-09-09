@@ -107,6 +107,12 @@ public final class ESClientRuntime {
             // renderer component is not — "whose side is this" is decided by the tree, not by a
             // class reaching across it.
             com.lowdragmc.entitystudio.client.render.MorphedMeshBuffers.endFrame();
+            // and the collider outlines, on the same switch as vanilla's hitboxes — this stage is
+            // where the camera offset is still the one the entities were queued against
+            var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
+            com.lowdragmc.entitystudio.client.render.ColliderOutlines.render(
+                    event.getPoseStack(), buffers, event.getCamera().getPosition());
+            buffers.endBatch(net.minecraft.client.renderer.RenderType.lines());
         }
     }
 
