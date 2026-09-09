@@ -197,6 +197,18 @@ public class ColliderComponent extends ESComponent {
         return mask;
     }
 
+    /**
+     * Whether Minecraft's own aiming can find this volume — an arrow, a snowball, the crosshair.
+     *
+     * <p>This is the field that used to be a boolean called {@code exposeToVanilla}. It is a row of
+     * the response table instead: {@code es:vanilla_hit} ignored means invisible to vanilla, and
+     * anything else means visible. No new concept, and it composes — a volume can be found by our
+     * scripts and not by arrows, or the reverse, without a flag per combination.
+     */
+    public boolean visibleToVanillaHits() {
+        return responseTo(CollisionChannels.VANILLA_HIT_ID) != ChannelResponse.IGNORE;
+    }
+
     /** The subset of {@link #queryMask()} that stops a cast rather than merely being reported. */
     public long blockMask() {
         long mask = 0L;

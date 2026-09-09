@@ -89,6 +89,19 @@ public final class CollisionChannels {
     public static final String TRIGGER_ID = "es:trigger";
 
     /**
+     * <b>What Minecraft's own aiming is</b> — an arrow, a snowball, a crosshair.
+     *
+     * <p>Shipped because it is the channel that replaces a boolean. "Is this volume exposed to
+     * vanilla" used to be a field on the collider; it is a row in the response table instead, which
+     * costs no new concept and says more: a volume can be found by our own scripts and invisible to
+     * an arrow, or the other way round, without a second flag for every combination.
+     *
+     * <p>⚠️ It is what the query <i>is</i>, never what it looks for. Vanilla's aiming looks for
+     * {@link #HURT_ID}, so a trigger region is not shootable by default and a hurt box is.
+     */
+    public static final String VANILLA_HIT_ID = "es:vanilla_hit";
+
+    /**
      * Registers the shipped channels, on both dists, before anything can name one.
      *
      * <p>⚠️ The third registry in this project with this note and the same reason: bits decided by
@@ -99,5 +112,6 @@ public final class CollisionChannels {
         register(ATTACK_ID);
         register(HURT_ID);
         register(TRIGGER_ID);
+        register(VANILLA_HIT_ID);
     }
 }
