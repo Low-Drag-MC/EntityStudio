@@ -72,11 +72,20 @@ public abstract class LocalPlayerMixin {
      * ({@code MovementComponent.publishVanillaFlags}), so fall damage, swimming and the flight speed
      * keep reading a field that agrees with the simulation. This stops the client from <i>deciding</i>
      * it — including the packet the decision would have sent.
+     *
+     * <p>⚠️ <b>The same predicate as everything else that takes a vanilla behaviour off a body</b>,
+     * and deliberately: "the client is predicting a mover" and "a mover is driving this body" are
+     * different questions, and taking the toggle away on the first would have taken creative flight
+     * off a player whose body vanilla is still moving — nobody would then be writing
+     * {@code Abilities.flying} at all. Suppressing more than one thing behind one predicate is this
+     * project's rule precisely because the extra thing it takes is never the one you were thinking
+     * about.
      */
     @WrapOperation(method = "aiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;mayFly()Z"))
     private boolean entitystudio$flightIsToggledByAnAction(LocalPlayer self, Operation<Boolean> original) {
-        return !ESClientInput.isDrivingLocalPlayer() && original.call(self);
+        return com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(self) == null
+                && original.call(self);
     }
 
     /**
