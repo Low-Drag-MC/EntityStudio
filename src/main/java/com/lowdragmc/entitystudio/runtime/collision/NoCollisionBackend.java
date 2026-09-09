@@ -40,20 +40,24 @@ public final class NoCollisionBackend implements CollisionBackend {
     }
 
     /**
-     * Null, and said once.
+     * An empty world, and the warning said once.
      *
      * <p>⚠️ Once <b>per level</b>, not once per query: a warning on every cast would be a log line
      * per frame per client, which is how a diagnostic becomes noise nobody reads.
+     *
+     * <p>A world rather than null, so that "no natives" costs the callers nothing: the difference
+     * between a machine with a backend and one without is answers that are empty, not a null every
+     * query site has to remember to check. {@code Box3DBackend} is the one that answers null, and it
+     * does so only for "I am not the backend you want" — which is what {@link #isAvailable()} is for.
      */
-    @Nullable
     @Override
     public World createWorld() {
         EntityStudio.LOGGER.warn("[es] collision queries are off ({}): bodies keep their body_shape "
                 + "box and colliders are not hittable", reason);
-        return null;
+        return new EmptyWorld();
     }
 
-    /** The world that is handed out when a caller insists on one — every answer is empty. */
+    /** The world this backend hands out — every answer is empty. */
     public static final class EmptyWorld implements World {
 
         @Override

@@ -223,4 +223,86 @@ public final class CollisionBackendGameTest {
         }
         helper.succeed();
     }
+
+    /**
+     * <b>The shape a query is made <i>with</i> has an orientation too</b> — not just the volumes it
+     * is testing against.
+     *
+     * <p>⚠️ The reason this test exists: the native cast and overlap calls take a <b>position and
+     * nothing else</b>, so a rotation has to be baked into the proxy's points before the call. Built
+     * from a hull, as this first was, the rotation argument was taken and thrown away and every
+     * swept query answered axis-aligned — green against a test that only ever asked upright.
+     *
+     * <p>So it is asserted both ways with the same stick and the same target: upright it cannot
+     * reach, turned it can. Nothing that ignores the rotation can pass both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTurnedQueryShapeReachesWhereAnUprightOneCannot(GameTestHelper helper) {
+        CollisionBackend backend = new Box3DBackend();
+        if (!backend.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        try (CollisionBackend.World world = backend.createWorld()) {
+            CollisionBackend.Body target = world.add(EsShape.sphere(0.2f), hurt(), hurt(), "head");
+            target.setTransform(new Vector3f(1.2f, 0f, 0f), UPRIGHT);
+
+            // a thin stick 3 blocks long down its own local Y, overlapped at the origin
+            EsShape stick = EsShape.box(0.05f, 1.5f, 0.05f);
+            Vector3f atOrigin = new Vector3f(0f, 0f, 0f);
+
+            assertTrue(helper, "upright, the stick does not reach 1.2 blocks to the side",
+                    world.overlap(stick, atOrigin, UPRIGHT, hurt()).isEmpty());
+
+            Quaternionf onItsSide = new Quaternionf().rotateZ((float) Math.toRadians(90));
+            assertEq(helper, "turned flat, its length now lies across the target",
+                    1, world.overlap(stick, atOrigin, onItsSide, hurt()).size());
+            assertEq(helper, "and it is ours",
+                    "head", world.overlap(stick, atOrigin, onItsSide, hurt()).get(0));
+
+            // the swept form of the same question: the sweep starts clear and moves onto the target
+            CollisionBackend.Hit swept = world.castShape(EsShape.sphere(0.1f),
+                    new Vector3f(-1f, 0f, 0f), UPRIGHT, new Vector3f(4f, 0f, 0f), hurt());
+            assertTrue(helper, "a sphere swept along +X finds it", swept != null);
+            assertEq(helper, "and reports the target", "head", swept.owner());
+            target.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>Closing a world that still holds bodies, and then closing the bodies.</b>
+     *
+     * <p>Not a query test — a lifetime one, and the failure it guards is not a wrong answer. A
+     * {@code B3Body} handle outlives the world it came from, and {@code Destroy()} on one whose
+     * world is already gone is a use-after-free in native code: the process disappears with no
+     * exception and no crash report. Shutdown is exactly where both orders happen, so both orders
+     * are asserted here rather than left to whichever one the first caller happens to write.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWorldMayBeClosedWithBodiesStillOpen(GameTestHelper helper) {
+        CollisionBackend backend = new Box3DBackend();
+        if (!backend.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        CollisionBackend.World world = backend.createWorld();
+        CollisionBackend.Body sphere = world.add(EsShape.sphere(0.5f), hurt(), hurt(), "a");
+        CollisionBackend.Body box = world.add(EsShape.box(0.5f, 0.5f, 0.5f), hurt(), hurt(), "b");
+        sphere.setTransform(new Vector3f(0f, 0f, 0f), UPRIGHT);
+        box.setTransform(new Vector3f(3f, 0f, 0f), UPRIGHT);
+
+        world.close();
+        // the owner is gone; these are what a component's own onDestroy does afterwards, and both
+        // have to be no-ops rather than a second Destroy on a freed body
+        sphere.close();
+        box.close();
+        sphere.close();
+        assertTrue(helper, "a closed world answers nothing rather than reading freed memory",
+                world.castRay(FROM_X, ALONG_X, hurt()) == null);
+        world.close();
+        helper.succeed();
+    }
 }

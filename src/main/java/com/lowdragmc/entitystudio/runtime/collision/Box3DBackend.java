@@ -13,10 +13,10 @@ import com.github.xpenatan.box3d.B3ShapeDef;
 import com.github.xpenatan.box3d.B3ShapeProxy;
 import com.github.xpenatan.box3d.B3Sphere;
 import com.github.xpenatan.box3d.B3Vec3;
+import com.github.xpenatan.box3d.B3Vec3Array;
 import com.github.xpenatan.box3d.B3Quat;
 import com.github.xpenatan.box3d.B3World;
 import com.github.xpenatan.box3d.B3WorldDef;
-import com.github.xpenatan.box3d.JBox3DLoader;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import org.jetbrains.annotations.Nullable;
@@ -146,20 +146,37 @@ public final class Box3DBackend implements CollisionBackend {
         private final B3World world;
         /** shape id → the collider that owns it. Box3D hands back an id and nothing else. */
         private final Map<Long, Object> owners = new HashMap<>();
+        /**
+         * Every body still open on this world.
+         *
+         * <p>⚠️ So that closing the world closes them first. A {@code B3Body} handle outlives the
+         * world it came from, and calling {@code Destroy()} on one afterwards is a use-after-free in
+         * native code — a dead process, not an exception. Shutdown is exactly the moment both
+         * orders happen, so the world takes responsibility for the ones still open.
+         */
+        private final List<Box3DBody> bodies = new ArrayList<>();
         /** Scratch, because a query on a hot path must not allocate — see the spike's numbers. */
         private final B3Vec3 tmpA = new B3Vec3();
         private final B3Vec3 tmpB = new B3Vec3();
-        private final B3Quat tmpQ = new B3Quat();
+        private final B3Vec3 tmpPoint = new B3Vec3();
+        private final Vector3f corner = new Vector3f();
+        /** The query shape's points. Eight is Box3D's own maximum, and a box's corner count. */
+        private final B3Vec3Array proxyPoints = new B3Vec3Array(8);
         private final B3QueryFilter queryFilter = new B3QueryFilter();
         private boolean closed;
 
         Box3DWorld() {
             B3WorldDef def = new B3WorldDef();
-            def.SetGravity(new B3Vec3(0f, 0f, 0f));
+            B3Vec3 noGravity = new B3Vec3(0f, 0f, 0f);
+            def.SetGravity(noGravity);
             def.SetWorkerCount(1);
             def.SetEnableSleep(false);
             def.SetEnableContinuous(false);
             world = new B3World(def);
+            // the world copies the def; these are ours to free, and every `new` here is a native
+            // allocation rather than a Java one
+            def.dispose();
+            noGravity.dispose();
         }
 
         @Override
@@ -180,27 +197,47 @@ public final class Box3DBackend implements CollisionBackend {
             shapeDef.SetIsSensor(true);
 
             B3Hull hull = null;
-            B3Shape created = switch (shape.kind) {
-                case SPHERE -> body.CreateSphereShape(shapeDef,
-                        new B3Sphere(new B3Vec3(0f, 0f, 0f), shape.radius));
-                case CAPSULE -> body.CreateCapsuleShape(shapeDef, capsuleOf(shape));
+            B3Shape created;
+            switch (shape.kind) {
+                case SPHERE -> {
+                    B3Vec3 centre = new B3Vec3(0f, 0f, 0f);
+                    B3Sphere sphere = new B3Sphere(centre, shape.radius);
+                    created = body.CreateSphereShape(shapeDef, sphere);
+                    sphere.dispose();
+                    centre.dispose();
+                }
+                case CAPSULE -> {
+                    // ours is "a radius swept along local Y, halfHeight either way"; Box3D wants
+                    // the two segment ends
+                    B3Vec3 bottom = new B3Vec3(0f, -shape.halfHeight, 0f);
+                    B3Vec3 top = new B3Vec3(0f, shape.halfHeight, 0f);
+                    B3Capsule capsule = new B3Capsule(bottom, top, shape.radius);
+                    created = body.CreateCapsuleShape(shapeDef, capsule);
+                    capsule.dispose();
+                    top.dispose();
+                    bottom.dispose();
+                }
                 case BOX -> {
                     // ⚠️ Box3D has no box primitive: a box is a hull, and a hull is a NEW_OBJECT
                     // that has to be destroyed with the body rather than rebuilt per tick.
                     hull = B3Hull.CreateBox(shape.halfExtents.x, shape.halfExtents.y,
                             shape.halfExtents.z);
-                    yield body.CreateHullShape(shapeDef, hull);
+                    created = body.CreateHullShape(shapeDef, hull);
                 }
-            };
-            owners.put(created.GetId(), owner);
-            return new Box3DBody(this, body, created.GetId(), hull);
-        }
+                default -> throw new IllegalStateException("unhandled shape " + shape.kind);
+            }
+            // ⚠️ Every `new B3X()` above allocates on the native side and is freed by nothing else.
+            // Box3D copies a def into the object it creates, so these die here rather than with the
+            // body — a collider added and removed per mount would otherwise leak on every mount.
+            shapeDef.dispose();
+            filter.dispose();
+            bodyDef.dispose();
 
-        private static B3Capsule capsuleOf(EsShape shape) {
-            // ours is "a radius swept along local Y, halfHeight either way"; Box3D wants the two
-            // segment ends
-            return new B3Capsule(new B3Vec3(0f, -shape.halfHeight, 0f),
-                    new B3Vec3(0f, shape.halfHeight, 0f), shape.radius);
+            long shapeId = created.GetId();
+            owners.put(shapeId, owner);
+            Box3DBody handle = new Box3DBody(this, body, shapeId, hull);
+            bodies.add(handle);
+            return handle;
         }
 
         @Nullable
@@ -228,6 +265,11 @@ public final class Box3DBackend implements CollisionBackend {
             tmpB.Set(translation.x, translation.y, translation.z);
             queryFilter.SetCategoryBits(~0L);
             queryFilter.SetMaskBits(maskBits);
+            if (shape.kind == EsShape.Kind.SPHERE) {
+                // a sphere has no orientation and Box3D has a sweep for it that needs no proxy at
+                // all — the one query shape that allocates nothing
+                return hitOf(world.CastSphereClosest(tmpA, shape.radius, tmpB, queryFilter));
+            }
             B3ShapeProxy proxy = proxyOf(shape, rotation);
             try {
                 // initialOverlap = true: a sweep that starts already inside a body has hit it. The
@@ -294,20 +336,62 @@ public final class Box3DBackend implements CollisionBackend {
             }
         }
 
-        /** The swept/overlapped geometry as Box3D's proxy — a hull plus a rounding radius. */
+        /**
+         * The swept or overlapped geometry as Box3D's proxy: a few points and a rounding radius.
+         *
+         * <p>⚠️ <b>The rotation lives in the points.</b> Every cast and overlap on the native side
+         * takes a <i>position</i> and nothing else — there is no transform argument — so an oriented
+         * query shape has to arrive already turned. Built from a {@code B3Hull} instead, as this
+         * first was, the {@code rotation} argument was accepted and dropped, and every swept query
+         * answered axis-aligned: silently wrong, and the one thing this layer exists not to be.
+         *
+         * <p>The points are written into a scratch array the world keeps, so the only native
+         * allocation left on a query is the proxy itself.
+         */
         private B3ShapeProxy proxyOf(EsShape shape, Quaternionf rotation) {
             return switch (shape.kind) {
-                case SPHERE -> new B3ShapeProxy(B3Hull.CreateCube(1.0E-4f), shape.radius);
-                case CAPSULE -> new B3ShapeProxy(
-                        B3Hull.CreateBox(1.0E-4f, shape.halfHeight, 1.0E-4f), shape.radius);
-                case BOX -> new B3ShapeProxy(B3Hull.CreateBox(shape.halfExtents.x,
-                        shape.halfExtents.y, shape.halfExtents.z), 0f);
+                case SPHERE -> {
+                    point(0, 0f, 0f, 0f, rotation);
+                    yield new B3ShapeProxy(proxyPoints, 1, shape.radius);
+                }
+                case CAPSULE -> {
+                    // the segment ends, turned: this is what makes a tail lying on its side sweep
+                    // along its own length
+                    point(0, 0f, -shape.halfHeight, 0f, rotation);
+                    point(1, 0f, shape.halfHeight, 0f, rotation);
+                    yield new B3ShapeProxy(proxyPoints, 2, shape.radius);
+                }
+                case BOX -> {
+                    float x = shape.halfExtents.x;
+                    float y = shape.halfExtents.y;
+                    float z = shape.halfExtents.z;
+                    int i = 0;
+                    for (int sx = -1; sx <= 1; sx += 2) {
+                        for (int sy = -1; sy <= 1; sy += 2) {
+                            for (int sz = -1; sz <= 1; sz += 2) {
+                                point(i++, sx * x, sy * y, sz * z, rotation);
+                            }
+                        }
+                    }
+                    yield new B3ShapeProxy(proxyPoints, 8, 0f);
+                }
             };
+        }
+
+        /** One local point of the query shape, turned by its rotation, into the scratch array. */
+        private void point(int index, float x, float y, float z, Quaternionf rotation) {
+            corner.set(x, y, z);
+            rotation.transform(corner);
+            tmpPoint.Set(corner.x, corner.y, corner.z);
+            proxyPoints.SetValue(index, tmpPoint);
         }
 
         @Nullable
         private Hit hitOf(@Nullable B3RayResult result) {
-            if (result == null || result.GetFraction() < 0f) {
+            // ⚠️ GetHit(), not a fraction test: a miss leaves the fraction at zero and the shape id
+            // at whatever Box3D last wrote, so "fraction < 0" was really being saved by the owner
+            // lookup below failing — which stops being true the moment a real shape gets id 0.
+            if (result == null || !result.GetHit()) {
                 return null;
             }
             Object owner = owners.get(result.GetShapeId());
@@ -322,8 +406,16 @@ public final class Box3DBackend implements CollisionBackend {
                     result.GetFraction());
         }
 
-        void forget(long shapeId) {
+        void forget(Box3DBody body, long shapeId) {
+            if (closed) {
+                return;   // the world is closing and is walking the list itself
+            }
             owners.remove(shapeId);
+            bodies.remove(body);
+        }
+
+        boolean isClosed() {
+            return closed;
         }
 
         @Override
@@ -331,8 +423,17 @@ public final class Box3DBackend implements CollisionBackend {
             if (closed) {
                 return;
             }
-            closed = true;
+            closed = true;   // before the walk, so each body's forget() leaves the list alone
+            for (Box3DBody body : List.copyOf(bodies)) {
+                body.close();
+            }
+            bodies.clear();
             owners.clear();
+            proxyPoints.dispose();
+            queryFilter.dispose();
+            tmpPoint.dispose();
+            tmpB.dispose();
+            tmpA.dispose();
             world.Destroy();
         }
     }
@@ -389,11 +490,21 @@ public final class Box3DBackend implements CollisionBackend {
                 return;
             }
             destroyed = true;
-            owner.forget(shapeId);
-            body.Destroy();
+            boolean worldWasClosing = owner.isClosed();
+            owner.forget(this, shapeId);
+            if (!worldWasClosing) {
+                // ⚠️ Only while the world is still there. Destroying the world already freed its
+                // bodies, and a second Destroy() on the same handle is a native use-after-free —
+                // the failure mode is a process that vanishes, not an exception.
+                body.Destroy();
+            }
+            body.dispose();
             if (hull != null) {
                 hull.Destroy();   // NEW_OBJECT, and nothing else will free it
+                hull.dispose();
             }
+            position.dispose();
+            rotation.dispose();
         }
     }
 }
